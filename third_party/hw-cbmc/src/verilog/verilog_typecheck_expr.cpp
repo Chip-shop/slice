@@ -1904,6 +1904,57 @@ exprt verilog_typecheck_exprt::convert_hierarchical_identifier(
     return symbol->symbol_expr().with_source_location(expr);
   }
 
+  // A reference into another iteration of a generate loop, such as
+  // `tree_max[i-1].p0_max`. Unrolling names the loop's blocks `tree_max[0]`,
+  // `tree_max[1]` and so on, so the index is settled here and the member
+  // looked up under that name. Converting the left-hand side first would
+  // fail: `tree_max` is a block label, not a signal.
+  if(
+    expr.lhs().id() == ID_index || expr.lhs().id() == ID_verilog_bit_select ||
+    expr.lhs().id() == ID_extractbit)
+  {
+    auto &base = expr.lhs().operands().front();
+    if(
+      base.id() == ID_verilog_identifier &&
+      expr.rhs().id() == ID_verilog_identifier)
+    {
+      // Only a generate block is named this way. Anything else that is
+      // indexed here -- an array of structs, say -- has a non-constant index
+      // or no symbol under the resulting name, and must fall through
+      // untouched rather than being reported as a bad constant expression.
+      std::string block_name;
+      try
+      {
+        auto index =
+          convert_integer_constant_expression(expr.lhs().operands()[1]);
+        block_name =
+          id2string(to_verilog_identifier_expr(base).base_name()) + '[' +
+          integer2string(index) + ']';
+      }
+      catch(...)
+      {
+      }
+
+      if(!block_name.empty())
+      {
+        auto member_name =
+          id2string(to_verilog_identifier_expr(expr.rhs()).base_name());
+
+        // The block may sit in the current scope or, more often, at module
+        // level: a loop referring back to its own earlier iteration names a
+        // sibling of the block it is written in.
+        for(const auto &prefix :
+            {id2string(hierarchical_identifier(block_name)),
+             id2string(verilog_root_module_identifier()) + '.' + block_name})
+        {
+          const symbolt *symbol;
+          if(!ns.lookup(prefix + '.' + member_name, symbol))
+            return symbol->symbol_expr().with_source_location(expr);
+        }
+      }
+    }
+  }
+
   convert_expr(expr.lhs());
 
   DATA_INVARIANT(
