@@ -1,0 +1,85 @@
+// ConnectionMap: sigma, the map from a child's ports to the parent's side of
+// each instantiation edge.
+//
+// This is the object property transport is built on. To move an obligation
+// stated over a parent's signals down to a child, every signal it mentions
+// has to be re-expressed in the child's namespace; sigma is what makes that
+// mechanical.
+//
+// It does not have to be reconstructed: elaboration already emits one
+// equality per port binding among the transition system's state constraints,
+// because synthesis turns `.p(value)` into `port := value` for an input and
+// `value := port` for an output, and both land there. Reading them back is
+// the whole implementation.
+//
+// The classification matters more than it looks. A port bound to a whole
+// signal carries an obligation across unchanged. A port bound to a slice or a
+// concatenation carries it only over the bits named, which is a real but
+// partial transport and should be recorded as such rather than rounded up or
+// down. A port bound to something the parent computes does not carry it at
+// all. Post-elaboration every binding falls into one of these — there is no
+// "opaque" case, which is exactly what a text-level analysis cannot say.
+
+#ifndef VEVAL_TRANSPORT_CONNECTIONMAP_H
+#define VEVAL_TRANSPORT_CONNECTIONMAP_H
+
+#include <util/std_expr.h>
+
+#include <iosfwd>
+#include <string>
+#include <vector>
+
+class transition_systemt;
+
+namespace veval {
+namespace transport {
+
+// How much of the parent's side a child port sees.
+enum class BindingKind {
+    Whole,     // `.p(sig)` — transports unchanged
+    Partial,   // `.p(sig[3:0])`, a concatenation — transports over those bits
+    Constant,  // `.p(1'b0)` — the obligation simplifies
+    Computed,  // `.p(a & b)` — not invertible, does not transport
+};
+
+std::string toString(BindingKind);
+
+struct PortBinding {
+    PortBinding(symbol_exprt _port, exprt _parentExpr, bool _isOutput,
+                BindingKind _kind)
+        : port(std::move(_port)),
+          parentExpr(std::move(_parentExpr)),
+          isOutput(_isOutput),
+          kind(_kind) {}
+
+    // Hierarchical name of the child's port, e.g. `top.u_c0.valid`.
+    symbol_exprt port;
+    // What the parent binds it to.
+    exprt parentExpr;
+    // True when the port drives the parent, false when the parent drives it.
+    bool isOutput;
+    BindingKind kind;
+
+    // The parent-side symbols this binding mentions.
+    std::vector<symbol_exprt> parentSymbols() const;
+};
+
+struct InstanceEdge {
+    // Hierarchical name of the instance, e.g. `top.u_c0`.
+    std::string instance;
+    // The module the designer wrote, not the per-instance copy elaboration
+    // makes of it.
+    std::string module;
+    std::vector<PortBinding> bindings;
+};
+
+// One edge per module instance directly below the top module.
+std::vector<InstanceEdge> connectionMap(const transition_systemt&);
+
+void writeJson(const std::vector<InstanceEdge>&, std::ostream&);
+void writeText(const std::vector<InstanceEdge>&, std::ostream&);
+
+}  // namespace transport
+}  // namespace veval
+
+#endif  // VEVAL_TRANSPORT_CONNECTIONMAP_H

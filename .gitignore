@@ -15,7 +15,7 @@
 third_party/hw-cbmc/src/ebmc/ebmc
 third_party/hw-cbmc/src/hw-cbmc/hw-cbmc
 third_party/hw-cbmc/src/vlindex/vlindex
-src/veval/veval
+src/veval
 
 # downloaded by `make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download`
 third_party/hw-cbmc/lib/minisat-2.2.1/

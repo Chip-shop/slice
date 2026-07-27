@@ -1,0 +1,117 @@
+#include "ElaboratedDesign.h"
+
+#include <util/cmdline.h>
+#include <util/config.h>
+#include <util/message.h>
+#include <util/ui_message.h>
+
+#include <ebmc/build_transition_system.h>
+#include <ebmc/transition_system.h>
+
+#include <stdexcept>
+
+namespace veval {
+namespace frontend {
+
+// The frontend reads its options straight off a cmdlinet rather than from a
+// struct, so we build one. Keeping that here means the rest of the project
+// never has to know hw-cbmc's option spelling.
+struct ElaboratedDesign::Impl {
+    cmdlinet cmdline;
+    std::vector<std::string> argvStrings;
+    std::vector<const char*> argv;
+    std::unique_ptr<ui_message_handlert> messageHandler;
+    std::optional<transition_systemt> transitionSystem;
+};
+
+ElaboratedDesign::ElaboratedDesign(std::unique_ptr<Impl> _impl)
+    : impl(std::move(_impl)) {}
+
+ElaboratedDesign::ElaboratedDesign(ElaboratedDesign&&) noexcept = default;
+ElaboratedDesign& ElaboratedDesign::operator=(ElaboratedDesign&&) noexcept =
+    default;
+ElaboratedDesign::~ElaboratedDesign() = default;
+
+ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
+    if (options.top.empty())
+        throw std::runtime_error("elaborate: a top module is required");
+    if (options.files.empty())
+        throw std::runtime_error("elaborate: no design files given");
+
+    auto impl = std::make_unique<Impl>();
+
+    impl->argvStrings.push_back("veval");
+    if (options.systemVerilog) impl->argvStrings.push_back("--systemverilog");
+    impl->argvStrings.push_back("--top");
+    impl->argvStrings.push_back(options.top);
+    for (const auto& path : options.includePaths) {
+        impl->argvStrings.push_back("-I");
+        impl->argvStrings.push_back(path);
+    }
+    for (const auto& define : options.defines) {
+        impl->argvStrings.push_back("-D");
+        impl->argvStrings.push_back(define);
+    }
+    for (const auto& file : options.files) impl->argvStrings.push_back(file);
+
+    impl->argv.reserve(impl->argvStrings.size());
+    for (const auto& s : impl->argvStrings) impl->argv.push_back(s.c_str());
+
+    const char* spec =
+        "(top):(module):I:D:(systemverilog)(reset):(ignore-initial)"
+        "(initial-zero)";
+    if (impl->cmdline.parse(static_cast<int>(impl->argv.size()),
+                            impl->argv.data(), spec))
+        throw std::runtime_error("elaborate: could not set up the frontend");
+
+    impl->messageHandler =
+        std::make_unique<ui_message_handlert>(impl->cmdline, "veval");
+    impl->messageHandler->set_verbosity(options.verbosity);
+
+    config.set(impl->cmdline);
+
+    // The frontend signals failure by throwing a string, a char* or a bare
+    // int, having already reported the diagnostic through the message
+    // handler. Translate all three so callers see one exception type.
+    try {
+        ebmc_languagest languages(impl->cmdline, *impl->messageHandler);
+        impl->transitionSystem = languages.transition_system();
+    } catch (const std::string& error) {
+        throw std::runtime_error(error);
+    } catch (const char* error) {
+        throw std::runtime_error(error);
+    } catch (int) {
+        throw std::runtime_error("module '" + options.top +
+                                 "' did not elaborate");
+    }
+
+    if (!impl->transitionSystem.has_value())
+        throw std::runtime_error("module '" + options.top +
+                                 "' did not elaborate");
+
+    return ElaboratedDesign(std::move(impl));
+}
+
+const transition_systemt& ElaboratedDesign::transitionSystem() const {
+    return *impl->transitionSystem;
+}
+
+std::string ElaboratedDesign::top() const {
+    return id2string(impl->transitionSystem->main_symbol->name);
+}
+
+std::string displayName(const std::string& text) {
+    static const std::string prefixes[] = {"Verilog::$root.", "Verilog::",
+                                           "VHDL::", "SMV::"};
+
+    auto result = text;
+    for (const auto& prefix : prefixes) {
+        for (auto pos = result.find(prefix); pos != std::string::npos;
+             pos = result.find(prefix, pos))
+            result.erase(pos, prefix.size());
+    }
+    return result;
+}
+
+}  // namespace frontend
+}  // namespace veval

@@ -1,0 +1,294 @@
+#include "ConnectionMap.h"
+
+#include "../frontend/ElaboratedDesign.h"
+
+#include <util/format_expr.h>
+#include <util/std_expr.h>
+#include <util/symbol_table.h>
+
+#include <ebmc/transition_system.h>
+
+#include <cstdio>
+#include <functional>
+#include <ostream>
+#include <sstream>
+
+namespace veval {
+namespace transport {
+
+std::string toString(BindingKind kind) {
+    switch (kind) {
+        case BindingKind::Whole:
+            return "whole";
+        case BindingKind::Partial:
+            return "partial";
+        case BindingKind::Constant:
+            return "constant";
+        case BindingKind::Computed:
+            return "computed";
+    }
+    return "?";
+}
+
+namespace {
+
+// Is `identifier` a name inside `instance`, and not inside a deeper instance
+// below it? Elaboration flattens the hierarchy into one namespace, so this
+// prefix test is what "belongs to this instance" means.
+bool isDirectMember(const irep_idt& identifier, const irep_idt& instance) {
+    const auto& id = id2string(identifier);
+    auto prefix = id2string(instance) + ".";
+    if (id.compare(0, prefix.size(), prefix) != 0) return false;
+    return id.find('.', prefix.size()) == std::string::npos;
+}
+
+bool isBelow(const irep_idt& identifier, const irep_idt& instance) {
+    const auto& id = id2string(identifier);
+    auto prefix = id2string(instance) + ".";
+    return id.compare(0, prefix.size(), prefix) == 0;
+}
+
+void collectSymbols(const exprt& expr, const irep_idt& instance,
+                    std::vector<symbol_exprt>& dest) {
+    if (expr.id() == ID_symbol) {
+        const auto& symbol = to_symbol_expr(expr);
+        if (!isBelow(symbol.get_identifier(), instance)) dest.push_back(symbol);
+        return;
+    }
+    for (const auto& op : expr.operands()) collectSymbols(op, instance, dest);
+}
+
+// What does the child port see of the parent's side?
+BindingKind classify(const exprt& expr) {
+    if (expr.id() == ID_symbol) return BindingKind::Whole;
+    if (expr.is_constant()) return BindingKind::Constant;
+    if (expr.id() == ID_typecast) return classify(to_typecast_expr(expr).op());
+
+    // A selection of whole signals, or a concatenation of such selections, is
+    // a partial view: it transports, but only over the bits it names.
+    if (expr.id() == ID_extractbit || expr.id() == ID_extractbits ||
+        expr.id() == ID_index || expr.id() == ID_member ||
+        expr.id() == ID_concatenation || expr.id() == ID_array ||
+        expr.id() == ID_vector || expr.id() == ID_struct) {
+        for (const auto& op : expr.operands())
+            if (classify(op) == BindingKind::Computed)
+                return BindingKind::Computed;
+        return BindingKind::Partial;
+    }
+
+    return BindingKind::Computed;
+}
+
+void forEachConjunct(const exprt& expr,
+                     const std::function<void(const exprt&)>& f) {
+    if (expr.id() == ID_and) {
+        for (const auto& op : expr.operands()) forEachConjunct(op, f);
+    } else {
+        f(expr);
+    }
+}
+
+std::string asString(const exprt& expr) {
+    std::ostringstream out;
+    out << format(expr);
+    return frontend::displayName(out.str());
+}
+
+std::string escape(const std::string& s) {
+    std::string result;
+    result.reserve(s.size() + 8);
+    for (char ch : s) {
+        switch (ch) {
+            case '"':
+                result += "\\\"";
+                break;
+            case '\\':
+                result += "\\\\";
+                break;
+            case '\n':
+                result += "\\n";
+                break;
+            case '\t':
+                result += "\\t";
+                break;
+            default:
+                if (static_cast<unsigned char>(ch) < 0x20) {
+                    char buffer[8];
+                    std::snprintf(buffer, sizeof(buffer), "\\u%04x", ch);
+                    result += buffer;
+                } else {
+                    result += ch;
+                }
+        }
+    }
+    return result;
+}
+
+}  // namespace
+
+std::vector<symbol_exprt> PortBinding::parentSymbols() const {
+    std::vector<symbol_exprt> result;
+    // The instance prefix is the port's name minus its last component.
+    const auto& id = id2string(port.get_identifier());
+    auto dot = id.rfind('.');
+    irep_idt instance =
+        dot == std::string::npos ? irep_idt{} : irep_idt{id.substr(0, dot)};
+    collectSymbols(parentExpr, instance, result);
+    return result;
+}
+
+std::vector<InstanceEdge> connectionMap(
+    const transition_systemt& transitionSystem) {
+    const auto& symbolTable = transitionSystem.symbol_table;
+    const irep_idt top = transitionSystem.main_symbol->name;
+
+    // Instances directly below the top module. Synthesis has flattened the
+    // hierarchy, so an instance is a symbol whose type says it is one.
+    std::vector<irep_idt> instanceIds;
+    std::vector<InstanceEdge> result;
+
+    for (const auto& identifier : symbolTable.sorted_symbol_names()) {
+        const auto& symbol = symbolTable.lookup_ref(identifier);
+        if (symbol.type.id() != ID_verilog_module_instance) continue;
+        if (symbol.module != top) continue;
+
+        // Instantiation makes a per-instance copy of the module, named
+        // `<instance>$module`. Report the module the designer wrote.
+        auto instanceModule = symbol.value.get(ID_module);
+
+        // `$root` holds an instance of the top module itself. That is the
+        // hierarchy's root, not an edge, and it is the one instance whose
+        // module was not copied per-instance: every real instantiation
+        // elaborates a copy named `<instance>$module`.
+        const std::string copySuffix = "$module";
+        const auto& instanceModuleId = id2string(instanceModule);
+        if (instanceModuleId.size() < copySuffix.size() ||
+            instanceModuleId.compare(instanceModuleId.size() -
+                                         copySuffix.size(),
+                                     copySuffix.size(), copySuffix) != 0)
+            continue;
+        const auto* moduleSymbol = symbolTable.lookup(instanceModule);
+        auto moduleName =
+            moduleSymbol != nullptr && !moduleSymbol->pretty_name.empty()
+                ? moduleSymbol->pretty_name
+                : instanceModule;
+
+        InstanceEdge edge;
+        edge.instance = frontend::displayName(id2string(identifier));
+        edge.module = frontend::displayName(id2string(moduleName));
+
+        instanceIds.push_back(identifier);
+        result.push_back(std::move(edge));
+    }
+
+    // Each port binding is an equality among the state constraints: synthesis
+    // emits `port := value` for an input and `value := port` for an output,
+    // and both land there. One side names something inside the instance; the
+    // other side is the parent's expression.
+    for (std::size_t i = 0; i < result.size(); i++) {
+        const auto& instanceId = instanceIds[i];
+        auto& edge = result[i];
+
+        forEachConjunct(
+            transitionSystem.trans_expr.invar(),
+            [&edge, &instanceId, &symbolTable](const exprt& conjunct) {
+                if (conjunct.id() != ID_equal) return;
+
+                const auto& equality = to_equal_expr(conjunct);
+                const exprt* portSide = nullptr;
+                const exprt* parentSide = nullptr;
+                bool isOutput = false;
+
+                if (equality.lhs().id() == ID_symbol &&
+                    isDirectMember(
+                        to_symbol_expr(equality.lhs()).get_identifier(),
+                        instanceId)) {
+                    portSide = &equality.lhs();
+                    parentSide = &equality.rhs();
+                    isOutput = false;
+                } else if (equality.rhs().id() == ID_symbol &&
+                           isDirectMember(
+                               to_symbol_expr(equality.rhs()).get_identifier(),
+                               instanceId)) {
+                    portSide = &equality.rhs();
+                    parentSide = &equality.lhs();
+                    isOutput = true;
+                } else {
+                    return;
+                }
+
+                // A nested instance's own handle is not a port of this edge.
+                const auto* portSymbol = symbolTable.lookup(
+                    to_symbol_expr(*portSide).get_identifier());
+                if (portSymbol != nullptr &&
+                    portSymbol->type.id() == ID_verilog_module_instance)
+                    return;
+
+                edge.bindings.emplace_back(to_symbol_expr(*portSide),
+                                           *parentSide, isOutput,
+                                           classify(*parentSide));
+            });
+    }
+
+    return result;
+}
+
+void writeJson(const std::vector<InstanceEdge>& edges, std::ostream& out) {
+    out << "{\n \"edges\": [\n";
+    for (std::size_t e = 0; e < edges.size(); e++) {
+        const auto& edge = edges[e];
+        out << "  {\n";
+        out << "   \"instance\": \"" << escape(edge.instance) << "\",\n";
+        out << "   \"module\": \"" << escape(edge.module) << "\",\n";
+        out << "   \"bindings\": [\n";
+        for (std::size_t b = 0; b < edge.bindings.size(); b++) {
+            const auto& binding = edge.bindings[b];
+            out << "    {\"port\": \""
+                << escape(frontend::displayName(
+                       id2string(binding.port.get_identifier())))
+                << "\", \"direction\": \"" << (binding.isOutput ? "out" : "in")
+                << "\", \"kind\": \"" << toString(binding.kind)
+                << "\", \"parent_expr\": \""
+                << escape(asString(binding.parentExpr))
+                << "\", \"parent_symbols\": [";
+            auto symbols = binding.parentSymbols();
+            for (std::size_t s = 0; s < symbols.size(); s++) {
+                if (s != 0) out << ", ";
+                out << "\""
+                    << escape(frontend::displayName(
+                           id2string(symbols[s].get_identifier())))
+                    << "\"";
+            }
+            out << "]}" << (b + 1 == edge.bindings.size() ? "\n" : ",\n");
+        }
+        out << "   ]\n" << (e + 1 == edges.size() ? "  }\n" : "  },\n");
+    }
+    out << " ]\n}\n";
+}
+
+void writeText(const std::vector<InstanceEdge>& edges, std::ostream& out) {
+    std::size_t totals[4] = {0, 0, 0, 0};
+
+    for (const auto& edge : edges) {
+        out << edge.instance;
+        if (!edge.module.empty()) out << " : " << edge.module;
+        out << '\n';
+
+        for (const auto& binding : edge.bindings) {
+            totals[static_cast<int>(binding.kind)]++;
+            out << "  " << (binding.isOutput ? "out " : "in  ")
+                << frontend::displayName(
+                       id2string(binding.port.get_identifier()))
+                << (binding.isOutput ? "  ->  " : "  <-  ")
+                << asString(binding.parentExpr) << "   ["
+                << toString(binding.kind) << "]\n";
+        }
+        out << '\n';
+    }
+
+    out << "bindings: " << totals[0] << " whole, " << totals[1] << " partial, "
+        << totals[2] << " constant, " << totals[3] << " computed\n";
+}
+
+}  // namespace transport
+}  // namespace veval
