@@ -180,9 +180,20 @@ Function: verilog_preprocessort::preprocessor
 
 \*******************************************************************/
 
+verilog_preprocessort::definest verilog_preprocessort::compilation_unit_defines;
+
 void verilog_preprocessort::preprocessor()
 {
   bool error_found = false;
+
+  // Inherit what earlier files in this compilation unit defined, and hand on
+  // what this one defines, however it ends.
+  defines = compilation_unit_defines;
+  struct save_definest
+  {
+    const definest &defines;
+    ~save_definest() { compilation_unit_defines = defines; }
+  } save_defines{defines};
 
   try
   {

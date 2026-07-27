@@ -56,6 +56,16 @@ protected:
   using definest = std::unordered_map<std::string, definet, string_hash>;
   definest defines;
 
+  /// Text macros defined so far in this compilation unit.
+  ///
+  /// 1800-2017 22.5.1: a `define is in effect from where it appears to the
+  /// end of the compilation unit, which by default is every file named on
+  /// one command line. A preprocessor is constructed per file, so without
+  /// carrying the table across them an include guard cannot do its job: a
+  /// header included from two files is expanded twice, and whatever it
+  /// declares -- typically a package -- is then declared twice.
+  static definest compilation_unit_defines;
+
   void directive();
   std::filesystem::path find_include_file(
     const std::filesystem::path &including_file,

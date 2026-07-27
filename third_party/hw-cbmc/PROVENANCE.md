@@ -38,19 +38,27 @@ submission; nothing else in this directory was touched.
 
 | patch | file | change |
 |---|---|---|
-| `0001-crlf-macro-line-continuation.patch` | `src/verilog/verilog_preprocessor_tokenizer.cpp` | In `yy_input`, drop a carriage return that immediately precedes a newline, so sources with CRLF line endings behave like sources with Unix line endings. Without this, a macro line continuation is a backslash followed by CR and IEEE 1800-2017 22.5.1 does not apply. |
-| `0002-nested-macro-argument-substitution.patch` | `src/verilog/verilog_preprocessor.cpp` | In `parse_define_arguments`, resolve each captured argument token through `context().define_arguments`. A macro argument may itself be a parameter of the macro whose text is currently being expanded (`` `define OUTER(NAME) `INNER(NAME, _o) ``); previously the inner macro received the literal parameter name. |
-| `0003-name-implicit-port-connection.patch` | `src/verilog/parser.y` | Add a `'.' any_identifier` production to `named_port_connection`, implementing the implicit `.name` port connection of IEEE 1800-2017 23.3.2.3 as shorthand for `.name(name)`. Bison reports no new conflicts. |
+| `0001-crlf-macro-line-continuation.patch` | `verilog_preprocessor_tokenizer.cpp` | In `yy_input`, drop a carriage return that immediately precedes a newline, so sources with CRLF line endings behave like sources with Unix line endings. Without this a macro line continuation is a backslash followed by CR and IEEE 1800-2017 22.5.1 does not apply. |
+| `0002-preprocessor-macros-and-compilation-unit.patch` | `verilog_preprocessor.{h,cpp}` | Two changes. (a) In `parse_define_arguments`, resolve each captured argument token through `context().define_arguments`: a macro argument may itself be a parameter of the macro being expanded (`` `define OUTER(NAME) `INNER(NAME, _o) ``), and previously the inner macro received the literal parameter name. (b) Carry the macro table across the files of one compilation unit, per 1800-2017 22.5.1. A preprocessor is constructed per file, so without this an include guard cannot work: a header included from two files is expanded twice and whatever it declares -- typically a package -- is declared twice. |
+| `0003-name-implicit-port-connection.patch` | `parser.y` | Add a `'.' any_identifier` production to `named_port_connection`, implementing the implicit `.name` port connection of 1800-2017 23.3.2.3 as shorthand for `.name(name)`. Bison reports no new conflicts. |
+| `0004-wildcard-port-connection.patch` | `verilog_typecheck.cpp` | Expand `.*` (1800-2017 23.3.2.3) into ordinary named connections at typecheck time, connecting every port not named explicitly to a same-named net or variable in the instantiating scope. Previously it was parsed, ignored by the typechecker, and rejected by synthesis. |
+| `0005-integral-types-without-a-width.patch` | `verilog_typecheck_expr.cpp` | Three related fixes for integral types that carry no bit-vector width. (a) `$clog2` is typed 32-bit signed rather than mathematical integer, per 1800-2017 20.8.1; without this `localparam int W = $clog2(N)` cannot be used as a width, because constant folding hands back an untyped constant that overwrites the declared type. (b) A size cast widens an `integer` operand before deciding its result type, so `WIDTH'($clog2(N))` is accepted. (c) A conditional expression whose branches are the same enum keeps that enum type, so `cond ? A : B` remains assignable to a variable of that enum, which 6.19.3 requires. |
 
 Measured effect on the SystemVerilog benchmark used to develop them
 (213 non-empty `.sv`/`.v` files, parse + typecheck):
 
-| stage | accepted |
+| stage | files accepted (parse + typecheck) |
 |---|---|
 | upstream, unmodified | 167 / 213 (78%) |
-| + `0001` + `0002` | 179 / 213 (84%) |
+| + `0001`, `0002` | 179 / 213 (84%) |
 | + `0003` | 194 / 213 (91%) |
-| + package headers placed in the compilation unit (harness fix, not a patch) | 200 / 213 (94%) |
+| + package headers in the compilation unit | 200 / 213 (94%) |
+
+Patches `0004` and `0005` are about elaboration rather than parsing, and are
+measured on modules instead of files: they take a design whose elaboration
+stopped four modules below the top down to one that reaches deep into the
+compute core, and they made a hand-written abstraction for one module
+unnecessary by fixing the frontend instead.
 
 ## Not vendored
 
