@@ -68,6 +68,10 @@ public:
 
     const transition_systemt& transitionSystem() const;
 
+    // The handler the frontend reported through. Later passes reuse it so
+    // that all diagnostics come out the same way.
+    message_handlert& messageHandler() const;
+
     // Identifier of the top module, in the frontend's own namespacing
     // ("Verilog::$root.foo"). Use displayName() for anything a human reads.
     std::string top() const;

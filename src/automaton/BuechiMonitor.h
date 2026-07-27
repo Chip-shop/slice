@@ -1,0 +1,105 @@
+// BuechiMonitor: a property as a monitor automaton, which is the form we
+// transport across the hierarchy.
+//
+// A property could be moved down an edge by rewriting its syntax tree, and
+// for simple properties that is the same thing. The automaton is the better
+// object for two reasons.
+//
+// First, its atomic propositions are plain word-level expressions over design
+// signals, with nothing temporal left in them. Moving the property to a child
+// is then a substitution on those atoms and nothing else: the states and the
+// transition relation are not touched. So the transported property accepts
+// the corresponding language by construction, rather than by an argument
+// about how each temporal operator was rewritten.
+//
+// Second, the automaton is what an unbounded engine needs anyway. A monitor
+// spliced into the transition system turns "does this property hold" into a
+// reachability question, which k-induction, BDD and IC3 can all answer;
+// bounded unwinding of the SVA is not the only option.
+//
+// Note the polarity. Following the underlying engine, the automaton is built
+// for the NEGATION of the property, so it accepts exactly the traces that
+// violate it and `errorSignal` means the property has failed. Do not read
+// `errorSignal` as "the property holds here".
+//
+// Building a monitor shells out to Spot's `ltl2tgba`. Spot is GPL-3 and is
+// not part of this repository; it is called as a separate program. When it is
+// absent, or when the property falls outside the fragment that maps to LTL,
+// monitors() reports that property as unsupported instead of failing the run
+// — a design will generally have some properties that convert and some that
+// do not.
+
+#ifndef VEVAL_AUTOMATON_BUECHIMONITOR_H
+#define VEVAL_AUTOMATON_BUECHIMONITOR_H
+
+#include <util/std_expr.h>
+
+#include <iosfwd>
+#include <map>
+#include <string>
+#include <vector>
+
+class message_handlert;
+class transition_systemt;
+
+namespace veval {
+namespace automaton {
+
+struct Monitor {
+    // The property this monitor came from, as the design names it.
+    std::string property;
+    // What the frontend made of the property, before conversion. Kept so a
+    // reader can see what was converted.
+    std::string sourceExpr;
+
+    // The automaton's own state. Not a design signal, and never substituted.
+    symbol_exprt stateSymbol{irep_idt{}, typet{}};
+    // Constraints over stateSymbol and the design's signals.
+    exprt init, trans;
+    // True on a trace that violates the property.
+    exprt errorSignal;
+    // Non-false when the property has a liveness part.
+    exprt livenessSignal;
+
+    // How many states the automaton has, counting from the type width.
+    std::size_t stateCount() const;
+
+    // Every accepting state has an unconditional self-loop, so the property
+    // is decided by reachability alone.
+    bool isSafetyOnly() const { return livenessSignal.is_false(); }
+
+    // Design signals the atomic propositions mention, in a stable order.
+    // These, and only these, are what a transport substitutes.
+    std::vector<symbol_exprt> atomSymbols() const;
+};
+
+struct UnsupportedProperty {
+    std::string property;
+    std::string reason;
+};
+
+struct MonitorSet {
+    std::vector<Monitor> monitors;
+    std::vector<UnsupportedProperty> unsupported;
+};
+
+// Convert every property of the design into a monitor.
+MonitorSet monitors(const transition_systemt&, message_handlert&);
+
+// Substitute design signals throughout the atomic propositions. The state
+// symbol, the states and the transition structure are left alone, which is
+// what makes the result the same automaton over a renamed alphabet.
+//
+// Symbols absent from `substitution` are kept as they are; it is the
+// caller's job to decide whether a monitor that still mentions signals
+// outside the child is usable.
+Monitor substituteAtoms(const Monitor&,
+                        const std::map<irep_idt, exprt>& substitution);
+
+void writeText(const MonitorSet&, std::ostream&);
+void writeJson(const MonitorSet&, std::ostream&);
+
+}  // namespace automaton
+}  // namespace veval
+
+#endif  // VEVAL_AUTOMATON_BUECHIMONITOR_H

@@ -14,6 +14,7 @@ DEFINES   = -DHAVE_MINISAT2 -DLOCAL_IREP_IDS='<hw_cbmc_irep_ids.h>'
 
 SRC = \
   main.cpp \
+  automaton/BuechiMonitor.cpp \
   frontend/ElaboratedDesign.cpp \
   transport/ConnectionMap.cpp
 
@@ -42,15 +43,29 @@ LIBS = \
   $(CBMC_SRC)/util/util.a \
   $(CBMC_SRC)/big-int/big-int.a
 
+# One executable per test, colocated with the code it tests.
+TESTS = transport/test_connection_map
+
+LIB_OBJ = $(filter-out main.o, $(OBJ))
+
 all: veval
 
 veval: $(OBJ)
 	$(CXX) -o $@ -Wl,--start-group $(OBJ) $(EBMC_OBJ) $(LIBS) -Wl,--end-group
 
+$(TESTS): %: %.o $(LIB_OBJ)
+	$(CXX) -o $@ -Wl,--start-group $< $(LIB_OBJ) $(EBMC_OBJ) $(LIBS) \
+	  -Wl,--end-group
+
+tests: $(TESTS)
+
+check: $(TESTS)
+	@rc=0; for t in $(TESTS); do echo "== $$t"; ./$$t || rc=1; done; exit $$rc
+
 %.o: %.cpp
 	$(CXX) -c $(CXXFLAGS) $(INCLUDES) $(DEFINES) -o $@ $<
 
 clean:
-	rm -f $(OBJ) veval
+	rm -f $(OBJ) $(addsuffix .o, $(TESTS)) $(TESTS) veval
 
-.PHONY: all clean
+.PHONY: all tests check clean

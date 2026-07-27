@@ -7,6 +7,8 @@
 
 #include <ebmc/build_transition_system.h>
 #include <ebmc/transition_system.h>
+#include <langapi/mode.h>
+#include <verilog/verilog_language.h>
 
 #include <stdexcept>
 
@@ -32,7 +34,20 @@ ElaboratedDesign& ElaboratedDesign::operator=(ElaboratedDesign&&) noexcept =
     default;
 ElaboratedDesign::~ElaboratedDesign() = default;
 
+// langapi keeps one global registry, and anything that prints an expression
+// looks a symbol's mode up in it. Registering nothing does not merely lose
+// pretty-printing: it trips an invariant and aborts the process. Only Verilog
+// is registered, because that is all this project reads.
+static void registerLanguages() {
+    static bool done = false;
+    if (done) return;
+    register_language(new_verilog_language);
+    done = true;
+}
+
 ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
+    registerLanguages();
+
     if (options.top.empty())
         throw std::runtime_error("elaborate: a top module is required");
     if (options.files.empty())
@@ -94,6 +109,10 @@ ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
 
 const transition_systemt& ElaboratedDesign::transitionSystem() const {
     return *impl->transitionSystem;
+}
+
+message_handlert& ElaboratedDesign::messageHandler() const {
+    return *impl->messageHandler;
 }
 
 std::string ElaboratedDesign::top() const {

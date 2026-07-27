@@ -4,6 +4,7 @@
 // frontend/ and transport/, and print. Anything worth testing lives in those
 // directories, not here.
 
+#include "automaton/BuechiMonitor.h"
 #include "frontend/ElaboratedDesign.h"
 #include "transport/ConnectionMap.h"
 
@@ -23,6 +24,7 @@ void usage() {
            "\n"
            "Commands:\n"
            "  sigma            print the connection map of the top module\n"
+           "  automaton        print each property as a monitor automaton\n"
            "\n"
            "Options:\n"
            "  --top MODULE     top module (required)\n"
@@ -95,6 +97,20 @@ int runSigma(const Invocation& invocation) {
     return 0;
 }
 
+int runAutomaton(const Invocation& invocation) {
+    auto design =
+        veval::frontend::ElaboratedDesign::elaborate(invocation.options);
+    auto set = veval::automaton::monitors(design.transitionSystem(),
+                                          design.messageHandler());
+
+    if (invocation.json)
+        veval::automaton::writeJson(set, std::cout);
+    else
+        veval::automaton::writeText(set, std::cout);
+
+    return set.monitors.empty() && !set.unsupported.empty() ? 1 : 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -108,6 +124,7 @@ int main(int argc, char** argv) {
         auto invocation = parseArgs(argc, argv);
 
         if (invocation.command == "sigma") return runSigma(invocation);
+        if (invocation.command == "automaton") return runAutomaton(invocation);
 
         std::cerr << "veval: unknown command '" << invocation.command << "'\n";
         usage();
