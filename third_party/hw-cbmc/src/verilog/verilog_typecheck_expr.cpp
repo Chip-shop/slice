@@ -1822,10 +1822,16 @@ exprt verilog_typecheck_exprt::convert_verilog_identifier(
           << "invalid genvar value";
       }
 
-      std::size_t bits = address_bits(int_value + 1);
+      // A genvar is an integer (1800-2017 27.4), so give the constant the
+      // width of one. Sizing it to the value instead -- address_bits(i + 1)
+      // -- makes the constant for i = 0 zero bits wide, and any expression
+      // built on it, an index into a vector above all, then folds to
+      // something that is not what was written. That failure is silent: a
+      // port bound to `a[i]` inside a generate loop ends up connected to a
+      // constant rather than to a bit of `a`.
       source_locationt source_location=expr.source_location();
 
-      exprt result=from_integer(int_value, unsignedbv_typet(bits));
+      exprt result = from_integer(int_value, signedbv_typet{32});
       result.add_source_location()=source_location;
       return result;
     }

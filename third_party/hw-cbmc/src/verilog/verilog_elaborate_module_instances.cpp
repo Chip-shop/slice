@@ -162,8 +162,22 @@ void verilog_typecheckt::elaborate_module_instances(
   }
   else if(module_item.id() == ID_set_genvars)
   {
+    // Restore the genvar values that were current when this item was
+    // generated. Descending without doing so elaborates the instance -- its
+    // port connections above all -- against whatever the loop counter
+    // finished on, so `.c(a[i])` inside a generate loop silently becomes a
+    // connection to `a[<final i>]`, and to a constant when that is out of
+    // range. Sibling items must not see these values, hence the restore.
+    auto saved_genvars = genvars;
+
+    genvars.clear();
+    for(auto &var : to_verilog_set_genvars(module_item).variables())
+      genvars[id2string(var.first)] = string2integer(var.second.id_string());
+
     elaborate_module_instances(
       to_verilog_set_genvars(module_item).module_item());
+
+    genvars = std::move(saved_genvars);
   }
 }
 

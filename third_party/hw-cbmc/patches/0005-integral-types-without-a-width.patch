@@ -1,85 +1,23 @@
 diff --git a/third_party/hw-cbmc/src/verilog/verilog_typecheck_expr.cpp b/third_party/hw-cbmc/src/verilog/verilog_typecheck_expr.cpp
-index 70ff798..603a803 100644
+index 603a803..9cd7181 100644
 --- a/third_party/hw-cbmc/src/verilog/verilog_typecheck_expr.cpp
 +++ b/third_party/hw-cbmc/src/verilog/verilog_typecheck_expr.cpp
-@@ -1423,7 +1423,12 @@ exprt verilog_typecheck_exprt::convert_system_function(function_call_exprt expr)
-         << "$clog2 takes one argument";
+@@ -1822,10 +1822,16 @@ exprt verilog_typecheck_exprt::convert_verilog_identifier(
+           << "invalid genvar value";
+       }
+ 
+-      std::size_t bits = address_bits(int_value + 1);
++      // A genvar is an integer (1800-2017 27.4), so give the constant the
++      // width of one. Sizing it to the value instead -- address_bits(i + 1)
++      // -- makes the constant for i = 0 zero bits wide, and any expression
++      // built on it, an index into a vector above all, then folds to
++      // something that is not what was written. That failure is silent: a
++      // port bound to `a[i]` inside a generate loop ends up connected to a
++      // constant rather than to a bit of `a`.
+       source_locationt source_location=expr.source_location();
+ 
+-      exprt result=from_integer(int_value, unsignedbv_typet(bits));
++      exprt result = from_integer(int_value, signedbv_typet{32});
+       result.add_source_location()=source_location;
+       return result;
      }
- 
--    expr.type() = integer_typet();
-+    // 1800-2017 20.8.1: $clog2 returns an integer, i.e. a 32-bit signed
-+    // value. Giving it the mathematical integer type instead leaves the
-+    // result without a width, and `localparam int W = $clog2(N)` then cannot
-+    // be used as one -- constant folding hands back the untyped constant and
-+    // overwrites the declared type.
-+    expr.type() = signedbv_typet{32};
- 
-     return std::move(expr);
-   }
-@@ -2349,14 +2354,14 @@ exprt verilog_typecheck_exprt::elaborate_constant_system_function_call(
- 
-     // SystemVerilog (20.8.1, page 567)
-     if(*value_opt == 0 || *value_opt == 1)
--      return from_integer(0, integer_typet());
-+      return from_integer(0, signedbv_typet{32});
-     else
-     {
-       mp_integer result = 1;
-       for(mp_integer x = 2; x < *value_opt; ++result, x *= 2)
-         ;
- 
--      return from_integer(result, integer_typet());
-+      return from_integer(result, signedbv_typet{32});
-     }
-   }
-   else if(base_name == "$typename")
-@@ -3735,6 +3740,19 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
-     auto new_size = convert_integer_constant_expression(expr.lhs());
-     expr.lhs() = from_integer(new_size, natural_typet{});
-     auto new_size_int = numeric_cast_v<std::size_t>(new_size);
-+
-+    // The operand may still be an integral type with no bit-vector width:
-+    // `integer` (1800-2017 6.11), or the mathematical integer that system
-+    // functions such as $clog2 produce. Both are 32-bit signed when a width
-+    // is called for, so give them one before deciding the cast's result
-+    // type -- otherwise `WIDTH'($clog2(N))`, an everyday idiom, is rejected.
-+    if(
-+      expr.rhs().type().id() == ID_integer ||
-+      expr.rhs().type().id() == ID_verilog_integer)
-+    {
-+      expr.rhs() = typecast_exprt{std::move(expr.rhs()), signedbv_typet{32}};
-+    }
-+
-     auto &op_type = expr.rhs().type();
- 
-     if(op_type.id() == ID_signedbv)
-@@ -3984,9 +4002,29 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
-     if(!is_four_valued(expr.op0().type()))
-       make_boolean(expr.op0());
- 
-+    // Both branches the same enum? Then so is the result. tc_binary_expr
-+    // resolves widths and signedness and drops the enum tag on the way, which
-+    // would make `cond ? SOME_ENUM : OTHER_ENUM` unassignable to a variable
-+    // of that very enum (1800-2017 6.19.3 forbids assigning a plain vector).
-+    auto enum_identifier = [](const typet &type) -> irep_idt {
-+      return type.get(ID_C_verilog_type) == ID_verilog_enum
-+               ? type.get(ID_C_identifier)
-+               : irep_idt{};
-+    };
-+    auto enum_type = enum_identifier(expr.op1().type());
-+    bool same_enum = !enum_type.empty() &&
-+                     enum_type == enum_identifier(expr.op2().type());
-+    auto enum_result_type = expr.op1().type();
-+
-     tc_binary_expr(expr, expr.op1(), expr.op2());
-     expr.type()=expr.op1().type();
- 
-+    if(same_enum)
-+    {
-+      expr.type() = enum_result_type;
-+      return std::move(expr);
-+    }
-+
-     // anything four valued?
-     if(is_four_valued(expr.op0().type()) || is_four_valued(expr.type()))
-     {
