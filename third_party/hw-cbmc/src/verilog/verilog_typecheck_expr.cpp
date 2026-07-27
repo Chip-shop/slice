@@ -1940,16 +1940,25 @@ exprt verilog_typecheck_exprt::convert_hierarchical_identifier(
         auto member_name =
           id2string(to_verilog_identifier_expr(expr.rhs()).base_name());
 
-        // The block may sit in the current scope or, more often, at module
-        // level: a loop referring back to its own earlier iteration names a
-        // sibling of the block it is written in.
-        for(const auto &prefix :
-            {id2string(hierarchical_identifier(block_name)),
-             id2string(verilog_root_module_identifier()) + '.' + block_name})
+        // Walk outwards from the current scope. A loop that refers back to
+        // its own earlier iteration is written inside `g[i]` and names
+        // `g[i-1]`, a sibling, so the block is found one level out rather
+        // than where the reference sits.
+        auto qualified = id2string(hierarchical_identifier(block_name));
+        auto scope = qualified.substr(0, qualified.size() - block_name.size());
+
+        while(!scope.empty())
         {
           const symbolt *symbol;
-          if(!ns.lookup(prefix + '.' + member_name, symbol))
+          if(!ns.lookup(scope + block_name + '.' + member_name, symbol))
             return symbol->symbol_expr().with_source_location(expr);
+
+          // Drop the innermost component of the scope, keeping its trailing
+          // separator, and try the next level out.
+          auto cut = scope.rfind('.', scope.size() - 2);
+          if(cut == std::string::npos)
+            break;
+          scope.erase(cut + 1);
         }
       }
     }
