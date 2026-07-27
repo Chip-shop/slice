@@ -1,1 +1,1 @@
-const char *EBMC_VERSION="6.0 (2a39b9b-dirty)";
+const char *EBMC_VERSION="6.0 (cf3a628-dirty)";

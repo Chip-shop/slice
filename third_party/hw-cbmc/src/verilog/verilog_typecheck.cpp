@@ -509,6 +509,12 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
   }
 
   // interpret it
+  //
+  // A function declared in a package skips the typechecking branch above,
+  // which is the only other place this is set, so set it here: the
+  // interpreter needs it to know which variable a `return' assigns to.
+  function_or_task_name = function_symbol.name;
+
   for(auto &statement : function_body.statements())
     verilog_interpreter(statement);
 
