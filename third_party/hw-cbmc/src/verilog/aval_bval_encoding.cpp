@@ -658,6 +658,18 @@ exprt aval_bval(const typecast_exprt &expr)
     // four-valued to two-valued
     return typecast_exprt{aval(expr.op()), dest_type};
   }
+  else if(
+    dest_type.id() == ID_struct || dest_type.id() == ID_union ||
+    dest_type.id() == ID_verilog_enum)
+  {
+    // A packed aggregate is a bit-vector underneath, so this is the
+    // four-valued to two-valued case: keep the value plane and drop the x/z
+    // one. Casting a four-valued vector to a packed struct is how the
+    // TileLink library unpacks a channel, and without this the aggregate
+    // fell off the end of this dispatch into a failed precondition -- an
+    // invariant violation with a backtrace, rather than a diagnostic.
+    return typecast_exprt{aval(expr.op()), dest_type};
+  }
   else
     PRECONDITION(false);
 }
