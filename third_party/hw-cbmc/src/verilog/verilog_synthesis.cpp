@@ -675,7 +675,7 @@ void verilog_synthesist::assignment_rec(
     return;
   }
 
-  if(!symbol.is_lvalue)
+  if(!symbol.is_lvalue && demoted_to_wire.find(symbol.name) == demoted_to_wire.end())
   {
     throw errort().with_location(lhs.source_location())
       << "assignment to non-variable";
@@ -2247,6 +2247,7 @@ void verilog_synthesist::synth_force_rec(
     warning() << "Making " << symbol.display_name() << " a wire" << eom;
     symbolt &writeable_symbol = symbol_table_lookup(symbol.name);
     writeable_symbol.is_lvalue = false;
+    demoted_to_wire.insert(symbol.name);
   }
 
   auto lhs_synth = synth_expr(lhs, symbol_statet::CURRENT);
