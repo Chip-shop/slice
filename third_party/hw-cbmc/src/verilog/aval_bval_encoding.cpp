@@ -660,7 +660,9 @@ exprt aval_bval(const typecast_exprt &expr)
   }
   else if(
     dest_type.id() == ID_struct || dest_type.id() == ID_union ||
-    dest_type.id() == ID_verilog_enum)
+    dest_type.id() == ID_verilog_enum ||
+    (dest_type.id() == ID_array &&
+     dest_type.get(ID_C_verilog_type) != ID_verilog_unpacked_array))
   {
     // A packed aggregate is a bit-vector underneath, so this is the
     // four-valued to two-valued case: keep the value plane and drop the x/z
@@ -668,6 +670,10 @@ exprt aval_bval(const typecast_exprt &expr)
     // TileLink library unpacks a channel, and without this the aggregate
     // fell off the end of this dispatch into a failed precondition -- an
     // invariant violation with a backtrace, rather than a diagnostic.
+    //
+    // An UNPACKED array is deliberately excluded: it is not a bit-vector,
+    // and pretending otherwise would silently produce a nonsense value
+    // instead of stopping.
     return typecast_exprt{aval(expr.op()), dest_type};
   }
   else
