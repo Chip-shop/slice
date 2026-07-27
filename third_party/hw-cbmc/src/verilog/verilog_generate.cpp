@@ -344,6 +344,36 @@ Function: verilog_typecheckt::elaborate_generate_for
 
 \*******************************************************************/
 
+static irep_idt compound_assign_operator(const irep_idt &statement)
+{
+  if(statement == ID_verilog_blocking_assign_plus)
+    return ID_plus;
+  else if(statement == ID_verilog_blocking_assign_minus)
+    return ID_minus;
+  else if(statement == ID_verilog_blocking_assign_mult)
+    return ID_mult;
+  else if(statement == ID_verilog_blocking_assign_div)
+    return ID_div;
+  else if(statement == ID_verilog_blocking_assign_mod)
+    return ID_mod;
+  else if(statement == ID_verilog_blocking_assign_bitand)
+    return ID_bitand;
+  else if(statement == ID_verilog_blocking_assign_bitor)
+    return ID_bitor;
+  else if(statement == ID_verilog_blocking_assign_bitxor)
+    return ID_bitxor;
+  else if(statement == ID_verilog_blocking_assign_lshr)
+    return ID_lshr;
+  else if(statement == ID_verilog_blocking_assign_lshl)
+    return ID_shl;
+  else if(statement == ID_verilog_blocking_assign_ashr)
+    return ID_ashr;
+  else if(statement == ID_verilog_blocking_assign_ashl)
+    return ID_shl;
+  else
+    return irep_idt{};
+}
+
 void verilog_typecheckt::elaborate_generate_for(
   const verilog_generate_fort &for_statement,
   module_itemst &dest)
@@ -380,10 +410,23 @@ void verilog_typecheckt::elaborate_generate_for(
     // Now increase/decrease the loop counter.
     {
       auto statement = for_statement.iteration().id();
-      if(statement == ID_generate_assign)
+      if(statement == ID_generate_assign || statement == ID_verilog_blocking_assign)
       {
+        auto &binary = to_binary_expr(for_statement.iteration());
         elaborate_generate_assign(
-          to_verilog_generate_assign(for_statement.iteration()), dest);
+          verilog_generate_assignt{binary.op0(), binary.op1()}, dest);
+      }
+      else if(auto compound = compound_assign_operator(statement);
+              !compound.empty())
+      {
+        // `h *= 2' means `h = h * 2'. The operator used to be dropped by the
+        // parser, which made every compound iteration a plain assignment, so
+        // the loop variable never advanced and elaboration ran forever.
+        auto &binary = to_binary_expr(for_statement.iteration());
+        auto new_value =
+          binary_exprt{binary.op0(), compound, binary.op1(), typet{}};
+        elaborate_generate_assign(
+          verilog_generate_assignt{binary.op0(), std::move(new_value)}, dest);
       }
       else if(statement == ID_preincrement || statement == ID_predecrement)
       {

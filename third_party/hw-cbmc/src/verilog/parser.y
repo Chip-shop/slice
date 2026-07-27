@@ -3914,7 +3914,12 @@ genvar_initialization:
 
 genvar_iteration:
           genvar_identifier assignment_operator genvar_expression
-                { init($$, ID_generate_assign); mto($$, $1); mto($$, $3); }
+                { // Keep the operator: `h *= 2' is not `h = 2'. Dropping it
+                  // turned every compound genvar iteration into a plain
+                  // assignment, so the loop variable never advanced and
+                  // elaboration did not terminate.
+                  init($$, stack_expr($2).id());
+                  mto($$, $1); mto($$, $3); }
         | inc_or_dec_operator genvar_identifier
                 { $$ = $1; mto($$, $2); }
         | genvar_identifier inc_or_dec_operator
