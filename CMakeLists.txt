@@ -1,0 +1,99 @@
+# The veval build.
+#
+# Only src/ is built here. third_party/hw-cbmc keeps its own upstream make
+# build, on purpose: leaving it untouched is what lets us say the vendored
+# tree is verbatim. Build it once first:
+#
+#   make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download
+#   make -C third_party/hw-cbmc/src -j"$(nproc)"
+#
+# This file then links against the libraries that produced.
+
+cmake_minimum_required(VERSION 3.16)
+project(veval CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
+set(VEVAL_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+set(HW_CBMC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/hw-cbmc)
+set(EBMC_SRC ${HW_CBMC}/src)
+set(CBMC_SRC ${HW_CBMC}/lib/cbmc/src)
+set(MINISAT ${HW_CBMC}/lib/cbmc/minisat-2.2.1)
+
+if(NOT EXISTS ${EBMC_SRC}/verilog/verilog.a)
+    message(FATAL_ERROR
+        "third_party/hw-cbmc has not been built. Run:\n"
+        "  make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download\n"
+        "  make -C third_party/hw-cbmc/src -j\"$(nproc)\"")
+endif()
+
+# --- the vendored engine, as one usage requirement --------------------------
+# LOCAL_IREP_IDS is load-bearing: hw-cbmc adds its own irep ids to CBMC's
+# table through it, and a translation unit compiled without it will disagree
+# with the libraries about what ID_verilog_module_instance is.
+add_library(ebmc_engine INTERFACE)
+target_include_directories(ebmc_engine INTERFACE
+    ${EBMC_SRC} ${CBMC_SRC} ${MINISAT})
+target_compile_definitions(ebmc_engine INTERFACE
+    HAVE_MINISAT2 "LOCAL_IREP_IDS=<hw_cbmc_irep_ids.h>")
+
+# Everything of ebmc except its own entry point.
+file(GLOB EBMC_OBJECTS ${EBMC_SRC}/ebmc/*.o ${EBMC_SRC}/ebmc/cegar/*.o)
+list(REMOVE_ITEM EBMC_OBJECTS ${EBMC_SRC}/ebmc/main.o)
+
+# The archives are mutually recursive, so they need a link group.
+target_link_libraries(ebmc_engine INTERFACE
+    -Wl,--start-group
+    ${EBMC_OBJECTS}
+    ${EBMC_SRC}/temporal-logic/temporal-logic.a
+    ${EBMC_SRC}/trans-netlist/trans-netlist.a
+    ${EBMC_SRC}/trans-word-level/trans-word-level.a
+    ${EBMC_SRC}/aiger/aiger.a
+    ${EBMC_SRC}/btor/btor.a
+    ${EBMC_SRC}/smvlang/smvlang.a
+    ${EBMC_SRC}/verilog/verilog.a
+    ${EBMC_SRC}/vhdl/vhdl.a
+    ${EBMC_SRC}/new-ic3/new-ic3.a
+    ${EBMC_SRC}/ic3/libic3.a
+    ${EBMC_SRC}/ic3/minisat/build/release/lib/libminisat.a
+    ${CBMC_SRC}/solvers/solvers.a
+    ${CBMC_SRC}/langapi/langapi.a
+    ${CBMC_SRC}/goto-programs/xml_expr.o
+    ${CBMC_SRC}/util/util.a
+    ${CBMC_SRC}/big-int/big-int.a
+    -Wl,--end-group)
+
+# --- one library per role ---------------------------------------------------
+add_library(veval_frontend STATIC ${VEVAL_SRC}/frontend/ElaboratedDesign.cpp)
+target_link_libraries(veval_frontend PUBLIC ebmc_engine)
+target_include_directories(veval_frontend PUBLIC ${VEVAL_SRC})
+
+add_library(veval_automaton STATIC ${VEVAL_SRC}/automaton/BuechiMonitor.cpp)
+target_link_libraries(veval_automaton PUBLIC veval_frontend)
+
+add_library(veval_transport STATIC
+    ${VEVAL_SRC}/transport/ConnectionMap.cpp
+    ${VEVAL_SRC}/transport/PropertyTransport.cpp)
+target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
+
+# --- executables ------------------------------------------------------------
+add_executable(veval ${VEVAL_SRC}/main.cpp)
+target_link_libraries(veval PRIVATE veval_transport veval_automaton)
+
+# --- tests ------------------------------------------------------------------
+enable_testing()
+
+add_executable(test_connection_map
+    ${VEVAL_SRC}/transport/test_connection_map.cpp)
+target_link_libraries(test_connection_map PRIVATE veval_transport)
+add_test(NAME connection_map COMMAND test_connection_map)
+
+add_executable(test_property_transport
+    ${VEVAL_SRC}/transport/test_property_transport.cpp)
+target_link_libraries(test_property_transport PRIVATE veval_transport)
+# Needs Spot's ltl2tgba on PATH to build a monitor at all.
+add_test(NAME property_transport COMMAND test_property_transport)

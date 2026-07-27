@@ -1,0 +1,100 @@
+// PropertyTransport: move a property stated at a parent's boundary down an
+// instantiation edge, so the child can be proved on its own.
+//
+// The two halves this joins are sigma (ConnectionMap) and the monitor
+// automaton (BuechiMonitor). The monitor's atoms are expressions over the
+// parent's signals; sigma says what each of the child's ports is bound to on
+// the parent's side. Rewriting the atoms through sigma gives a monitor over
+// the child's ports, with the automaton itself untouched.
+//
+// Direction is the thing to keep straight. Sigma maps child port -> parent
+// expression, and transporting downwards needs the inverse. That inverse
+// exists when a port is bound to a whole signal: the parent's `sig` is the
+// child's `port`, so an atom mentioning `sig` becomes one mentioning `port`.
+// It does not exist when the parent computes what it drives -- `.p(a & b)`
+// cannot tell you what `a` is from inside the child -- and it exists only
+// over some bits when the binding is a slice.
+//
+// So a transport is not a yes or no. It is:
+//
+//   Full     every signal the property mentions reaches the child whole. The
+//            transported monitor is equivalent on this edge.
+//   Partial  some signals reach it only through a slice or concatenation.
+//            The transported monitor is about those bits; the rest of the
+//            original property is not carried, and `unreachable` says which.
+//   Blocked  a signal the property depends on is computed by the parent, or
+//            is local to the parent and never reaches this child at all.
+//
+// Blocked is a normal outcome, not an error. Most properties of a parent have
+// nothing to do with most of its children, and saying so precisely is more
+// useful than a monitor that quietly refers to signals the child does not
+// have.
+
+#ifndef VEVAL_TRANSPORT_PROPERTYTRANSPORT_H
+#define VEVAL_TRANSPORT_PROPERTYTRANSPORT_H
+
+#include "../automaton/BuechiMonitor.h"
+#include "ConnectionMap.h"
+
+#include <iosfwd>
+#include <string>
+#include <vector>
+
+namespace veval {
+namespace transport {
+
+enum class TransportResult {
+    Full,
+    Partial,
+    Blocked,
+};
+
+std::string toString(TransportResult);
+
+// What happened to one signal the property mentions.
+struct SignalFate {
+    // The parent's name for it.
+    std::string parentSignal;
+    // The child port it became, empty when it did not transport.
+    std::string childPort;
+    // Whole, Partial, Constant or Computed, as sigma classified the binding
+    // it went through. Absent from `reached` means it never reached the
+    // child.
+    BindingKind through = BindingKind::Computed;
+    bool reached = false;
+    // Why not, when it did not.
+    std::string blockedBy;
+};
+
+struct Transport {
+    std::string property;
+    // The edge this went down, e.g. "top.u_c0 : child".
+    std::string instance;
+    std::string module;
+
+    TransportResult result = TransportResult::Blocked;
+    // The monitor over the child's ports. Only meaningful when the result is
+    // Full or Partial.
+    automaton::Monitor monitor;
+
+    std::vector<SignalFate> fates;
+
+    // The signals that stopped the transport, for a one-line explanation.
+    std::vector<std::string> unreachable() const;
+};
+
+// Push one property down one edge.
+Transport transportDown(const automaton::Monitor&, const InstanceEdge&);
+
+// Push every property down every edge. Blocked results are kept: knowing a
+// property does not reach a child is part of the answer.
+std::vector<Transport> transportAll(const automaton::MonitorSet&,
+                                    const std::vector<InstanceEdge>&);
+
+void writeText(const std::vector<Transport>&, std::ostream&);
+void writeJson(const std::vector<Transport>&, std::ostream&);
+
+}  // namespace transport
+}  // namespace veval
+
+#endif  // VEVAL_TRANSPORT_PROPERTYTRANSPORT_H

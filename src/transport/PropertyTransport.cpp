@@ -1,0 +1,261 @@
+#include "PropertyTransport.h"
+
+#include "../frontend/ElaboratedDesign.h"
+
+#include <util/format_expr.h>
+#include <util/std_expr.h>
+
+#include <algorithm>
+#include <map>
+#include <ostream>
+#include <sstream>
+#include <set>
+
+namespace veval {
+namespace transport {
+
+std::string toString(TransportResult result) {
+    switch (result) {
+        case TransportResult::Full:
+            return "full";
+        case TransportResult::Partial:
+            return "partial";
+        case TransportResult::Blocked:
+            return "blocked";
+    }
+    return "?";
+}
+
+namespace {
+
+std::string display(const irep_idt& identifier) {
+    return frontend::displayName(id2string(identifier));
+}
+
+std::string escape(const std::string& s) {
+    std::string result;
+    result.reserve(s.size() + 8);
+    for (char ch : s) {
+        if (ch == '"' || ch == '\\')
+            result += '\\', result += ch;
+        else if (ch == '\n')
+            result += "\\n";
+        else if (static_cast<unsigned char>(ch) >= 0x20)
+            result += ch;
+    }
+    return result;
+}
+
+// The inverse of sigma, as far as it exists.
+//
+// Sigma binds a child port to a parent expression. Going down, we want the
+// other direction, and it is only available when the parent expression is a
+// bare signal -- then that signal IS the port, seen from outside. A slice
+// binding is recorded too, because the signal does reach the child, just not
+// whole; the caller downgrades the transport rather than substituting, since
+// substituting `sig` by a port that only carries some of its bits would be
+// wrong.
+struct Inverse {
+    // parent signal -> the child port that equals it
+    std::map<irep_idt, exprt> whole;
+    // parent signal -> how it reaches the child, when not whole
+    std::map<irep_idt, BindingKind> partial;
+    // parent signal -> the port it feeds through parent-side computation
+    std::map<irep_idt, std::string> computed;
+};
+
+Inverse invert(const InstanceEdge& edge) {
+    Inverse inverse;
+
+    for (const auto& binding : edge.bindings) {
+        auto symbols = binding.parentSymbols();
+
+        switch (binding.kind) {
+            case BindingKind::Whole:
+                // Exactly one symbol, and it is the whole of it.
+                if (symbols.size() == 1)
+                    inverse.whole.emplace(symbols.front().get_identifier(),
+                                          binding.port);
+                break;
+
+            case BindingKind::Partial:
+                for (const auto& symbol : symbols)
+                    inverse.partial.emplace(symbol.get_identifier(),
+                                            BindingKind::Partial);
+                break;
+
+            case BindingKind::Computed:
+                for (const auto& symbol : symbols)
+                    inverse.computed.emplace(
+                        symbol.get_identifier(),
+                        display(binding.port.get_identifier()));
+                break;
+
+            case BindingKind::Constant:
+                // Carries no parent signal, so nothing to invert.
+                break;
+        }
+    }
+
+    // A signal that is bound whole somewhere is transportable, even if it
+    // also feeds a computed port elsewhere. Prefer the usable binding.
+    for (const auto& entry : inverse.whole) {
+        inverse.partial.erase(entry.first);
+        inverse.computed.erase(entry.first);
+    }
+
+    return inverse;
+}
+
+}  // namespace
+
+std::vector<std::string> Transport::unreachable() const {
+    std::vector<std::string> result;
+    for (const auto& fate : fates)
+        if (!fate.reached) result.push_back(fate.parentSignal);
+    return result;
+}
+
+Transport transportDown(const automaton::Monitor& monitor,
+                        const InstanceEdge& edge) {
+    Transport transport;
+    transport.property = monitor.property;
+    transport.instance = edge.instance;
+    transport.module = edge.module;
+
+    const auto inverse = invert(edge);
+
+    std::map<irep_idt, exprt> substitution;
+    bool anyPartial = false, anyBlocked = false;
+
+    for (const auto& symbol : monitor.atomSymbols()) {
+        const auto& identifier = symbol.get_identifier();
+
+        SignalFate fate;
+        fate.parentSignal = display(identifier);
+
+        auto whole = inverse.whole.find(identifier);
+        if (whole != inverse.whole.end()) {
+            fate.childPort = display(to_symbol_expr(whole->second)
+                                         .get_identifier());
+            fate.through = BindingKind::Whole;
+            fate.reached = true;
+            substitution.emplace(identifier, whole->second);
+            transport.fates.push_back(std::move(fate));
+            continue;
+        }
+
+        auto partial = inverse.partial.find(identifier);
+        if (partial != inverse.partial.end()) {
+            // The signal does reach the child, but only some of its bits. We
+            // do not substitute: a port carrying part of `sig` is not `sig`,
+            // and pretending otherwise would silently change the property.
+            fate.through = BindingKind::Partial;
+            fate.blockedBy = "reaches the child only through a slice";
+            anyPartial = true;
+            transport.fates.push_back(std::move(fate));
+            continue;
+        }
+
+        auto computed = inverse.computed.find(identifier);
+        if (computed != inverse.computed.end()) {
+            fate.through = BindingKind::Computed;
+            fate.blockedBy =
+                "the parent computes what it drives into " + computed->second;
+        } else {
+            fate.blockedBy = "does not reach this instance";
+        }
+        anyBlocked = true;
+        transport.fates.push_back(std::move(fate));
+    }
+
+    if (anyBlocked || substitution.empty())
+        transport.result = TransportResult::Blocked;
+    else if (anyPartial)
+        transport.result = TransportResult::Partial;
+    else
+        transport.result = TransportResult::Full;
+
+    if (transport.result != TransportResult::Blocked)
+        transport.monitor = automaton::substituteAtoms(monitor, substitution);
+
+    return transport;
+}
+
+std::vector<Transport> transportAll(
+    const automaton::MonitorSet& set,
+    const std::vector<InstanceEdge>& edges) {
+    std::vector<Transport> result;
+    for (const auto& monitor : set.monitors)
+        for (const auto& edge : edges)
+            result.push_back(transportDown(monitor, edge));
+    return result;
+}
+
+void writeText(const std::vector<Transport>& transports, std::ostream& out) {
+    std::size_t full = 0, partial = 0, blocked = 0;
+
+    for (const auto& transport : transports) {
+        out << transport.property << "  ->  " << transport.instance << " : "
+            << transport.module << "   [" << toString(transport.result)
+            << "]\n";
+
+        for (const auto& fate : transport.fates) {
+            out << "    " << fate.parentSignal;
+            if (fate.reached)
+                out << "  ->  " << fate.childPort;
+            else
+                out << "  --  " << fate.blockedBy;
+            out << '\n';
+        }
+
+        if (transport.result != TransportResult::Blocked)
+            out << "    error  " << [&] {
+                std::ostringstream s;
+                s << format(transport.monitor.errorSignal);
+                return frontend::displayName(s.str());
+            }() << '\n';
+
+        out << '\n';
+
+        switch (transport.result) {
+            case TransportResult::Full:
+                full++;
+                break;
+            case TransportResult::Partial:
+                partial++;
+                break;
+            case TransportResult::Blocked:
+                blocked++;
+                break;
+        }
+    }
+
+    out << full << " full, " << partial << " partial, " << blocked
+        << " blocked\n";
+}
+
+void writeJson(const std::vector<Transport>& transports, std::ostream& out) {
+    out << "{\n \"transports\": [\n";
+    for (std::size_t i = 0; i < transports.size(); i++) {
+        const auto& transport = transports[i];
+        out << "  {\"property\": \"" << escape(transport.property)
+            << "\", \"instance\": \"" << escape(transport.instance)
+            << "\", \"module\": \"" << escape(transport.module)
+            << "\", \"result\": \"" << toString(transport.result)
+            << "\", \"signals\": [";
+        for (std::size_t f = 0; f < transport.fates.size(); f++) {
+            const auto& fate = transport.fates[f];
+            if (f != 0) out << ", ";
+            out << "{\"parent\": \"" << escape(fate.parentSignal)
+                << "\", \"reached\": " << (fate.reached ? "true" : "false")
+                << ", \"child_port\": \"" << escape(fate.childPort)
+                << "\", \"note\": \"" << escape(fate.blockedBy) << "\"}";
+        }
+        out << "]}" << (i + 1 == transports.size() ? "\n" : ",\n");
+    }
+    out << " ]\n}\n";
+}
+
+}  // namespace transport
+}  // namespace veval

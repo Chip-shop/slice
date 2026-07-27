@@ -7,6 +7,7 @@
 #include "automaton/BuechiMonitor.h"
 #include "frontend/ElaboratedDesign.h"
 #include "transport/ConnectionMap.h"
+#include "transport/PropertyTransport.h"
 
 #include <cstring>
 #include <iostream>
@@ -25,6 +26,7 @@ void usage() {
            "Commands:\n"
            "  sigma            print the connection map of the top module\n"
            "  automaton        print each property as a monitor automaton\n"
+           "  transport        push each property down each instantiation edge\n"
            "\n"
            "Options:\n"
            "  --top MODULE     top module (required)\n"
@@ -111,6 +113,22 @@ int runAutomaton(const Invocation& invocation) {
     return set.monitors.empty() && !set.unsupported.empty() ? 1 : 0;
 }
 
+int runTransport(const Invocation& invocation) {
+    auto design =
+        veval::frontend::ElaboratedDesign::elaborate(invocation.options);
+    auto set = veval::automaton::monitors(design.transitionSystem(),
+                                          design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto transports = veval::transport::transportAll(set, edges);
+
+    if (invocation.json)
+        veval::transport::writeJson(transports, std::cout);
+    else
+        veval::transport::writeText(transports, std::cout);
+
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -125,6 +143,7 @@ int main(int argc, char** argv) {
 
         if (invocation.command == "sigma") return runSigma(invocation);
         if (invocation.command == "automaton") return runAutomaton(invocation);
+        if (invocation.command == "transport") return runTransport(invocation);
 
         std::cerr << "veval: unknown command '" << invocation.command << "'\n";
         usage();

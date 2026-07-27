@@ -26,3 +26,4 @@ third_party/hw-cbmc/lib/glucose-syrup/
 build/
 work/
 *.log
+build/

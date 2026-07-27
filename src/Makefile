@@ -16,7 +16,8 @@ SRC = \
   main.cpp \
   automaton/BuechiMonitor.cpp \
   frontend/ElaboratedDesign.cpp \
-  transport/ConnectionMap.cpp
+  transport/ConnectionMap.cpp \
+  transport/PropertyTransport.cpp
 
 OBJ = $(SRC:.cpp=.o)
 
@@ -44,7 +45,7 @@ LIBS = \
   $(CBMC_SRC)/big-int/big-int.a
 
 # One executable per test, colocated with the code it tests.
-TESTS = transport/test_connection_map
+TESTS = transport/test_connection_map transport/test_property_transport
 
 LIB_OBJ = $(filter-out main.o, $(OBJ))
 

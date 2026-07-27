@@ -1,0 +1,226 @@
+// Spec tests for transport. The properties under test are the ones that make
+// a transported obligation trustworthy: that a property lands on the child it
+// is actually about and nowhere else, that a signal is only substituted when
+// the child really sees all of it, and that the automaton comes through
+// unchanged apart from its atoms.
+//
+// Building a monitor shells out to Spot's ltl2tgba. When it is not on PATH
+// these tests skip rather than fail: Spot is GPL-3 and deliberately not part
+// of this repository, so a checkout without it is a normal state.
+
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <util/format_expr.h>
+
+#include "../automaton/BuechiMonitor.h"
+#include "../frontend/ElaboratedDesign.h"
+#include "ConnectionMap.h"
+#include "PropertyTransport.h"
+
+using veval::frontend::ElaborateOptions;
+using veval::frontend::ElaboratedDesign;
+using veval::transport::Transport;
+using veval::transport::TransportResult;
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const std::string& what) {
+    if (condition) {
+        std::cout << "ok  " << what << "\n";
+    } else {
+        std::cout << "FAIL " << what << "\n";
+        ++failures;
+    }
+}
+
+bool haveSpot() { return std::system("ltl2tgba --version >/dev/null 2>&1") == 0; }
+
+std::string writeTemp(const std::string& name, const std::string& text) {
+    auto path = std::string("/tmp/veval_transport_") + name + ".sv";
+    std::ofstream out(path);
+    out << text;
+    return path;
+}
+
+std::vector<Transport> transportsOf(const std::string& name,
+                                    const std::string& source,
+                                    const std::string& top) {
+    ElaborateOptions options;
+    options.files.push_back(writeTemp(name, source));
+    options.top = top;
+    options.verbosity = 0;
+
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+                                               design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    return veval::transport::transportAll(monitors, edges);
+}
+
+const Transport* find(const std::vector<Transport>& transports,
+                      const std::string& propertySuffix,
+                      const std::string& instanceSuffix) {
+    auto endsWith = [](const std::string& s, const std::string& suffix) {
+        return s.size() >= suffix.size() &&
+               s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
+    };
+    for (const auto& transport : transports)
+        if (endsWith(transport.property, propertySuffix) &&
+            endsWith(transport.instance, instanceSuffix))
+            return &transport;
+    return nullptr;
+}
+
+std::string asString(const exprt& expr) {
+    std::ostringstream out;
+    out << format(expr);
+    return veval::frontend::displayName(out.str());
+}
+
+// Two identical children in a chain. Each parent property is about exactly
+// one of them, and transport should say so without being told.
+const char* chainDesign = R"(
+    module child(input clk, input rst_n, input logic v_i, output logic v_o);
+      always_ff @(posedge clk) v_o <= (!rst_n) ? 1'b0 : v_i;
+    endmodule
+
+    module parent(input clk, input rst_n, input logic go, output logic done);
+      logic mid;
+      child u_c0(.clk(clk), .rst_n(rst_n), .v_i(go),  .v_o(mid));
+      child u_c1(.clk(clk), .rst_n(rst_n), .v_i(mid), .v_o(done));
+      p_reset: assert property (@(posedge clk) !rst_n |=> !done);
+      p_local: assert property (@(posedge clk) go |=> mid);
+    endmodule
+  )";
+
+void testLandsOnTheRightChild() {
+    auto transports = transportsOf("chain", chainDesign, "parent");
+    check(transports.size() == 4, "two properties over two edges");
+
+    struct Case {
+        const char* property;
+        const char* instance;
+        TransportResult expected;
+        const char* what;
+    };
+    const Case cases[] = {
+        {"p_reset", "u_c1", TransportResult::Full,
+         "a property about `done' transports to the child that drives it"},
+        {"p_reset", "u_c0", TransportResult::Blocked,
+         "and is blocked at the child that does not"},
+        {"p_local", "u_c0", TransportResult::Full,
+         "a property about `mid' transports to the child that produces it"},
+        {"p_local", "u_c1", TransportResult::Blocked,
+         "and is blocked at the child that only consumes it"},
+    };
+
+    for (const auto& c : cases) {
+        const auto* transport = find(transports, c.property, c.instance);
+        check(transport != nullptr && transport->result == c.expected, c.what);
+    }
+}
+
+void testBlockedSaysWhy() {
+    auto transports = transportsOf("chain", chainDesign, "parent");
+    const auto* blocked = find(transports, "p_reset", "u_c0");
+    if (blocked == nullptr) {
+        check(false, "the blocked transport is found");
+        return;
+    }
+
+    auto unreachable = blocked->unreachable();
+    check(unreachable.size() == 1, "exactly one signal blocked the transport");
+    check(!unreachable.empty() &&
+              unreachable.front().find("done") != std::string::npos,
+          "and it names `done', the signal that does not reach u_c0");
+}
+
+void testAtomsAreRenamedAndNothingElseIs() {
+    auto transports = transportsOf("chain", chainDesign, "parent");
+    const auto* full = find(transports, "p_reset", "u_c1");
+    if (full == nullptr) {
+        check(false, "the full transport is found");
+        return;
+    }
+
+    auto error = asString(full->monitor.errorSignal);
+    check(error.find("u_c1.v_o") != std::string::npos,
+          "the child's port appears in the transported monitor");
+    check(error.find("parent.done") == std::string::npos,
+          "and the parent's signal no longer does");
+    check(error.find("buechi::state") != std::string::npos,
+          "the automaton's own state is left alone");
+
+    // Same automaton, renamed alphabet: the states must not have moved.
+    ElaborateOptions options;
+    options.files.push_back(writeTemp("chain", chainDesign));
+    options.top = "parent";
+    options.verbosity = 0;
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+                                               design.messageHandler());
+    for (const auto& original : monitors.monitors) {
+        if (original.property != full->property) continue;
+        check(asString(original.init) == asString(full->monitor.init),
+              "the initial state is unchanged by transport");
+        check(original.isSafetyOnly() == full->monitor.isSafetyOnly(),
+              "the acceptance kind is unchanged by transport");
+    }
+}
+
+// A port that sees only some bits of a signal must not be substituted for the
+// whole of it, or the transported property would quietly say something else.
+void testSliceDoesNotSubstitute() {
+    auto transports = transportsOf("slice", R"(
+        module child(input clk, input logic [3:0] a, output logic hit);
+          always_ff @(posedge clk) hit <= |a;
+        endmodule
+
+        module parent(input clk, input logic [7:0] w, output logic hit);
+          child u(.clk(clk), .a(w[3:0]), .hit(hit));
+          p_wide: assert property (@(posedge clk) (w == 8'hFF) |=> hit);
+        endmodule
+      )",
+                                    "parent");
+
+    const auto* transport = find(transports, "p_wide", "u");
+    if (transport == nullptr) {
+        check(false, "the sliced transport is found");
+        return;
+    }
+
+    check(transport->result != TransportResult::Full,
+          "a property over a signal the child sees only part of is not full");
+
+    bool sawSliceNote = false;
+    for (const auto& fate : transport->fates)
+        if (!fate.reached && fate.blockedBy.find("slice") != std::string::npos)
+            sawSliceNote = true;
+    check(sawSliceNote, "and the slice is named as the reason");
+}
+
+}  // namespace
+
+int main() {
+    if (!haveSpot()) {
+        std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
+                     "these tests\n";
+        return 0;
+    }
+
+    testLandsOnTheRightChild();
+    testBlockedSaysWhy();
+    testAtomsAreRenamedAndNothingElseIs();
+    testSliceDoesNotSubstitute();
+
+    std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
+              << " failure(s)\n";
+    return failures == 0 ? 0 : 1;
+}
