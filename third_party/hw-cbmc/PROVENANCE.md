@@ -17,6 +17,9 @@ path upstream's own build system expects (`src/Makefile` sets
 
 ## Licence
 
+Both projects are under the **BSD 3-clause licence**. Note that patch `0014`
+touches the vendored CBMC tree rather than hw-cbmc; the licence is the same.
+
 Both projects are under the **BSD 3-clause licence**. The original licence
 texts are kept unmodified at:
 
