@@ -22,8 +22,15 @@ third_party/hw-cbmc/lib/minisat-2.2.1/
 third_party/hw-cbmc/lib/cbmc/minisat-2.2.1/
 third_party/hw-cbmc/lib/glucose-syrup/
 
+# Third-party designs under benchmark/ are NOT tracked: they carry no licence
+# that permits redistribution. See benchmark/README.md. Our own SVA corpus is
+# tracked, hence the exception.
+benchmark/*
+!benchmark/README.md
+!benchmark/sva/
+!benchmark/sva/**
+
 # local scratch
 build/
 work/
 *.log
-build/
