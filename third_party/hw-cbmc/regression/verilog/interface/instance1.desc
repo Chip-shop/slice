@@ -1,0 +1,9 @@
+CORE
+instance1.sv
+
+^no properties$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+Interface instantiation with member access.

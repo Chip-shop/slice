@@ -1,0 +1,9 @@
+CORE
+counter2.sv
+--ranking-function main.counter --numbered-trace
+^\[main\.p0\] always s_eventually main.counter == 10: INCONCLUSIVE$
+^main\.counter@0 = .*$
+^main\.counter@1 = .*$
+^EXIT=10$
+^SIGNAL=0$
+--

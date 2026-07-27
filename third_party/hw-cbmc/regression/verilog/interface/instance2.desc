@@ -1,0 +1,9 @@
+CORE
+instance2.sv
+
+^\[main\.assert\.1\] always main\.interface_instance\.i == 123: PROVED
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Interface instantiation with assertion.

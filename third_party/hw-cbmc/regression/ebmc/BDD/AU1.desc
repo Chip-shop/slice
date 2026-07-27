@@ -1,0 +1,10 @@
+CORE
+AU1.smv
+--bdd
+^\[spec1\] A \[x >= 1 U x = 0\]: REFUTED$
+^\[spec2\] A \[x >= 1 U x = 10\]: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

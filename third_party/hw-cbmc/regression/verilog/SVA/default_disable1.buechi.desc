@@ -1,0 +1,10 @@
+CORE buechi
+default_disable1.sv
+--buechi
+^\[main\.p0\] always main\.reset: PROVED .*$
+^\[main\.p1\] always \(disable iff \(0\) main\.reset\): REFUTED
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

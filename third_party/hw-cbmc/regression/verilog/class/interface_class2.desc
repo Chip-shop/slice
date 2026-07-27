@@ -1,0 +1,9 @@
+CORE
+interface_class2.sv
+--show-symbol-table
+^  Verilog::ia::a$
+^  Verilog::ib::b$
+^  Verilog::ic::c$
+^EXIT=0$
+^SIGNAL=0$
+--

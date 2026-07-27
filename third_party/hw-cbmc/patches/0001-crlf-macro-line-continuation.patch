@@ -1,0 +1,18 @@
+diff --git a/src/verilog/verilog_preprocessor_tokenizer.cpp b/src/verilog/verilog_preprocessor_tokenizer.cpp
+index abba5f6..e3f7bf8 100644
+--- a/src/verilog/verilog_preprocessor_tokenizer.cpp
++++ b/src/verilog/verilog_preprocessor_tokenizer.cpp
+@@ -94,6 +94,13 @@ verilog_preprocessor_tokenizert::yy_input(char *buffer, std::size_t max_size)
+     char ch;
+     if(!in.get(ch))
+       break; // eof
++    // A carriage return that immediately precedes a newline is dropped,
++    // so that sources with DOS (CRLF) line endings behave like sources
++    // with Unix line endings.  Without this, a macro line continuation
++    // is a backslash followed by CR, and 1800-2017 22.5.1 does not
++    // apply.
++    if(ch == '\r' && in.peek() == '\n')
++      continue;
+     buffer[result++] = ch;
+     if(ch == '\n')
+     {

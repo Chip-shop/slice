@@ -1,0 +1,12 @@
+CORE
+smv1.smv
+--smv-netlist
+^MODULE main$
+^VAR x: boolean;$
+^ASSIGN next\(x\):=\!x;$
+^INIT !x$
+^LTLSPEC G F x$
+^CTLSPEC x <-> \!AX x$
+^EXIT=0$
+^SIGNAL=0$
+--

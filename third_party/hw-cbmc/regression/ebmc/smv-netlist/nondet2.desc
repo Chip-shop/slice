@@ -1,0 +1,8 @@
+CORE
+nondet2.sv
+--smv-netlist
+^VAR main\.some_data: boolean;$
+^LTLSPEC G main\.some_data$
+^EXIT=0$
+^SIGNAL=0$
+--

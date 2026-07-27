@@ -1,0 +1,9 @@
+KNOWNBUG
+instance4.sv
+--bound 10
+^\[main\.p1\] always main\.ctr\.count <= 10: REFUTED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The behavior of the counter in the interface instance is overconstrainted.

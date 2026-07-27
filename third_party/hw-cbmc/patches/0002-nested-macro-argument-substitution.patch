@@ -1,0 +1,25 @@
+diff --git a/src/verilog/verilog_preprocessor.cpp b/src/verilog/verilog_preprocessor.cpp
+index 388629e..1735eef 100644
+--- a/src/verilog/verilog_preprocessor.cpp
++++ b/src/verilog/verilog_preprocessor.cpp
+@@ -368,7 +368,19 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
+     else if(token == ')')
+       break; // done
+     else
+-      arguments.back().push_back(std::move(token));
++    {
++      // The argument may itself be a parameter of the macro whose text
++      // we are currently expanding, e.g.
++      //   `define OUTER(NAME) `INNER(NAME, _o)
++      // Substitute those before capturing, or the inner macro receives
++      // the literal parameter name.
++      auto a_it = context().define_arguments.find(token.text);
++      if(a_it == context().define_arguments.end())
++        arguments.back().push_back(std::move(token));
++      else
++        for(const auto &argument_token : a_it->second)
++          arguments.back().push_back(argument_token);
++    }
+   }
+ 
+   // does the number of arguments match the number of parameters?

@@ -1,0 +1,93 @@
+# veval — a SystemVerilog property evaluator
+
+An elaborator-backed tool for **transporting formal properties across a
+SystemVerilog module hierarchy**.
+
+Given a property stated at one module's boundary, `veval` elaborates the design,
+reads the real port bindings of each instantiation, and rewrites the property
+into the child's namespace — as a renamed automaton, not as rewritten text. The
+result is a property the child can be proved against **in isolation**, without
+composing the parent.
+
+This is a standalone project. It is not tied to any particular design,
+methodology, or downstream consumer.
+
+## Why an elaborator
+
+Doing this at the level of source text does not work on real RTL. Connections
+hide behind macros, parameters, generate loops, package types and interface
+ports; a text-level analysis has to classify a large fraction of them as
+"opaque" and give up.
+
+After elaboration none of that survives. Every port binding is a typed
+word-level expression over resolved symbols, and the whole connection map falls
+out of the transition system directly:
+
+```
+input_regstore_inst.clk            == parent.clk                       # bare wire
+input_regstore_inst.data_in_valid  == parent.v_in_valid                # bare wire
+input_regstore_inst.data_in        == { v_in[8], …, v_in[0] }[72:0]    # concat + slice
+parent.p1_v_in_valid               == input_regstore_inst.data_out_valid   # output, reversed
+```
+
+Bare wires transport whole; slices and concatenations transport partially and
+can say exactly which bits; signals generated locally in the parent do not
+transport at all. Each case is decidable and recorded — there is no "opaque"
+bucket.
+
+## Why an automaton
+
+A property is transported as a **Büchi monitor** whose atomic propositions are
+word-level expressions over the module's signals. Moving it across an edge
+renames those atomic propositions and leaves the automaton structure untouched,
+so the transported property accepts the corresponding language by construction
+rather than by argument.
+
+## Status
+
+Early. What works today:
+
+- vendored EBMC/CBMC builds, with three local SystemVerilog frontend patches
+  (CRLF macro continuations, nested-macro argument substitution, `.name`
+  implicit port connections) that raise acceptance on the development benchmark
+  from 78% to 94% of files
+- the connection map is extracted from the elaborated transition system
+- bounded proof of the SVA fragment, and unbounded engines (k-induction, BDD,
+  IC3) via the underlying engine
+
+Known gap: **the parser is well ahead of the elaborator.** On the development
+benchmark 94% of files parse but only about half of the modules elaborate
+end-to-end. The failures are catalogued and mostly systematic — unsized types
+such as `integer`, wildcard `.*` port connections, and header re-inclusion
+across a compilation unit. Two responses, in order: fix the frontend where the
+gap is real and bounded; where it is not, elaborate a hand-written **abstract
+Verilog** stand-in that keeps the interface and the behaviour the property
+depends on, and record plainly that the proof was against an abstraction.
+
+## Building
+
+Needs a C++17 compiler, flex, bison, GNU make, curl and patch.
+
+```sh
+make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download
+make -C third_party/hw-cbmc/src -j"$(nproc)"
+# binary: third_party/hw-cbmc/src/ebmc/ebmc
+```
+
+Optional: install [Spot](https://spot.lre.epita.fr) for `ltl2tgba`, required by
+the automaton path (`--buechi`) and the engines built on it. Spot is GPL-3 and
+is invoked as a separate program; it is not part of this repository and nothing
+here links against it.
+
+## Licence and attribution
+
+This project builds on **hw-cbmc/EBMC** and **CBMC** by Daniel Kroening and
+contributors, both under the BSD 3-clause licence. They are vendored verbatim
+under `third_party/hw-cbmc/`, with the original licence texts and per-file
+copyright headers intact. Pinned upstream commits, the exact local patches, and
+their measured effect are recorded in
+[`third_party/hw-cbmc/PROVENANCE.md`](third_party/hw-cbmc/PROVENANCE.md).
+
+Original work in this repository is under the same BSD 3-clause licence — see
+[`LICENSE`](LICENSE) — so that the whole tree can be redistributed under one
+set of terms.

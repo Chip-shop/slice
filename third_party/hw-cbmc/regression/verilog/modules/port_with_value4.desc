@@ -1,0 +1,14 @@
+CORE
+port_with_value4.sv
+
+^\[main\.m1\.eq_a] always main\.m1\.a == 4: PROVED .*$
+^\[main\.m1\.eq_b] always main\.m1\.b == 5: PROVED .*$
+^\[main\.m1\.eq_c] always main\.m1\.c == 6: PROVED .*$
+^\[main\.m2\.eq_a] always main\.m2\.a == 4: PROVED .*$
+^\[main\.m2\.eq_b] always main\.m2\.b == 5: REFUTED$
+^\[main\.m2\.eq_c] always main\.m2\.c == 6: PROVED .*$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

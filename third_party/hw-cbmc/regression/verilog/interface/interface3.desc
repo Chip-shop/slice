@@ -1,0 +1,9 @@
+CORE
+interface3.sv
+
+^no properties$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+Interface declared inside a module (1800-2017 25.3).

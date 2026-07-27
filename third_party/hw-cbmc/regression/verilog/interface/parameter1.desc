@@ -1,0 +1,8 @@
+CORE
+parameter1.sv
+
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Parameterized interface.

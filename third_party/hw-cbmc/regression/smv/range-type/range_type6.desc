@@ -1,0 +1,8 @@
+CORE
+range_type6.smv
+--bound 10
+^\[spec1\] G x != 4: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--

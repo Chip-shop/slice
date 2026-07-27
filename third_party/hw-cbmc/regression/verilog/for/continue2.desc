@@ -1,0 +1,11 @@
+CORE
+continue2.sv
+
+^\[main\.blk\.p0\] main\.blk\.j == 10: PROVED .*$
+^\[main\.blk\.p1\] main\.index == 5 -> main\.array\[main\.index\] == 0: PROVED .*$
+^\[main\.blk\.p2\] main\.index != 5 -> main\.array\[main\.index\] == 1: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
