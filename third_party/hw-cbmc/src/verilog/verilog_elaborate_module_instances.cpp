@@ -309,8 +309,18 @@ void verilog_typecheckt::parameterize_instantiated_modules(
   }
   else if(module_item.id() == ID_set_genvars)
   {
+    // Restore the genvar values current when this item was generated; see
+    // elaborate_module_instances for why descending without them is wrong.
+    auto saved_genvars = genvars;
+
+    genvars.clear();
+    for(auto &var : to_verilog_set_genvars(module_item).variables())
+      genvars[id2string(var.first)] = string2integer(var.second.id_string());
+
     parameterize_instantiated_modules(
       to_verilog_set_genvars(module_item).module_item());
+
+    genvars = std::move(saved_genvars);
   }
 }
 

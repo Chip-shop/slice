@@ -13,6 +13,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/std_types.h>
 
 #include "verilog_typecheck.h"
+
+#include <util/arith_tools.h>
 #include "verilog_expr.h"
 #include "verilog_types.h"
 
@@ -262,7 +264,19 @@ void verilog_typecheckt::interface_module_item(
   else if(module_item.id()==ID_generate_block)
     interface_generate_block(to_verilog_generate_block(module_item));
   else if(module_item.id() == ID_set_genvars)
+  {
+    // Restore the genvar values current when this item was generated; see
+    // elaborate_module_instances for why descending without them is wrong.
+    auto saved_genvars = genvars;
+
+    genvars.clear();
+    for(auto &var : to_verilog_set_genvars(module_item).variables())
+      genvars[id2string(var.first)] = string2integer(var.second.id_string());
+
     interface_module_item(to_verilog_set_genvars(module_item).module_item());
+
+    genvars = std::move(saved_genvars);
+  }
   else if(
     module_item.id() == ID_verilog_assert_property ||
     module_item.id() == ID_verilog_assume_property ||
