@@ -81,10 +81,12 @@ fi
 # --single-unit: the sources are one compilation unit, which is what the
 #   design assumes -- a package declared in one file is visible in the next.
 # --keep-hierarchy: see above. Do not remove.
-# --ignore-assertions: the input's own immediate assertions are parameter
-#   checks, and carrying them through as $assert cells only adds noise; our
-#   properties come from the spec, not from here.
-read_cmd="read_slang --single-unit --keep-hierarchy${slang_args}$files"
+# --ignore-assertions: the input's own immediate assertions are elaboration
+#   -time parameter checks, and carrying them through only adds noise -- our
+#   properties come from the spec, not from here. It is also load-bearing on
+#   PLENA: the plugin cannot translate `assert (...) else $fatal("...")' at
+#   all and stops with "Feature unimplemented".
+read_cmd="read_slang --single-unit --keep-hierarchy --ignore-assertions${slang_args}$files"
 [ -n "$top" ] && read_cmd="$read_cmd --top $top"
 
 "$yosys" -m slang -p "$read_cmd; write_verilog -noattr $out"
