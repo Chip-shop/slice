@@ -264,6 +264,54 @@ void testReachesAGrandchild() {
           "an edge the property did reach is not also reported blocked");
 }
 
+// A bus split among children. The interesting question is not whether the
+// signal reaches the child -- part of it plainly does -- but whether the
+// PROPERTY does, and that depends on which bits it reads.
+//
+// The offset arithmetic is what this is really guarding. Getting it wrong
+// does not fail loudly: the obligation checks a different bit of the child
+// and is perfectly provable, about the wrong thing.
+const char* slicedDesign = R"(
+    module kid(input clk, input rst, input logic [3:0] part, output logic q);
+      always_ff @(posedge clk) q <= rst ? 1'b0 : |part;
+    endmodule
+
+    module top(input clk, input rst, input logic [7:0] bus, output logic q);
+      kid u_kid(.clk(clk), .rst(rst), .part(bus[7:4]), .q(q));
+      p_five:    assert property (@(posedge clk) rst |-> !bus[5]);
+      p_seven:   assert property (@(posedge clk) rst |-> !bus[7]);
+      p_outside: assert property (@(posedge clk) rst |-> !bus[2]);
+    endmodule
+  )";
+
+void testSliceRebasesExactly() {
+    auto transports = transportsOf("sliced", slicedDesign, "top");
+
+    // bus[5] is part[1] and bus[7] is part[3], because the child receives
+    // bus[7:4].
+    struct Case { const char* property; const char* expected; };
+    for (auto one : {Case{"p_five", "top.u_kid.part, 1"},
+                     Case{"p_seven", "top.u_kid.part, 3"}}) {
+        const auto* transport = find(transports, one.property, "u_kid");
+        check(transport != nullptr &&
+                  transport->result == TransportResult::Full,
+              std::string("a property reading inside the slice transports (") +
+                  one.property + ")");
+        if (transport == nullptr) continue;
+
+        auto shown = asString(transport->monitor.errorSignal);
+        check(shown.find(one.expected) != std::string::npos,
+              std::string("and its bit index is rebased onto the port (") +
+                  one.expected + ")");
+    }
+
+    // bus[2] is not in bus[7:4]. The child does not have that bit, so the
+    // property is not about it and must not be carried.
+    const auto* outside = find(transports, "p_outside", "u_kid");
+    check(outside != nullptr && outside->result != TransportResult::Full,
+          "a property reading outside the slice is not carried");
+}
+
 }  // namespace
 
 int main() {
@@ -278,6 +326,7 @@ int main() {
     testAtomsAreRenamedAndNothingElseIs();
     testSliceDoesNotSubstitute();
     testReachesAGrandchild();
+    testSliceRebasesExactly();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

@@ -2,10 +2,13 @@
 
 #include "../frontend/ElaboratedDesign.h"
 
+#include <util/arith_tools.h>
+#include <util/bitvector_expr.h>
 #include <util/format_expr.h>
 #include <util/std_expr.h>
 
 #include <algorithm>
+#include <optional>
 #include <map>
 #include <ostream>
 #include <sstream>
@@ -55,14 +58,105 @@ std::string escape(const std::string& s) {
 // whole; the caller downgrades the transport rather than substituting, since
 // substituting `sig` by a port that only carries some of its bits would be
 // wrong.
+// A contiguous run of a parent signal that a child port equals:
+// `port == sig[lo +: width]'. Direction does not matter -- it is an equality
+// among the state constraints either way.
+struct Slice {
+    symbol_exprt port;
+    mp_integer lo;
+    mp_integer width;
+};
+
 struct Inverse {
     // parent signal -> the child port that equals it
     std::map<irep_idt, exprt> whole;
+    // parent signal -> the runs of it a child port carries
+    std::map<irep_idt, std::vector<Slice>> slices;
     // parent signal -> how it reaches the child, when not whole
     std::map<irep_idt, BindingKind> partial;
     // parent signal -> the port it feeds through parent-side computation
     std::map<irep_idt, std::string> computed;
 };
+
+// The run of one symbol a binding selects, when it selects exactly one.
+std::optional<Slice> asSlice(const PortBinding& binding) {
+    const exprt* e = &binding.parentExpr;
+    while (e->id() == ID_typecast) e = &to_typecast_expr(*e).op();
+
+    auto width_of = [](const typet& type) -> mp_integer {
+        if (type.id() == ID_bool) return 1;
+        if (can_cast_type<bitvector_typet>(type))
+            return to_bitvector_type(type).get_width();
+        return 0;
+    };
+
+    if (e->id() == ID_extractbits) {
+        const auto& extract = to_extractbits_expr(*e);
+        if (extract.src().id() != ID_symbol) return {};
+        auto lo = numeric_cast<mp_integer>(extract.index());
+        auto width = width_of(extract.type());
+        if (!lo.has_value() || width == 0) return {};
+        return Slice{binding.port, *lo, width};
+    }
+
+    if (e->id() == ID_extractbit) {
+        const auto& extract = to_extractbit_expr(*e);
+        if (extract.src().id() != ID_symbol) return {};
+        auto lo = numeric_cast<mp_integer>(extract.index());
+        if (!lo.has_value()) return {};
+        return Slice{binding.port, *lo, 1};
+    }
+
+    return {};
+}
+
+// Rewrite every read of `name' into the same read of `port', shifted down by
+// `lo'. Fails -- and leaves `expr' unusable -- when `name' is read outside
+// the run, or read as a whole, because then the property is not about what
+// the child has.
+bool rebase(exprt& expr, const irep_idt& name, const symbol_exprt& port,
+            const mp_integer& lo, const mp_integer& width) {
+    auto reads = [&name](const exprt& src) {
+        return src.id() == ID_symbol &&
+               to_symbol_expr(src).get_identifier() == name;
+    };
+
+    if (expr.id() == ID_extractbits) {
+        auto& extract = to_extractbits_expr(expr);
+        if (reads(extract.src())) {
+            auto index = numeric_cast<mp_integer>(extract.index());
+            if (!index.has_value()) return false;
+
+            mp_integer taken = expr.type().id() == ID_bool
+                                   ? 1
+                                   : to_bitvector_type(expr.type()).get_width();
+            if (*index < lo || *index + taken > lo + width) return false;
+
+            extract.src() = port;
+            extract.index() = from_integer(*index - lo, extract.index().type());
+            return true;
+        }
+    } else if (expr.id() == ID_extractbit) {
+        auto& extract = to_extractbit_expr(expr);
+        if (reads(extract.src())) {
+            auto index = numeric_cast<mp_integer>(extract.index());
+            if (!index.has_value()) return false;
+            if (*index < lo || *index >= lo + width) return false;
+
+            extract.src() = port;
+            extract.index() = from_integer(*index - lo, extract.index().type());
+            return true;
+        }
+    }
+
+    // A bare use is a use of the whole signal.
+    if (reads(expr)) return false;
+
+    for (auto& op : expr.operands())
+        if (!rebase(op, name, port, lo, width)) return false;
+
+    return true;
+}
 
 Inverse invert(const InstanceEdge& edge,
                const std::map<irep_idt, irep_idt>& aliases) {
@@ -90,10 +184,19 @@ Inverse invert(const InstanceEdge& edge,
                 break;
 
             case BindingKind::Partial:
-                for (const auto& symbol : symbols)
-                    inverse.partial.emplace(
-                        canonical(symbol.get_identifier()),
+                for (const auto& symbol : symbols) {
+                    // Record the run when the binding is one contiguous
+                    // select of one signal. A property that only reads bits
+                    // inside that run can be rewritten exactly; one that
+                    // reads outside it cannot, and saying which is the
+                    // difference between carrying a property and guessing.
+                    if (auto slice = asSlice(binding))
+                        inverse.slices[canonical(symbol.get_identifier())]
+                            .push_back(*slice);
+
+                    inverse.partial.emplace(canonical(symbol.get_identifier()),
                                             BindingKind::Partial);
+                }
                 break;
 
             case BindingKind::Computed:
@@ -147,6 +250,11 @@ Transport transportDown(const automaton::Monitor& monitor,
     std::map<irep_idt, exprt> substitution;
     bool anyPartial = false, anyBlocked = false;
 
+    // Rewrites of bit selects happen on the monitor itself rather than
+    // through the substitution map: a slice changes what the surrounding
+    // extractbits means, not just which symbol it names.
+    auto rewritten = monitor;
+
     for (const auto& symbol : monitor.atomSymbols()) {
         const auto& identifier = symbol.get_identifier();
         const auto key = canonical(identifier);
@@ -193,11 +301,43 @@ Transport transportDown(const automaton::Monitor& monitor,
 
         auto partial = inverse.partial.find(key);
         if (partial != inverse.partial.end()) {
-            // The signal does reach the child, but only some of its bits. We
-            // do not substitute: a port carrying part of `sig` is not `sig`,
-            // and pretending otherwise would silently change the property.
+            // Some of its bits reach the child. Whether the PROPERTY reaches
+            // it is a different question, and an answerable one: if every bit
+            // the property reads lies inside one run the child carries, the
+            // reads can be rewritten onto that port exactly. If any read
+            // falls outside, or the signal is used whole, the property is
+            // about bits the child does not have and must not be carried.
+            auto runs = inverse.slices.find(key);
+            if (runs != inverse.slices.end()) {
+                for (const auto& run : runs->second) {
+                    auto attempt = rewritten;
+                    if (rebase(attempt.init, identifier, run.port, run.lo,
+                               run.width) &&
+                        rebase(attempt.trans, identifier, run.port, run.lo,
+                               run.width) &&
+                        rebase(attempt.errorSignal, identifier, run.port,
+                               run.lo, run.width) &&
+                        rebase(attempt.livenessSignal, identifier, run.port,
+                               run.lo, run.width)) {
+                        rewritten = std::move(attempt);
+                        fate.childPort =
+                            display(run.port.get_identifier());
+                        fate.through = BindingKind::Partial;
+                        fate.reached = true;
+                        break;
+                    }
+                }
+            }
+
+            if (fate.reached) {
+                transport.fates.push_back(std::move(fate));
+                continue;
+            }
+
             fate.through = BindingKind::Partial;
-            fate.blockedBy = "reaches the child only through a slice";
+            fate.blockedBy =
+                "reaches the child only through a slice, and the property "
+                "reads outside it";
             anyPartial = true;
             transport.fates.push_back(std::move(fate));
             continue;
@@ -230,7 +370,7 @@ Transport transportDown(const automaton::Monitor& monitor,
         transport.result = TransportResult::Full;
 
     if (transport.result != TransportResult::Blocked)
-        transport.monitor = automaton::substituteAtoms(monitor, substitution);
+        transport.monitor = automaton::substituteAtoms(rewritten, substitution);
 
     return transport;
 }
