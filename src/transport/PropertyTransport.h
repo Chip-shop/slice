@@ -68,6 +68,15 @@ struct SignalFate {
 
 struct Transport {
     std::string property;
+    // How many edges this crossed. 1 is an immediate child of the top.
+    //
+    // Depth above 1 is the whole point and it does not come for free: a
+    // property stated at the top is named in the top's signals, so it
+    // matches only the edges leaving the top. Reaching a grandchild means
+    // transporting the ALREADY TRANSPORTED monitor again, from the child's
+    // naming. Without that, every deep edge reports "does not reach this
+    // instance" -- truthfully, and uselessly.
+    std::size_t depth = 1;
     // The edge this went down, e.g. "top.u_c0 : child".
     std::string instance;
     std::string module;
@@ -99,8 +108,21 @@ Transport transportDown(const automaton::Monitor&, const InstanceEdge&);
 // none, and a Partial one is not provable against the child regardless.
 automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
 
-// Push every property down every edge. Blocked results are kept: knowing a
-// property does not reach a child is part of the answer.
+// Push every property as deep as it will go.
+//
+// This is a search, not a single pass. From the top, each edge is tried; a
+// transport that arrives is then tried again against the edges below it, and
+// so on until nothing new arrives. A property about a signal that passes
+// through three levels of wrapper reaches the fourth, which is exactly the
+// case a decomposition has to handle to be worth anything -- the module that
+// is small enough to verify quickly is rarely a direct child of the module
+// whose boundary the specification talks about.
+//
+// Blocked results are kept for the edges that were tried and failed, because
+// knowing a property does not reach a child is part of the answer. They are
+// not kept for the whole subtree below a blocked edge: once a property does
+// not reach a child it cannot reach that child's children either, and
+// listing them would bury the result.
 std::vector<Transport> transportAll(const automaton::MonitorSet&,
                                     const std::vector<InstanceEdge>&);
 

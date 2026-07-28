@@ -213,9 +213,80 @@ std::vector<Transport> transportAll(
     const automaton::MonitorSet& set,
     const std::vector<InstanceEdge>& edges) {
     std::vector<Transport> result;
-    for (const auto& monitor : set.monitors)
-        for (const auto& edge : edges)
-            result.push_back(transportDown(monitor, edge));
+
+    for (const auto& monitor : set.monitors) {
+        // What has arrived somewhere and can be pushed further. Each entry is
+        // a monitor named in some instance's scope, plus that instance.
+        struct Arrival {
+            automaton::Monitor monitor;
+            std::string instance;  // empty at the top
+            std::size_t depth = 0;
+        };
+
+        std::vector<Arrival> frontier{{monitor, std::string{}, 0}};
+        std::set<std::string> visited;
+
+        while (!frontier.empty()) {
+            auto here = std::move(frontier.back());
+            frontier.pop_back();
+
+            for (const auto& edge : edges) {
+                // Only edges below where we are. At the top that is all of
+                // them; deeper, an edge elsewhere in the hierarchy cannot be
+                // reached from here and trying it would report a blocked
+                // transport that was never on the table.
+                if (!here.instance.empty()) {
+                    const auto prefix = here.instance + '.';
+                    if (edge.instance.compare(0, prefix.size(), prefix) != 0)
+                        continue;
+                }
+
+                if (visited.count(edge.instance)) continue;
+
+                auto transport = transportDown(here.monitor, edge);
+                transport.depth = here.depth + 1;
+
+                if (transport.result != TransportResult::Blocked) {
+                    visited.insert(edge.instance);
+                    // Partial transports are not pushed further: the monitor
+                    // is already about only some of the bits, and taking a
+                    // slice of a slice compounds an approximation this code
+                    // does not track.
+                    if (transport.result == TransportResult::Full)
+                        frontier.push_back(
+                            {transport.monitor, edge.instance, transport.depth});
+                }
+
+                result.push_back(std::move(transport));
+            }
+        }
+    }
+
+    // An instance is tried from every ancestor the search passes through, so
+    // the same edge can be reported blocked from the top and full from its
+    // own parent. Only the arrival is news; keep the blocked report only for
+    // instances the property never reached at all.
+    std::set<std::string> arrived;
+    for (const auto& transport : result)
+        if (transport.result != TransportResult::Blocked)
+            arrived.insert(transport.property + '\0' + transport.instance);
+
+    result.erase(
+        std::remove_if(result.begin(), result.end(),
+                       [&](const Transport& transport) {
+                           return transport.result == TransportResult::Blocked &&
+                                  arrived.count(transport.property + '\0' +
+                                                transport.instance) != 0;
+                       }),
+        result.end());
+
+    std::stable_sort(result.begin(), result.end(),
+                     [](const Transport& a, const Transport& b) {
+                         if (a.property != b.property) return a.property < b.property;
+                         if (a.depth != b.depth) return a.depth < b.depth;
+                         return a.instance < b.instance;
+                     });
+
     return result;
 }
 

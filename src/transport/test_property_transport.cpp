@@ -206,6 +206,63 @@ void testSliceDoesNotSubstitute() {
     check(sawSliceNote, "and the slice is named as the reason");
 }
 
+// A property whose signals pass through a wrapper before reaching the module
+// that actually implements them. This is the ordinary case in real RTL and it
+// is the one that decides whether transport is worth anything: the module
+// small enough to verify quickly is rarely a direct child of the module whose
+// boundary the specification talks about.
+const char* nestedDesign = R"(
+    module leaf(input clk, input rst_n, input logic d, output logic q);
+      always_ff @(posedge clk) q <= (!rst_n) ? 1'b0 : d;
+    endmodule
+
+    module mid(input clk, input rst_n, input logic a, output logic b);
+      leaf u_leaf(.clk(clk), .rst_n(rst_n), .d(a), .q(b));
+    endmodule
+
+    module top(input clk, input rst_n, input logic go, output logic done);
+      mid u_mid(.clk(clk), .rst_n(rst_n), .a(go), .b(done));
+      p_reset: assert property (@(posedge clk) !rst_n |=> !done);
+    endmodule
+  )";
+
+void testReachesAGrandchild() {
+    auto transports = transportsOf("nested", nestedDesign, "top");
+
+    const auto* child = find(transports, "p_reset", "u_mid");
+    check(child != nullptr && child->result == TransportResult::Full,
+          "a property reaches the child it is about");
+
+    const auto* grandchild = find(transports, "p_reset", "u_mid.u_leaf");
+    check(grandchild != nullptr && grandchild->result == TransportResult::Full,
+          "and keeps going, reaching the grandchild that implements it");
+    check(grandchild != nullptr && grandchild->depth == 2,
+          "which is two edges down, not one");
+
+    // The grandchild's monitor must be named in the grandchild. Getting this
+    // wrong does not fail loudly -- the atoms become free inputs and every
+    // obligation comes back refuted with no diagnostic.
+    if (grandchild != nullptr) {
+        bool named = false;
+        for (const auto& symbol : grandchild->monitor.atomSymbols())
+            if (veval::frontend::displayName(
+                    id2string(symbol.get_identifier()))
+                    .find("u_mid.u_leaf.") != std::string::npos)
+                named = true;
+        check(named, "and its atoms are named in the grandchild");
+    }
+
+    // Reporting the same edge as blocked from the top and full from its own
+    // parent would make the blocked count meaningless.
+    std::size_t blockedAtLeaf = 0;
+    for (const auto& transport : transports)
+        if (transport.result == TransportResult::Blocked &&
+            transport.instance.find("u_leaf") != std::string::npos)
+            blockedAtLeaf++;
+    check(blockedAtLeaf == 0,
+          "an edge the property did reach is not also reported blocked");
+}
+
 }  // namespace
 
 int main() {
@@ -219,6 +276,7 @@ int main() {
     testBlockedSaysWhy();
     testAtomsAreRenamedAndNothingElseIs();
     testSliceDoesNotSubstitute();
+    testReachesAGrandchild();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";
