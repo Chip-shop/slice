@@ -68,7 +68,9 @@ target_link_libraries(ebmc_engine INTERFACE
     -Wl,--end-group)
 
 # --- one library per role ---------------------------------------------------
-add_library(veval_frontend STATIC ${VEVAL_SRC}/frontend/ElaboratedDesign.cpp)
+add_library(veval_frontend STATIC
+    ${VEVAL_SRC}/frontend/ElaboratedDesign.cpp
+    ${VEVAL_SRC}/frontend/InstanceHarness.cpp)
 target_link_libraries(veval_frontend PUBLIC ebmc_engine)
 target_include_directories(veval_frontend PUBLIC ${VEVAL_SRC})
 

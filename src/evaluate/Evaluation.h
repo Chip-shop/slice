@@ -105,6 +105,10 @@ struct EvaluateOptions {
     // automaton::filter -- a real design's own assertions vastly outnumber a
     // hand-written spec's.
     std::vector<std::string> propertyFilters;
+    // Where the generated instantiation harnesses go. See
+    // frontend::InstanceHarness -- a child cannot be elaborated directly
+    // without losing the parameters the design gave it.
+    std::string harnessDirectory = "/tmp";
 };
 
 Evaluation evaluate(const EvaluateOptions&);

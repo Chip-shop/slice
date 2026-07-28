@@ -6,6 +6,7 @@
 
 #include "automaton/BuechiMonitor.h"
 #include "frontend/ElaboratedDesign.h"
+#include "frontend/InstanceHarness.h"
 #include "transport/ConnectionMap.h"
 #include "prove/MonitorProof.h"
 #include "evaluate/Evaluation.h"
@@ -187,8 +188,12 @@ int runProve(const Invocation& invocation) {
 
         // The child, on its own. This is the claim being tested: that the
         // obligation can be discharged without the parent in the picture.
-        auto childOptions = invocation.options;
-        childOptions.top = transport.module;
+        // Not `top = transport.module': a module elaborated on its own takes
+        // its DEFAULT parameters, which is usually not the module the design
+        // instantiated. The harness gives it the instance's own.
+        auto built = veval::frontend::harness(
+            invocation.options, transport.module, transport.edge.parameters,
+            "/tmp");
 
         veval::prove::ProveOptions proveOptions;
         proveOptions.bound = invocation.bound;
@@ -200,9 +205,18 @@ int runProve(const Invocation& invocation) {
 
         try {
             auto child =
-                veval::frontend::ElaboratedDesign::elaborate(childOptions);
+                veval::frontend::ElaboratedDesign::elaborate(built.options);
+            auto childScope = child.top() + '.' + built.instancePath;
+
+            auto mismatch = veval::transport::elaborationMismatch(
+                transport.edge, child.transitionSystem(), childScope);
+            if (!mismatch.empty()) {
+                std::cout << "unsupported  " << mismatch << "\n";
+                continue;
+            }
+
             auto rerooted =
-                veval::transport::rerootToChild(transport, child.topInstance());
+                veval::transport::rerootToChild(transport, childScope);
             auto result = veval::prove::prove(child, rerooted, proveOptions);
 
             decided++;

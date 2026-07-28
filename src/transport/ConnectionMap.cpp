@@ -2,6 +2,7 @@
 
 #include "../frontend/ElaboratedDesign.h"
 
+#include <util/arith_tools.h>
 #include <util/format_expr.h>
 #include <util/std_expr.h>
 #include <util/symbol_table.h>
@@ -205,6 +206,25 @@ std::vector<InstanceEdge> connectionMap(
             for (auto it = first; it != names.end(); ++it) {
                 if (it->compare(0, prefix.size(), prefix) != 0) break;
                 edge.signals.push_back(it->substr(prefix.size()));
+            }
+
+            // Parameters: constants declared directly in this instance, not
+            // in something below it.
+            for (auto it = first; it != names.end(); ++it) {
+                if (it->compare(0, prefix.size(), prefix) != 0) break;
+
+                auto member = it->substr(prefix.size());
+                if (member.find('.') != std::string::npos) continue;
+
+                const auto* symbol = symbolTable.lookup(
+                    "Verilog::$root." + *it);
+                if (symbol == nullptr || !symbol->is_macro) continue;
+
+                const auto value = numeric_cast<mp_integer>(symbol->value);
+                if (!value.has_value()) continue;  // not an integer parameter
+
+                edge.parameters.emplace_back(member,
+                                             integer2string(*value));
             }
         }
     }

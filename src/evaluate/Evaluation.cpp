@@ -1,10 +1,12 @@
 #include "Evaluation.h"
 
 #include "../automaton/BuechiMonitor.h"
+#include "../frontend/InstanceHarness.h"
 #include "Isolate.h"
 #include "../transport/ConnectionMap.h"
 
 #include <chrono>
+#include <cstdio>
 #include <map>
 #include <iostream>
 #include <ostream>
@@ -185,8 +187,13 @@ Evaluation evaluate(const EvaluateOptions& options) {
             obligation.module = transport.module;
             obligation.result = transport.result;
 
-            auto childOptions = options.design;
-            childOptions.top = transport.module;
+            // Not `top = transport.module': that elaborates the module
+            // with its DEFAULT parameters, which is usually a different
+            // module from the one instantiated here. The harness gives it
+            // the instance's own parameters.
+            auto built = frontend::harness(options.design, transport.module,
+                                           transport.edge.parameters,
+                                           options.harnessDirectory);
 
             // Re-rooting needs the child's own top instance, which is only
             // known once the child has been elaborated, so this cannot reuse
@@ -197,26 +204,27 @@ Evaluation evaluate(const EvaluateOptions& options) {
                     auto childStarted = Clock::now();
                     try {
                         auto child =
-                            frontend::ElaboratedDesign::elaborate(childOptions);
+                            frontend::ElaboratedDesign::elaborate(built.options);
                         work.elaborationSeconds = since(childStarted);
 
-                        // Is this the same module the instance is? A module
-                        // elaborated on its own takes its default parameters,
-                        // and a proof about that copy says nothing about the
-                        // instance. Nothing else catches it: the property's
-                        // signals are often single bits, which are one bit
-                        // wide whatever the parameters say.
+                        // The harness is a best effort -- it cannot express a
+                        // type or string parameter -- so check rather than
+                        // trust. Nothing else catches a mismatch: the
+                        // property's signals are often single bits, and a bit
+                        // is one bit wide whatever the parameters say.
+                        auto childScope =
+                            child.top() + '.' + built.instancePath;
                         auto mismatch = transport::elaborationMismatch(
                             transport.edge, child.transitionSystem(),
-                            child.topInstance());
+                            childScope);
                         if (!mismatch.empty()) {
                             work.verdict = prove::Verdict::Unsupported;
                             work.detail = mismatch;
                             return work;
                         }
 
-                        auto rerooted = transport::rerootToChild(
-                            transport, child.topInstance());
+                        auto rerooted =
+                            transport::rerootToChild(transport, childScope);
                         auto result =
                             prove::prove(child, rerooted, options.prove);
                         work.verdict = result.verdict;
@@ -236,6 +244,14 @@ Evaluation evaluate(const EvaluateOptions& options) {
             obligation.transported.elaborationSeconds =
                 isolated.elaborationSeconds;
             obligation.transported.peakRssKb = isolated.peakRssKb;
+
+            // The harness has done its job. Keep it when the attempt failed:
+            // the first thing to look at then is what was actually
+            // elaborated.
+            if (obligation.transported.verdict != prove::Verdict::Error &&
+                obligation.transported.verdict != prove::Verdict::Unsupported)
+                std::remove(built.file.c_str());
+
             row.obligations.push_back(std::move(obligation));
         }
 

@@ -27,6 +27,7 @@
 
 #include <iosfwd>
 #include <string>
+#include <utility>
 #include <vector>
 
 class transition_systemt;
@@ -81,6 +82,17 @@ struct InstanceEdge {
     // first says nothing about the second, and nothing in the ports or the
     // property gives it away -- a `valid' bit is one bit either way.
     std::vector<std::string> signals;
+
+    // The parameters this instance was elaborated with, as name and decimal
+    // value. Needed to elaborate the module on its own and get the SAME
+    // module: on its own it takes its defaults, and PLENA's reduction unit
+    // is four levels deep that way against five as instantiated.
+    //
+    // Elaboration leaves parameters and localparams indistinguishable -- both
+    // are constants with values -- so both are here. Passing a localparam
+    // back in is harmless: the value came from this very elaboration, so it
+    // is the value the localparam would compute anyway.
+    std::vector<std::pair<std::string, std::string>> parameters;
 };
 
 // Does a standalone elaboration of the child agree with the instance?
