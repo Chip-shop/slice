@@ -3,6 +3,7 @@
 #include "../frontend/ElaboratedDesign.h"
 
 #include <util/arith_tools.h>
+#include <util/bitvector_expr.h>
 
 #include <verilog/verilog_bits.h>
 #include <util/bitvector_types.h>
@@ -389,11 +390,67 @@ std::map<irep_idt, irep_idt> signalAliases(
     // crosses the boundary as a vector and is given the channel's struct
     // shape to name its fields, and a property about `opcode' then reached
     // nothing at all.
-    auto as_symbol = [](const exprt& side) -> const symbol_exprt* {
-        const exprt* e = &side;
-        while (e->id() == ID_typecast)
-            e = &to_typecast_expr(*e).op();
-        return e->id() == ID_symbol ? &to_symbol_expr(*e) : nullptr;
+    // The single signal an expression denotes, bit for bit, or nothing.
+    //
+    // Three shapes count, and all three are ordinary RTL. A symbol. A
+    // typecast of one, which is how `assign a = b' between two same-width
+    // types arrives. And an aggregate built out of slices of ONE signal that
+    // tile it completely -- which is what reinterpreting a bus as a packed
+    // struct becomes:
+    //
+    //     top.view == '{ hi: top.done[7:4], lo: top.done[3:0] }
+    //
+    // A specification that names a channel's fields has to go through that
+    // last one, and without it such a property reaches nothing at all.
+    std::function<const symbol_exprt*(const exprt&)> as_symbol =
+        [&](const exprt& side) -> const symbol_exprt* {
+        if (side.id() == ID_symbol)
+            return &to_symbol_expr(side);
+
+        if (side.id() == ID_typecast) {
+            auto& op = to_typecast_expr(side).op();
+            auto outer = verilog_bits_opt(side.type());
+            auto inner = verilog_bits_opt(op.type());
+            if (outer.has_value() && inner.has_value() && *outer == *inner)
+                return as_symbol(op);
+            return nullptr;
+        }
+
+        if (side.id() != ID_struct && side.id() != ID_concatenation)
+            return nullptr;
+        if (side.operands().empty())
+            return nullptr;
+
+        // Every part must be a slice of the same signal, and together they
+        // must cover it. Anything less and the aggregate is a new value.
+        const symbol_exprt* source = nullptr;
+        mp_integer covered = 0;
+
+        for (const auto& part : side.operands()) {
+            if (part.id() != ID_extractbits)
+                return nullptr;
+
+            const auto& extract = to_extractbits_expr(part);
+            if (extract.src().id() != ID_symbol)
+                return nullptr;
+
+            const auto& symbol = to_symbol_expr(extract.src());
+            if (source == nullptr)
+                source = &symbol;
+            else if (source->get_identifier() != symbol.get_identifier())
+                return nullptr;
+
+            auto part_width = verilog_bits_opt(part.type());
+            if (!part_width.has_value())
+                return nullptr;
+            covered += *part_width;
+        }
+
+        auto whole = verilog_bits_opt(source->type());
+        if (!whole.has_value() || *whole != covered)
+            return nullptr;
+
+        return source;
     };
 
     // Widths through verilog_bits, not just bitvector_typet: a packed struct
