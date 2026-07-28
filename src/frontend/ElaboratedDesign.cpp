@@ -6,10 +6,13 @@
 #include <util/ui_message.h>
 
 #include <ebmc/build_transition_system.h>
+#include <ebmc/ebmc_error.h>
 #include <ebmc/transition_system.h>
 #include <langapi/mode.h>
 #include <verilog/verilog_language.h>
+#include <verilog/verilog_preprocessor.h>
 
+#include <sstream>
 #include <stdexcept>
 
 namespace veval {
@@ -49,6 +52,13 @@ static void registerLanguages() {
 ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
     registerLanguages();
 
+    // Each call is its own compilation unit. Without this the macros of the
+    // previous elaboration are still defined, so a header guarded against
+    // double inclusion is skipped and whatever it declares is missing --
+    // which shows up as a syntax error on a type that was never declared,
+    // nowhere near the cause.
+    verilog_preprocessort::new_compilation_unit();
+
     if (options.top.empty())
         throw std::runtime_error("elaborate: a top module is required");
     if (options.files.empty())
@@ -87,12 +97,20 @@ ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
 
     config.set(impl->cmdline);
 
-    // The frontend signals failure by throwing a string, a char* or a bare
-    // int, having already reported the diagnostic through the message
-    // handler. Translate all three so callers see one exception type.
+    // The frontend signals failure by throwing a string, a char*, a bare int
+    // or an ebmc_errort -- the last of which derives from nothing, so a
+    // catch(std::exception) does not see it and the process terminates.
+    // Translate them all so callers see one exception type.
     try {
         ebmc_languagest languages(impl->cmdline, *impl->messageHandler);
         impl->transitionSystem = languages.transition_system();
+    } catch (const ebmc_errort& error) {
+        std::ostringstream what;
+        what << error.what();
+        throw std::runtime_error(
+            what.str().empty() ? "module '" + options.top +
+                                     "' did not elaborate"
+                               : what.str());
     } catch (const std::string& error) {
         throw std::runtime_error(error);
     } catch (const char* error) {
