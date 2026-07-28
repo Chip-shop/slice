@@ -42,7 +42,21 @@ protected:
 
   struct definet
   {
-    using parameterst = std::vector<std::string>;
+    /// A parameter, with the default value it takes when the invocation
+    /// leaves it out (1800-2017 22.5.1, SystemVerilog 2009 onwards).
+    struct parametert
+    {
+      std::string name;
+      bool has_default = false;
+      std::vector<tokent> default_value;
+
+      parametert() = default;
+      explicit parametert(std::string _name) : name(std::move(_name))
+      {
+      }
+    };
+
+    using parameterst = std::vector<parametert>;
     parameterst parameters;
     std::vector<tokent> tokens;
     definet() = default;
@@ -86,14 +100,25 @@ protected:
     bool condition;
     bool previous_condition;
     bool else_part;
-    
-    conditionalt()
-    { else_part=false; }
-     
+
+    /// Whether any branch of this `ifdef chain has already been taken.
+    /// Without it an `elsif chain is not exclusive: `condition' alone says
+    /// only whether the CURRENT branch matches, so after
+    ///   `ifdef A ... `elsif B ... `else ... `endif
+    /// with A defined and B not, the `else part is taken as well, and both
+    /// bodies are compiled.
+    bool any_taken;
+
+    conditionalt() : else_part(false), any_taken(false)
+    {
+    }
+
     bool get_cond()
     {
-      return previous_condition &&
-             (else_part?(!condition):condition);
+      if(!previous_condition)
+        return false;
+
+      return else_part ? !any_taken : condition;
     }
   };
 

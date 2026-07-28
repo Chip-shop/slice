@@ -316,19 +316,50 @@ auto verilog_preprocessort::parse_define_parameters() -> definet::parameterst
     if(!parameter.is_identifier())
       throw verilog_preprocessor_errort() << "expecting a define parameter";
 
-    result.push_back(parameter.text);
+    result.emplace_back(parameter.text);
 
     tokenizer().skip_ws();
 
     auto token = tokenizer().next_token();
 
+    if(token == '=') // SystemVerilog 2009: a default value
+    {
+      auto &default_value = result.back().default_value;
+      result.back().has_default = true;
+
+      // Read to the comma that ends this parameter, or to the parenthesis
+      // that ends the list, counting nesting so that a default which is
+      // itself a call keeps its own commas.
+      std::size_t depth = 0;
+
+      while(true)
+      {
+        if(tokenizer().eof())
+          throw verilog_preprocessor_errort()
+            << "eof inside a define parameter list";
+
+        auto peeked = tokenizer().peek();
+
+        if(depth == 0 && (peeked == ',' || peeked == ')'))
+          break;
+
+        auto value_token = tokenizer().next_token();
+
+        if(value_token == '(')
+          depth++;
+        else if(value_token == ')')
+          depth--;
+
+        default_value.push_back(std::move(value_token));
+      }
+
+      token = tokenizer().next_token();
+    }
+
     if(token == ')')
       break; // done
     else if(token == ',')
       continue;           // keep going
-    else if(token == '=') // SystemVerilog 2009
-      throw verilog_preprocessor_errort()
-        << "default parameters are not supported yet";
     else
       throw verilog_preprocessor_errort() << "expecting a define parameter";
   }
@@ -363,6 +394,7 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
   // We start with a vector of size 1,
   // which contains one empty vector of argument tokens.
   std::vector<std::vector<tokent>> arguments = {{}};
+  std::size_t depth = 0;
 
   while(true)
   {
@@ -371,13 +403,22 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
         << "eof inside a define argument list";
 
     auto token = tokenizer().next_token();
-    if(token == ',')
+
+    // 1800-2017 22.5.1: a comma inside parentheses, brackets or braces
+    // belongs to the argument, not to the list. Splitting on every comma
+    // miscounts an argument such as `{{W{1'b1}}, '0}'.
+    if(token == '(' || token == '[' || token == '{')
+      depth++;
+    else if(token == ')' && depth == 0)
+      break; // done
+    else if(token == ')' || token == ']' || token == '}')
+      depth--;
+
+    if(depth == 0 && token == ',')
     {
       arguments.push_back({}); // next argument
       tokenizer().skip_ws();
     }
-    else if(token == ')')
-      break; // done
     else
     {
       // The argument may itself be a parameter of the macro whose text
@@ -394,17 +435,32 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
     }
   }
 
-  // does the number of arguments match the number of parameters?
-  if(arguments.size() != define.parameters.size())
+  // An argument may be left out when the parameter has a default, either by
+  // stopping early or by giving nothing between the commas.
+  if(arguments.size() > define.parameters.size())
     throw verilog_preprocessor_errort()
       << "expected " << define.parameters.size() << " arguments, but got "
       << arguments.size();
 
-  // sort into the map
   std::map<std::string, std::vector<tokent>> result;
 
   for(std::size_t i = 0; i < define.parameters.size(); i++)
-    result[define.parameters[i]] = std::move(arguments[i]);
+  {
+    const auto &parameter = define.parameters[i];
+    bool given = i < arguments.size() && !arguments[i].empty();
+
+    if(!given && parameter.has_default)
+      result[parameter.name] = parameter.default_value;
+    else if(given || !parameter.has_default)
+    {
+      if(i >= arguments.size())
+        throw verilog_preprocessor_errort()
+          << "no argument and no default for define parameter `"
+          << parameter.name << '\'';
+
+      result[parameter.name] = std::move(arguments[i]);
+    }
+  }
 
   return result;
 }
@@ -571,6 +627,8 @@ void verilog_preprocessort::directive()
       conditional.condition = !defined;
 
     conditional.previous_condition=condition;
+    conditional.any_taken = conditional.condition;
+
     conditionals.push_back(conditional);
     condition=conditional.get_cond();
   }
@@ -619,7 +677,11 @@ void verilog_preprocessort::directive()
       throw verilog_preprocessor_errort() << "`elsif after `else";
     }
 
-    conditional.condition = defined;
+    // Only the first matching branch of the chain runs.
+    conditional.condition = defined && !conditional.any_taken;
+    if(conditional.condition)
+      conditional.any_taken = true;
+
     condition = conditional.get_cond();
   }
   else if(text=="endif")
