@@ -250,48 +250,72 @@ std::vector<InstanceEdge> connectionMap(
     // emits `port := value` for an input and `value := port` for an output,
     // and both land there. One side names something inside the instance; the
     // other side is the parent's expression.
-    for (std::size_t i = 0; i < result.size(); i++) {
-        const auto& instanceId = instanceIds[i];
-        auto& edge = result[i];
+    //
+    // ONE pass over the invariant, with each equality routed to the instance
+    // that owns it. Walking the whole invariant once per instance is the
+    // obvious way to write this and is quadratic: PLENA has 12,000 instances
+    // and an invariant to match, and that version did not finish on a design
+    // the engine itself synthesises in fifty seconds.
+    {
+        std::map<std::string, std::size_t> byInstance;
+        for (std::size_t i = 0; i < result.size(); i++)
+            byInstance.emplace(result[i].instance + '.', i);
 
         forEachConjunct(
             transitionSystem.trans_expr.invar(),
-            [&edge, &instanceId, &symbolTable](const exprt& conjunct) {
+            [&](const exprt& conjunct) {
                 if (conjunct.id() != ID_equal) return;
 
                 const auto& equality = to_equal_expr(conjunct);
-                const exprt* portSide = nullptr;
-                const exprt* parentSide = nullptr;
-                bool isOutput = false;
 
-                if (equality.lhs().id() == ID_symbol &&
-                    isDirectMember(
-                        to_symbol_expr(equality.lhs()).get_identifier(),
-                        instanceId)) {
-                    portSide = &equality.lhs();
-                    parentSide = &equality.rhs();
-                    isOutput = false;
-                } else if (equality.rhs().id() == ID_symbol &&
-                           isDirectMember(
-                               to_symbol_expr(equality.rhs()).get_identifier(),
-                               instanceId)) {
-                    portSide = &equality.rhs();
-                    parentSide = &equality.lhs();
-                    isOutput = true;
-                } else {
-                    return;
-                }
+                // Which side names something inside an instance? Try each;
+                // the owner is the instance whose name is the longest prefix
+                // of it, and the symbol must be a DIRECT member -- a
+                // grandchild's port is not a port of this edge.
+                auto owner = [&](const exprt& side) -> std::size_t {
+                    if (side.id() != ID_symbol) return result.size();
 
-                // A nested instance's own handle is not a port of this edge.
-                const auto* portSymbol = symbolTable.lookup(
-                    to_symbol_expr(*portSide).get_identifier());
-                if (portSymbol != nullptr &&
-                    portSymbol->type.id() == ID_verilog_module_instance)
-                    return;
+                    auto shown = frontend::displayName(
+                        id2string(to_symbol_expr(side).get_identifier()));
 
-                edge.bindings.emplace_back(to_symbol_expr(*portSide),
-                                           *parentSide, isOutput,
-                                           classify(*parentSide));
+                    auto after = byInstance.upper_bound(shown);
+                    if (after == byInstance.begin()) return result.size();
+                    --after;
+
+                    if (shown.compare(0, after->first.size(), after->first) != 0)
+                        return result.size();
+                    if (shown.find('.', after->first.size()) !=
+                        std::string::npos)
+                        return result.size();
+
+                    return after->second;
+                };
+
+                // BOTH sides are considered, and an equality can contribute
+                // to two edges. `child.d == parent_of_child.a' is a binding of
+                // the child (its port, driven from outside) and a binding of
+                // whatever instance owns the other side. Taking only the
+                // first match loses the second, which is exactly the edge a
+                // property needs to travel a second level down.
+                auto record = [&](const exprt& port, const exprt& parentSide,
+                                  bool isOutput) {
+                    auto index = owner(port);
+                    if (index == result.size()) return;
+
+                    // A nested instance's own handle is not a port.
+                    const auto* portSymbol = symbolTable.lookup(
+                        to_symbol_expr(port).get_identifier());
+                    if (portSymbol != nullptr &&
+                        portSymbol->type.id() == ID_verilog_module_instance)
+                        return;
+
+                    result[index].bindings.emplace_back(
+                        to_symbol_expr(port), parentSide, isOutput,
+                        classify(parentSide));
+                };
+
+                record(equality.lhs(), equality.rhs(), false);
+                record(equality.rhs(), equality.lhs(), true);
             });
     }
 
