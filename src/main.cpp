@@ -50,6 +50,8 @@ void usage() {
            "                   them, including the design's own assertions\n"
            "  --timeout S      evaluate: kill an attempt after S seconds and\n"
            "                   record it as a timeout (default: no limit)\n"
+           "  --min-depth N    evaluate: only decide obligations that landed\n"
+           "                   at least N levels down (1 = a direct child)\n"
            "  --no-monolithic  evaluate: skip the whole-design baseline\n";
 }
 
@@ -61,6 +63,7 @@ struct Invocation {
     std::size_t bound = 10;
     bool skipMonolithic = false;
     double timeoutSeconds = 0;
+    std::size_t minDepth = 1;
     std::vector<std::string> propertyFilters;
 };
 
@@ -96,6 +99,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.propertyFilters.push_back(next());
         } else if (arg == "--timeout") {
             invocation.timeoutSeconds = std::stod(next());
+        } else if (arg == "--min-depth") {
+            invocation.minDepth = std::stoul(next());
         } else if (arg == "--no-monolithic") {
             invocation.skipMonolithic = true;
         } else if (arg == "--verilog") {
@@ -252,6 +257,7 @@ int runEvaluate(const Invocation& invocation) {
     options.prove.verbosity = invocation.options.verbosity;
     options.skipMonolithic = invocation.skipMonolithic;
     options.timeoutSeconds = invocation.timeoutSeconds;
+    options.minDepth = invocation.minDepth;
     options.propertyFilters = invocation.propertyFilters;
 
     auto evaluation = veval::evaluate::evaluate(options);

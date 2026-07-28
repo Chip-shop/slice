@@ -192,6 +192,8 @@ Evaluation evaluate(const EvaluateOptions& options) {
                 continue;
             }
 
+            if (transport.depth < options.minDepth) continue;
+
             Obligation obligation;
             obligation.property = transport.property;
             obligation.instance = transport.instance;

@@ -101,6 +101,11 @@ struct EvaluateOptions {
     // Zero means no limit -- which on a real design means the monolithic
     // baseline never returns, so a measurement run wants a limit.
     double timeoutSeconds = 0;
+    // Only decide obligations that landed at least this deep. Depth 1 is a
+    // direct child of the top, and when the specification sits on a thin
+    // wrapper that child IS the whole design -- deciding it is repeating the
+    // monolithic attempt under another name, at monolithic cost.
+    std::size_t minDepth = 1;
     // Property-name substrings to keep; empty keeps everything. See
     // automaton::filter -- a real design's own assertions vastly outnumber a
     // hand-written spec's.
