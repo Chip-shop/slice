@@ -1,6 +1,7 @@
 #include "InstanceHarness.h"
 
 #include <atomic>
+#include <cctype>
 #include <fstream>
 #include <stdexcept>
 #include <unistd.h>
@@ -18,6 +19,24 @@ const char* kWrapperModule = "veval_dut";
 const char* kWrapperInstance = "u_dut";
 
 std::atomic<unsigned> counter{0};
+
+// A Verilog identifier that is not a plain one has to be written escaped:
+// a backslash, the name, and a terminating space. Yosys names a specialised
+// module `decoder$plena.decoder_init', with a `$' and dots in it, and writing
+// that bare produces "syntax error, unexpected '.'" from a file this code
+// generated -- which is a confusing place for a user to end up.
+std::string escapeIdentifier(const std::string& name) {
+    bool plain = !name.empty() &&
+                 (std::isalpha(static_cast<unsigned char>(name[0])) ||
+                  name[0] == '_');
+
+    for (char c : name)
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' &&
+            c != '$')
+            plain = false;
+
+    return plain ? name : '\\' + name + ' ';
+}
 
 }  // namespace
 
@@ -39,7 +58,8 @@ Harness harness(const ElaborateOptions& base, const std::string& module,
            "are\n// left unconnected on purpose: that leaves them "
            "unconstrained, which is\n// what verifying a module out of its "
            "context means.\n\n"
-        << "module " << kWrapperModule << ";\n  " << module;
+        << "module " << kWrapperModule << ";\n  "
+        << escapeIdentifier(module);
 
     if (!parameters.empty()) {
         out << " #(\n";
