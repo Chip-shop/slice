@@ -696,8 +696,10 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
 
     for (const auto& transport : transports) {
         out << transport.property << "  ->  " << transport.instance << " : "
-            << transport.module << "   [" << toString(transport.result)
-            << "]\n";
+            << transport.module << "   [" << toString(transport.result);
+        if (transport.result != TransportResult::Blocked)
+            out << (transport.isEnvironment ? ", environment" : ", to prove");
+        out << "]\n";
 
         for (const auto& fate : transport.fates) {
             out << "    " << fate.parentSignal;
