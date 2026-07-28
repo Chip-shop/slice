@@ -154,6 +154,22 @@ Transport transportDown(const automaton::Monitor& monitor,
         SignalFate fate;
         fate.parentSignal = display(identifier);
 
+        // Already inside. A specification written over an architectural
+        // interface -- the decoded instruction bundle a scheduler hands its
+        // execution units, say -- names it by a hierarchical reference, and
+        // such a name is below the instance before transport does anything.
+        // Reporting "does not reach this instance" about a signal that is
+        // already there is absurd, and it is what stopped ISA-level intent
+        // from travelling at all.
+        const auto inside = edge.instance + '.';
+        if (fate.parentSignal.compare(0, inside.size(), inside) == 0) {
+            fate.childPort = fate.parentSignal;
+            fate.through = BindingKind::Whole;
+            fate.reached = true;
+            transport.fates.push_back(std::move(fate));
+            continue;
+        }
+
         auto whole = inverse.whole.find(key);
         if (whole != inverse.whole.end()) {
             fate.childPort = display(to_symbol_expr(whole->second)
@@ -199,7 +215,14 @@ Transport transportDown(const automaton::Monitor& monitor,
         transport.fates.push_back(std::move(fate));
     }
 
-    if (anyBlocked || substitution.empty())
+    // `substitution.empty()' no longer implies blocked: a property whose
+    // signals are all already inside the instance needs no substitution and
+    // is nonetheless entirely about that instance.
+    bool anyReached = false;
+    for (const auto& fate : transport.fates)
+        if (fate.reached) anyReached = true;
+
+    if (anyBlocked || !anyReached)
         transport.result = TransportResult::Blocked;
     else if (anyPartial)
         transport.result = TransportResult::Partial;

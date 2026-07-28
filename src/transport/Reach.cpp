@@ -30,7 +30,8 @@ std::size_t depthOf(const std::string& instance) {
 ReachResult reach(const transition_systemt& system,
                   const std::string& boundary,
                   const std::vector<InstanceEdge>& edges,
-                  const std::map<irep_idt, irep_idt>& aliases) {
+                  const std::map<irep_idt, irep_idt>& aliases,
+                  bool internal) {
     auto canonical = [&aliases](const irep_idt& name) {
         auto it = aliases.find(name);
         return it == aliases.end() ? name : it->second;
@@ -57,7 +58,7 @@ ReachResult reach(const transition_systemt& system,
         const auto& symbol = system.symbol_table.lookup_ref(identifier);
         if (symbol.type.id() == ID_verilog_module_instance) continue;
         if (symbol.is_macro) continue;
-        if (!symbol.is_input && !symbol.is_output) continue;
+        if (!internal && !symbol.is_input && !symbol.is_output) continue;
 
         auto shown = display(identifier);
         if (shown.compare(0, topPrefix.size(), topPrefix) != 0) continue;

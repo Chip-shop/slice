@@ -62,9 +62,22 @@ struct ReachResult {
 // Any other instance works too, and that is the point -- a design has several
 // architectural boundaries, and asking what each could reach costs one walk
 // rather than one elaboration.
+// `internal' widens the boundary from the module's ports to every signal
+// declared in it.
+//
+// Not a convenience. A chip's ports are its pins, and the decoded
+// instruction bundle a scheduler hands to its execution units is not a pin --
+// it is one of the most important interfaces the design has, and an
+// architect writes intent about it as readily as about the bus. Restricting
+// a specification to pins says most of the design is unreachable; allowing
+// the architectural interfaces inside a module says something quite
+// different. Both are worth reporting, and which one a paper should claim is
+// a question about what a specification is allowed to name, not about what
+// transport can do.
 ReachResult reach(const transition_systemt&, const std::string& boundary,
                   const std::vector<InstanceEdge>&,
-                  const std::map<irep_idt, irep_idt>& aliases);
+                  const std::map<irep_idt, irep_idt>& aliases,
+                  bool internal = false);
 
 // The boundary signals that arrive at one instance, and nothing else.
 void writeTo(const ReachResult&, const std::string& instance, std::ostream&);

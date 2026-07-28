@@ -34,9 +34,16 @@ def escape(name):
 
 
 def read_module(path, module):
-    """The ports of `module', in declaration order, as (dir, range, name)."""
+    """The ports of `module', in header order, as (dir, range, name).
+
+    The port NAMES come from the module header's parenthesised list, not from
+    scanning the body for `input'/`output' lines. A Yosys module body contains
+    functions, and a function's formals are declared with `input' too --
+    scanning picked those up and produced a wrapper with ports the module does
+    not have, twice over.
+    """
     wanted = "module " + escape(module).rstrip()
-    ports, inside = [], False
+    header, body, inside = [], [], False
 
     with open(path, errors="replace") as handle:
         for line in handle:
@@ -44,15 +51,39 @@ def read_module(path, module):
                 if line.startswith(wanted) and (
                         line[len(wanted):len(wanted) + 2] in (" (", "(")):
                     inside = True
+                    header.append(line[len(wanted):])
                 continue
 
             if line.startswith("endmodule"):
                 break
 
-            found = DECL.match(line)
-            if found:
-                direction, _kind, width, name = found.groups()
-                ports.append((direction, (width or "").strip(), name))
+            if header and not header[-1].rstrip().endswith(");"):
+                header.append(line)
+            else:
+                body.append(line)
+
+    if not header:
+        return []
+
+    names = "".join(header)
+    names = names[names.index("(") + 1:names.rindex(")")]
+    order = [n.strip().lstrip("\\").strip()
+             for n in names.split(",") if n.strip()]
+
+    # Now the direction and width of each, from the body's declarations.
+    declared = {}
+    for line in body:
+        found = DECL.match(line)
+        if found:
+            direction, _kind, width, name = found.groups()
+            declared.setdefault(name, (direction, (width or "").strip()))
+
+    ports = []
+    for name in order:
+        if name not in declared:
+            continue
+        direction, width = declared[name]
+        ports.append((direction, width, name))
 
     return ports
 

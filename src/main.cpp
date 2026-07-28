@@ -61,6 +61,9 @@ void usage() {
            "                   INST, which is what a property may be built of\n"
            "  --boundary-depth N  reach: try every instance down to depth N as\n"
            "                   a boundary, and report a greedy cover\n"
+           "  --internal       reach: let the boundary be every signal declared\n"
+           "                   in the module, not only its ports -- a decoded\n"
+           "                   instruction bundle is an interface too\n"
            "  --min-signals N  reach: count a module covered only when N\n"
            "                   boundary signals arrive (default 3; two is the\n"
            "                   clock and the reset)\n"
@@ -82,6 +85,7 @@ struct Invocation {
     std::string reachTo;
     std::size_t boundaryDepth = 0;
     std::size_t minSignals = 3;
+    bool internalBoundary = false;
     std::vector<std::string> propertyFilters;
 };
 
@@ -123,6 +127,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.boundaryDepth = std::stoul(next());
         } else if (arg == "--min-signals") {
             invocation.minSignals = std::stoul(next());
+        } else if (arg == "--internal") {
+            invocation.internalBoundary = true;
         } else if (arg == "--to") {
             invocation.reachTo = next();
         } else if (arg == "--min-depth") {
@@ -219,7 +225,8 @@ int runReach(const Invocation& invocation) {
 
         for (const auto& candidate : candidates) {
             auto one = veval::transport::reach(design.transitionSystem(),
-                                               candidate, edges, aliases);
+                                               candidate, edges, aliases,
+                                               invocation.internalBoundary);
 
             std::set<std::string> modules;
             for (const auto& reached : one.reached) {
@@ -269,8 +276,9 @@ int runReach(const Invocation& invocation) {
                         ? veval::frontend::displayName(design.topInstance())
                         : invocation.boundary;
 
-    auto result = veval::transport::reach(design.transitionSystem(), boundary,
-                                          edges, aliases);
+    auto result =
+        veval::transport::reach(design.transitionSystem(), boundary, edges,
+                                aliases, invocation.internalBoundary);
 
     if (!invocation.reachTo.empty())
         veval::transport::writeTo(result, invocation.reachTo, std::cout);
