@@ -45,6 +45,12 @@ def main():
                 mod_of.setdefault(m, f)
 
     files = [Path(s) for s in args.seed]
+
+    # The top's own file, unless a seed already named it. Without this the
+    # first round has nothing to compile and the frontend reports "no design
+    # files given" rather than a missing module, so the loop never starts.
+    if args.top in mod_of and mod_of[args.top] not in files:
+        files.insert(0, mod_of[args.top])
     seen = set()
     extra = [a for a in args.rest if a != "--"]
 

@@ -30,6 +30,22 @@ MODULE_RE = re.compile(r"^\s*module\s+([A-Za-z_]\w*)", re.M)
 PACKAGE_RE = re.compile(r"^\s*package\s+([A-Za-z_]\w*)", re.M)
 NOT_FOUND_RE = re.compile(r"module [`'\"]([A-Za-z_]\w*)['\"] not found")
 
+# `child u_child (' or `child #(...) u_child ('. Deliberately loose about
+# what sits between the two names, because a parameter list can contain
+# anything; the name that opens the item is what identifies the instance.
+INSTANCE_RE = re.compile(
+    r"^[ \t]*([A-Za-z_]\w*)[ \t\r\n]*(?:#[^;]*?)?[ \t\r\n]+([A-Za-z_]\w*)"
+    r"[ \t\r\n]*(?:\[[^\]]*\][ \t\r\n]*)?\(", re.M | re.S)
+
+# Words that open a statement and would otherwise read as a module name.
+NOT_A_MODULE = {
+    "if", "else", "for", "while", "case", "casex", "casez", "repeat",
+    "forever", "always", "always_ff", "always_comb", "always_latch",
+    "initial", "assign", "return", "function", "task", "module", "endmodule",
+    "generate", "begin", "end", "assert", "assume", "cover", "property",
+    "sequence", "posedge", "negedge", "wait", "disable", "typedef", "import",
+}
+
 
 def index_sources(dirs):
     """module/package name -> the file that declares it."""
@@ -47,6 +63,57 @@ def index_sources(dirs):
             for name in PACKAGE_RE.findall(text):
                 packages.setdefault(name, f)
     return modules, packages
+
+
+def module_bodies(dirs):
+    """module name -> its own text, from `module X' to the next `endmodule'."""
+    bodies = {}
+    for d in dirs:
+        for f in sorted(Path(d).rglob("*")):
+            if f.suffix not in (".sv", ".v") or not f.is_file():
+                continue
+            try:
+                text = f.read_text(errors="replace")
+            except OSError:
+                continue
+            text = re.sub(r"//[^\n]*", "", text)
+            text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+            for m in re.finditer(r"^\s*module\s+([A-Za-z_]\w*)", text, re.M):
+                stop = text.find("endmodule", m.end())
+                bodies.setdefault(
+                    m.group(1),
+                    text[m.end():stop if stop != -1 else len(text)])
+    return bodies
+
+
+def instantiation_closure(top, modules, dirs):
+    """Every module reachable from `top' by instantiation, including `top'.
+
+    This is what makes the survey's denominator derivable from the design
+    rather than from a hand-kept list: the question worth asking is how much
+    of what a top ACTUALLY instantiates the frontend takes, and a list that
+    lives outside the repository cannot be checked by anyone else.
+
+    The scan is lexical and deliberately over-approximates -- a known module
+    name appearing where an instantiation would appear is counted, comments
+    and strings having been stripped first. Over-approximating is the safe
+    direction: it can only enlarge the denominator, never flatter the result.
+    """
+    bodies = module_bodies(dirs)
+    reached, queue = set(), [top]
+
+    while queue:
+        name = queue.pop()
+        if name in reached:
+            continue
+        reached.add(name)
+        for child, _instance in INSTANCE_RE.findall(bodies.get(name, "")):
+            if child in NOT_A_MODULE or child == name:
+                continue
+            if child in modules and child not in reached:
+                queue.append(child)
+
+    return sorted(reached)
 
 
 def elaborate(top, modules, packages, args):
@@ -128,6 +195,10 @@ def main():
     ap.add_argument("--define", action="append", default=[])
     ap.add_argument("--modules", help="file listing the modules to survey; "
                                       "default is every module found")
+    ap.add_argument("--closure-of", metavar="TOP",
+                    help="survey the instantiation closure of TOP instead of "
+                         "every module; this is the scope that a claim about "
+                         "a design should be measured against")
     ap.add_argument("--json", help="write the full result here")
     ap.add_argument("--rounds", type=int, default=200)
     ap.add_argument("--timeout", type=int, default=600)
@@ -137,6 +208,13 @@ def main():
 
     if args.modules:
         wanted = Path(args.modules).read_text().split()
+    elif args.closure_of:
+        if args.closure_of not in modules:
+            print(f"no source declares `{args.closure_of}'", file=sys.stderr)
+            return 1
+        wanted = instantiation_closure(args.closure_of, modules, args.dir)
+        print(f"instantiation closure of {args.closure_of}: "
+              f"{len(wanted)} modules\n")
     else:
         wanted = sorted(modules)
 
