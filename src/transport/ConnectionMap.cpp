@@ -3,6 +3,8 @@
 #include "../frontend/ElaboratedDesign.h"
 
 #include <util/arith_tools.h>
+
+#include <verilog/verilog_bits.h>
 #include <util/bitvector_types.h>
 #include <util/format_expr.h>
 #include <util/std_expr.h>
@@ -394,15 +396,13 @@ std::map<irep_idt, irep_idt> signalAliases(
         return e->id() == ID_symbol ? &to_symbol_expr(*e) : nullptr;
     };
 
+    // Widths through verilog_bits, not just bitvector_typet: a packed struct
+    // is a bit vector underneath, and a specification that names a channel's
+    // fields has to go through one. Refuse anything whose width the frontend
+    // itself will not state -- an unpacked array, say -- rather than guess.
     auto same_width = [](const typet& a, const typet& b) {
-        auto width = [](const typet& t) -> std::size_t {
-            if (t.id() == ID_bool) return 1;
-            if (can_cast_type<bitvector_typet>(t))
-                return to_bitvector_type(t).get_width();
-            return 0;  // not a bit-vector: refuse rather than guess
-        };
-        auto wa = width(a), wb = width(b);
-        return wa != 0 && wa == wb;
+        auto wa = verilog_bits_opt(a), wb = verilog_bits_opt(b);
+        return wa.has_value() && wb.has_value() && *wa == *wb && *wa != 0;
     };
 
     forEachConjunct(

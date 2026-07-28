@@ -160,7 +160,17 @@ Transport transportDown(const automaton::Monitor& monitor,
                                          .get_identifier());
             fate.through = BindingKind::Whole;
             fate.reached = true;
-            substitution.emplace(identifier, whole->second);
+
+            // The port may be the same net under a different SHAPE -- a
+            // packed struct at the boundary and the vector it is laid out as
+            // inside. Same bits, so the substitution is sound, but the
+            // expression around it was typed against the original and a bare
+            // swap would leave it ill-typed.
+            exprt replacement = whole->second;
+            if (replacement.type() != symbol.type())
+                replacement = typecast_exprt{replacement, symbol.type()};
+
+            substitution.emplace(identifier, replacement);
             transport.fates.push_back(std::move(fate));
             continue;
         }

@@ -50,3 +50,7 @@ benchmark/*
 build/
 work/
 *.log
+
+# coordination mail. Kept local: it discusses a borrowed, unreleased design,
+# and the central AgentGit has a public remote.
+.agent-mailbox/
