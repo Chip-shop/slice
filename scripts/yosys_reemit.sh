@@ -13,6 +13,11 @@
 # point of the tool is gone. Anything that changes this script must check
 # that `veval sigma' still reports edges afterwards.
 #
+# `--blackbox PATTERN' throws a module's body away and keeps its interface.
+# See below for why it is not optional on PLENA. Anything blackboxed must be
+# named in the write-up: a property that reaches such a module is a property
+# about nothing.
+#
 # What is lost is real and must be stated when this path is used.
 #
 # The output is Yosys's netlist-level view of the source, so names are
@@ -52,17 +57,20 @@ out=
 top=
 slang_args=
 files=
+blackbox=
 
 while [ $# -gt 0 ]; do
     case $1 in
         -o) out=$2; shift 2 ;;
         --top) top=$2; shift 2 ;;
+        --blackbox) blackbox="$blackbox $2"; shift 2 ;;
         -I) slang_args="$slang_args -I$2"; shift 2 ;;
         -I*) slang_args="$slang_args $1"; shift ;;
         -D) slang_args="$slang_args -D$2"; shift 2 ;;
         -D*) slang_args="$slang_args $1"; shift ;;
         -h|--help)
-            echo "usage: $0 -o OUT.v [--top MODULE] [-I DIR] [-D NAME] FILE..." >&2
+            echo "usage: $0 -o OUT.v [--top MODULE] [--blackbox PATTERN]" \
+                 "[-I DIR] [-D NAME] FILE..." >&2
             exit 0 ;;
         -*) echo "$0: unknown option $1" >&2; exit 1 ;;
         *)  files="$files $1"; shift ;;
@@ -94,7 +102,40 @@ read_cmd="read_slang --single-unit --keep-hierarchy --ignore-assertions${slang_a
 # never defines -- `module `$bwmux' not found' from the next tool along.
 # These passes lower them to ordinary logic. They do not flatten anything,
 # so the hierarchy survives.
-"$yosys" -m slang -p \
-    "$read_cmd; bwmuxmap; bmuxmap; demuxmap; write_verilog -noattr $out"
+# Blackboxing keeps a module's interface and throws its body away, so the
+# next tool sees ports with nothing driving the outputs -- free, which is the
+# sound direction. It is the standard move for a memory, and it is not
+# optional here: PLENA's vector SRAM is a genuine dual-WRITE-port RAM, and
+# our engine's assignment tracker drops a non-constant array index to "the
+# whole symbol", so it cannot say "different addresses of the same array" and
+# treats two write ports as a conflict.
+#
+# It is an ABSTRACTION and has to be reported as one. A property that reaches
+# a blackboxed module is a property about nothing.
+bb_cmd=
+for pattern in $blackbox; do
+    bb_cmd="$bb_cmd blackbox $pattern;"
+done
+
+# Two writes, then concatenate. `write_verilog' SKIPS a blackboxed module
+# entirely unless -blackboxes is given, and with -blackboxes it writes ONLY
+# those, so neither call alone produces a complete file. The blackbox pass
+# emits the interface with no body, which is exactly the stub we want, and
+# -noattr strips the `blackbox' attribute so the next tool reads it as an
+# ordinary module whose outputs nothing drives.
+if [ -n "$bb_cmd" ]; then
+    bodies=$(mktemp) && stubs=$(mktemp)
+    trap 'rm -f "$bodies" "$stubs"' EXIT
+
+    "$yosys" -m slang -p \
+        "$read_cmd; bwmuxmap; bmuxmap; demuxmap;$bb_cmd \
+         write_verilog -noattr $bodies; \
+         write_verilog -noattr -blackboxes $stubs"
+
+    cat "$stubs" "$bodies" > "$out"
+else
+    "$yosys" -m slang -p \
+        "$read_cmd; bwmuxmap; bmuxmap; demuxmap; write_verilog -noattr $out"
+fi
 
 echo "wrote $out" >&2
