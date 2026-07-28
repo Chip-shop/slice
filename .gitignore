@@ -29,6 +29,10 @@ benchmark/*
 !benchmark/README.md
 !benchmark/sva/
 !benchmark/sva/**
+!benchmark/plena-fixes/
+!benchmark/plena-fixes/**
+!benchmark/plena_spec/
+!benchmark/plena_spec/**
 
 # local scratch
 build/
