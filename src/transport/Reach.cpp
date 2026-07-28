@@ -199,7 +199,12 @@ void writeJson(const ReachResult& result, std::ostream& out) {
         first = false;
         out << "  {\"instance\": \"" << reached.instance << "\", \"module\": \""
             << reached.module << "\", \"depth\": " << reached.depth
-            << ", \"signals\": " << reached.signals << "}";
+            << ", \"signals\": " << reached.signals << ", \"from\": [";
+        for (std::size_t i = 0; i < reached.from.size(); i++) {
+            if (i != 0) out << ", ";
+            out << '"' << reached.from[i] << '"';
+        }
+        out << "]}";
     }
 
     out << "\n ]\n}\n";

@@ -13,7 +13,9 @@
 #include "transport/PropertyTransport.h"
 #include "transport/Reach.h"
 
+#include <algorithm>
 #include <cstring>
+#include <set>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -57,6 +59,11 @@ void usage() {
            "                   top module\n"
            "  --to INST        reach: list the boundary signals that arrive at\n"
            "                   INST, which is what a property may be built of\n"
+           "  --boundary-depth N  reach: try every instance down to depth N as\n"
+           "                   a boundary, and report a greedy cover\n"
+           "  --min-signals N  reach: count a module covered only when N\n"
+           "                   boundary signals arrive (default 3; two is the\n"
+           "                   clock and the reset)\n"
            "  --min-depth N    evaluate: only decide obligations that landed\n"
            "                   at least N levels down (1 = a direct child)\n"
            "  --no-monolithic  evaluate: skip the whole-design baseline\n";
@@ -73,6 +80,8 @@ struct Invocation {
     std::size_t minDepth = 1;
     std::string boundary;
     std::string reachTo;
+    std::size_t boundaryDepth = 0;
+    std::size_t minSignals = 3;
     std::vector<std::string> propertyFilters;
 };
 
@@ -110,6 +119,10 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.timeoutSeconds = std::stod(next());
         } else if (arg == "--boundary") {
             invocation.boundary = next();
+        } else if (arg == "--boundary-depth") {
+            invocation.boundaryDepth = std::stoul(next());
+        } else if (arg == "--min-signals") {
+            invocation.minSignals = std::stoul(next());
         } else if (arg == "--to") {
             invocation.reachTo = next();
         } else if (arg == "--min-depth") {
@@ -173,6 +186,84 @@ int runReach(const Invocation& invocation) {
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    // Every candidate boundary down to a given depth, in one elaboration.
+    //
+    // This is the measurement the coverage question turns on. A chip boundary
+    // reaches only the modules its ports actually touch; everything else gets
+    // the clock and the reset and nothing else, which no property can be
+    // built from. Whether a design is coverable at all is therefore a
+    // question about a SET of boundaries, and answering it by hand is a
+    // separate elaboration per candidate.
+    if (invocation.boundaryDepth != 0) {
+        auto top = veval::frontend::displayName(design.topInstance());
+
+        std::vector<std::string> candidates{top};
+        for (const auto& edge : edges) {
+            auto depth = static_cast<std::size_t>(
+                std::count(edge.instance.begin(), edge.instance.end(), '.'));
+            if (depth <= invocation.boundaryDepth)
+                candidates.push_back(edge.instance);
+        }
+
+        // A module is only worth counting when enough of the boundary
+        // arrives to write something. Two signals is the clock and the
+        // reset.
+        const std::size_t useful = invocation.minSignals;
+
+        std::cout << "boundaries down to depth " << invocation.boundaryDepth
+                  << ", counting a module covered when at least " << useful
+                  << " boundary signals arrive\n\n";
+        std::cout << "  MODULES  PORTS  BOUNDARY\n";
+
+        std::vector<std::pair<std::string, std::set<std::string>>> coverage;
+
+        for (const auto& candidate : candidates) {
+            auto one = veval::transport::reach(design.transitionSystem(),
+                                               candidate, edges, aliases);
+
+            std::set<std::string> modules;
+            for (const auto& reached : one.reached) {
+                if (reached.signals < useful) continue;
+                modules.insert(
+                    reached.module.substr(0, reached.module.find('$')));
+            }
+
+            if (modules.empty()) continue;
+
+            std::cout << "  " << modules.size() << "	   "
+                      << one.boundarySignals << "	  " << candidate << "\n";
+            coverage.emplace_back(candidate, std::move(modules));
+        }
+
+        // Greedy set cover: the marginal value of each further boundary is
+        // what a reader wants, not the total.
+        std::set<std::string> union_;
+        std::cout << "\ngreedy cover -- each line is the next boundary that "
+                     "adds the most:\n";
+        std::cout << "  TOTAL  ADDED  BOUNDARY\n";
+
+        while (true) {
+            const std::pair<std::string, std::set<std::string>>* best = nullptr;
+            std::size_t bestGain = 0;
+
+            for (const auto& entry : coverage) {
+                std::size_t gain = 0;
+                for (const auto& module : entry.second)
+                    if (union_.count(module) == 0) gain++;
+                if (gain > bestGain) bestGain = gain, best = &entry;
+            }
+
+            if (best == nullptr) break;
+            union_.insert(best->second.begin(), best->second.end());
+            std::cout << "  " << union_.size() << "	  +" << bestGain << "	  "
+                      << best->first << "\n";
+        }
+
+        std::cout << "\n" << union_.size()
+                  << " module(s) coverable from these boundaries together\n";
+        return 0;
+    }
+
     // Default boundary is the top module; --boundary names any instance.
     auto boundary = invocation.boundary.empty()
                         ? veval::frontend::displayName(design.topInstance())
