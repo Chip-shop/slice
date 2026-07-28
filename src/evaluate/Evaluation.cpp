@@ -320,7 +320,8 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
             if (held(row.monolithic)) monolithicHeld++;
 
             out << "  monolithic   " << prove::toString(row.monolithic.verdict)
-                << "  " << row.monolithic.seconds << "s  "
+                << "  " << row.monolithic.seconds << "s ("
+                << row.monolithic.elaborationSeconds << "s elaborating)  "
                 << row.monolithic.peakRssKb / 1024 << "MB";
             if (!row.monolithic.detail.empty())
                 out << "  " << row.monolithic.detail;
@@ -345,7 +346,9 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
             out << "  -> " << obligation.instance << " : " << obligation.module
                 << "  (" << transport::toString(obligation.result) << ")  "
                 << prove::toString(obligation.transported.verdict) << "  "
-                << obligation.transported.seconds << "s  "
+                << obligation.transported.seconds << "s ("
+                << obligation.transported.elaborationSeconds
+                << "s elaborating)  "
                 << obligation.transported.peakRssKb / 1024 << "MB";
             if (!obligation.transported.detail.empty())
                 out << "  " << obligation.transported.detail;
