@@ -379,17 +379,44 @@ std::map<irep_idt, irep_idt> signalAliases(
         parent.emplace(ra, ra);
     };
 
-    forEachConjunct(transitionSystem.trans_expr.invar(),
-                    [&](const exprt& conjunct) {
-                        if (conjunct.id() != ID_equal) return;
-                        const auto& equality = to_equal_expr(conjunct);
-                        if (equality.lhs().id() != ID_symbol) return;
-                        if (equality.rhs().id() != ID_symbol) return;
-                        if (equality.lhs().type() != equality.rhs().type())
-                            return;
-                        join(to_symbol_expr(equality.lhs()).get_identifier(),
-                             to_symbol_expr(equality.rhs()).get_identifier());
-                    });
+    // `assign a = b' between two signals of the same width but different
+    // types -- a packed struct and the bit vector it is laid out as, say --
+    // reaches here as an equality with a typecast on one side. It is still
+    // one net under two names, so look through the cast. Requiring the types
+    // to match exactly costs real transports: PLENA's TileLink A channel
+    // crosses the boundary as a vector and is given the channel's struct
+    // shape to name its fields, and a property about `opcode' then reached
+    // nothing at all.
+    auto as_symbol = [](const exprt& side) -> const symbol_exprt* {
+        const exprt* e = &side;
+        while (e->id() == ID_typecast)
+            e = &to_typecast_expr(*e).op();
+        return e->id() == ID_symbol ? &to_symbol_expr(*e) : nullptr;
+    };
+
+    auto same_width = [](const typet& a, const typet& b) {
+        auto width = [](const typet& t) -> std::size_t {
+            if (t.id() == ID_bool) return 1;
+            if (can_cast_type<bitvector_typet>(t))
+                return to_bitvector_type(t).get_width();
+            return 0;  // not a bit-vector: refuse rather than guess
+        };
+        auto wa = width(a), wb = width(b);
+        return wa != 0 && wa == wb;
+    };
+
+    forEachConjunct(
+        transitionSystem.trans_expr.invar(), [&](const exprt& conjunct) {
+            if (conjunct.id() != ID_equal) return;
+            const auto& equality = to_equal_expr(conjunct);
+
+            const auto* lhs = as_symbol(equality.lhs());
+            const auto* rhs = as_symbol(equality.rhs());
+            if (lhs == nullptr || rhs == nullptr) return;
+            if (!same_width(lhs->type(), rhs->type())) return;
+
+            join(lhs->get_identifier(), rhs->get_identifier());
+        });
 
     std::map<irep_idt, irep_idt> result;
     for (const auto& entry : parent) result.emplace(entry.first, find(entry.first));

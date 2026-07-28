@@ -86,7 +86,10 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
 
   // Reset is also a state, not just an edge: nothing may be claimed at any
   // point during a reset window, not merely one cycle after it starts.
-  rst_hold_instr: assert property (@(posedge clk) rst |-> !instr_mem_tl_a_valid_o or rst_instr_a);
+  // Reset held for two cycles must leave the request line down at the end of
+  // them, not merely one cycle after reset was first seen.
+  rst_hold_instr: assert property (@(posedge clk)
+      rst throughout (1'b1 ##1 1'b1) |=> !instr_mem_tl_a_valid_o);
   rst_break:      assert property (@(posedge clk) rst |=> !system_break);
 
   // ---------------------------------------------------------------------
