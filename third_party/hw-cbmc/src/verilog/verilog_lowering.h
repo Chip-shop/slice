@@ -18,4 +18,7 @@ typet verilog_lowering(typet);
 
 exprt verilog_lowering_cast(typecast_exprt);
 
+/// Flatten a packed aggregate into the bit-vector it is underneath.
+exprt to_bitvector(const exprt &);
+
 #endif

@@ -1,57 +1,75 @@
+diff --git a/third_party/hw-cbmc/src/verilog/verilog_lowering.h b/third_party/hw-cbmc/src/verilog/verilog_lowering.h
+index d6b6eb5..3e552a8 100644
+--- a/third_party/hw-cbmc/src/verilog/verilog_lowering.h
++++ b/third_party/hw-cbmc/src/verilog/verilog_lowering.h
+@@ -18,4 +18,7 @@ typet verilog_lowering(typet);
+ 
+ exprt verilog_lowering_cast(typecast_exprt);
+ 
++/// Flatten a packed aggregate into the bit-vector it is underneath.
++exprt to_bitvector(const exprt &);
++
+ #endif
 diff --git a/third_party/hw-cbmc/src/verilog/verilog_simplifier.cpp b/third_party/hw-cbmc/src/verilog/verilog_simplifier.cpp
-index 3d17143..8388ccf 100644
+index 8388ccf..3136334 100644
 --- a/third_party/hw-cbmc/src/verilog/verilog_simplifier.cpp
 +++ b/third_party/hw-cbmc/src/verilog/verilog_simplifier.cpp
-@@ -62,6 +62,23 @@ static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
-   // Remember the source location.
-   auto location = expr.source_location();
+@@ -8,6 +8,9 @@ Author: Daniel Kroening, dkr@amazon.com
  
-+  // A conditional whose condition is constant takes only one branch, and the
-+  // other one is not evaluated. That is not merely an optimisation: the
-+  // untaken branch of a constant conditional is routinely something that
-+  // could not be evaluated at all -- a shift by a negative amount, a
-+  // division by zero, `2 ** -2` -- guarded precisely by the condition. Doing
-+  // the operands first, as below, would reject the whole expression because
-+  // of a branch the language says never runs.
-+  if(expr.id() == ID_if && expr.operands().size() == 3)
-+  {
-+    auto condition = verilog_simplifier_rec(to_if_expr(expr).cond(), ns);
-+
-+    if(condition.is_true())
-+      return verilog_simplifier_rec(to_if_expr(expr).true_case(), ns);
-+    else if(condition.is_false())
-+      return verilog_simplifier_rec(to_if_expr(expr).false_case(), ns);
-+  }
-+
-   // Do any operands first.
-   bool operands_are_constant = true;
+ #include "verilog_simplifier.h"
  
-@@ -162,6 +179,31 @@ static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
-       expr = onehot0(to_constant_expr(op), ns);
++#include "verilog_bits.h"
++#include "verilog_lowering.h"
++
+ #include <util/arith_tools.h>
+ #include <util/bitvector_expr.h>
+ #include <util/mathematical_types.h>
+@@ -204,6 +207,51 @@ static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
+     }
    }
  
-+  else if(expr.id() == ID_power && expr.operands().size() == 2)
++  else if(
++    (expr.id() == ID_struct || expr.id() == ID_union ||
++     expr.id() == ID_array) &&
++    !expr.operands().empty())
 +  {
-+    // 1800-2017 11.4.4 defines integer `**` with a negative exponent, where
-+    // most languages call it an error: the result is 1 for a base of 1, +/-1
-+    // for a base of -1 depending on the exponent's parity, and 0 otherwise.
-+    // The generic simplifier has no answer for a negative exponent, so fold
-+    // it here rather than leave it to be reported as a bad constant.
-+    const auto base = numeric_cast<mp_integer>(to_binary_expr(expr).op0());
-+    const auto exponent = numeric_cast<mp_integer>(to_binary_expr(expr).op1());
-+
-+    if(base.has_value() && exponent.has_value() && *exponent < 0)
++    // A packed aggregate whose members are all constants IS a constant
++    // expression, but nothing about a struct_exprt says so -- is_constant()
++    // is false for it however its members were written. Flatten it into the
++    // bit-vector it is underneath, which the check below then folds. Without
++    // this, `parameter cfg_t C = '0' is rejected as not constant, and every
++    // package that declares a zeroed configuration is unusable.
++    if(operands_are_constant && expr.type().id() != ID_array)
 +    {
-+      mp_integer result;
++      // Concatenate the members that are already in hand rather than going
++      // through to_bitvector: that builds a member_exprt against the struct's
++      // declared component types, and simplifying the operands first may have
++      // changed them, which trips an invariant deep in the generic simplifier
++      // instead of producing a diagnostic.
++      exprt::operandst parts;
++      parts.reserve(expr.operands().size());
++      bool flattenable = true;
 +
-+      if(*base == 1)
-+        result = 1;
-+      else if(*base == -1)
-+        result = exponent->is_even() ? 1 : -1;
-+      else
-+        result = 0;
++      for(auto &op : expr.operands())
++      {
++        if(!can_cast_type<bitvector_typet>(op.type()) &&
++           op.type().id() != ID_bool)
++        {
++          flattenable = false;
++          break;
++        }
++        parts.push_back(
++          op.type().id() == ID_bool
++            ? static_cast<exprt>(typecast_exprt{op, unsignedbv_typet{1}})
++            : op);
++      }
 +
-+      expr = from_integer(result, expr.type());
++      if(flattenable && !parts.empty())
++      {
++        auto width = numeric_cast_v<std::size_t>(verilog_bits(expr.type()));
++        expr = simplify_expr(
++          concatenation_exprt{std::move(parts), bv_typet{width}}, ns);
++      }
 +    }
 +  }
 +
