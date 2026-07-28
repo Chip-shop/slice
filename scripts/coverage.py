@@ -28,6 +28,7 @@ import re
 import sys
 
 HEAD = re.compile(r"^(\S+)  ->  (\S+) : (.*?)   \[(full|partial|blocked)\]$")
+SPLIT = re.compile(r"^(\d+) obligation\(s\) and (\d+) environment constraint")
 
 
 def read(path):
@@ -41,9 +42,15 @@ def read(path):
     """
     properties, obligations = set(), 0
     modules = {}
+    split = (0, 0)
 
     with open(path, errors="replace") as handle:
         for line in handle:
+            tally = SPLIT.match(line.rstrip("\n"))
+            if tally:
+                split = (int(tally.group(1)), int(tally.group(2)))
+                continue
+
             head = HEAD.match(line.rstrip("\n"))
             if not head:
                 continue
@@ -53,7 +60,7 @@ def read(path):
                 modules.setdefault(module.split("$")[0], set()).add(name)
                 obligations += 1
 
-    return properties, obligations, modules
+    return properties, obligations, modules, split
 
 
 def main():
@@ -70,12 +77,13 @@ def main():
 
     union, authored, derived = {}, 0, 0
 
-    print(f"{'BOUNDARY':<16}{'PROPS':>6}{'OBLIG':>7}{'MODULES':>8}{'NEW':>5}"
-          f"{'>=3':>5}")
-    print("-" * 47)
+    print(f"{'BOUNDARY':<16}{'PROPS':>6}{'DERIVED':>8}{'OBLIG':>7}{'ENV':>6}"
+          f"{'MODULES':>8}{'NEW':>5}{'>=3':>5}")
+    print("-" * 61)
+    total_obl = total_env = 0
 
     for index, path in enumerate(args.transports):
-        properties, obligations, modules = read(path)
+        properties, obligations, modules, split = read(path)
         label = labels[index] if index < len(labels) else path.split("/")[-1]
 
         new = set(modules) - set(union)
@@ -85,15 +93,19 @@ def main():
         derived += obligations
 
         solid = sum(1 for by in modules.values() if len(by) >= 3)
-        print(f"{label:<16}{len(properties):>6}{obligations:>7}"
-              f"{len(modules):>8}{len(new):>5}{solid:>5}")
+        total_obl += split[0]
+        total_env += split[1]
+        print(f"{label:<16}{len(properties):>6}{obligations:>8}{split[0]:>7}"
+              f"{split[1]:>6}{len(modules):>8}{len(new):>5}{solid:>5}")
 
-    print("-" * 47)
+    print("-" * 61)
     denominator = f" / {args.total}" if args.total else ""
     solid = {m for m, by in union.items() if len(by) >= 3}
-    print(f"{authored} properties written by hand, {derived} obligations "
-          f"derived,\n{len(union)}{denominator} source module(s) covered, "
-          f"{len(solid)}{denominator} by three or more\ndistinct properties")
+    print(f"{authored} properties written by hand -> {derived} derived,\n"
+          f"of which {total_obl} obligation(s) on a module and {total_env} "
+          f"constraint(s) on its environment.\n"
+          f"{len(union)}{denominator} source module(s) reached, "
+          f"{len(solid)}{denominator} by three or more distinct properties.")
     print()
     print("covered by three or more:", " ".join(sorted(solid)))
     print()
