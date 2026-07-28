@@ -11,6 +11,7 @@
 #include "prove/MonitorProof.h"
 #include "evaluate/Evaluation.h"
 #include "transport/PropertyTransport.h"
+#include "transport/Reach.h"
 
 #include <cstring>
 #include <iostream>
@@ -30,6 +31,8 @@ void usage() {
            "  sigma            print the connection map of the top module\n"
            "  automaton        print each property as a monitor automaton\n"
            "  transport        push each property down each instantiation edge\n"
+           "  reach            which modules a specification at this boundary\n"
+           "                   could ever touch, before any is written\n"
            "  prove            transport, then prove each obligation on the\n"
            "                   child alone\n"
            "  evaluate         decide every property twice -- monolithically\n"
@@ -50,6 +53,8 @@ void usage() {
            "                   them, including the design's own assertions\n"
            "  --timeout S      evaluate: kill an attempt after S seconds and\n"
            "                   record it as a timeout (default: no limit)\n"
+           "  --boundary INST  reach: start from this instance rather than the\n"
+           "                   top module\n"
            "  --min-depth N    evaluate: only decide obligations that landed\n"
            "                   at least N levels down (1 = a direct child)\n"
            "  --no-monolithic  evaluate: skip the whole-design baseline\n";
@@ -64,6 +69,7 @@ struct Invocation {
     bool skipMonolithic = false;
     double timeoutSeconds = 0;
     std::size_t minDepth = 1;
+    std::string boundary;
     std::vector<std::string> propertyFilters;
 };
 
@@ -99,6 +105,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.propertyFilters.push_back(next());
         } else if (arg == "--timeout") {
             invocation.timeoutSeconds = std::stod(next());
+        } else if (arg == "--boundary") {
+            invocation.boundary = next();
         } else if (arg == "--min-depth") {
             invocation.minDepth = std::stoul(next());
         } else if (arg == "--no-monolithic") {
@@ -153,6 +161,27 @@ int runAutomaton(const Invocation& invocation) {
         veval::automaton::writeText(set, std::cout);
 
     return set.monitors.empty() && !set.unsupported.empty() ? 1 : 0;
+}
+
+int runReach(const Invocation& invocation) {
+    auto design =
+        veval::frontend::ElaboratedDesign::elaborate(invocation.options);
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    // Default boundary is the top module; --boundary names any instance.
+    auto boundary = invocation.boundary.empty()
+                        ? veval::frontend::displayName(design.topInstance())
+                        : invocation.boundary;
+
+    auto result = veval::transport::reach(design.transitionSystem(), boundary,
+                                          edges, aliases);
+
+    if (invocation.json)
+        veval::transport::writeJson(result, std::cout);
+    else
+        veval::transport::writeText(result, std::cout);
+
+    return 0;
 }
 
 int runTransport(const Invocation& invocation) {
@@ -285,6 +314,7 @@ int main(int argc, char** argv) {
         if (invocation.command == "sigma") return runSigma(invocation);
         if (invocation.command == "automaton") return runAutomaton(invocation);
         if (invocation.command == "transport") return runTransport(invocation);
+        if (invocation.command == "reach") return runReach(invocation);
         if (invocation.command == "prove") return runProve(invocation);
         if (invocation.command == "evaluate") return runEvaluate(invocation);
 

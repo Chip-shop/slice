@@ -1,0 +1,167 @@
+#include "Reach.h"
+
+#include "../frontend/ElaboratedDesign.h"
+
+#include <ebmc/transition_system.h>
+#include <util/std_expr.h>
+#include <util/symbol_table.h>
+
+#include <algorithm>
+#include <deque>
+#include <ostream>
+#include <set>
+
+namespace veval {
+namespace transport {
+
+namespace {
+
+std::string display(const irep_idt& identifier) {
+    return frontend::displayName(id2string(identifier));
+}
+
+std::size_t depthOf(const std::string& instance) {
+    return static_cast<std::size_t>(
+        std::count(instance.begin(), instance.end(), '.'));
+}
+
+}  // namespace
+
+ReachResult reach(const transition_systemt& system,
+                  const std::string& boundary,
+                  const std::vector<InstanceEdge>& edges,
+                  const std::map<irep_idt, irep_idt>& aliases) {
+    auto canonical = [&aliases](const irep_idt& name) {
+        auto it = aliases.find(name);
+        return it == aliases.end() ? name : it->second;
+    };
+
+    // The boundary's own signals: everything declared directly in the top
+    // module, which is where a specification about the boundary can name
+    // things. Signals of a child are not part of the boundary even though
+    // they are in the same symbol table.
+    const auto topPrefix = frontend::displayName(boundary) + '.';
+
+    std::set<irep_idt> frontier;
+    ReachResult result;
+
+    for (const auto& identifier : system.symbol_table.sorted_symbol_names()) {
+        const auto& symbol = system.symbol_table.lookup_ref(identifier);
+        if (symbol.type.id() == ID_verilog_module_instance) continue;
+        if (symbol.is_macro) continue;
+
+        auto shown = display(identifier);
+        if (shown.compare(0, topPrefix.size(), topPrefix) != 0) continue;
+
+        // Directly in the top module: the instance path stops here.
+        auto member = shown.substr(topPrefix.size());
+        if (member.find('.') != std::string::npos) continue;
+
+        frontier.insert(canonical(identifier));
+        result.boundarySignals++;
+    }
+
+    // Push outwards. An edge is entered when one of the signals we already
+    // hold is bound WHOLE to one of its ports; the port then joins the set,
+    // and the walk continues from there.
+    //
+    // Edges are visited in hierarchy order so that a signal entering a child
+    // is available before that child's own edges are considered. Sorting by
+    // depth is enough for that: an instance's edges are always deeper than
+    // the edge that reached it.
+    std::vector<const InstanceEdge*> ordered;
+    ordered.reserve(edges.size());
+    for (const auto& edge : edges) ordered.push_back(&edge);
+    std::sort(ordered.begin(), ordered.end(),
+              [](const InstanceEdge* a, const InstanceEdge* b) {
+                  return depthOf(a->instance) < depthOf(b->instance);
+              });
+
+    // Only what lies below the boundary. An instance elsewhere in the design
+    // may well share a signal with it, but it is not something a
+    // specification at this boundary decomposes onto.
+    for (const auto* edge : ordered) {
+        if (edge->instance.compare(0, topPrefix.size(), topPrefix) != 0)
+            continue;
+
+        std::size_t arrived = 0;
+
+        for (const auto& binding : edge->bindings) {
+            if (binding.kind != BindingKind::Whole) continue;
+
+            auto symbols = binding.parentSymbols();
+            if (symbols.size() != 1) continue;
+
+            if (frontier.count(canonical(symbols.front().get_identifier())) == 0)
+                continue;
+
+            frontier.insert(canonical(binding.port.get_identifier()));
+            arrived++;
+        }
+
+        if (arrived != 0)
+            result.reached.push_back(
+                {edge->instance, edge->module,
+                 depthOf(edge->instance) - depthOf(topPrefix) + 1, arrived});
+    }
+
+    return result;
+}
+
+void writeText(const ReachResult& result, std::ostream& out) {
+    out << result.boundarySignals << " signal(s) at the boundary\n";
+    out << result.reached.size() << " instance(s) reachable from them\n\n";
+
+    std::set<std::string> modules;
+    std::map<std::size_t, std::size_t> byDepth;
+
+    for (const auto& reached : result.reached) {
+        modules.insert(reached.module);
+        byDepth[reached.depth]++;
+    }
+
+    out << modules.size() << " distinct module(s)\n\n";
+
+    out << "reachable instances by depth (1 = a direct child of the top):\n";
+    for (const auto& entry : byDepth)
+        out << "  depth " << entry.first << ": " << entry.second << "\n";
+    out << "\n";
+
+    // Sorted by how much of the boundary arrives, because one signal is
+    // rarely enough to carry a property and the head of this list is where a
+    // specification has room to work.
+    auto sorted = result.reached;
+    std::sort(sorted.begin(), sorted.end(),
+              [](const Reached& a, const Reached& b) {
+                  return a.signals > b.signals;
+              });
+
+    out << "the twenty instances the most of the boundary reaches:\n";
+    out << "  SIGNALS  DEPTH  INSTANCE\n";
+    for (std::size_t i = 0; i < sorted.size() && i < 20; i++)
+        out << "  " << sorted[i].signals << "\t " << sorted[i].depth << "\t"
+            << sorted[i].instance << "  (" << sorted[i].module << ")\n";
+
+    out << "\nAn upper bound. Reaching an instance means SOME signal of the "
+           "boundary\narrives there, not that any particular property will -- "
+           "a property naming\ntwo signals travels only as far as both do.\n";
+}
+
+void writeJson(const ReachResult& result, std::ostream& out) {
+    out << "{\n \"boundary_signals\": " << result.boundarySignals << ",\n";
+    out << " \"reached\": [\n";
+
+    bool first = true;
+    for (const auto& reached : result.reached) {
+        if (!first) out << ",\n";
+        first = false;
+        out << "  {\"instance\": \"" << reached.instance << "\", \"module\": \""
+            << reached.module << "\", \"depth\": " << reached.depth
+            << ", \"signals\": " << reached.signals << "}";
+    }
+
+    out << "\n ]\n}\n";
+}
+
+}  // namespace transport
+}  // namespace veval

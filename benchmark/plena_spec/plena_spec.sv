@@ -166,6 +166,49 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
   // so alias analysis cannot see through one, and a property stated over a
   // copy reaches nothing at all. Stating it over the signal that crosses the
   // boundary costs a comment and travels.
+  // ---------------------------------------------------------------------
+  // The instruction set
+  //
+  // Everything above is about the bus. These are about what travels ON it,
+  // and they are here to answer a different question: a bus specification
+  // reaches the bus path and stops, so how much further does intent about
+  // the ISA get?
+  //
+  // The instruction word is the low 32 bits of the D channel's payload --
+  // `data' is TL_D_STRUCT's last member and a packed struct lays its last
+  // member least significant -- and the opcode is the low six bits of the
+  // word, as decoder.sv:106 reads it.
+  //
+  // The first group constrains what a well-formed instruction memory may
+  // return. They are ASSUMPTIONS about the environment, not claims about
+  // PLENA, and their verdict against a submodule means nothing; what they
+  // are here to show is how far an ISA-level statement travels.
+  // ---------------------------------------------------------------------
+
+  isa_opcode_defined: assume property (@(posedge clk) disable iff (rst)
+      instr_mem_tl_d_valid_i |->
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] <= C_BREAK);
+
+  isa_opcode_not_invalid: assume property (@(posedge clk) disable iff (rst)
+      instr_mem_tl_d_valid_i |->
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] != INVALID_OPCODE);
+
+  // A fetched word is not withdrawn or altered while the fetch unit is not
+  // ready for it. Same shape as the payload-hold properties above, but about
+  // the instruction rather than the request.
+  isa_instr_stable: assume property (@(posedge clk) disable iff (rst)
+      instr_mem_tl_d_valid_i && !instr_mem_tl_d_ready_o |=>
+        $stable(instr_mem_tl_d_i[OPCODE_WIDTH-1:0]));
+
+  // And one claim about PLENA rather than its environment: the chip does not
+  // stop unless a stop was fetched. `system_break' comes from the decoded
+  // C_BREAK, so this is the one property in the file that ties an ISA-level
+  // input to an architectural output.
+  isa_break_only_on_break: assert property (@(posedge clk) disable iff (rst)
+      $rose(system_break) |-> $past(instr_mem_tl_d_valid_i, 1) ||
+                              $past(instr_mem_tl_d_valid_i, 2) ||
+                              $past(instr_mem_tl_d_valid_i, 3));
+
   fetch_is_read: assert property (@(posedge clk) disable iff (rst)
       instr_mem_tl_a_valid_o |->
         instr_mem_tl_a_o[$bits(instr_mem_tl_a_o)-1 -: 3] == tl_pkg::Get);
