@@ -213,7 +213,107 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
   isa_reset_stalls: assert property (@(posedge clk) rst |=>
       u_plena.exe_stage_op[113:110] == 4'h0 &&         // STALL_M
       u_plena.exe_stage_op[109:106] == 4'h0 &&         // STALL_V_ELEMENT
-      u_plena.exe_stage_op[105:103] == 3'h0);          // STALL_V_REDUCT
+      u_plena.exe_stage_op[105:103] == 3'h0 &&         // STALL_V_REDUCT
+      u_plena.exe_stage_op[102: 99] == 4'h0 &&         // STALL_S_FP
+      u_plena.exe_stage_op[ 98: 96] == 3'h0 &&         // STALL_C
+      u_plena.exe_stage_op[ 95: 93] == 3'h0);          // STALL_H
+
+  isa_s_fp_op_defined: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[102:99] <= 4'hD);           // MAP_V_FP is the last
+
+  isa_h_op_defined: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[95:93] <= 3'h6);            // STORE_V_L
+
+  // ---- one instruction commands one unit ------------------------------
+  //
+  // The decoder issues an operation to exactly one execution unit and
+  // explicitly stalls the others (decoder.sv:263-270). That is the shape of
+  // the instruction set, not an implementation detail, and it is the
+  // statement that reaches every execution unit at once.
+
+  isa_matrix_alone: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[113:110] != 4'h0 |->
+        u_plena.exe_stage_op[109:106] == 4'h0 &&
+        u_plena.exe_stage_op[105:103] == 3'h0 &&
+        u_plena.exe_stage_op[102: 99] == 4'h0);
+
+  isa_vector_ele_alone: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[109:106] != 4'h0 |->
+        u_plena.exe_stage_op[113:110] == 4'h0 &&
+        u_plena.exe_stage_op[105:103] == 3'h0 &&
+        u_plena.exe_stage_op[102: 99] == 4'h0);
+
+  isa_vector_red_alone: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[105:103] != 3'h0 |->
+        u_plena.exe_stage_op[113:110] == 4'h0 &&
+        u_plena.exe_stage_op[109:106] == 4'h0 &&
+        u_plena.exe_stage_op[102: 99] == 4'h0);
+
+  isa_scalar_alone: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[102:99] != 4'h0 |->
+        u_plena.exe_stage_op[113:110] == 4'h0 &&
+        u_plena.exe_stage_op[109:106] == 4'h0 &&
+        u_plena.exe_stage_op[105:103] == 3'h0);
+
+  isa_break_alone: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[98:96] == 3'h4 |->            // BREAK
+        u_plena.exe_stage_op[113:110] == 4'h0 &&
+        u_plena.exe_stage_op[109:106] == 4'h0 &&
+        u_plena.exe_stage_op[105:103] == 3'h0 &&
+        u_plena.exe_stage_op[102: 99] == 4'h0);
+
+  isa_hadamard_alone: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[95:93] != 3'h0 |->
+        u_plena.exe_stage_op[113:110] == 4'h0 &&
+        u_plena.exe_stage_op[109:106] == 4'h0);
+
+  // ---- modifiers and side effects --------------------------------------
+
+  // The broadcast flag is set for exactly the vector-scalar forms of add,
+  // subtract and multiply (decoder.sv:254), so it cannot appear on any other
+  // vector operation.
+  isa_broadcast_is_vf: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[91] |->
+        u_plena.exe_stage_op[109:106] == 4'h1 ||        // ADD_V_ELEMENT
+        u_plena.exe_stage_op[109:106] == 4'h2 ||        // SUB_V_ELEMENT
+        u_plena.exe_stage_op[109:106] == 4'h3);         // MUL_V_ELEMENT
+
+  isa_update_m_needs_matrix: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[1] |-> u_plena.exe_stage_op[113:110] != 4'h0);
+
+  isa_update_v_needs_vector: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[0] |->
+        u_plena.exe_stage_op[109:106] != 4'h0 ||
+        u_plena.exe_stage_op[105:103] != 3'h0);
+
+  // ---- the same intent one pipeline stage earlier ----------------------
+  //
+  // `decode_stage_op' is the decoder's own output and `exe_stage_op' is what
+  // the scheduler forwards. Saying the same thing at both is not repetition:
+  // one is a claim about the decoder, the other about everything between it
+  // and the execution units.
+
+  isa_decode_matrix_alone: assert property (@(posedge clk) disable iff (rst)
+      u_plena.decode_stage_op[113:110] != 4'h0 |->
+        u_plena.decode_stage_op[109:106] == 4'h0 &&
+        u_plena.decode_stage_op[105:103] == 3'h0 &&
+        u_plena.decode_stage_op[102: 99] == 4'h0);
+
+  isa_decode_vector_alone: assert property (@(posedge clk) disable iff (rst)
+      u_plena.decode_stage_op[109:106] != 4'h0 |->
+        u_plena.decode_stage_op[113:110] == 4'h0 &&
+        u_plena.decode_stage_op[102: 99] == 4'h0);
+
+  isa_decode_scalar_alone: assert property (@(posedge clk) disable iff (rst)
+      u_plena.decode_stage_op[102:99] != 4'h0 |->
+        u_plena.decode_stage_op[113:110] == 4'h0 &&
+        u_plena.decode_stage_op[109:106] == 4'h0);
+
+  isa_decode_reset_stalls: assert property (@(posedge clk) rst |=>
+      u_plena.decode_stage_op[113:110] == 4'h0 &&
+      u_plena.decode_stage_op[109:106] == 4'h0 &&
+      u_plena.decode_stage_op[105:103] == 3'h0 &&
+      u_plena.decode_stage_op[102: 99] == 4'h0);
 
   // A transposed read is a modifier on a matrix operation; without one it
   // modifies nothing.
