@@ -293,7 +293,12 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
 
     std::size_t monolithicHeld = 0, monolithicDecided = 0;
     std::size_t transportedHeld = 0, transportedDecided = 0;
-    double monolithicSeconds = 0, transportedSeconds = 0, slowestObligation = 0;
+    double monolithicSeconds = 0, transportedSeconds = 0;
+    // Slowest among the obligations that were DECIDED. An attempt that ran
+    // out of memory after six minutes is not a cost of the decomposition and
+    // reporting it as one invites exactly the wrong comparison.
+    double slowestDecided = 0;
+    std::size_t undecided = 0;
     std::size_t obligations = 0, blocked = 0;
     long monolithicPeakKb = 0, transportedPeakKb = 0;
     std::set<std::string> modulesReached;
@@ -328,8 +333,12 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
             transportedSeconds += obligation.transported.seconds;
             if (obligation.transported.peakRssKb > transportedPeakKb)
                 transportedPeakKb = obligation.transported.peakRssKb;
-            if (obligation.transported.seconds > slowestObligation)
-                slowestObligation = obligation.transported.seconds;
+            if (decided(obligation.transported)) {
+                if (obligation.transported.seconds > slowestDecided)
+                    slowestDecided = obligation.transported.seconds;
+            } else {
+                undecided++;
+            }
             if (decided(obligation.transported)) transportedDecided++;
             if (held(obligation.transported)) transportedHeld++;
 
@@ -358,11 +367,16 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
         << " decided, " << monolithicSeconds << "s total, "
         << monolithicPeakKb / 1024 << "MB peak\n";
     out << "transported   " << transportedHeld << " held, " << transportedDecided
-        << " decided, " << transportedSeconds << "s total, " << slowestObligation
-        << "s slowest, " << transportedPeakKb / 1024 << "MB peak\n";
-    out << "\nThe slowest single obligation is the number to compare against "
+        << " decided, " << transportedSeconds << "s total, " << slowestDecided
+        << "s slowest decided, " << transportedPeakKb / 1024 << "MB peak";
+    if (undecided != 0)
+        out << "; " << undecided << " not decided";
+    out << "\n";
+    out << "\nThe slowest DECIDED obligation is the number to compare against "
            "the\nmonolithic time: the obligations are independent, so a real "
-           "flow runs\nthem in parallel.\n";
+           "flow runs\nthem in parallel. Obligations that were not decided "
+           "are counted, not\ntimed -- an attempt that ran out of memory "
+           "after six minutes is not a\ncost of the decomposition.\n";
 }
 
 void writeJson(const Evaluation& evaluation, std::ostream& out) {
