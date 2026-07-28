@@ -7,6 +7,7 @@
 //
 // Needs Spot's ltl2tgba to build a monitor at all; these skip without it.
 
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -16,6 +17,7 @@
 #include "../automaton/BuechiMonitor.h"
 #include "../frontend/ElaboratedDesign.h"
 #include "../transport/ConnectionMap.h"
+#include "../frontend/InstanceHarness.h"
 #include "../transport/PropertyTransport.h"
 #include "MonitorProof.h"
 
@@ -170,6 +172,108 @@ void testRerootingIsChecked() {
           "the top instance names the top module");
 }
 
+// A child whose parameters the parent overrides. Elaborated on its own the
+// module has three stages; as instantiated it has five, and a property about
+// the output is a different property against each. Nothing about the ports
+// or the property says so -- `q' is one bit wide either way -- so this is the
+// case where a wrong answer would look exactly like a right one.
+const char* parameterisedDesign = R"(
+    module shifter #(parameter int N = 3)
+                   (input clk, input rst_n, input logic d, output logic q);
+      logic [N-1:0] stages;
+      always_ff @(posedge clk)
+        stages <= (!rst_n) ? '0 : {stages[N-2:0], d};
+      assign q = stages[N-1];
+    endmodule
+
+    module top(input clk, input rst_n, input logic go, output logic done);
+      shifter #(.N(5)) u_shift(.clk(clk), .rst_n(rst_n), .d(go), .q(done));
+      p_reset: assert property (@(posedge clk) !rst_n |=> !done);
+    endmodule
+  )";
+
+void testChildKeepsTheInstancesParameters() {
+    ElaborateOptions options;
+    options.files.push_back(writeTemp("parameterised", parameterisedDesign));
+    options.top = "top";
+    options.verbosity = 0;
+
+    auto parent = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(parent.transitionSystem(),
+                                               parent.messageHandler());
+    auto edges = veval::transport::connectionMap(parent.transitionSystem());
+    auto transports = veval::transport::transportAll(monitors, edges);
+
+    const veval::transport::Transport* transport = nullptr;
+    for (const auto& candidate : transports)
+        if (candidate.result != veval::transport::TransportResult::Blocked)
+            transport = &candidate;
+
+    check(transport != nullptr, "the property reaches the parameterised child");
+    if (transport == nullptr) return;
+
+    check(!transport->edge.parameters.empty(),
+          "and the edge carries the parameters the instance was given");
+
+    bool sawN = false;
+    for (const auto& parameter : transport->edge.parameters)
+        if (parameter.first == "N" && parameter.second == "5") sawN = true;
+    check(sawN, "with the parent's value, not the module's default");
+
+    auto built = veval::frontend::harness(options, transport->module,
+                                          transport->edge.parameters, "/tmp");
+    auto child = ElaboratedDesign::elaborate(built.options);
+    auto childScope = child.top() + '.' + built.instancePath;
+
+    // The check that would have caught the wrong module. It has to pass now:
+    // if it does not, the harness did not carry the parameters across.
+    auto mismatch = veval::transport::elaborationMismatch(
+        transport->edge, child.transitionSystem(), childScope);
+    check(mismatch.empty(),
+          "the harness elaboration is the same module as the instance");
+
+    veval::prove::ProveOptions proveOptions;
+    proveOptions.bound = 10;
+    proveOptions.verbosity = 0;
+
+    auto rerooted = veval::transport::rerootToChild(*transport, childScope);
+    auto result = veval::prove::prove(child, rerooted, proveOptions);
+    check(result.verdict == Verdict::ProvedWithBound,
+          "and the obligation is discharged against it");
+
+    std::remove(built.file.c_str());
+}
+
+// The same design, elaborated the naive way. This is not a test of a feature
+// -- it is a test that the guard fires, because for two months the tool would
+// have answered this confidently and wrongly.
+void testDefaultParametersAreRefused() {
+    ElaborateOptions options;
+    options.files.push_back(writeTemp("parameterised", parameterisedDesign));
+    options.top = "top";
+    options.verbosity = 0;
+
+    auto parent = ElaboratedDesign::elaborate(options);
+    auto edges = veval::transport::connectionMap(parent.transitionSystem());
+
+    const veval::transport::InstanceEdge* edge = nullptr;
+    for (const auto& candidate : edges)
+        if (candidate.module.find("shifter") != std::string::npos)
+            edge = &candidate;
+    check(edge != nullptr, "the shifter instance is in the connection map");
+    if (edge == nullptr) return;
+
+    auto naive = options;
+    naive.top = "shifter";
+    auto child = ElaboratedDesign::elaborate(naive);
+
+    auto mismatch = veval::transport::elaborationMismatch(
+        *edge, child.transitionSystem(), child.topInstance());
+    check(!mismatch.empty(),
+          "elaborating the child without its parameters is caught, not "
+          "silently accepted");
+}
+
 }  // namespace
 
 int main() {
@@ -182,6 +286,8 @@ int main() {
     testBounded();
     testUnbounded();
     testRerootingIsChecked();
+    testChildKeepsTheInstancesParameters();
+    testDefaultParametersAreRefused();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

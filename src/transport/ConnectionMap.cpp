@@ -3,6 +3,7 @@
 #include "../frontend/ElaboratedDesign.h"
 
 #include <util/arith_tools.h>
+#include <util/bitvector_types.h>
 #include <util/format_expr.h>
 #include <util/std_expr.h>
 #include <util/symbol_table.h>
@@ -19,6 +20,31 @@
 
 namespace veval {
 namespace transport {
+
+namespace {
+
+// Enough of a type to notice a parameter change, and no more.
+//
+// Names alone are not enough. A generate loop unrolled a different number of
+// times changes the names, which is how PLENA's reduction unit gave itself
+// away -- but a plain width parameter does not: a five-stage shift register
+// and a three-stage one both have exactly one signal called `stages'. The
+// width is the difference and it has to be compared.
+std::string typeDigest(const typet& type) {
+    std::ostringstream out;
+    out << type.id();
+
+    if (type.id() == ID_unsignedbv || type.id() == ID_signedbv)
+        out << '[' << to_bitvector_type(type).get_width() << ']';
+    else if (type.id() == ID_array)
+        out << '[' << format(to_array_type(type).size()) << ']'
+            << typeDigest(to_array_type(type).element_type());
+
+    return out.str();
+}
+
+}  // namespace
+
 
 std::string toString(BindingKind kind) {
     switch (kind) {
@@ -205,7 +231,12 @@ std::vector<InstanceEdge> connectionMap(
             auto first = std::lower_bound(names.begin(), names.end(), prefix);
             for (auto it = first; it != names.end(); ++it) {
                 if (it->compare(0, prefix.size(), prefix) != 0) break;
-                edge.signals.push_back(it->substr(prefix.size()));
+                const auto* symbol =
+                    symbolTable.lookup("Verilog::$root." + *it);
+                edge.signals.push_back(
+                    it->substr(prefix.size()) + '\t' +
+                    (symbol == nullptr ? std::string{}
+                                       : typeDigest(symbol->type)));
             }
 
             // Parameters: constants declared directly in this instance, not
@@ -293,7 +324,8 @@ std::string elaborationMismatch(const InstanceEdge& edge,
 
         auto shown = frontend::displayName(id2string(identifier));
         if (shown.compare(0, prefix.size(), prefix) == 0)
-            standalone.insert(shown.substr(prefix.size()));
+            standalone.insert(shown.substr(prefix.size()) + '\t' +
+                              typeDigest(symbol.type));
     }
 
     std::set<std::string> instantiated(edge.signals.begin(),
@@ -312,15 +344,24 @@ std::string elaborationMismatch(const InstanceEdge& edge,
                           ". Almost certainly the standalone elaboration took "
                           "the module's default parameters";
 
+    auto describe = [](const std::string& entry) {
+        auto tab = entry.find('\t');
+        if (tab == std::string::npos) return entry;
+        return entry.substr(0, tab) + "' as " + entry.substr(tab + 1) + ", `" +
+               entry.substr(0, tab);
+    };
+
     for (const auto& signal : instantiated)
         if (standalone.count(signal) == 0) {
-            message += "; the instance has `" + signal + "' and it does not";
+            message += "; the instance has `" + describe(signal) +
+                       "' and it does not";
             break;
         }
 
     for (const auto& signal : standalone)
         if (instantiated.count(signal) == 0) {
-            message += "; it has `" + signal + "' and the instance does not";
+            message += "; it has `" + describe(signal) +
+                       "' and the instance does not";
             break;
         }
 
