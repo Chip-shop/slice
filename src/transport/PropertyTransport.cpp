@@ -81,6 +81,8 @@ struct Slice {
 struct Inverse {
     // parent signal -> the child port that equals it
     std::map<irep_idt, exprt> whole;
+    // the ports the child DRIVES, by identifier
+    std::set<irep_idt> driven;
     // parent signal -> the runs of it a child port carries
     std::map<irep_idt, std::vector<Slice>> slices;
     // parent signal -> how it reaches the child, when not whole
@@ -309,10 +311,13 @@ Inverse invert(const InstanceEdge& edge,
         switch (binding.kind) {
             case BindingKind::Whole:
                 // Exactly one symbol, and it is the whole of it.
-                if (symbols.size() == 1)
+                if (symbols.size() == 1) {
                     inverse.whole.emplace(
                         canonical(symbols.front().get_identifier()),
                         binding.port);
+                    if (binding.isOutput)
+                        inverse.driven.insert(binding.port.get_identifier());
+                }
                 break;
 
             case BindingKind::Partial:
@@ -322,9 +327,13 @@ Inverse invert(const InstanceEdge& edge,
                     // inside that run can be rewritten exactly; one that
                     // reads outside it cannot, and saying which is the
                     // difference between carrying a property and guessing.
-                    if (auto slice = asSlice(binding))
+                    if (auto slice = asSlice(binding)) {
                         inverse.slices[canonical(symbol.get_identifier())]
                             .push_back(*slice);
+                        if (binding.isOutput)
+                            inverse.driven.insert(
+                                binding.port.get_identifier());
+                    }
 
                     inverse.partial.emplace(canonical(symbol.get_identifier()),
                                             BindingKind::Partial);
@@ -396,6 +405,10 @@ Transport transportDown(const automaton::Monitor& monitor,
     };
     std::vector<Rebased> rebased;
 
+    // Does the child drive any signal this property mentions? If not, the
+    // property constrains only what arrives at it.
+    bool mentionsDriven = false;
+
     for (const auto& symbol : monitor.atomSymbols()) {
         const auto& identifier = symbol.get_identifier();
         const auto key = canonical(identifier);
@@ -403,7 +416,9 @@ Transport transportDown(const automaton::Monitor& monitor,
         SignalFate fate;
         fate.parentSignal = display(identifier);
 
-        // Already inside. A specification written over an architectural
+        // Already inside: the child owns the signal outright, so anything
+        // said about it is an obligation on the child.
+        // A specification written over an architectural
         // interface -- the decoded instruction bundle a scheduler hands its
         // execution units, say -- names it by a hierarchical reference, and
         // such a name is below the instance before transport does anything.
@@ -412,6 +427,7 @@ Transport transportDown(const automaton::Monitor& monitor,
         // from travelling at all.
         const auto inside = edge.instance + '.';
         if (fate.parentSignal.compare(0, inside.size(), inside) == 0) {
+            mentionsDriven = true;
             fate.childPort = fate.parentSignal;
             fate.through = BindingKind::Whole;
             fate.reached = true;
@@ -434,6 +450,10 @@ Transport transportDown(const automaton::Monitor& monitor,
             exprt replacement = whole->second;
             if (replacement.type() != symbol.type())
                 replacement = typecast_exprt{replacement, symbol.type()};
+
+            if (inverse.driven.count(
+                    to_symbol_expr(whole->second).get_identifier()))
+                mentionsDriven = true;
 
             substitution.emplace(identifier, replacement);
             transport.fates.push_back(std::move(fate));
@@ -462,6 +482,8 @@ Transport transportDown(const automaton::Monitor& monitor,
                                run.segments)) {
                         rewritten = std::move(attempt);
                         rebased.push_back({symbol, run.port, run.segments});
+                        if (inverse.driven.count(run.port.get_identifier()))
+                            mentionsDriven = true;
                         fate.childPort =
                             display(run.port.get_identifier());
                         fate.through = BindingKind::Partial;
@@ -510,6 +532,9 @@ Transport transportDown(const automaton::Monitor& monitor,
         transport.result = TransportResult::Partial;
     else
         transport.result = TransportResult::Full;
+
+    transport.isEnvironment =
+        transport.result != TransportResult::Blocked && !mentionsDriven;
 
     if (transport.result != TransportResult::Blocked) {
         transport.monitor = automaton::substituteAtoms(rewritten, substitution);
@@ -716,9 +741,7 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
 
     std::size_t constraints = 0;
     for (const auto& transport : transports)
-        if (transport.result != TransportResult::Blocked &&
-            transport.isAssumption)
-            constraints++;
+        if (transport.isEnvironment) constraints++;
 
     out << full << " full, " << partial << " partial, " << blocked
         << " blocked; " << roundTripped << " of " << (full + partial)

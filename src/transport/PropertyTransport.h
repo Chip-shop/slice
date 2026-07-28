@@ -69,9 +69,21 @@ struct SignalFate {
 
 struct Transport {
     std::string property;
-    // Carried from the monitor: an assumption arriving at a child is an
-    // environment constraint for it, not an obligation on it.
+    // Carried from the monitor: what the specification author wrote.
     bool isAssumption = false;
+
+    // Every signal this property mentions arrives through an INPUT of the
+    // child, so the child cannot violate it: it is a constraint on the
+    // child's environment, not an obligation on the child.
+    //
+    // Direction decides this, not the keyword the author used. A property
+    // asserting that the decoder never issues an undefined opcode is an
+    // assertion about PLENA; carried into the matrix machine, which only
+    // reads the decoded bundle, it is something that machine may RELY on.
+    // Hand-writing such an environment model is where most of the work in
+    // modular verification goes, and here it falls out of the same
+    // specification as the obligations.
+    bool isEnvironment = false;
     // How deep in the hierarchy the obligation landed. 1 is an immediate
     // child of the top.
     //

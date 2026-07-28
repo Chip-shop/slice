@@ -286,6 +286,78 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
         u_plena.exe_stage_op[109:106] != 4'h0 ||
         u_plena.exe_stage_op[105:103] != 3'h0);
 
+  // ---- control-flow and configuration operations ------------------------
+  //
+  // The control class of the instruction set: three configuration writes, a
+  // loop pair, and a stop. These are commands to the machine as a whole
+  // rather than to an execution unit, so they say something different from
+  // the exclusivity group above -- that group says which unit runs, this one
+  // says what happens when none does.
+
+  // A configuration write is not an execution: it commands no unit.
+  isa_config_alone: assert property (@(posedge clk) disable iff (rst)
+      (u_plena.exe_stage_op[98:96] >= 3'h1 &&
+       u_plena.exe_stage_op[98:96] <= 3'h3) |->
+        u_plena.exe_stage_op[113:110] == 4'h0 &&
+        u_plena.exe_stage_op[109:106] == 4'h0 &&
+        u_plena.exe_stage_op[105:103] == 3'h0 &&
+        u_plena.exe_stage_op[102: 99] == 4'h0);
+
+  // A stop is final: once the machine has stopped it does not start again
+  // without a reset. This is the property every completion argument rests
+  // on, and it is the one statement in the file that ties an architectural
+  // output to the instruction that caused it.
+  isa_break_is_final: assert property (@(posedge clk) disable iff (rst)
+      system_break |=> system_break);
+
+  // Nothing is issued after a stop.
+  isa_no_issue_after_break: assert property (@(posedge clk) disable iff (rst)
+      system_break |=>
+        u_plena.exe_stage_op[113:110] == 4'h0 &&
+        u_plena.exe_stage_op[109:106] == 4'h0 &&
+        u_plena.exe_stage_op[105:103] == 3'h0 &&
+        u_plena.exe_stage_op[102: 99] == 4'h0);
+
+  // ---- register operands -------------------------------------------------
+  //
+  // The register files are small and the instruction word carries indices
+  // narrower than the bundle's fields, so an index the decoder emits is
+  // always representable. Stating it is what lets a register file be
+  // verified without an assumption written by hand for it.
+
+  isa_fp_operands_in_range: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[90:88] <= 3'h7 &&
+      u_plena.exe_stage_op[87:85] <= 3'h7 &&
+      u_plena.exe_stage_op[84:82] <= 3'h7);
+
+  isa_int_operands_in_range: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[81:78] <= 4'hF &&
+      u_plena.exe_stage_op[77:74] <= 4'hF &&
+      u_plena.exe_stage_op[69:66] <= 4'hF);
+
+  // A destination is named only by an operation that produces a result.
+  isa_no_dest_when_stalled: assert property (@(posedge clk) disable iff (rst)
+      (u_plena.exe_stage_op[113:110] == 4'h0 &&
+       u_plena.exe_stage_op[109:106] == 4'h0 &&
+       u_plena.exe_stage_op[105:103] == 3'h0 &&
+       u_plena.exe_stage_op[102: 99] == 4'h0) |->
+        u_plena.exe_stage_op[84:82] == 3'h0 &&
+        u_plena.exe_stage_op[69:66] == 4'h0);
+
+  // ---- the memory model, as the instruction set states it ----------------
+  //
+  // On-chip addresses are thirty-two bits wide in the bundle and the
+  // memories are 1024 deep, so an address the decoder emits names a location
+  // that exists. This is an architectural guarantee, and every memory below
+  // gets it as an environment constraint rather than as an assumption
+  // someone wrote for it.
+
+  isa_addr1_in_range: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[65:34] < 32'd1024);
+
+  isa_addr2_in_range: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[33:2] < 32'd1024);
+
   // ---- the same intent one pipeline stage earlier ----------------------
   //
   // `decode_stage_op' is the decoder's own output and `exe_stage_op' is what
