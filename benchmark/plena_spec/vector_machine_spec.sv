@@ -9,12 +9,14 @@
 // own immediate `assert' statements -- parameter-width checks inside the
 // arithmetic leaves, replicated sixteen times over by the generate loops.
 // They are not a specification of behaviour and they are not what is being
-// measured, so a run over this file wants `--property p_'.
+// measured, so a run over this file wants `--property _spec.p_'. Plain `p_'
+// is not enough: it matches `fp_' too.
 //
-// It exists because plena itself does not elaborate yet (a guarded-out
-// include defeats the parser), and the measurement should not wait for that.
-// The vector machine is the largest subtree that does elaborate -- 32 files,
-// 31 submodules -- so it is a real target, not a toy.
+// It exists because plena itself does not elaborate yet -- the systolic
+// array drives element 0 of an unpacked array continuously and the rest from
+// an always_ff, which our synthesis refuses (see patch 0021) -- and the
+// measurement should not wait for that. The vector machine is the largest
+// subtree that does elaborate: 32 files, 31 submodules.
 //
 // The properties are read off the RTL's own reset and write-enable
 // behaviour, not invented. Some are expected to fail, and those are the
@@ -107,7 +109,19 @@ module vector_machine_spec
       rst throughout (1'b1 ##1 1'b1 ##1 1'b1) |=> v_out == '0);
 
   // ---- scalar output ---------------------------------------------------
-  // The scalar result's valid comes from the reduction unit, which does
-  // clear it under reset.
-  p_sout_reset: assert property (@(posedge clk) rst |=> !s_out_valid);
+  // These three are the ones that travel. `s_out_valid' is not computed in
+  // the vector machine: it is `valid[LEVELS]' of the reduction unit, which
+  // is in turn the `data_out_valid' of that unit's last register slice. So a
+  // property about it keeps its meaning two and three levels down, and the
+  // module that has to satisfy it is a register slice rather than a 16-lane
+  // floating-point datapath.
+  //
+  // The properties above cannot travel, and that is a fact about the design
+  // rather than a shortcoming of transport: `v_out', `v_wreq' and `v_waddr'
+  // are registers of the vector machine itself, computed there and passed to
+  // nobody.
+  p_sout_reset:      assert property (@(posedge clk) rst |=> !s_out_valid);
+  p_sout_reset_two:  assert property (@(posedge clk) rst ##1 rst |=> !s_out_valid);
+  p_sout_reset_held: assert property (@(posedge clk)
+      rst throughout (1'b1 ##1 1'b1 ##1 1'b1) |=> !s_out_valid);
 endmodule
