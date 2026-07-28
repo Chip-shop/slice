@@ -36,10 +36,13 @@ ReachResult reach(const transition_systemt& system,
         return it == aliases.end() ? name : it->second;
     };
 
-    // The boundary's own signals: everything declared directly in the top
-    // module, which is where a specification about the boundary can name
-    // things. Signals of a child are not part of the boundary even though
-    // they are in the same symbol table.
+    // The boundary is the module's PORTS, not everything declared inside it.
+    //
+    // This distinction is the whole point and getting it wrong makes the
+    // analysis meaningless: an internal wire of the chip obviously reaches
+    // deep into the chip, and counting those reported 1576 reachable
+    // instances where the honest figure is far smaller. A specification at a
+    // boundary may only name what crosses it.
     const auto topPrefix = frontend::displayName(boundary) + '.';
 
     // Which boundary signal each name in the frontier came from. A port
@@ -54,6 +57,7 @@ ReachResult reach(const transition_systemt& system,
         const auto& symbol = system.symbol_table.lookup_ref(identifier);
         if (symbol.type.id() == ID_verilog_module_instance) continue;
         if (symbol.is_macro) continue;
+        if (!symbol.is_input && !symbol.is_output) continue;
 
         auto shown = display(identifier);
         if (shown.compare(0, topPrefix.size(), topPrefix) != 0) continue;
