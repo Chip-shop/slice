@@ -1,5 +1,5 @@
 // Spec tests for transport. The properties under test are the ones that make
-// a transported obligation trustworthy: that a property lands on the child it
+// a transported property trustworthy: that a property lands on the child it
 // is actually about and nowhere else, that a signal is only substituted when
 // the child really sees all of it, and that the automaton comes through
 // unchanged apart from its atoms.
@@ -242,7 +242,7 @@ void testReachesAGrandchild() {
 
     // The grandchild's monitor must be named in the grandchild. Getting this
     // wrong does not fail loudly -- the atoms become free inputs and every
-    // obligation comes back refuted with no diagnostic.
+    // property comes back refuted with no diagnostic.
     if (grandchild != nullptr) {
         bool named = false;
         for (const auto& symbol : grandchild->monitor.atomSymbols())
@@ -269,7 +269,7 @@ void testReachesAGrandchild() {
 // PROPERTY does, and that depends on which bits it reads.
 //
 // The offset arithmetic is what this is really guarding. Getting it wrong
-// does not fail loudly: the obligation checks a different bit of the child
+// does not fail loudly: the property checks a different bit of the child
 // and is perfectly provable, about the wrong thing.
 const char* slicedDesign = R"(
     module kid(input clk, input rst, input logic [3:0] part, output logic q);

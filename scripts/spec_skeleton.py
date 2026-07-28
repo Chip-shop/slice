@@ -112,7 +112,7 @@ def main():
     out.append("// netlist's own port list; only the properties are written by")
     out.append("// hand. Every property below must be over signals that cross")
     out.append("// THIS boundary and nothing else -- that is what makes the")
-    out.append("// obligations its submodules receive derived rather than")
+    out.append("// properties its submodules receive derived rather than")
     out.append("// authored.")
     out.append("//")
     out.append("// `veval reach --to <instance>' says which of these ports")

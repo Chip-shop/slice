@@ -417,7 +417,7 @@ Transport transportDown(const automaton::Monitor& monitor,
         fate.parentSignal = display(identifier);
 
         // Already inside: the child owns the signal outright, so anything
-        // said about it is an obligation on the child.
+        // said about it is an property on the child.
         // A specification written over an architectural
         // interface -- the decoded instruction bundle a scheduler hands its
         // execution units, say -- names it by a hierarchical reference, and
@@ -746,8 +746,8 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
     out << full << " full, " << partial << " partial, " << blocked
         << " blocked; " << roundTripped << " of " << (full + partial)
         << " round-trip\n";
-    out << (full + partial - constraints) << " obligation(s) and "
-        << constraints << " environment constraint(s)\n";
+    out << (full + partial - constraints) << " to prove, " << constraints
+        << " environment constraint(s)\n";
 }
 
 void writeJson(const std::vector<Transport>& transports, std::ostream& out) {

@@ -74,7 +74,7 @@ struct Transport {
 
     // Every signal this property mentions arrives through an INPUT of the
     // child, so the child cannot violate it: it is a constraint on the
-    // child's environment, not an obligation on the child.
+    // child's environment, not an property on the child.
     //
     // Direction decides this, not the keyword the author used. A property
     // asserting that the decoder never issues an undefined opcode is an
@@ -82,9 +82,9 @@ struct Transport {
     // reads the decoded bundle, it is something that machine may RELY on.
     // Hand-writing such an environment model is where most of the work in
     // modular verification goes, and here it falls out of the same
-    // specification as the obligations.
+    // specification as the properties.
     bool isEnvironment = false;
-    // How deep in the hierarchy the obligation landed. 1 is an immediate
+    // How deep in the hierarchy the property landed. 1 is an immediate
     // child of the top.
     //
     // Depth above 1 is the whole point and it does not come for free. Two
@@ -102,13 +102,13 @@ struct Transport {
 
     TransportResult result = TransportResult::Blocked;
 
-    // Does substituting sigma back into the obligation recover the property
+    // Does substituting sigma back into the property recover the property
     // it came from?
     //
-    // This is the only check there is that an obligation says what it should.
-    // Everything else counts obligations, and a count is indifferent to
+    // This is the only check there is that an property says what it should.
+    // Everything else counts properties, and a count is indifferent to
     // whether a bit index was rebased onto the wrong half of a port -- that
-    // failure produces an obligation about the child that is perfectly
+    // failure produces an property about the child that is perfectly
     // provable and about the wrong thing.
     //
     // False on a Blocked transport, where there is nothing to check.
@@ -144,7 +144,7 @@ Transport transportDown(const automaton::Monitor&, const InstanceEdge&,
 //
 // Transport leaves the monitor's atoms named the way the PARENT's elaboration
 // named them, `top.u_c1.v_o'. Elaborated on its own the child calls the same
-// signal `child.v_o'. Proving the transported obligation against the child
+// signal `child.v_o'. Proving the transported property against the child
 // alone -- which is the entire point -- therefore needs one more rename, from
 // the instance path to the child's own top scope.
 //

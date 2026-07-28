@@ -20,7 +20,7 @@
 // sound thing for a module being verified out of its context, and exactly
 // what a hand-written testbench would have to arrange.
 //
-// The obligation's atoms then live at `veval_dut.u_dut.<signal>', which is
+// The atoms then live at `veval_dut.u_dut.<signal>', which is
 // what `instancePath' is for.
 
 #ifndef VEVAL_FRONTEND_INSTANCEHARNESS_H

@@ -1,7 +1,7 @@
 // ConnectionMap: sigma, the map from a child's ports to the parent's side of
 // each instantiation edge.
 //
-// This is the object property transport is built on. To move an obligation
+// This is the object property transport is built on. To move an property
 // stated over a parent's signals down to a child, every signal it mentions
 // has to be re-expressed in the child's namespace; sigma is what makes that
 // mechanical.
@@ -13,7 +13,7 @@
 // the whole implementation.
 //
 // The classification matters more than it looks. A port bound to a whole
-// signal carries an obligation across unchanged. A port bound to a slice or a
+// signal carries an property across unchanged. A port bound to a slice or a
 // concatenation carries it only over the bits named, which is a real but
 // partial transport and should be recorded as such rather than rounded up or
 // down. A port bound to something the parent computes does not carry it at
@@ -40,7 +40,7 @@ namespace transport {
 enum class BindingKind {
     Whole,     // `.p(sig)` — transports unchanged
     Partial,   // `.p(sig[3:0])`, a concatenation — transports over those bits
-    Constant,  // `.p(1'b0)` — the obligation simplifies
+    Constant,  // `.p(1'b0)` — the property simplifies
     Computed,  // `.p(a & b)` — not invertible, does not transport
 };
 
@@ -103,7 +103,7 @@ struct InstanceEdge {
 // Computed on demand rather than cached per edge. Caching it looked
 // harmless and was not: a real design has tens of thousands of instances and
 // each one's subtree would be walked and copied whether or not any
-// obligation ever reached it. PLENA's connection map went from seconds to
+// property ever reached it. PLENA's connection map went from seconds to
 // not finishing.
 std::string elaborationMismatch(const transition_systemt& parent,
                                 const InstanceEdge&,

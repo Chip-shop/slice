@@ -29,9 +29,9 @@ double since(Clock::time_point start) {
 // process.
 //
 // The elaboration has to be fresh every time: prove() splices the monitor
-// into the transition system, so a design can carry one obligation and no
+// into the transition system, so a design can carry one property and no
 // more. That is also why elaboration time belongs IN the measurement rather
-// than amortised away -- a caller who wants to decide n obligations pays it
+// than amortised away -- a caller who wants to decide n properties pays it
 // n times, and the whole claim is that paying it for a child is cheap.
 Attempt decide(const frontend::ElaborateOptions& options,
                const automaton::Monitor& monitor,
@@ -132,7 +132,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
     // The parent is kept alive for the whole run, not dropped after its
     // monitors have been read: elaborationMismatch compares each child
     // against the instance, and that comparison needs the parent's symbol
-    // table. Recomputing it per obligation would mean re-elaborating the
+    // table. Recomputing it per property would mean re-elaborating the
     // whole design each time.
     std::optional<frontend::ElaboratedDesign> parent;
 
@@ -194,11 +194,11 @@ Evaluation evaluate(const EvaluateOptions& options) {
 
             if (transport.depth < options.minDepth) continue;
 
-            Obligation obligation;
-            obligation.property = transport.property;
-            obligation.instance = transport.instance;
-            obligation.module = transport.module;
-            obligation.result = transport.result;
+            TransportedProperty landed;
+            landed.property = transport.property;
+            landed.instance = transport.instance;
+            landed.module = transport.module;
+            landed.result = transport.result;
 
             // Not `top = transport.module': that elaborates the module
             // with its DEFAULT parameters, which is usually a different
@@ -250,27 +250,27 @@ Evaluation evaluate(const EvaluateOptions& options) {
                 },
                 options.timeoutSeconds);
 
-            obligation.transported.attempted = true;
-            obligation.transported.verdict = isolated.verdict;
-            obligation.transported.detail = isolated.detail;
-            obligation.transported.seconds = isolated.seconds;
-            obligation.transported.elaborationSeconds =
+            landed.transported.attempted = true;
+            landed.transported.verdict = isolated.verdict;
+            landed.transported.detail = isolated.detail;
+            landed.transported.seconds = isolated.seconds;
+            landed.transported.elaborationSeconds =
                 isolated.elaborationSeconds;
-            obligation.transported.peakRssKb = isolated.peakRssKb;
+            landed.transported.peakRssKb = isolated.peakRssKb;
 
             // The harness has done its job. Keep it when the attempt failed:
             // the first thing to look at then is what was actually
             // elaborated.
-            if (obligation.transported.verdict != prove::Verdict::Error &&
-                obligation.transported.verdict != prove::Verdict::Unsupported)
+            if (landed.transported.verdict != prove::Verdict::Error &&
+                landed.transported.verdict != prove::Verdict::Unsupported)
                 std::remove(built.file.c_str());
 
-            row.obligations.push_back(std::move(obligation));
+            row.landed.push_back(std::move(landed));
         }
 
         std::cerr << "  monolithic " << prove::toString(row.monolithic.verdict)
-                  << " " << row.monolithic.seconds << "s; " << row.obligations.size()
-                  << " obligation(s)\n" << std::flush;
+                  << " " << row.monolithic.seconds << "s; " << row.landed.size()
+                  << " landed\n" << std::flush;
 
         evaluation.properties.push_back(std::move(row));
     }
@@ -296,12 +296,12 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
     std::size_t monolithicHeld = 0, monolithicDecided = 0;
     std::size_t transportedHeld = 0, transportedDecided = 0;
     double monolithicSeconds = 0, transportedSeconds = 0;
-    // Slowest among the obligations that were DECIDED. An attempt that ran
+    // Slowest among the properties that were DECIDED. An attempt that ran
     // out of memory after six minutes is not a cost of the decomposition and
     // reporting it as one invites exactly the wrong comparison.
     double slowestDecided = 0;
     std::size_t undecided = 0;
-    std::size_t obligations = 0, blocked = 0;
+    std::size_t properties = 0, blocked = 0;
     long monolithicPeakKb = 0, transportedPeakKb = 0;
     std::set<std::string> modulesReached;
 
@@ -330,35 +330,35 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
             out << "\n";
         }
 
-        for (const auto& obligation : row.obligations) {
-            obligations++;
-            modulesReached.insert(obligation.module);
-            transportedSeconds += obligation.transported.seconds;
-            if (obligation.transported.peakRssKb > transportedPeakKb)
-                transportedPeakKb = obligation.transported.peakRssKb;
-            if (decided(obligation.transported)) {
-                if (obligation.transported.seconds > slowestDecided)
-                    slowestDecided = obligation.transported.seconds;
+        for (const auto& landed : row.landed) {
+            properties++;
+            modulesReached.insert(landed.module);
+            transportedSeconds += landed.transported.seconds;
+            if (landed.transported.peakRssKb > transportedPeakKb)
+                transportedPeakKb = landed.transported.peakRssKb;
+            if (decided(landed.transported)) {
+                if (landed.transported.seconds > slowestDecided)
+                    slowestDecided = landed.transported.seconds;
             } else {
                 undecided++;
             }
-            if (decided(obligation.transported)) transportedDecided++;
-            if (held(obligation.transported)) transportedHeld++;
+            if (decided(landed.transported)) transportedDecided++;
+            if (held(landed.transported)) transportedHeld++;
 
-            out << "  -> " << obligation.instance << " : " << obligation.module
-                << "  (" << transport::toString(obligation.result) << ")  "
-                << prove::toString(obligation.transported.verdict) << "  "
-                << obligation.transported.seconds << "s ("
-                << obligation.transported.elaborationSeconds
+            out << "  -> " << landed.instance << " : " << landed.module
+                << "  (" << transport::toString(landed.result) << ")  "
+                << prove::toString(landed.transported.verdict) << "  "
+                << landed.transported.seconds << "s ("
+                << landed.transported.elaborationSeconds
                 << "s elaborating)  "
-                << obligation.transported.peakRssKb / 1024 << "MB";
-            if (!obligation.transported.detail.empty())
-                out << "  " << obligation.transported.detail;
+                << landed.transported.peakRssKb / 1024 << "MB";
+            if (!landed.transported.detail.empty())
+                out << "  " << landed.transported.detail;
             out << "\n";
         }
 
         blocked += row.blockedEdges;
-        if (row.obligations.empty())
+        if (row.landed.empty())
             out << "  (reached no child; " << row.blockedEdges
                 << " edge(s) blocked)\n";
 
@@ -366,7 +366,7 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
     }
 
     out << "----\n";
-    out << "obligations   " << obligations << " at " << modulesReached.size()
+    out << "properties   " << properties << " at " << modulesReached.size()
         << " module(s); " << blocked << " edge(s) blocked\n";
     out << "monolithic    " << monolithicHeld << " held, " << monolithicDecided
         << " decided, " << monolithicSeconds << "s total, "
@@ -377,9 +377,9 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
     if (undecided != 0)
         out << "; " << undecided << " not decided";
     out << "\n";
-    out << "\nThe slowest DECIDED obligation is the number to compare against "
-           "the\nmonolithic time: the obligations are independent, so a real "
-           "flow runs\nthem in parallel. Obligations that were not decided "
+    out << "\nThe slowest DECIDED property is the number to compare against "
+           "the\nmonolithic time: the properties are independent, so a real "
+           "flow runs\nthem in parallel. Properties that were not decided "
            "are counted, not\ntimed -- an attempt that ran out of memory "
            "after six minutes is not a\ncost of the decomposition.\n";
 }
@@ -405,17 +405,17 @@ void writeJson(const Evaluation& evaluation, std::ostream& out) {
             << ", \"converted\": " << (row.converted ? "true" : "false")
             << ", \"blocked_edges\": " << row.blockedEdges << ",\n ";
         writeAttempt(out, "monolithic", row.monolithic);
-        out << ",\n   \"obligations\": [";
+        out << ",\n   \"properties\": [";
 
-        bool firstObligation = true;
-        for (const auto& obligation : row.obligations) {
-            if (!firstObligation) out << ",";
-            firstObligation = false;
-            out << "\n    {\"instance\": \"" << escape(obligation.instance)
-                << "\", \"module\": \"" << escape(obligation.module)
+        bool firstProperty = true;
+        for (const auto& landed : row.landed) {
+            if (!firstProperty) out << ",";
+            firstProperty = false;
+            out << "\n    {\"instance\": \"" << escape(landed.instance)
+                << "\", \"module\": \"" << escape(landed.module)
                 << "\", \"transport\": \""
-                << transport::toString(obligation.result) << "\",\n   ";
-            writeAttempt(out, "transported", obligation.transported);
+                << transport::toString(landed.result) << "\",\n   ";
+            writeAttempt(out, "transported", landed.transported);
             out << "}";
         }
 

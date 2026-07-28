@@ -3,14 +3,14 @@
 
 This is the measurement the project exists to make. A specification is
 written once, at a boundary; the question is how much of the design below
-that boundary ends up carrying an obligation derived from it, and how far
+that boundary ends up carrying a property derived from it, and how far
 down.
 
 Reads the output of `veval transport` and reports, per property:
 
-  arrivals   obligations that reached somewhere (full or partial)
+  arrivals   properties that reached a module (full or partial)
   depth      deepest instance reached, 1 being a direct child of the top
-  modules    distinct modules that received an obligation
+  modules    distinct modules that received a property derived from the boundary
 
 and, across the run, why the rest did not arrive. That last column is the
 one to read sceptically: "does not reach this instance" means the property
@@ -104,12 +104,12 @@ def main():
               f"  {len(modules)}")
 
     print("-" * 78)
-    print(f"{len(properties)} properties, {len(arrivals)} obligations at "
+    print(f"{len(properties)} written, {len(arrivals)} landed at "
           f"{len(modules_overall)} distinct module(s)")
     print(f"{reached_below_top} propert(ies) reached below the top module")
     print()
 
-    print("obligations by hierarchy depth (1 = a direct child of the top):")
+    print("properties landed, by hierarchy depth (1 = a direct child of the top):")
     for depth in sorted(depth_histogram):
         print(f"  depth {depth}: {depth_histogram[depth]}")
     print()

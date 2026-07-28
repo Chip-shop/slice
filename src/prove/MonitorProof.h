@@ -1,13 +1,13 @@
-// MonitorProof: discharge a transported obligation against the child alone.
+// MonitorProof: discharge a transported property against the child alone.
 //
 // This is the step the whole thing exists for. Everything before it produces
-// an obligation; this decides whether the module satisfies it, WITHOUT the
+// an property; this decides whether the module satisfies it, WITHOUT the
 // parent in the elaboration. If a module has to be composed with its context
 // to be checked, nothing has been gained over just verifying the parent.
 //
 // The monitor is spliced into the child's transition system the way the
 // engine does it for its own properties: its state becomes a state variable,
-// its init and trans are conjoined onto the system's, and the obligation
+// its init and trans are conjoined onto the system's, and the property
 // becomes `AG(!error)'. Recall that the automaton was built for the NEGATION
 // of the property, so reaching its error signal is the property failing.
 //
@@ -35,7 +35,7 @@ enum class Verdict {
     ProvedWithBound,  // holds as far as the bound reaches
     Refuted,          // a counterexample exists
     Inconclusive,     // the engine could not decide
-    Unsupported,      // the engine cannot take this obligation
+    Unsupported,      // the engine cannot take this property
     Timeout,          // the attempt was still running when time ran out
     Error,            // the run itself failed
 };

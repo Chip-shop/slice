@@ -52,13 +52,13 @@ struct Monitor {
     // An `assume' rather than an `assert'.
     //
     // The distinction survives transport and matters at the far end. An
-    // assertion carried into a child is an obligation ON that child. An
+    // assertion carried into a child is an property ON that child. An
     // assumption carried into it is an ENVIRONMENT CONSTRAINT: something the
     // module may rely on because the boundary specification says the rest of
     // the design guarantees it. A module verified alone needs an environment
     // model, and hand-writing one is where most of the work in modular
     // verification goes; transport supplies it from the same source as the
-    // obligations.
+    // properties.
     bool isAssumption = false;
     // What the frontend made of the property, before conversion. Kept so a
     // reader can see what was converted.

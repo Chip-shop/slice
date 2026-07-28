@@ -2,7 +2,7 @@
 // transport it down an edge, and decide it against the child ALONE.
 //
 // The child is elaborated on its own, from its own source, with free inputs.
-// That is the claim being tested -- not that the obligation holds somewhere,
+// That is the claim being tested -- not that the property holds somewhere,
 // but that it can be discharged without the parent in the elaboration.
 //
 // Needs Spot's ltl2tgba to build a monitor at all; these skip without it.
@@ -53,7 +53,7 @@ std::string writeTemp(const std::string& name, const std::string& text) {
 //
 // `child' zeroes its output under reset, so `!rst_n |=> !v_o' holds of it and
 // `v_i |=> v_o' does not -- the second needs reset to be inactive, which the
-// child cannot know on its own. Both are useful: one shows an obligation
+// child cannot know on its own. Both are useful: one shows an property
 // surviving the trip, the other shows transport surfacing a missing
 // environment assumption rather than hiding it.
 const char* design = R"(
@@ -131,18 +131,18 @@ const Decided* find(const std::vector<Decided>& decided,
 
 void testBounded() {
     auto decided = proveAll("");
-    check(decided.size() == 2, "two obligations reached a child");
+    check(decided.size() == 2, "two properties reached a child");
 
     const auto* held = find(decided, "p_reset", "u_c1");
     check(held != nullptr && held->verdict == Verdict::ProvedWithBound,
-          "an obligation about the child's output is discharged on the child "
+          "an property about the child's output is discharged on the child "
           "alone");
 
     // Not a disappointment: the child zeroes its output under reset, so this
-    // obligation needs an environment assumption the parent was providing.
+    // property needs an environment assumption the parent was providing.
     const auto* refuted = find(decided, "p_local", "u_c0");
     check(refuted != nullptr && refuted->verdict == Verdict::Refuted,
-          "an obligation that needs the parent's context is refuted, not "
+          "an property that needs the parent's context is refuted, not "
           "quietly passed");
 }
 
@@ -151,7 +151,7 @@ void testUnbounded() {
 
     const auto* held = find(decided, "p_reset", "u_c1");
     check(held != nullptr && held->verdict == Verdict::Proved,
-          "the same obligation is proved without a bound by k-induction");
+          "the same property is proved without a bound by k-induction");
 }
 
 // A monitor whose atoms were not re-rooted refers to signals the child does
@@ -242,7 +242,7 @@ void testChildKeepsTheInstancesParameters() {
     auto rerooted = veval::transport::rerootToChild(*transport, childScope);
     auto result = veval::prove::prove(child, rerooted, proveOptions);
     check(result.verdict == Verdict::ProvedWithBound,
-          "and the obligation is discharged against it");
+          "and the property is discharged against it");
 
     std::remove(built.file.c_str());
 }

@@ -1,6 +1,6 @@
 // Evaluation: what does transport actually buy?
 //
-// Everything else in this project produces obligations. This measures them,
+// Everything else in this project produces properties. This measures them,
 // and it measures the one comparison the whole approach stands or falls on:
 //
 //   monolithic   the property decided against the top, with every submodule
@@ -21,7 +21,7 @@
 //                one does. This is the stronger result, and on real RTL it
 //                is the common one.
 //
-// A third outcome is honest and must be reported as such: an obligation that
+// A third outcome is honest and must be reported as such: an property that
 // is REFUTED on the child alone. The child may genuinely violate it, or the
 // property may have needed an environment assumption the parent was
 // supplying. Transport does not distinguish those, and this code does not
@@ -41,7 +41,7 @@
 namespace veval {
 namespace evaluate {
 
-// One attempt at deciding one obligation.
+// One attempt at deciding one property.
 struct Attempt {
     bool attempted = false;
     prove::Verdict verdict = prove::Verdict::Error;
@@ -57,9 +57,9 @@ struct Attempt {
     std::string detail;
 };
 
-// One obligation at one child, next to the monolithic attempt at the same
+// One property at one child, next to the monolithic attempt at the same
 // property.
-struct Obligation {
+struct TransportedProperty {
     std::string property;
     std::string instance;
     std::string module;
@@ -73,9 +73,10 @@ struct PropertyRow {
     // No monitor could be built -- the property is outside the fragment.
     bool converted = true;
     Attempt monolithic;
-    std::vector<Obligation> obligations;
+    // Where this property landed, one entry per child it reached.
+    std::vector<TransportedProperty> landed;
     // Edges the property could not cross, and why. Reported because a
-    // decomposition that silently drops obligations would look excellent.
+    // decomposition that silently drops them would look excellent.
     std::size_t blockedEdges = 0;
 };
 
@@ -95,13 +96,13 @@ struct EvaluateOptions {
     prove::ProveOptions prove;
     // Skip the monolithic attempts. They are the expensive half and on a
     // large design they are expected to lose; a run that only wants the
-    // obligations does not need to pay for them.
+    // properties does not need to pay for them.
     bool skipMonolithic = false;
     // Kill an attempt that has run this long and record it as a timeout.
     // Zero means no limit -- which on a real design means the monolithic
     // baseline never returns, so a measurement run wants a limit.
     double timeoutSeconds = 0;
-    // Only decide obligations that landed at least this deep. Depth 1 is a
+    // Only decide properties that landed at least this deep. Depth 1 is a
     // direct child of the top, and when the specification sits on a thin
     // wrapper that child IS the whole design -- deciding it is repeating the
     // monolithic attempt under another name, at monolithic cost.

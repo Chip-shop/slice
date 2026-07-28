@@ -35,7 +35,7 @@ void usage() {
            "  transport        push each property down each instantiation edge\n"
            "  reach            which modules a specification at this boundary\n"
            "                   could ever touch, before any is written\n"
-           "  prove            transport, then prove each obligation on the\n"
+           "  prove            transport, then prove each property on the\n"
            "                   child alone\n"
            "  evaluate         decide every property twice -- monolithically\n"
            "                   at the top and transported to each child --\n"
@@ -67,7 +67,7 @@ void usage() {
            "  --min-signals N  reach: count a module covered only when N\n"
            "                   boundary signals arrive (default 3; two is the\n"
            "                   clock and the reset)\n"
-           "  --min-depth N    evaluate: only decide obligations that landed\n"
+           "  --min-depth N    evaluate: only decide properties that landed\n"
            "                   at least N levels down (1 = a direct child)\n"
            "  --no-monolithic  evaluate: skip the whole-design baseline\n";
 }
@@ -329,7 +329,7 @@ int runProve(const Invocation& invocation) {
             continue;
 
         // The child, on its own. This is the claim being tested: that the
-        // obligation can be discharged without the parent in the picture.
+        // property can be discharged without the parent in the picture.
         // Not `top = transport.module': a module elaborated on its own takes
         // its DEFAULT parameters, which is usually not the module the design
         // instantiated. The harness gives it the instance's own.
@@ -378,7 +378,7 @@ int runProve(const Invocation& invocation) {
         std::cout << "\n";
     }
 
-    std::cout << "\n" << held << " of " << decided << " decided obligations hold\n";
+    std::cout << "\n" << held << " of " << decided << " decided properties hold\n";
     return 0;
 }
 
