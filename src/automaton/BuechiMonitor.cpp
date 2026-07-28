@@ -124,6 +124,7 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
 
             Monitor monitor;
             monitor.property = name;
+            monitor.isAssumption = property.is_assumption();
             monitor.sourceExpr = asString(property.normalized_expr);
             monitor.stateSymbol = buechi.state_symbol;
             monitor.init = buechi.init;

@@ -238,6 +238,58 @@ bool rebase(exprt& expr, const irep_idt& name, const symbol_exprt& port,
     return true;
 }
 
+// Put back what `rebase' took away: a read of `port' at bit k becomes a read
+// of `name' at the bit the run says k came from.
+//
+// Only the runs are needed, not the direction the transport went, because a
+// segment is an equality between two bit ranges.
+bool unrebase(exprt& expr, const symbol_exprt& port, const symbol_exprt& name,
+              const std::vector<Segment>& segments) {
+    auto reads = [&port](const exprt& src) {
+        return src.id() == ID_symbol &&
+               to_symbol_expr(src).get_identifier() == port.get_identifier();
+    };
+
+    auto source = [&segments](const mp_integer& at, const mp_integer& taken)
+        -> std::optional<mp_integer> {
+        for (const auto& segment : segments)
+            if (at >= segment.portLo &&
+                at + taken <= segment.portLo + segment.width)
+                return segment.sigLo + (at - segment.portLo);
+        return {};
+    };
+
+    if (expr.id() == ID_extractbits || expr.id() == ID_extractbit) {
+        auto& extract = expr.id() == ID_extractbits
+                            ? static_cast<exprt&>(to_extractbits_expr(expr))
+                            : static_cast<exprt&>(to_extractbit_expr(expr));
+        auto& src = extract.operands()[0];
+        auto& index = extract.operands()[1];
+
+        if (reads(src)) {
+            auto at = numeric_cast<mp_integer>(index);
+            if (!at.has_value()) return false;
+
+            mp_integer taken =
+                expr.id() == ID_extractbit || expr.type().id() == ID_bool
+                    ? 1
+                    : to_bitvector_type(expr.type()).get_width();
+
+            auto back = source(*at, taken);
+            if (!back.has_value()) return false;
+
+            src = name;
+            index = from_integer(*back, index.type());
+            return true;
+        }
+    }
+
+    for (auto& op : expr.operands())
+        if (!unrebase(op, port, name, segments)) return false;
+
+    return true;
+}
+
 Inverse invert(const InstanceEdge& edge,
                const std::map<irep_idt, irep_idt>& aliases) {
     Inverse inverse;
@@ -316,6 +368,7 @@ Transport transportDown(const automaton::Monitor& monitor,
                         const std::map<irep_idt, irep_idt>& aliases) {
     Transport transport;
     transport.property = monitor.property;
+    transport.isAssumption = monitor.isAssumption;
     transport.instance = edge.instance;
     transport.module = edge.module;
     transport.edge = edge;
@@ -334,6 +387,14 @@ Transport transportDown(const automaton::Monitor& monitor,
     // through the substitution map: a slice changes what the surrounding
     // extractbits means, not just which symbol it names.
     auto rewritten = monitor;
+
+    // What was rebased, so the round trip can be undone and checked.
+    struct Rebased {
+        symbol_exprt name;
+        symbol_exprt port;
+        std::vector<Segment> segments;
+    };
+    std::vector<Rebased> rebased;
 
     for (const auto& symbol : monitor.atomSymbols()) {
         const auto& identifier = symbol.get_identifier();
@@ -400,6 +461,7 @@ Transport transportDown(const automaton::Monitor& monitor,
                         rebase(attempt.livenessSignal, identifier, run.port,
                                run.segments)) {
                         rewritten = std::move(attempt);
+                        rebased.push_back({symbol, run.port, run.segments});
                         fate.childPort =
                             display(run.port.get_identifier());
                         fate.through = BindingKind::Partial;
@@ -449,8 +511,42 @@ Transport transportDown(const automaton::Monitor& monitor,
     else
         transport.result = TransportResult::Full;
 
-    if (transport.result != TransportResult::Blocked)
+    if (transport.result != TransportResult::Blocked) {
         transport.monitor = automaton::substituteAtoms(rewritten, substitution);
+
+        // Undo it all and see whether the property comes back.
+        auto back = transport.monitor;
+        bool undone = true;
+
+        std::map<irep_idt, exprt> reverse;
+        for (const auto& entry : substitution) {
+            const exprt* target = &entry.second;
+            while (target->id() == ID_typecast)
+                target = &to_typecast_expr(*target).op();
+            if (target->id() != ID_symbol) {
+                undone = false;
+                break;
+            }
+            reverse.emplace(to_symbol_expr(*target).get_identifier(),
+                            symbol_exprt{entry.first, target->type()});
+        }
+
+        if (undone) back = automaton::substituteAtoms(back, reverse);
+
+        for (const auto& one : rebased) {
+            if (!undone) break;
+            undone = unrebase(back.init, one.port, one.name, one.segments) &&
+                     unrebase(back.trans, one.port, one.name, one.segments) &&
+                     unrebase(back.errorSignal, one.port, one.name,
+                              one.segments) &&
+                     unrebase(back.livenessSignal, one.port, one.name,
+                              one.segments);
+        }
+
+        transport.roundTrips =
+            undone && back.errorSignal == monitor.errorSignal &&
+            back.trans == monitor.trans && back.init == monitor.init;
+    }
 
     return transport;
 }
@@ -587,6 +683,10 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
             out << '\n';
         }
 
+        if (transport.result != TransportResult::Blocked && !transport.roundTrips)
+            out << "    ROUND TRIP FAILED -- substituting sigma back does not "
+                   "recover the property\n";
+
         if (transport.result != TransportResult::Blocked)
             out << "    error  " << [&] {
                 std::ostringstream s;
@@ -609,8 +709,22 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
         }
     }
 
+    std::size_t roundTripped = 0;
+    for (const auto& transport : transports)
+        if (transport.result != TransportResult::Blocked && transport.roundTrips)
+            roundTripped++;
+
+    std::size_t constraints = 0;
+    for (const auto& transport : transports)
+        if (transport.result != TransportResult::Blocked &&
+            transport.isAssumption)
+            constraints++;
+
     out << full << " full, " << partial << " partial, " << blocked
-        << " blocked\n";
+        << " blocked; " << roundTripped << " of " << (full + partial)
+        << " round-trip\n";
+    out << (full + partial - constraints) << " obligation(s) and "
+        << constraints << " environment constraint(s)\n";
 }
 
 void writeJson(const std::vector<Transport>& transports, std::ostream& out) {

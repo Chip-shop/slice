@@ -69,6 +69,9 @@ struct SignalFate {
 
 struct Transport {
     std::string property;
+    // Carried from the monitor: an assumption arriving at a child is an
+    // environment constraint for it, not an obligation on it.
+    bool isAssumption = false;
     // How deep in the hierarchy the obligation landed. 1 is an immediate
     // child of the top.
     //
@@ -86,6 +89,18 @@ struct Transport {
     std::string module;
 
     TransportResult result = TransportResult::Blocked;
+
+    // Does substituting sigma back into the obligation recover the property
+    // it came from?
+    //
+    // This is the only check there is that an obligation says what it should.
+    // Everything else counts obligations, and a count is indifferent to
+    // whether a bit index was rebased onto the wrong half of a port -- that
+    // failure produces an obligation about the child that is perfectly
+    // provable and about the wrong thing.
+    //
+    // False on a Blocked transport, where there is nothing to check.
+    bool roundTrips = false;
     // The monitor over the child's ports. Only meaningful when the result is
     // Full or Partial.
     automaton::Monitor monitor;
