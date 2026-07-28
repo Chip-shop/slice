@@ -86,7 +86,8 @@ std::vector<Decided> proveAll(const std::string& engine) {
     auto monitors = veval::automaton::monitors(parent.transitionSystem(),
                                                parent.messageHandler());
     auto edges = veval::transport::connectionMap(parent.transitionSystem());
-    auto transports = veval::transport::transportAll(monitors, edges);
+    auto aliases = veval::transport::signalAliases(parent.transitionSystem());
+    auto transports = veval::transport::transportAll(monitors, edges, aliases);
 
     std::vector<Decided> decided;
 
@@ -202,7 +203,8 @@ void testChildKeepsTheInstancesParameters() {
     auto monitors = veval::automaton::monitors(parent.transitionSystem(),
                                                parent.messageHandler());
     auto edges = veval::transport::connectionMap(parent.transitionSystem());
-    auto transports = veval::transport::transportAll(monitors, edges);
+    auto aliases = veval::transport::signalAliases(parent.transitionSystem());
+    auto transports = veval::transport::transportAll(monitors, edges, aliases);
 
     const veval::transport::Transport* transport = nullptr;
     for (const auto& candidate : transports)

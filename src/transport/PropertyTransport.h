@@ -37,6 +37,7 @@
 #include "ConnectionMap.h"
 
 #include <iosfwd>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -68,14 +69,17 @@ struct SignalFate {
 
 struct Transport {
     std::string property;
-    // How many edges this crossed. 1 is an immediate child of the top.
+    // How deep in the hierarchy the obligation landed. 1 is an immediate
+    // child of the top.
     //
-    // Depth above 1 is the whole point and it does not come for free: a
-    // property stated at the top is named in the top's signals, so it
-    // matches only the edges leaving the top. Reaching a grandchild means
-    // transporting the ALREADY TRANSPORTED monitor again, from the child's
-    // naming. Without that, every deep edge reports "does not reach this
-    // instance" -- truthfully, and uselessly.
+    // Depth above 1 is the whole point and it does not come for free. Two
+    // things had to be right. A property stated at the top is named in the
+    // top's signals, so it matches only the edges leaving the top; reaching a
+    // grandchild means transporting the ALREADY TRANSPORTED monitor again,
+    // from the child's naming. And a design almost never hands a child's port
+    // straight to the boundary, so the renames in between have to be followed
+    // too -- see signalAliases. Without either, every deep edge reports "does
+    // not reach this instance", truthfully and uselessly.
     std::size_t depth = 1;
     // The edge this went down, e.g. "top.u_c0 : child".
     std::string instance;
@@ -99,7 +103,15 @@ struct Transport {
 };
 
 // Push one property down one edge.
-Transport transportDown(const automaton::Monitor&, const InstanceEdge&);
+//
+// `aliases' maps a signal to the representative of the names that denote the
+// same net -- see ConnectionMap::signalAliases. A property is written in the
+// names the boundary uses, and a design almost never hands a child's port
+// straight to the boundary; without following the renames, a property about
+// a chip output does not reach the child that drives it. Pass an empty map to
+// consider only direct port bindings.
+Transport transportDown(const automaton::Monitor&, const InstanceEdge&,
+                        const std::map<irep_idt, irep_idt>& aliases);
 
 // Re-root a transported monitor onto a standalone elaboration of the child.
 //
@@ -130,7 +142,8 @@ automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
 // not reach a child it cannot reach that child's children either, and
 // listing them would bury the result.
 std::vector<Transport> transportAll(const automaton::MonitorSet&,
-                                    const std::vector<InstanceEdge>&);
+                                    const std::vector<InstanceEdge>&,
+                                    const std::map<irep_idt, irep_idt>& aliases);
 
 void writeText(const std::vector<Transport>&, std::ostream&);
 void writeJson(const std::vector<Transport>&, std::ostream&);

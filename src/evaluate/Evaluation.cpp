@@ -127,6 +127,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
     auto started = Clock::now();
     automaton::MonitorSet set;
     std::vector<transport::InstanceEdge> edges;
+    std::map<irep_idt, irep_idt> aliases;
 
     // The parent is kept alive for the whole run, not dropped after its
     // monitors have been read: elaborationMismatch compares each child
@@ -143,6 +144,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
                                 parent->messageHandler()),
             options.propertyFilters);
         edges = transport::connectionMap(parent->transitionSystem());
+        aliases = transport::signalAliases(parent->transitionSystem());
     } catch (const std::exception& error) {
         evaluation.topElaborationSeconds = since(started);
         evaluation.topElaborationError = error.what();
@@ -160,7 +162,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
         evaluation.properties.push_back(std::move(row));
     }
 
-    auto transports = transport::transportAll(set, edges);
+    auto transports = transport::transportAll(set, edges, aliases);
 
     std::size_t index = 0;
 

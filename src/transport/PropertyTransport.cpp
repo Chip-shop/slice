@@ -64,8 +64,18 @@ struct Inverse {
     std::map<irep_idt, std::string> computed;
 };
 
-Inverse invert(const InstanceEdge& edge) {
+Inverse invert(const InstanceEdge& edge,
+               const std::map<irep_idt, irep_idt>& aliases) {
     Inverse inverse;
+
+    // Every name is looked up through its alias class, on both sides: the
+    // property names the boundary's signal and sigma names the one the
+    // instantiation happened to use, and on real RTL those differ by a
+    // rename more often than not.
+    auto canonical = [&aliases](const irep_idt& name) {
+        auto it = aliases.find(name);
+        return it == aliases.end() ? name : it->second;
+    };
 
     for (const auto& binding : edge.bindings) {
         auto symbols = binding.parentSymbols();
@@ -74,20 +84,22 @@ Inverse invert(const InstanceEdge& edge) {
             case BindingKind::Whole:
                 // Exactly one symbol, and it is the whole of it.
                 if (symbols.size() == 1)
-                    inverse.whole.emplace(symbols.front().get_identifier(),
-                                          binding.port);
+                    inverse.whole.emplace(
+                        canonical(symbols.front().get_identifier()),
+                        binding.port);
                 break;
 
             case BindingKind::Partial:
                 for (const auto& symbol : symbols)
-                    inverse.partial.emplace(symbol.get_identifier(),
+                    inverse.partial.emplace(
+                        canonical(symbol.get_identifier()),
                                             BindingKind::Partial);
                 break;
 
             case BindingKind::Computed:
                 for (const auto& symbol : symbols)
                     inverse.computed.emplace(
-                        symbol.get_identifier(),
+                        canonical(symbol.get_identifier()),
                         display(binding.port.get_identifier()));
                 break;
 
@@ -117,25 +129,32 @@ std::vector<std::string> Transport::unreachable() const {
 }
 
 Transport transportDown(const automaton::Monitor& monitor,
-                        const InstanceEdge& edge) {
+                        const InstanceEdge& edge,
+                        const std::map<irep_idt, irep_idt>& aliases) {
     Transport transport;
     transport.property = monitor.property;
     transport.instance = edge.instance;
     transport.module = edge.module;
     transport.edge = edge;
 
-    const auto inverse = invert(edge);
+    const auto inverse = invert(edge, aliases);
+
+    auto canonical = [&aliases](const irep_idt& name) {
+        auto it = aliases.find(name);
+        return it == aliases.end() ? name : it->second;
+    };
 
     std::map<irep_idt, exprt> substitution;
     bool anyPartial = false, anyBlocked = false;
 
     for (const auto& symbol : monitor.atomSymbols()) {
         const auto& identifier = symbol.get_identifier();
+        const auto key = canonical(identifier);
 
         SignalFate fate;
         fate.parentSignal = display(identifier);
 
-        auto whole = inverse.whole.find(identifier);
+        auto whole = inverse.whole.find(key);
         if (whole != inverse.whole.end()) {
             fate.childPort = display(to_symbol_expr(whole->second)
                                          .get_identifier());
@@ -146,7 +165,7 @@ Transport transportDown(const automaton::Monitor& monitor,
             continue;
         }
 
-        auto partial = inverse.partial.find(identifier);
+        auto partial = inverse.partial.find(key);
         if (partial != inverse.partial.end()) {
             // The signal does reach the child, but only some of its bits. We
             // do not substitute: a port carrying part of `sig` is not `sig`,
@@ -158,7 +177,7 @@ Transport transportDown(const automaton::Monitor& monitor,
             continue;
         }
 
-        auto computed = inverse.computed.find(identifier);
+        auto computed = inverse.computed.find(key);
         if (computed != inverse.computed.end()) {
             fate.through = BindingKind::Computed;
             fate.blockedBy =
@@ -212,7 +231,8 @@ automaton::Monitor rerootToChild(const Transport& transport,
 
 std::vector<Transport> transportAll(
     const automaton::MonitorSet& set,
-    const std::vector<InstanceEdge>& edges) {
+    const std::vector<InstanceEdge>& edges,
+    const std::map<irep_idt, irep_idt>& aliases) {
     std::vector<Transport> result;
 
     for (const auto& monitor : set.monitors) {
@@ -244,8 +264,14 @@ std::vector<Transport> transportAll(
 
                 if (visited.count(edge.instance)) continue;
 
-                auto transport = transportDown(here.monitor, edge);
-                transport.depth = here.depth + 1;
+                auto transport = transportDown(here.monitor, edge, aliases);
+
+                // How deep in the HIERARCHY, not how many search steps: with
+                // aliases followed, a property about a chip output can reach
+                // a grandchild in one step, and "one step" is not the number
+                // a reader wants.
+                transport.depth = static_cast<std::size_t>(
+                    std::count(edge.instance.begin(), edge.instance.end(), '.'));
 
                 if (transport.result != TransportResult::Blocked) {
                     visited.insert(edge.instance);

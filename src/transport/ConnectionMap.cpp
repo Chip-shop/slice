@@ -354,6 +354,48 @@ std::set<std::string> signalsUnder(const transition_systemt& system,
 
 }  // namespace
 
+std::map<irep_idt, irep_idt> signalAliases(
+    const transition_systemt& transitionSystem) {
+    // Union-find over symbol names, with the representative chosen by name so
+    // that the answer does not depend on the order the constraints happen to
+    // be in.
+    std::map<irep_idt, irep_idt> parent;
+
+    std::function<irep_idt(const irep_idt&)> find =
+        [&](const irep_idt& name) -> irep_idt {
+        auto it = parent.find(name);
+        if (it == parent.end() || it->second == name) return name;
+        auto root = find(it->second);
+        it->second = root;
+        return root;
+    };
+
+    auto join = [&](const irep_idt& a, const irep_idt& b) {
+        auto ra = find(a), rb = find(b);
+        if (ra == rb) return;
+        // Smaller name wins, so the representative is stable.
+        if (id2string(rb) < id2string(ra)) std::swap(ra, rb);
+        parent[rb] = ra;
+        parent.emplace(ra, ra);
+    };
+
+    forEachConjunct(transitionSystem.trans_expr.invar(),
+                    [&](const exprt& conjunct) {
+                        if (conjunct.id() != ID_equal) return;
+                        const auto& equality = to_equal_expr(conjunct);
+                        if (equality.lhs().id() != ID_symbol) return;
+                        if (equality.rhs().id() != ID_symbol) return;
+                        if (equality.lhs().type() != equality.rhs().type())
+                            return;
+                        join(to_symbol_expr(equality.lhs()).get_identifier(),
+                             to_symbol_expr(equality.rhs()).get_identifier());
+                    });
+
+    std::map<irep_idt, irep_idt> result;
+    for (const auto& entry : parent) result.emplace(entry.first, find(entry.first));
+    return result;
+}
+
 std::string elaborationMismatch(const transition_systemt& parent,
                                 const InstanceEdge& edge,
                                 const transition_systemt& child,

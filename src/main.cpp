@@ -158,7 +158,8 @@ int runTransport(const Invocation& invocation) {
                                    design.messageHandler()),
         invocation.propertyFilters);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
-    auto transports = veval::transport::transportAll(set, edges);
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto transports = veval::transport::transportAll(set, edges, aliases);
 
     if (invocation.json)
         veval::transport::writeJson(transports, std::cout);
@@ -178,7 +179,8 @@ int runProve(const Invocation& invocation) {
                                    design.messageHandler()),
         invocation.propertyFilters);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
-    auto transports = veval::transport::transportAll(monitors, edges);
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto transports = veval::transport::transportAll(monitors, edges, aliases);
 
     std::size_t decided = 0, held = 0;
 

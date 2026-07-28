@@ -61,7 +61,8 @@ std::vector<Transport> transportsOf(const std::string& name,
     auto monitors = veval::automaton::monitors(design.transitionSystem(),
                                                design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
-    return veval::transport::transportAll(monitors, edges);
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    return veval::transport::transportAll(monitors, edges, aliases);
 }
 
 const Transport* find(const std::vector<Transport>& transports,
