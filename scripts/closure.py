@@ -67,10 +67,18 @@ def main():
                    if m not in seen and m in mod_of]
         if not missing:
             print(out)
-            print(f"--- closure: {len(files)} files", file=sys.stderr)
+
+            # Say plainly whether it worked. The closure list looks identical
+            # either way, and reading it as success has cost this project real
+            # time more than once -- the diagnostic is on stdout, the list on
+            # stderr, and greps land on the wrong one.
+            failed = r.returncode != 0 or "ERROR" in out
+            print(f"--- closure: {len(files)} files  "
+                  f"{'FAILED TO ELABORATE' if failed else 'elaborated ok'}",
+                  file=sys.stderr)
             for f in files:
                 print(f"---   {f}", file=sys.stderr)
-            return r.returncode
+            return 1 if failed else 0
         for m in missing:
             files.append(mod_of[m])
             seen.add(m)
