@@ -89,6 +89,12 @@ fi
 read_cmd="read_slang --single-unit --keep-hierarchy --ignore-assertions${slang_args}$files"
 [ -n "$top" ] && read_cmd="$read_cmd --top $top"
 
-"$yosys" -m slang -p "$read_cmd; write_verilog -noattr $out"
+# bwmuxmap, bmuxmap, demuxmap: Yosys has internal cells with no Verilog
+# spelling, and write_verilog emits them as instantiations of modules it
+# never defines -- `module `$bwmux' not found' from the next tool along.
+# These passes lower them to ordinary logic. They do not flatten anything,
+# so the hierarchy survives.
+"$yosys" -m slang -p \
+    "$read_cmd; bwmuxmap; bmuxmap; demuxmap; write_verilog -noattr $out"
 
 echo "wrote $out" >&2
