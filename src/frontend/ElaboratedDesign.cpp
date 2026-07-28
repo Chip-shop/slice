@@ -24,6 +24,7 @@ struct ElaboratedDesign::Impl {
     std::vector<const char*> argv;
     std::unique_ptr<ui_message_handlert> messageHandler;
     std::optional<transition_systemt> transitionSystem;
+    std::string topModule;
 };
 
 ElaboratedDesign::ElaboratedDesign(std::unique_ptr<Impl> _impl)
@@ -54,6 +55,7 @@ ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
         throw std::runtime_error("elaborate: no design files given");
 
     auto impl = std::make_unique<Impl>();
+    impl->topModule = options.top;
 
     impl->argvStrings.push_back("veval");
     if (options.systemVerilog) impl->argvStrings.push_back("--systemverilog");
@@ -111,12 +113,21 @@ const transition_systemt& ElaboratedDesign::transitionSystem() const {
     return *impl->transitionSystem;
 }
 
+transition_systemt& ElaboratedDesign::transitionSystem() {
+    return *impl->transitionSystem;
+}
+
 message_handlert& ElaboratedDesign::messageHandler() const {
     return *impl->messageHandler;
 }
 
 std::string ElaboratedDesign::top() const {
     return id2string(impl->transitionSystem->main_symbol->name);
+}
+
+std::string ElaboratedDesign::topInstance() const {
+    return id2string(impl->transitionSystem->main_symbol->name) + '.' +
+           impl->topModule;
 }
 
 std::string displayName(const std::string& text) {

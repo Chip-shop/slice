@@ -86,6 +86,19 @@ struct Transport {
 // Push one property down one edge.
 Transport transportDown(const automaton::Monitor&, const InstanceEdge&);
 
+// Re-root a transported monitor onto a standalone elaboration of the child.
+//
+// Transport leaves the monitor's atoms named the way the PARENT's elaboration
+// named them, `top.u_c1.v_o'. Elaborated on its own the child calls the same
+// signal `child.v_o'. Proving the transported obligation against the child
+// alone -- which is the entire point -- therefore needs one more rename, from
+// the instance path to the child's own top scope.
+//
+// `childTop' is the child design's top identifier, as ElaboratedDesign::top()
+// gives it. Atoms outside the instance are left alone; a Full transport has
+// none, and a Partial one is not provable against the child regardless.
+automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
+
 // Push every property down every edge. Blocked results are kept: knowing a
 // property does not reach a child is part of the answer.
 std::vector<Transport> transportAll(const automaton::MonitorSet&,

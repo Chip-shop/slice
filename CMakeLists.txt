@@ -80,9 +80,12 @@ add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/PropertyTransport.cpp)
 target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
 
+add_library(veval_prove STATIC ${VEVAL_SRC}/prove/MonitorProof.cpp)
+target_link_libraries(veval_prove PUBLIC veval_frontend veval_automaton)
+
 # --- executables ------------------------------------------------------------
 add_executable(veval ${VEVAL_SRC}/main.cpp)
-target_link_libraries(veval PRIVATE veval_transport veval_automaton)
+target_link_libraries(veval PRIVATE veval_transport veval_automaton veval_prove)
 
 # --- tests ------------------------------------------------------------------
 enable_testing()
@@ -97,3 +100,7 @@ add_executable(test_property_transport
 target_link_libraries(test_property_transport PRIVATE veval_transport)
 # Needs Spot's ltl2tgba on PATH to build a monitor at all.
 add_test(NAME property_transport COMMAND test_property_transport)
+
+add_executable(test_monitor_proof ${VEVAL_SRC}/prove/test_monitor_proof.cpp)
+target_link_libraries(test_monitor_proof PRIVATE veval_transport veval_prove)
+add_test(NAME monitor_proof COMMAND test_monitor_proof)

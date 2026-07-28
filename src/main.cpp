@@ -7,6 +7,7 @@
 #include "automaton/BuechiMonitor.h"
 #include "frontend/ElaboratedDesign.h"
 #include "transport/ConnectionMap.h"
+#include "prove/MonitorProof.h"
 #include "transport/PropertyTransport.h"
 
 #include <cstring>
@@ -27,6 +28,8 @@ void usage() {
            "  sigma            print the connection map of the top module\n"
            "  automaton        print each property as a monitor automaton\n"
            "  transport        push each property down each instantiation edge\n"
+           "  prove            transport, then prove each obligation on the\n"
+           "                   child alone\n"
            "\n"
            "Options:\n"
            "  --top MODULE     top module (required)\n"
@@ -34,6 +37,8 @@ void usage() {
            "  -I PATH          Verilog include path (repeatable)\n"
            "  -D NAME[=VALUE]  preprocessor define (repeatable)\n"
            "  --verilog        parse as Verilog rather than SystemVerilog\n"
+           "  --engine NAME    k-induction, bdd or ic3; default is bounded\n"
+           "  --bound N        bound for bounded model checking (default 10)\n"
            "  -v N             frontend verbosity, 0 (silent) to 10\n";
 }
 
@@ -41,6 +46,8 @@ struct Invocation {
     std::string command;
     veval::frontend::ElaborateOptions options;
     bool json = false;
+    std::string engine;
+    std::size_t bound = 10;
 };
 
 // Hand-rolled rather than reusing the frontend's option parser, so that
@@ -67,6 +74,10 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.options.includePaths.push_back(next());
         } else if (arg == "-D") {
             invocation.options.defines.push_back(next());
+        } else if (arg == "--engine") {
+            invocation.engine = next();
+        } else if (arg == "--bound") {
+            invocation.bound = std::stoul(next());
         } else if (arg == "--verilog") {
             invocation.options.systemVerilog = false;
         } else if (arg == "-v") {
@@ -129,6 +140,62 @@ int runTransport(const Invocation& invocation) {
     return 0;
 }
 
+// Transport every property down every edge, then decide the ones that
+// arrived -- each against the child on its own, elaborated fresh.
+int runProve(const Invocation& invocation) {
+    auto design =
+        veval::frontend::ElaboratedDesign::elaborate(invocation.options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+                                               design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto transports = veval::transport::transportAll(monitors, edges);
+
+    std::size_t decided = 0, held = 0;
+
+    for (const auto& transport : transports) {
+        if (transport.result == veval::transport::TransportResult::Blocked)
+            continue;
+
+        // The child, on its own. This is the claim being tested: that the
+        // obligation can be discharged without the parent in the picture.
+        auto childOptions = invocation.options;
+        childOptions.top = transport.module;
+
+        veval::prove::ProveOptions proveOptions;
+        proveOptions.bound = invocation.bound;
+        proveOptions.engine = invocation.engine;
+        proveOptions.verbosity = invocation.options.verbosity;
+
+        std::cout << transport.property << "  ->  " << transport.instance
+                  << " : " << transport.module << "   ";
+
+        try {
+            auto child =
+                veval::frontend::ElaboratedDesign::elaborate(childOptions);
+            auto rerooted =
+                veval::transport::rerootToChild(transport, child.topInstance());
+            auto result = veval::prove::prove(child, rerooted, proveOptions);
+
+            decided++;
+            if (result.verdict == veval::prove::Verdict::Proved ||
+                result.verdict == veval::prove::Verdict::ProvedWithBound)
+                held++;
+
+            std::cout << veval::prove::toString(result.verdict);
+            if (result.bound != 0) std::cout << " (bound " << result.bound << ")";
+            std::cout << "  " << result.seconds << "s";
+            if (!result.detail.empty()) std::cout << "  " << result.detail;
+        } catch (const std::exception& error) {
+            std::cout << "child did not elaborate: " << error.what();
+        }
+
+        std::cout << "\n";
+    }
+
+    std::cout << "\n" << held << " of " << decided << " decided obligations hold\n";
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -144,6 +211,7 @@ int main(int argc, char** argv) {
         if (invocation.command == "sigma") return runSigma(invocation);
         if (invocation.command == "automaton") return runAutomaton(invocation);
         if (invocation.command == "transport") return runTransport(invocation);
+        if (invocation.command == "prove") return runProve(invocation);
 
         std::cerr << "veval: unknown command '" << invocation.command << "'\n";
         usage();

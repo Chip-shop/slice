@@ -1,0 +1,74 @@
+// MonitorProof: discharge a transported obligation against the child alone.
+//
+// This is the step the whole thing exists for. Everything before it produces
+// an obligation; this decides whether the module satisfies it, WITHOUT the
+// parent in the elaboration. If a module has to be composed with its context
+// to be checked, nothing has been gained over just verifying the parent.
+//
+// The monitor is spliced into the child's transition system the way the
+// engine does it for its own properties: its state becomes a state variable,
+// its init and trans are conjoined onto the system's, and the obligation
+// becomes `AG(!error)'. Recall that the automaton was built for the NEGATION
+// of the property, so reaching its error signal is the property failing.
+//
+// Splicing mutates the design, so a design can carry one monitor and no more;
+// prove() takes it by non-const reference to say so. Elaborate again for the
+// next one — elaboration of a single module is cheap, which is rather the
+// point.
+
+#ifndef VEVAL_PROVE_MONITORPROOF_H
+#define VEVAL_PROVE_MONITORPROOF_H
+
+#include "../automaton/BuechiMonitor.h"
+
+#include <string>
+
+namespace veval {
+namespace frontend {
+class ElaboratedDesign;
+}
+
+namespace prove {
+
+enum class Verdict {
+    Proved,           // holds, without a bound
+    ProvedWithBound,  // holds as far as the bound reaches
+    Refuted,          // a counterexample exists
+    Inconclusive,     // the engine could not decide
+    Unsupported,      // the engine cannot take this obligation
+    Error,            // the run itself failed
+};
+
+std::string toString(Verdict);
+
+struct ProveOptions {
+    // Bound for bounded model checking. Ignored by the unbounded engines.
+    std::size_t bound = 10;
+
+    // "" for bounded model checking, or one of "k-induction", "bdd", "ic3".
+    // An unbounded engine is what makes a result a proof rather than a
+    // statement about the first few cycles, which is why it is worth the
+    // trouble of building the monitor at all.
+    std::string engine;
+
+    unsigned verbosity = 1;
+};
+
+struct ProofResult {
+    Verdict verdict = Verdict::Error;
+    // What the engine said, when it said anything useful.
+    std::string detail;
+    // Bound actually reached, for a bounded result.
+    std::size_t bound = 0;
+    double seconds = 0;
+};
+
+// Splice `monitor' into `design' and decide it. The monitor's atoms must
+// already name signals of THIS design -- see transport::rerootToChild.
+ProofResult prove(frontend::ElaboratedDesign& design,
+                  const automaton::Monitor& monitor, const ProveOptions&);
+
+}  // namespace prove
+}  // namespace veval
+
+#endif  // VEVAL_PROVE_MONITORPROOF_H

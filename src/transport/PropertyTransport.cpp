@@ -182,6 +182,33 @@ Transport transportDown(const automaton::Monitor& monitor,
     return transport;
 }
 
+automaton::Monitor rerootToChild(const Transport& transport,
+                                 const std::string& childTop) {
+    // `top.u_c1.' -> `<childTop>.'
+    const auto instancePrefix = transport.instance + '.';
+
+    std::map<irep_idt, exprt> substitution;
+
+    for (const auto& symbol : transport.monitor.atomSymbols()) {
+        auto shown = display(symbol.get_identifier());
+        if (shown.compare(0, instancePrefix.size(), instancePrefix) != 0)
+            continue;
+
+        auto member = shown.substr(instancePrefix.size());
+
+        // childTop is already a full identifier -- ElaboratedDesign::top()
+        // gives the frontend's own namespacing -- so append the member to it
+        // directly. Re-adding the language prefix would produce
+        // `Verilog::$root.Verilog::child.v_o' and refer to nothing.
+        auto renamed = childTop + '.' + member;
+
+        substitution.emplace(symbol.get_identifier(),
+                             symbol_exprt{renamed, symbol.type()});
+    }
+
+    return automaton::substituteAtoms(transport.monitor, substitution);
+}
+
 std::vector<Transport> transportAll(
     const automaton::MonitorSet& set,
     const std::vector<InstanceEdge>& edges) {

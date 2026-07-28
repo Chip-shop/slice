@@ -68,13 +68,23 @@ public:
 
     const transition_systemt& transitionSystem() const;
 
+    // Writable, for a pass that adds to the system -- splicing a monitor in,
+    // above all. Doing so consumes the design: elaborate again for another.
+    transition_systemt& transitionSystem();
+
     // The handler the frontend reported through. Later passes reuse it so
     // that all diagnostics come out the same way.
     message_handlert& messageHandler() const;
 
-    // Identifier of the top module, in the frontend's own namespacing
-    // ("Verilog::$root.foo"). Use displayName() for anything a human reads.
+    // Identifier of the design root, which is `$root' itself -- NOT the top
+    // module. Signals live one level below it.
     std::string top() const;
+
+    // Identifier of the top module's instance under $root, which is where
+    // its signals actually live: `Verilog::$root.child'. This is the prefix
+    // to build a signal name from, and mistaking top() for it silently
+    // produces names that refer to nothing.
+    std::string topInstance() const;
 
 private:
     struct Impl;
