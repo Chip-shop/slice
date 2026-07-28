@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <map>
+#include <iostream>
 #include <ostream>
 #include <set>
 #include <stdexcept>
@@ -150,7 +151,15 @@ Evaluation evaluate(const EvaluateOptions& options) {
 
     auto transports = transport::transportAll(set, edges);
 
+    std::size_t index = 0;
+
     for (const auto& monitor : set.monitors) {
+        // Progress to stderr, not stdout: the report is one document written
+        // at the end, and a run over a real design takes long enough that a
+        // silent hour is indistinguishable from a hang.
+        std::cerr << "[" << ++index << "/" << set.monitors.size() << "] "
+                  << monitor.property << std::flush;
+
         PropertyRow row;
         row.property = monitor.property;
         row.sourceExpr = monitor.sourceExpr;
@@ -213,6 +222,10 @@ Evaluation evaluate(const EvaluateOptions& options) {
             obligation.transported.peakRssKb = isolated.peakRssKb;
             row.obligations.push_back(std::move(obligation));
         }
+
+        std::cerr << "  monolithic " << prove::toString(row.monolithic.verdict)
+                  << " " << row.monolithic.seconds << "s; " << row.obligations.size()
+                  << " obligation(s)\n" << std::flush;
 
         evaluation.properties.push_back(std::move(row));
     }
