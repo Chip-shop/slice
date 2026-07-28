@@ -55,6 +55,8 @@ void usage() {
            "                   record it as a timeout (default: no limit)\n"
            "  --boundary INST  reach: start from this instance rather than the\n"
            "                   top module\n"
+           "  --to INST        reach: list the boundary signals that arrive at\n"
+           "                   INST, which is what a property may be built of\n"
            "  --min-depth N    evaluate: only decide obligations that landed\n"
            "                   at least N levels down (1 = a direct child)\n"
            "  --no-monolithic  evaluate: skip the whole-design baseline\n";
@@ -70,6 +72,7 @@ struct Invocation {
     double timeoutSeconds = 0;
     std::size_t minDepth = 1;
     std::string boundary;
+    std::string reachTo;
     std::vector<std::string> propertyFilters;
 };
 
@@ -107,6 +110,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.timeoutSeconds = std::stod(next());
         } else if (arg == "--boundary") {
             invocation.boundary = next();
+        } else if (arg == "--to") {
+            invocation.reachTo = next();
         } else if (arg == "--min-depth") {
             invocation.minDepth = std::stoul(next());
         } else if (arg == "--no-monolithic") {
@@ -176,7 +181,9 @@ int runReach(const Invocation& invocation) {
     auto result = veval::transport::reach(design.transitionSystem(), boundary,
                                           edges, aliases);
 
-    if (invocation.json)
+    if (!invocation.reachTo.empty())
+        veval::transport::writeTo(result, invocation.reachTo, std::cout);
+    else if (invocation.json)
         veval::transport::writeJson(result, std::cout);
     else
         veval::transport::writeText(result, std::cout);

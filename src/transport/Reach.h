@@ -31,6 +31,12 @@ namespace veval {
 namespace transport {
 
 struct Reached {
+    // Boundary signals that arrive here, named as the BOUNDARY names them.
+    // This is the list a specification author needs: a property built only
+    // out of these travels this far, and one that mentions anything else
+    // does not.
+    std::vector<std::string> from;
+
     // Instance path, e.g. `plena.instr_mem_inst.tl_master_inst'.
     std::string instance;
     // The module the designer wrote.
@@ -59,6 +65,9 @@ struct ReachResult {
 ReachResult reach(const transition_systemt&, const std::string& boundary,
                   const std::vector<InstanceEdge>&,
                   const std::map<irep_idt, irep_idt>& aliases);
+
+// The boundary signals that arrive at one instance, and nothing else.
+void writeTo(const ReachResult&, const std::string& instance, std::ostream&);
 
 void writeText(const ReachResult&, std::ostream&);
 void writeJson(const ReachResult&, std::ostream&);

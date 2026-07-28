@@ -42,6 +42,11 @@ ReachResult reach(const transition_systemt& system,
     // they are in the same symbol table.
     const auto topPrefix = frontend::displayName(boundary) + '.';
 
+    // Which boundary signal each name in the frontier came from. A port
+    // entered from `plena.rst' is still, as far as a specification author is
+    // concerned, `rst'.
+    std::map<irep_idt, std::string> origin;
+
     std::set<irep_idt> frontier;
     ReachResult result;
 
@@ -58,6 +63,7 @@ ReachResult reach(const transition_systemt& system,
         if (member.find('.') != std::string::npos) continue;
 
         frontier.insert(canonical(identifier));
+        origin.emplace(canonical(identifier), member);
         result.boundarySignals++;
     }
 
@@ -84,7 +90,7 @@ ReachResult reach(const transition_systemt& system,
         if (edge->instance.compare(0, topPrefix.size(), topPrefix) != 0)
             continue;
 
-        std::size_t arrived = 0;
+        std::set<std::string> arrivedFrom;
 
         for (const auto& binding : edge->bindings) {
             if (binding.kind != BindingKind::Whole) continue;
@@ -92,20 +98,48 @@ ReachResult reach(const transition_systemt& system,
             auto symbols = binding.parentSymbols();
             if (symbols.size() != 1) continue;
 
-            if (frontier.count(canonical(symbols.front().get_identifier())) == 0)
-                continue;
+            auto parent = canonical(symbols.front().get_identifier());
+            if (frontier.count(parent) == 0) continue;
 
-            frontier.insert(canonical(binding.port.get_identifier()));
-            arrived++;
+            auto port = canonical(binding.port.get_identifier());
+            frontier.insert(port);
+
+            auto came = origin.find(parent);
+            if (came != origin.end()) {
+                origin.emplace(port, came->second);
+                arrivedFrom.insert(came->second);
+            }
         }
 
-        if (arrived != 0)
-            result.reached.push_back(
-                {edge->instance, edge->module,
-                 depthOf(edge->instance) - depthOf(topPrefix) + 1, arrived});
+        if (!arrivedFrom.empty()) {
+            Reached reached;
+            reached.instance = edge->instance;
+            reached.module = edge->module;
+            reached.depth = depthOf(edge->instance) - depthOf(topPrefix) + 1;
+            reached.signals = arrivedFrom.size();
+            reached.from.assign(arrivedFrom.begin(), arrivedFrom.end());
+            result.reached.push_back(std::move(reached));
+        }
     }
 
     return result;
+}
+
+void writeTo(const ReachResult& result, const std::string& instance,
+             std::ostream& out) {
+    for (const auto& reached : result.reached) {
+        if (reached.instance != instance) continue;
+
+        out << reached.instance << "  (" << reached.module << ")\n";
+        out << reached.from.size()
+            << " boundary signal(s) arrive here. A property built only out of\n"
+               "these travels this far; one that mentions anything else does "
+               "not.\n\n";
+        for (const auto& signal : reached.from) out << "  " << signal << "\n";
+        return;
+    }
+
+    out << "no boundary signal reaches " << instance << "\n";
 }
 
 void writeText(const ReachResult& result, std::ostream& out) {
@@ -116,7 +150,11 @@ void writeText(const ReachResult& result, std::ostream& out) {
     std::map<std::size_t, std::size_t> byDepth;
 
     for (const auto& reached : result.reached) {
-        modules.insert(reached.module);
+        // The module the designer wrote, not the per-instance copy: a
+        // netlist specialises a module per instantiation, and counting those
+        // would report one module per instance and mean nothing.
+        auto source = reached.module.substr(0, reached.module.find('$'));
+        modules.insert(source);
         byDepth[reached.depth]++;
     }
 
