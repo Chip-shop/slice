@@ -167,6 +167,71 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
   // copy reaches nothing at all. Stating it over the signal that crosses the
   // boundary costs a comment and travels.
   // ---------------------------------------------------------------------
+  // The instruction set, at the interface where it becomes a command
+  //
+  // An architect controls two things: how the parts are arranged, and what
+  // the instruction set is. The second lives in this design as the decoded
+  // instruction bundle the pipeline hands its execution units --
+  // `exe_stage_op' -- and that is where intent about the ISA belongs. It is
+  // not a pin of the chip, but it is unarguably an interface: the matrix,
+  // vector and scalar machines, the pipeline control and the data-flow
+  // control all read it, so one statement here is a statement about all five.
+  //
+  // Named by hierarchical reference because it is inside `plena' and this
+  // file may not modify PLENA.
+  //
+  // OP_BUNDLE is a packed struct and a packed struct lays its first member
+  // most significant, so the fields sit where operation.svh puts them:
+  //
+  //   [113:110] m_op            [90:88] fps1       [69:66] gp_rd
+  //   [109:106] v_ele_op        [87:85] fps2       [65:34] addr_1
+  //   [105:103] v_reduct_op     [84:82] fpd        [33: 2] addr_2
+  //   [102: 99] s_fp_op         [81:78] gp_reg1    [1]     update_m_waddr
+  //   [ 98: 96] c_op            [77:74] gp_reg2    [0]     update_v_waddr
+  //   [ 95: 93] h_op            [73:70] gp_rstride
+  //   [92] m_transposed_read    [91] v_broadcast_en
+  //
+  // The four `_defined' properties say the decoder never issues an opcode
+  // outside its enumeration. The rest are consistency between fields: a
+  // modifier without the operation it modifies is a decoded instruction that
+  // means nothing.
+  // ---------------------------------------------------------------------
+
+  isa_m_op_defined: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[113:110] <= 4'h9);          // MM_PS is the last
+
+  isa_v_ele_op_defined: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[109:106] <= 4'h8);          // SHIFT_V_LANES
+
+  isa_v_reduct_op_defined: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[105:103] <= 3'h2);          // MAX_V_REDUCT
+
+  isa_c_op_defined: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[98:96] <= 3'h4);            // BREAK
+
+  // Reset issues no command to anyone.
+  isa_reset_stalls: assert property (@(posedge clk) rst |=>
+      u_plena.exe_stage_op[113:110] == 4'h0 &&         // STALL_M
+      u_plena.exe_stage_op[109:106] == 4'h0 &&         // STALL_V_ELEMENT
+      u_plena.exe_stage_op[105:103] == 3'h0);          // STALL_V_REDUCT
+
+  // A transposed read is a modifier on a matrix operation; without one it
+  // modifies nothing.
+  isa_transpose_needs_matrix: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[92] |-> u_plena.exe_stage_op[113:110] != 4'h0);
+
+  // The same for the vector broadcast flag.
+  isa_broadcast_needs_vector: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[91] |-> u_plena.exe_stage_op[109:106] != 4'h0);
+
+  // If nothing is commanded, nothing may claim a write address.
+  isa_stall_writes_nothing: assert property (@(posedge clk) disable iff (rst)
+      (u_plena.exe_stage_op[113:110] == 4'h0 &&
+       u_plena.exe_stage_op[109:106] == 4'h0 &&
+       u_plena.exe_stage_op[105:103] == 3'h0) |->
+        !u_plena.exe_stage_op[1] && !u_plena.exe_stage_op[0]);
+
+  // ---------------------------------------------------------------------
   // The instruction set
   //
   // Everything above is about the bus. These are about what travels ON it,
