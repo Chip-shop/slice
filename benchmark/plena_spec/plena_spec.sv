@@ -155,16 +155,20 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
   // TileLink A-channel opcode 4 is Get; 0 and 1 are the two Put forms.
   // ---------------------------------------------------------------------
 
-  // The A channel crosses the boundary as a bit vector -- TL_DECLARE_PORT
-  // declares it by width, not as a struct, unlike the TL_DECLARE used for
-  // internal signals -- so it is given the struct's shape here before its
-  // fields are named.
-  `TL_A_STRUCT(INSTRUCTION_LENGTH, HBM_ADDR_WIDTH, SourceWidth, SinkWidth)
-      instr_mem_tl_a;
-  assign instr_mem_tl_a = instr_mem_tl_a_o;
-
+  // The opcode is the top three bits of the A channel: TL_A_STRUCT declares
+  // `opcode' first and a packed struct lays its first member out most
+  // significant.
+  //
+  // Written as a part select of the boundary signal rather than through a
+  // struct-shaped copy, which would read better. A copy is a wire, and the
+  // frontend keeps some wires' definitions neither in the state constraints
+  // nor in the symbol table -- the solver resolves them by another route --
+  // so alias analysis cannot see through one, and a property stated over a
+  // copy reaches nothing at all. Stating it over the signal that crosses the
+  // boundary costs a comment and travels.
   fetch_is_read: assert property (@(posedge clk) disable iff (rst)
-      instr_mem_tl_a_valid_o |-> instr_mem_tl_a.opcode == tl_pkg::Get);
+      instr_mem_tl_a_valid_o |->
+        instr_mem_tl_a_o[$bits(instr_mem_tl_a_o)-1 -: 3] == tl_pkg::Get);
 
   // A fetch that is offered must eventually be taken. This is the one
   // liveness obligation in the set: without it a stalled fetch path can be

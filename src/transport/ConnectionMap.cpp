@@ -475,6 +475,36 @@ std::map<irep_idt, irep_idt> signalAliases(
             join(lhs->get_identifier(), rhs->get_identifier());
         });
 
+    // A wire's definition is not always among the constraints. The frontend
+    // sometimes emits `wire == expression' and sometimes inlines the
+    // expression into the wire's uses and emits nothing, and which of the two
+    // it does is not something a caller can predict. The definition is in the
+    // symbol table either way, so read it from there as well.
+    //
+    // Without this a specification that goes through an intermediate signal
+    // -- which is how it gets to write `a.opcode' rather than count bits --
+    // can reach nothing at all, and the diagnostic says "does not reach this
+    // instance", which is true and unhelpful.
+    for (const auto& identifier :
+         transitionSystem.symbol_table.sorted_symbol_names()) {
+        const auto& symbol =
+            transitionSystem.symbol_table.lookup_ref(identifier);
+
+        if (symbol.is_macro) continue;       // a parameter, not a signal
+        if (symbol.is_state_var) continue;   // a register, not a rename
+        if (symbol.value.is_nil()) continue;
+
+        const auto* denoted = as_symbol(symbol.value);
+        if (denoted == nullptr) continue;
+
+        auto width = verilog_bits_opt(symbol.type);
+        auto other = verilog_bits_opt(denoted->type());
+        if (!width.has_value() || !other.has_value() || *width != *other)
+            continue;
+
+        join(identifier, denoted->get_identifier());
+    }
+
     std::map<irep_idt, irep_idt> result;
     for (const auto& entry : parent) result.emplace(entry.first, find(entry.first));
     return result;
