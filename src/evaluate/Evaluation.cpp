@@ -199,6 +199,22 @@ Evaluation evaluate(const EvaluateOptions& options) {
                         auto child =
                             frontend::ElaboratedDesign::elaborate(childOptions);
                         work.elaborationSeconds = since(childStarted);
+
+                        // Is this the same module the instance is? A module
+                        // elaborated on its own takes its default parameters,
+                        // and a proof about that copy says nothing about the
+                        // instance. Nothing else catches it: the property's
+                        // signals are often single bits, which are one bit
+                        // wide whatever the parameters say.
+                        auto mismatch = transport::elaborationMismatch(
+                            transport.edge, child.transitionSystem(),
+                            child.topInstance());
+                        if (!mismatch.empty()) {
+                            work.verdict = prove::Verdict::Unsupported;
+                            work.detail = mismatch;
+                            return work;
+                        }
+
                         auto rerooted = transport::rerootToChild(
                             transport, child.topInstance());
                         auto result =

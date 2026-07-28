@@ -10,6 +10,9 @@
 
 #include <cstdio>
 #include <functional>
+#include <algorithm>
+#include <map>
+#include <set>
 #include <ostream>
 #include <sstream>
 
@@ -181,6 +184,31 @@ std::vector<InstanceEdge> connectionMap(
         result.push_back(std::move(edge));
     }
 
+    // Every signal at or below each instance, named relative to it. "Below"
+    // and not "directly under": a standalone elaboration of the module
+    // produces the whole subtree, so that is what has to be compared against,
+    // and counting only the instance's own signals would compare five against
+    // twenty-eight thousand.
+    {
+        std::vector<std::string> names;
+        names.reserve(symbolTable.symbols.size());
+        for (const auto& identifier : symbolTable.sorted_symbol_names()) {
+            const auto& symbol = symbolTable.lookup_ref(identifier);
+            if (symbol.type.id() == ID_verilog_module_instance) continue;
+            names.push_back(frontend::displayName(id2string(identifier)));
+        }
+        std::sort(names.begin(), names.end());
+
+        for (auto& edge : result) {
+            const auto prefix = edge.instance + '.';
+            auto first = std::lower_bound(names.begin(), names.end(), prefix);
+            for (auto it = first; it != names.end(); ++it) {
+                if (it->compare(0, prefix.size(), prefix) != 0) break;
+                edge.signals.push_back(it->substr(prefix.size()));
+            }
+        }
+    }
+
     // Each port binding is an equality among the state constraints: synthesis
     // emits `port := value` for an input and `value := port` for an output,
     // and both land there. One side names something inside the instance; the
@@ -231,6 +259,52 @@ std::vector<InstanceEdge> connectionMap(
     }
 
     return result;
+}
+
+std::string elaborationMismatch(const InstanceEdge& edge,
+                                const transition_systemt& child,
+                                const std::string& childTop) {
+    const auto prefix = frontend::displayName(childTop) + '.';
+
+    std::set<std::string> standalone;
+    for (const auto& identifier : child.symbol_table.sorted_symbol_names()) {
+        const auto& symbol = child.symbol_table.lookup_ref(identifier);
+        if (symbol.type.id() == ID_verilog_module_instance) continue;
+
+        auto shown = frontend::displayName(id2string(identifier));
+        if (shown.compare(0, prefix.size(), prefix) == 0)
+            standalone.insert(shown.substr(prefix.size()));
+    }
+
+    std::set<std::string> instantiated(edge.signals.begin(),
+                                       edge.signals.end());
+
+    if (instantiated == standalone) return {};
+
+    // Name one signal from each side. The counts alone would say "different"
+    // without saying how, and the usual cause -- a generate loop unrolled a
+    // different number of times -- is obvious from a single name.
+    std::string message = "elaborated on its own, `" + edge.module +
+                          "' is not the module `" + edge.instance +
+                          "' is: it has " + std::to_string(standalone.size()) +
+                          " signals against " +
+                          std::to_string(instantiated.size()) +
+                          ". Almost certainly the standalone elaboration took "
+                          "the module's default parameters";
+
+    for (const auto& signal : instantiated)
+        if (standalone.count(signal) == 0) {
+            message += "; the instance has `" + signal + "' and it does not";
+            break;
+        }
+
+    for (const auto& signal : standalone)
+        if (instantiated.count(signal) == 0) {
+            message += "; it has `" + signal + "' and the instance does not";
+            break;
+        }
+
+    return message;
 }
 
 void writeJson(const std::vector<InstanceEdge>& edges, std::ostream& out) {

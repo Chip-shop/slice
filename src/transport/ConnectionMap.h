@@ -71,7 +71,28 @@ struct InstanceEdge {
     // makes of it.
     std::string module;
     std::vector<PortBinding> bindings;
+
+    // Every signal the elaborated instance has, named relative to the
+    // instance -- `level[4].vector_layer.sum'. Not decoration: it is the
+    // only practical way to tell whether a standalone elaboration of
+    // `module' is the SAME module. Elaborated on its own a module takes its
+    // default parameters, and PLENA's reduction unit is four levels deep
+    // that way and five as it is actually instantiated. A proof about the
+    // first says nothing about the second, and nothing in the ports or the
+    // property gives it away -- a `valid' bit is one bit either way.
+    std::vector<std::string> signals;
 };
+
+// Does a standalone elaboration of the child agree with the instance?
+//
+// `childTop' is the child design's top instance. Returns an empty string
+// when the two elaborations have the same signals, and otherwise a
+// description of the first difference, suitable for a diagnostic. A
+// difference means the standalone module was built with different
+// parameters and must not be used to discharge the instance's obligations.
+std::string elaborationMismatch(const InstanceEdge&,
+                                const transition_systemt& child,
+                                const std::string& childTop);
 
 // One edge per module instance directly below the top module.
 std::vector<InstanceEdge> connectionMap(const transition_systemt&);

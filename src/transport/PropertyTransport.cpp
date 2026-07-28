@@ -122,6 +122,7 @@ Transport transportDown(const automaton::Monitor& monitor,
     transport.property = monitor.property;
     transport.instance = edge.instance;
     transport.module = edge.module;
+    transport.edge = edge;
 
     const auto inverse = invert(edge);
 

@@ -88,6 +88,12 @@ struct Transport {
 
     std::vector<SignalFate> fates;
 
+    // The edge this came down, kept so a caller can check that a standalone
+    // elaboration of `module' is the same module the instance is. See
+    // elaborationMismatch: without that check a proof can be about a
+    // differently-parameterised copy and say so nowhere.
+    InstanceEdge edge;
+
     // The signals that stopped the transport, for a one-line explanation.
     std::vector<std::string> unreachable() const;
 };

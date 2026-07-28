@@ -108,6 +108,50 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                               ? "  [present]" : "  [ABSENT]") << "\n";
     }
 
+    // Does this design actually have the signals the obligation is about,
+    // with the types the obligation was written against?
+    //
+    // Two failures hide here and neither announces itself. An atom that names
+    // nothing becomes a free input, so the property fails with no diagnostic
+    // -- that one cost a debugging session. Worse, a module elaborated on its
+    // own takes its DEFAULT parameters, while the instance the obligation
+    // came from was given others: PLENA's reduction unit is four levels deep
+    // standing alone and five as instantiated, so a proof about the first
+    // says nothing whatever about the second. The types are what give that
+    // away, since a differently-parameterised module has differently-sized
+    // ports.
+    for (const auto& atom : monitor.atomSymbols()) {
+        const auto* symbol =
+            system.symbol_table.lookup(atom.get_identifier());
+
+        if (symbol == nullptr) {
+            result.verdict = Verdict::Unsupported;
+            result.detail = "this design has no `" +
+                            frontend::displayName(
+                                id2string(atom.get_identifier())) +
+                            "'; the obligation is not about it";
+            result.seconds = std::chrono::duration<double>(
+                                 std::chrono::steady_clock::now() - started)
+                                 .count();
+            return result;
+        }
+
+        if (symbol->type != atom.type()) {
+            result.verdict = Verdict::Unsupported;
+            result.detail =
+                "`" +
+                frontend::displayName(id2string(atom.get_identifier())) +
+                "' has a different type here than where the obligation was "
+                "stated -- the module was almost certainly elaborated with "
+                "its default parameters rather than the ones the instance "
+                "was given";
+            result.seconds = std::chrono::duration<double>(
+                                 std::chrono::steady_clock::now() - started)
+                                 .count();
+            return result;
+        }
+    }
+
     try {
         // The monitor's state joins the design's, under a name that cannot
         // collide with anything the design declared.
