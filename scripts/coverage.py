@@ -31,8 +31,16 @@ HEAD = re.compile(r"^(\S+)  ->  (\S+) : (.*?)   \[(full|partial|blocked)\]$")
 
 
 def read(path):
-    """(properties seen, obligations, source modules reached)."""
-    properties, modules, obligations = set(), set(), 0
+    """(properties seen, obligations, module -> the properties that reached it).
+
+    Keeping the properties per module, not just a count, because one
+    broadcast assumption can reach a great many modules and reporting that as
+    coverage would be misleading. A module carrying one obligation derived
+    from `reset is held for two cycles' has not been specified in any useful
+    sense.
+    """
+    properties, obligations = set(), 0
+    modules = {}
 
     with open(path, errors="replace") as handle:
         for line in handle:
@@ -42,7 +50,7 @@ def read(path):
             name, _instance, module, result = head.groups()
             properties.add(name)
             if result != "blocked":
-                modules.add(module.split("$")[0])
+                modules.setdefault(module.split("$")[0], set()).add(name)
                 obligations += 1
 
     return properties, obligations, modules
@@ -60,29 +68,37 @@ def main():
 
     labels = args.names.split(",") if args.names else []
 
-    union, authored, derived = set(), 0, 0
+    union, authored, derived = {}, 0, 0
 
-    print(f"{'BOUNDARY':<18}{'PROPS':>6}{'OBLIG':>7}{'MODULES':>8}{'NEW':>5}")
-    print("-" * 46)
+    print(f"{'BOUNDARY':<16}{'PROPS':>6}{'OBLIG':>7}{'MODULES':>8}{'NEW':>5}"
+          f"{'>=3':>5}")
+    print("-" * 47)
 
     for index, path in enumerate(args.transports):
         properties, obligations, modules = read(path)
         label = labels[index] if index < len(labels) else path.split("/")[-1]
 
-        new = modules - union
-        union |= modules
+        new = set(modules) - set(union)
+        for module, reached_by in modules.items():
+            union.setdefault(module, set()).update(reached_by)
         authored += len(properties)
         derived += obligations
 
-        print(f"{label:<18}{len(properties):>6}{obligations:>7}"
-              f"{len(modules):>8}{len(new):>5}")
+        solid = sum(1 for by in modules.values() if len(by) >= 3)
+        print(f"{label:<16}{len(properties):>6}{obligations:>7}"
+              f"{len(modules):>8}{len(new):>5}{solid:>5}")
 
-    print("-" * 46)
+    print("-" * 47)
     denominator = f" / {args.total}" if args.total else ""
+    solid = {m for m, by in union.items() if len(by) >= 3}
     print(f"{authored} properties written by hand, {derived} obligations "
-          f"derived,\n{len(union)}{denominator} source module(s) covered")
+          f"derived,\n{len(union)}{denominator} source module(s) covered, "
+          f"{len(solid)}{denominator} by three or more\ndistinct properties")
     print()
-    print("covered:", " ".join(sorted(union)))
+    print("covered by three or more:", " ".join(sorted(solid)))
+    print()
+    print("covered by fewer:",
+          " ".join(sorted(set(union) - solid)))
 
     return 0
 
