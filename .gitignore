@@ -29,6 +29,8 @@ benchmark/*
 !benchmark/README.md
 !benchmark/sva/
 !benchmark/sva/**
+!benchmark/sva_crosscheck/
+!benchmark/sva_crosscheck/**
 !benchmark/plena-fixes/
 !benchmark/plena-fixes/**
 !benchmark/plena_spec/

@@ -17,6 +17,17 @@ parse error in one construct does not hide the rest.
 scripts/sva_coverage.sh              # rebuild the table
 ```
 
+Converting is a weaker claim than converting *correctly* -- a property that
+becomes some automaton has said nothing about whether it is the right one.
+`benchmark/sva_crosscheck/` is the companion to this directory and asks that
+second question, by putting our automaton path next to EBMC's independent
+word-level sequence semantics on properties whose verdict is checkable by
+hand:
+
+```sh
+scripts/sva_crosscheck.sh
+```
+
 | file | family |
 |---|---|
 | `boolean.sv` | plain boolean properties, `always`, `not`, `disable iff` |
