@@ -228,7 +228,8 @@ void testChildKeepsTheInstancesParameters() {
     // The check that would have caught the wrong module. It has to pass now:
     // if it does not, the harness did not carry the parameters across.
     auto mismatch = veval::transport::elaborationMismatch(
-        transport->edge, child.transitionSystem(), childScope);
+        parent.transitionSystem(), transport->edge, child.transitionSystem(),
+        childScope);
     check(mismatch.empty(),
           "the harness elaboration is the same module as the instance");
 
@@ -268,7 +269,8 @@ void testDefaultParametersAreRefused() {
     auto child = ElaboratedDesign::elaborate(naive);
 
     auto mismatch = veval::transport::elaborationMismatch(
-        *edge, child.transitionSystem(), child.topInstance());
+        parent.transitionSystem(), *edge, child.transitionSystem(),
+        child.topInstance());
     check(!mismatch.empty(),
           "elaborating the child without its parameters is caught, not "
           "silently accepted");

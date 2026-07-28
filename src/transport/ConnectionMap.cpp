@@ -211,17 +211,16 @@ std::vector<InstanceEdge> connectionMap(
         result.push_back(std::move(edge));
     }
 
-    // Every signal at or below each instance, named relative to it. "Below"
-    // and not "directly under": a standalone elaboration of the module
-    // produces the whole subtree, so that is what has to be compared against,
-    // and counting only the instance's own signals would compare five against
-    // twenty-eight thousand.
+    // The parameters each instance was elaborated with. One pass over the
+    // symbol table rather than one per instance.
     {
         std::vector<std::string> names;
         names.reserve(symbolTable.symbols.size());
         for (const auto& identifier : symbolTable.sorted_symbol_names()) {
             const auto& symbol = symbolTable.lookup_ref(identifier);
             if (symbol.type.id() == ID_verilog_module_instance) continue;
+            if (!symbol.is_macro) continue;
+            if (!numeric_cast<mp_integer>(symbol.value).has_value()) continue;
             names.push_back(frontend::displayName(id2string(identifier)));
         }
         std::sort(names.begin(), names.end());
@@ -229,33 +228,20 @@ std::vector<InstanceEdge> connectionMap(
         for (auto& edge : result) {
             const auto prefix = edge.instance + '.';
             auto first = std::lower_bound(names.begin(), names.end(), prefix);
-            for (auto it = first; it != names.end(); ++it) {
-                if (it->compare(0, prefix.size(), prefix) != 0) break;
-                const auto* symbol =
-                    symbolTable.lookup("Verilog::$root." + *it);
-                edge.signals.push_back(
-                    it->substr(prefix.size()) + '\t' +
-                    (symbol == nullptr ? std::string{}
-                                       : typeDigest(symbol->type)));
-            }
 
-            // Parameters: constants declared directly in this instance, not
-            // in something below it.
             for (auto it = first; it != names.end(); ++it) {
                 if (it->compare(0, prefix.size(), prefix) != 0) break;
 
                 auto member = it->substr(prefix.size());
                 if (member.find('.') != std::string::npos) continue;
 
-                const auto* symbol = symbolTable.lookup(
-                    "Verilog::$root." + *it);
-                if (symbol == nullptr || !symbol->is_macro) continue;
+                const auto* symbol =
+                    symbolTable.lookup("Verilog::$root." + *it);
+                if (symbol == nullptr) continue;
 
-                const auto value = numeric_cast<mp_integer>(symbol->value);
-                if (!value.has_value()) continue;  // not an integer parameter
-
-                edge.parameters.emplace_back(member,
-                                             integer2string(*value));
+                edge.parameters.emplace_back(
+                    member,
+                    integer2string(*numeric_cast<mp_integer>(symbol->value)));
             }
         }
     }
@@ -312,24 +298,37 @@ std::vector<InstanceEdge> connectionMap(
     return result;
 }
 
-std::string elaborationMismatch(const InstanceEdge& edge,
-                                const transition_systemt& child,
-                                const std::string& childTop) {
-    const auto prefix = frontend::displayName(childTop) + '.';
+namespace {
 
-    std::set<std::string> standalone;
-    for (const auto& identifier : child.symbol_table.sorted_symbol_names()) {
-        const auto& symbol = child.symbol_table.lookup_ref(identifier);
+// Every signal at or below `prefix', named relative to it, with a digest of
+// its type. "Below" and not "directly under": a standalone elaboration of a
+// module produces the whole subtree, so that is what has to be compared.
+std::set<std::string> signalsUnder(const transition_systemt& system,
+                                   const std::string& prefix) {
+    std::set<std::string> result;
+
+    for (const auto& identifier : system.symbol_table.sorted_symbol_names()) {
+        const auto& symbol = system.symbol_table.lookup_ref(identifier);
         if (symbol.type.id() == ID_verilog_module_instance) continue;
 
         auto shown = frontend::displayName(id2string(identifier));
         if (shown.compare(0, prefix.size(), prefix) == 0)
-            standalone.insert(shown.substr(prefix.size()) + '\t' +
-                              typeDigest(symbol.type));
+            result.insert(shown.substr(prefix.size()) + '\t' +
+                          typeDigest(symbol.type));
     }
 
-    std::set<std::string> instantiated(edge.signals.begin(),
-                                       edge.signals.end());
+    return result;
+}
+
+}  // namespace
+
+std::string elaborationMismatch(const transition_systemt& parent,
+                                const InstanceEdge& edge,
+                                const transition_systemt& child,
+                                const std::string& childTop) {
+    auto standalone =
+        signalsUnder(child, frontend::displayName(childTop) + '.');
+    auto instantiated = signalsUnder(parent, edge.instance + '.');
 
     if (instantiated == standalone) return {};
 

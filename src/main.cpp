@@ -209,7 +209,8 @@ int runProve(const Invocation& invocation) {
             auto childScope = child.top() + '.' + built.instancePath;
 
             auto mismatch = veval::transport::elaborationMismatch(
-                transport.edge, child.transitionSystem(), childScope);
+                design.transitionSystem(), transport.edge,
+                child.transitionSystem(), childScope);
             if (!mismatch.empty()) {
                 std::cout << "unsupported  " << mismatch << "\n";
                 continue;

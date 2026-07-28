@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <iostream>
 #include <ostream>
 #include <set>
@@ -127,13 +128,21 @@ Evaluation evaluate(const EvaluateOptions& options) {
     automaton::MonitorSet set;
     std::vector<transport::InstanceEdge> edges;
 
+    // The parent is kept alive for the whole run, not dropped after its
+    // monitors have been read: elaborationMismatch compares each child
+    // against the instance, and that comparison needs the parent's symbol
+    // table. Recomputing it per obligation would mean re-elaborating the
+    // whole design each time.
+    std::optional<frontend::ElaboratedDesign> parent;
+
     try {
-        auto design = frontend::ElaboratedDesign::elaborate(options.design);
+        parent = frontend::ElaboratedDesign::elaborate(options.design);
         evaluation.topElaborationSeconds = since(started);
-        set = automaton::filter(automaton::monitors(design.transitionSystem(),
-                                                   design.messageHandler()),
-                                options.propertyFilters);
-        edges = transport::connectionMap(design.transitionSystem());
+        set = automaton::filter(
+            automaton::monitors(parent->transitionSystem(),
+                                parent->messageHandler()),
+            options.propertyFilters);
+        edges = transport::connectionMap(parent->transitionSystem());
     } catch (const std::exception& error) {
         evaluation.topElaborationSeconds = since(started);
         evaluation.topElaborationError = error.what();
@@ -215,8 +224,8 @@ Evaluation evaluate(const EvaluateOptions& options) {
                         auto childScope =
                             child.top() + '.' + built.instancePath;
                         auto mismatch = transport::elaborationMismatch(
-                            transport.edge, child.transitionSystem(),
-                            childScope);
+                            parent->transitionSystem(), transport.edge,
+                            child.transitionSystem(), childScope);
                         if (!mismatch.empty()) {
                             work.verdict = prove::Verdict::Unsupported;
                             work.detail = mismatch;

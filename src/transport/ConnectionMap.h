@@ -73,16 +73,6 @@ struct InstanceEdge {
     std::string module;
     std::vector<PortBinding> bindings;
 
-    // Every signal the elaborated instance has, named relative to the
-    // instance -- `level[4].vector_layer.sum'. Not decoration: it is the
-    // only practical way to tell whether a standalone elaboration of
-    // `module' is the SAME module. Elaborated on its own a module takes its
-    // default parameters, and PLENA's reduction unit is four levels deep
-    // that way and five as it is actually instantiated. A proof about the
-    // first says nothing about the second, and nothing in the ports or the
-    // property gives it away -- a `valid' bit is one bit either way.
-    std::vector<std::string> signals;
-
     // The parameters this instance was elaborated with, as name and decimal
     // value. Needed to elaborate the module on its own and get the SAME
     // module: on its own it takes its defaults, and PLENA's reduction unit
@@ -97,12 +87,25 @@ struct InstanceEdge {
 
 // Does a standalone elaboration of the child agree with the instance?
 //
-// `childTop' is the child design's top instance. Returns an empty string
-// when the two elaborations have the same signals, and otherwise a
-// description of the first difference, suitable for a diagnostic. A
-// difference means the standalone module was built with different
-// parameters and must not be used to discharge the instance's obligations.
-std::string elaborationMismatch(const InstanceEdge&,
+// Elaborated on its own a module takes its DEFAULT parameters, and PLENA's
+// reduction unit is four levels deep that way against five as it is actually
+// instantiated. A proof about the first says nothing about the second, and
+// nothing in the ports or the property gives it away -- a `valid' bit is one
+// bit either way. So the two elaborations are compared signal by signal,
+// name and type.
+//
+// Both transition systems are needed because the answer lives in neither
+// alone. `childTop' is where the child's signals sit in its own elaboration.
+// Returns an empty string when they agree, and otherwise a description of
+// the first difference.
+//
+// Computed on demand rather than cached per edge. Caching it looked
+// harmless and was not: a real design has tens of thousands of instances and
+// each one's subtree would be walked and copied whether or not any
+// obligation ever reached it. PLENA's connection map went from seconds to
+// not finishing.
+std::string elaborationMismatch(const transition_systemt& parent,
+                                const InstanceEdge&,
                                 const transition_systemt& child,
                                 const std::string& childTop);
 
