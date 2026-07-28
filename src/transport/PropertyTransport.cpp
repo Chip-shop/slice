@@ -8,6 +8,7 @@
 #include <util/std_expr.h>
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <map>
 #include <ostream>
@@ -58,13 +59,23 @@ std::string escape(const std::string& s) {
 // whole; the caller downgrades the transport rather than substituting, since
 // substituting `sig` by a port that only carries some of its bits would be
 // wrong.
-// A contiguous run of a parent signal that a child port equals:
-// `port == sig[lo +: width]'. Direction does not matter -- it is an equality
-// among the state constraints either way.
+// One run of a parent signal that a child port carries:
+// `port[portLo +: width] == sig[sigLo +: width]'. Direction does not matter --
+// it is an equality among the state constraints either way.
+//
+// A binding is a LIST of these, because a port is often a concatenation of
+// pieces of one bundle rather than one contiguous slice of it. On PLENA every
+// partial binding into a datapath module is such a concatenation, so handling
+// only the single-run case carried almost nothing.
+struct Segment {
+    mp_integer portLo;
+    mp_integer sigLo;
+    mp_integer width;
+};
+
 struct Slice {
     symbol_exprt port;
-    mp_integer lo;
-    mp_integer width;
+    std::vector<Segment> segments;
 };
 
 struct Inverse {
@@ -78,11 +89,14 @@ struct Inverse {
     std::map<irep_idt, std::string> computed;
 };
 
-// The run of one symbol a binding selects, when it selects exactly one.
+// The runs of one symbol a binding selects.
+//
+// A concatenation lists its operands most significant first, so the last
+// operand sits at the port's bit zero. Anything that is not a select of the
+// same single symbol -- a constant filler, a second signal, arithmetic --
+// makes the binding something other than a view of that signal, and the
+// answer is no runs at all rather than a partial guess.
 std::optional<Slice> asSlice(const PortBinding& binding) {
-    const exprt* e = &binding.parentExpr;
-    while (e->id() == ID_typecast) e = &to_typecast_expr(*e).op();
-
     auto width_of = [](const typet& type) -> mp_integer {
         if (type.id() == ID_bool) return 1;
         if (can_cast_type<bitvector_typet>(type))
@@ -90,24 +104,75 @@ std::optional<Slice> asSlice(const PortBinding& binding) {
         return 0;
     };
 
-    if (e->id() == ID_extractbits) {
-        const auto& extract = to_extractbits_expr(*e);
-        if (extract.src().id() != ID_symbol) return {};
-        auto lo = numeric_cast<mp_integer>(extract.index());
-        auto width = width_of(extract.type());
-        if (!lo.has_value() || width == 0) return {};
-        return Slice{binding.port, *lo, width};
+    // One operand: the run of `sig' it selects, and how wide it is.
+    std::function<std::optional<std::pair<mp_integer, mp_integer>>(
+        const exprt&, irep_idt&)>
+        one = [&](const exprt& expr,
+                  irep_idt& sig) -> std::optional<std::pair<mp_integer, mp_integer>> {
+        const exprt* e = &expr;
+        while (e->id() == ID_typecast) e = &to_typecast_expr(*e).op();
+
+        const exprt* src = nullptr;
+        mp_integer lo = 0, width = 0;
+
+        if (e->id() == ID_extractbits) {
+            const auto& extract = to_extractbits_expr(*e);
+            auto index = numeric_cast<mp_integer>(extract.index());
+            if (!index.has_value()) return {};
+            src = &extract.src();
+            lo = *index;
+            width = width_of(e->type());
+        } else if (e->id() == ID_extractbit) {
+            const auto& extract = to_extractbit_expr(*e);
+            auto index = numeric_cast<mp_integer>(extract.index());
+            if (!index.has_value()) return {};
+            src = &extract.src();
+            lo = *index;
+            width = 1;
+        } else if (e->id() == ID_symbol) {
+            src = e;
+            lo = 0;
+            width = width_of(e->type());
+        } else {
+            return {};
+        }
+
+        if (src->id() != ID_symbol || width == 0) return {};
+
+        auto name = to_symbol_expr(*src).get_identifier();
+        if (sig.empty())
+            sig = name;
+        else if (sig != name)
+            return {};
+
+        return std::make_pair(lo, width);
+    };
+
+    const exprt* top = &binding.parentExpr;
+    while (top->id() == ID_typecast) top = &to_typecast_expr(*top).op();
+
+    std::vector<const exprt*> pieces;
+    if (top->id() == ID_concatenation) {
+        for (const auto& op : top->operands()) pieces.push_back(&op);
+    } else {
+        pieces.push_back(top);
     }
 
-    if (e->id() == ID_extractbit) {
-        const auto& extract = to_extractbit_expr(*e);
-        if (extract.src().id() != ID_symbol) return {};
-        auto lo = numeric_cast<mp_integer>(extract.index());
-        if (!lo.has_value()) return {};
-        return Slice{binding.port, *lo, 1};
+    // Most significant first, so walk backwards to lay them out from bit
+    // zero upwards.
+    irep_idt sig;
+    std::vector<Segment> segments;
+    mp_integer portLo = 0;
+
+    for (auto it = pieces.rbegin(); it != pieces.rend(); ++it) {
+        auto run = one(**it, sig);
+        if (!run.has_value()) return {};
+        segments.push_back({portLo, run->first, run->second});
+        portLo += run->second;
     }
 
-    return {};
+    if (segments.empty()) return {};
+    return Slice{binding.port, std::move(segments)};
 }
 
 // Rewrite every read of `name' into the same read of `port', shifted down by
@@ -115,10 +180,23 @@ std::optional<Slice> asSlice(const PortBinding& binding) {
 // the run, or read as a whole, because then the property is not about what
 // the child has.
 bool rebase(exprt& expr, const irep_idt& name, const symbol_exprt& port,
-            const mp_integer& lo, const mp_integer& width) {
+            const std::vector<Segment>& segments) {
     auto reads = [&name](const exprt& src) {
         return src.id() == ID_symbol &&
                to_symbol_expr(src).get_identifier() == name;
+    };
+
+    // Where a read of `name' bits [from, from+taken) lands in the port, or
+    // nothing when those bits are not all inside ONE run. Bits that the port
+    // carries in two pieces are not contiguous there, so the read cannot be
+    // rewritten as a single select.
+    auto landing = [&segments](const mp_integer& from, const mp_integer& taken)
+        -> std::optional<mp_integer> {
+        for (const auto& segment : segments)
+            if (from >= segment.sigLo &&
+                from + taken <= segment.sigLo + segment.width)
+                return segment.portLo + (from - segment.sigLo);
+        return {};
     };
 
     if (expr.id() == ID_extractbits) {
@@ -130,10 +208,11 @@ bool rebase(exprt& expr, const irep_idt& name, const symbol_exprt& port,
             mp_integer taken = expr.type().id() == ID_bool
                                    ? 1
                                    : to_bitvector_type(expr.type()).get_width();
-            if (*index < lo || *index + taken > lo + width) return false;
+            auto at = landing(*index, taken);
+            if (!at.has_value()) return false;
 
             extract.src() = port;
-            extract.index() = from_integer(*index - lo, extract.index().type());
+            extract.index() = from_integer(*at, extract.index().type());
             return true;
         }
     } else if (expr.id() == ID_extractbit) {
@@ -141,10 +220,11 @@ bool rebase(exprt& expr, const irep_idt& name, const symbol_exprt& port,
         if (reads(extract.src())) {
             auto index = numeric_cast<mp_integer>(extract.index());
             if (!index.has_value()) return false;
-            if (*index < lo || *index >= lo + width) return false;
+            auto at = landing(*index, 1);
+            if (!at.has_value()) return false;
 
             extract.src() = port;
-            extract.index() = from_integer(*index - lo, extract.index().type());
+            extract.index() = from_integer(*at, extract.index().type());
             return true;
         }
     }
@@ -153,7 +233,7 @@ bool rebase(exprt& expr, const irep_idt& name, const symbol_exprt& port,
     if (reads(expr)) return false;
 
     for (auto& op : expr.operands())
-        if (!rebase(op, name, port, lo, width)) return false;
+        if (!rebase(op, name, port, segments)) return false;
 
     return true;
 }
@@ -311,14 +391,14 @@ Transport transportDown(const automaton::Monitor& monitor,
             if (runs != inverse.slices.end()) {
                 for (const auto& run : runs->second) {
                     auto attempt = rewritten;
-                    if (rebase(attempt.init, identifier, run.port, run.lo,
-                               run.width) &&
-                        rebase(attempt.trans, identifier, run.port, run.lo,
-                               run.width) &&
+                    if (rebase(attempt.init, identifier, run.port,
+                               run.segments) &&
+                        rebase(attempt.trans, identifier, run.port,
+                               run.segments) &&
                         rebase(attempt.errorSignal, identifier, run.port,
-                               run.lo, run.width) &&
+                               run.segments) &&
                         rebase(attempt.livenessSignal, identifier, run.port,
-                               run.lo, run.width)) {
+                               run.segments)) {
                         rewritten = std::move(attempt);
                         fate.childPort =
                             display(run.port.get_identifier());

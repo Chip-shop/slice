@@ -312,6 +312,51 @@ void testSliceRebasesExactly() {
           "a property reading outside the slice is not carried");
 }
 
+// A port assembled from two pieces of one bundle. This is the ordinary shape
+// on real RTL -- every partial binding into a PLENA datapath module is a
+// concatenation, not a single slice -- and handling only the single-slice
+// case carried almost nothing.
+//
+// A concatenation lists its operands most significant first, so the LAST one
+// sits at the port's bit zero. Getting that backwards maps every read to the
+// wrong half and fails silently.
+const char* concatDesign = R"(
+    module kid(input clk, input rst, input logic [3:0] part, output logic q);
+      always_ff @(posedge clk) q <= rst ? 1'b0 : |part;
+    endmodule
+
+    module top(input clk, input rst, input logic [7:0] bus, output logic q);
+      kid u_kid(.clk(clk), .rst(rst), .part({bus[6:5], bus[1:0]}), .q(q));
+      p_b0: assert property (@(posedge clk) rst |-> !bus[0]);
+      p_b6: assert property (@(posedge clk) rst |-> !bus[6]);
+      p_b4: assert property (@(posedge clk) rst |-> !bus[4]);
+    endmodule
+  )";
+
+void testConcatenatedSlices() {
+    auto transports = transportsOf("concat", concatDesign, "top");
+
+    // part[3:2] is bus[6:5] and part[1:0] is bus[1:0].
+    struct Case { const char* property; const char* expected; };
+    for (auto one : {Case{"p_b0", "top.u_kid.part, 0"},
+                     Case{"p_b6", "top.u_kid.part, 3"}}) {
+        const auto* transport = find(transports, one.property, "u_kid");
+        check(transport != nullptr &&
+                  transport->result == TransportResult::Full,
+              std::string("a read inside one of the pieces transports (") +
+                  one.property + ")");
+        if (transport == nullptr) continue;
+        check(asString(transport->monitor.errorSignal).find(one.expected) !=
+                  std::string::npos,
+              std::string("and lands where the piece sits (") + one.expected +
+                  ")");
+    }
+
+    const auto* gone = find(transports, "p_b4", "u_kid");
+    check(gone != nullptr && gone->result != TransportResult::Full,
+          "a read of a bit neither piece carries is not carried");
+}
+
 }  // namespace
 
 int main() {
@@ -327,6 +372,7 @@ int main() {
     testSliceDoesNotSubstitute();
     testReachesAGrandchild();
     testSliceRebasesExactly();
+    testConcatenatedSlices();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";
