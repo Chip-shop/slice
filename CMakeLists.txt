@@ -83,9 +83,15 @@ target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
 add_library(veval_prove STATIC ${VEVAL_SRC}/prove/MonitorProof.cpp)
 target_link_libraries(veval_prove PUBLIC veval_frontend veval_automaton)
 
+add_library(veval_evaluate STATIC
+    ${VEVAL_SRC}/evaluate/Evaluation.cpp
+    ${VEVAL_SRC}/evaluate/Isolate.cpp)
+target_link_libraries(veval_evaluate PUBLIC veval_transport veval_prove)
+
 # --- executables ------------------------------------------------------------
 add_executable(veval ${VEVAL_SRC}/main.cpp)
-target_link_libraries(veval PRIVATE veval_transport veval_automaton veval_prove)
+target_link_libraries(veval PRIVATE
+    veval_transport veval_automaton veval_prove veval_evaluate)
 
 # --- tests ------------------------------------------------------------------
 enable_testing()

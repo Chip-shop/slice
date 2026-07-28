@@ -36,6 +36,7 @@ enum class Verdict {
     Refuted,          // a counterexample exists
     Inconclusive,     // the engine could not decide
     Unsupported,      // the engine cannot take this obligation
+    Timeout,          // the attempt was still running when time ran out
     Error,            // the run itself failed
 };
 

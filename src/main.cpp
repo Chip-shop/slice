@@ -8,6 +8,7 @@
 #include "frontend/ElaboratedDesign.h"
 #include "transport/ConnectionMap.h"
 #include "prove/MonitorProof.h"
+#include "evaluate/Evaluation.h"
 #include "transport/PropertyTransport.h"
 
 #include <cstring>
@@ -30,6 +31,9 @@ void usage() {
            "  transport        push each property down each instantiation edge\n"
            "  prove            transport, then prove each obligation on the\n"
            "                   child alone\n"
+           "  evaluate         decide every property twice -- monolithically\n"
+           "                   at the top and transported to each child --\n"
+           "                   and report the difference\n"
            "\n"
            "Options:\n"
            "  --top MODULE     top module (required)\n"
@@ -39,7 +43,13 @@ void usage() {
            "  --verilog        parse as Verilog rather than SystemVerilog\n"
            "  --engine NAME    k-induction, bdd or ic3; default is bounded\n"
            "  --bound N        bound for bounded model checking (default 10)\n"
-           "  -v N             frontend verbosity, 0 (silent) to 10\n";
+           "  -v N             frontend verbosity, 0 (silent) to 10\n"
+           "  --property SUBSTR keep only properties whose name contains\n"
+           "                   SUBSTR (repeatable); the default is all of\n"
+           "                   them, including the design's own assertions\n"
+           "  --timeout S      evaluate: kill an attempt after S seconds and\n"
+           "                   record it as a timeout (default: no limit)\n"
+           "  --no-monolithic  evaluate: skip the whole-design baseline\n";
 }
 
 struct Invocation {
@@ -48,6 +58,9 @@ struct Invocation {
     bool json = false;
     std::string engine;
     std::size_t bound = 10;
+    bool skipMonolithic = false;
+    double timeoutSeconds = 0;
+    std::vector<std::string> propertyFilters;
 };
 
 // Hand-rolled rather than reusing the frontend's option parser, so that
@@ -78,8 +91,18 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.engine = next();
         } else if (arg == "--bound") {
             invocation.bound = std::stoul(next());
+        } else if (arg == "--property") {
+            invocation.propertyFilters.push_back(next());
+        } else if (arg == "--timeout") {
+            invocation.timeoutSeconds = std::stod(next());
+        } else if (arg == "--no-monolithic") {
+            invocation.skipMonolithic = true;
         } else if (arg == "--verilog") {
             invocation.options.systemVerilog = false;
+        } else if (arg == "--systemverilog") {
+            // Already the default. Accepted so that a script driving ebmc
+            // and veval alike does not need to know which it is talking to.
+            invocation.options.systemVerilog = true;
         } else if (arg == "-v") {
             invocation.options.verbosity =
                 static_cast<unsigned>(std::stoul(next()));
@@ -113,8 +136,10 @@ int runSigma(const Invocation& invocation) {
 int runAutomaton(const Invocation& invocation) {
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
-    auto set = veval::automaton::monitors(design.transitionSystem(),
-                                          design.messageHandler());
+    auto set = veval::automaton::filter(
+        veval::automaton::monitors(design.transitionSystem(),
+                                   design.messageHandler()),
+        invocation.propertyFilters);
 
     if (invocation.json)
         veval::automaton::writeJson(set, std::cout);
@@ -127,8 +152,10 @@ int runAutomaton(const Invocation& invocation) {
 int runTransport(const Invocation& invocation) {
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
-    auto set = veval::automaton::monitors(design.transitionSystem(),
-                                          design.messageHandler());
+    auto set = veval::automaton::filter(
+        veval::automaton::monitors(design.transitionSystem(),
+                                   design.messageHandler()),
+        invocation.propertyFilters);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto transports = veval::transport::transportAll(set, edges);
 
@@ -145,8 +172,10 @@ int runTransport(const Invocation& invocation) {
 int runProve(const Invocation& invocation) {
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(),
-                                               design.messageHandler());
+    auto monitors = veval::automaton::filter(
+        veval::automaton::monitors(design.transitionSystem(),
+                                   design.messageHandler()),
+        invocation.propertyFilters);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto transports = veval::transport::transportAll(monitors, edges);
 
@@ -196,6 +225,28 @@ int runProve(const Invocation& invocation) {
     return 0;
 }
 
+// The measurement the project exists to make: every property decided twice,
+// once against the whole design and once against each child it reaches.
+int runEvaluate(const Invocation& invocation) {
+    veval::evaluate::EvaluateOptions options;
+    options.design = invocation.options;
+    options.prove.bound = invocation.bound;
+    options.prove.engine = invocation.engine;
+    options.prove.verbosity = invocation.options.verbosity;
+    options.skipMonolithic = invocation.skipMonolithic;
+    options.timeoutSeconds = invocation.timeoutSeconds;
+    options.propertyFilters = invocation.propertyFilters;
+
+    auto evaluation = veval::evaluate::evaluate(options);
+
+    if (invocation.json)
+        veval::evaluate::writeJson(evaluation, std::cout);
+    else
+        veval::evaluate::writeText(evaluation, std::cout);
+
+    return evaluation.topElaborationError.empty() ? 0 : 1;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -212,6 +263,7 @@ int main(int argc, char** argv) {
         if (invocation.command == "automaton") return runAutomaton(invocation);
         if (invocation.command == "transport") return runTransport(invocation);
         if (invocation.command == "prove") return runProve(invocation);
+        if (invocation.command == "evaluate") return runEvaluate(invocation);
 
         std::cerr << "veval: unknown command '" << invocation.command << "'\n";
         usage();

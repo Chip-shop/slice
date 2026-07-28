@@ -61,6 +61,7 @@ renumbering the rest would break references from the commit log.
 | `0016-post-elaboration-symbol-stub.patch` | `verilog_typecheck_expr.h` | The expression typechecker's base class is used on its own in contexts that run after elaboration -- constant-folding a system function call during synthesis, for one -- where every symbol is already elaborated. Aborting on a precondition there turned a legal design into an invariant violation with a backtrace; it is now a no-op that the derived typechecker overrides where elaboration genuinely still has work to do. |
 | `0017-extract-from-packed-aggregate.patch` | `verilog_lowering.cpp` | A part select from a packed aggregate widens it into the bit-vector it is underneath first, exactly as the `bool` case above it already did. Without this the preconditions below fail, which is an invariant violation with a backtrace rather than a diagnostic. |
 | `0018-compound-genvar-iteration.patch` | `parser.y`, `verilog_generate.cpp` | The parser dropped the operator of a compound genvar iteration, so `h *= 2` became `h = 2`: the loop variable never advanced and elaboration did not terminate. It presented as a duplicate-declaration error three levels down. |
+| `0020-directives-inert-in-a-skipped-conditional.patch` | `verilog_preprocessor.cpp` | `` `__FILE__ ``, `` `__LINE__ `` and `` `default_nettype `` produced output even inside a conditional that was not taken; every other directive that writes to the output stream already checked. The visible effect needs two files: a header with an include guard, included by both. On the second file the guard fires and the body is skipped -- except for the `` `__FILE__ `` and `` `__LINE__ `` inside the macro bodies, which emit a string literal and a number into the middle of whatever the parser was doing. lowRISC's `prim_assert.sv` is exactly that header, included by every SRAM wrapper, and the result was a syntax error reported at the line of its own include guard, in a file the parser had no business being in. This is what blocked the whole PLENA top. |
 | `0019-sva-throughout-within-and-zero-range-delay.patch` | `ltl_sva_to_string.cpp` | Three SVA sequence forms that did not become automata. (a) `exp throughout seq` (1800-2017 16.9.9) is the length-matching intersection `(exp)[*] && (seq)`: `&&` pins both operands to one interval, so `exp[*]` contributes one copy of `exp` per tick and constrains the length not at all. (b) `seq1 within seq2` (16.9.10) is `(1[*] ; seq1 ; 1[*]) && seq2`, which is the standard's own definition written in Spot's SERE syntax. (c) `f ##[0:to] g` was refused outright; the zero end of the range is a fusion rather than a delay, so it splits as `(f : g) \| (f ; 1[*0..to-1] ; g)`. An lhs admitting an empty match is still refused, because 16.9.2.1 says `empty ##0 g` does not match and the fusion would not respect that. `scripts/sva_crosscheck.sh` checks the results against EBMC's independent word-level sequence semantics. |
 
 
@@ -79,6 +80,14 @@ measured on modules instead of files: they take a design whose elaboration
 stopped four modules below the top down to one that reaches deep into the
 compute core, and they made a hand-written abstraction for one module
 unnecessary by fixing the frontend instead.
+
+## What was removed
+
+The vendored copy was taken from a built tree, so it carried build products:
+the `cbmc`, `goto-instrument` and `smt2_solver` binaries, and the two
+`version.cpp` files that the build generates from `git describe`. They are
+untracked here. Nothing under version control that upstream's *source* tree
+contains has been removed.
 
 ## Not vendored
 

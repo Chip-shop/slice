@@ -11,7 +11,17 @@
 *_y.tab.h
 *.output
 
+# generated at build time from `git describe', so it changes on every commit
+third_party/hw-cbmc/src/ebmc/ebmc_version.cpp
+third_party/hw-cbmc/lib/cbmc/src/util/version.cpp
+
+# python bytecode
+__pycache__/
+
 # built binaries
+third_party/hw-cbmc/lib/cbmc/src/cbmc/cbmc
+third_party/hw-cbmc/lib/cbmc/src/goto-instrument/goto-instrument
+third_party/hw-cbmc/lib/cbmc/src/solvers/smt2_solver
 third_party/hw-cbmc/src/ebmc/ebmc
 third_party/hw-cbmc/src/hw-cbmc/hw-cbmc
 third_party/hw-cbmc/src/vlindex/vlindex

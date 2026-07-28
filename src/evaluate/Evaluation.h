@@ -1,0 +1,118 @@
+// Evaluation: what does transport actually buy?
+//
+// Everything else in this project produces obligations. This measures them,
+// and it measures the one comparison the whole approach stands or falls on:
+//
+//   monolithic   the property decided against the top, with every submodule
+//                elaborated into it -- what any tool would do today
+//   transported  the same property, carried down one edge and decided
+//                against that child ALONE
+//
+// Both use the same monitor, the same engine and the same bound. The ONLY
+// difference is what was elaborated, which is what makes the comparison
+// worth anything: a speedup here is attributable to the decomposition and
+// to nothing else.
+//
+// Two outcomes matter and they are different claims:
+//
+//   efficiency   both decide, and the transported one is cheaper
+//   feasibility  the monolithic one does not decide at all -- it times out,
+//                or the top does not even elaborate -- and the transported
+//                one does. This is the stronger result, and on real RTL it
+//                is the common one.
+//
+// A third outcome is honest and must be reported as such: an obligation that
+// is REFUTED on the child alone. The child may genuinely violate it, or the
+// property may have needed an environment assumption the parent was
+// supplying. Transport does not distinguish those, and this code does not
+// pretend to.
+
+#ifndef VEVAL_EVALUATE_EVALUATION_H
+#define VEVAL_EVALUATE_EVALUATION_H
+
+#include <iosfwd>
+#include <string>
+#include <vector>
+
+#include "../frontend/ElaboratedDesign.h"
+#include "../prove/MonitorProof.h"
+#include "../transport/PropertyTransport.h"
+
+namespace veval {
+namespace evaluate {
+
+// One attempt at deciding one obligation.
+struct Attempt {
+    bool attempted = false;
+    prove::Verdict verdict = prove::Verdict::Error;
+    // Wall time for the whole attempt: elaboration plus the decision. Both
+    // are the cost of the attempt, and elaborating the child instead of the
+    // parent is a large part of what transport saves.
+    double seconds = 0;
+    double elaborationSeconds = 0;
+    // Peak resident set of the attempt, in kilobytes. On a large design the
+    // monolithic attempt does not merely take longer -- it takes gigabytes,
+    // and time alone understates the difference.
+    long peakRssKb = 0;
+    std::string detail;
+};
+
+// One obligation at one child, next to the monolithic attempt at the same
+// property.
+struct Obligation {
+    std::string property;
+    std::string instance;
+    std::string module;
+    transport::TransportResult result = transport::TransportResult::Blocked;
+    Attempt transported;
+};
+
+struct PropertyRow {
+    std::string property;
+    std::string sourceExpr;
+    // No monitor could be built -- the property is outside the fragment.
+    bool converted = true;
+    Attempt monolithic;
+    std::vector<Obligation> obligations;
+    // Edges the property could not cross, and why. Reported because a
+    // decomposition that silently drops obligations would look excellent.
+    std::size_t blockedEdges = 0;
+};
+
+struct Evaluation {
+    std::string top;
+    std::size_t propertiesFound = 0;
+    std::size_t propertiesConverted = 0;
+    double topElaborationSeconds = 0;
+    // Set when the top itself does not elaborate: every monolithic attempt
+    // is then impossible and the comparison is feasibility, not speed.
+    std::string topElaborationError;
+    std::vector<PropertyRow> properties;
+};
+
+struct EvaluateOptions {
+    frontend::ElaborateOptions design;
+    prove::ProveOptions prove;
+    // Skip the monolithic attempts. They are the expensive half and on a
+    // large design they are expected to lose; a run that only wants the
+    // obligations does not need to pay for them.
+    bool skipMonolithic = false;
+    // Kill an attempt that has run this long and record it as a timeout.
+    // Zero means no limit -- which on a real design means the monolithic
+    // baseline never returns, so a measurement run wants a limit.
+    double timeoutSeconds = 0;
+    // Property-name substrings to keep; empty keeps everything. See
+    // automaton::filter -- a real design's own assertions vastly outnumber a
+    // hand-written spec's.
+    std::vector<std::string> propertyFilters;
+};
+
+Evaluation evaluate(const EvaluateOptions&);
+
+void writeText(const Evaluation&, std::ostream&);
+void writeJson(const Evaluation&, std::ostream&);
+
+}  // namespace evaluate
+}  // namespace veval
+
+#endif  // VEVAL_EVALUATE_EVALUATION_H

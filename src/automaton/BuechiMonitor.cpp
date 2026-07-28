@@ -180,6 +180,24 @@ Monitor substituteAtoms(const Monitor& monitor,
     return result;
 }
 
+MonitorSet filter(MonitorSet set, const std::vector<std::string>& patterns) {
+    if (patterns.empty()) return set;
+
+    auto matches = [&](const std::string& name) {
+        for (const auto& pattern : patterns)
+            if (name.find(pattern) != std::string::npos) return true;
+        return false;
+    };
+
+    MonitorSet kept;
+    for (auto& monitor : set.monitors)
+        if (matches(monitor.property)) kept.monitors.push_back(std::move(monitor));
+    for (auto& unsupported : set.unsupported)
+        if (matches(unsupported.property))
+            kept.unsupported.push_back(std::move(unsupported));
+    return kept;
+}
+
 void writeText(const MonitorSet& set, std::ostream& out) {
     for (const auto& monitor : set.monitors) {
         out << monitor.property << ": " << monitor.sourceExpr << '\n';

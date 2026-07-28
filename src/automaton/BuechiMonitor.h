@@ -96,6 +96,17 @@ MonitorSet monitors(const transition_systemt&, message_handlert&);
 Monitor substituteAtoms(const Monitor&,
                         const std::map<irep_idt, exprt>& substitution);
 
+// Keep only the properties whose name contains one of `patterns'. An empty
+// pattern list keeps everything.
+//
+// This is not a convenience. Industrial RTL carries its own immediate
+// assertions -- PLENA's vector machine elaborates to 599 properties, of
+// which 592 are `assert' statements inside its arithmetic, replicated by
+// generate loops. A measurement of a hand-written gold spec has to be able
+// to say which properties it means, or it measures the design's own
+// assertions instead.
+MonitorSet filter(MonitorSet, const std::vector<std::string>& patterns);
+
 void writeText(const MonitorSet&, std::ostream&);
 void writeJson(const MonitorSet&, std::ostream&);
 

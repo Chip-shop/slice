@@ -36,6 +36,8 @@ std::string toString(Verdict verdict) {
             return "inconclusive";
         case Verdict::Unsupported:
             return "unsupported";
+        case Verdict::Timeout:
+            return "timeout";
         case Verdict::Error:
             return "error";
     }

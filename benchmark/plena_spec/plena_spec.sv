@@ -1,6 +1,10 @@
 // plena_spec: the gold-spec, stated once at PLENA's top boundary.
 //
-// PLENA ships no assertions of its own. These are ours, and they are written
+// PLENA ships no temporal specification: 87 immediate `assert' statements,
+// of which all but a handful check a parameter relation at elaboration time
+// (`assert (IN_WIDTH >= OUT_WIDTH)'), and not one `assert property'. So it
+// has nothing that says what the chip is supposed to DO over time. The
+// properties below are ours, and they are written
 // HERE AND NOWHERE ELSE. That is the whole experiment: every obligation any
 // submodule ends up with must be derived from this file by transport, never
 // authored for that module. The number worth reporting is how many modules
