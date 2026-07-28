@@ -152,8 +152,16 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
   // TileLink A-channel opcode 4 is Get; 0 and 1 are the two Put forms.
   // ---------------------------------------------------------------------
 
+  // The A channel crosses the boundary as a bit vector -- TL_DECLARE_PORT
+  // declares it by width, not as a struct, unlike the TL_DECLARE used for
+  // internal signals -- so it is given the struct's shape here before its
+  // fields are named.
+  `TL_A_STRUCT(INSTRUCTION_LENGTH, HBM_ADDR_WIDTH, SourceWidth, SinkWidth)
+      instr_mem_tl_a;
+  assign instr_mem_tl_a = instr_mem_tl_a_o;
+
   fetch_is_read: assert property (@(posedge clk) disable iff (rst)
-      instr_mem_tl_a_valid_o |-> instr_mem_tl_a_o.opcode == tl_pkg::Get);
+      instr_mem_tl_a_valid_o |-> instr_mem_tl_a.opcode == tl_pkg::Get);
 
   // A fetch that is offered must eventually be taken. This is the one
   // liveness obligation in the set: without it a stalled fetch path can be

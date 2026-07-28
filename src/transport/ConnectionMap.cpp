@@ -259,7 +259,7 @@ std::vector<InstanceEdge> connectionMap(
     {
         std::map<std::string, std::size_t> byInstance;
         for (std::size_t i = 0; i < result.size(); i++)
-            byInstance.emplace(result[i].instance + '.', i);
+            byInstance.emplace(result[i].instance, i);
 
         forEachConjunct(
             transitionSystem.trans_expr.invar(),
@@ -272,23 +272,31 @@ std::vector<InstanceEdge> connectionMap(
                 // the owner is the instance whose name is the longest prefix
                 // of it, and the symbol must be a DIRECT member -- a
                 // grandchild's port is not a port of this edge.
+                // A port is a DIRECT member of its instance, so the owner is
+                // the name with its last component removed -- one exact
+                // lookup.
+                //
+                // Not a search for the nearest key below the symbol: a
+                // sibling instance can sort between an instance and its own
+                // member. `top.u.regfile.' lies between `top.u.' and
+                // `top.u.rst', so the nearest key below `top.u.rst' is the
+                // regfile, which is not a prefix of it, and the binding is
+                // silently dropped. That cost the whole PLENA transport --
+                // 181286 blocked edges and not one arrival, with every
+                // diagnostic saying, truthfully, "does not reach this
+                // instance".
                 auto owner = [&](const exprt& side) -> std::size_t {
                     if (side.id() != ID_symbol) return result.size();
 
                     auto shown = frontend::displayName(
                         id2string(to_symbol_expr(side).get_identifier()));
 
-                    auto after = byInstance.upper_bound(shown);
-                    if (after == byInstance.begin()) return result.size();
-                    --after;
+                    auto dot = shown.rfind('.');
+                    if (dot == std::string::npos) return result.size();
 
-                    if (shown.compare(0, after->first.size(), after->first) != 0)
-                        return result.size();
-                    if (shown.find('.', after->first.size()) !=
-                        std::string::npos)
-                        return result.size();
-
-                    return after->second;
+                    auto found = byInstance.find(shown.substr(0, dot));
+                    return found == byInstance.end() ? result.size()
+                                                     : found->second;
                 };
 
                 // BOTH sides are considered, and an equality can contribute
