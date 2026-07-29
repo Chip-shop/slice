@@ -533,7 +533,7 @@ Transport transportDown(const automaton::Monitor& monitor,
     else
         transport.result = TransportResult::Full;
 
-    transport.isEnvironment =
+    transport.isAssumptionHere =
         transport.result != TransportResult::Blocked && !mentionsDriven;
 
     if (transport.result != TransportResult::Blocked) {
@@ -698,7 +698,7 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
         out << transport.property << "  ->  " << transport.instance << " : "
             << transport.module << "   [" << toString(transport.result);
         if (transport.result != TransportResult::Blocked)
-            out << (transport.isEnvironment ? ", environment" : ", to prove");
+            out << (transport.isAssumptionHere ? ", assume" : ", assert");
         out << "]\n";
 
         for (const auto& fate : transport.fates) {
@@ -743,13 +743,13 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
 
     std::size_t constraints = 0;
     for (const auto& transport : transports)
-        if (transport.isEnvironment) constraints++;
+        if (transport.isAssumptionHere) constraints++;
 
     out << full << " full, " << partial << " partial, " << blocked
         << " blocked; " << roundTripped << " of " << (full + partial)
         << " round-trip\n";
-    out << (full + partial - constraints) << " to prove, " << constraints
-        << " environment constraint(s)\n";
+    out << (full + partial - constraints) << " assertion(s) and "
+        << constraints << " assumption(s)\n";
 }
 
 void writeJson(const std::vector<Transport>& transports, std::ostream& out) {

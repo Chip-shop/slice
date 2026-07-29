@@ -28,7 +28,7 @@ import re
 import sys
 
 HEAD = re.compile(r"^(\S+)  ->  (\S+) : (.*?)   \[(full|partial|blocked)\]$")
-SPLIT = re.compile(r"^(\d+) property\(s\) and (\d+) environment constraint")
+SPLIT = re.compile(r"^(\d+) assertion\(s\) and (\d+) assumption")
 
 
 def read(path):
@@ -77,7 +77,7 @@ def main():
 
     union, authored, derived = {}, 0, 0
 
-    print(f"{'BOUNDARY':<16}{'WRITTEN':>8}{'LANDED':>7}{'PROVE':>7}{'ENV':>6}"
+    print(f"{'BOUNDARY':<16}{'WRITTEN':>8}{'LANDED':>7}{'ASSERT':>8}{'ASSUME':>8}"
           f"{'MODULES':>8}{'NEW':>5}{'>=3':>5}")
     print("-" * 61)
     total_obl = total_env = 0
@@ -102,8 +102,8 @@ def main():
     denominator = f" / {args.total}" if args.total else ""
     solid = {m for m, by in union.items() if len(by) >= 3}
     print(f"{authored} properties written by hand -> {derived} derived,\n"
-          f"of which {total_obl} to prove at a module and {total_env} "
-          f"environment constraint(s) for one.\n"
+          f"of which {total_obl} assertion(s) about a module and {total_env} "
+          f"assumption(s) for one.\n"
           f"{len(union)}{denominator} source module(s) reached, "
           f"{len(solid)}{denominator} by three or more distinct properties.")
     print()

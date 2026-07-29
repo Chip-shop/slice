@@ -83,7 +83,7 @@ struct Transport {
     // Hand-writing such an environment model is where most of the work in
     // modular verification goes, and here it falls out of the same
     // specification as the properties.
-    bool isEnvironment = false;
+    bool isAssumptionHere = false;
     // How deep in the hierarchy the property landed. 1 is an immediate
     // child of the top.
     //
