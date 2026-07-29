@@ -22,6 +22,7 @@
 #include "../automaton/BuechiMonitor.h"
 
 #include <string>
+#include <vector>
 
 namespace veval {
 namespace frontend {
@@ -66,8 +67,21 @@ struct ProofResult {
 
 // Splice `monitor' into `design' and decide it. The monitor's atoms must
 // already name signals of THIS design -- see transport::rerootToChild.
+//
+// `assumptions' are the properties that arrived at this module as
+// assumptions: things it may rely on because some other module in the same
+// specification is asked to establish them. They are spliced in the same
+// way as the monitor, and their error signals are asserted NOT to occur, so
+// the engine may use them freely.
+//
+// This is assume-guarantee, and it is what makes a decomposition a proof
+// rather than a collection of separate checks. It is only sound because
+// every assumption used here is discharged as an assertion somewhere else,
+// which is a property of the whole run rather than of this call -- see
+// scripts/closure.py's counterpart for the transported set.
 ProofResult prove(frontend::ElaboratedDesign& design,
-                  const automaton::Monitor& monitor, const ProveOptions&);
+                  const automaton::Monitor& monitor, const ProveOptions&,
+                  const std::vector<automaton::Monitor>& assumptions = {});
 
 }  // namespace prove
 }  // namespace veval

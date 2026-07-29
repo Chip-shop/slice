@@ -238,8 +238,24 @@ Evaluation evaluate(const EvaluateOptions& options) {
 
                         auto rerooted =
                             transport::rerootToChild(transport, childScope);
-                        auto result =
-                            prove::prove(child, rerooted, options.prove);
+
+                        // Everything that arrived at this same module as an
+                        // assumption. A module cannot be expected to
+                        // establish anything about signals it only receives,
+                        // so without these its assertions are refuted for
+                        // reasons that have nothing to do with it.
+                        std::vector<automaton::Monitor> given;
+                        for (const auto& other : transports) {
+                            if (!other.isAssumptionHere) continue;
+                            if (other.instance != transport.instance) continue;
+                            if (other.result == transport::TransportResult::Blocked)
+                                continue;
+                            given.push_back(
+                                transport::rerootToChild(other, childScope));
+                        }
+
+                        auto result = prove::prove(child, rerooted,
+                                                   options.prove, given);
                         work.verdict = result.verdict;
                         work.detail = result.detail;
                     } catch (const std::exception& error) {

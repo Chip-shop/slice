@@ -93,7 +93,8 @@ Verdict verdictOf(const ebmc_propertiest::propertyt& property) {
 
 ProofResult prove(frontend::ElaboratedDesign& design,
                   const automaton::Monitor& monitor,
-                  const ProveOptions& options) {
+                  const ProveOptions& options,
+                  const std::vector<automaton::Monitor>& assumptions) {
     ProofResult result;
     auto started = std::chrono::steady_clock::now();
 
@@ -184,6 +185,47 @@ ProofResult prove(frontend::ElaboratedDesign& design,
             and_exprt{system.trans_expr.init(), renamed.init};
         system.trans_expr.trans() =
             and_exprt{system.trans_expr.trans(), renamed.trans};
+
+        // Each assumption joins the design the same way, and is then
+        // CONSTRAINED never to fail. That is what "assume" means here: the
+        // engine may take it as given, because another module is asked to
+        // establish it.
+        std::size_t index = 0;
+        for (const auto& assumption : assumptions) {
+            auxiliary_symbolt state{
+                id2string(system.main_symbol->name) + "::veval::assumption" +
+                    std::to_string(index++),
+                assumption.stateSymbol.type(), system.main_symbol->mode};
+            state.is_state_var = true;
+            state.module = system.main_symbol->module;
+
+            auto copy = assumption;
+            {
+                auto old_symbol = assumption.stateSymbol;
+                auto new_symbol = state.symbol_expr();
+                replace_mapt map;
+                map.insert({old_symbol, new_symbol});
+                map.insert({next_symbol_exprt{old_symbol.get_identifier(),
+                                              old_symbol.type()},
+                            next_symbol_exprt{new_symbol.get_identifier(),
+                                              new_symbol.type()}});
+                replace_expr(map, copy.init);
+                replace_expr(map, copy.trans);
+                replace_expr(map, copy.errorSignal);
+            }
+
+            system.symbol_table.add(std::move(state));
+
+            system.trans_expr.init() =
+                and_exprt{system.trans_expr.init(), copy.init};
+            system.trans_expr.trans() =
+                and_exprt{system.trans_expr.trans(), copy.trans};
+            // The automaton was built for the NEGATION, so its error signal
+            // firing means the assumed property failed. Rule that out.
+            system.trans_expr.invar() =
+                and_exprt{system.trans_expr.invar(),
+                          not_exprt{copy.errorSignal}};
+        }
 
         // Reaching the error signal is the property failing: the automaton
         // was built for its negation.
