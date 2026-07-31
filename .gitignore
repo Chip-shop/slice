@@ -45,6 +45,15 @@ benchmark/*
 !benchmark/plena-fixes/**
 !benchmark/plena_spec/
 !benchmark/plena_spec/**
+!benchmark/coral-fixes/
+!benchmark/coral-fixes/**
+!benchmark/coral_spec/
+!benchmark/coral_spec/**
+!benchmark/tiny-tpu-fixes/
+!benchmark/tiny-tpu-fixes/**
+!benchmark/entailment_unit.sv
+!benchmark/plena-drift/
+!benchmark/plena-drift/**
 
 # local scratch
 build/

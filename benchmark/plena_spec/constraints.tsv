@@ -1,158 +1,158 @@
-provenance_id	boundary	class	provenance	source_locator
-alu_a_finite	fp_alu_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-alu_a_normal	fp_alu_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-alu_b_finite	fp_alu_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-alu_b_normal	fp_alu_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-alu_mul_operands_meaningful	fp_alu_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-alu_op_defined	fp_alu_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-alu_other_op_quiet	fp_alu_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-alu_reset_quiet	fp_alu_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-alu_stall_quiet	fp_alu_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-alu_waddr_stable	fp_alu_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-bdb_no_spontaneous_output	bdb_alone_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-bdb_output_contiguous	bdb_alone_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-bdb_output_terminates	bdb_alone_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-bdb_reset_data_zero	bdb_alone_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-bdb_reset_quiet	bdb_alone_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-brk_quiet_instr	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-brk_quiet_m_ele	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-brk_quiet_v_ele	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-brk_sticky	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-fetch_is_read	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-fetch_progress	plena_spec	interface-handshake	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh
-fmt_a_finite	fp_format_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-fmt_a_normal	fp_format_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-fmt_b_finite	fp_format_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-fmt_b_normal	fp_format_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-fmt_out_finite	fp_format_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-fmt_out_needs_in	fp_format_spec	response-causality	microarchitectural invariant	rtl-derived: no document supplied
-fmt_out_normal	fp_format_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-fmt_reset_no_out	fp_format_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-hs_instr_a	plena_spec	interface-handshake	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh
-hs_m_ele_a	plena_spec	interface-handshake	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh
-hs_m_scl_a	plena_spec	interface-handshake	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh
-hs_v_ele_a	plena_spec	interface-handshake	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh
-hs_v_scl_a	plena_spec	interface-handshake	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh
-isa_addr1_in_range	plena_spec	operand-addressability	implementation configuration	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)
-isa_addr2_in_range	plena_spec	operand-addressability	implementation configuration	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)
-isa_break_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-isa_break_is_final	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-isa_break_only_on_break	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-isa_broadcast_is_vf	plena_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-isa_broadcast_needs_vector	plena_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-isa_c_op_defined	plena_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-isa_config_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-isa_decode_matrix_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-isa_decode_reset_stalls	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-isa_decode_scalar_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-isa_decode_vector_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-isa_h_op_defined	plena_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-isa_hadamard_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-isa_instr_stable	plena_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-isa_m_op_defined	plena_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-isa_matrix_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-isa_no_dest_when_stalled	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-isa_no_issue_after_break	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-isa_opcode_defined	plena_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-isa_opcode_not_invalid	plena_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-isa_reset_stalls	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-isa_s_fp_op_defined	plena_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-isa_scalar_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-isa_stall_m_means_idle	plena_spec	illegal-encoding-inertness	ISA documentation	benchmark/plena/src/frontend/rtl/decoder.sv:144 (default arm sets INVALID_TYPE)
-isa_stall_writes_nothing	plena_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-isa_transpose_needs_matrix	plena_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-isa_undecoded_is_invalid_type	plena_spec	illegal-encoding-inertness	ISA documentation	benchmark/plena/src/frontend/rtl/decoder.sv:144 (default arm sets INVALID_TYPE)
-isa_update_m_needs_matrix	plena_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-isa_update_v_needs_vector	plena_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-isa_v_ele_op_available	plena_spec	build-configuration-legality	implementation configuration	benchmark/plena/src/definitions/global_define.vh:7 (MAMBA_EXTENSION_EN commented out)
-isa_v_ele_op_defined	plena_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-isa_v_reduct_op_defined	plena_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-isa_vector_ele_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-isa_vector_red_alone	plena_spec	issue-exclusivity	ISA documentation	rtl-derived: no document supplied
-mcu_empty_not_waiting	mcu_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-mcu_fetch_addr_stable	mcu_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-mcu_fetch_stable	mcu_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-mcu_no_v1_in_reset	mcu_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-mcu_no_v2_in_reset	mcu_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-mcu_reset_no_fetch	mcu_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-mcu_reset_no_result	mcu_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-mcu_reset_not_emptying	mcu_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-mcu_result_held	mcu_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-msram_idle_quiet	matrix_sram_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-msram_prefetch_in_range	matrix_sram_spec	operand-addressability	implementation configuration	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)
-msram_raddr_in_range	matrix_sram_spec	operand-addressability	implementation configuration	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)
-msram_req_or_idle	matrix_sram_spec	access-well-formedness	interface protocol	rtl-derived: no document supplied
-msram_reset_quiet	matrix_sram_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-msram_transpose_is_read	matrix_sram_spec	access-well-formedness	interface protocol	rtl-derived: no document supplied
-msram_transpose_not_write	matrix_sram_spec	access-well-formedness	interface protocol	rtl-derived: no document supplied
-msram_waddr_in_range	matrix_sram_spec	operand-addressability	implementation configuration	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)
-no_c_instr	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-no_c_m_ele	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-no_c_m_scl	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-no_c_v_ele	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-no_c_v_scl	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-no_e_instr	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-no_e_m_ele	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-no_e_m_scl	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-no_e_v_ele	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-no_e_v_scl	plena_spec	transaction-legality	interface protocol	TileLink: benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (channel and opcode enumerations)
-pay_instr_a	plena_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-pay_m_ele_a	plena_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-pay_m_scl_a	plena_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-pay_v_ele_a	plena_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-pay_v_scl_a	plena_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-rst_break	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_hold_instr	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_instr_a	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_instr_c	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_instr_d_rdy	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_instr_e	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_m_ele_a	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_m_ele_c	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_m_ele_d_rdy	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_m_ele_e	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_m_scl_a	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_m_scl_c	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_m_scl_e	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_v_ele_a	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_v_ele_c	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_v_ele_d_rdy	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_v_ele_e	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_v_scl_a	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_v_scl_c	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-rst_v_scl_e	plena_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-sfu_in_finite	fp_sfu_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-sfu_in_nonzero_for_reci	fp_sfu_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-sfu_in_normal	fp_sfu_spec	numeric-format	ISA encoding	benchmark/plena/src/definitions/precision.svh (exponent/mantissa widths)
-sfu_op_defined	fp_sfu_spec	encoding-legality	ISA encoding	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE, M_OP, V_ELEMENT_OP, V_REDUCT_OP, S_FP_OP, C_OP, H_OP enumerations)
-sfu_other_op_quiet	fp_sfu_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-sfu_reset_quiet	fp_sfu_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-sfu_reset_then_quiet	fp_sfu_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-sfu_stall_quiet	fp_sfu_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-sfu_waddr_stable	fp_sfu_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-sys_clear_no_output	systolic_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-sys_clear_not_control	systolic_spec	execution-state-sequencing	architecture documentation	rtl-derived: no document supplied
-sys_no_input_in_reset	systolic_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-sys_out_not_in_reset	systolic_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-sys_reset_clears	systolic_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-sys_reset_not_control	systolic_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-sys_reset_then_clear	systolic_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-vm_addr_with_req	vmachine_spec	writeback-consistency	microarchitectural invariant	rtl-derived: no document supplied
-vm_input_held	vmachine_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-vm_no_input_in_reset	vmachine_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-vm_reset_no_scalar	vmachine_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-vm_reset_no_write	vmachine_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-vm_reset_scalar_zero	vmachine_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-vm_scalar_held	vmachine_spec	payload-stability	interface protocol	rtl-derived: no document supplied
-vsram_a_addr_in_range	vector_sram_spec	operand-addressability	implementation configuration	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)
-vsram_a_mask_meaningful	vector_sram_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-vsram_a_write_is_request	vector_sram_spec	access-well-formedness	interface protocol	rtl-derived: no document supplied
-vsram_b_addr_in_range	vector_sram_spec	operand-addressability	implementation configuration	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)
-vsram_b_mask_meaningful	vector_sram_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-vsram_b_one_answer	vector_sram_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-vsram_b_one_precision	vector_sram_spec	field-dependency	ISA documentation	rtl-derived: no document supplied
-vsram_b_write_is_request	vector_sram_spec	access-well-formedness	interface protocol	rtl-derived: no document supplied
-vsram_no_same_address_write	vector_sram_spec	port-conflict-freedom	microarchitectural invariant	benchmark/plena/src/memory/vector_sram/rtl/prim_generic_ram_2p.sv (true dual-write-port RAM)
-vsram_no_write_in_reset	vector_sram_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-vsram_no_write_leaving_reset	vector_sram_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
-vsram_reset_quiet	vector_sram_spec	reset-behaviour	interface protocol	rtl-derived: no document supplied
+constraint_id	boundary	semantic_class	semantic_domain	evidence_origin	evidence_locator	evidence_independence
+alu_a_finite	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+alu_a_normal	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+alu_b_finite	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+alu_b_normal	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+alu_mul_operands_meaningful	fp_alu_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+alu_op_defined	fp_alu_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+alu_other_op_quiet	fp_alu_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+alu_reset_quiet	fp_alu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+alu_stall_quiet	fp_alu_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+alu_waddr_stable	fp_alu_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+bdb_no_spontaneous_output	bdb_alone_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+bdb_output_contiguous	bdb_alone_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+bdb_output_terminates	bdb_alone_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+bdb_reset_data_zero	bdb_alone_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+bdb_reset_quiet	bdb_alone_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+brk_quiet_instr	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+brk_quiet_m_ele	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+brk_quiet_v_ele	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+brk_sticky	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+fetch_is_read	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+fetch_progress	plena_spec	interface-handshake	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+fmt_a_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+fmt_a_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+fmt_b_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+fmt_b_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+fmt_out_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+fmt_out_needs_in	fp_format_spec	response-causality	microarchitecture	rtl-inferred	no document supplied	false
+fmt_out_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+fmt_reset_no_out	fp_format_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+hs_instr_a	plena_spec	interface-handshake	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+hs_m_ele_a	plena_spec	interface-handshake	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+hs_m_scl_a	plena_spec	interface-handshake	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+hs_v_ele_a	plena_spec	interface-handshake	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+hs_v_scl_a	plena_spec	interface-handshake	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+isa_addr1_in_range	plena_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false
+isa_addr2_in_range	plena_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false
+isa_break_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+isa_break_is_final	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+isa_break_only_on_break	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+isa_broadcast_is_vf	plena_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+isa_broadcast_needs_vector	plena_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+isa_c_op_defined	plena_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+isa_config_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+isa_decode_matrix_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+isa_decode_reset_stalls	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+isa_decode_scalar_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+isa_decode_vector_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+isa_h_op_defined	plena_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+isa_hadamard_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+isa_instr_stable	plena_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+isa_m_op_defined	plena_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+isa_matrix_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+isa_no_dest_when_stalled	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+isa_no_issue_after_break	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+isa_opcode_defined	plena_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+isa_opcode_not_invalid	plena_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+isa_reset_stalls	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+isa_s_fp_op_defined	plena_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+isa_scalar_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+isa_stall_m_means_idle	plena_spec	illegal-encoding-inertness	ISA	rtl-inferred	benchmark/plena/src/frontend/rtl/decoder.sv:144 (default arm)	false
+isa_stall_writes_nothing	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+isa_transpose_needs_matrix	plena_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+isa_undecoded_is_invalid_type	plena_spec	illegal-encoding-inertness	ISA	rtl-inferred	benchmark/plena/src/frontend/rtl/decoder.sv:144 (default arm)	false
+isa_update_m_needs_matrix	plena_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+isa_update_v_needs_vector	plena_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+isa_v_ele_op_available	plena_spec	build-configuration-legality	configuration	design-header-constant	benchmark/plena/src/definitions/global_define.vh:7	false
+isa_v_ele_op_defined	plena_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+isa_v_reduct_op_defined	plena_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+isa_vector_ele_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+isa_vector_red_alone	plena_spec	issue-exclusivity	ISA	rtl-inferred	no document supplied; read from decoder.sv issue logic	false
+mcu_empty_not_waiting	mcu_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+mcu_fetch_addr_stable	mcu_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+mcu_fetch_stable	mcu_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+mcu_no_v1_in_reset	mcu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+mcu_no_v2_in_reset	mcu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+mcu_reset_no_fetch	mcu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+mcu_reset_no_result	mcu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+mcu_reset_not_emptying	mcu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+mcu_result_held	mcu_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+msram_idle_quiet	matrix_sram_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+msram_prefetch_in_range	matrix_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false
+msram_raddr_in_range	matrix_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false
+msram_req_or_idle	matrix_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false
+msram_reset_quiet	matrix_sram_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+msram_transpose_is_read	matrix_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false
+msram_transpose_not_write	matrix_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false
+msram_waddr_in_range	matrix_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false
+no_c_instr	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+no_c_m_ele	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+no_c_m_scl	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+no_c_v_ele	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+no_c_v_scl	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+no_e_instr	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+no_e_m_ele	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+no_e_m_scl	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+no_e_v_ele	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+no_e_v_scl	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false
+pay_instr_a	plena_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+pay_m_ele_a	plena_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+pay_m_scl_a	plena_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+pay_v_ele_a	plena_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+pay_v_scl_a	plena_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+rst_break	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_hold_instr	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_instr_a	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_instr_c	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_instr_d_rdy	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_instr_e	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_m_ele_a	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_m_ele_c	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_m_ele_d_rdy	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_m_ele_e	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_m_scl_a	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_m_scl_c	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_m_scl_e	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_v_ele_a	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_v_ele_c	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_v_ele_d_rdy	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_v_ele_e	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_v_scl_a	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_v_scl_c	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+rst_v_scl_e	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+sfu_in_finite	fp_sfu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+sfu_in_nonzero_for_reci	fp_sfu_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+sfu_in_normal	fp_sfu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false
+sfu_op_defined	fp_sfu_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false
+sfu_other_op_quiet	fp_sfu_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+sfu_reset_quiet	fp_sfu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+sfu_reset_then_quiet	fp_sfu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+sfu_stall_quiet	fp_sfu_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+sfu_waddr_stable	fp_sfu_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+sys_clear_no_output	systolic_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+sys_clear_not_control	systolic_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false
+sys_no_input_in_reset	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+sys_out_not_in_reset	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+sys_reset_clears	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+sys_reset_not_control	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+sys_reset_then_clear	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+vm_addr_with_req	vmachine_spec	writeback-consistency	microarchitecture	rtl-inferred	no document supplied	false
+vm_input_held	vmachine_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+vm_no_input_in_reset	vmachine_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+vm_reset_no_scalar	vmachine_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+vm_reset_no_write	vmachine_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+vm_reset_scalar_zero	vmachine_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+vm_scalar_held	vmachine_spec	payload-stability	interface	rtl-inferred	no document supplied	false
+vsram_a_addr_in_range	vector_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false
+vsram_a_mask_meaningful	vector_sram_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+vsram_a_write_is_request	vector_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false
+vsram_b_addr_in_range	vector_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false
+vsram_b_mask_meaningful	vector_sram_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+vsram_b_one_answer	vector_sram_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+vsram_b_one_precision	vector_sram_spec	field-dependency	ISA	rtl-inferred	no document supplied	false
+vsram_b_write_is_request	vector_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false
+vsram_no_same_address_write	vector_sram_spec	port-conflict-freedom	microarchitecture	rtl-inferred	benchmark/plena/src/memory/vector_sram/rtl/prim_generic_ram_2p.sv (true dual-write-port)	false
+vsram_no_write_in_reset	vector_sram_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+vsram_no_write_leaving_reset	vector_sram_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false
+vsram_reset_quiet	vector_sram_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false

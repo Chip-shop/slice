@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Run the experiments once, and never take the host down doing it.
+
+Three things went wrong often enough today to be worth a program.
+
+**The same run, repeated.** The chip transport was run six times over one
+afternoon: three because an include path was missing, twice because the
+netlist had been regenerated underneath it, once because a timeout differed.
+Only two of those were real changes. Here every stage is keyed by a hash of
+everything that can change its answer -- the input files' CONTENTS, the
+command line, and the veval binary -- and a directory that already carries a
+`done` marker is skipped. Editing a specification therefore re-runs exactly
+what depends on it and nothing else, and re-running after no change costs a
+few milliseconds of hashing.
+
+**Results in a scratch directory.** Fourteen gigabytes of netlists, transport
+output and manifests lived in a session-scoped temporary directory, so
+"reproduce the frozen run" meant "hope nobody cleaned /tmp". Runs now land
+under a durable root, one directory per stage per key, with the inputs'
+hashes recorded beside them.
+
+**Parallelism by core count.** Sixty-four cores idle is not permission to
+start ten jobs: one entailment attempt on `vector_machine` peaks at 110 GB,
+and ten of those exhausted 250 GB of RAM, drove 82 GB into swap, and made the
+machine unusable for its owner. Memory is the scarce resource and it is not
+knowable in advance for a given attempt, so every job here DECLARES a
+reservation, the scheduler admits jobs only while the reservations fit a
+budget, and -- this is the part that makes it safe rather than optimistic --
+each child gets `RLIMIT_AS` set to its own reservation. A job that exceeds
+what it declared dies alone with a recorded verdict instead of taking its
+neighbours and the host with it.
+
+  scripts/run.py status                 what exists, what is stale
+  scripts/run.py plena transport        build what is missing, skip the rest
+  scripts/run.py plena entailment -n    show the plan without running it
+  scripts/run.py --budget 120 all
+"""
+import argparse
+import concurrent.futures as futures
+import hashlib
+import json
+import os
+import resource
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUNS = os.environ.get("VEVAL_RUNS", os.path.expanduser("~/veval-runs"))
+VEVAL = os.path.join(ROOT, "build/veval")
+
+GB = 1024 ** 3
+
+# What a stage is allowed to take, in gigabytes.
+#
+# These are declarations, not measurements, and the cap is what makes them
+# safe to be wrong about: an attempt that wants more is killed and recorded
+# rather than being allowed to compete for the host's memory. The numbers come
+# from 713 measured attempts -- p50 10.5 GB, p90 48 GB, and a tail at 110-160
+# GB concentrated in whole-chip checks and the widest datapath modules.
+RESERVE = {
+    "netlist": 8,
+    "transport": 24,
+    # Entailment attempts are the long tail. A boundary whose modules are
+    # narrow finishes inside 24; `plena', `vmachine' and `matrix_sram' do not,
+    # and are declared separately below.
+    "entailment": 32,
+    "entailment-wide": 128,
+    "drift": 24,
+}
+
+# Boundaries whose attempts are known to exceed the ordinary reservation.
+# Named rather than discovered, because discovering it costs a host.
+WIDE = {"plena", "vmachine", "matrix_sram"}
+
+
+class Design:
+    """A subject, and how to get a netlist out of it."""
+
+    def __init__(self, name, upstream, recipe, top, spec_dir=None,
+                 boundaries=(), includes=(), prelude=()):
+        self.name = name
+        self.upstream = upstream          # patched upstream checkout
+        self.recipe = recipe              # scripts/<x>_netlist.sh
+        self.top = top                    # netlist top for a whole-design run
+        self.spec_dir = spec_dir
+        self.boundaries = boundaries
+        self.includes = includes
+        # Files that must be copied and renamed before elaboration. hw-cbmc
+        # reads a `.svh' in a different mode from a `.sv', so the TileLink
+        # package has to arrive as a source file or the chip specification
+        # does not parse. See VEVAL-20260731-001.
+        self.prelude = prelude
+
+
+DESIGNS = {
+    "plena": Design(
+        name="plena",
+        upstream=os.path.join(ROOT, "benchmark/plena"),
+        recipe="plena_netlist.sh",
+        top="plena",
+        spec_dir=os.path.join(ROOT, "benchmark/plena_spec"),
+        boundaries=("plena", "mcu", "vmachine", "fp_sfu", "fp_alu", "systolic",
+                    "matrix_sram", "vector_sram", "fp_format", "bdb_alone"),
+        includes=("include", "src/definitions", "src/memory/HBM/TileLink_Lib"),
+        prelude=(("src/memory/HBM/TileLink_Lib/tl_pkg.svh", "tl_pkg.sv"),),
+    ),
+    "coral": Design(
+        name="coral",
+        upstream="/home/magna/Projects/research/Consflow/benchmark/public/"
+                 "coral-npu/coral-npu-repo",
+        recipe="coral_netlist.sh",
+        top="RvvCore",
+        spec_dir=os.path.join(ROOT, "benchmark/coral_spec"),
+        boundaries=(),
+    ),
+    "tinytpu": Design(
+        name="tinytpu",
+        upstream="/home/magna/Projects/research/Consflow/benchmark/public/"
+                 "tiny-tpu/tiny-tpu-repo",
+        recipe="tinytpu_netlist.sh",
+        top="tpu",
+        boundaries=(),
+    ),
+}
+
+
+def digest(paths, extra=""):
+    """Hash file CONTENTS, not names or times.
+
+    Names and mtimes both lie: a regenerated netlist keeps its name, and
+    `touch' changes its time without changing its answer. Contents are what a
+    stage's output actually depends on.
+    """
+    h = hashlib.sha256()
+    h.update(extra.encode())
+    for path in sorted(paths):
+        h.update(path.encode())
+        try:
+            with open(path, "rb") as handle:
+                while chunk := handle.read(1 << 20):
+                    h.update(chunk)
+        except OSError:
+            h.update(b"<missing>")
+    return h.hexdigest()[:12]
+
+
+class Job:
+    def __init__(self, design, stage, label, argv, inputs, reserve,
+                 outfile="out.txt"):
+        self.design, self.stage, self.label = design, stage, label
+        self.argv, self.inputs, self.reserve = argv, inputs, reserve
+        self.outfile = outfile
+        self.key = digest(inputs, " ".join(argv))
+        self.dir = os.path.join(RUNS, design, stage, f"{label}-{self.key}")
+
+    @property
+    def done(self):
+        return os.path.exists(os.path.join(self.dir, "done"))
+
+    @property
+    def output(self):
+        return os.path.join(self.dir, self.outfile)
+
+    def run(self):
+        os.makedirs(self.dir, exist_ok=True)
+        limit = self.reserve * GB
+
+        def cap():
+            # The whole point. Without this a job that under-declared takes
+            # the host with it; with it, it takes only itself.
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+        started = time.time()
+        with open(self.output, "wb") as out, \
+             open(os.path.join(self.dir, "stderr.txt"), "wb") as err:
+            code = subprocess.call(self.argv, stdout=out, stderr=err,
+                                   preexec_fn=cap, cwd=ROOT)
+        elapsed = time.time() - started
+
+        meta = dict(design=self.design, stage=self.stage, label=self.label,
+                    key=self.key, argv=self.argv, inputs=sorted(self.inputs),
+                    reserve_gb=self.reserve, exit_code=code,
+                    seconds=round(elapsed, 1))
+        with open(os.path.join(self.dir, "meta.json"), "w") as handle:
+            json.dump(meta, handle, indent=2)
+        if code == 0:
+            open(os.path.join(self.dir, "done"), "w").close()
+        return code, elapsed
+
+
+def netlist_job(design):
+    d = DESIGNS[design]
+    sources = []
+    for base, _, names in os.walk(d.upstream):
+        for name in names:
+            if name.endswith((".sv", ".svh", ".vh", ".v")):
+                sources.append(os.path.join(base, name))
+    recipe = os.path.join(ROOT, "scripts", d.recipe)
+    job = Job(design, "netlist", d.top,
+              [recipe, d.upstream, "OUT"], sources + [recipe],
+              RESERVE["netlist"], outfile="log.txt")
+    # The recipe writes the netlist itself, so patch the placeholder now that
+    # the key -- and therefore the directory -- is known.
+    job.argv = [recipe, d.upstream, os.path.join(job.dir, "netlist.v")]
+    return job
+
+
+def transport_jobs(design, netlist):
+    d = DESIGNS[design]
+    jobs = []
+    for boundary in d.boundaries:
+        spec = os.path.join(d.spec_dir, f"{boundary}_spec.sv")
+        if not os.path.exists(spec):
+            continue
+        argv = [VEVAL, "transport"]
+        inputs = [spec, netlist, VEVAL]
+        for src, name in d.prelude:
+            argv.append(os.path.join(os.path.dirname(netlist), name))
+            inputs.append(os.path.join(d.upstream, src))
+        argv += [spec, netlist, "--top", f"{boundary}_spec", "--verilog"]
+        for inc in d.includes:
+            argv.append("-I" + os.path.join(d.upstream, inc))
+        jobs.append(Job(design, "transport", boundary, argv, inputs,
+                        RESERVE["transport"]))
+    return jobs
+
+
+def entailment_jobs(design, netlist, timeout, bound):
+    d = DESIGNS[design]
+    jobs = []
+    for boundary in d.boundaries:
+        spec = os.path.join(d.spec_dir, f"{boundary}_spec.sv")
+        if not os.path.exists(spec):
+            continue
+        reserve = RESERVE["entailment-wide" if boundary in WIDE
+                          else "entailment"]
+        argv = [VEVAL, "evaluate"]
+        inputs = [spec, netlist, VEVAL]
+        for src, name in d.prelude:
+            argv.append(os.path.join(os.path.dirname(netlist), name))
+            inputs.append(os.path.join(d.upstream, src))
+        argv += [spec, netlist, "--top", f"{boundary}_spec", "--verilog",
+                 "--entailment", "--no-monolithic",
+                 "--timeout", str(timeout), "--bound", str(bound)]
+        for inc in d.includes:
+            argv.append("-I" + os.path.join(d.upstream, inc))
+        jobs.append(Job(design, "entailment", boundary, argv, inputs, reserve))
+    return jobs
+
+
+def materialise_prelude(design, netlist):
+    """Copy the files that have to change extension before elaboration."""
+    d = DESIGNS[design]
+    for src, name in d.prelude:
+        target = os.path.join(os.path.dirname(netlist), name)
+        if not os.path.exists(target):
+            shutil.copy(os.path.join(d.upstream, src), target)
+
+
+def schedule(jobs, budget, dry_run):
+    """Admit jobs while their DECLARED reservations fit the budget.
+
+    Not a thread pool sized by cores. The constraint is memory, the sizes are
+    wildly uneven -- 0.6 GB to 110 GB across the same campaign -- and the
+    scheduler has to reason about the declarations rather than the count.
+    """
+    pending = [j for j in jobs if not j.done]
+    skipped = len(jobs) - len(pending)
+    if skipped:
+        print(f"skipping {skipped} stage(s) already done")
+    if not pending:
+        return 0
+
+    pending.sort(key=lambda j: -j.reserve)
+    for job in pending:
+        print(f"  {job.design:<8}{job.stage:<12}{job.label:<14}"
+              f"{job.reserve:>4} GB  {job.key}")
+    if dry_run:
+        return 0
+
+    failures = 0
+    running, reserved = {}, 0
+    with futures.ThreadPoolExecutor(max_workers=len(pending)) as pool:
+        queue = list(pending)
+        while queue or running:
+            while queue:
+                # Largest first, and a job bigger than the whole budget still
+                # runs -- alone -- rather than deadlocking the queue.
+                nxt = next((j for j in queue
+                            if reserved + j.reserve <= budget
+                            or (not running and j.reserve > budget)), None)
+                if nxt is None:
+                    break
+                queue.remove(nxt)
+                reserved += nxt.reserve
+                running[pool.submit(nxt.run)] = nxt
+                print(f"start  {nxt.label:<14} {nxt.reserve:>4} GB  "
+                      f"({reserved} GB reserved)")
+            done, _ = futures.wait(list(running), return_when="FIRST_COMPLETED")
+            for future in done:
+                job = running.pop(future)
+                reserved -= job.reserve
+                code, elapsed = future.result()
+                mark = "ok  " if code == 0 else "FAIL"
+                if code:
+                    failures += 1
+                print(f"{mark}   {job.label:<14} {elapsed:>7.0f}s  {job.dir}")
+    return failures
+
+
+def status():
+    if not os.path.isdir(RUNS):
+        print(f"no runs under {RUNS}")
+        return
+    print(f"{'DESIGN':<10}{'STAGE':<12}{'LABEL':<16}{'KEY':<14}{'STATE':<8}SECONDS")
+    print("-" * 72)
+    for design in sorted(os.listdir(RUNS)):
+        for stage in sorted(os.listdir(os.path.join(RUNS, design))):
+            base = os.path.join(RUNS, design, stage)
+            for entry in sorted(os.listdir(base)):
+                d = os.path.join(base, entry)
+                label, _, key = entry.rpartition("-")
+                state = "done" if os.path.exists(os.path.join(d, "done")) \
+                    else "partial"
+                seconds = ""
+                meta = os.path.join(d, "meta.json")
+                if os.path.exists(meta):
+                    seconds = str(json.load(open(meta)).get("seconds", ""))
+                print(f"{design:<10}{stage:<12}{label:<16}{key:<14}"
+                      f"{state:<8}{seconds}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("design", nargs="?", choices=list(DESIGNS) + ["all"])
+    parser.add_argument("stage", nargs="?",
+                        choices=["netlist", "transport", "entailment", "all"])
+    parser.add_argument("--budget", type=int, default=120,
+                        help="gigabytes of RAM the scheduler may commit")
+    parser.add_argument("--timeout", type=int, default=3600)
+    parser.add_argument("--bound", type=int, default=10)
+    parser.add_argument("-n", "--dry-run", action="store_true")
+    parser.add_argument("--status", action="store_true")
+    args = parser.parse_args()
+
+    if args.status or args.design is None:
+        status()
+        return 0
+
+    designs = list(DESIGNS) if args.design == "all" else [args.design]
+    stages = ["netlist", "transport", "entailment"] \
+        if args.stage in (None, "all") else [args.stage]
+
+    failures = 0
+    for design in designs:
+        netlist_stage = netlist_job(design)
+        if "netlist" in stages or not netlist_stage.done:
+            failures += schedule([netlist_stage], args.budget, args.dry_run)
+        netlist = os.path.join(netlist_stage.dir, "netlist.v")
+        if not os.path.exists(netlist):
+            if not args.dry_run:
+                print(f"{design}: no netlist yet; run the netlist stage first")
+            continue
+        materialise_prelude(design, netlist)
+
+        jobs = []
+        if "transport" in stages:
+            jobs += transport_jobs(design, netlist)
+        if "entailment" in stages:
+            jobs += entailment_jobs(design, netlist, args.timeout, args.bound)
+        if jobs:
+            failures += schedule(jobs, args.budget, args.dry_run)
+
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
