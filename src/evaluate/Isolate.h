@@ -40,6 +40,8 @@ struct IsolatedResult {
     // did not report it.
     long peakRssKb = 0;
     bool timedOut = false;
+    bool completionIndependent = true;
+    std::string completionTaint;
 };
 
 // What the child computes. It reports elaboration time separately because
@@ -48,6 +50,10 @@ struct Work {
     prove::Verdict verdict = prove::Verdict::Error;
     std::string detail;
     double elaborationSeconds = 0;
+    // Could a synthesis don't-care have decided this verdict? Crosses back
+    // with it because the check runs in the child, where the design is.
+    bool completionIndependent = true;
+    std::string completionTaint;
 };
 
 // Run `work' in a forked child, killing it after `timeoutSeconds' (0 or less

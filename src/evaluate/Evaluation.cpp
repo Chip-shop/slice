@@ -2,6 +2,7 @@
 
 #include "../automaton/BuechiMonitor.h"
 #include "../frontend/InstanceHarness.h"
+#include "../prove/CompletionCone.h"
 #include "Isolate.h"
 #include "../transport/ConnectionMap.h"
 
@@ -279,6 +280,29 @@ Evaluation evaluate(const EvaluateOptions& options) {
                             return work;
                         }
 
+                        // Before proving: could a don't-care have decided
+                        // this? Cheap, and it scopes the re-runs the
+                        // two-sided verdict protocol needs.
+                        if (!options.taintedSignals.empty()) {
+                            auto cone = prove::completionCone(
+                                child.transitionSystem(), rerooted,
+                                options.taintedSignals);
+                            work.completionIndependent =
+                                cone.completionIndependent;
+                            if (!cone.completionIndependent) {
+                                std::string names;
+                                for (const auto& name : cone.tainted) {
+                                    if (!names.empty()) names += " ";
+                                    names += name;
+                                    if (names.size() > 200) {
+                                        names += " ...";
+                                        break;
+                                    }
+                                }
+                                work.completionTaint = names;
+                            }
+                        }
+
                         auto result = prove::prove(child, rerooted,
                                                    options.prove, given);
                         work.verdict = result.verdict;
@@ -405,6 +429,9 @@ Evaluation evaluate(const EvaluateOptions& options) {
                     "exceeded the memory budget of " +
                     std::to_string(options.memoryLimitGb) + " GB" +
                     (isolated.detail.empty() ? "" : "; " + isolated.detail);
+            landed.transported.completionIndependent =
+                isolated.completionIndependent;
+            landed.transported.completionTaint = isolated.completionTaint;
             landed.transported.seconds = isolated.seconds;
             landed.transported.elaborationSeconds =
                 isolated.elaborationSeconds;
@@ -504,6 +531,13 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
                 << landed.transported.elaborationSeconds
                 << "s elaborating)  "
                 << landed.transported.peakRssKb / 1024 << "MB";
+            // Whether a don't-care could have decided it, when the check
+            // ran at all. Silence means the check was not asked for, not
+            // that the verdict is independent -- the two must not look the
+            // same.
+            if (!landed.transported.completionIndependent)
+                out << "  [completion-dependent: "
+                    << landed.transported.completionTaint << "]";
             if (!landed.transported.detail.empty())
                 out << "  " << landed.transported.detail;
             out << "\n";

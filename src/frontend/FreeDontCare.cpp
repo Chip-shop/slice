@@ -156,6 +156,7 @@ FreeDontCareResult freeDontCares(std::istream& in, std::ostream& out,
             for (std::size_t i = 0; i < found.width; i++)
                 bits.push_back(prefix + "_" + std::to_string(counter++));
             declare.insert(declare.end(), bits.begin(), bits.end());
+            result.names.insert(result.names.end(), bits.begin(), bits.end());
             result.literals++;
             result.wires += bits.size();
 

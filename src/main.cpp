@@ -60,6 +60,13 @@ void usage() {
            "                   them, including the design's own assertions\n"
            "  --timeout S      evaluate: kill an attempt after S seconds and\n"
            "                   record it as a timeout (default: no limit)\n"
+           "  --tainted FILE   evaluate: signals carrying a synthesis\n"
+           "                   don't-care, one per line, as written by\n"
+           "                   `freex --list'. Each verdict then reports\n"
+           "                   whether one could have reached what the\n"
+           "                   property observes\n"
+           "  --out PATH       freex: where to write the rewritten netlist\n"
+           "  --list PATH      freex: where to write the generated names\n"
            "  --memory G       evaluate: cap each attempt at G gigabytes of\n"
            "                   address space; exhaustion is a recorded verdict\n"
            "                   rather than a property of the host\n"
@@ -94,6 +101,8 @@ struct Invocation {
     bool skipMonolithic = false;
     bool entailment = false;
     std::string freeXOutput;
+    std::string freeXList;
+    std::string taintList;
     double timeoutSeconds = 0;
     double memoryLimitGb = 0;
     std::size_t minDepth = 1;
@@ -153,6 +162,10 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.minDepth = std::stoul(next());
         } else if (arg == "--no-monolithic") {
             invocation.skipMonolithic = true;
+        } else if (arg == "--list") {
+            invocation.freeXList = next();
+        } else if (arg == "--tainted") {
+            invocation.taintList = next();
         } else if (arg == "--out") {
             invocation.freeXOutput = next();
         } else if (arg == "--entailment") {
@@ -354,6 +367,16 @@ int runFreeX(const Invocation& invocation) {
     std::cerr << result.literals << " don't-care literal(s) -> "
               << result.wires << " free wire(s) in " << result.modules
               << " module(s)\n";
+
+    // The generated names, for a completion-cone check to treat as tainted.
+    // Written to a companion file rather than stdout so that neither output
+    // can be mistaken for the other.
+    if (!invocation.freeXList.empty()) {
+        std::ofstream list(invocation.freeXList);
+        for (const auto& name : result.names) list << name << "\n";
+        std::cerr << "wrote " << result.names.size() << " name(s) to "
+                  << invocation.freeXList << "\n";
+    }
     return 0;
 }
 
@@ -463,6 +486,12 @@ int runEvaluate(const Invocation& invocation) {
     options.entailment = invocation.entailment;
     options.timeoutSeconds = invocation.timeoutSeconds;
     options.memoryLimitGb = invocation.memoryLimitGb;
+    if (!invocation.taintList.empty()) {
+        std::ifstream list(invocation.taintList);
+        std::string name;
+        while (std::getline(list, name))
+            if (!name.empty()) options.taintedSignals.insert(name);
+    }
     options.minDepth = invocation.minDepth;
     options.propertyFilters = invocation.propertyFilters;
 

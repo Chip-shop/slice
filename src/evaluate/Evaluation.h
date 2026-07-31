@@ -31,6 +31,7 @@
 #define VEVAL_EVALUATE_EVALUATION_H
 
 #include <iosfwd>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,14 @@ struct Attempt {
     // and time alone understates the difference.
     long peakRssKb = 0;
     std::string detail;
+    // Could a synthesis don't-care have decided this? See CompletionCone.h.
+    //
+    // Only meaningful in one direction: true means the verdict stands as it
+    // is, false means it must be re-established under free don't-cares before
+    // it can be believed -- not that it is wrong.
+    bool completionIndependent = true;
+    // The tainted signals, when it is not, so a re-run can be scoped.
+    std::string completionTaint;
 };
 
 // One property at one child, next to the monolithic attempt at the same
@@ -102,6 +111,11 @@ struct EvaluateOptions {
     // Zero means no limit -- which on a real design means the monolithic
     // baseline never returns, so a measurement run wants a limit.
     double timeoutSeconds = 0;
+    // Netlist signals known to carry a synthesis don't-care. When non-empty,
+    // every verdict is accompanied by a cone check saying whether one of them
+    // could have reached what the property observes. Produced by
+    // `veval freex --list'.
+    std::set<std::string> taintedSignals;
     // Cap each attempt's address space, in gigabytes; zero means no cap. A
     // published number needs a stated budget: without one, "decided" and
     // "out of memory" are properties of the host rather than of the method.

@@ -38,6 +38,7 @@
 #include <cstddef>
 #include <iosfwd>
 #include <string>
+#include <vector>
 
 namespace veval {
 namespace frontend {
@@ -49,6 +50,10 @@ struct FreeDontCareResult {
     std::size_t wires = 0;
     // Modules that gained a declaration block.
     std::size_t modules = 0;
+    // The wires introduced, by name. These are exactly the signals a
+    // completion-cone check must treat as tainted: on the rewritten netlist
+    // they ARE the don't-cares.
+    std::vector<std::string> names;
 };
 
 // Rewrite `in' into `out'. Pure text over a Yosys-emitted netlist: the input

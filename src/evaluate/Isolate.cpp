@@ -23,13 +23,17 @@ double since(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
 }
 
-// The child's answer, as bytes: verdict, elaboration time, message length,
-// message. Fixed layout rather than any serialisation library, because the
-// only reader is thirty lines below the only writer.
+// The child's answer, as bytes: verdict, elaboration time, whether a
+// synthesis don't-care could have decided it, then two length-prefixed
+// strings -- the message and, when the answer is that one could have, the
+// tainted signals. Fixed layout rather than any serialisation library,
+// because the only reader is forty lines below the only writer.
 void writeResult(int fd, const Work& work) {
     auto verdict = static_cast<std::int32_t>(work.verdict);
     double elaboration = work.elaborationSeconds;
+    auto independent = static_cast<std::int32_t>(work.completionIndependent);
     auto length = static_cast<std::uint32_t>(work.detail.size());
+    auto taintLength = static_cast<std::uint32_t>(work.completionTaint.size());
 
     auto writeAll = [fd](const void* data, std::size_t size) {
         const char* p = static_cast<const char*>(data);
@@ -46,8 +50,11 @@ void writeResult(int fd, const Work& work) {
 
     writeAll(&verdict, sizeof verdict);
     writeAll(&elaboration, sizeof elaboration);
+    writeAll(&independent, sizeof independent);
     writeAll(&length, sizeof length);
+    writeAll(&taintLength, sizeof taintLength);
     writeAll(work.detail.data(), work.detail.size());
+    writeAll(work.completionTaint.data(), work.completionTaint.size());
 }
 
 // Everything the child wrote, up to end of file.
@@ -154,7 +161,8 @@ IsolatedResult isolate(const std::function<Work()>& work,
     }
 
     constexpr std::size_t header = sizeof(std::int32_t) + sizeof(double) +
-                                   sizeof(std::uint32_t);
+                                   sizeof(std::int32_t) +
+                                   sizeof(std::uint32_t) * 2;
 
     if (payload.size() < header) {
         // The child died without answering -- an abort() inside the engine,
@@ -168,18 +176,28 @@ IsolatedResult isolate(const std::function<Work()>& work,
         return result;
     }
 
-    std::int32_t verdict = 0;
+    std::int32_t verdict = 0, independent = 1;
     double elaboration = 0;
-    std::uint32_t length = 0;
-    std::memcpy(&verdict, payload.data(), sizeof verdict);
-    std::memcpy(&elaboration, payload.data() + sizeof verdict, sizeof elaboration);
-    std::memcpy(&length, payload.data() + sizeof verdict + sizeof elaboration,
-                sizeof length);
+    std::uint32_t length = 0, taintLength = 0;
+    std::size_t at = 0;
+    auto take = [&](void* into, std::size_t size) {
+        std::memcpy(into, payload.data() + at, size);
+        at += size;
+    };
+    take(&verdict, sizeof verdict);
+    take(&elaboration, sizeof elaboration);
+    take(&independent, sizeof independent);
+    take(&length, sizeof length);
+    take(&taintLength, sizeof taintLength);
 
     result.verdict = static_cast<prove::Verdict>(verdict);
     result.elaborationSeconds = elaboration;
-    if (payload.size() >= header + length)
+    result.completionIndependent = independent != 0;
+    if (payload.size() >= header + length) {
         result.detail.assign(payload, header, length);
+        if (payload.size() >= header + length + taintLength)
+            result.completionTaint.assign(payload, header + length, taintLength);
+    }
 
     return result;
 }

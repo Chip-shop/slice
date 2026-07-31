@@ -84,7 +84,9 @@ add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/Reach.cpp)
 target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
 
-add_library(veval_prove STATIC ${VEVAL_SRC}/prove/MonitorProof.cpp)
+add_library(veval_prove STATIC
+    ${VEVAL_SRC}/prove/MonitorProof.cpp
+    ${VEVAL_SRC}/prove/CompletionCone.cpp)
 target_link_libraries(veval_prove PUBLIC veval_frontend veval_automaton)
 
 add_library(veval_evaluate STATIC
