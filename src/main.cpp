@@ -55,6 +55,8 @@ void usage() {
            "  --json           emit JSON instead of text\n"
            "  --certificate F  write a transport certificate to F, for the\n"
            "                   independent checker (transport only)\n"
+           "  --json-out FILE  also write the JSON report to FILE, so one run\n"
+           "                   serves both a reader and the manifest\n"
            "  -I PATH          Verilog include path (repeatable)\n"
            "  -D NAME[=VALUE]  preprocessor define (repeatable)\n"
            "  --verilog        parse as Verilog rather than SystemVerilog\n"
@@ -112,6 +114,7 @@ struct Invocation {
     std::string freeXList;
     std::string taintList;
     std::string certificate;
+    std::string jsonOut;
     double timeoutSeconds = 0;
     double memoryLimitGb = 0;
     std::size_t minDepth = 1;
@@ -177,6 +180,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.taintList = next();
         } else if (arg == "--certificate") {
             invocation.certificate = next();
+        } else if (arg == "--json-out") {
+            invocation.jsonOut = next();
         } else if (arg == "--out") {
             invocation.freeXOutput = next();
         } else if (arg == "--blind") {
@@ -438,6 +443,20 @@ int runTransport(const Invocation& invocation) {
         veval::transport::writeJson(transports, std::cout, set.unsupported);
     else
         veval::transport::writeText(transports, std::cout);
+
+    // Both forms from one elaboration.
+    //
+    // The two are for different readers -- text for a person, JSON for the
+    // manifest -- and running the tool twice to get them would double the
+    // chip boundary's seven minutes and, worse, leave two runs that could in
+    // principle disagree. The manifest's whole claim is that every candidate
+    // pair is accounted for exactly once; it should not be reading a
+    // different execution from the one a human checked.
+    if (!invocation.jsonOut.empty()) {
+        std::ofstream file(invocation.jsonOut);
+        veval::transport::writeJson(transports, file, set.unsupported);
+        std::cerr << "wrote JSON report to " << invocation.jsonOut << "\n";
+    }
 
     // A separate file, and off by default. The certificate carries whole
     // expression trees plus the elaborated equalities behind them, so it is

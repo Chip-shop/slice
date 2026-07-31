@@ -318,11 +318,18 @@ def transport_jobs(design, netlist):
         for src, name in d.prelude:
             argv.append(os.path.join(os.path.dirname(netlist), name))
             inputs.append(os.path.join(sources_root(design, netlist), src))
-        argv += [spec, netlist, "--top", f"{boundary}_spec", "--verilog"]
+        argv += [spec, netlist, "--top", f"{boundary}_spec", "--verilog",
+                 "--json-out", "OUT"]
         for inc in d.includes:
             argv.append("-I" + os.path.join(sources_root(design, netlist), inc))
-        jobs.append(Job(design, "transport", boundary, argv, inputs,
-                        RESERVE["transport"]))
+        job = Job(design, "transport", boundary, argv, inputs,
+                  RESERVE["transport"])
+        # The output path is only known once the key, and so the directory,
+        # is. Text goes to out.txt for a reader; the same run writes the JSON
+        # the manifest consumes, so the two can never be different executions.
+        job.argv = [a if a != "OUT" else os.path.join(job.dir, "out.json")
+                    for a in job.argv]
+        jobs.append(job)
     return jobs
 
 

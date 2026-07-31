@@ -45,7 +45,12 @@ def landings(path):
     produces and is preferred: the text form is for people and its shape is
     not a promise.
     """
-    if path.endswith(".json"):
+    # Sniffed, not taken from the extension: the runner writes every stage's
+    # output to `out.txt' whatever form it is in, so the name says nothing.
+    with open(path, errors="replace") as probe:
+        looks_json = probe.read(1).strip() == "{"
+
+    if looks_json:
         document = json.load(open(path, errors="replace"))
         return {(t["property"], t["instance"])
                 for t in document.get("transports", [])
