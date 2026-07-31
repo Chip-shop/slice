@@ -143,7 +143,11 @@ def rebuild(equalities):
     types = {}
 
     for equality in equalities:
-        if node_id(equality) != "equal" or len(sub(equality)) != 2:
+        # The id is `=', not `equal'. Written out rather than guessed: an id
+        # that never matches makes every class a singleton, every landing
+        # `unverified', and nothing else -- which is the right direction to
+        # fail in, and is how this was caught, but it checks nothing.
+        if node_id(equality) != "=" or len(sub(equality)) != 2:
             continue
         left, right = strip_casts(sub(equality)[0]), strip_casts(sub(equality)[1])
         left_name, right_name = symbol_name(left), symbol_name(right)
@@ -185,8 +189,19 @@ def symbol_node(name, type_node):
 
 def check(landing, classes, types):
     """(status, detail). Never returns a pass it could not establish."""
-    instance = landing["instance"] + "."
     source, transported = landing["source"], landing["transported"]
+
+    # The two namings have to be related, and this checker relates them with
+    # its own rule rather than being handed the mapping. Landings name the
+    # instance the way a reader would (`reason_unit.u_slice'); the elaborated
+    # equalities carry the frontend's identifiers
+    # (`Verilog::$root.reason_unit.u_slice.rst'). A name is inside the
+    # instance when the instance path appears in it at a component boundary.
+    path = landing["instance"]
+
+    def inside(name):
+        return name.startswith(path + ".") or ("." + path + ".") in name
+
 
     if landing["result"] != "full":
         # A partial landing carries only some bits, and checking it means
@@ -200,9 +215,18 @@ def check(landing, classes, types):
         # The port is whatever member of this signal's class lives inside the
         # target instance. Derived, not read from the tool's map.
         members = classes.members().get(classes.find(atom), [atom])
-        ports = sorted(m for m in members if m.startswith(instance))
+        ports = sorted(m for m in members if inside(m))
         if not ports:
-            return "unverified", f"no equality carries {atom} into {instance}"
+            # Usually not a missing equality: the tool rebased a bit select
+            # onto a port that carries only some of the signal, so there is no
+            # whole-signal rename to find. Verifying that means redoing the
+            # segment arithmetic, which this does not yet do -- said plainly,
+            # because "no equality carries it" would point a reader at the
+            # certificate when the gap is here.
+            if landing["claimed_rebases"]:
+                return "unverified", ("rebased bit select: segment arithmetic "
+                                      "not rebuilt")
+            return "unverified", f"no equality carries {atom} into {path}"
         if len(ports) > 1:
             # More than one port of this instance is the same net. Either is a
             # correct rename, so agreeing with the tool's pick is not evidence
@@ -213,7 +237,7 @@ def check(landing, classes, types):
                              for entry in landing["claimed_substitution"]
                              if entry["from"] == atom)]
             if len(picked) != 1:
-                return "unverified", (f"{atom} reaches {instance} through "
+                return "unverified", (f"{atom} reaches {path} through "
                                       f"{len(ports)} ports")
             ports = picked
         mapping[atom] = symbol_node(ports[0], types.get(ports[0]))
@@ -243,11 +267,18 @@ def check(landing, classes, types):
 # `done' means. Each mutation below is applied to a certificate that verifies
 # clean, and each must produce a MISMATCH.
 
-def corrupt(document, kind):
-    landings = [l for l in document["landings"] if l["result"] == "full"]
-    if not landings:
-        raise SystemExit("no full landing to corrupt")
-    landing = landings[0]
+def corrupt(document, kind, verified):
+    """Mutate a landing that currently VERIFIES CLEAN, and only such a one.
+
+    Corrupting an already-`unverified' landing tests nothing: the checker
+    stops before it ever compares the trees, reports unverified as it did
+    before, and the corruption is scored MISSED for a reason that has nothing
+    to do with whether the checker can detect it. Both of the first two
+    corruption tests failed exactly this way.
+    """
+    if not verified:
+        raise SystemExit("no landing verifies clean: nothing to corrupt")
+    landing = verified[0]
 
     if kind == "drop-entry":
         # An equality removed from the evidence: the checker can no longer
@@ -262,6 +293,12 @@ def corrupt(document, kind):
         # Two atoms exchanged in the TRANSPORTED monitor. Structurally a
         # perfectly good monitor; about the wrong signals.
         atoms = landing["transported"]["atoms"]
+        if len(atoms) < 2:
+            for other in verified:
+                if len(other["transported"]["atoms"]) >= 2:
+                    landing = other
+                    atoms = landing["transported"]["atoms"]
+                    break
         if len(atoms) < 2:
             raise SystemExit("need a landing with two atoms to swap")
         a, b = atoms[0], atoms[1]
@@ -300,9 +337,16 @@ def main():
     if document.get("format") != "veval-transport-certificate/1":
         raise SystemExit(f"not a certificate: {document.get('format')!r}")
 
-    expect = corrupt(document, args.corrupt) if args.corrupt else ""
-
     classes, types = rebuild(document["evidence"]["equalities"])
+
+    expect = ""
+    if args.corrupt:
+        # The clean pass first, so the corruption lands on something the
+        # checker actually checks.
+        clean = [l for l in document["landings"]
+                 if check(l, classes, types)[0] == "verified"]
+        expect = corrupt(document, args.corrupt, clean)
+        classes, types = rebuild(document["evidence"]["equalities"])
 
     counts = collections.Counter()
     findings = []
