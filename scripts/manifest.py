@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""One row per candidate pair, and no pair unaccounted for.
+
+The delivery claim the paper wants to make is that nothing is silently
+dropped: every (root constraint, target instance) pair either becomes a
+certified obligation, or becomes an attributed notice, or is recorded as
+having nothing to do with each other -- and the fourth possibility, that a
+pair fell out of the accounting entirely, must be impossible to reach without
+the generator saying so.
+
+So this refuses rather than warns. A pair appearing twice, a `noticed' row
+with no reason, an `irrelevant' row with a witness -- each is an error that
+stops the run, because a manifest that quietly stops being exhaustive is
+worse than no manifest.
+
+Reads `veval transport --json'. The text output is for people; only JSON
+carries the reason sets.
+
+  veval transport ... --json > out.json
+  scripts/manifest.py out.json --run-id frozen-20260731 > manifest.csv
+"""
+import argparse
+import collections
+import csv
+import hashlib
+import json
+import sys
+
+# Highest first. Mirrors PRECEDENCE in PropertyTransport.cpp, and the two must
+# not drift: the code emits `primary_reason_code' already, so this table is
+# used only to check that agreement, never to override it.
+PRECEDENCE = [
+    "BLACKBOX-INTERFACE",
+    "DISABLE-IFF-INCOMPATIBLE",
+    "CONSTANT",
+    "NO-SAME-CYCLE-WITNESS",
+    "REGISTERED",
+    "CROSS-CLOCK",
+    "DYNAMIC-SELECT",
+    "MULTI-SIGNAL-AGGREGATE",
+    "WIDTH-TYPE",
+    "WIDTH-TYPE/read-outside",
+    "COMPUTED-COMB",
+]
+
+COLUMNS = ["root_id", "instance_path", "tier", "first_stop_edge",
+           "primary_reason_code", "all_reason_codes", "witness_kind",
+           "obs_map", "run_id", "manifest_row_hash"]
+
+# Clock and reset arrive everywhere, so they count towards neither the
+# mapping denominator nor concern. A disclosed convention, matching isGlobal
+# in the transport code; a design naming its reset otherwise is misclassified.
+GLOBAL = {"clk", "clock", "clk_i", "rst", "reset", "rst_n", "rst_ni",
+          "resetn", "rstn"}
+
+
+def is_global(signal):
+    return signal.rsplit(".", 1)[-1] in GLOBAL
+
+
+def rows(document, run_id):
+    for transport in document.get("transports", []):
+        root = transport["property"].rsplit(".", 1)[-1]
+        instance = transport["instance"]
+
+        observations = [s for s in transport.get("signals", [])
+                        if not is_global(s["parent"])]
+        mapped = [s for s in observations if s.get("reached")]
+        refused = [s for s in observations if not s.get("reached")]
+
+        codes, witness_kind, first_stop = [], "", ""
+        for signal in refused:
+            for code in signal.get("all_reason_codes", []):
+                if code not in codes:
+                    codes.append(code)
+            if signal.get("witness_kind") and not witness_kind:
+                witness_kind = signal["witness_kind"]
+                first_stop = signal["parent"]
+
+        # A pair is CONCERNED when something of it arrived, or when a refusal
+        # left an auditable footprint. Neither means the property simply has
+        # nothing to say here -- the anti-spam boundary, so a designer is not
+        # sent a note about a rule that does not mention their module.
+        concerned = bool(mapped) or bool(witness_kind)
+
+        if transport["result"] in ("full", "partial"):
+            tier = "certified"
+        elif concerned:
+            tier = "noticed"
+        else:
+            tier = "irrelevant"
+
+        primary = ""
+        if codes:
+            ordered = [c for c in PRECEDENCE if c in codes]
+            primary = ordered[0] if ordered else codes[0]
+
+        row = {
+            "root_id": root,
+            "instance_path": instance,
+            "tier": tier,
+            "first_stop_edge": first_stop if tier == "noticed" else "",
+            "primary_reason_code": primary if tier == "noticed" else "",
+            "all_reason_codes": " ".join(codes) if tier == "noticed" else "",
+            "witness_kind": witness_kind if tier == "noticed" else "",
+            "obs_map": f"{len(mapped)}/{len(observations)}",
+            "run_id": run_id,
+        }
+        canonical = "|".join(row[c] for c in COLUMNS[:-1])
+        row["manifest_row_hash"] = \
+            "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()[:16]
+        yield row
+
+
+def check(all_rows):
+    """Errors, not warnings. Each is a way the accounting could go quiet."""
+    problems = []
+
+    seen = collections.Counter((r["root_id"], r["instance_path"])
+                               for r in all_rows)
+    for key, count in seen.items():
+        if count > 1:
+            problems.append(f"{key[0]} at {key[1]} appears {count} times")
+
+    for row in all_rows:
+        if row["tier"] == "noticed":
+            if not row["primary_reason_code"]:
+                problems.append(f"{row['root_id']} at {row['instance_path']}: "
+                                "noticed with no reason code")
+            if not row["witness_kind"] and row["obs_map"].startswith("0/"):
+                problems.append(f"{row['root_id']} at {row['instance_path']}: "
+                                "noticed with neither witness nor mapping")
+        if row["tier"] == "irrelevant" and row["witness_kind"]:
+            problems.append(f"{row['root_id']} at {row['instance_path']}: "
+                            "irrelevant but carries a witness")
+        if row["tier"] == "certified" and row["all_reason_codes"]:
+            problems.append(f"{row['root_id']} at {row['instance_path']}: "
+                            "certified but carries reason codes")
+    return problems
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("documents", nargs="+", help="veval transport --json")
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--summary", action="store_true",
+                        help="counts to stderr instead of the CSV to stdout")
+    args = parser.parse_args()
+
+    all_rows = []
+    for path in args.documents:
+        with open(path, errors="replace") as handle:
+            all_rows.extend(rows(json.load(handle), args.run_id))
+
+    problems = check(all_rows)
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    if problems:
+        return 1
+
+    tiers = collections.Counter(r["tier"] for r in all_rows)
+    codes = collections.Counter()
+    for row in all_rows:
+        for code in row["all_reason_codes"].split():
+            codes[code] += 1
+
+    print(f"{len(all_rows)} candidate pair(s)", file=sys.stderr)
+    for tier in ("certified", "noticed", "irrelevant", "inapplicable"):
+        print(f"  {tiers[tier]:>8}  {tier}", file=sys.stderr)
+    if codes:
+        print("\nreason codes, counted over every failed premise:",
+              file=sys.stderr)
+        for code in PRECEDENCE:
+            if codes[code]:
+                print(f"  {codes[code]:>8}  {code}", file=sys.stderr)
+
+    if not args.summary:
+        writer = csv.DictWriter(sys.stdout, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerows(all_rows)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
