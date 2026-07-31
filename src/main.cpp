@@ -304,6 +304,22 @@ int runReach(const Invocation& invocation) {
     return 0;
 }
 
+// Say which properties never became monitors, and why.
+//
+// A refusal that only happens internally is indistinguishable from a
+// property that was never written. The X/Z guard makes this concrete: a
+// specification using `===' is silently absent from the results unless the
+// refusal is printed, and the author has no way to learn that their property
+// was dropped rather than transported.
+//
+// Written to stderr so it cannot corrupt the stdout the analysis scripts
+// parse.
+void reportRefusals(const veval::automaton::MonitorSet& set) {
+    for (const auto& refused : set.unsupported)
+        std::cerr << "not converted -- " << refused.property << ": "
+                  << refused.reason << "\n";
+}
+
 int runTransport(const Invocation& invocation) {
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
@@ -311,6 +327,7 @@ int runTransport(const Invocation& invocation) {
         veval::automaton::monitors(design.transitionSystem(),
                                    design.messageHandler()),
         invocation.propertyFilters);
+    reportRefusals(set);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
     auto transports = veval::transport::transportAll(set, edges, aliases);
@@ -332,6 +349,7 @@ int runProve(const Invocation& invocation) {
         veval::automaton::monitors(design.transitionSystem(),
                                    design.messageHandler()),
         invocation.propertyFilters);
+    reportRefusals(monitors);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
     auto transports = veval::transport::transportAll(monitors, edges, aliases);

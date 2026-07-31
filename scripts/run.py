@@ -74,6 +74,28 @@ RESERVE = {
 # Named rather than discovered, because discovering it costs a host.
 WIDE = {"plena", "vmachine", "matrix_sram"}
 
+# Tiers, cheapest first.
+#
+# The waste on 2026-07-31 was not that the experiments are slow. It was
+# running the slowest one while the inputs were still moving: the
+# specification changed six times that afternoon -- two tautologies deleted, a
+# build-configuration constraint added, an inertness rule split in two -- and
+# each change invalidated an entailment campaign that had been running for
+# hours. The ordering matters in one direction only. Nothing tier 3 concludes
+# is changed by a tier 0-2 result; everything tier 3 concludes is invalidated
+# by a specification edit. So tier 3 runs last, once, and only when asked.
+#
+#   0  seconds    unit tests, and the entailment criterion still separating
+#                 the two known-opposite cases in benchmark/entailment_unit.sv
+#   1  minutes    ONE small boundary end to end, per design: does the
+#                 specification parse, does sigma exist, does round-trip hold
+#   2  hours      every boundary, transport only -- the coverage numbers
+#   3  overnight  entailment and proofs: the 110 GB tail, run once at freeze
+#
+# `--tier 3' has to be asked for by name. A bare `run.py all' stops at 2.
+TIER = {"netlist": 1, "transport": 2, "entailment": 3}
+SMOKE = "fp_alu"
+
 
 class Design:
     """A subject, and how to get a netlist out of it."""
@@ -341,6 +363,11 @@ def main():
                         help="gigabytes of RAM the scheduler may commit")
     parser.add_argument("--timeout", type=int, default=3600)
     parser.add_argument("--bound", type=int, default=10)
+    parser.add_argument("--tier", type=int, default=2,
+                        help="highest tier to run: 1 netlist, 2 transport, "
+                             "3 entailment and proofs (must be asked for)")
+    parser.add_argument("--smoke", action="store_true",
+                        help="tier 1: one small boundary end to end")
     parser.add_argument("-n", "--dry-run", action="store_true")
     parser.add_argument("--status", action="store_true")
     args = parser.parse_args()
@@ -366,10 +393,14 @@ def main():
         materialise_prelude(design, netlist)
 
         jobs = []
-        if "transport" in stages:
+        if "transport" in stages and args.tier >= TIER["transport"]:
             jobs += transport_jobs(design, netlist)
-        if "entailment" in stages:
+        if "entailment" in stages and args.tier >= TIER["entailment"]:
             jobs += entailment_jobs(design, netlist, args.timeout, args.bound)
+        elif "entailment" in stages:
+            print("entailment is tier 3; ask for it with --tier 3")
+        if args.smoke:
+            jobs = [j for j in jobs if j.label == SMOKE]
         if jobs:
             failures += schedule(jobs, args.budget, args.dry_run)
 
