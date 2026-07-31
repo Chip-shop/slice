@@ -110,13 +110,27 @@ def render(row, source, provenance):
     if row["first_stop_edge"]:
         out.append(f"  stopped: ⟨notice⟩{row['first_stop_edge']}")
     out.append("")
-    out.append("first_stop:")
-    out.append(f"  owner_instance: ⟨notice⟩{row['instance_path']}")
-    out.append(f"  primary_reason_code: {row['primary_reason_code']}")
-    if len(codes) > 1:
-        out.append(f"  all_reason_codes: {' '.join(codes)}")
-    if row["witness_kind"]:
-        out.append(f"  witness_kind: {row['witness_kind']}")
+    if row["primary_reason_code"]:
+        out.append("first_stop:")
+        out.append(f"  owner_instance: ⟨notice⟩{row['instance_path']}")
+        out.append(f"  primary_reason_code: {row['primary_reason_code']}")
+        if len(codes) > 1:
+            out.append(f"  all_reason_codes: {' '.join(codes)}")
+        if row["witness_kind"]:
+            out.append(f"  witness_kind: {row['witness_kind']}")
+    else:
+        # Nothing was refused. This module hears about the rule because part
+        # of it is ABOUT something here, and the rest of it is about signals
+        # with no relationship to this module that the tool could find. Saying
+        # "first stop: <code>" would invent a refusal that did not happen, so
+        # the shape of the message changes rather than a code being made up.
+        out.append("no_refusal:")
+        out.append(f"  owner_instance: ⟨notice⟩{row['instance_path']}")
+        out.append("  note: part of this rule is about signals in this "
+                   "module; the")
+        out.append("        rest names signals with no relationship to it "
+                   "that this")
+        out.append("        tool could establish. Nothing was refused.")
     out.append("")
     out.append(f"run_id: {row['run_id']}")
     out.append(f"manifest_row_hash: {row['manifest_row_hash']}")

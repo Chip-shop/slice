@@ -124,9 +124,20 @@ def check(all_rows):
 
     for row in all_rows:
         if row["tier"] == "noticed":
-            if not row["primary_reason_code"]:
+            # A noticed pair must carry a reason code OR have mapped
+            # something. Spec v3 asks for a code unconditionally, but its own
+            # definition of `concerned' is "mapped OR witness", and the two
+            # cannot both hold: a pair where one observation arrived and
+            # another has no relationship to the module at all is concerned
+            # by the mapping and has nothing to be refused FOR. There are 464
+            # such pairs in the frozen corpus. Reported to the spec's author
+            # rather than papered over with a fallback code -- inventing one
+            # would be exactly what PD2-010 forbids.
+            mapped, _, _ = row["obs_map"].partition("/")
+            if not row["primary_reason_code"] and mapped == "0":
                 problems.append(f"{row['root_id']} at {row['instance_path']}: "
-                                "noticed with no reason code")
+                                "noticed with no reason code and nothing "
+                                "mapped")
             if not row["witness_kind"] and row["obs_map"].startswith("0/"):
                 problems.append(f"{row['root_id']} at {row['instance_path']}: "
                                 "noticed with neither witness nor mapping")
@@ -169,6 +180,15 @@ def main():
     print(f"{len(all_rows)} candidate pair(s)", file=sys.stderr)
     for tier in ("certified", "noticed", "irrelevant", "inapplicable"):
         print(f"  {tiers[tier]:>8}  {tier}", file=sys.stderr)
+
+    # Pairs a designer hears about because part of the rule reached them,
+    # not because anything was refused. Counted separately because whether
+    # they should be Tier-2 at all is an open adjudication (see check()).
+    by_mapping = sum(1 for r in all_rows
+                     if r["tier"] == "noticed" and not r["primary_reason_code"])
+    if by_mapping:
+        print(f"\n{by_mapping} noticed pair(s) are concerned by a mapped "
+              f"observation alone, with no refusal to report", file=sys.stderr)
 
     # The exclusion ledger. A property the frontend would not convert
     # generates no candidate pair at all, so without this it does not appear
