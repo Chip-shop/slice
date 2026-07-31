@@ -493,10 +493,29 @@ def main():
                         help="tier 1: one small boundary end to end")
     parser.add_argument("-n", "--dry-run", action="store_true")
     parser.add_argument("--status", action="store_true")
+    parser.add_argument("--paths", action="store_true",
+                        help="print the run directory of each job this "
+                             "invocation would schedule, and nothing else")
     args = parser.parse_args()
 
     if args.status or args.design is None:
         status()
+        return 0
+
+    if args.paths:
+        # The manifest has to read THIS run's outputs, not whichever stale
+        # directories a glob happens to match. The keys are derived here
+        # anyway, so ask for them rather than paste them.
+        for design in (list(DESIGNS) if args.design == "all" else [args.design]):
+            netlist = os.path.join(netlist_job(design).dir, "netlist.v")
+            jobs = []
+            if args.stage in (None, "all", "transport"):
+                jobs += transport_jobs(design, netlist)
+            if args.stage in ("entailment",):
+                jobs += entailment_jobs(design, netlist, args.timeout,
+                                        args.bound)
+            for job in jobs:
+                print(job.dir)
         return 0
 
     designs = list(DESIGNS) if args.design == "all" else [args.design]
