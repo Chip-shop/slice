@@ -18,6 +18,69 @@
 namespace veval {
 namespace transport {
 
+// The frozen precedence table, highest first (讨论.md "三方合流裁定" v1).
+//
+// The order is endorsed by the formal side and mirrors the order in which
+// formal core v2 presents the judgment's rules, so that a notice saying
+// "stopped at premise X" and the paper's rule named X are the same thing.
+//
+// Two placements are load-bearing rather than aesthetic. ComputedComb is
+// LAST, globally: as a within-stage fallback it masked every later premise,
+// and MultiSignalAggregate could not be reported by any input. And
+// NoSameCycleWitness sits above the slice side-conditions because a timing
+// failure is the more fundamental fact -- which bits carry is moot if they
+// carry a cycle late.
+const ReasonCode PRECEDENCE[] = {
+    ReasonCode::BlackboxInterface,
+    ReasonCode::DisableIffIncompatible,
+    ReasonCode::Constant,
+    ReasonCode::NoSameCycleWitness,
+    ReasonCode::Registered,
+    ReasonCode::CrossClock,
+    ReasonCode::DynamicSelect,
+    ReasonCode::MultiSignalAggregate,
+    ReasonCode::WidthType,
+    ReasonCode::ReadOutsideSlice,
+    ReasonCode::ComputedComb,
+};
+
+std::string toString(ReasonCode code) {
+    switch (code) {
+        case ReasonCode::BlackboxInterface:
+            return "BLACKBOX-INTERFACE";
+        case ReasonCode::DisableIffIncompatible:
+            return "DISABLE-IFF-INCOMPATIBLE";
+        case ReasonCode::Constant:
+            return "CONSTANT";
+        case ReasonCode::NoSameCycleWitness:
+            return "NO-SAME-CYCLE-WITNESS";
+        case ReasonCode::Registered:
+            return "REGISTERED";
+        case ReasonCode::CrossClock:
+            return "CROSS-CLOCK";
+        case ReasonCode::DynamicSelect:
+            return "DYNAMIC-SELECT";
+        case ReasonCode::MultiSignalAggregate:
+            return "MULTI-SIGNAL-AGGREGATE";
+        case ReasonCode::WidthType:
+            return "WIDTH-TYPE";
+        case ReasonCode::ReadOutsideSlice:
+            // Renders under WIDTH-TYPE until the closed-set extension is
+            // adjudicated; see the note in 讨论.md, 2026-08-01.
+            return "WIDTH-TYPE/read-outside";
+        case ReasonCode::ComputedComb:
+            return "COMPUTED-COMB";
+    }
+    return "?";
+}
+
+ReasonCode primaryReason(const std::vector<ReasonCode>& reasons) {
+    for (auto candidate : PRECEDENCE)
+        for (auto reason : reasons)
+            if (reason == candidate) return candidate;
+    return ReasonCode::ComputedComb;
+}
+
 std::string toString(TransportResult result) {
     switch (result) {
         case TransportResult::Full:
@@ -107,6 +170,14 @@ struct Inverse {
     std::map<irep_idt, BindingKind> partial;
     // parent signal -> the port it feeds through parent-side computation
     std::map<irep_idt, std::string> computed;
+    // parent signal -> which side-conditions its refused Partial bindings
+    // violate. Populated only for bindings asSlice turned down.
+    std::map<irep_idt, std::vector<ReasonCode>> partialShapes;
+    // Parent signals whose only route into this child is a port tied to a
+    // literal. Recorded so the refusal can name CONSTANT rather than fall to
+    // the "nothing to do with this instance" default -- a tied-off port is a
+    // fact about the design worth reporting, not an absence.
+    std::set<irep_idt> constants;
 };
 
 // The runs of one symbol a binding selects.
@@ -116,6 +187,69 @@ struct Inverse {
 // same single symbol -- a constant filler, a second signal, arithmetic --
 // makes the binding something other than a view of that signal, and the
 // answer is no runs at all rather than a partial guess.
+// Which admitted-fragment side-conditions does this binding violate?
+//
+// Answered from the binding's shape, exhaustively -- a binding can violate
+// more than one, and an earlier design that returned only the first made one
+// of the codes unreachable by any input. Consulted only when asSlice has
+// already refused; it explains a refusal and never licenses one.
+std::vector<ReasonCode> whySliceRefused(const PortBinding& binding) {
+    std::vector<ReasonCode> reasons;
+    bool dynamicIndex = false, secondSignal = false, notASelect = false;
+    irep_idt seen;
+
+    std::function<void(const exprt&)> look = [&](const exprt& expr) {
+        const exprt* e = &expr;
+        while (e->id() == ID_typecast) e = &to_typecast_expr(*e).op();
+
+        const exprt* src = nullptr;
+        if (e->id() == ID_extractbits) {
+            const auto& extract = to_extractbits_expr(*e);
+            if (!numeric_cast<mp_integer>(extract.index()).has_value())
+                dynamicIndex = true;
+            src = &extract.src();
+        } else if (e->id() == ID_extractbit) {
+            const auto& extract = to_extractbit_expr(*e);
+            if (!numeric_cast<mp_integer>(extract.index()).has_value())
+                dynamicIndex = true;
+            src = &extract.src();
+        } else if (e->id() == ID_symbol) {
+            src = e;
+        } else if (e->is_constant()) {
+            // Constant fill inside a concatenation: the port is not a view of
+            // one signal, it is a signal padded out.
+            secondSignal = true;
+            return;
+        } else {
+            notASelect = true;
+            return;
+        }
+
+        if (src->id() != ID_symbol) {
+            notASelect = true;
+            return;
+        }
+        auto name = to_symbol_expr(*src).get_identifier();
+        if (seen.empty())
+            seen = name;
+        else if (seen != name)
+            secondSignal = true;
+    };
+
+    const exprt* top = &binding.parentExpr;
+    while (top->id() == ID_typecast) top = &to_typecast_expr(*top).op();
+    if (top->id() == ID_concatenation)
+        for (const auto& op : top->operands()) look(op);
+    else
+        look(*top);
+
+    if (dynamicIndex) reasons.push_back(ReasonCode::DynamicSelect);
+    if (secondSignal) reasons.push_back(ReasonCode::MultiSignalAggregate);
+    if (notASelect) reasons.push_back(ReasonCode::ComputedComb);
+    if (reasons.empty()) reasons.push_back(ReasonCode::WidthType);
+    return reasons;
+}
+
 std::optional<Slice> asSlice(const PortBinding& binding) {
     auto width_of = [](const typet& type) -> mp_integer {
         if (type.id() == ID_bool) return 1;
@@ -310,6 +444,97 @@ bool unrebase(exprt& expr, const symbol_exprt& port, const symbol_exprt& name,
     return true;
 }
 
+// Delayed drives: which signals reach a register's input.
+//
+// Sigma is read from invar(), and a register is not there. `always_ff q <= d'
+// appears in trans() as `next(q) == d' and nowhere in invar(), so a property
+// naming d, transported towards a child whose port is bound to q, finds no
+// entry for d at all and gets reported as "does not reach this instance" --
+// which is false. It does reach; it arrives a cycle later.
+//
+// This map exists ONLY to say that in a refusal. It is never consulted while
+// building a substitution, and the function that builds substitutions does
+// not take it as a parameter, so the blindness is structural rather than
+// remembered. A property about this cycle must never be rewritten onto a
+// signal that holds the value one cycle later.
+using DelayedDrives = std::map<irep_idt, std::set<irep_idt>>;
+
+// Is this instance's module a blackbox -- an interface with no body?
+//
+// Only reads of its INTERNALS fail: a landing on its ports is an ordinary
+// landing and may be certified. The interface contract survives the body
+// being abstracted away.
+bool looksBlackboxed(const InstanceEdge&) {
+    // Placeholder until the netlist-level body check lands with A5; the
+    // premise is wired in so the code path and the manifest column exist,
+    // and it reports nothing until it can report truthfully.
+    return false;
+}
+
+// Why asSlice refused a binding the classifier had called Partial.
+//
+// Re-derived from the binding rather than remembered, because asSlice returns
+// only success or failure. That is a small duplication of its shape tests,
+// and the golden corpus (benchmark/reason_unit.sv) keeps the two in step: if
+// they ever disagree, a case there reports the wrong code.
+//
+// Exhaustive, like everything else here: an aggregate that ALSO indexes
+// dynamically records both.
+void attributeSlice(SignalFate& fate, const irep_idt& key,
+                    const Inverse& inverse) {
+    auto shapes = inverse.partialShapes.find(key);
+    if (shapes == inverse.partialShapes.end() || shapes->second.empty()) {
+        // Classified Partial with no recorded shape at all: the binding kind
+        // is the only thing known about it.
+        fate.reasons.push_back(ReasonCode::ComputedComb);
+        return;
+    }
+    for (auto shape : shapes->second) fate.reasons.push_back(shape);
+}
+
+// Record every premise this observation fails.
+//
+// No early exit anywhere: exhaustiveness is what makes `all_reason_codes'
+// stable under a revision of the precedence table, and it is what stopped
+// the fallback from masking MULTI-SIGNAL-AGGREGATE.
+void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
+               const DelayedDrives& delayed, bool blackboxTarget) {
+    if (blackboxTarget) fate.reasons.push_back(ReasonCode::BlackboxInterface);
+
+    if (inverse.constants.count(key))
+        fate.reasons.push_back(ReasonCode::Constant);
+
+    // Timing. The base code is the ABSENCE of same-cycle evidence, not the
+    // presence of a register: a port bound to a register's output is a
+    // legitimate same-cycle landing. An upgrade to REGISTERED needs the
+    // sequential path as auditable evidence, and is added by A3; until then
+    // the base code stands alone and says only what is known.
+    auto reachesLater = delayed.find(key);
+    if (reachesLater != delayed.end() && !reachesLater->second.empty())
+        fate.reasons.push_back(ReasonCode::NoSameCycleWitness);
+
+    auto computed = inverse.computed.find(key);
+    if (computed != inverse.computed.end()) {
+        fate.through = BindingKind::Computed;
+        fate.blockedBy =
+            "the parent computes what it drives into " + computed->second;
+        fate.witnessKind = "computed-term";
+        fate.witness = computed->second;
+        fate.reasons.push_back(ReasonCode::ComputedComb);
+    }
+
+    if (fate.reasons.empty()) {
+        // Nothing about this instance mentions the signal at all. Not a
+        // refusal of anything -- the property simply has nothing to say
+        // here, and this pair is `irrelevant' rather than `noticed'.
+        fate.blockedBy = "does not reach this instance";
+        return;
+    }
+
+    if (fate.blockedBy.empty())
+        fate.blockedBy = toString(primaryReason(fate.reasons));
+}
+
 Inverse invert(const InstanceEdge& edge,
                const std::map<irep_idt, irep_idt>& aliases) {
     Inverse inverse;
@@ -359,6 +584,18 @@ Inverse invert(const InstanceEdge& edge,
                         }
                     }
 
+                    else {
+                        // asSlice refused it: record WHY, so a refusal can
+                        // name the side-condition instead of the bucket.
+                        auto& shapes =
+                            inverse.partialShapes[canonical(
+                                symbol.get_identifier())];
+                        for (auto reason : whySliceRefused(binding))
+                            if (std::find(shapes.begin(), shapes.end(),
+                                          reason) == shapes.end())
+                                shapes.push_back(reason);
+                    }
+
                     inverse.partial.emplace(canonical(symbol.get_identifier()),
                                             BindingKind::Partial);
                 }
@@ -372,7 +609,12 @@ Inverse invert(const InstanceEdge& edge,
                 break;
 
             case BindingKind::Constant:
-                // Carries no parent signal, so nothing to invert.
+                // Carries no parent signal, so nothing to invert -- but note
+                // which signals were bound this way, so the refusal can say
+                // so instead of reporting the instance as unrelated.
+                for (const auto& symbol : symbols)
+                    inverse.constants.insert(
+                        canonical(symbol.get_identifier()));
                 break;
         }
     }
@@ -382,6 +624,7 @@ Inverse invert(const InstanceEdge& edge,
     for (const auto& entry : inverse.whole) {
         inverse.partial.erase(entry.first);
         inverse.computed.erase(entry.first);
+        inverse.constants.erase(entry.first);
     }
 
     return inverse;
@@ -407,6 +650,14 @@ Transport transportDown(const automaton::Monitor& monitor,
     transport.edge = edge;
 
     const auto inverse = invert(edge, aliases);
+
+    // Attribution inputs. The delayed-drive map is empty until A3 builds it
+    // from trans(); passing it here now fixes the shape of the call so that
+    // adding the data later is one line and cannot accidentally reach the
+    // substitution path -- which takes no such parameter and never will.
+    static const DelayedDrives noDelayedDrives;
+    const DelayedDrives& delayed = noDelayedDrives;
+    const bool blackboxTarget = looksBlackboxed(edge);
 
     auto canonical = [&aliases](const irep_idt& name) {
         auto it = aliases.find(name);
@@ -547,23 +798,60 @@ Transport transportDown(const automaton::Monitor& monitor,
                 continue;
             }
 
+            // Two different failures share this branch and must not share a
+            // code. The classifier said Partial -- some view of this signal
+            // reaches the child -- and then either
+            //
+            //   runs recorded, reads outside      the binding is clean and
+            //                                     carries specific bits; THIS
+            //                                     property reads others. A
+            //                                     property over the carried
+            //                                     bits would transport across
+            //                                     the same edge.
+            //   no runs recorded                  asSlice refused the binding
+            //                                     itself: it tiles several
+            //                                     signals, pads with a
+            //                                     constant, or indexes
+            //                                     dynamically. No property
+            //                                     transports across it.
+            //
+            // Reporting the second as "reads outside" tells the reader to go
+            // and look at bits that were never carried.
             fate.through = BindingKind::Partial;
-            fate.blockedBy =
-                "reaches the child only through a slice, and the property "
-                "reads outside it";
+            const bool anyRunsRecorded =
+                runs != inverse.slices.end() && !runs->second.empty();
+
+            if (anyRunsRecorded) {
+                fate.blockedBy =
+                    "reaches the child only through a slice, and the property "
+                    "reads outside it";
+                fate.reasons.push_back(ReasonCode::ReadOutsideSlice);
+                fate.witnessKind = "partial-bits";
+                std::ostringstream carried;
+                for (const auto& run : runs->second) {
+                    if (!carried.str().empty()) carried << ", ";
+                    carried << display(run.port.get_identifier());
+                }
+                fate.witness = "carried by " + carried.str();
+            } else {
+                fate.blockedBy =
+                    "the binding is a view the admitted fragment does not "
+                    "certify";
+                attributeSlice(fate, key, inverse);
+            }
             anyPartial = true;
             transport.fates.push_back(std::move(fate));
             continue;
         }
 
-        auto computed = inverse.computed.find(key);
-        if (computed != inverse.computed.end()) {
-            fate.through = BindingKind::Computed;
-            fate.blockedBy =
-                "the parent computes what it drives into " + computed->second;
-        } else {
-            fate.blockedBy = "does not reach this instance";
-        }
+        // Every premise, not the first that fails.
+        //
+        // The order below is only the order the tests are WRITTEN in; it has
+        // no effect on the answer, because nothing here exits early. The
+        // order that matters is the frozen precedence table, applied to the
+        // collected set by primaryReason(). That separation is the whole
+        // point: revising the table relabels, it never moves the record.
+        attribute(fate, key, inverse, delayed, blackboxTarget);
         anyBlocked = true;
         transport.fates.push_back(std::move(fate));
     }
@@ -757,7 +1045,15 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
             if (fate.reached)
                 out << "  ->  " << fate.childPort;
             else
-                out << "  --  " << fate.blockedBy;
+                out << "  --  ";
+                // The primary code leads, so a human scanning the log sees
+                // the same label the manifest will carry; the prose and the
+                // witness follow it.
+                if (!fate.reasons.empty())
+                    out << "[" << toString(primaryReason(fate.reasons))
+                        << "] ";
+                out << fate.blockedBy;
+                if (!fate.witness.empty()) out << " -- " << fate.witness;
             out << '\n';
         }
 
@@ -818,7 +1114,28 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out) {
             out << "{\"parent\": \"" << escape(fate.parentSignal)
                 << "\", \"reached\": " << (fate.reached ? "true" : "false")
                 << ", \"child_port\": \"" << escape(fate.childPort)
-                << "\", \"note\": \"" << escape(fate.blockedBy) << "\"}";
+                << "\", \"note\": \"" << escape(fate.blockedBy) << "\"";
+            if (!fate.reasons.empty()) {
+                out << ", \"primary_reason_code\": \""
+                    << toString(primaryReason(fate.reasons)) << "\"";
+                out << ", \"all_reason_codes\": [";
+                // In precedence order, not discovery order, so two runs
+                // agree byte for byte whatever order the premises were
+                // written in.
+                bool firstCode = true;
+                for (auto candidate : PRECEDENCE)
+                    for (auto reason : fate.reasons)
+                        if (reason == candidate) {
+                            if (!firstCode) out << ", ";
+                            firstCode = false;
+                            out << "\"" << toString(candidate) << "\"";
+                        }
+                out << "]";
+            }
+            if (!fate.witnessKind.empty())
+                out << ", \"witness_kind\": \"" << escape(fate.witnessKind)
+                    << "\", \"witness\": \"" << escape(fate.witness) << "\"";
+            out << "}";
         }
         out << "]}" << (i + 1 == transports.size() ? "\n" : ",\n");
     }

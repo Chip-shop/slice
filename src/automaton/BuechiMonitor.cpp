@@ -99,6 +99,42 @@ std::vector<symbol_exprt> Monitor::atomSymbols() const {
     return result;
 }
 
+// Does this property depend on X or Z?
+//
+// It must be refused, and refusing it is not a limitation -- it is the
+// difference between a sound tool and one that quietly answers a different
+// question. `===' and `==?' are lowered to ordinary equality before a monitor
+// is built: by the time `normalized_expr' is available, `a === b' and
+// `a == b' are the same expression. An author who wrote `===' was
+// distinguishing X from 0 and 1; we cannot, so a monitor built from it says
+// something the author did not.
+//
+// The distinction survives in `original_expr' as ID_verilog_case_equality and
+// ID_verilog_wildcard_equality, which is where this looks. `$isunknown' does
+// not get this far -- it aborts inside the frontend during elaboration -- and
+// is handled by patch 0024 rather than here.
+std::string xzConstruct(const exprt& expr) {
+    // The mark, not the id: by this point `a === b' IS `a = b' and the two
+    // are indistinguishable by shape. Patch 0024 attaches the operator that
+    // was written as a comment on the lowered expression, which survives
+    // copying into original_expr and normalized_expr.
+    auto marked = expr.get(ID_C_verilog_xz_sensitive);
+    if (!marked.empty()) return id2string(marked);
+
+    // Belt and braces: if a path ever reaches here before lowering, the
+    // original ids are still meaningful.
+    if (expr.id() == ID_verilog_case_equality) return "===";
+    if (expr.id() == ID_verilog_case_inequality) return "!==";
+    if (expr.id() == ID_verilog_wildcard_equality) return "==?";
+    if (expr.id() == ID_verilog_wildcard_inequality) return "!=?";
+
+    for (const auto& op : expr.operands()) {
+        auto found = xzConstruct(op);
+        if (!found.empty()) return found;
+    }
+    return {};
+}
+
 MonitorSet monitors(const transition_systemt& transitionSystem,
                     message_handlert& messageHandler) {
     MonitorSet result;
@@ -113,6 +149,18 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
         if (!is_LTL(property.normalized_expr) &&
             !is_SVA(property.normalized_expr)) {
             result.unsupported.push_back({name, "not LTL or SVA"});
+            continue;
+        }
+
+        auto xz = xzConstruct(property.original_expr);
+        if (xz.empty()) xz = xzConstruct(property.normalized_expr);
+        if (!xz.empty()) {
+            result.unsupported.push_back(
+                {name, std::string("XZ-CONSTRUCT: uses `") + xz +
+                       "', whose meaning depends on X and Z. Lowering makes "
+                       "it ordinary equality, so a monitor built from it "
+                       "would check a different property than the one "
+                       "written"});
             continue;
         }
 

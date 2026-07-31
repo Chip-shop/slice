@@ -52,6 +52,78 @@ enum class TransportResult {
 
 std::string toString(TransportResult);
 
+// Why an observation did not carry.
+//
+// One code per PREMISE of the transport judgment, so that "is the list of
+// reasons complete?" has a constructive answer rather than a promise: there
+// is a code for every way the judgment can fail and no other way to fail.
+//
+// Every premise is evaluated -- there is no early exit. An earlier design
+// reported only the first failure, and its own worked example killed it: a
+// port bound to `f(a[3:0], b)' fails BOTH the aggregate side-condition and
+// the binding classification, and with the fallback tested first the
+// aggregate code could never be reported by any input at all. Reporting the
+// first failure also makes the published distribution a function of the
+// order the tests happen to be written in. So: collect them all, and let a
+// frozen precedence table pick the label.
+enum class ReasonCode {
+    // The property reads INTERNALS of a module with no body. A landing on
+    // such a module's PORTS is an ordinary landing and may be certified --
+    // the interface contract survives even when the body is abstracted.
+    BlackboxInterface,
+    // The `disable iff' guard itself cannot be carried, so the transported
+    // property would abort on a condition the child does not have.
+    DisableIffIncompatible,
+    // The port is tied to a literal: no parent signal to invert.
+    Constant,
+    // No evidence that the observation's bits ARE the port's bits in the
+    // same cycle.
+    //
+    // The base timing code, and the phrasing matters. The failure is never
+    // "a register was seen": a port bound to a register's OUTPUT is a
+    // perfectly good same-cycle landing on that output. What cannot be done
+    // is to treat a register's INPUT as a same-cycle rename of its output.
+    NoSameCycleWitness,
+    // NoSameCycleWitness, upgraded: a sequential path from the observation
+    // to a port was found in the transition relation, with the hop list as
+    // evidence. Never claims the two correspond k cycles later -- a mux,
+    // stall, flush or reset in between breaks that reading and this has not
+    // checked for one.
+    Registered,
+    // NoSameCycleWitness, upgraded: the path crosses clock domains. Emitted
+    // only once a validated positive case exists; a detector with no
+    // positive case is as unauditable as a name heuristic.
+    CrossClock,
+    // A non-constant index, so which bits are carried is not decidable
+    // statically.
+    DynamicSelect,
+    // The binding tiles bits from several signals, or pads with constants.
+    // A limit of the admitted fragment rather than a semantic impossibility:
+    // with per-bit source certificates such a binding could carry.
+    MultiSignalAggregate,
+    // Zero width, a non-symbol source, or an implicit extension.
+    WidthType,
+    // The port carries some bits of the signal exactly, but this property
+    // reads outside them.
+    //
+    // A distinct failure from WidthType and the reason it is worth its own
+    // code: the binding is entirely legal and the bits are carried cleanly;
+    // it is THIS property that reads out of range, and a different property
+    // over the same edge would carry. The notice can therefore say which
+    // bits the module does have, which is actionable, instead of "the tool
+    // does not support this". Pending adjudication of the closed-set
+    // extension (讨论.md, 2026-08-01) this renders as `WIDTH-TYPE/read-outside'.
+    ReadOutsideSlice,
+    // The WHOLE and SLICE rules do not apply to this binding at all.
+    //
+    // The global fallback, and it is tested strictly LAST so that it cannot
+    // mask a more specific premise. The bucket that has to shrink as the
+    // other codes are implemented.
+    ComputedComb,
+};
+
+std::string toString(ReasonCode);
+
 // What happened to one signal the property mentions.
 struct SignalFate {
     // The parent's name for it.
@@ -59,13 +131,24 @@ struct SignalFate {
     // The child port it became, empty when it did not transport.
     std::string childPort;
     // Whole, Partial, Constant or Computed, as sigma classified the binding
-    // it went through. Absent from `reached` means it never reached the
+    // it went through. Absent from `reached' means it never reached the
     // child.
     BindingKind through = BindingKind::Computed;
     bool reached = false;
-    // Why not, when it did not.
+    // Why not, when it did not: the prose, kept for the human reader.
     std::string blockedBy;
+    // Every premise that failed, in precedence order. Empty when reached.
+    std::vector<ReasonCode> reasons;
+    // What can be shown to somebody reading a notice: the computed term, the
+    // hop list of a sequential path, or which bits the port does carry.
+    std::string witness;
+    // Which of the three witness shapes, or empty. See ATTRIBUTION.md 2.
+    std::string witnessKind;
 };
+
+// The highest-precedence code of a set: the label, where `reasons' is the
+// record. Revising the table relabels; it never moves the record.
+ReasonCode primaryReason(const std::vector<ReasonCode>&);
 
 struct Transport {
     std::string property;
