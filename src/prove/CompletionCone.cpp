@@ -22,11 +22,20 @@ namespace {
 // influence through a register is still influence.
 using Feeds = std::map<irep_idt, std::set<irep_idt>>;
 
+// The identifier of a symbol or a next-state symbol, or empty.
+//
+// `to_symbol_expr' asserts on a next_symbol -- it is a different class with
+// the same field -- so the identifier is read directly. Getting this wrong
+// aborts the run rather than misreporting, which is at least loud.
+irep_idt named(const exprt& expr) {
+    if (expr.id() == ID_symbol || expr.id() == ID_next_symbol)
+        return expr.get(ID_identifier);
+    return irep_idt{};
+}
+
 void collect(const exprt& expr, std::set<irep_idt>& into) {
-    if (expr.id() == ID_symbol)
-        into.insert(to_symbol_expr(expr).get_identifier());
-    else if (expr.id() == ID_next_symbol)
-        into.insert(to_symbol_expr(expr).get_identifier());
+    auto name = named(expr);
+    if (!name.empty()) into.insert(name);
     for (const auto& op : expr.operands()) collect(op, into);
 }
 
@@ -36,21 +45,20 @@ void record(const exprt& conjunct, Feeds& feeds) {
     const auto& equality = to_equal_expr(conjunct);
 
     auto oneSided = [&](const exprt& lhs, const exprt& rhs) {
-        if (lhs.id() != ID_symbol && lhs.id() != ID_next_symbol) return false;
-        auto target = to_symbol_expr(lhs).get_identifier();
+        auto target = named(lhs);
+        if (target.empty()) return;
         std::set<irep_idt> sources;
         collect(rhs, sources);
         feeds[target].insert(sources.begin(), sources.end());
-        return true;
     };
 
-    // Both directions: synthesis writes `port := value' for an input and
-    // `value := port' for an output, and either may be the side that names a
-    // bare symbol.
-    if (!oneSided(equality.lhs(), equality.rhs()))
-        oneSided(equality.rhs(), equality.lhs());
-    else
-        oneSided(equality.rhs(), equality.lhs());
+    // Both directions, always: synthesis writes `port := value' for an input
+    // and `value := port' for an output, and either side may be the bare
+    // symbol. Recording both is what makes the cone a reachability question
+    // rather than a question about which way the equality happens to be
+    // written.
+    oneSided(equality.lhs(), equality.rhs());
+    oneSided(equality.rhs(), equality.lhs());
 }
 
 void walk(const exprt& expr, Feeds& feeds) {

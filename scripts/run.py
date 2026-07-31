@@ -61,6 +61,8 @@ GB = 1024 ** 3
 # GB concentrated in whole-chip checks and the widest datapath modules.
 RESERVE = {
     "netlist": 8,
+    # Text over a netlist: a second of work and a few hundred megabytes.
+    "freex": 4,
     "transport": 24,
     # Entailment attempts are the long tail. A boundary whose modules are
     # narrow finishes inside 24; `plena', `vmachine' and `matrix_sram' do not,
@@ -93,7 +95,7 @@ WIDE = {"plena", "vmachine", "matrix_sram"}
 #   3  overnight  entailment and proofs: the 110 GB tail, run once at freeze
 #
 # `--tier 3' has to be asked for by name. A bare `run.py all' stops at 2.
-TIER = {"netlist": 1, "transport": 2, "entailment": 3}
+TIER = {"netlist": 1, "freex": 1, "transport": 2, "entailment": 3}
 SMOKE = "fp_alu"
 
 
@@ -101,7 +103,7 @@ class Design:
     """A subject, and how to get a netlist out of it."""
 
     def __init__(self, name, upstream, recipe, top, spec_dir=None,
-                 boundaries=(), includes=(), prelude=()):
+                 boundaries=(), includes=(), prelude=(), patches=None):
         self.name = name
         self.upstream = upstream          # patched upstream checkout
         self.recipe = recipe              # scripts/<x>_netlist.sh
@@ -114,6 +116,12 @@ class Design:
         # package has to arrive as a source file or the chip specification
         # does not parse. See VEVAL-20260731-001.
         self.prelude = prelude
+        # Patches the design needs before it will elaborate. Applied into a
+        # copy inside the run directory, never to the upstream checkout: the
+        # upstream is somebody else's, and a run that mutates its own inputs
+        # cannot be reproduced. Being inputs, the patches are hashed, so
+        # editing one re-runs the netlist and everything below it.
+        self.patches = patches
 
 
 DESIGNS = {
@@ -122,6 +130,7 @@ DESIGNS = {
         upstream=os.path.join(ROOT, "benchmark/plena"),
         recipe="plena_netlist.sh",
         top="plena",
+        patches=os.path.join(ROOT, "benchmark/plena-fixes"),
         spec_dir=os.path.join(ROOT, "benchmark/plena_spec"),
         boundaries=("plena", "mcu", "vmachine", "fp_sfu", "fp_alu", "systolic",
                     "matrix_sram", "vector_sram", "fp_format", "bdb_alone"),
@@ -134,6 +143,7 @@ DESIGNS = {
                  "coral-npu/coral-npu-repo",
         recipe="coral_netlist.sh",
         top="RvvCore",
+        patches=os.path.join(ROOT, "benchmark/coral-fixes"),
         spec_dir=os.path.join(ROOT, "benchmark/coral_spec"),
         boundaries=(),
     ),
@@ -143,6 +153,7 @@ DESIGNS = {
                  "tiny-tpu/tiny-tpu-repo",
         recipe="tinytpu_netlist.sh",
         top="tpu",
+        patches=os.path.join(ROOT, "benchmark/tiny-tpu-fixes"),
         boundaries=(),
     ),
 }
@@ -212,6 +223,15 @@ class Job:
         return code, elapsed
 
 
+def patch_files(design):
+    d = DESIGNS[design]
+    if not d.patches or not os.path.isdir(d.patches):
+        return []
+    return sorted(os.path.join(d.patches, name)
+                  for name in os.listdir(d.patches)
+                  if name.endswith(".patch"))
+
+
 def netlist_job(design):
     d = DESIGNS[design]
     sources = []
@@ -220,12 +240,41 @@ def netlist_job(design):
             if name.endswith((".sv", ".svh", ".vh", ".v")):
                 sources.append(os.path.join(base, name))
     recipe = os.path.join(ROOT, "scripts", d.recipe)
+    patches = patch_files(design)
     job = Job(design, "netlist", d.top,
-              [recipe, d.upstream, "OUT"], sources + [recipe],
+              [recipe, d.upstream, "OUT"], sources + [recipe] + patches,
               RESERVE["netlist"], outfile="log.txt")
-    # The recipe writes the netlist itself, so patch the placeholder now that
-    # the key -- and therefore the directory -- is known.
-    job.argv = [recipe, d.upstream, os.path.join(job.dir, "netlist.v")]
+
+    # The recipe reads a patched copy and writes the netlist, so both paths
+    # are only known once the key -- and therefore the directory -- is.
+    source = os.path.join(job.dir, "source")
+    job.argv = ["sh", "-c", "set -e; " + " ".join([
+        f"rm -rf {source}",
+        f"&& cp -r {d.upstream} {source}",
+    ] + [
+        f"&& (cd {source} && patch -p1 --forward --silent < {patch})"
+        for patch in patches
+    ] + [
+        f"&& {recipe} {source} {os.path.join(job.dir, 'netlist.v')}",
+    ])]
+    return job
+
+
+def freex_job(design, netlist):
+    """The free-don't-care twin of a netlist.
+
+    A separate stage, and a separate file, on purpose. Which model a verdict
+    came from is exactly what the two-sided protocol has to keep straight --
+    PROVED from free don't-cares, REFUTED from a concrete completion -- so the
+    two netlists have separate hashes and separate run directories, and no
+    flag can silently switch between them.
+    """
+    job = Job(design, "freex", "netlist",
+              [VEVAL, "freex", netlist, "--out", "OUT", "--list", "LIST"],
+              [netlist, VEVAL], RESERVE["freex"], outfile="log.txt")
+    job.argv = [VEVAL, "freex", netlist,
+                "--out", os.path.join(job.dir, "netlist.v"),
+                "--list", os.path.join(job.dir, "tainted.txt")]
     return job
 
 
@@ -240,10 +289,10 @@ def transport_jobs(design, netlist):
         inputs = [spec, netlist, VEVAL]
         for src, name in d.prelude:
             argv.append(os.path.join(os.path.dirname(netlist), name))
-            inputs.append(os.path.join(d.upstream, src))
+            inputs.append(os.path.join(sources_root(design, netlist), src))
         argv += [spec, netlist, "--top", f"{boundary}_spec", "--verilog"]
         for inc in d.includes:
-            argv.append("-I" + os.path.join(d.upstream, inc))
+            argv.append("-I" + os.path.join(sources_root(design, netlist), inc))
         jobs.append(Job(design, "transport", boundary, argv, inputs,
                         RESERVE["transport"]))
     return jobs
@@ -262,23 +311,34 @@ def entailment_jobs(design, netlist, timeout, bound):
         inputs = [spec, netlist, VEVAL]
         for src, name in d.prelude:
             argv.append(os.path.join(os.path.dirname(netlist), name))
-            inputs.append(os.path.join(d.upstream, src))
+            inputs.append(os.path.join(sources_root(design, netlist), src))
         argv += [spec, netlist, "--top", f"{boundary}_spec", "--verilog",
                  "--entailment", "--no-monolithic",
                  "--timeout", str(timeout), "--bound", str(bound)]
         for inc in d.includes:
-            argv.append("-I" + os.path.join(d.upstream, inc))
+            argv.append("-I" + os.path.join(sources_root(design, netlist), inc))
         jobs.append(Job(design, "entailment", boundary, argv, inputs, reserve))
     return jobs
+
+
+def sources_root(design, netlist):
+    """Where the patched sources ended up, for includes and preludes.
+
+    Never the upstream checkout: transport must read the same text the
+    netlist was built from, or a patch would apply to one and not the other.
+    """
+    patched = os.path.join(os.path.dirname(netlist), "source")
+    return patched if os.path.isdir(patched) else DESIGNS[design].upstream
 
 
 def materialise_prelude(design, netlist):
     """Copy the files that have to change extension before elaboration."""
     d = DESIGNS[design]
+    root = sources_root(design, netlist)
     for src, name in d.prelude:
         target = os.path.join(os.path.dirname(netlist), name)
         if not os.path.exists(target):
-            shutil.copy(os.path.join(d.upstream, src), target)
+            shutil.copy(os.path.join(root, src), target)
 
 
 def schedule(jobs, budget, dry_run):
@@ -358,7 +418,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("design", nargs="?", choices=list(DESIGNS) + ["all"])
     parser.add_argument("stage", nargs="?",
-                        choices=["netlist", "transport", "entailment", "all"])
+                        choices=["netlist", "freex", "transport", "entailment",
+                                 "all"])
     parser.add_argument("--budget", type=int, default=120,
                         help="gigabytes of RAM the scheduler may commit")
     parser.add_argument("--timeout", type=int, default=3600)
@@ -377,7 +438,7 @@ def main():
         return 0
 
     designs = list(DESIGNS) if args.design == "all" else [args.design]
-    stages = ["netlist", "transport", "entailment"] \
+    stages = ["netlist", "freex", "transport", "entailment"] \
         if args.stage in (None, "all") else [args.stage]
 
     failures = 0
@@ -391,6 +452,10 @@ def main():
                 print(f"{design}: no netlist yet; run the netlist stage first")
             continue
         materialise_prelude(design, netlist)
+
+        if "freex" in stages:
+            failures += schedule([freex_job(design, netlist)], args.budget,
+                                 args.dry_run)
 
         jobs = []
         if "transport" in stages and args.tier >= TIER["transport"]:
