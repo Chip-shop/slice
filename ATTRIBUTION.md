@@ -377,6 +377,28 @@ make cross-clock designs inexpressible upstream of us, that is the answer:
 document that the frontend refuses them, count zero, and say why — a true
 "cannot occur here" beats a detector that cannot be validated.
 
+**What the probe found, and what it forced.** `trans()` contains **zero**
+occurrences of either clock: hw-cbmc's word-level flow models one global
+step, so the clocks live in `invar()` as ordinary port bindings and nowhere
+else. The domain of an instance is therefore read from σ — which net drives
+its clock port — and not from the transition relation.
+
+**And it must be read as the net's ALIAS CLASS, not its name at that
+level.** One clock is called `plena_spec.clk` at the boundary and
+`plena_spec.u_plena.clk` one level down; comparing names makes every step
+down the hierarchy a domain crossing. That bug shipped through
+`crossclock_unit.sv` untouched, because both of its modules are children of
+the same parent and the names coincide there — a two-module corpus cannot
+exercise a claim about depth. It was caught by the drift gate returning 25
+of 25 **CROSS-CLOCK on a single-clock design**, which is the kind of number
+that is wrong on its face.
+
+**The domain is asked of the register the route crossed**, not of the name
+the route ended on. A net has many names, the alias class holds all of them,
+and reading the domain off whichever one the class happened to yield made
+the code depend on iteration order — it degraded to REGISTERED whenever the
+top-level name won, since the top has no clock of its own.
+
 ---
 
 ## 7. Manifest, notices, and the independent checker
