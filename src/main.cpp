@@ -430,7 +430,7 @@ int runTransport(const Invocation& invocation) {
         invocation.blind
             ? veval::transport::Attribution{}
             : veval::transport::attributionInputs(design.transitionSystem(),
-                                                  edges);
+                                                  edges, aliases);
     auto transports =
         veval::transport::transportAll(set, edges, aliases, attribution);
 

@@ -142,6 +142,16 @@ def rebuild(equalities):
     classes = Classes()
     types = {}
 
+    def learn(node):
+        name = symbol_name(node)
+        if name and named(node, "type") is not None:
+            types.setdefault(name, named(node, "type"))
+        for child in sub(node):
+            learn(child)
+
+    for equality in equalities:
+        learn(equality)
+
     for equality in equalities:
         # The id is `=', not `equal'. Written out rather than guessed: an id
         # that never matches makes every class a singleton, every landing
@@ -162,6 +172,115 @@ def rebuild(equalities):
             classes.union(left_name, right_name)
 
     return classes, types
+
+
+def width(node):
+    """The bit width a node's type declares, or None."""
+    type_node = named(node, "type")
+    if not type_node:
+        return None
+    declared = type_node.get("namedSub", {}).get("width")
+    return int(node_id(declared)) if declared else None
+
+
+def constant_value(node):
+    if node_id(node) != "constant":
+        return None
+    value = named(node, "value")
+    try:
+        return int(node_id(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def as_run(node):
+    """`extractbits<w>(sym, #lo)' -> (sym, lo, w), else None."""
+    node = strip_casts(node)
+    if node_id(node) != "extractbits" or len(sub(node)) != 2:
+        return None
+    name = symbol_name(strip_casts(sub(node)[0]))
+    low = constant_value(sub(node)[1])
+    bits = width(node)
+    if name is None or low is None or bits is None:
+        return None
+    return name, low, bits
+
+
+def slice_bindings(equalities, inside):
+    """signal -> [(port, [(port_lo, sig_lo, width), ...])].
+
+    Derived here, from the equalities, with this checker's own reading of a
+    concatenation: operands are most significant first, so the LAST one sits
+    at the port's bit zero. A binding that mixes signals, pads with a
+    constant, or indexes dynamically yields nothing -- and yielding nothing
+    means the landing goes to `unverified', never to a pass.
+    """
+    found = collections.defaultdict(list)
+    for equality in equalities:
+        if node_id(equality) != "=" or len(sub(equality)) != 2:
+            continue
+        for port_side, value_side in ((0, 1), (1, 0)):
+            port = symbol_name(strip_casts(sub(equality)[port_side]))
+            if port is None or not inside(port):
+                continue
+            value = strip_casts(sub(equality)[value_side])
+
+            operands = (sub(value) if node_id(value) == "concatenation"
+                        else [value])
+            segments, source, position, ok = [], None, 0, True
+            for operand in reversed(operands):
+                run = as_run(operand)
+                if run is None:
+                    ok = False
+                    break
+                name, low, bits = run
+                if source is None:
+                    source = name
+                elif source != name:
+                    ok = False
+                    break
+                segments.append((position, low, bits))
+                position += bits
+            if ok and source and segments:
+                found[source].append((port, segments))
+    return found
+
+
+def rebase(node, slices, types):
+    """Move bit selects onto the port, computing the offsets here.
+
+    The tool records the segments it used; those are deliberately not read.
+    This recomputes them from the equalities and rewrites independently, so a
+    segment offset one bit out shows up as trees that do not match.
+    """
+    run = as_run(node)
+    if run is not None:
+        name, low, bits = run
+        for port, segments in slices.get(name, []):
+            for port_lo, sig_lo, seg_width in segments:
+                if low < sig_lo or low + bits > sig_lo + seg_width:
+                    continue
+                moved = copy.deepcopy(node)
+                moved["sub"] = [
+                    symbol_node(port, types.get(port)),
+                    {"id": "constant",
+                     "namedSub": {"type": {"id": "integer"},
+                                  "value": {"id": str(port_lo + low - sig_lo)}}},
+                ]
+                return moved, True
+        return node, False
+
+    changed = False
+    out = dict(node)
+    if "sub" in node:
+        kids = [rebase(child, slices, types) for child in node["sub"]]
+        out["sub"] = [k for k, _ in kids]
+        changed = any(c for _, c in kids)
+    if "namedSub" in node:
+        kids = {k: rebase(v, slices, types) for k, v in node["namedSub"].items()}
+        out["namedSub"] = {k: v for k, (v, _) in kids.items()}
+        changed = changed or any(c for _, (_, c) in kids.items())
+    return out, changed
 
 
 def substitute(node, mapping):
@@ -187,7 +306,7 @@ def symbol_node(name, type_node):
 
 # ---- the check -------------------------------------------------------------
 
-def check(landing, classes, types):
+def check(landing, classes, types, equalities):
     """(status, detail). Never returns a pass it could not establish."""
     source, transported = landing["source"], landing["transported"]
 
@@ -202,13 +321,13 @@ def check(landing, classes, types):
     def inside(name):
         return name.startswith(path + ".") or ("." + path + ".") in name
 
+    slices = slice_bindings(equalities, inside)
 
-    if landing["result"] != "full":
-        # A partial landing carries only some bits, and checking it means
-        # redoing the segment arithmetic. Not implemented here, so it is
-        # reported as unverified rather than waved through -- see the module
-        # docstring on which direction a shortfall must fail in.
-        return "unverified", "partial landing: segment arithmetic not rebuilt"
+    # Bit selects first, whole renames after. The other order renames the
+    # symbol inside the select and the select is then never recognised.
+    rewritten = {}
+    for field in ("init", "trans", "error", "liveness"):
+        rewritten[field], _ = rebase(source[field], slices, types)
 
     mapping = {}
     for atom in source["atoms"]:
@@ -217,23 +336,24 @@ def check(landing, classes, types):
         members = classes.members().get(classes.find(atom), [atom])
         ports = sorted(m for m in members if inside(m))
         if not ports:
-            # Usually not a missing equality: the tool rebased a bit select
-            # onto a port that carries only some of the signal, so there is no
-            # whole-signal rename to find. Verifying that means redoing the
-            # segment arithmetic, which this does not yet do -- said plainly,
-            # because "no equality carries it" would point a reader at the
-            # certificate when the gap is here.
-            if landing["claimed_rebases"]:
-                return "unverified", ("rebased bit select: segment arithmetic "
-                                      "not rebuilt")
-            return "unverified", f"no equality carries {atom} into {path}"
+            # No rename derivable for this atom -- either every occurrence was
+            # a bit select already moved onto a port, or the binding is one no
+            # rename exists for (a port tiling two signals, say), which is why
+            # the landing is partial.
+            #
+            # Left unmapped rather than reported unverified, because the tree
+            # comparison then does the policing: if the tool renamed an atom
+            # this checker could derive no binding for, the trees differ and
+            # it comes back MISMATCH. Under-renaming yields a monitor that
+            # still mentions the parent -- unusable, but not unsound; renaming
+            # without a binding is the failure that matters.
+            continue
         if len(ports) > 1:
             # More than one port of this instance is the same net. Either is a
             # correct rename, so agreeing with the tool's pick is not evidence
             # of anything; report rather than pretend to have checked.
             picked = [p for p in ports
-                      if any(same(symbol_node(p, None), strip_casts(entry["to"]))
-                             or symbol_name(strip_casts(entry["to"])) == p
+                      if any(symbol_name(strip_casts(entry["to"])) == p
                              for entry in landing["claimed_substitution"]
                              if entry["from"] == atom)]
             if len(picked) != 1:
@@ -243,8 +363,8 @@ def check(landing, classes, types):
         mapping[atom] = symbol_node(ports[0], types.get(ports[0]))
 
     for field in ("init", "trans", "error", "liveness"):
-        rewritten = substitute(source[field], mapping)
-        if not same(rewritten, transported[field]):
+        moved = substitute(rewritten[field], mapping)
+        if not same(moved, transported[field]):
             return "MISMATCH", f"{field} differs after independent rewriting"
 
     # A second, sharper test, and the reason the claim is in the file at all:
@@ -337,21 +457,23 @@ def main():
     if document.get("format") != "veval-transport-certificate/1":
         raise SystemExit(f"not a certificate: {document.get('format')!r}")
 
-    classes, types = rebuild(document["evidence"]["equalities"])
+    equalities = document["evidence"]["equalities"]
+    classes, types = rebuild(equalities)
 
     expect = ""
     if args.corrupt:
         # The clean pass first, so the corruption lands on something the
         # checker actually checks.
         clean = [l for l in document["landings"]
-                 if check(l, classes, types)[0] == "verified"]
+                 if check(l, classes, types, equalities)[0] == "verified"]
         expect = corrupt(document, args.corrupt, clean)
-        classes, types = rebuild(document["evidence"]["equalities"])
+        equalities = document["evidence"]["equalities"]
+        classes, types = rebuild(equalities)
 
     counts = collections.Counter()
     findings = []
     for landing in document["landings"]:
-        status, detail = check(landing, classes, types)
+        status, detail = check(landing, classes, types, equalities)
         counts[status] += 1
         if status != "verified":
             findings.append((status, landing["property"],

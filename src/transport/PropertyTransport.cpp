@@ -474,7 +474,8 @@ bool unrebase(exprt& expr, const symbol_exprt& port, const symbol_exprt& name,
 }  // namespace
 
 std::map<std::string, std::string> clockNets(
-    const std::vector<InstanceEdge>& edges) {
+    const std::vector<InstanceEdge>& edges,
+    const std::map<irep_idt, irep_idt>& aliases) {
     std::map<std::string, std::string> clocks;
     for (const auto& edge : edges)
         for (const auto& binding : edge.bindings) {
@@ -487,8 +488,19 @@ std::map<std::string, std::string> clockNets(
                 continue;
             auto symbols = binding.parentSymbols();
             if (symbols.size() != 1) continue;
+
+            // The ALIAS CLASS of the driving net, not its name.
+            //
+            // One clock has a different name at every level -- `plena_spec.clk'
+            // at the boundary, `plena_spec.u_plena.clk' one level down -- and
+            // comparing the names says every level is a different domain. On
+            // the two-module unit corpus the names happen to coincide, so this
+            // passed there and then labelled all 25 of PLENA's drift refusals
+            // CROSS-CLOCK on a design with one clock.
+            auto identifier = symbols.front().get_identifier();
+            auto alias = aliases.find(identifier);
             clocks[edge.instance] =
-                display(symbols.front().get_identifier());
+                display(alias == aliases.end() ? identifier : alias->second);
         }
     return clocks;
 }
@@ -1312,11 +1324,12 @@ SequentialReach sequentialReach(const irep_idt& key,
 }
 
 Attribution attributionInputs(const transition_systemt& system,
-                              const std::vector<InstanceEdge>& edges) {
+                              const std::vector<InstanceEdge>& edges,
+                              const std::map<irep_idt, irep_idt>& aliases) {
     Attribution attribution;
     attribution.delayed = invertDrives(delayedDrives(system));
     attribution.combinational = invertDrives(combinationalDrives(system));
-    attribution.clocks = clockNets(edges);
+    attribution.clocks = clockNets(edges, aliases);
     return attribution;
 }
 

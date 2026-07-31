@@ -319,7 +319,12 @@ AliasClasses aliasClasses(const std::map<irep_idt, irep_idt>& aliases);
 // on benchmark/crossclock_unit.sv, trans() contains zero occurrences of
 // either clock, since hw-cbmc's word-level flow models one global step. The
 // clocks are ordinary port bindings in invar() instead.
-std::map<std::string, std::string> clockNets(const std::vector<InstanceEdge>&);
+// Keyed by instance, valued by the alias-class representative of the driving
+// net -- never by the net's name at that level, which differs per level and
+// would make every hierarchy look like a domain crossing.
+std::map<std::string, std::string> clockNets(
+    const std::vector<InstanceEdge>&,
+    const std::map<irep_idt, irep_idt>& aliases);
 
 // The SAME-CYCLE edges, from invar().
 //
@@ -363,7 +368,8 @@ struct Attribution {
 };
 
 Attribution attributionInputs(const transition_systemt&,
-                              const std::vector<InstanceEdge>&);
+                              const std::vector<InstanceEdge>&,
+                              const std::map<irep_idt, irep_idt>& aliases);
 
 // How far one signal's value travels forward, and through how many clock
 // edges.
