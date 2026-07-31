@@ -17,8 +17,13 @@ different derivation:
     `claimed_substitution' to decide anything -- only to disagree with it.
   * it applies that map forward to the source tree with its own recursive
     substitution, and requires structural equality with the transported tree.
-  * where the tool rebased bit selects, it redoes the segment arithmetic
-    itself rather than replaying the recorded segments.
+  * where the tool rebased bit selects, it derives the runs from the raw
+    equalities -- concatenation operands most significant first, so the last
+    one sits at the port's bit zero -- and recomputes the offsets itself. The
+    recorded segments are never read.
+  * an atom it can derive no binding for is left unmapped, not excused: if
+    the tool renamed it anyway the trees differ and the landing is a
+    MISMATCH.
 
 Three outcomes, and the third is the one that matters:
 
@@ -28,7 +33,15 @@ Three outcomes, and the third is the one that matters:
                from the certificate, or a construct it does not implement.
                NOT a pass. `--require-all' makes it an exit failure, which is
                how the A6 gate is written: 796/796 verified, not "no
-               mismatches found".
+               mismatches found". The two differ exactly when the exported
+               evidence is too small, which is the one failure a checker
+               cannot detect from the inside.
+
+A worked example of why the third outcome earns its place: the first run of
+this checker used "equal" for the equality id, which is "=". Nothing matched,
+every alias class became a singleton, and all ten landings came back
+unverified. Had the default been to pass what could not be checked, that run
+would have read 10 of 10 clean.
 
   scripts/check_roundtrip.py cert.json --require-all
   scripts/check_roundtrip.py cert.json --corrupt drop-entry   # must FAIL
