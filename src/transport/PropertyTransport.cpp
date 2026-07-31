@@ -601,7 +601,7 @@ void attributeSlice(SignalFate& fate, const irep_idt& key,
 // stable under a revision of the precedence table, and it is what stopped
 // the fallback from masking MULTI-SIGNAL-AGGREGATE.
 void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
-               const DelayedDrives& delayed, bool blackboxTarget,
+               const DelayedDrives& forward, bool blackboxTarget,
                const std::function<irep_idt(const irep_idt&)>& canonical,
                const std::map<irep_idt, irep_idt>& aliases,
                const std::map<std::string, std::string>& clocks,
@@ -643,22 +643,24 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
 
     for (std::size_t hop = 1; hop <= maxHops && !sequential; hop++) {
         std::vector<irep_idt> next;
-        for (const auto& from : frontier)
-            for (const auto& entry : delayed)
-                if (entry.second.count(from) && visited.insert(entry.first).second) {
-                    next.push_back(entry.first);
+        for (const auto& from : frontier) {
+            auto fed = forward.find(from);
+            if (fed == forward.end()) continue;
+            for (const auto& target : fed->second)
+                if (visited.insert(target).second) {
+                    next.push_back(target);
                     // Through the alias class, as everywhere else: sigma is
                     // keyed by the class representative, and a register's
                     // output reaches a port under whatever name the
                     // instantiation used. Comparing raw names finds nothing,
                     // and finding nothing looks exactly like "there is no
                     // sequential path".
-                    auto reached = canonical(entry.first);
+                    auto reached = canonical(target);
                     if (inverse.whole.count(reached) ||
                         inverse.slices.count(reached) ||
                         inverse.computed.count(reached)) {
                         sequential = true;
-                        hops.push_back(display(entry.first));
+                        hops.push_back(display(target));
 
                         // Which upgrade? The register lives in some
                         // instance; if that instance is clocked by a
@@ -672,7 +674,8 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
                                        : signal.substr(0, dot);
                         };
                         auto here = clocks.find(targetInstance);
-                        auto there = clocks.find(ownerOf(display(entry.first)));
+                        auto there =
+                            clocks.find(ownerOf(display(target)));
                         bool crosses = here != clocks.end() &&
                                        there != clocks.end() &&
                                        here->second != there->second;
@@ -700,6 +703,7 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
                         break;
                     }
                 }
+        }
         if (!sequential && !next.empty())
             hops.push_back(display(next.front()));
         frontier = std::move(next);
@@ -862,7 +866,7 @@ std::vector<std::string> Transport::unreachable() const {
 Transport transportDown(const automaton::Monitor& monitor,
                         const InstanceEdge& edge,
                         const std::map<irep_idt, irep_idt>& aliases,
-                        const DelayedDrives& delayed,
+                        const DelayedDrives& forward,
                         const std::map<std::string, std::string>& clocks) {
     Transport transport;
     transport.property = monitor.property;
@@ -1071,7 +1075,7 @@ Transport transportDown(const automaton::Monitor& monitor,
         // order that matters is the frozen precedence table, applied to the
         // collected set by primaryReason(). That separation is the whole
         // point: revising the table relabels, it never moves the record.
-        attribute(fate, key, inverse, delayed, blackboxTarget, canonical,
+        attribute(fate, key, inverse, forward, blackboxTarget, canonical,
                   aliases, clocks, edge.instance);
         anyBlocked = true;
         transport.fates.push_back(std::move(fate));
@@ -1162,12 +1166,32 @@ automaton::Monitor rerootToChild(const Transport& transport,
     return automaton::substituteAtoms(transport.monitor, substitution);
 }
 
+// The delayed map read the other way: source -> the registers it feeds.
+//
+// The search walks FORWARD -- from an observation towards a port -- while the
+// map is keyed by the register. Scanning it for every frontier signal makes
+// the search quadratic in the design, which is precisely the mistake the
+// first connectionMap made (a walk of the whole invariant per instance, which
+// never finished on PLENA). Here it turned a five-and-a-half-minute chip
+// transport into one still running after half an hour. Invert once, look up
+// afterwards.
+DelayedDrives invertDrives(const DelayedDrives& drives) {
+    DelayedDrives back;
+    for (const auto& entry : drives)
+        for (const auto& source : entry.second)
+            back[source].insert(entry.first);
+    return back;
+}
+
 std::vector<Transport> transportAll(
     const automaton::MonitorSet& set,
     const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases,
     const DelayedDrives& delayed,
     const std::map<std::string, std::string>& clocks) {
+    // Inverted once for the whole run, not once per edge: the search walks
+    // forward and the map is keyed the other way.
+    const auto forward = invertDrives(delayed);
     std::vector<Transport> result;
 
     for (const auto& monitor : set.monitors) {
@@ -1200,7 +1224,7 @@ std::vector<Transport> transportAll(
                 if (visited.count(edge.instance)) continue;
 
                 auto transport =
-                    transportDown(here.monitor, edge, aliases, delayed,
+                    transportDown(here.monitor, edge, aliases, forward,
                                   clocks);
 
                 // How deep in the HIERARCHY, not how many search steps: with
