@@ -217,7 +217,13 @@ public:
 
   exprt lower() const
   {
-    return equal_exprt{lhs(), rhs()};
+    // `a === b' and `a == b' lower to the same expression, so a consumer
+    // downstream cannot tell that the author was distinguishing X and Z.
+    // Leave a mark saying what this was. See PROVENANCE.md, patch 0024:
+    // without it a monitor built from `===' silently checks `=='.
+    auto lowered = equal_exprt{lhs(), rhs()};
+    lowered.set(ID_C_verilog_xz_sensitive, "===");
+    return std::move(lowered);
   }
 };
 
@@ -251,7 +257,9 @@ public:
 
   exprt lower() const
   {
-    return notequal_exprt{lhs(), rhs()};
+    auto lowered = notequal_exprt{lhs(), rhs()};
+    lowered.set(ID_C_verilog_xz_sensitive, "!==");
+    return std::move(lowered);
   }
 };
 
