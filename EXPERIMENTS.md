@@ -132,6 +132,23 @@ needs a second netlist built from a modified upstream, and the proof-side
   25 cross-clock on a single-clock chip) rather than by the tests.
   `benchmark/register_shapes.sv` exists for the first of these, and its
   header records where each shape was copied from.
+- **The netlist is not byte-reproducible, and the frozen artefact is the
+  FILE.** Regenerating PLENA's netlist from the same tree gives a file of the
+  same size whose sorted lines are identical, differing only in the order of
+  two independent `assign` statements in one module. The same tree at two
+  different paths gives identical output, so this is not run-to-run
+  randomness — something upstream orders by a path-dependent key. The designs
+  are equivalent, and it was checked rather than assumed: all ten boundaries
+  re-transported against the regenerated netlist give byte-identical certified
+  sets (337 + 459 = the frozen 796). State reproduction as "up to the order of
+  independent continuous assignments", never as byte-identical.
+- **Upstream trees under `benchmark/` may already carry our fixes.** PLENA's
+  does — it was patched in place months before the runner learned to work on
+  its own copy. So the runner *ensures applied* rather than applies: a patch
+  that reverse-applies cleanly is already present; otherwise it is applied; if
+  neither works the run stops. A blind `patch --forward` prompts for a
+  filename and exits non-zero, which is why that path had never once run to
+  completion.
 - **The frozen corpus is `benchmark/plena_spec/constraints.tsv`.**
   `scripts/constraint_table.py` errors — not warns — if a specification
   contains a property with no class, or the inventory names one that no
