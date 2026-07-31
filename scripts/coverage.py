@@ -27,12 +27,12 @@ import argparse
 import re
 import sys
 
-HEAD = re.compile(r"^(\S+)  ->  (\S+) : (.*?)   \[(full|partial|blocked)\]$")
+HEAD = re.compile(r"^(\S+)  ->  (\S+) : (.*?)   \[(full|partial|blocked)[,\]]")
 SPLIT = re.compile(r"^(\d+) assertion\(s\) and (\d+) assumption")
 
 
 def read(path):
-    """(properties seen, properties, module -> the properties that reached it).
+    """(properties seen, landings, module -> the properties that reached it).
 
     Keeping the properties per module, not just a count, because one
     broadcast assumption can reach a great many modules and reporting that as
@@ -40,7 +40,7 @@ def read(path):
     from `reset is held for two cycles' has not been specified in any useful
     sense.
     """
-    properties, properties = set(), 0
+    properties, landed = set(), 0
     modules = {}
     split = (0, 0)
 
@@ -58,9 +58,9 @@ def read(path):
             properties.add(name)
             if result != "blocked":
                 modules.setdefault(module.split("$")[0], set()).add(name)
-                properties += 1
+                landed += 1
 
-    return properties, properties, modules, split
+    return properties, landed, modules, split
 
 
 def main():
@@ -83,19 +83,19 @@ def main():
     total_obl = total_env = 0
 
     for index, path in enumerate(args.transports):
-        properties, properties, modules, split = read(path)
+        properties, landed, modules, split = read(path)
         label = labels[index] if index < len(labels) else path.split("/")[-1]
 
         new = set(modules) - set(union)
         for module, reached_by in modules.items():
             union.setdefault(module, set()).update(reached_by)
         authored += len(properties)
-        derived += properties
+        derived += landed
 
         solid = sum(1 for by in modules.values() if len(by) >= 3)
         total_obl += split[0]
         total_env += split[1]
-        print(f"{label:<16}{len(properties):>6}{properties:>8}{split[0]:>7}"
+        print(f"{label:<16}{len(properties):>6}{landed:>8}{split[0]:>7}"
               f"{split[1]:>6}{len(modules):>8}{len(new):>5}{solid:>5}")
 
     print("-" * 61)

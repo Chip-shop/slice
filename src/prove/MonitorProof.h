@@ -62,6 +62,21 @@ struct ProofResult {
     std::string detail;
     // Bound actually reached, for a bounded result.
     std::size_t bound = 0;
+    // The earliest timeframe at which the counterexample fails, or -1 when
+    // there is no counterexample.
+    //
+    // Not the trace's length, which is the unrolling depth and says nothing:
+    // the solver returns a full-depth trace whether the property broke at the
+    // first step or the last.
+    //
+    // Needed because a refutation is not always what it looks like. An
+    // assumption whose consequence appears a cycle later cannot constrain the
+    // LAST step of a bounded trace -- there is no next step in which its
+    // violation could show up -- so the engine is free to set an input to
+    // whatever breaks the property at the horizon. That is an artefact of the
+    // window rather than a fact about the module, and only the position of
+    // the failure tells the two apart.
+    long counterexampleAt = -1;
     double seconds = 0;
 };
 

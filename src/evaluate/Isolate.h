@@ -53,7 +53,17 @@ struct Work {
 // Run `work' in a forked child, killing it after `timeoutSeconds' (0 or less
 // means no limit). The child's own wall time is measured by the parent, so a
 // killed child still reports how long it ran.
-IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds);
+//
+// `memoryLimitKb' caps the child's address space through RLIMIT_AS (0 means
+// no cap). Without it, "how much memory does an attempt take" is answered by
+// whatever machine the experiment happened to run on -- one proof in the
+// campaign peaked at 140 GB, which succeeds on a 256 GB host and dies on
+// anything smaller, and a result that depends on the host is not a result.
+// With the cap, exhaustion becomes a deterministic verdict at a stated
+// budget: allocation fails, the engine's bad_alloc is caught, and the row
+// says so.
+IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
+                       long memoryLimitKb = 0);
 
 }  // namespace evaluate
 }  // namespace veval

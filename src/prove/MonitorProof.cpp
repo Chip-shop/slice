@@ -254,6 +254,12 @@ ProofResult prove(frontend::ElaboratedDesign& design,
             const auto& decided = checked.properties.front();
             result.verdict = verdictOf(decided);
             result.bound = decided.bound;
+            if (decided.has_witness_trace()) {
+                auto failing =
+                    decided.witness_trace->get_min_failing_timeframe();
+                if (failing.has_value())
+                    result.counterexampleAt = static_cast<long>(*failing);
+            }
             if (decided.failure_reason.has_value())
                 result.detail = *decided.failure_reason;
         }

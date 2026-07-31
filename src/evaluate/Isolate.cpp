@@ -70,7 +70,7 @@ std::string readAll(int fd) {
 }  // namespace
 
 IsolatedResult isolate(const std::function<Work()>& work,
-                       double timeoutSeconds) {
+                       double timeoutSeconds, long memoryLimitKb) {
     IsolatedResult result;
     auto started = Clock::now();
 
@@ -94,6 +94,12 @@ IsolatedResult isolate(const std::function<Work()>& work,
         // duplicated by fork and flushing them here would print everything
         // the parent has already queued a second time.
         ::close(pipes[0]);
+        if (memoryLimitKb > 0) {
+            struct rlimit cap;
+            cap.rlim_cur = cap.rlim_max =
+                static_cast<rlim_t>(memoryLimitKb) * 1024;
+            ::setrlimit(RLIMIT_AS, &cap);
+        }
         Work computed;
         try {
             computed = work();

@@ -35,7 +35,8 @@ double since(Clock::time_point start) {
 // n times, and the whole claim is that paying it for a child is cheap.
 Attempt decide(const frontend::ElaborateOptions& options,
                const automaton::Monitor& monitor,
-               const prove::ProveOptions& proveOptions, double timeoutSeconds) {
+               const prove::ProveOptions& proveOptions, double timeoutSeconds,
+               long memoryLimitKb) {
     auto isolated = isolate(
         [&]() -> Work {
             Work work;
@@ -182,7 +183,8 @@ Evaluation evaluate(const EvaluateOptions& options) {
         if (!options.skipMonolithic)
             row.monolithic =
                 decide(options.design, monitor, options.prove,
-                       options.timeoutSeconds);
+                       options.timeoutSeconds,
+                       static_cast<long>(options.memoryLimitGb * 1024 * 1024));
 
         for (const auto& transport : transports) {
             if (transport.property != monitor.property) continue;
@@ -193,6 +195,11 @@ Evaluation evaluate(const EvaluateOptions& options) {
             }
 
             if (transport.depth < options.minDepth) continue;
+
+            // In entailment mode only a contextual property is worth
+            // asserting. A self property is one of the assumptions, and
+            // asserting a thing one has just assumed proves nothing.
+            if (options.entailment && !transport.mentionsInput) continue;
 
             TransportedProperty landed;
             landed.property = transport.property;
@@ -246,7 +253,13 @@ Evaluation evaluate(const EvaluateOptions& options) {
                         // reasons that have nothing to do with it.
                         std::vector<automaton::Monitor> given;
                         for (const auto& other : transports) {
-                            if (!other.isAssumptionHere) continue;
+                            // In entailment mode the assumptions are the
+                            // module-only specification -- everything a person
+                            // handed this module and nothing else could have
+                            // written -- rather than what arrived from above.
+                            if (options.entailment ? other.mentionsInput
+                                                   : !other.isAssumptionHere)
+                                continue;
                             if (other.instance != transport.instance) continue;
                             if (other.result == transport::TransportResult::Blocked)
                                 continue;
@@ -254,21 +267,144 @@ Evaluation evaluate(const EvaluateOptions& options) {
                                 transport::rerootToChild(other, childScope));
                         }
 
+                        // Nothing to assume means nothing was learned either
+                        // way: a refutation would only say the property does
+                        // not hold of a module with no specification at all.
+                        if (options.entailment && given.empty()) {
+                            work.verdict = prove::Verdict::Unsupported;
+                            work.detail =
+                                "no self-contained property at this module to "
+                                "assume; the entailment question is not posed "
+                                "here";
+                            return work;
+                        }
+
                         auto result = prove::prove(child, rerooted,
                                                    options.prove, given);
                         work.verdict = result.verdict;
                         work.detail = result.detail;
+
+                        // A refutation whose counterexample runs to the very
+                        // end of the bound may be an artefact of the bound.
+                        //
+                        // An assumed property whose consequence appears a
+                        // cycle later cannot constrain the last step: there is
+                        // no next step in the window for its violation to
+                        // appear in, so the engine is free to set an input to
+                        // whatever breaks the asserted property there. Every
+                        // entailment that reasons BACKWARDS -- from what a
+                        // module drives to what must have been fed to it --
+                        // has exactly that shape, which is to say the artefact
+                        // strikes precisely the cases this experiment is
+                        // about, and it strikes them in the direction that
+                        // flatters it.
+                        //
+                        // So the same question is put again with room to
+                        // spare. A real counterexample stays where it is; an
+                        // artefact slides to the new horizon, and is reported
+                        // as inconclusive rather than counted as a module-only
+                        // specification failing to entail something.
+                        //
+                        // The solver returns SOME counterexample, not the
+                        // earliest, so a check with a genuine early failure
+                        // can still come back twice at the horizon and be
+                        // discarded. That direction is the safe one: it
+                        // throws away evidence for the experiment's own
+                        // claim rather than inventing it.
+                        if (options.entailment &&
+                            work.verdict == prove::Verdict::Refuted &&
+                            result.counterexampleAt >=
+                                static_cast<long>(options.prove.bound)) {
+                            auto wider = options.prove;
+                            // Five steps of extra room, not a multiple of
+                            // the bound. An artefact slides to whatever the
+                            // new horizon is, so any increase exposes it,
+                            // and a big one only makes every check that
+                            // triggers this dearer than the check itself.
+                            wider.bound = options.prove.bound + 5;
+
+                            auto again =
+                                frontend::ElaboratedDesign::elaborate(
+                                    built.options);
+                            auto againScope =
+                                again.top() + '.' + built.instancePath;
+                            auto againRerooted =
+                                transport::rerootToChild(transport,
+                                                         againScope);
+                            std::vector<automaton::Monitor> againGiven;
+                            for (const auto& one : given)
+                                againGiven.push_back(one);
+
+                            auto retry = prove::prove(again, againRerooted,
+                                                      wider, againGiven);
+                            if (retry.verdict == prove::Verdict::Refuted &&
+                                retry.counterexampleAt >=
+                                    static_cast<long>(wider.bound)) {
+                                work.verdict = prove::Verdict::Inconclusive;
+                                work.detail =
+                                    "the counterexample sits at the end of the "
+                                    "window at bound " +
+                                    std::to_string(options.prove.bound) +
+                                    " and again at " +
+                                    std::to_string(wider.bound) +
+                                    ", so it is the window and not the module";
+                            } else {
+                                work.verdict = retry.verdict;
+                                work.detail =
+                                    retry.detail +
+                                    (retry.verdict == prove::Verdict::Refuted
+                                         ? " (counterexample survives a wider "
+                                           "window)"
+                                         : " (the refutation at bound " +
+                                               std::to_string(
+                                                   options.prove.bound) +
+                                               " was the window, not the "
+                                               "module)");
+                            }
+                        }
+
+                        // How many properties were assumed is part of the
+                        // verdict, not decoration: a refutation with nothing
+                        // assumed means something quite different from one
+                        // where a module's whole self-contained specification
+                        // was on the table and still did not suffice.
+                        if (options.entailment) {
+                            std::string names;
+                            for (const auto& one : given) {
+                                if (!names.empty()) names += ", ";
+                                names += one.property;
+                            }
+                            work.detail =
+                                "assuming " + std::to_string(given.size()) +
+                                " (" + names + ")" +
+                                (work.detail.empty() ? "" : "; " + work.detail);
+                        }
                     } catch (const std::exception& error) {
                         work.verdict = prove::Verdict::Error;
                         work.detail = error.what();
                     }
                     return work;
                 },
-                options.timeoutSeconds);
+                options.timeoutSeconds,
+                static_cast<long>(options.memoryLimitGb * 1024 * 1024));
 
             landed.transported.attempted = true;
             landed.transported.verdict = isolated.verdict;
             landed.transported.detail = isolated.detail;
+
+            // An allocation failure under the cap surfaces as whatever the
+            // frontend or engine said when malloc failed -- "did not
+            // elaborate", "bad_alloc" -- none of which names the budget.
+            // Say it here, where the budget is known: the row must read as
+            // "exceeded the stated limit", not as a mysterious failure.
+            if (options.memoryLimitGb > 0 &&
+                isolated.verdict == prove::Verdict::Error &&
+                isolated.peakRssKb >=
+                    static_cast<long>(options.memoryLimitGb * 1024 * 1024 * 0.9))
+                landed.transported.detail =
+                    "exceeded the memory budget of " +
+                    std::to_string(options.memoryLimitGb) + " GB" +
+                    (isolated.detail.empty() ? "" : "; " + isolated.detail);
             landed.transported.seconds = isolated.seconds;
             landed.transported.elaborationSeconds =
                 isolated.elaborationSeconds;

@@ -30,7 +30,7 @@ import collections
 import re
 import sys
 
-HEAD = re.compile(r"^(\S+)  ->  (\S+) : (.*?)   \[(full|partial|blocked)\]$")
+HEAD = re.compile(r"^(\S+)  ->  (\S+) : (.*?)   \[(full|partial|blocked)[,\]]")
 FATE = re.compile(r"^    (\S+)  (->|--)  (.*)$")
 
 

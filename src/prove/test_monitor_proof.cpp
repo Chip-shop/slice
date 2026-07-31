@@ -173,6 +173,82 @@ void testRerootingIsChecked() {
           "the top instance names the top module");
 }
 
+// Does an assumption actually bite?
+//
+// Everything modular in this project rests on it. `p_local' -- `go |=> mid' --
+// is refuted at u_c0 above, and refuted for a reason: the child zeroes its
+// output under reset and the parent was the one keeping reset inactive. Hand
+// the child that missing piece and the same property must be discharged.
+//
+// The test is worth its length because the failure mode is invisible. An
+// assumption that is spliced in but constrains nothing changes no verdict
+// that a missing assumption would not also explain, so a broken
+// implementation looks exactly like an honest refutation -- and every
+// entailment and closure number in the evaluation would be quietly wrong.
+const char* environmentDesign = R"(
+    module child(input clk, input rst_n, input logic v_i, output logic v_o);
+      always_ff @(posedge clk) v_o <= (!rst_n) ? 1'b0 : v_i;
+    endmodule
+
+    module parent(input clk, input rst_n, input logic go, output logic done);
+      logic mid;
+      child u_c0(.clk(clk), .rst_n(rst_n), .v_i(go),  .v_o(mid));
+      p_local: assert property (@(posedge clk) go |=> mid);
+      p_env:   assert property (@(posedge clk) rst_n);
+    endmodule
+  )";
+
+void testAnAssumptionChangesTheVerdict() {
+    ElaborateOptions options;
+    options.files.push_back(writeTemp("environment", environmentDesign));
+    options.top = "parent";
+    options.verbosity = 0;
+
+    auto parent = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(parent.transitionSystem(),
+                                               parent.messageHandler());
+    auto edges = veval::transport::connectionMap(parent.transitionSystem());
+    auto aliases = veval::transport::signalAliases(parent.transitionSystem());
+    auto transports = veval::transport::transportAll(monitors, edges, aliases);
+
+    const veval::transport::Transport* target = nullptr;
+    const veval::transport::Transport* environment = nullptr;
+    for (const auto& candidate : transports) {
+        if (candidate.result == veval::transport::TransportResult::Blocked)
+            continue;
+        if (candidate.property.find("p_local") != std::string::npos)
+            target = &candidate;
+        if (candidate.property.find("p_env") != std::string::npos)
+            environment = &candidate;
+    }
+
+    check(target != nullptr && environment != nullptr,
+          "both the property and the environment constraint reach the child");
+    if (target == nullptr || environment == nullptr) return;
+
+    auto childOptions = options;
+    childOptions.top = target->module;
+    auto child = ElaboratedDesign::elaborate(childOptions);
+    auto scope = child.topInstance();
+
+    veval::prove::ProveOptions proveOptions;
+    proveOptions.bound = 10;
+    proveOptions.verbosity = 0;
+
+    auto rerooted = veval::transport::rerootToChild(*target, scope);
+
+    auto without = veval::prove::prove(child, rerooted, proveOptions);
+    check(without.verdict == Verdict::Refuted,
+          "without the environment constraint the property is refuted");
+
+    std::vector<veval::automaton::Monitor> given{
+        veval::transport::rerootToChild(*environment, scope)};
+    auto with = veval::prove::prove(child, rerooted, proveOptions, given);
+    check(with.verdict == Verdict::ProvedWithBound,
+          "with it the SAME property is discharged -- so an assumption "
+          "constrains the search rather than being spliced in and ignored");
+}
+
 // A child whose parameters the parent overrides. Elaborated on its own the
 // module has three stages; as instantiated it has five, and a property about
 // the output is a different property against each. Nothing about the ports
@@ -290,6 +366,7 @@ int main() {
     testBounded();
     testUnbounded();
     testRerootingIsChecked();
+    testAnAssumptionChangesTheVerdict();
     testChildKeepsTheInstancesParameters();
     testDefaultParametersAreRefused();
 

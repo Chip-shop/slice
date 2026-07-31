@@ -83,6 +83,24 @@ struct Inverse {
     std::map<irep_idt, exprt> whole;
     // the ports the child DRIVES, by identifier
     std::set<irep_idt> driven;
+    // The same fact keyed by the PARENT signal's alias class rather than by
+    // the port chosen for it.
+    //
+    // One net can reach a child through more than one port -- an output wired
+    // straight back in, a signal read under two names -- and the alias
+    // machinery collapses those to one canonical key, after which whichever
+    // binding was seen first supplies the port. That is sound for the
+    // substitution, since the ports are the same net, but it decides the
+    // self/contextual classification by accident of iteration order: a
+    // property the author wrote about an OUTPUT can land on the input the
+    // output is wired from and be counted as a statement about the module's
+    // environment.
+    //
+    // That error runs in the direction that flatters the experiment, so the
+    // question is asked of the alias class instead: if any binding in it is
+    // driven by the child, the child drives that net, and a module-only
+    // author could have written about it.
+    std::set<irep_idt> drivenKeys;
     // parent signal -> the runs of it a child port carries
     std::map<irep_idt, std::vector<Slice>> slices;
     // parent signal -> how it reaches the child, when not whole
@@ -315,8 +333,11 @@ Inverse invert(const InstanceEdge& edge,
                     inverse.whole.emplace(
                         canonical(symbols.front().get_identifier()),
                         binding.port);
-                    if (binding.isOutput)
+                    if (binding.isOutput) {
                         inverse.driven.insert(binding.port.get_identifier());
+                        inverse.drivenKeys.insert(
+                            canonical(symbols.front().get_identifier()));
+                    }
                 }
                 break;
 
@@ -330,9 +351,12 @@ Inverse invert(const InstanceEdge& edge,
                     if (auto slice = asSlice(binding)) {
                         inverse.slices[canonical(symbol.get_identifier())]
                             .push_back(*slice);
-                        if (binding.isOutput)
+                        if (binding.isOutput) {
                             inverse.driven.insert(
                                 binding.port.get_identifier());
+                            inverse.drivenKeys.insert(
+                                canonical(symbol.get_identifier()));
+                        }
                     }
 
                     inverse.partial.emplace(canonical(symbol.get_identifier()),
@@ -408,6 +432,25 @@ Transport transportDown(const automaton::Monitor& monitor,
     // Does the child drive any signal this property mentions? If not, the
     // property constrains only what arrives at it.
     bool mentionsDriven = false;
+    bool mentionsArriving = false;
+
+    // Clock and reset arrive at every module and are not what "context"
+    // means here. Somebody writing a specification for one module in
+    // isolation uses them freely -- they are in its port list and their
+    // meaning is not in question -- so a property guarded by reset is still
+    // one that could have been written from the module alone.
+    //
+    // Recognised by name, which is a convention rather than a derivation.
+    // A design that calls its reset something else would be misclassified,
+    // and the classification is a measurement rather than a check, so that
+    // is a limitation to state rather than a bug to fix.
+    auto isGlobal = [](const std::string& shown) {
+        auto last = shown.rfind('.');
+        auto base = last == std::string::npos ? shown : shown.substr(last + 1);
+        return base == "clk" || base == "clock" || base == "clk_i" ||
+               base == "rst" || base == "reset" || base == "rst_n" ||
+               base == "rst_ni" || base == "resetn" || base == "rstn";
+    };
 
     for (const auto& symbol : monitor.atomSymbols()) {
         const auto& identifier = symbol.get_identifier();
@@ -452,8 +495,11 @@ Transport transportDown(const automaton::Monitor& monitor,
                 replacement = typecast_exprt{replacement, symbol.type()};
 
             if (inverse.driven.count(
-                    to_symbol_expr(whole->second).get_identifier()))
+                    to_symbol_expr(whole->second).get_identifier()) ||
+                inverse.drivenKeys.count(key))
                 mentionsDriven = true;
+            else if (!isGlobal(fate.childPort))
+                mentionsArriving = true;
 
             substitution.emplace(identifier, replacement);
             transport.fates.push_back(std::move(fate));
@@ -482,8 +528,11 @@ Transport transportDown(const automaton::Monitor& monitor,
                                run.segments)) {
                         rewritten = std::move(attempt);
                         rebased.push_back({symbol, run.port, run.segments});
-                        if (inverse.driven.count(run.port.get_identifier()))
+                        if (inverse.driven.count(run.port.get_identifier()) ||
+                            inverse.drivenKeys.count(key))
                             mentionsDriven = true;
+                        else if (!isGlobal(display(run.port.get_identifier())))
+                            mentionsArriving = true;
                         fate.childPort =
                             display(run.port.get_identifier());
                         fate.through = BindingKind::Partial;
@@ -535,6 +584,7 @@ Transport transportDown(const automaton::Monitor& monitor,
 
     transport.isAssumptionHere =
         transport.result != TransportResult::Blocked && !mentionsDriven;
+    transport.mentionsInput = mentionsArriving;
 
     if (transport.result != TransportResult::Blocked) {
         transport.monitor = automaton::substituteAtoms(rewritten, substitution);
@@ -698,7 +748,8 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
         out << transport.property << "  ->  " << transport.instance << " : "
             << transport.module << "   [" << toString(transport.result);
         if (transport.result != TransportResult::Blocked)
-            out << (transport.isAssumptionHere ? ", assume" : ", assert");
+            out << (transport.isAssumptionHere ? ", assume" : ", assert")
+                << (transport.mentionsInput ? ", contextual" : ", self");
         out << "]\n";
 
         for (const auto& fate : transport.fates) {

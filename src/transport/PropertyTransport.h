@@ -84,6 +84,15 @@ struct Transport {
     // modular verification goes, and here it falls out of the same
     // specification as the properties.
     bool isAssumptionHere = false;
+
+    // The property mentions at least one signal that ARRIVES at the child.
+    //
+    // This is what separates a property somebody could have written for the
+    // module in isolation from one they could not. A property over the
+    // module's own outputs is visible in its source; a property that
+    // constrains what is fed to it is about how the module is USED, and
+    // nothing in the module says who uses it or how.
+    bool mentionsInput = false;
     // How deep in the hierarchy the property landed. 1 is an immediate
     // child of the top.
     //

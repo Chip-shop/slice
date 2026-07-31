@@ -206,6 +206,29 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
   isa_v_reduct_op_defined: assert property (@(posedge clk) disable iff (rst)
       u_plena.exe_stage_op[105:103] <= 3'h2);          // MAX_V_REDUCT
 
+  // ---- build-feature legality: defined in the ISA is not the same as
+  //      available in THIS build ----------------------------------------
+  //
+  // RVV separates these: an OPF instruction is a legal encoding, and issuing
+  // it is still illegal when the build has ZVE32F off. PLENA has the same
+  // split and we had missed it.
+  //
+  // V_ELEMENT_OP enumerates PREFIX_SCAN (4'h7) and SHIFT_V_LANES (4'h8), and
+  // `isa_v_ele_op_defined' above admits both. But every arm of the vector
+  // machine that implements them sits inside ``ifdef MAMBA_EXTENSION_EN',
+  // and `global_define.vh' line 7 has that define COMMENTED OUT. The
+  // configured design has no prefix scan in it -- the netlist contains no
+  // such logic at all. Issuing either opcode is therefore illegal in this
+  // build, and nothing anywhere said so.
+  //
+  // Stated separately from `_op_defined' rather than by tightening it,
+  // because the two say different things: one is about the ISA, the other
+  // about this configuration of it. A build with MAMBA on keeps the first
+  // and drops the second.
+  isa_v_ele_op_available: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[109:106] <= 4'h6);          // no PREFIX_SCAN, no
+                                                        // SHIFT_V_LANES
+
   isa_c_op_defined: assert property (@(posedge clk) disable iff (rst)
       u_plena.exe_stage_op[98:96] <= 3'h4);            // BREAK
 
@@ -325,15 +348,28 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
   // always representable. Stating it is what lets a register file be
   // verified without an assumption written by hand for it.
 
-  isa_fp_operands_in_range: assert property (@(posedge clk) disable iff (rst)
-      u_plena.exe_stage_op[90:88] <= 3'h7 &&
-      u_plena.exe_stage_op[87:85] <= 3'h7 &&
-      u_plena.exe_stage_op[84:82] <= 3'h7);
-
-  isa_int_operands_in_range: assert property (@(posedge clk) disable iff (rst)
-      u_plena.exe_stage_op[81:78] <= 4'hF &&
-      u_plena.exe_stage_op[77:74] <= 4'hF &&
-      u_plena.exe_stage_op[69:66] <= 4'hF);
+  // ---- operand legality: EMPTY ON THIS DESIGN, and that is the finding ----
+  //
+  // RVV makes register legality a real constraint -- an index must be aligned
+  // to EMUL, must not overlap v0 under masking -- so a decoder can and does
+  // issue an illegal one. PLENA cannot. The register files are declared
+  //
+  //     regfile_2p1w #(.DEPTH(1 << FP_OPERAND_WIDTH))
+  //
+  // so the file has exactly one entry per value the index field can hold, and
+  // every index is legal BY CONSTRUCTION.
+  //
+  // Two properties stood here saying `fps1 <= 3'h7' and `gp_reg1 <= 4'hF'
+  // over a three-bit and a four-bit field. Both are tautologies. They were
+  // written by reading the field list rather than the field WIDTHS, they
+  // transported to eleven modules each, and they said nothing at either end.
+  // Auditing this specification against RVV's legality chapters is what
+  // found them: the question "what is our register-legality constraint?"
+  // has an answer here, and the answer is that there cannot be one.
+  //
+  // The address fields are different and keep their constraints below: the
+  // field is 32 bits and the on-chip memory is 1024 deep, so an out-of-range
+  // address is representable and is a real thing to rule out.
 
   // A destination is named only by an operation that produces a result.
   isa_no_dest_when_stalled: assert property (@(posedge clk) disable iff (rst)
@@ -429,6 +465,58 @@ module plena_spec import configuration_pkg::*; import instruction_pkg::*; (
   isa_opcode_not_invalid: assume property (@(posedge clk) disable iff (rst)
       instr_mem_tl_d_valid_i |->
         instr_mem_tl_d_i[OPCODE_WIDTH-1:0] != INVALID_OPCODE);
+
+  // ---- opcodes the ISA declares and the decoder does not decode ---------
+  //
+  // Nine of the fifty-three opcodes in CUSTOM_ISA_OPCODE are never named by
+  // any arm of the decoder's case statement, so every one of them falls to
+  //
+  //     default: decode_instruction_type = INVALID_TYPE;
+  //
+  // They are the block matrix family -- M_BMM (6'h03), M_BTMM (6'h04),
+  // M_BMM_WO (6'h05), M_BMV (6'h09), M_BTMV (6'h0A), M_BMV_WO (6'h0C) --
+  // together with C_SET_V_MASK_REG (6'h2E), C_LOOP_START (6'h2F) and
+  // C_LOOP_END (6'h30). Masking and loop control are declared architecture
+  // with no hardware behind them.
+  //
+  // Whether PLENA SHOULD implement them is its authors' decision and not
+  // ours. What a specification can say is what the design does now, and the
+  // thing worth proving is the one RVV states for any illegal encoding: an
+  // instruction the decoder does not decode must leave the machine alone.
+  //
+  // Note this is an ASSERTION, not an assumption. `isa_opcode_defined' above
+  // assumes the fetched opcode is at most C_BREAK, which admits all nine of
+  // these -- so without the property below nothing anywhere says what
+  // happens when one arrives, and the answer "nothing happens" is a claim
+  // about the decoder that has to be earned.
+  // Split in two, and the split is the point.
+  //
+  // Written as one property -- "an undecoded opcode on the fetch bus implies
+  // the units stall" -- it mentions `instr_mem_tl_d_i' and `exe_stage_op',
+  // which sit at opposite ends of the design. Transport requires EVERY
+  // signal a property names to arrive, so it landed at exactly one module:
+  // the top. Proving it therefore means proving it against the whole chip,
+  // which is the thing this project exists to avoid.
+  //
+  // The halves each name signals from one place, and each travels.
+  isa_undecoded_is_invalid_type: assert property (@(posedge clk) disable iff (rst)
+      (instr_mem_tl_d_valid_i &&
+       (instr_mem_tl_d_i[OPCODE_WIDTH-1:0] == 6'h03 ||
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] == 6'h04 ||
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] == 6'h05 ||
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] == 6'h09 ||
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] == 6'h0A ||
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] == 6'h0C ||
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] == 6'h2E ||
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] == 6'h2F ||
+        instr_mem_tl_d_i[OPCODE_WIDTH-1:0] == 6'h30))
+      |-> ##[1:3] u_plena.decode_stage_op[113:110] == 4'h0);
+
+  // And the second half, over the decoded bundle alone: a matrix opcode of
+  // zero means the matrix unit is stalled, so nothing downstream acts.
+  isa_stall_m_means_idle: assert property (@(posedge clk) disable iff (rst)
+      u_plena.exe_stage_op[113:110] == 4'h0 |->
+        u_plena.exe_stage_op[1] == 1'b0);
 
   // A fetched word is not withdrawn or altered while the fetch unit is not
   // ready for it. Same shape as the payload-hold properties above, but about

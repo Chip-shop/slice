@@ -75,8 +75,13 @@ module fp_format_spec(
       data_out_valid |-> data_out[10:5] != 6'h00 || data_out[4:0] == 5'h00);
 
   // A result is not announced before there is one.
+  //
+  // Written first as `... |-> $past(data_in_valid) || data_out_valid', which
+  // is a tautology: the consequent repeats the antecedent, so the property
+  // holds of anything. It transported nowhere, which is how it was caught --
+  // a vacuous property has nothing to say and so has no signals to carry.
   fmt_out_needs_in: assert property (@(posedge clk) disable iff (rst)
-      data_out_valid |-> $past(data_in_valid) || data_out_valid);
+      data_out_valid |-> $past(data_in_valid));
 
   fmt_reset_no_out: assert property (@(posedge clk) rst |=> !data_out_valid);
 

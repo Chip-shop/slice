@@ -55,6 +55,9 @@ void usage() {
            "                   them, including the design's own assertions\n"
            "  --timeout S      evaluate: kill an attempt after S seconds and\n"
            "                   record it as a timeout (default: no limit)\n"
+           "  --memory G       evaluate: cap each attempt at G gigabytes of\n"
+           "                   address space; exhaustion is a recorded verdict\n"
+           "                   rather than a property of the host\n"
            "  --boundary INST  reach: start from this instance rather than the\n"
            "                   top module\n"
            "  --to INST        reach: list the boundary signals that arrive at\n"
@@ -69,7 +72,12 @@ void usage() {
            "                   clock and the reset)\n"
            "  --min-depth N    evaluate: only decide properties that landed\n"
            "                   at least N levels down (1 = a direct child)\n"
-           "  --no-monolithic  evaluate: skip the whole-design baseline\n";
+           "  --no-monolithic  evaluate: skip the whole-design baseline\n"
+           "  --entailment     evaluate: assume the properties a module-only\n"
+           "                   author could have written and assert the ones\n"
+           "                   they could not, to see whether transport\n"
+           "                   delivers anything the module's own source does\n"
+           "                   not already contain\n";
 }
 
 struct Invocation {
@@ -79,7 +87,9 @@ struct Invocation {
     std::string engine;
     std::size_t bound = 10;
     bool skipMonolithic = false;
+    bool entailment = false;
     double timeoutSeconds = 0;
+    double memoryLimitGb = 0;
     std::size_t minDepth = 1;
     std::string boundary;
     std::string reachTo;
@@ -119,6 +129,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.bound = std::stoul(next());
         } else if (arg == "--property") {
             invocation.propertyFilters.push_back(next());
+        } else if (arg == "--memory") {
+            invocation.memoryLimitGb = std::stod(next());
         } else if (arg == "--timeout") {
             invocation.timeoutSeconds = std::stod(next());
         } else if (arg == "--boundary") {
@@ -135,6 +147,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.minDepth = std::stoul(next());
         } else if (arg == "--no-monolithic") {
             invocation.skipMonolithic = true;
+        } else if (arg == "--entailment") {
+            invocation.entailment = true;
         } else if (arg == "--verilog") {
             invocation.options.systemVerilog = false;
         } else if (arg == "--systemverilog") {
@@ -391,7 +405,9 @@ int runEvaluate(const Invocation& invocation) {
     options.prove.engine = invocation.engine;
     options.prove.verbosity = invocation.options.verbosity;
     options.skipMonolithic = invocation.skipMonolithic;
+    options.entailment = invocation.entailment;
     options.timeoutSeconds = invocation.timeoutSeconds;
+    options.memoryLimitGb = invocation.memoryLimitGb;
     options.minDepth = invocation.minDepth;
     options.propertyFilters = invocation.propertyFilters;
 

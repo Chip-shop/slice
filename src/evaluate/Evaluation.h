@@ -102,6 +102,10 @@ struct EvaluateOptions {
     // Zero means no limit -- which on a real design means the monolithic
     // baseline never returns, so a measurement run wants a limit.
     double timeoutSeconds = 0;
+    // Cap each attempt's address space, in gigabytes; zero means no cap. A
+    // published number needs a stated budget: without one, "decided" and
+    // "out of memory" are properties of the host rather than of the method.
+    double memoryLimitGb = 0;
     // Only decide properties that landed at least this deep. Depth 1 is a
     // direct child of the top, and when the specification sits on a thin
     // wrapper that child IS the whole design -- deciding it is repeating the
@@ -111,6 +115,24 @@ struct EvaluateOptions {
     // automaton::filter -- a real design's own assertions vastly outnumber a
     // hand-written spec's.
     std::vector<std::string> propertyFilters;
+    // Ask a different question: would a specification written for the module
+    // ALONE have said this?
+    //
+    // The ordinary run assumes whatever arrived at a module as an
+    // environmental constraint and asserts the rest, which is the sound
+    // decomposition. This one instead assumes exactly the properties a
+    // module-only author could have written -- those mentioning only signals
+    // the module drives -- and asserts each property that mentions something
+    // arriving. A REFUTED verdict then says the transported property carries
+    // information the module's own source does not contain, which is the
+    // control arm the coverage numbers need: without it, "transport delivers
+    // 788 properties" is compatible with those properties being derivable
+    // from the modules themselves.
+    //
+    // It need not fail, and a run where it does not is a real negative worth
+    // reporting: a module's outputs depend on its inputs, so a property about
+    // what arrives can follow through the module's own logic.
+    bool entailment = false;
     // Where the generated instantiation harnesses go. See
     // frontend::InstanceHarness -- a child cannot be elaborated directly
     // without losing the parameters the design gave it.
