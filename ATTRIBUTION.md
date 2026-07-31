@@ -19,12 +19,20 @@ ruling that made it.
    experimental numbers land by **2026-08-23**, evaluation evidence
    self-freezes **2026-08-25**, submission **2026-09-09**.
 3. 讨论.md section "Method 主表裁决" — reason codes are **the names of the
-   judgment's premises**, and `reason_code` of a refused pair is **the first
-   premise that failed** in a documented evaluation order.
-4. 讨论.md section "对四列主表裁决的回执" (veval-worker, 2026-08-01) — the
-   proposed premise order, posted for formal-side review. This spec uses that
-   order. If the formal side reorders it, the change is one table here and a
-   re-run; the runner's content-hashing regenerates everything downstream.
+   judgment's premises** ("code table = premise table").
+4. 讨论.md section "三方合流裁定" and mailbox `PD2-20260731-011` (an erratum
+   to spec v3) — the current word on reason-code semantics. It **struck
+   down** the earlier "reason_code = first failed premise" rule (from
+   PD2-010 and the first draft of this document): first-failure is an
+   artefact of checker order, and the draft's own example exposed a masking
+   bug (§3). The standing rule: evaluate every premise, record
+   `all_reason_codes`, and derive `primary_reason_code` from a **frozen
+   precedence table**. It also fixed the base timing code
+   (`NO-SAME-CYCLE-WITNESS`), approved the delayed-alias design with safety
+   additions, unified terminology (**Tier-1** = certified, **Tier-2** =
+   noticed; "Tier A/B" is retired), and added three residual acceptance
+   items to the W4 fix. All of that is reflected below; where an older
+   message says otherwise, this list wins.
 
 **Standing rules that bind the implementer** (from the project owner, not
 negotiable): use the terms *property*, *environmental constraint*,
@@ -66,8 +74,10 @@ yields 796 landings, 796/796 round-trip.
 
 **What is being added.**
 
-1. The transport judgment restructured as an **ordered list of named
-   premises**; the reason code of a refusal is the first premise that failed.
+1. The transport judgment restructured as a **list of named premises,
+   evaluated exhaustively**: a refused pair records every premise that
+   failed (`all_reason_codes`); a frozen precedence table names one of them
+   `primary_reason_code`.
 2. A **delayed-drive relation** read from `trans()` — used only to *explain*
    refusals (REGISTERED, CROSS-CLOCK), never to widen transport.
 3. **Two-tier delivery**: certified obligations as today, plus
@@ -116,7 +126,9 @@ use the same words.
   one witness. This is spec v3's anti-spam boundary: a pair with zero
   witness and zero mapping gets **no notice**, only a line in the global
   rejection report.
-- **Tier** (per pair, exactly one):
+- **Tier** (per pair, exactly one). In prose the paper says **Tier-1**
+  for certified and **Tier-2** for noticed (ruling: "Tier A/B" is retired);
+  the manifest keeps the lowercase values below, per spec v3 §5:
   - `certified` — transport Full or Partial and round-trip passed;
   - `noticed` — not certified, concerned, and r has a monitor;
   - `irrelevant` — not concerned;
@@ -130,75 +142,82 @@ use the same words.
 
 ---
 
-## 3. The judgment as an ordered premise list
+## 3. The judgment's failure record: every code, one frozen precedence
 
-Normative order. `reason_code` of a refused pair = the name of the first
-premise in this table that fails. Within one premise, atoms are checked in
-lexicographic order of their display names; the first failing atom supplies
-`first_stop_edge` and the witness. Two runs over the same inputs must
-produce byte-identical manifests (this is a CI property, §9).
+**A superseded design, kept as a warning.** The first draft of this document
+defined `reason_code` as "the first premise that fails" in a documented
+evaluation order. The consolidation ruling struck that down, for two reasons
+— one of them a bug hiding in this document's own example. With
+`COMPUTED-COMB` as the *within-stage* fallback of the binding-classification
+premise, a port bound to `f(a[3:0], b)` — an aggregate mixing a slice with a
+second signal — dies at that stage, the slice side-conditions never run, and
+`MULTI-SIGNAL-AGGREGATE` can never be reported by any input whatsoever. And
+in general, "first failure" is a property of checker order: reorder the
+checks and the published distribution changes with them.
 
-| # | premise (plain words) | formal-core home | reason_code on failure |
+**The standing rule.** For every candidate pair that is not certified,
+*every* premise test runs for every non-carried, non-global observation.
+
+- `all_reason_codes` (per pair) = the union of the codes of every failed
+  premise across its observations;
+- `primary_reason_code` = the highest-precedence member of that union;
+- revising the precedence table later relabels primaries; the recorded sets
+  do not move. That stability is the point of the design.
+
+**Frozen precedence v1** (highest first; endorsed in the consolidation
+ruling; formal core v2 mirrors this order in its rule presentation):
+
+| rank | code | plain meaning | note |
 |---|---|---|---|
-| 0 | The property converts to a monitor at all | F1 Expressible | *(tier `inapplicable`; conversion reason string; XZ-CONSTRUCT is one of these)* |
-| 1 | The target module has a body | target applicability | `BLACKBOX-INTERFACE` |
-| 2 | Every non-global observation classifies under an admitted binding | AC3 | in sub-order: `CONSTANT`, `REGISTERED`, `CROSS-CLOCK`, `COMPUTED-COMB` |
-| 3 | Every read lies inside the bits the binding carries, exactly | AC2/AC9 | in sub-order: `DYNAMIC-SELECT`, `MULTI-SIGNAL-AGGREGATE`, `WIDTH-TYPE`, `READ-OUTSIDE-SLICE`* |
-| 4 | The abort condition (`disable iff` guard) itself carries | AC4 | `DISABLE-IFF-INCOMPATIBLE` |
+| 0 | *(F1 conversion failures, incl. XZ-CONSTRUCT)* | the root never became a monitor | corpus-level: tier `inapplicable`, exclusion ledger, **no per-pair rows** |
+| 1 | `BLACKBOX-INTERFACE` | the property reads *internals* of a bodiless module | narrowed by the review: a landing **on the ports** of a blackbox is an ordinary landing and may be certified — this code is only for reads of internals that do not exist |
+| 2 | `DISABLE-IFF-INCOMPATIBLE` | the `disable iff` guard itself cannot carry | AC4; needs `Monitor.abortAtoms`, collected from `original_expr` before normalization fuses the guard |
+| 3 | `CONSTANT` | the binding carries no parent signal at all | formal home AC6 (the ruling corrected an earlier AC3 attribution); expected ≈ 0 hits — count and say so |
+| 4 | `NO-SAME-CYCLE-WITNESS` | no same-cycle bit-source evidence for the observation | the **base** timing code; upgraded to `REGISTERED(k)` / `CROSS-CLOCK` only with auditable evidence (§5, §6) |
+| 5 | `DYNAMIC-SELECT` | non-constant index in the binding | slice side-condition |
+| 6 | `MULTI-SIGNAL-AGGREGATE` | the binding tiles bits from several signals or constant fill | an *admitted-fragment* limit, not a semantic impossibility: with per-bit source certificates such a property could in principle transport; our fragment does not certify it |
+| 7 | `WIDTH-TYPE` | zero width, non-symbol source, implicit extension | slice side-condition |
+| 7b | `READ-OUTSIDE-SLICE` | bits are carried, but the property reads outside them | this document's proposed addition to the closed set (the 102 measured cases; dated note in 讨论.md is milestone A1). If the addition is declined, these fold into `WIDTH-TYPE` with a sub-tag — never into the fallback |
+| 8 | `COMPUTED-COMB` | the WHOLE/SLICE rules simply do not apply to this binding | **global fallback, strictly last** — that placement is the bug fix; the review also broadened its reading: rule non-applicability, not only combinational logic. The bucket that must shrink |
 
-Notes, each of which is a deliberate decision:
+Parser, elaboration and internal errors are none of these: they get their own
+ledger line per root or per run, never a silent drop and never a reason code
+(consolidation ruling §5).
 
-- **Premise 2's sub-order puts the residual last.** `COMPUTED-COMB` is the
-  bucket that must shrink; if it were tested before REGISTERED it would
-  swallow every registered path and the bucket could never shrink. CONSTANT
-  is first because it is the cheapest test and expected to hit ~0 times
-  (constant bindings carry no parent signal, so no observation can key to
-  one except through an alias to a tied-off net — count it honestly, expect
-  zero, say so in the table).
-- **`READ-OUTSIDE-SLICE` is an addition to v3's closed set** (the measured
-  102 cases; today's second reason string). v3 says extensions need a dated
-  note in 讨论.md — writing that note is step one of milestone A, before the
-  code lands. Do not bury these cases in `WIDTH-TYPE`; they are the most
-  common real refusal and the only one with a frozen-corpus count already.
-- **Premise 4 is checked last and specially.** The monitor must know which
-  atoms came from the `disable iff` guard. hw-cbmc fuses the guard into the
-  normalized formula, so this must be captured at monitor construction:
-  extend `automaton::Monitor` with `abortAtoms` (the guard's atom set,
-  collected from `original_expr`'s `sva_disable_iff` node before
-  normalization erases it). If every non-abort observation maps but an abort
-  atom cannot carry, the code is `DISABLE-IFF-INCOMPATIBLE` — the memories
-  case, which today surfaces as a misleading "rst does not reach".
-- **The order is posted for formal review** (讨论.md 2026-08-01 reply). If
-  the formal side reorders premises, update this table and re-run; nothing
-  else in this spec depends on the particular order, only on there *being*
-  one.
-
-The current implementation scatters these tests across `classify()`
-(`ConnectionMap.cpp`) and the fate loop (`PropertyTransport.cpp` around lines
-545–570). The restructure gathers the *decision* into one function with one
-call site so the order is enforced by construction:
+**Implementation.** One function, one call site, unchanged in spirit:
 
 ```
 // in PropertyTransport.cpp
-enum class ReasonCode { None, BlackboxInterface, Constant, Registered,
-                        CrossClock, ComputedComb, DynamicSelect,
-                        MultiSignalAggregate, WidthType, ReadOutsideSlice,
-                        DisableIffIncompatible };
+enum class ReasonCode { BlackboxInterface, DisableIffIncompatible, Constant,
+                        NoSameCycleWitness, Registered, CrossClock,
+                        DynamicSelect, MultiSignalAggregate, WidthType,
+                        ReadOutsideSlice, ComputedComb };
 
-// One observation, one edge: either it carries (reason None, substitution
-// filled in) or it does not (first failing premise named). ALL premise
-// tests live here; nothing else decides.
-Carried attribute(const Observation&, const InstanceEdge&, const Inverse&,
-                  const Aliases&, const DelayedDrives&);
+// One observation, one edge. Either it carries (substitution filled in) or
+// the FULL set of failed premises comes back, each with its witness text.
+// No early exit between premises: exhaustiveness is load-bearing.
+Attribution attribute(const Observation&, const InstanceEdge&, const Inverse&,
+                      const Aliases&, const DelayedDrives&);
 ```
 
-`SignalFate` gains `ReasonCode reason` and a `witness` string. The *head*
-lines of the text output (`[full, assert, self]` etc.) do not change — four
-analysis scripts parse them. Fate lines gain the code:
-`    <signal>  --  [REGISTERED] reaches u_vm.op through 1 registered stage (exe_stage_op_v)`.
-JSON output (`--json`) is the machine interface: it gains `reason_code`,
-`witness_kind`, `witness`, `first_stop_edge`, and a `certificate` block
-(§7). `scripts/manifest.py` consumes JSON only, never the text.
+Attribution runs only on the failure path — certified pairs never pay for
+it. Per-edge classification results are memoised; the ~600k-pair universe
+makes per-pair recomputation the one real performance risk (§11).
+
+`SignalFate` gains the code set and witness strings. The *head* lines of the
+text output (`[full, assert, self]` etc.) do not change — four analysis
+scripts parse them. Fate lines carry the primary:
+`    <signal>  --  [NO-SAME-CYCLE-WITNESS] no same-cycle bit-source; sequential dependency found via exe_stage_op_v (see witness)`.
+JSON is the machine interface: per fate it gains `all_reason_codes`,
+`primary_reason_code`, `witness_kind`, `witness`, `first_stop_edge`, and per
+landing a `certificate` block (§7). `scripts/manifest.py` consumes JSON
+only, never the text.
+
+**Determinism, restated for the new rule.** Two runs over identical inputs
+produce byte-identical manifests. And the masking case is now a required
+test: `f(a[3:0], b)` must record *both* `MULTI-SIGNAL-AGGREGATE` and
+`COMPUTED-COMB` in `all_reason_codes`, with primary `MULTI-SIGNAL-AGGREGATE`
+by rank 6 < 8 (§9).
 
 ---
 
@@ -209,8 +228,13 @@ Three things this work must not do, stated as invariants with tests:
 1. **The delayed-drive relation never feeds substitution.** It is consulted
    only after a carry has failed, to name the failure. A property about this
    cycle must never be rewritten onto a signal that holds the value one
-   cycle later. Test: the frozen corpus's certified landings before and
-   after this work are the identical set (same keys, same monitors).
+   cycle later. Enforced structurally and by CI, at the strength the ruling
+   demands ("与 notice 不入证明流同级强制"): the substitution-building code
+   path takes no `DelayedDrives` parameter at all, and a CI test runs
+   transport twice — delayed table forcibly empty, then fully populated —
+   and requires byte-identical certified landings and monitors. Separately:
+   the frozen corpus's certified set before and after this whole work is
+   the identical set (same keys, same monitors).
 2. **Notices never enter a proof.** Spec v3 §2: notice files are
    `.intent.md`, non-compilable; the observation names inside are rendered
    with a placeholder prefix (`⟨notice⟩` in text) so that even a
@@ -225,16 +249,26 @@ Three things this work must not do, stated as invariants with tests:
 
 ---
 
-## 5. The delayed-drive relation (REGISTERED), precisely
+## 5. NO-SAME-CYCLE-WITNESS, and its upgrade to REGISTERED(k)
 
-**Step 0 — probe before building (half a day).** The mechanism reads
-`trans()`, whose shape on Yosys-emitted netlists has never been inspected in
-this project. Dump `trans_expr.trans()` for `benchmark/entailment_unit.sv`
-and for a 20-line two-register chain, and record in a comment in the code
-what a clocked assignment actually looks like (expected:
-`next_symbol(q) == e` conjuncts, with resets and enables appearing as ITEs
-in `e`). Every design decision below is conditional on this probe; if the
-shape differs, stop and write the actual shape into 讨论.md before coding.
+**What the failure is — and is not** (the review's correction, adopted by
+the ruling). The failure is never "a register was seen". A child port bound
+directly to a register's *output* `q` is a perfectly legitimate same-cycle
+landing on `q`; what is illegitimate is treating the register's *input* `d`
+as a same-cycle rename of `q`. So the base code emitted when premise 4 fails
+is `NO-SAME-CYCLE-WITNESS`: *no evidence that the observation's bits are the
+port's bits in the same cycle*. `REGISTERED(k)` and `CROSS-CLOCK` are
+**upgrades** of that base code, applied only when the tool holds auditable
+evidence of the sequential path — never guesses.
+
+**Step 0 — probe before building (half a day, unchanged).** The upgrade
+mechanism reads `trans()`, whose shape on Yosys-emitted netlists has never
+been inspected in this project. Dump `trans_expr.trans()` for
+`benchmark/entailment_unit.sv` and for a 20-line two-register chain, and
+record in a code comment what a clocked assignment actually looks like
+(expected: `next_symbol(q) == e` conjuncts, resets and enables as ITEs
+inside `e`). If the shape differs, stop and write the actual shape into
+讨论.md before coding.
 
 **The relation.** One pass over the conjuncts of `trans()`:
 
@@ -243,37 +277,43 @@ DelayedDrives : symbol q  →  set of symbols appearing in e,
                              for each conjunct next(q) == e
 ```
 
-Guards do not matter for attribution: `q <= rst ? 0 : d` still means "d
-reaches q one cycle later on some path", which is exactly what the notice
-needs to say. Record alongside each edge whether the drive was guarded, for
-the witness text.
+Guardedness is recorded per edge (for the witness text), and does not gate
+the edge: `q <= rst ? 0 : d` still means d can reach q a cycle later on some
+path, which is what the notice reports.
 
 **The query.** For a failed observation with net n (alias-class
-representative): breadth-first search from n through *forward* delayed
-edges (n appears in e for `next(q) == e`), through the alias closure at each
-step, up to K = 4 steps. If a reached signal has an entry in the edge's
-`inverse` (whole or slice) targeting instance i, the failure is
-`REGISTERED`, with witness `delayed-path`: the hop list
-`n → q1 → … → port`, hop count, and guardedness. K = 4 is a stated
-constant, not a discovered one; report in the manifest how many REGISTERED
-hits used each hop count so the constant justifies itself or gets raised.
+representative): breadth-first search from n through *forward* delayed edges
+(n appears in e for `next(q) == e`), taking the alias closure at every step,
+**with a visited set and a depth bound K = 4** — the graph has cycles
+(`next(q) == q + 1` is one conjunct away in any counter) and the ruling
+makes both guards explicit. If a reached signal has an entry in the edge's
+`inverse` targeting instance i, the base code upgrades to `REGISTERED(k)`
+with witness `delayed-path`: the hop list `n → q1 → … → port`, k, per-hop
+guardedness, and the next-state equation texts. The manifest reports a hop
+histogram so K justifies itself or gets raised.
 
-**What CROSS-CLOCK means here** is deferred to its own milestone (§6):
-until the validation design exists, the search does not attempt to
-distinguish clock domains, and no CROSS-CLOCK code is ever emitted. A
-detection with no validated positive case would violate the same
-auditability red line as a name heuristic (postdoc ruling: both are
-"不可审计").
+**What the witness may and may not say** (wording fixed by the ruling). The
+notice renders:
 
-**Validation gate (binding, from spec v3 §4).** Re-run the drift pair
-(baseline netlist and `plena-drift2` netlist) through the new attribution.
-The 25 landings that become blocked must be *measured* against the
-REGISTERED detector — **report the actual hit count, whatever it is**. If it
-is not 25/25, the misses are findings about the detector and go in the
-report as such. Then re-derive the frozen baseline's residual: how many of
-the 1,341,076 "does not reach" were in fact REGISTERED all along. That
-number replaces every prior "only N fixable" claim; the old figures are
-withdrawn and must not be quoted (postdoc ruling, "涟漪二").
+> a potential sequential dependency was found; this tool cannot produce a
+> same-cycle transport certificate
+
+together with the next-state equation, guard/enable, clock/reset context,
+and the first-stop path. It must **never** say "corresponds k cycles later"
+— a mux, stall, flush or reset between the stages breaks that reading, and
+the tool has not checked it.
+
+**CROSS-CLOCK** upgrades are emitted only after §6 produces a validated
+positive case; until then the base code stands alone for those pairs.
+
+**Validation gate (binding, spec v3 §4).** Re-run the drift pair (baseline
+and `plena-drift2` netlists) through the new attribution. Measure the 25
+lost landings against the upgrade detector and **report the actual hit
+count, whatever it is** — misses are findings about the detector. Then
+re-derive the frozen baseline's residual: how many of the 1,341,076
+"does not reach" rows were sequential dependencies all along. That number
+replaces every prior "only N fixable" claim; the old figures are withdrawn
+and must not be quoted (consolidation ruling, "涟漪二").
 
 ---
 
@@ -290,6 +330,10 @@ Order is fixed by the owner's ruling: construct
 - a comment block stating, per property, the expected code — the same
   known-answer style as `benchmark/entailment_unit.sv` and
   `benchmark/sva/xz_sensitive.sv`.
+
+A validated positive case is what licenses the `CROSS-CLOCK` *upgrade* of
+the base code — the same auditability bar as REGISTERED (a detector with no
+positive case and a name heuristic violate the same red line).
 
 Then probe how hw-cbmc represents the two clocks in `trans()` (this is
 genuinely unknown — the word-level flow may model one global step with
@@ -308,9 +352,12 @@ document that the frontend refuses them, count zero, and say why — a true
 stage): one row per candidate pair, exactly the columns of spec v3 §5:
 
 ```
-root_id | instance_path | tier | first_stop_edge | reason_code |
-witness_kind | obs_map | run_id
+root_id | instance_path | tier | first_stop_edge | primary_reason_code |
+all_reason_codes | witness_kind | obs_map | run_id
 ```
+
+(`all_reason_codes` was added by the PD2-011 erratum; it is the stable
+record, `primary_reason_code` the frozen-precedence label — §3.)
 
 plus `manifest_row_hash` per row (sha256 of the canonicalised row, so a
 notice can point at its row immutably). Structural checks the generator
@@ -318,7 +365,9 @@ enforces (v3 §8.1): every candidate pair appears exactly once; tier
 partition sums to the universe; `noticed` implies a reason code and a
 witness or mapping; `irrelevant` implies neither; per-code counts printed;
 an exclusion ledger for everything not in the universe (roots without
-monitors, blackboxed targets) with counts.
+monitors, blackboxed targets) with counts; and a separate ledger line for
+parser/elaboration/internal failures — never a reason code, never a silent
+drop.
 
 **Notices** (`scripts/notice_render.py`): one `.intent.md` per first-stop
 owner, fields exactly as spec v3 §3 — `notice_id`, `root_constraint_id`,
@@ -332,7 +381,10 @@ rendered signal names carry the non-elaboratable placeholder (§4.2). Two
 presentation questions are the owner's, not ours (v3 §7.3): sidecar file vs
 literal comment block, and first-stop-only vs fan-out. Implement what the
 v3 sample shows (sidecar, first-stop-only); keep both as flags; do not
-document the flags as user-facing until the ruling.
+document the flags as user-facing until the ruling. Until the renderer has
+landed and run on a frozen run, any Tier-2 example shown anywhere — paper
+draft, slide, mail — is labelled **schematic** and never enters a measured
+table (consolidation ruling §4).
 
 **Precision audit export.** The renderer emits, alongside the notices, a
 random sample of N ≥ 20 (seeded, seed recorded) formatted for human review
@@ -358,8 +410,12 @@ shares no rewriting code with transport — concretely, none of
   the checker fail. A checker that cannot fail has checked nothing.
 - Until this lands and passes on the full frozen run, every user-facing
   string and document says **self-inverse audit**, not independent check
-  (v3 §7.4). Flip the wording in one place (`MonitorProof`/report text)
-  when it lands.
+  (v3 §7.4). When it lands, the wording it licenses — per the review's own
+  table — is **theorem-facing transport certificate**; flip it in one place
+  (`MonitorProof`/report text). The reviewer's design bar is adopted: the
+  checker must rebuild its map from the raw elaborated equalities and
+  instance identity, not re-consume the transporter's parsed map — else it
+  is a second consumer of the same wrong representation.
 
 ---
 
@@ -391,13 +447,22 @@ answers are stated in comments and asserted by CI, so a criterion cannot
 drift silently. Additions:
 
 1. **`benchmark/reason_unit.sv`** — one child instantiation per reason
-   code, each annotated with its expected code, plus *overlap* cases where
-   two premises fail at once and the comment states which code wins by the
-   documented order (e.g. a port bound to `f(a[3:0], b)` — aggregate AND
-   computed — must report `COMPUTED-COMB` per premise 2 before premise 3).
-   A script asserts expected == actual for every case.
+   code, annotated with its expected `all_reason_codes` set AND expected
+   primary, including the masking case that killed the first-failure
+   design: a port bound to `f(a[3:0], b)` must record *both*
+   `MULTI-SIGNAL-AGGREGATE` and `COMPUTED-COMB`, with primary
+   `MULTI-SIGNAL-AGGREGATE` (rank 6 beats 8). A script asserts expected ==
+   actual for every case.
 2. **Determinism**: run `attribute` twice on `reason_unit.sv`; manifests
    must be byte-identical.
+2b. **Blindness** (§4.1): transport with `DelayedDrives` forcibly empty vs
+   fully populated — certified landings and monitors byte-identical.
+2c. **Entry-point rejection enumeration** (W4 residual i): document every
+   path a property enters the system — the boundary specification via
+   `monitors()`, the design's own assertions when not `--ignore-assertions`,
+   assumptions, and the `prove`/`evaluate` ingestion paths — and test all
+   four X/Z operators plus `$isunknown` at each entry. A list plus a test
+   per (entry × construct), not one spot check.
 3. **Drift gate** (§5): measured REGISTERED hits on the 25, reported.
 4. **Isolation** (§4.2): every rendered notice fails elaboration; the
    harness path refuses `.intent.md` by extension.
@@ -422,15 +487,22 @@ nobody's clock but mine, so B interleaves at natural pauses in A.
 | milestone | contents | done when | est. |
 |---|---|---|---|
 | A1 | 讨论.md dated note adding `READ-OUTSIDE-SLICE`; premise order confirmed or amended by formal side | note posted; no code | 0.5 d |
-| A2 | judgment restructure: `ReasonCode`, `attribute()` single site, `Monitor.abortAtoms`, fate/JSON output, blackbox set, codes CONSTANT / DYNAMIC-SELECT / MULTI-SIGNAL-AGGREGATE / WIDTH-TYPE / READ-OUTSIDE-SLICE / DISABLE-IFF-INCOMPATIBLE / BLACKBOX-INTERFACE / COMPUTED-COMB | `reason_unit.sv` golden table green; determinism test green; compatibility test green | 2 d |
-| A3 | `trans()` probe; DelayedDrives; REGISTERED + hop histogram | probe findings recorded in code comment; drift gate run and reported; frozen-baseline residual re-derived, old claims withdrawn in mailbox | 2 d |
+| A2 | judgment restructure per §3: exhaustive premise evaluation, `all_reason_codes` + frozen precedence, `attribute()` single site, `Monitor.abortAtoms`, fate/JSON output, blackbox set, base code `NO-SAME-CYCLE-WITNESS`, codes CONSTANT / DYNAMIC-SELECT / MULTI-SIGNAL-AGGREGATE / WIDTH-TYPE / READ-OUTSIDE-SLICE / DISABLE-IFF-INCOMPATIBLE / BLACKBOX-INTERFACE / COMPUTED-COMB | `reason_unit.sv` golden table green incl. the masking case; determinism green; compatibility green | 2.5 d |
+| A2b | W4 residuals i–ii: entry-point rejection list + per-entry tests; design-side X sources (uninitialised state, backend abstraction) written into the abstraction ledger — the corpus grep only ever covered the property side | list + tests green; ledger section merged | 0.5 d |
+| A3 | `trans()` probe; DelayedDrives (visited set, K=4); upgrade NO-SAME-CYCLE-WITNESS → REGISTERED(k); hop histogram; blindness CI | probe findings recorded; drift gate run, **measured** hits reported; frozen-baseline residual re-derived, old claims withdrawn in mailbox | 2 d |
 | A4 | `crossclock_unit.sv` + representation probe; then CROSS-CLOCK detection or documented upstream refusal | known-answer cases green either way; dated note with the decision | 1.5 d |
 | A5 | manifest + notices + rejection report + precision-audit export | v3 §8.1 structural checks pass on frozen run; sample of ≥20 exported; isolation tests green | 1.5 d |
 | A6 | independent checker + corruption tests; wording flip to "independent certificate check" | 796/796 (or current count) confirmed; 3/3 corruptions caught | 1.5 d |
-| A7 | full tier-2 re-run via runner (`attribute` on ten boundaries + drift pair); per-code counts table; certified set identity check (§4.1) | one run id; mailbox report with per-code counts; drift migration table (certified→noticed, same identities) | 0.5 d |
+| A7 | full tier-2 re-run via runner (`attribute` on ten boundaries + drift pair); per-code counts table; certified set identity check (§4.1); W4 residual iii: the 0-delta differential evidence for the certified set, submitted even though the expected delta is zero | one run id; mailbox report with per-code counts; drift migration table (certified→noticed, same identities); differential attached | 0.5 d |
 
-Dependencies: A2 → A3 → A5 → A6 → A7; A4 independent after A2; A1 first.
-Total ≈ 9.5 working days — lands mid-August, comfortably before the 08-23
+Dependencies: A2 → A2b → A3 → A5 → A6 → A7; A4 independent after A2; A1
+first. Total ≈ 10.5 working days.
+
+**Evidence tiers for paper claims** (the review's F structure, adopted): P0
+= A2, A2b, A3, A6, A7 — nothing in the paper rests on anything outside P0
+until it is green; P1 = A5 (manifest/notices); P2 = A4 plus full negative
+coverage and accounting closure. Everything can ship as engineering; each
+becomes a *claim* only when its tier is complete — lands mid-August, comfortably before the 08-23
 numbers deadline, with no compression needed. Quality-first ruling means: if
 any gate fails (drift hits unexpectedly low, trans() shape hostile,
 cross-clock inexpressible), stop and write the finding to 讨论.md rather
@@ -464,7 +536,8 @@ than bending the gate.
 | cross-clock inexpressible upstream | possible | that outcome is itself the deliverable (§6); no detector without a positive case |
 | REGISTERED hits ≪ 25 on the drift gate | low | report the measured number; investigate misses as detector findings; do not ship a heuristic to close the gap |
 | fate-format change breaks a script | certain if unguarded | head lines frozen; CI compatibility test (§9.6) |
-| premise reorder after formal review | possible | order lives in one table + one function; runner rehash regenerates |
+| precedence table revised after formal review | possible | only `primary` labels shift; `all_reason_codes` is invariant — that stability is the design |
+| exhaustive premise evaluation too slow on the ~600k-pair universe | real | attribution only on the failure path; per-edge classification memoised; measure on the chip boundary before A7 |
 | manifest size (universe ≈ 157 × 3941 rows) | certain | ~600k-row CSV ≈ tens of MB — fine as artifact; the paper only ever quotes per-code and per-tier counts |
 | checker false-passes (checks nothing) | the classic | corruption tests are part of done (§7) |
 
@@ -483,7 +556,7 @@ the draft; the posted version is the one that binds.)*
 2. **Computed before invertibility.** The universe is fixed by (1) alone —
    before any question of whether σ has an inverse on any edge. The
    structural-opportunity funnel is then: universe → concerned → admitted
-   by the fragment (premises 1–4 pass) → certified (round-trip). Each stage
+   by the fragment (every premise passes) → certified (round-trip). Each stage
    reports its count; each drop is attributed (reason codes for stage 3,
    round-trip failures — historically zero — for stage 4).
 3. **Exclusions, each with a ledger line:** roots without monitors (tier
