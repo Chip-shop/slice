@@ -6,6 +6,7 @@
 
 #include "automaton/BuechiMonitor.h"
 #include "frontend/ElaboratedDesign.h"
+#include "frontend/FreeDontCare.h"
 #include "frontend/InstanceHarness.h"
 #include "transport/ConnectionMap.h"
 #include "prove/MonitorProof.h"
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cstring>
 #include <set>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -31,6 +33,9 @@ void usage() {
            "\n"
            "Commands:\n"
            "  sigma            print the connection map of the top module\n"
+           "  freex            rewrite a netlist's synthesis don't-cares into\n"
+           "                   free values, one undriven wire each -- the\n"
+           "                   model a PROVED verdict must come from\n"
            "  automaton        print each property as a monitor automaton\n"
            "  transport        push each property down each instantiation edge\n"
            "  reach            which modules a specification at this boundary\n"
@@ -88,6 +93,7 @@ struct Invocation {
     std::size_t bound = 10;
     bool skipMonolithic = false;
     bool entailment = false;
+    std::string freeXOutput;
     double timeoutSeconds = 0;
     double memoryLimitGb = 0;
     std::size_t minDepth = 1;
@@ -147,6 +153,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.minDepth = std::stoul(next());
         } else if (arg == "--no-monolithic") {
             invocation.skipMonolithic = true;
+        } else if (arg == "--out") {
+            invocation.freeXOutput = next();
         } else if (arg == "--entailment") {
             invocation.entailment = true;
         } else if (arg == "--verilog") {
@@ -320,6 +328,35 @@ void reportRefusals(const veval::automaton::MonitorSet& set) {
                   << refused.reason << "\n";
 }
 
+// Rewrite a netlist's don't-cares into free values.
+//
+// Not part of any other command on purpose: which model a verdict came from
+// is exactly the thing the two-sided protocol must keep straight, so the two
+// netlists are separate files with separate hashes and separate run
+// directories, and no flag can silently switch between them.
+int runFreeX(const Invocation& invocation) {
+    if (invocation.options.files.size() != 1) {
+        std::cerr << "freex: expected exactly one netlist\n";
+        return 2;
+    }
+    std::ifstream in(invocation.options.files.front());
+    if (!in) {
+        std::cerr << "freex: cannot read " << invocation.options.files.front()
+                  << "\n";
+        return 2;
+    }
+    if (invocation.freeXOutput.empty()) {
+        std::cerr << "freex: --out PATH is required\n";
+        return 2;
+    }
+    std::ofstream out(invocation.freeXOutput);
+    auto result = veval::frontend::freeDontCares(in, out);
+    std::cerr << result.literals << " don't-care literal(s) -> "
+              << result.wires << " free wire(s) in " << result.modules
+              << " module(s)\n";
+    return 0;
+}
+
 int runTransport(const Invocation& invocation) {
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
@@ -451,6 +488,7 @@ int main(int argc, char** argv) {
     try {
         auto invocation = parseArgs(argc, argv);
 
+        if (invocation.command == "freex") return runFreeX(invocation);
         if (invocation.command == "sigma") return runSigma(invocation);
         if (invocation.command == "automaton") return runAutomaton(invocation);
         if (invocation.command == "transport") return runTransport(invocation);

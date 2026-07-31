@@ -70,7 +70,8 @@ target_link_libraries(ebmc_engine INTERFACE
 # --- one library per role ---------------------------------------------------
 add_library(veval_frontend STATIC
     ${VEVAL_SRC}/frontend/ElaboratedDesign.cpp
-    ${VEVAL_SRC}/frontend/InstanceHarness.cpp)
+    ${VEVAL_SRC}/frontend/InstanceHarness.cpp
+    ${VEVAL_SRC}/frontend/FreeDontCare.cpp)
 target_link_libraries(veval_frontend PUBLIC ebmc_engine)
 target_include_directories(veval_frontend PUBLIC ${VEVAL_SRC})
 
@@ -109,6 +110,12 @@ add_executable(test_property_transport
 target_link_libraries(test_property_transport PRIVATE veval_transport)
 # Needs Spot's ltl2tgba on PATH to build a monitor at all.
 add_test(NAME property_transport COMMAND test_property_transport)
+
+add_executable(test_free_dont_care
+    ${VEVAL_SRC}/frontend/test_free_dont_care.cpp
+    ${VEVAL_SRC}/frontend/FreeDontCare.cpp)
+target_include_directories(test_free_dont_care PRIVATE ${VEVAL_SRC})
+add_test(NAME free_dont_care COMMAND test_free_dont_care)
 
 add_executable(test_monitor_proof ${VEVAL_SRC}/prove/test_monitor_proof.cpp)
 target_link_libraries(test_monitor_proof PRIVATE veval_transport veval_prove)
