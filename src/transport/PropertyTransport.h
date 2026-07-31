@@ -249,9 +249,18 @@ using DelayedDrives = std::map<irep_idt, std::set<irep_idt>>;
 
 DelayedDrives delayedDrives(const transition_systemt&);
 
+// Which net drives each instance's clock, read from sigma.
+//
+// Needed because CROSS-CLOCK cannot come from the transition relation: probed
+// on benchmark/crossclock_unit.sv, trans() contains zero occurrences of
+// either clock, since hw-cbmc's word-level flow models one global step. The
+// clocks are ordinary port bindings in invar() instead.
+std::map<std::string, std::string> clockNets(const std::vector<InstanceEdge>&);
+
 Transport transportDown(const automaton::Monitor&, const InstanceEdge&,
                         const std::map<irep_idt, irep_idt>& aliases,
-                        const DelayedDrives& delayed = {});
+                        const DelayedDrives& delayed = {},
+                        const std::map<std::string, std::string>& clocks = {});
 
 // Re-root a transported monitor onto a standalone elaboration of the child.
 //
@@ -284,7 +293,9 @@ automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
 std::vector<Transport> transportAll(const automaton::MonitorSet&,
                                     const std::vector<InstanceEdge>&,
                                     const std::map<irep_idt, irep_idt>& aliases,
-                                    const DelayedDrives& delayed = {});
+                                    const DelayedDrives& delayed = {},
+                                    const std::map<std::string, std::string>&
+                                        clocks = {});
 
 void writeText(const std::vector<Transport>&, std::ostream&);
 void writeJson(const std::vector<Transport>&, std::ostream&);

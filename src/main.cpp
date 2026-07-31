@@ -424,8 +424,11 @@ int runTransport(const Invocation& invocation) {
                        ? veval::transport::DelayedDrives{}
                        : veval::transport::delayedDrives(
                              design.transitionSystem());
+    auto clocks = invocation.blind
+                      ? std::map<std::string, std::string>{}
+                      : veval::transport::clockNets(edges);
     auto transports =
-        veval::transport::transportAll(set, edges, aliases, delayed);
+        veval::transport::transportAll(set, edges, aliases, delayed, clocks);
 
     if (invocation.json)
         veval::transport::writeJson(transports, std::cout);

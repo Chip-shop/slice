@@ -460,6 +460,47 @@ bool unrebase(exprt& expr, const symbol_exprt& port, const symbol_exprt& name,
 // not take it as a parameter, so the blindness is structural rather than
 // remembered. A property about this cycle must never be rewritten onto a
 // signal that holds the value one cycle later.
+// Which net drives each instance's clock.
+//
+// CROSS-CLOCK cannot be read from trans(): probed on
+// benchmark/crossclock_unit.sv, the transition relation contains ZERO
+// occurrences of either clock, because hw-cbmc's word-level flow models one
+// global step. The next-state equation of a register on the slow clock and
+// one on the fast clock are indistinguishable there.
+//
+// The information is in invar() instead, as an ordinary port binding: an
+// instance's clock port is bound to whichever net the instantiation passed.
+// So the detector reads sigma rather than the transition relation, and the
+// rule is: a sequential path whose register lives in an instance clocked by
+// one net, feeding an instance clocked by another, crosses domains.
+//
+// A clock port is recognised by name, the same disclosed convention isGlobal
+// uses. A design naming its clock something else is misclassified, which is
+// a limitation to state rather than a bug to hide.
+}  // namespace
+
+std::map<std::string, std::string> clockNets(
+    const std::vector<InstanceEdge>& edges) {
+    std::map<std::string, std::string> clocks;
+    for (const auto& edge : edges)
+        for (const auto& binding : edge.bindings) {
+            if (binding.isOutput) continue;
+            auto port = display(binding.port.get_identifier());
+            auto dot = port.rfind('.');
+            auto base = dot == std::string::npos ? port : port.substr(dot + 1);
+            if (base != "clk" && base != "clock" && base != "clk_i" &&
+                base.compare(0, 3, "clk") != 0)
+                continue;
+            auto symbols = binding.parentSymbols();
+            if (symbols.size() != 1) continue;
+            clocks[edge.instance] =
+                display(symbols.front().get_identifier());
+        }
+    return clocks;
+}
+
+namespace {
+
 // Read it out of trans().
 //
 // The shapes were probed before this was written rather than assumed, and one
@@ -562,7 +603,9 @@ void attributeSlice(SignalFate& fate, const irep_idt& key,
 void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
                const DelayedDrives& delayed, bool blackboxTarget,
                const std::function<irep_idt(const irep_idt&)>& canonical,
-               const std::map<irep_idt, irep_idt>& aliases) {
+               const std::map<irep_idt, irep_idt>& aliases,
+               const std::map<std::string, std::string>& clocks,
+               const std::string& targetInstance) {
     if (blackboxTarget) fate.reasons.push_back(ReasonCode::BlackboxInterface);
 
     if (inverse.constants.count(key))
@@ -616,7 +659,26 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
                         inverse.computed.count(reached)) {
                         sequential = true;
                         hops.push_back(display(entry.first));
-                        fate.reasons.push_back(ReasonCode::Registered);
+
+                        // Which upgrade? The register lives in some
+                        // instance; if that instance is clocked by a
+                        // different net from the one being transported
+                        // into, the path crosses domains and "a cycle
+                        // later" is not even a well-formed statement.
+                        auto ownerOf = [](const std::string& signal) {
+                            auto dot = signal.rfind('.');
+                            return dot == std::string::npos
+                                       ? std::string{}
+                                       : signal.substr(0, dot);
+                        };
+                        auto here = clocks.find(targetInstance);
+                        auto there = clocks.find(ownerOf(display(entry.first)));
+                        bool crosses = here != clocks.end() &&
+                                       there != clocks.end() &&
+                                       here->second != there->second;
+
+                        fate.reasons.push_back(crosses ? ReasonCode::CrossClock
+                                                       : ReasonCode::Registered);
                         fate.witnessKind = "delayed-path";
                         std::ostringstream path;
                         path << "reaches this instance after " << hop
@@ -628,6 +690,10 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
                         // Never "corresponds k cycles later": a mux, stall,
                         // flush or reset between the stages breaks that
                         // reading and nothing here has looked for one.
+                        if (crosses)
+                            path << ", which is clocked by " << there->second
+                                 << " while this instance is clocked by "
+                                 << here->second;
                         path << ". A potential sequential dependency; no "
                                 "same-cycle transport certificate";
                         fate.witness = path.str();
@@ -796,7 +862,8 @@ std::vector<std::string> Transport::unreachable() const {
 Transport transportDown(const automaton::Monitor& monitor,
                         const InstanceEdge& edge,
                         const std::map<irep_idt, irep_idt>& aliases,
-                        const DelayedDrives& delayed) {
+                        const DelayedDrives& delayed,
+                        const std::map<std::string, std::string>& clocks) {
     Transport transport;
     transport.property = monitor.property;
     transport.isAssumption = monitor.isAssumption;
@@ -1005,7 +1072,7 @@ Transport transportDown(const automaton::Monitor& monitor,
         // collected set by primaryReason(). That separation is the whole
         // point: revising the table relabels, it never moves the record.
         attribute(fate, key, inverse, delayed, blackboxTarget, canonical,
-                  aliases);
+                  aliases, clocks, edge.instance);
         anyBlocked = true;
         transport.fates.push_back(std::move(fate));
     }
@@ -1099,7 +1166,8 @@ std::vector<Transport> transportAll(
     const automaton::MonitorSet& set,
     const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases,
-    const DelayedDrives& delayed) {
+    const DelayedDrives& delayed,
+    const std::map<std::string, std::string>& clocks) {
     std::vector<Transport> result;
 
     for (const auto& monitor : set.monitors) {
@@ -1132,7 +1200,8 @@ std::vector<Transport> transportAll(
                 if (visited.count(edge.instance)) continue;
 
                 auto transport =
-                    transportDown(here.monitor, edge, aliases, delayed);
+                    transportDown(here.monitor, edge, aliases, delayed,
+                                  clocks);
 
                 // How deep in the HIERARCHY, not how many search steps: with
                 // aliases followed, a property about a chip output can reach
