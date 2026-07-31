@@ -102,6 +102,19 @@ needs a second netlist built from a modified upstream, and the proof-side
   exist so the campaign is safe to run and so an evaluator on a smaller host
   degrades gracefully; the numbers in the paper come from runs where the tail
   attempts were allowed to finish. State the platform, not a requirement.
+- **A lookup written as a loop over a design-sized container, inside a loop
+  over signals, is the bug.** This shape has now cost three separate runs:
+  the original `connectionMap` walked the whole invariant per instance and
+  never finished on PLENA; the sequential-witness search scanned the whole
+  delayed-drive map per frontier signal and turned a 5m39s chip transport
+  into one still running after half an hour; and the same search then scanned
+  the whole alias map per refused signal, which produced a 60-minute timeout
+  with a zero-byte output file. Each time the fix was the same — invert the
+  map once, outside both loops — and each time it was found by reading the
+  code rather than by profiling, because the symptom (a run that does not
+  finish) is identical to the symptom of a design that is simply large. The
+  habit: before running anything chip-wide, grep the new code for a `for`
+  over `aliases`, `invar`, `drives` or `edges` and check what encloses it.
 - **The frozen corpus is `benchmark/plena_spec/constraints.tsv`.**
   `scripts/constraint_table.py` errors — not warns — if a specification
   contains a property with no class, or the inventory names one that no

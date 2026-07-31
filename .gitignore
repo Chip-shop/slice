@@ -51,9 +51,19 @@ benchmark/*
 !benchmark/coral_spec/**
 !benchmark/tiny-tpu-fixes/
 !benchmark/tiny-tpu-fixes/**
+# Our own known-answer corpora. Every one of these is code we wrote; two of
+# them (reason_unit, crossclock_unit) sat untracked for weeks purely because
+# nobody added the exception, which is the same failure as the drift mutation
+# living only in a scratch directory: the thing an experiment actually ran on
+# was not in version control.
 !benchmark/entailment_unit.sv
+!benchmark/reason_unit.sv
+!benchmark/crossclock_unit.sv
+!benchmark/register_shapes.sv
 !benchmark/plena-drift/
 !benchmark/plena-drift/**
+!benchmark/plena-drift2/
+!benchmark/plena-drift2/**
 
 # local scratch
 build/

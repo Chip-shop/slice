@@ -36,6 +36,8 @@
 #include "../automaton/BuechiMonitor.h"
 #include "ConnectionMap.h"
 
+#include <util/mp_arith.h>
+
 #include <iosfwd>
 #include <map>
 #include <set>
@@ -151,6 +153,23 @@ struct SignalFate {
 // record. Revising the table relabels; it never moves the record.
 ReasonCode primaryReason(const std::vector<ReasonCode>&);
 
+// One run of a parent signal that a child port carries:
+// `port[portLo +: width] == sig[sigLo +: width]'. Direction does not matter --
+// it is an equality among the state constraints either way.
+//
+// A binding is a LIST of these, because a port is often a concatenation of
+// pieces of one bundle rather than one contiguous slice of it. On PLENA every
+// partial binding into a datapath module is such a concatenation, so handling
+// only the single-run case carried almost nothing.
+//
+// Public because a certificate has to state the arithmetic it claims, so an
+// outside checker can redo it rather than believe it.
+struct Segment {
+    mp_integer portLo;
+    mp_integer sigLo;
+    mp_integer width;
+};
+
 struct Transport {
     std::string property;
     // Carried from the monitor: what the specification author wrote.
@@ -206,9 +225,40 @@ struct Transport {
     //
     // False on a Blocked transport, where there is nothing to check.
     bool roundTrips = false;
+
     // The monitor over the child's ports. Only meaningful when the result is
     // Full or Partial.
     automaton::Monitor monitor;
+
+    // The monitor as it ARRIVED at this edge, before anything here touched
+    // it, kept only on a landing.
+    //
+    // This exists for the independent checker and for nothing else. The
+    // round trip above shares `substituteAtoms' with the transport it is
+    // checking, so it can only catch a rewriter that is not injective -- a
+    // rewriter that is consistently wrong passes it every time. An outside
+    // checker needs the two ends and the raw evidence, and this is one end.
+    // Blocked transports do not carry it: there is no landing to certify and
+    // keeping a monitor copy per refused pair is what would make a chip-wide
+    // run unaffordable.
+    automaton::Monitor source;
+
+    // What this code CLAIMS it did: the atom substitution and the bit-select
+    // rebases, as data.
+    //
+    // Deliberately not the basis of any check. The checker rebuilds its own
+    // map from the raw elaborated equalities, and then compares -- so a
+    // disagreement between the rebuilt map and this one is itself a finding.
+    // Handing the checker our parsed map and asking it to apply that would
+    // make it a second consumer of the same possibly-wrong reading, which is
+    // the failure the review named.
+    std::map<irep_idt, exprt> claimedSubstitution;
+    struct ClaimedRebase {
+        symbol_exprt name;
+        symbol_exprt port;
+        std::vector<Segment> segments;
+    };
+    std::vector<ClaimedRebase> claimedRebases;
 
     std::vector<SignalFate> fates;
 
@@ -249,6 +299,20 @@ using DelayedDrives = std::map<irep_idt, std::set<irep_idt>>;
 
 DelayedDrives delayedDrives(const transition_systemt&);
 
+// The alias map read the other way: representative -> everything in its class.
+//
+// `aliases' answers "what is this signal's class"; the sequential search needs
+// "what is in this class", and deriving that by scanning the whole map per
+// refused signal is quadratic in the design. That is the SAME mistake as the
+// original connectionMap walk and as the un-inverted delayed map, now for the
+// third time, and it is the reason a whole-chip attributed transport ran past
+// an hour and produced nothing. The habit that catches it: any lookup written
+// as a loop over a design-sized container, inside a loop over signals, is the
+// bug -- build the index once, outside both.
+using AliasClasses = std::map<irep_idt, std::vector<irep_idt>>;
+
+AliasClasses aliasClasses(const std::map<irep_idt, irep_idt>& aliases);
+
 // Which net drives each instance's clock, read from sigma.
 //
 // Needed because CROSS-CLOCK cannot come from the transition relation: probed
@@ -257,10 +321,127 @@ DelayedDrives delayedDrives(const transition_systemt&);
 // clocks are ordinary port bindings in invar() instead.
 std::map<std::string, std::string> clockNets(const std::vector<InstanceEdge>&);
 
+// The SAME-CYCLE edges, from invar().
+//
+// Needed because the delayed edges alone connect almost nothing. A register
+// written from a bare signal gives `next(q) = d', and that is the only shape
+// the delayed map can see on its own; a register written from any expression
+// at all -- a slice, a concatenation, a mux, which is to say nearly every
+// register in a real design -- is elaborated as `next(q) = q_aux' with
+// `q_aux = f(d)' over in the invariant. The delayed map then holds an edge
+// out of an auxiliary wire that no property ever mentions, and a forward
+// search from a property's own signals stops on its first step.
+//
+// That is why the drift gate measured 0 of 25 while the search looked
+// healthy: the golden corpus case (`staged <= wide') happens to be the one
+// shape needing no auxiliary, and PLENA's drift
+// (`exe_stage_op_v[65:34] <= exe_stage_op[65:34]') is a shape that needs one.
+// A unit corpus that only covers the easy shape certifies a detector that
+// finds nothing on real RTL.
+//
+// Keyed like delayedDrives -- target <- sources -- so both inverate the same
+// way.
+DelayedDrives combinationalDrives(const transition_systemt&);
+
+// What the attribution side may look at, bundled so that the substitution
+// side cannot be handed it by accident.
+//
+// Empty means no attribution: refusals still come back, with no sequential
+// reasoning behind them. That is what `--blind' passes, and the CI check is
+// that landings are identical with and without it.
+// Both maps are held FORWARD -- source -> what it reaches -- because that is
+// the direction the search walks. delayedDrives() and combinationalDrives()
+// return them keyed the other way, and attributionInputs() inverts them once
+// for the whole run. Inverting per search would be the same quadratic mistake
+// that has already cost this project three runs.
+struct Attribution {
+    DelayedDrives delayed;
+    DelayedDrives combinational;
+    std::map<std::string, std::string> clocks;
+
+    bool empty() const { return delayed.empty() && combinational.empty(); }
+};
+
+Attribution attributionInputs(const transition_systemt&,
+                              const std::vector<InstanceEdge>&);
+
+// How far one signal's value travels forward, and through how many clock
+// edges.
+//
+// Computed once per signal and reused, because it depends on the signal and
+// the design and NOT on which instance is being asked about. On the frozen
+// drift run there are 1,330,443 refused (property, instance, signal) triples
+// over 123 distinct signals: searching per triple repeats the same walk more
+// than a million times, and that -- not the size of the graph -- is what made
+// the search look unaffordable. Per signal it is a few seconds for the whole
+// chip.
+//
+// `stages[n]' is the fewest clocked stages on some path to `n' within the hop
+// bound; only names reachable across AT LEAST ONE clock edge are recorded,
+// since a same-cycle route is not a refusal reason -- it is a landing.
+struct SequentialReach {
+    std::map<irep_idt, std::size_t> stages;
+    // The whole route from the observation, kept rather than reconstructed.
+    //
+    // A predecessor map cannot express this one. Predecessors are recorded
+    // only for names reached AFTER a clock edge, so the same-cycle prefix --
+    // which is most of the path, since a register's D input is an auxiliary
+    // wire -- has no entries; and a register that feeds its own input next
+    // cycle makes the remaining chain circular, which is how the first
+    // version printed `staged_aux0 -> staged_aux1 -> staged -> staged_aux0'.
+    // At four hops and a few hundred names the route is small enough to
+    // simply carry.
+    std::map<irep_idt, std::vector<irep_idt>> route;
+    // The register the route last passed through -- the target of its final
+    // delayed edge.
+    //
+    // The clock domain question is about where the clocked stage HAPPENED,
+    // and that is this register, not the name the route ended on. One net has
+    // many names (`slow_q' at the top, `u_prod.q' inside the producer), the
+    // alias class holds all of them, and reading the domain off whichever name
+    // the class happened to yield made CROSS-CLOCK depend on iteration order:
+    // it silently became REGISTERED when the top-level name won, because the
+    // top has no clock of its own.
+    std::map<irep_idt, irep_idt> lastRegister;
+    // The same set keyed by alias class, holding the name that got there in
+    // the fewest stages. Sigma is keyed by the class representative, so this
+    // is the form every per-instance lookup wants, and building it here means
+    // it is built once per signal rather than once per pair.
+    std::map<irep_idt, irep_idt> byClass;
+};
+
+using ReachCache = std::map<irep_idt, SequentialReach>;
+
+// Total hops, not clocked hops.
+//
+// Measured on PLENA rather than guessed: from `exe_stage_op' -- the signal
+// behind 204,491 of the refusals -- the forward reach is 94 names at 2 hops,
+// 594 at 4, 66,884 at 6, and 316,461 (71% of the design; 443,338, or 99.3%,
+// if the same-cycle edges are followed in both directions) with no bound at
+// all. The cliff is the fifth hop, where the walk steps onto a bus into the
+// vector array.
+//
+// So the bound is not there to make the search affordable -- caching made it
+// affordable. It is there to make the ANSWER MEAN SOMETHING: an unbounded
+// search reaches nearly the whole chip, so "a path exists" would be true of
+// almost every pair and REGISTERED would carry no information. Four hops is a
+// disclosed criterion a reader can argue with, which a visit budget is not:
+// a budget is a property of the machine that ran it.
+constexpr std::size_t maxSequentialHops = 4;
+
+SequentialReach sequentialReach(const irep_idt& key,
+                                const std::map<irep_idt, irep_idt>& aliases,
+                                const AliasClasses&, const Attribution&);
+
+// `classes' and `cache' may be left empty/null, in which case they are built
+// here per call; transportAll passes ones built once for the whole run, which
+// is the only way the chip-wide attributed transport terminates in reasonable
+// time.
 Transport transportDown(const automaton::Monitor&, const InstanceEdge&,
                         const std::map<irep_idt, irep_idt>& aliases,
-                        const DelayedDrives& delayed = {},
-                        const std::map<std::string, std::string>& clocks = {});
+                        const Attribution& attribution = {},
+                        const AliasClasses& classes = {},
+                        ReachCache* cache = nullptr);
 
 // Re-root a transported monitor onto a standalone elaboration of the child.
 //
@@ -293,12 +474,20 @@ automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
 std::vector<Transport> transportAll(const automaton::MonitorSet&,
                                     const std::vector<InstanceEdge>&,
                                     const std::map<irep_idt, irep_idt>& aliases,
-                                    const DelayedDrives& delayed = {},
-                                    const std::map<std::string, std::string>&
-                                        clocks = {});
+                                    const Attribution& attribution = {});
 
 void writeText(const std::vector<Transport>&, std::ostream&);
-void writeJson(const std::vector<Transport>&, std::ostream&);
+// `refused' is the exclusion ledger: properties the frontend would not turn
+// into a monitor at all.
+//
+// It has to be in the JSON, not only on stderr, because the manifest's claim
+// is that every candidate pair is accounted for -- and a property that never
+// became a monitor generates no pair, so on stderr alone it vanishes from the
+// accounting entirely. That is the exact shape of silent shrinkage the
+// manifest exists to make impossible: the universe would quietly get smaller
+// and every ratio computed against it would quietly get better.
+void writeJson(const std::vector<Transport>&, std::ostream&,
+               const std::vector<automaton::UnsupportedProperty>& refused = {});
 
 }  // namespace transport
 }  // namespace veval

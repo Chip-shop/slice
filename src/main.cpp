@@ -11,6 +11,7 @@
 #include "frontend/ElaboratedDesign.h"
 #include "frontend/FreeDontCare.h"
 #include "frontend/InstanceHarness.h"
+#include "transport/Certificate.h"
 #include "transport/ConnectionMap.h"
 #include "prove/MonitorProof.h"
 #include "evaluate/Evaluation.h"
@@ -52,6 +53,8 @@ void usage() {
            "Options:\n"
            "  --top MODULE     top module (required)\n"
            "  --json           emit JSON instead of text\n"
+           "  --certificate F  write a transport certificate to F, for the\n"
+           "                   independent checker (transport only)\n"
            "  -I PATH          Verilog include path (repeatable)\n"
            "  -D NAME[=VALUE]  preprocessor define (repeatable)\n"
            "  --verilog        parse as Verilog rather than SystemVerilog\n"
@@ -108,6 +111,7 @@ struct Invocation {
     std::string freeXOutput;
     std::string freeXList;
     std::string taintList;
+    std::string certificate;
     double timeoutSeconds = 0;
     double memoryLimitGb = 0;
     std::size_t minDepth = 1;
@@ -171,6 +175,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.freeXList = next();
         } else if (arg == "--tainted") {
             invocation.taintList = next();
+        } else if (arg == "--certificate") {
+            invocation.certificate = next();
         } else if (arg == "--out") {
             invocation.freeXOutput = next();
         } else if (arg == "--blind") {
@@ -420,20 +426,29 @@ int runTransport(const Invocation& invocation) {
     // Attribution only: see DelayedDrives. `--blind' withholds it, which is
     // how the CI check that transport cannot see it is written -- the two
     // runs must produce identical landings.
-    auto delayed = invocation.blind
-                       ? veval::transport::DelayedDrives{}
-                       : veval::transport::delayedDrives(
-                             design.transitionSystem());
-    auto clocks = invocation.blind
-                      ? std::map<std::string, std::string>{}
-                      : veval::transport::clockNets(edges);
+    auto attribution =
+        invocation.blind
+            ? veval::transport::Attribution{}
+            : veval::transport::attributionInputs(design.transitionSystem(),
+                                                  edges);
     auto transports =
-        veval::transport::transportAll(set, edges, aliases, delayed, clocks);
+        veval::transport::transportAll(set, edges, aliases, attribution);
 
     if (invocation.json)
-        veval::transport::writeJson(transports, std::cout);
+        veval::transport::writeJson(transports, std::cout, set.unsupported);
     else
         veval::transport::writeText(transports, std::cout);
+
+    // A separate file, and off by default. The certificate carries whole
+    // expression trees plus the elaborated equalities behind them, so it is
+    // much larger than the report; writing it into the ordinary output would
+    // make every run pay for a check almost no run performs.
+    if (!invocation.certificate.empty()) {
+        std::ofstream file(invocation.certificate);
+        veval::transport::writeCertificates(transports,
+                                            design.transitionSystem(), file);
+        std::cerr << "wrote certificate to " << invocation.certificate << "\n";
+    }
 
     return 0;
 }

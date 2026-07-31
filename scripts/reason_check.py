@@ -26,43 +26,80 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VEVAL = os.path.join(ROOT, "build/veval")
-DESIGN = os.path.join(ROOT, "benchmark/reason_unit.sv")
 
-# (property, instance, signal) -> (expected primary, expected full set)
+# design -> top -> {(property, instance, signal): (expected primary, full set)}
 #
 # `None' as the primary means the signal must carry: no codes at all. The
-# expectations are duplicated in comments in the design itself, so a reader of
-# either file sees the intent without the other.
-EXPECTED = {
-    ("p_whole", "u_whole", "wide"): (None, []),
-    ("p_aggregate", "u_agg", "wide"):
-        ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
-    ("p_outside", "u_slice", "wide"):
-        ("WIDTH-TYPE/read-outside", ["WIDTH-TYPE/read-outside"]),
-    # A tied-off port mentions no parent signal, so no observation can fail
-    # because of it: the honest answer is that the property has nothing to say
-    # about this instance. See the design's comment -- CONSTANT is a fact
-    # about the binding census, not a refusal reason.
-    ("p_whole", "u_const", "wide"): (None, []),
-}
+# expectations are duplicated in comments in the designs themselves, so a
+# reader of either file sees the intent without the other.
+#
+# All three corpora run from one command on purpose. crossclock_unit was
+# checked by hand and nothing else, which is how a CROSS-CLOCK case silently
+# became REGISTERED for the length of one edit: the clock domain was being
+# read off whichever alias name the search happened to end on. A known-answer
+# case nobody runs is a comment.
+CORPORA = [
+    ("benchmark/reason_unit.sv", "reason_unit", {
+        ("p_whole", "u_whole", "wide"): (None, []),
+        ("p_aggregate", "u_agg", "wide"):
+            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+        ("p_outside", "u_slice", "wide"):
+            ("WIDTH-TYPE/read-outside", ["WIDTH-TYPE/read-outside"]),
+        # A tied-off port mentions no parent signal, so no observation can
+        # fail because of it: the honest answer is that the property has
+        # nothing to say about this instance. See the design's comment --
+        # CONSTANT is a fact about the binding census, not a refusal reason.
+        ("p_whole", "u_const", "wide"): (None, []),
+        # The register whose input is the observation itself, written whole.
+        # The easy shape; register_shapes.sv covers the ones that need an
+        # auxiliary wire.
+        ("p_staged", "u_staged", "wide"):
+            ("NO-SAME-CYCLE-WITNESS",
+             ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
+    }),
+    ("benchmark/register_shapes.sv", "register_shapes", {
+        # Written field by field -- what a packed struct becomes, and what
+        # PLENA's drift actually does.
+        ("p_shapes", "u_lo", "wide"):
+            ("NO-SAME-CYCLE-WITNESS",
+             ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
+        # Written from a slice.
+        ("p_shapes", "u_plain", "wide"):
+            ("NO-SAME-CYCLE-WITNESS",
+             ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
+        # Written whole, read as a slice: the control, which must not break.
+        ("p_shapes", "u_slice", "wide"):
+            ("NO-SAME-CYCLE-WITNESS",
+             ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
+    }),
+    ("benchmark/crossclock_unit.sv", "crossclock_unit", {
+        # A genuine domain crossing.
+        ("xclk_source_bounded", "u_cons", "source"):
+            ("NO-SAME-CYCLE-WITNESS",
+             ["NO-SAME-CYCLE-WITNESS", "CROSS-CLOCK"]),
+        # Identical topology on ONE clock. Without this control a detector
+        # that called every registered path a crossing would look healthy.
+        ("xclk_control_bounded", "u_cons2", "source"):
+            ("NO-SAME-CYCLE-WITNESS",
+             ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
+    }),
+]
 
 
-def run():
+def run(design, top):
     result = subprocess.run(
-        [VEVAL, "transport", DESIGN, "--top", "reason_unit", "--json"],
-        capture_output=True, text=True, timeout=300)
+        [VEVAL, "transport", os.path.join(ROOT, design), "--top", top,
+         "--json"],
+        capture_output=True, text=True, timeout=600)
     if result.returncode != 0:
         print(result.stderr[-2000:], file=sys.stderr)
-        raise SystemExit(f"veval exited {result.returncode}")
+        raise SystemExit(f"veval exited {result.returncode} on {design}")
     return json.loads(result.stdout)
 
 
-def main():
-    if not os.path.exists(VEVAL):
-        raise SystemExit("build/veval not found; cmake --build build first")
-
+def check(design, top, expected):
     seen = {}
-    for transport in run().get("transports", []):
+    for transport in run(design, top).get("transports", []):
         prop = transport["property"].split(".")[-1]
         instance = transport["instance"].split(".")[-1]
         for fate in transport.get("signals", []):
@@ -73,12 +110,11 @@ def main():
                 fate.get("reached", False))
 
     failures = 0
-    print(f"{'CASE':<44}{'EXPECTED':<26}{'ACTUAL'}")
-    print("-" * 92)
-    for key, (wantPrimary, wantAll) in sorted(EXPECTED.items()):
+    print(f"\n== {design}")
+    for key, (wantPrimary, wantAll) in sorted(expected.items()):
         label = f"{key[0]} @ {key[1]} : {key[2]}"
         if key not in seen:
-            print(f"{label:<44}{str(wantPrimary):<26}MISSING")
+            print(f"  {label:<42}{str(wantPrimary):<26}MISSING")
             failures += 1
             continue
         gotPrimary, gotAll, reached = seen[key]
@@ -89,15 +125,26 @@ def main():
         else:
             ok = gotPrimary == wantPrimary and sorted(gotAll) == sorted(wantAll)
             actual = f"{gotPrimary} {sorted(gotAll)}"
-        expected = "carried" if wantPrimary is None else \
+        want = "carried" if wantPrimary is None else \
             f"{wantPrimary} {sorted(wantAll)}"
-        print(f"{label:<44}{expected:<26}{actual}"
+        print(f"  {label:<42}{want:<44}{actual}"
               f"{'' if ok else '   <-- MISMATCH'}")
         if not ok:
             failures += 1
+    return failures, len(expected)
 
-    print("-" * 92)
-    print(f"{len(EXPECTED) - failures} of {len(EXPECTED)} cases as expected")
+
+def main():
+    if not os.path.exists(VEVAL):
+        raise SystemExit("build/veval not found; cmake --build build first")
+
+    failures = cases = 0
+    for design, top, expected in CORPORA:
+        bad, total = check(design, top, expected)
+        failures += bad
+        cases += total
+
+    print(f"\n{cases - failures} of {cases} cases as expected")
     return 1 if failures else 0
 
 

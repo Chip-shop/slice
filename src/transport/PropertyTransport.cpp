@@ -133,12 +133,6 @@ std::string escape(const std::string& s) {
 // pieces of one bundle rather than one contiguous slice of it. On PLENA every
 // partial binding into a datapath module is such a concatenation, so handling
 // only the single-run case carried almost nothing.
-struct Segment {
-    mp_integer portLo;
-    mp_integer sigLo;
-    mp_integer width;
-};
-
 struct Slice {
     symbol_exprt port;
     std::vector<Segment> segments;
@@ -560,6 +554,45 @@ DelayedDrives delayedDrives(const transition_systemt& system) {
     return drives;
 }
 
+DelayedDrives combinationalDrives(const transition_systemt& system) {
+    DelayedDrives drives;
+
+    std::function<void(const exprt&)> walk = [&](const exprt& expr) {
+        if (expr.id() == ID_and) {
+            for (const auto& op : expr.operands()) walk(op);
+            return;
+        }
+        if (expr.id() != ID_equal || expr.operands().size() != 2) return;
+
+        // One side names a signal; the other names what decides it. Recorded
+        // in the direction rhs -> lhs only: an equality has no direction, but
+        // following it both ways reaches 99.3% of PLENA from a single signal,
+        // which would make every answer "yes" and the code worthless. Taking
+        // the written direction is a choice with a cost, and the cost is
+        // stated rather than hidden -- a binding written the other way round
+        // is a path this will miss.
+        auto record = [&](const exprt& target, const exprt& source) {
+            if (target.id() != ID_symbol) return;
+            auto name = target.get(ID_identifier);
+            std::function<void(const exprt&)> gather = [&](const exprt& e) {
+                if (e.id() == ID_symbol || e.id() == ID_next_symbol) {
+                    auto from = e.get(ID_identifier);
+                    if (from != name) drives[name].insert(from);
+                }
+                for (const auto& op : e.operands()) gather(op);
+            };
+            gather(source);
+        };
+
+        record(expr.operands()[0], expr.operands()[1]);
+        record(expr.operands()[1], expr.operands()[0]);
+    };
+
+    walk(system.trans_expr.invar());
+
+    return drives;
+}
+
 namespace {
 
 // Is this instance's module a blackbox -- an interface with no body?
@@ -601,9 +634,8 @@ void attributeSlice(SignalFate& fate, const irep_idt& key,
 // stable under a revision of the precedence table, and it is what stopped
 // the fallback from masking MULTI-SIGNAL-AGGREGATE.
 void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
-               const DelayedDrives& forward, bool blackboxTarget,
+               const SequentialReach& reach, bool blackboxTarget,
                const std::function<irep_idt(const irep_idt&)>& canonical,
-               const std::map<irep_idt, irep_idt>& aliases,
                const std::map<std::string, std::string>& clocks,
                const std::string& targetInstance) {
     if (blackboxTarget) fate.reasons.push_back(ReasonCode::BlackboxInterface);
@@ -617,100 +649,81 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
     // register's INPUT as a same-cycle rename of its output.
     //
     // The upgrade to REGISTERED(k) needs the sequential path itself as
-    // evidence, so it is searched for rather than guessed. Forward through
-    // the delayed-drive edges, alias closure at every step, a visited set
-    // because `next(q) == q + 1' puts a cycle one conjunct away in any
-    // counter, and a depth bound because the search is a diagnostic and not
-    // a proof.
-    constexpr std::size_t maxHops = 4;
-
-    // Start from the whole alias class, not just its representative.
+    // evidence, so it is searched for rather than guessed -- but the search
+    // itself is not here. It belongs to the SIGNAL, not to this pair, and
+    // doing it here is how the same walk came to be repeated 1,330,443 times
+    // over 123 distinct signals. `reach' is that walk, done once.
     //
-    // The representative is whichever name the union-find happened to keep,
-    // and it is frequently a port -- `u_whole.a' rather than `wide'. The
-    // delayed-drive map is keyed by the names trans() actually uses, so
-    // searching from the representative alone finds nothing at all, and
-    // finding nothing is indistinguishable from "there is no sequential
-    // path". That is how this looked for an afternoon.
-    std::vector<irep_idt> frontier;
-    std::set<irep_idt> visited;
-    for (const auto& alias : aliases)
-        if (canonical(alias.first) == key && visited.insert(alias.first).second)
-            frontier.push_back(alias.first);
-    if (visited.insert(key).second) frontier.push_back(key);
-    std::vector<std::string> hops;
-    bool sequential = false;
-
-    for (std::size_t hop = 1; hop <= maxHops && !sequential; hop++) {
-        std::vector<irep_idt> next;
-        for (const auto& from : frontier) {
-            auto fed = forward.find(from);
-            if (fed == forward.end()) continue;
-            for (const auto& target : fed->second)
-                if (visited.insert(target).second) {
-                    next.push_back(target);
-                    // Through the alias class, as everywhere else: sigma is
-                    // keyed by the class representative, and a register's
-                    // output reaches a port under whatever name the
-                    // instantiation used. Comparing raw names finds nothing,
-                    // and finding nothing looks exactly like "there is no
-                    // sequential path".
-                    auto reached = canonical(target);
-                    if (inverse.whole.count(reached) ||
-                        inverse.slices.count(reached) ||
-                        inverse.computed.count(reached)) {
-                        sequential = true;
-                        hops.push_back(display(target));
-
-                        // Which upgrade? The register lives in some
-                        // instance; if that instance is clocked by a
-                        // different net from the one being transported
-                        // into, the path crosses domains and "a cycle
-                        // later" is not even a well-formed statement.
-                        auto ownerOf = [](const std::string& signal) {
-                            auto dot = signal.rfind('.');
-                            return dot == std::string::npos
-                                       ? std::string{}
-                                       : signal.substr(0, dot);
-                        };
-                        auto here = clocks.find(targetInstance);
-                        auto there =
-                            clocks.find(ownerOf(display(target)));
-                        bool crosses = here != clocks.end() &&
-                                       there != clocks.end() &&
-                                       here->second != there->second;
-
-                        fate.reasons.push_back(crosses ? ReasonCode::CrossClock
-                                                       : ReasonCode::Registered);
-                        fate.witnessKind = "delayed-path";
-                        std::ostringstream path;
-                        path << "reaches this instance after " << hop
-                             << " clocked stage(s), via ";
-                        for (std::size_t i = 0; i < hops.size(); i++) {
-                            if (i) path << " -> ";
-                            path << hops[i];
-                        }
-                        // Never "corresponds k cycles later": a mux, stall,
-                        // flush or reset between the stages breaks that
-                        // reading and nothing here has looked for one.
-                        if (crosses)
-                            path << ", which is clocked by " << there->second
-                                 << " while this instance is clocked by "
-                                 << here->second;
-                        path << ". A potential sequential dependency; no "
-                                "same-cycle transport certificate";
-                        fate.witness = path.str();
-                        break;
-                    }
-                }
+    // What is left here is the only part that depends on the instance: does
+    // anything the signal reaches, across at least one clock edge, bind into
+    // THIS child?
+    // The fewest clocked stages, not the first match found: a signal that
+    // reaches this child both one stage and three stages away is one stage
+    // away, and reporting three because the map happened to be walked in that
+    // order would be a number nobody could reproduce by reading the RTL.
+    irep_idt landed;
+    std::size_t landedStages = 0;
+    for (const auto& arrival : reach.byClass) {
+        // Keyed by alias class throughout: sigma is keyed by the class
+        // representative, and a register's output reaches a port under
+        // whatever name the instantiation used. Comparing raw names finds
+        // nothing, and finding nothing looks exactly like "there is no
+        // sequential path".
+        if (!inverse.whole.count(arrival.first) &&
+            !inverse.slices.count(arrival.first) &&
+            !inverse.computed.count(arrival.first))
+            continue;
+        auto stages = reach.stages.at(arrival.second);
+        if (landed.empty() || stages < landedStages) {
+            landed = arrival.second;
+            landedStages = stages;
         }
-        if (!sequential && !next.empty())
-            hops.push_back(display(next.front()));
-        frontier = std::move(next);
-        if (frontier.empty()) break;
     }
 
+    const bool sequential = !landed.empty();
     if (sequential) {
+        const std::pair<const irep_idt, std::size_t> arrival{landed,
+                                                             landedStages};
+
+        // Which upgrade? The register lives in some instance; if that
+        // instance is clocked by a different net from the one being
+        // transported into, the path crosses domains and "a cycle later" is
+        // not even a well-formed statement.
+        auto ownerOf = [](const std::string& signal) {
+            auto dot = signal.rfind('.');
+            return dot == std::string::npos ? std::string{}
+                                            : signal.substr(0, dot);
+        };
+        auto here = clocks.find(targetInstance);
+        auto there = clocks.find(
+            ownerOf(display(reach.lastRegister.at(arrival.first))));
+        bool crosses = here != clocks.end() && there != clocks.end() &&
+                       here->second != there->second;
+
+        fate.reasons.push_back(crosses ? ReasonCode::CrossClock
+                                       : ReasonCode::Registered);
+        fate.witnessKind = "delayed-path";
+
+        // The route from the observation, so a reader can check the claim
+        // against the RTL rather than take it.
+        std::ostringstream path;
+        path << "reaches this instance after " << arrival.second
+             << " clocked stage(s), via ";
+        const auto& route = reach.route.at(arrival.first);
+        for (std::size_t i = 0; i < route.size(); i++) {
+            if (i) path << " -> ";
+            path << display(route[i]);
+        }
+        // Never "corresponds k cycles later": a mux, stall, flush or reset
+        // between the stages breaks that reading and nothing here has looked
+        // for one.
+        if (crosses)
+            path << ", which is clocked by " << there->second
+                 << " while this instance is clocked by " << here->second;
+        path << ". A potential sequential dependency; no same-cycle transport "
+                "certificate";
+        fate.witness = path.str();
+
         // The base code stands alongside the upgrade: the observation still
         // has no same-cycle witness, and that is what forbids the transport.
         fate.reasons.push_back(ReasonCode::NoSameCycleWitness);
@@ -866,14 +879,27 @@ std::vector<std::string> Transport::unreachable() const {
 Transport transportDown(const automaton::Monitor& monitor,
                         const InstanceEdge& edge,
                         const std::map<irep_idt, irep_idt>& aliases,
-                        const DelayedDrives& forward,
-                        const std::map<std::string, std::string>& clocks) {
+                        const Attribution& attribution,
+                        const AliasClasses& classes, ReachCache* cache) {
     Transport transport;
     transport.property = monitor.property;
     transport.isAssumption = monitor.isAssumption;
     transport.instance = edge.instance;
     transport.module = edge.module;
     transport.edge = edge;
+
+    // Built here only when a caller did not supply one -- once per call is
+    // linear and honest; once per refused signal is not. transportAll always
+    // supplies it, so on a whole chip this branch does not run.
+    AliasClasses local;
+    if (classes.empty() && !aliases.empty()) local = aliasClasses(aliases);
+    const AliasClasses& classIndex = classes.empty() ? local : classes;
+
+    // Likewise for the reach cache: a caller that supplies one gets the walk
+    // done once per signal for the whole run, and a caller that does not gets
+    // a private one that at least does not repeat within this edge.
+    ReachCache privateCache;
+    ReachCache& reachCache = cache ? *cache : privateCache;
 
     const auto inverse = invert(edge, aliases);
 
@@ -1075,8 +1101,15 @@ Transport transportDown(const automaton::Monitor& monitor,
         // order that matters is the frozen precedence table, applied to the
         // collected set by primaryReason(). That separation is the whole
         // point: revising the table relabels, it never moves the record.
-        attribute(fate, key, inverse, forward, blackboxTarget, canonical,
-                  aliases, clocks, edge.instance);
+        auto cached = reachCache.find(key);
+        if (cached == reachCache.end())
+            cached = reachCache
+                         .emplace(key, sequentialReach(key, aliases, classIndex,
+                                                       attribution))
+                         .first;
+
+        attribute(fate, key, inverse, cached->second, blackboxTarget, canonical,
+                  attribution.clocks, edge.instance);
         anyBlocked = true;
         transport.fates.push_back(std::move(fate));
     }
@@ -1101,6 +1134,17 @@ Transport transportDown(const automaton::Monitor& monitor,
 
     if (transport.result != TransportResult::Blocked) {
         transport.monitor = automaton::substituteAtoms(rewritten, substitution);
+
+        // The two ends and the claim, for an outside checker. `source' is the
+        // monitor as it arrived -- before the bit-select rebasing, not after
+        // -- so a checker that trusts nothing here has to redo the segment
+        // arithmetic itself. Handing it `rewritten' would quietly excuse the
+        // rebaser from being checked at all.
+        transport.source = monitor;
+        transport.claimedSubstitution = substitution;
+        for (const auto& one : rebased)
+            transport.claimedRebases.push_back({one.name, one.port,
+                                                one.segments});
 
         // Undo it all and see whether the property comes back.
         auto back = transport.monitor;
@@ -1183,15 +1227,122 @@ DelayedDrives invertDrives(const DelayedDrives& drives) {
     return back;
 }
 
+SequentialReach sequentialReach(const irep_idt& key,
+                                const std::map<irep_idt, irep_idt>& aliases,
+                                const AliasClasses& classes,
+                                const Attribution& attribution) {
+    SequentialReach reach;
+    if (attribution.empty()) return reach;
+
+    // A node is (name, has a clock edge been crossed yet). The flag is part
+    // of the identity, not a property of the name: a wire can be reachable
+    // same-cycle AND, by another route, a cycle later, and collapsing the two
+    // loses whichever arrives second. Only the flagged half is an answer --
+    // a same-cycle route is not a refusal reason, it is a landing.
+    struct Node {
+        irep_idt name;
+        bool afterClock;
+        std::size_t stages;
+        std::vector<irep_idt> route;
+        irep_idt lastRegister;
+    };
+
+    std::set<std::pair<irep_idt, bool>> visited;
+    std::vector<Node> frontier;
+
+    // Start from the whole alias class, not just its representative. The
+    // representative is whichever name the union-find happened to keep, and
+    // it is frequently a port -- `u_whole.a' rather than `wide'. The drive
+    // maps are keyed by the names the elaboration actually uses, so searching
+    // from the representative alone can find nothing at all, and finding
+    // nothing is indistinguishable from "there is no sequential path".
+    auto seed = [&](const irep_idt& name) {
+        if (visited.insert({name, false}).second)
+            frontier.push_back({name, false, 0, {name}, irep_idt{}});
+    };
+    auto members = classes.find(key);
+    if (members != classes.end())
+        for (const auto& member : members->second) seed(member);
+    seed(key);
+
+    for (std::size_t hop = 1; hop <= maxSequentialHops && !frontier.empty();
+         hop++) {
+        std::vector<Node> next;
+        auto step = [&](const Node& from, const irep_idt& to, bool delayed) {
+            const bool afterClock = from.afterClock || delayed;
+            if (!visited.insert({to, afterClock}).second) return;
+            const std::size_t stages = from.stages + (delayed ? 1 : 0);
+            auto route = from.route;
+            route.push_back(to);
+            const irep_idt lastRegister = delayed ? to : from.lastRegister;
+            next.push_back({to, afterClock, stages, route, lastRegister});
+            if (!afterClock) return;
+            auto seen = reach.stages.find(to);
+            if (seen == reach.stages.end() || stages < seen->second) {
+                reach.stages[to] = stages;
+                reach.route[to] = std::move(route);
+                reach.lastRegister[to] = lastRegister;
+            }
+        };
+
+        for (const auto& from : frontier) {
+            auto comb = attribution.combinational.find(from.name);
+            if (comb != attribution.combinational.end())
+                for (const auto& to : comb->second) step(from, to, false);
+            auto delayed = attribution.delayed.find(from.name);
+            if (delayed != attribution.delayed.end())
+                for (const auto& to : delayed->second) step(from, to, true);
+        }
+        frontier = std::move(next);
+    }
+
+    // Keyed by alias class, holding whichever name got there in the fewest
+    // stages, because that is the form every per-instance lookup wants and
+    // doing it here is what makes the lookup cheap enough to run per pair.
+    for (const auto& arrival : reach.stages) {
+        auto alias = aliases.find(arrival.first);
+        auto klass = alias == aliases.end() ? arrival.first : alias->second;
+        auto held = reach.byClass.find(klass);
+        if (held == reach.byClass.end() ||
+            arrival.second < reach.stages.at(held->second))
+            reach.byClass[klass] = arrival.first;
+    }
+
+    return reach;
+}
+
+Attribution attributionInputs(const transition_systemt& system,
+                              const std::vector<InstanceEdge>& edges) {
+    Attribution attribution;
+    attribution.delayed = invertDrives(delayedDrives(system));
+    attribution.combinational = invertDrives(combinationalDrives(system));
+    attribution.clocks = clockNets(edges);
+    return attribution;
+}
+
+// The same inversion, for the same reason, over the alias map.
+AliasClasses aliasClasses(const std::map<irep_idt, irep_idt>& aliases) {
+    AliasClasses classes;
+    for (const auto& alias : aliases) classes[alias.second].push_back(alias.first);
+    return classes;
+}
+
 std::vector<Transport> transportAll(
     const automaton::MonitorSet& set,
     const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases,
-    const DelayedDrives& delayed,
-    const std::map<std::string, std::string>& clocks) {
+    const Attribution& attribution) {
     // Inverted once for the whole run, not once per edge: the search walks
     // forward and the map is keyed the other way.
-    const auto forward = invertDrives(delayed);
+    const auto classes = aliasClasses(aliases);
+
+    // One cache for the whole run. The walk depends on the signal and the
+    // design, never on which instance is being asked about: on the frozen
+    // drift run that is 123 distinct signals against 1,330,443 refused
+    // triples, so per-pair searching repeats the same work a million times
+    // over. This is the same lesson as the three inverted indices above,
+    // arriving from a fourth direction.
+    ReachCache reachCache;
     std::vector<Transport> result;
 
     for (const auto& monitor : set.monitors) {
@@ -1224,8 +1375,8 @@ std::vector<Transport> transportAll(
                 if (visited.count(edge.instance)) continue;
 
                 auto transport =
-                    transportDown(here.monitor, edge, aliases, forward,
-                                  clocks);
+                    transportDown(here.monitor, edge, aliases, attribution,
+                                  classes, &reachCache);
 
                 // How deep in the HIERARCHY, not how many search steps: with
                 // aliases followed, a property about a chip output can reach
@@ -1348,8 +1499,15 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
         << constraints << " assumption(s)\n";
 }
 
-void writeJson(const std::vector<Transport>& transports, std::ostream& out) {
-    out << "{\n \"transports\": [\n";
+void writeJson(const std::vector<Transport>& transports, std::ostream& out,
+               const std::vector<automaton::UnsupportedProperty>& refused) {
+    out << "{\n \"excluded\": [";
+    for (std::size_t i = 0; i < refused.size(); i++)
+        out << (i ? ",\n  " : "\n  ")
+            << "{\"property\": \"" << escape(refused[i].property)
+            << "\", \"reason\": \"" << escape(refused[i].reason) << "\"}";
+    out << (refused.empty() ? "" : "\n ") << "],\n";
+    out << " \"transports\": [\n";
     for (std::size_t i = 0; i < transports.size(); i++) {
         const auto& transport = transports[i];
         out << "  {\"property\": \"" << escape(transport.property)

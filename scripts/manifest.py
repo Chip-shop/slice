@@ -147,10 +147,12 @@ def main():
                         help="counts to stderr instead of the CSV to stdout")
     args = parser.parse_args()
 
-    all_rows = []
+    all_rows, excluded = [], []
     for path in args.documents:
         with open(path, errors="replace") as handle:
-            all_rows.extend(rows(json.load(handle), args.run_id))
+            document = json.load(handle)
+        all_rows.extend(rows(document, args.run_id))
+        excluded.extend(document.get("excluded", []))
 
     problems = check(all_rows)
     for problem in problems:
@@ -167,6 +169,18 @@ def main():
     print(f"{len(all_rows)} candidate pair(s)", file=sys.stderr)
     for tier in ("certified", "noticed", "irrelevant", "inapplicable"):
         print(f"  {tiers[tier]:>8}  {tier}", file=sys.stderr)
+
+    # The exclusion ledger. A property the frontend would not convert
+    # generates no candidate pair at all, so without this it does not appear
+    # anywhere -- the universe silently gets smaller and every ratio measured
+    # against it silently gets better. Printed with the counts it was excluded
+    # by, never as a reason code: these properties never reached a judgment.
+    if excluded:
+        by_reason = collections.Counter(e["reason"] for e in excluded)
+        print(f"\nexcluded before any judgment: {len(excluded)} propert"
+              f"{'y' if len(excluded) == 1 else 'ies'}", file=sys.stderr)
+        for reason, count in by_reason.most_common():
+            print(f"  {count:>8}  {reason}", file=sys.stderr)
     if codes:
         print("\nreason codes, counted over every failed premise:",
               file=sys.stderr)

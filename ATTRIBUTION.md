@@ -408,6 +408,23 @@ shares no rewriting code with transport — concretely, none of
 - **Corruption tests are part of done**: three canned mutations (drop one
   map entry; off-by-one a segment offset; swap two atoms) each must make
   the checker fail. A checker that cannot fail has checked nothing.
+- **As built** (`--certificate FILE`, `src/transport/Certificate.cpp`): the
+  certificate is a separate file, off by default, because it carries whole
+  expression trees and is far larger than the report. The raw evidence is
+  the elaborated invariant's conjuncts, exported as the equality closure
+  from the properties' own atoms to a stated hop bound — exporting all of
+  `invar()` is exporting the whole design, which a chip-level run cannot
+  afford. The bound is written into the file. **A shortfall in the evidence
+  must fail as `unverified`, never as a pass**, and the gate is therefore
+  written as *796/796 verified*, not as *no mismatches found*: those two
+  differ exactly when the export is too small, which is the one failure the
+  checker cannot detect from inside. Three outcomes, never two.
+- **Language.** The checker is Python although the repository rule is C++
+  for code, and the reason is the bar itself: a C++ checker inside this
+  build could link `substituteAtoms` — the function under test — and its
+  independence would rest on nobody noticing. A separate language in a
+  separate process makes that structural instead of remembered. The
+  certificate *export* is C++, like the rest of the tool.
 - Until this lands and passes on the full frozen run, every user-facing
   string and document says **self-inverse audit**, not independent check
   (v3 §7.4). When it lands, the wording it licenses — per the review's own
