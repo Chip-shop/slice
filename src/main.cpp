@@ -5,6 +5,9 @@
 // directories, not here.
 
 #include "automaton/BuechiMonitor.h"
+#include <ebmc/transition_system.h>
+#include <util/format_expr.h>
+
 #include "frontend/ElaboratedDesign.h"
 #include "frontend/FreeDontCare.h"
 #include "frontend/InstanceHarness.h"
@@ -100,6 +103,8 @@ struct Invocation {
     std::size_t bound = 10;
     bool skipMonolithic = false;
     bool entailment = false;
+    bool showTrans = false;
+    bool blind = false;
     std::string freeXOutput;
     std::string freeXList;
     std::string taintList;
@@ -168,6 +173,10 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.taintList = next();
         } else if (arg == "--out") {
             invocation.freeXOutput = next();
+        } else if (arg == "--blind") {
+            invocation.blind = true;
+        } else if (arg == "--show-trans") {
+            invocation.showTrans = true;
         } else if (arg == "--entailment") {
             invocation.entailment = true;
         } else if (arg == "--verilog") {
@@ -196,6 +205,24 @@ Invocation parseArgs(int argc, char** argv) {
 int runSigma(const Invocation& invocation) {
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
+
+    // `--show-trans' prints the transition relation instead of sigma.
+    //
+    // Sigma is read from invar(), and a register is not there: `always_ff
+    // q <= d' appears in trans() as `next(q) == d' and nowhere in invar(),
+    // which is why an observation naming d is reported as unrelated to a
+    // child whose port is bound to q. Attribution has to read trans() to say
+    // otherwise, and the shape it must read had never been looked at. This
+    // is that window -- small, and worth keeping: the next person to wonder
+    // what the transition relation looks like should not have to write a
+    // program.
+    if (invocation.showTrans) {
+        std::cout << format(
+                         design.transitionSystem().trans_expr.trans())
+                  << "\n";
+        return 0;
+    }
+
     auto edges = veval::transport::connectionMap(design.transitionSystem());
 
     if (invocation.json)
@@ -390,7 +417,15 @@ int runTransport(const Invocation& invocation) {
     reportRefusals(set);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
-    auto transports = veval::transport::transportAll(set, edges, aliases);
+    // Attribution only: see DelayedDrives. `--blind' withholds it, which is
+    // how the CI check that transport cannot see it is written -- the two
+    // runs must produce identical landings.
+    auto delayed = invocation.blind
+                       ? veval::transport::DelayedDrives{}
+                       : veval::transport::delayedDrives(
+                             design.transitionSystem());
+    auto transports =
+        veval::transport::transportAll(set, edges, aliases, delayed);
 
     if (invocation.json)
         veval::transport::writeJson(transports, std::cout);

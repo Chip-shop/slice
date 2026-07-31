@@ -38,6 +38,7 @@
 
 #include <iosfwd>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -229,8 +230,28 @@ struct Transport {
 // straight to the boundary; without following the renames, a property about
 // a chip output does not reach the child that drives it. Pass an empty map to
 // consider only direct port bindings.
+// Which signals reach a register's input, read from the transition relation.
+//
+// Sigma comes from invar(), and a register is not there: `always_ff q <= d'
+// appears in trans() as `next(q) == d' and nowhere in invar(). So an
+// observation naming d, carried towards a child whose port is bound to q,
+// finds no entry and is reported as unrelated to that child -- which is
+// false. It does reach it; it arrives a cycle later. The drift experiment's
+// 25 lost landings are exactly this, and reporting them as unrelated is
+// worse than saying nothing, because it denies a real intent in writing.
+//
+// This map exists ONLY to say that in a refusal. It is an optional argument,
+// defaulted to empty, and the code that builds substitutions never receives
+// it -- the blindness is structural rather than remembered. A property about
+// this cycle must never be rewritten onto a signal holding the value one
+// cycle later.
+using DelayedDrives = std::map<irep_idt, std::set<irep_idt>>;
+
+DelayedDrives delayedDrives(const transition_systemt&);
+
 Transport transportDown(const automaton::Monitor&, const InstanceEdge&,
-                        const std::map<irep_idt, irep_idt>& aliases);
+                        const std::map<irep_idt, irep_idt>& aliases,
+                        const DelayedDrives& delayed = {});
 
 // Re-root a transported monitor onto a standalone elaboration of the child.
 //
@@ -262,7 +283,8 @@ automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
 // listing them would bury the result.
 std::vector<Transport> transportAll(const automaton::MonitorSet&,
                                     const std::vector<InstanceEdge>&,
-                                    const std::map<irep_idt, irep_idt>& aliases);
+                                    const std::map<irep_idt, irep_idt>& aliases,
+                                    const DelayedDrives& delayed = {});
 
 void writeText(const std::vector<Transport>&, std::ostream&);
 void writeJson(const std::vector<Transport>&, std::ostream&);

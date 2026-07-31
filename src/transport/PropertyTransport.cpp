@@ -2,6 +2,8 @@
 
 #include "../frontend/ElaboratedDesign.h"
 
+#include <ebmc/transition_system.h>
+
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/format_expr.h>
@@ -11,6 +13,7 @@
 #include <functional>
 #include <optional>
 #include <map>
+#include <iostream>
 #include <ostream>
 #include <sstream>
 #include <set>
@@ -457,7 +460,66 @@ bool unrebase(exprt& expr, const symbol_exprt& port, const symbol_exprt& name,
 // not take it as a parameter, so the blindness is structural rather than
 // remembered. A property about this cycle must never be rewritten onto a
 // signal that holds the value one cycle later.
-using DelayedDrives = std::map<irep_idt, std::set<irep_idt>>;
+// Read it out of trans().
+//
+// The shapes were probed before this was written rather than assumed, and one
+// of them was not what was expected (`veval sigma --show-trans' is the window
+// that did it):
+//
+//   one bit      next_symbol("q") <=> d
+//   wide         next_symbol("q") = (en ? d : q)  the enable and the hold
+//                                                 are inside the term
+//
+// The `<=>' in the first is only how `format' prints an ID_equal over
+// booleans -- there is no separate iff id, which is worth writing down
+// because the printed form suggests otherwise and sent this code looking for
+// one that does not exist.
+//
+// Both are recorded, and the guard is deliberately not examined: `q <= en ? d
+// : q' still means d can reach q a cycle later on some path, which is exactly
+// what a refusal needs to say. Recording the hold term as a source too is
+// harmless -- q feeding itself adds a self-edge the visited set absorbs.
+}  // namespace
+
+DelayedDrives delayedDrives(const transition_systemt& system) {
+    DelayedDrives drives;
+
+    std::function<void(const exprt&)> walk = [&](const exprt& expr) {
+        if (expr.id() == ID_and) {
+            for (const auto& op : expr.operands()) walk(op);
+            return;
+        }
+        if (expr.id() != ID_equal) return;
+        if (expr.operands().size() != 2) return;
+
+        const auto& lhs = expr.operands()[0];
+        const auto& rhs = expr.operands()[1];
+        auto next = [](const exprt& side) {
+            return side.id() == ID_next_symbol ? side.get(ID_identifier)
+                                               : irep_idt{};
+        };
+
+        auto record = [&](const exprt& target, const exprt& source) {
+            auto name = next(target);
+            if (name.empty()) return;
+            std::function<void(const exprt&)> gather = [&](const exprt& e) {
+                if (e.id() == ID_symbol || e.id() == ID_next_symbol)
+                    drives[name].insert(e.get(ID_identifier));
+                for (const auto& op : e.operands()) gather(op);
+            };
+            gather(source);
+        };
+
+        record(lhs, rhs);
+        record(rhs, lhs);
+    };
+
+    walk(system.trans_expr.trans());
+
+    return drives;
+}
+
+namespace {
 
 // Is this instance's module a blackbox -- an interface with no body?
 //
@@ -498,7 +560,9 @@ void attributeSlice(SignalFate& fate, const irep_idt& key,
 // stable under a revision of the precedence table, and it is what stopped
 // the fallback from masking MULTI-SIGNAL-AGGREGATE.
 void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
-               const DelayedDrives& delayed, bool blackboxTarget) {
+               const DelayedDrives& delayed, bool blackboxTarget,
+               const std::function<irep_idt(const irep_idt&)>& canonical,
+               const std::map<irep_idt, irep_idt>& aliases) {
     if (blackboxTarget) fate.reasons.push_back(ReasonCode::BlackboxInterface);
 
     if (inverse.constants.count(key))
@@ -506,12 +570,81 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
 
     // Timing. The base code is the ABSENCE of same-cycle evidence, not the
     // presence of a register: a port bound to a register's output is a
-    // legitimate same-cycle landing. An upgrade to REGISTERED needs the
-    // sequential path as auditable evidence, and is added by A3; until then
-    // the base code stands alone and says only what is known.
-    auto reachesLater = delayed.find(key);
-    if (reachesLater != delayed.end() && !reachesLater->second.empty())
+    // legitimate same-cycle landing. What cannot be done is to treat a
+    // register's INPUT as a same-cycle rename of its output.
+    //
+    // The upgrade to REGISTERED(k) needs the sequential path itself as
+    // evidence, so it is searched for rather than guessed. Forward through
+    // the delayed-drive edges, alias closure at every step, a visited set
+    // because `next(q) == q + 1' puts a cycle one conjunct away in any
+    // counter, and a depth bound because the search is a diagnostic and not
+    // a proof.
+    constexpr std::size_t maxHops = 4;
+
+    // Start from the whole alias class, not just its representative.
+    //
+    // The representative is whichever name the union-find happened to keep,
+    // and it is frequently a port -- `u_whole.a' rather than `wide'. The
+    // delayed-drive map is keyed by the names trans() actually uses, so
+    // searching from the representative alone finds nothing at all, and
+    // finding nothing is indistinguishable from "there is no sequential
+    // path". That is how this looked for an afternoon.
+    std::vector<irep_idt> frontier;
+    std::set<irep_idt> visited;
+    for (const auto& alias : aliases)
+        if (canonical(alias.first) == key && visited.insert(alias.first).second)
+            frontier.push_back(alias.first);
+    if (visited.insert(key).second) frontier.push_back(key);
+    std::vector<std::string> hops;
+    bool sequential = false;
+
+    for (std::size_t hop = 1; hop <= maxHops && !sequential; hop++) {
+        std::vector<irep_idt> next;
+        for (const auto& from : frontier)
+            for (const auto& entry : delayed)
+                if (entry.second.count(from) && visited.insert(entry.first).second) {
+                    next.push_back(entry.first);
+                    // Through the alias class, as everywhere else: sigma is
+                    // keyed by the class representative, and a register's
+                    // output reaches a port under whatever name the
+                    // instantiation used. Comparing raw names finds nothing,
+                    // and finding nothing looks exactly like "there is no
+                    // sequential path".
+                    auto reached = canonical(entry.first);
+                    if (inverse.whole.count(reached) ||
+                        inverse.slices.count(reached) ||
+                        inverse.computed.count(reached)) {
+                        sequential = true;
+                        hops.push_back(display(entry.first));
+                        fate.reasons.push_back(ReasonCode::Registered);
+                        fate.witnessKind = "delayed-path";
+                        std::ostringstream path;
+                        path << "reaches this instance after " << hop
+                             << " clocked stage(s), via ";
+                        for (std::size_t i = 0; i < hops.size(); i++) {
+                            if (i) path << " -> ";
+                            path << hops[i];
+                        }
+                        // Never "corresponds k cycles later": a mux, stall,
+                        // flush or reset between the stages breaks that
+                        // reading and nothing here has looked for one.
+                        path << ". A potential sequential dependency; no "
+                                "same-cycle transport certificate";
+                        fate.witness = path.str();
+                        break;
+                    }
+                }
+        if (!sequential && !next.empty())
+            hops.push_back(display(next.front()));
+        frontier = std::move(next);
+        if (frontier.empty()) break;
+    }
+
+    if (sequential) {
+        // The base code stands alongside the upgrade: the observation still
+        // has no same-cycle witness, and that is what forbids the transport.
         fate.reasons.push_back(ReasonCode::NoSameCycleWitness);
+    }
 
     auto computed = inverse.computed.find(key);
     if (computed != inverse.computed.end()) {
@@ -531,8 +664,29 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
         return;
     }
 
-    if (fate.blockedBy.empty())
-        fate.blockedBy = toString(primaryReason(fate.reasons));
+    if (fate.blockedBy.empty()) {
+        // The primary code already leads the printed line, so the prose must
+        // add something rather than repeat it. The witness carries the
+        // detail; when there is none, name the premise in words.
+        switch (primaryReason(fate.reasons)) {
+            case ReasonCode::NoSameCycleWitness:
+            case ReasonCode::Registered:
+                fate.blockedBy = "no same-cycle bit-source for this "
+                                 "observation";
+                break;
+            case ReasonCode::Constant:
+                fate.blockedBy = "the port is tied to a literal";
+                break;
+            case ReasonCode::BlackboxInterface:
+                fate.blockedBy = "the property reads inside a module with no "
+                                 "body";
+                break;
+            default:
+                fate.blockedBy = "the admitted fragment does not certify this "
+                                 "binding";
+                break;
+        }
+    }
 }
 
 Inverse invert(const InstanceEdge& edge,
@@ -641,7 +795,8 @@ std::vector<std::string> Transport::unreachable() const {
 
 Transport transportDown(const automaton::Monitor& monitor,
                         const InstanceEdge& edge,
-                        const std::map<irep_idt, irep_idt>& aliases) {
+                        const std::map<irep_idt, irep_idt>& aliases,
+                        const DelayedDrives& delayed) {
     Transport transport;
     transport.property = monitor.property;
     transport.isAssumption = monitor.isAssumption;
@@ -655,8 +810,6 @@ Transport transportDown(const automaton::Monitor& monitor,
     // from trans(); passing it here now fixes the shape of the call so that
     // adding the data later is one line and cannot accidentally reach the
     // substitution path -- which takes no such parameter and never will.
-    static const DelayedDrives noDelayedDrives;
-    const DelayedDrives& delayed = noDelayedDrives;
     const bool blackboxTarget = looksBlackboxed(edge);
 
     auto canonical = [&aliases](const irep_idt& name) {
@@ -851,7 +1004,8 @@ Transport transportDown(const automaton::Monitor& monitor,
         // order that matters is the frozen precedence table, applied to the
         // collected set by primaryReason(). That separation is the whole
         // point: revising the table relabels, it never moves the record.
-        attribute(fate, key, inverse, delayed, blackboxTarget);
+        attribute(fate, key, inverse, delayed, blackboxTarget, canonical,
+                  aliases);
         anyBlocked = true;
         transport.fates.push_back(std::move(fate));
     }
@@ -944,7 +1098,8 @@ automaton::Monitor rerootToChild(const Transport& transport,
 std::vector<Transport> transportAll(
     const automaton::MonitorSet& set,
     const std::vector<InstanceEdge>& edges,
-    const std::map<irep_idt, irep_idt>& aliases) {
+    const std::map<irep_idt, irep_idt>& aliases,
+    const DelayedDrives& delayed) {
     std::vector<Transport> result;
 
     for (const auto& monitor : set.monitors) {
@@ -976,7 +1131,8 @@ std::vector<Transport> transportAll(
 
                 if (visited.count(edge.instance)) continue;
 
-                auto transport = transportDown(here.monitor, edge, aliases);
+                auto transport =
+                    transportDown(here.monitor, edge, aliases, delayed);
 
                 // How deep in the HIERARCHY, not how many search steps: with
                 // aliases followed, a property about a chip output can reach
