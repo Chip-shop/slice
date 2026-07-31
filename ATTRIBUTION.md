@@ -270,27 +270,60 @@ record in a code comment what a clocked assignment actually looks like
 inside `e`). If the shape differs, stop and write the actual shape into
 讨论.md before coding.
 
-**The relation.** One pass over the conjuncts of `trans()`:
+**The relation — as built, which is not what this section first said.**
+`trans()` alone is half a graph. A register whose input is a bare signal
+gives `next(q) = d`, and that is the only shape the delayed edges can carry
+on their own; a register written from *any expression* — a slice, a
+concatenation, a mux, which is nearly every register in real RTL —
+elaborates as `next(q) = q_aux` in `trans()` with `q_aux = f(d)` in
+`invar()`. The delayed edge then leaves an auxiliary wire no property ever
+mentions, and a forward walk from the property's own signals stops on its
+first step. So two relations, one pass each:
 
 ```
-DelayedDrives : symbol q  →  set of symbols appearing in e,
-                             for each conjunct next(q) == e
+delayed       q  →  symbols in e,      for each conjunct next(q) == e  (trans)
+combinational x  →  symbols in e,      for each conjunct x == e        (invar)
 ```
+
+and a hit counts only if the route crossed **at least one delayed edge** —
+a same-cycle route is not a refusal reason, it is a landing.
 
 Guardedness is recorded per edge (for the witness text), and does not gate
 the edge: `q <= rst ? 0 : d` still means d can reach q a cycle later on some
 path, which is what the notice reports.
 
-**The query.** For a failed observation with net n (alias-class
-representative): breadth-first search from n through *forward* delayed edges
-(n appears in e for `next(q) == e`), taking the alias closure at every step,
-**with a visited set and a depth bound K = 4** — the graph has cycles
-(`next(q) == q + 1` is one conjunct away in any counter) and the ruling
-makes both guards explicit. If a reached signal has an entry in the edge's
-`inverse` targeting instance i, the base code upgrades to `REGISTERED(k)`
-with witness `delayed-path`: the hop list `n → q1 → … → port`, k, per-hop
-guardedness, and the next-state equation texts. The manifest reports a hop
-histogram so K justifies itself or gets raised.
+**The query.** For a failed observation with net n: breadth-first search
+forward over both relations, seeded from the whole alias class of n, **with
+a visited set keyed by (name, has-a-clock-edge-been-crossed) and a total hop
+bound K = 4**. The graph has cycles (`next(q) == q + 1` is one conjunct away
+in any counter) and the flag belongs in the key because a wire is often
+reachable both same-cycle and, by another route, a cycle later. If a reached
+signal has an entry in the edge's `inverse` targeting instance i, the base
+code upgrades to `REGISTERED(k)` with witness `delayed-path` and the route.
+
+**The search belongs to the SIGNAL, not to the pair, and is cached that
+way.** The frozen drift run has 1,330,443 refused (property, instance,
+signal) triples over **123 distinct signals**; searching per triple repeats
+the same walk a million times over. This is the fourth appearance of the one
+mistake this project keeps making — see EXPERIMENTS.md — and the first three
+were all "invert the index once, outside both loops".
+
+**Why K = 4, measured rather than argued.** From `exe_stage_op` (the signal
+behind 204,491 of the refusals) the forward reach is 94 names at 2 hops, 594
+at 4, 66,884 at 6, and 316,461 — **71% of the design** — unbounded; 443,338,
+or 99.3%, if the same-cycle edges are followed in both directions. The cliff
+is the fifth hop, stepping onto a bus into the vector array. So the bound is
+**not** there to make the search affordable; caching did that. It is there to
+make the answer mean something: an unbounded search reaches nearly the whole
+chip, so "a path exists" would be true of almost every pair and REGISTERED
+would carry no information.
+
+A **visit budget was drafted and thrown away** for this reason. A fixed depth
+is a disclosed criterion a reader can argue with; a visit cap is a property
+of the machine that ran it, and would let the tool report "no dependency"
+when it means "I stopped looking" — an error in the direction that flatters
+us. Same-cycle edges are followed in the written direction only, and that
+trade is stated rather than hidden.
 
 **What the witness may and may not say** (wording fixed by the ruling). The
 notice renders:

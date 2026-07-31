@@ -115,6 +115,23 @@ needs a second netlist built from a modified upstream, and the proof-side
   finish) is identical to the symptom of a design that is simply large. The
   habit: before running anything chip-wide, grep the new code for a `for`
   over `aliases`, `invar`, `drives` or `edges` and check what encloses it.
+  The fourth appearance was not an index at all but the same shape once
+  removed: the sequential search was run per (property, instance, signal)
+  triple when it depends only on the signal — 1,330,443 searches over 123
+  distinct signals. Ask what a computation actually depends on, then key it
+  by that.
+- **A known-answer case must copy a shape off real RTL, never invent one.**
+  Twice in one day a unit corpus certified code that found nothing on the
+  chip, because the case had been built to the code's assumptions:
+  `reason_unit.sv` wrote its register as `staged <= wide`, the one form whose
+  elaboration needs no auxiliary wire, so a search that could only follow
+  auxiliary-free registers passed; and `crossclock_unit.sv` puts both modules
+  under one parent, where a clock has the same name at both levels, so a
+  domain test that compared names rather than nets passed. Both bugs were
+  found on PLENA, by numbers that were obviously wrong (0 of 25, then 25 of
+  25 cross-clock on a single-clock chip) rather than by the tests.
+  `benchmark/register_shapes.sv` exists for the first of these, and its
+  header records where each shape was copied from.
 - **The frozen corpus is `benchmark/plena_spec/constraints.tsv`.**
   `scripts/constraint_table.py` errors — not warns — if a specification
   contains a property with no class, or the inventory names one that no
