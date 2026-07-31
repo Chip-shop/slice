@@ -208,6 +208,15 @@ struct Transport {
     // too -- see signalAliases. Without either, every deep edge reports "does
     // not reach this instance", truthfully and uselessly.
     std::size_t depth = 1;
+    // How many transports were chained to produce this one.
+    //
+    // Not the same as `depth', which is where the INSTANCE sits in the
+    // hierarchy and is identical for every route to it. This is how far the
+    // monitor travelled to be evaluated here, and it is what tells two
+    // evaluations of the same pair apart: the one that came straight from the
+    // boundary names the parent's signals in the boundary's scope, which is
+    // the scope the specification a reader will open is written in.
+    std::size_t routeDepth = 0;
     // The edge this went down, e.g. "top.u_c0 : child".
     std::string instance;
     std::string module;

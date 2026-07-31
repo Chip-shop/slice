@@ -1397,6 +1397,7 @@ std::vector<Transport> transportAll(
                 // a reader wants.
                 transport.depth = static_cast<std::size_t>(
                     std::count(edge.instance.begin(), edge.instance.end(), '.'));
+                transport.routeDepth = here.depth;
 
                 if (transport.result != TransportResult::Blocked) {
                     visited.insert(edge.instance);
@@ -1431,6 +1432,67 @@ std::vector<Transport> transportAll(
                                                 transport.instance) != 0;
                        }),
         result.end());
+
+    // One row per (property, instance), because that is what the pair IS.
+    //
+    // An instance is tried from every ancestor the search passes through, so
+    // the same pair is evaluated once from the boundary and again from each
+    // level in between. The filter above already removes a blocked report
+    // when the pair arrived by some route; what is left is the same verdict
+    // reached twice, differing only in which scope named the parent signals
+    // (`mcu_spec.empty_in_progress' from the top, `mcu_spec.u_dut.
+    // empty_in_progress' one level down). On the frozen corpus that is
+    // 26,086 rows for 13,050 pairs at the mcu boundary alone.
+    //
+    // It never changed a count -- landings are counted as a set -- but it
+    // breaks the manifest, whose whole claim is that every candidate pair
+    // appears exactly once, and it makes `prove' attempt the same obligation
+    // twice. The shallowest route is kept: its names are the ones closest to
+    // the specification the reader will go and look at.
+    //
+    // Two routes disagreeing on the verdict would be a real finding rather
+    // than bookkeeping, so it is reported rather than resolved silently.
+    // Measured across five boundaries when this was written: zero.
+    //
+    // Ordered by route depth first so that "the shallowest route survives" is
+    // a property of the code rather than of the search's traversal order.
+    std::stable_sort(result.begin(), result.end(),
+                     [](const Transport& a, const Transport& b) {
+                         if (a.property != b.property)
+                             return a.property < b.property;
+                         if (a.instance != b.instance)
+                             return a.instance < b.instance;
+                         return a.routeDepth < b.routeDepth;
+                     });
+    std::map<std::string, TransportResult> verdict;
+    std::size_t collapsed = 0, disagreed = 0;
+    result.erase(
+        std::remove_if(result.begin(), result.end(),
+                       [&](const Transport& transport) {
+                           auto key =
+                               transport.property + '\0' + transport.instance;
+                           auto known = verdict.find(key);
+                           if (known == verdict.end()) {
+                               verdict.emplace(key, transport.result);
+                               return false;
+                           }
+                           collapsed++;
+                           if (known->second != transport.result) {
+                               disagreed++;
+                               std::cerr
+                                   << "two routes disagree: "
+                                   << transport.property << " at "
+                                   << transport.instance << " is "
+                                   << toString(known->second) << " and "
+                                   << toString(transport.result) << "\n";
+                           }
+                           return true;
+                       }),
+        result.end());
+    if (collapsed)
+        std::cerr << collapsed << " duplicate (property, instance) row(s) "
+                  << "collapsed, " << disagreed << " with disagreeing verdicts"
+                  << "\n";
 
     std::stable_sort(result.begin(), result.end(),
                      [](const Transport& a, const Transport& b) {

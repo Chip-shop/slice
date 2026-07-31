@@ -132,6 +132,17 @@ needs a second netlist built from a modified upstream, and the proof-side
   25 cross-clock on a single-clock chip) rather than by the tests.
   `benchmark/register_shapes.sv` exists for the first of these, and its
   header records where each shape was copied from.
+- **One row per (root, instance), because that is what the pair is.** An
+  instance is tried from every ancestor the search passes through, so the
+  same pair used to be evaluated once from the boundary and again from each
+  level between — 26,086 rows for 13,050 pairs at the `mcu` boundary alone.
+  It never moved a count, since landings are counted as a set, but it breaks
+  the manifest, whose whole claim is that every candidate pair appears
+  exactly once, and it makes `prove` attempt the same obligation twice. The
+  shallowest route survives: its names are in the scope the specification a
+  reader will open is written in. Two routes disagreeing on the verdict would
+  be a finding rather than bookkeeping, so it is reported rather than
+  resolved quietly — measured across five boundaries, zero.
 - **The netlist is not byte-reproducible, and the frozen artefact is the
   FILE.** Regenerating PLENA's netlist from the same tree gives a file of the
   same size whose sorted lines are identical, differing only in the order of
