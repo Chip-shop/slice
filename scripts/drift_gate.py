@@ -16,7 +16,13 @@ because it denies an intent somebody really wrote down.
 Reports the MEASURED hit count. Never assume 25 of 25: the first run of this
 gate measured 0, and the second measured 25 with the wrong code.
 
-  scripts/drift_gate.py before.txt after.txt attributed.json
+  python3 scripts/run.py plena drift
+  scripts/drift_gate.py <runs>/drift/baseline-*/out.txt \
+      <runs>/drift/drifted-*/out.txt <runs>/drift/drifted-*/out.txt
+
+The third argument is the drifted run again: the same JSON carries both the
+landings and the attribution, so the gate never compares a landing list from
+one run against reasons from another.
 """
 import argparse
 import collections
@@ -33,12 +39,34 @@ PRECEDENCE = [
 
 
 def landings(path):
-    """`property  ->  instance : module' lines, as `veval transport' prints."""
+    """The (root, instance) pairs a run certified.
+
+    Takes either form the tool emits. JSON is what the runner's drift stage
+    produces and is preferred: the text form is for people and its shape is
+    not a promise.
+    """
+    if path.endswith(".json"):
+        document = json.load(open(path, errors="replace"))
+        return {(t["property"], t["instance"])
+                for t in document.get("transports", [])
+                if t["result"] in ("full", "partial")}
+
+    # A landing line starts at column zero and names the target module after
+    # a colon. The indented lines under it use the same arrow for a signal
+    # mapping, and counting those as landings inflates fp_alu from 42 to 404 --
+    # which is what the first version of this did.
     found = set()
     for line in open(path, errors="replace"):
-        if "  ->  " not in line:
+        if line[:1].isspace() or "  ->  " not in line:
             continue
-        prop, rest = line.split("  ->  ")
+        prop, rest = line.split("  ->  ", 1)
+        if " : " not in rest:
+            continue
+        # Blocked edges are listed too -- knowing a property does not reach a
+        # child is part of the report -- so the result tag decides. Counting
+        # every row as a landing turns fp_alu's 42 into 330.
+        if "[full" not in rest and "[partial" not in rest:
+            continue
         found.add((prop.strip(), rest.split(" : ")[0].strip()))
     return found
 

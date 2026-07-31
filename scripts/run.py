@@ -103,7 +103,8 @@ class Design:
     """A subject, and how to get a netlist out of it."""
 
     def __init__(self, name, upstream, recipe, top, spec_dir=None,
-                 boundaries=(), includes=(), prelude=(), patches=None):
+                 boundaries=(), includes=(), prelude=(), patches=None,
+                 drift_patches=None):
         self.name = name
         self.upstream = upstream          # patched upstream checkout
         self.recipe = recipe              # scripts/<x>_netlist.sh
@@ -122,6 +123,12 @@ class Design:
         # cannot be reproduced. Being inputs, the patches are hashed, so
         # editing one re-runs the netlist and everything below it.
         self.patches = patches
+        # A second patch set, applied on top of the fixes, that mutates the
+        # design under study. Its netlist is a separate artifact with its own
+        # key, so the drift pair is two runner-built netlists differing by
+        # exactly the patches named here -- which is the condition the gate's
+        # numbers are only accepted under.
+        self.drift_patches = drift_patches
 
 
 DESIGNS = {
@@ -131,6 +138,7 @@ DESIGNS = {
         recipe="plena_netlist.sh",
         top="plena",
         patches=os.path.join(ROOT, "benchmark/plena-fixes"),
+        drift_patches=os.path.join(ROOT, "benchmark/plena-drift2"),
         spec_dir=os.path.join(ROOT, "benchmark/plena_spec"),
         boundaries=("plena", "mcu", "vmachine", "fp_sfu", "fp_alu", "systolic",
                     "matrix_sram", "vector_sram", "fp_format", "bdb_alone"),
@@ -223,16 +231,22 @@ class Job:
         return code, elapsed
 
 
-def patch_files(design):
+def patch_files(design, drift=False):
     d = DESIGNS[design]
-    if not d.patches or not os.path.isdir(d.patches):
-        return []
-    return sorted(os.path.join(d.patches, name)
-                  for name in os.listdir(d.patches)
-                  if name.endswith(".patch"))
+    dirs = [d.patches]
+    if drift:
+        dirs.append(d.drift_patches)
+    found = []
+    for where in dirs:
+        if not where or not os.path.isdir(where):
+            continue
+        found += sorted(os.path.join(where, name)
+                        for name in os.listdir(where)
+                        if name.endswith(".patch"))
+    return found
 
 
-def netlist_job(design):
+def netlist_job(design, drift=False):
     d = DESIGNS[design]
     sources = []
     for base, _, names in os.walk(d.upstream):
@@ -240,8 +254,8 @@ def netlist_job(design):
             if name.endswith((".sv", ".svh", ".vh", ".v")):
                 sources.append(os.path.join(base, name))
     recipe = os.path.join(ROOT, "scripts", d.recipe)
-    patches = patch_files(design)
-    job = Job(design, "netlist", d.top,
+    patches = patch_files(design, drift)
+    job = Job(design, "netlist", d.top + ("-drift" if drift else ""),
               [recipe, d.upstream, "OUT"], sources + [recipe] + patches,
               RESERVE["netlist"], outfile="log.txt")
 
@@ -252,7 +266,21 @@ def netlist_job(design):
         f"rm -rf {source}",
         f"&& cp -r {d.upstream} {source}",
     ] + [
-        f"&& (cd {source} && patch -p1 --forward --silent < {patch})"
+        # Ensure applied, rather than apply.
+        #
+        # The upstream trees under benchmark/ are the ones the owners handed
+        # us, and some of them arrived with our fixes already in them -- the
+        # PLENA tree was patched in place, months before this runner learned
+        # to work on its own copy. A blind `patch --forward' then prompts for
+        # a filename, exits non-zero, and takes the whole netlist stage with
+        # it; that is how this path came to have never once run to completion.
+        #
+        # So: if the patch reverses cleanly it is already present, which is
+        # the fact we actually want to establish. Otherwise apply it. If
+        # neither works the tree is not what we documented, and `set -e' stops
+        # the run rather than synthesising something nobody can reproduce.
+        f"&& (cd {source} && (patch -p1 -R --dry-run --silent < {patch} "
+        f">/dev/null 2>&1 || patch -p1 --silent < {patch}))"
         for patch in patches
     ] + [
         f"&& {recipe} {source} {os.path.join(job.dir, 'netlist.v')}",
@@ -318,6 +346,33 @@ def entailment_jobs(design, netlist, timeout, bound):
         for inc in d.includes:
             argv.append("-I" + os.path.join(sources_root(design, netlist), inc))
         jobs.append(Job(design, "entailment", boundary, argv, inputs, reserve))
+    return jobs
+
+
+def drift_jobs(design, baseline_netlist, drift_netlist):
+    """The chip-boundary transport, once against each netlist of the pair.
+
+    Only the boundary the drift is measured at. The gate compares landings
+    between the two runs, so both sides have to come from the same tool build
+    and the same specification -- which is what putting them in one stage
+    buys.
+    """
+    d = DESIGNS[design]
+    spec = os.path.join(d.spec_dir, f"{d.top}_spec.sv")
+    jobs = []
+    for side, netlist in (("baseline", baseline_netlist),
+                          ("drifted", drift_netlist)):
+        if not os.path.exists(netlist):
+            continue
+        argv = [VEVAL, "transport"]
+        inputs = [spec, netlist, VEVAL]
+        for src, name in d.prelude:
+            argv.append(os.path.join(os.path.dirname(netlist), name))
+            inputs.append(os.path.join(sources_root(design, netlist), src))
+        argv += [spec, netlist, "--top", f"{d.top}_spec", "--verilog", "--json"]
+        for inc in d.includes:
+            argv.append("-I" + os.path.join(sources_root(design, netlist), inc))
+        jobs.append(Job(design, "drift", side, argv, inputs, RESERVE["drift"]))
     return jobs
 
 
@@ -418,8 +473,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("design", nargs="?", choices=list(DESIGNS) + ["all"])
     parser.add_argument("stage", nargs="?",
-                        choices=["netlist", "freex", "transport", "entailment",
-                                 "all"])
+                        choices=["netlist", "freex", "transport", "drift",
+                                 "entailment", "all"])
     parser.add_argument("--budget", type=int, default=120,
                         help="gigabytes of RAM the scheduler may commit")
     parser.add_argument("--timeout", type=int, default=3600)
@@ -456,6 +511,20 @@ def main():
         if "freex" in stages:
             failures += schedule([freex_job(design, netlist)], args.budget,
                                  args.dry_run)
+
+        if "drift" in stages:
+            if not DESIGNS[design].drift_patches:
+                print(f"{design}: no drift patches declared")
+                continue
+            drift_stage = netlist_job(design, drift=True)
+            if not drift_stage.done:
+                failures += schedule([drift_stage], args.budget, args.dry_run)
+            drift_netlist = os.path.join(drift_stage.dir, "netlist.v")
+            materialise_prelude(design, drift_netlist)
+            failures += schedule(
+                drift_jobs(design, netlist, drift_netlist), args.budget,
+                args.dry_run)
+            continue
 
         jobs = []
         if "transport" in stages and args.tier >= TIER["transport"]:
