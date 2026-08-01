@@ -68,12 +68,30 @@ def rows(document, run_id):
         mapped = [s for s in observations if s.get("reached")]
         refused = [s for s in observations if not s.get("reached")]
 
+        # Globals are kept out of the DENOMINATORS and out of concern -- clock
+        # and reset arrive everywhere, and letting them create concern would
+        # send a notice about every rule to every module. But once a pair is
+        # concerned for its own reasons, a global that failed to carry is part
+        # of why it did not certify, and dropping its codes turns a real
+        # refusal into an apparent "nothing was refused".
+        #
+        # That is not hypothetical: `no_c_m_scl' at adapter_for_scale carries
+        # its observation fine and is blocked because `disable iff (rst)'
+        # cannot be carried -- rst reaches that instance only through a
+        # register. Excluding rst wholesale reported it as 1/1 mapped with no
+        # reason at all. 14 of the 464 no-refusal pairs were this.
+        blocked_globals = [s for s in transport.get("signals", [])
+                           if is_global(s["parent"]) and not s.get("reached")]
+
         codes, witness_kind, first_stop = [], "", ""
-        for signal in refused:
+        for signal in refused + blocked_globals:
             for code in signal.get("all_reason_codes", []):
                 if code not in codes:
                     codes.append(code)
-            if signal.get("witness_kind") and not witness_kind:
+            # The first stop is named from a real observation where there is
+            # one; a global is a reason but never the headline.
+            if (signal.get("witness_kind") and not witness_kind
+                    and not is_global(signal["parent"])):
                 witness_kind = signal["witness_kind"]
                 first_stop = signal["parent"]
 
