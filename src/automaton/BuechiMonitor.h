@@ -80,6 +80,21 @@ struct Monitor {
     // is decided by reachability alone.
     bool isSafetyOnly() const { return livenessSignal.is_false(); }
 
+    // The signals the `disable iff' condition mentions.
+    //
+    // Kept apart from the rest because they fail differently. An abort
+    // condition that cannot be carried does not make the property partly
+    // true of the child -- it makes the transported property abort on a
+    // condition the child does not have, which is not the property that was
+    // written. `partition_a' inside PLENA's FP adder is the shape: a purely
+    // combinational submodule with no reset port at all, so
+    // `disable iff (rst)' has nowhere to land, while the observation itself
+    // carries perfectly.
+    //
+    // Read from the ORIGINAL expression, before normalisation folds the
+    // abort into ordinary boolean structure and the distinction is gone.
+    std::vector<symbol_exprt> abortAtoms;
+
     // Design signals the atomic propositions mention, in a stable order.
     // These, and only these, are what a transport substitutes.
     std::vector<symbol_exprt> atomSymbols() const;

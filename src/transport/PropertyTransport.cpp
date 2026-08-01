@@ -614,10 +614,34 @@ namespace {
 // Only reads of its INTERNALS fail: a landing on its ports is an ordinary
 // landing and may be certified. The interface contract survives the body
 // being abstracted away.
+// Is this instance's module a blackbox -- an interface with no body?
+//
+// NOT IMPLEMENTED, and this comment records why the obvious implementation
+// is wrong, because I shipped it and it was wrong.
+//
+// The facts, measured. PLENA's netlist has 3941 modules of which 3 have no
+// body: the two scalar SRAMs and the vector SRAM, blackboxed on purpose by
+// scripts/plena_netlist.sh. coral has none, tiny-tpu has none. The blackboxed
+// instance IS in the connection map -- `vector_sram_spec.u_dut.vect_storage',
+// module `prim_generic_ram_2p$plena.vector_sram.vect_storage' -- and ten
+// transports are refused at it. So there are real targets.
+//
+// The attempt was "an instance with bindings and no output among them". It
+// cannot fire: that instance's bindings are 12 in and 2 out, because port
+// DIRECTION comes from the module header, which a blackbox still has. Across
+// all 508 instances of that boundary, zero have inputs only. Replacing a stub
+// that returned false with a heuristic that returns false is not progress,
+// and reporting it as implemented would have been worse than the stub.
+//
+// The criterion that would work is about the BODY, not the interface: a
+// blackboxed module contributes no internal signals at all, so the test is
+// whether the elaborated design holds any symbol strictly under the instance
+// path that is not one of its ports. That needs the symbol set, which this
+// function is not given; wiring it in is the outstanding work.
+//
+// Until then the status is `cannot-fire', and a per-code table must say so
+// rather than print a zero (PD2-20260801-021 §1).
 bool looksBlackboxed(const InstanceEdge&) {
-    // Placeholder until the netlist-level body check lands with A5; the
-    // premise is wired in so the code path and the manifest column exist,
-    // and it reports nothing until it can report truthfully.
     return false;
 }
 
@@ -649,10 +673,23 @@ void attributeSlice(SignalFate& fate, const irep_idt& key,
 // the fallback from masking MULTI-SIGNAL-AGGREGATE.
 void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
                const SequentialReach& reach, bool blackboxTarget,
+               bool isAbortAtom,
                const std::function<irep_idt(const irep_idt&)>& canonical,
                const std::map<std::string, std::string>& clocks,
                const std::string& targetInstance) {
     if (blackboxTarget) fate.reasons.push_back(ReasonCode::BlackboxInterface);
+
+    // The `disable iff' guard could not be carried. The transported property
+    // would then abort on a condition the child does not have, which is not
+    // the property anybody wrote -- a different failure from an observation
+    // that did not carry, and the reason this has its own premise.
+    //
+    // 32 pairs in the frozen corpus, in two shapes: the guard reaches the
+    // instance only through a register (14), or does not reach it at all
+    // (18, e.g. `partition_a', a combinational submodule with no reset port).
+    // Both were reported as having no reason at all before this.
+    if (isAbortAtom)
+        fate.reasons.push_back(ReasonCode::DisableIffIncompatible);
 
     if (inverse.constants.count(key))
         fate.reasons.push_back(ReasonCode::Constant);
@@ -915,6 +952,12 @@ Transport transportDown(const automaton::Monitor& monitor,
     ReachCache privateCache;
     ReachCache& reachCache = cache ? *cache : privateCache;
 
+    // The guard's signals, so a refusal can tell an observation that did not
+    // carry apart from an abort condition that did not carry.
+    std::set<irep_idt> abortAtoms;
+    for (const auto& atom : monitor.abortAtoms)
+        abortAtoms.insert(atom.get_identifier());
+
     const auto inverse = invert(edge, aliases);
 
     // Attribution inputs. The delayed-drive map is empty until A3 builds it
@@ -1122,7 +1165,8 @@ Transport transportDown(const automaton::Monitor& monitor,
                                                        attribution))
                          .first;
 
-        attribute(fate, key, inverse, cached->second, blackboxTarget, canonical,
+        attribute(fate, key, inverse, cached->second, blackboxTarget,
+                  abortAtoms.count(identifier) != 0, canonical,
                   attribution.clocks, edge.instance);
         anyBlocked = true;
         transport.fates.push_back(std::move(fate));

@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <ostream>
+#include <functional>
 #include <set>
 #include <sstream>
 
@@ -135,6 +136,36 @@ std::string xzConstruct(const exprt& expr) {
     return {};
 }
 
+namespace {
+
+// The symbols under every `disable iff' in a property, at any depth.
+//
+// Walked over the original expression: normalisation turns the abort into
+// ordinary boolean structure, after which no amount of looking recovers
+// which signals were the guard.
+void collectAbortAtoms(const exprt& expr, std::vector<symbol_exprt>& into) {
+    if (expr.id() == ID_sva_disable_iff ||
+        expr.id() == ID_sva_sequence_disable_iff) {
+        // Binary, condition first -- sva_abort_exprt(id, condition, property).
+        if (!expr.operands().empty()) {
+            std::function<void(const exprt&)> gather = [&](const exprt& e) {
+                if (e.id() == ID_symbol) {
+                    auto symbol = to_symbol_expr(e);
+                    for (const auto& seen : into)
+                        if (seen.get_identifier() == symbol.get_identifier())
+                            return;
+                    into.push_back(symbol);
+                }
+                for (const auto& op : e.operands()) gather(op);
+            };
+            gather(expr.operands()[0]);
+        }
+    }
+    for (const auto& op : expr.operands()) collectAbortAtoms(op, into);
+}
+
+}  // namespace
+
 MonitorSet monitors(const transition_systemt& transitionSystem,
                     message_handlert& messageHandler) {
     MonitorSet result;
@@ -179,6 +210,7 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             monitor.trans = buechi.trans;
             monitor.errorSignal = buechi.error_signal;
             monitor.livenessSignal = buechi.liveness_signal;
+            collectAbortAtoms(property.original_expr, monitor.abortAtoms);
             result.monitors.push_back(std::move(monitor));
         } catch (const ltl_to_buechi_unsupportedt& error) {
             result.unsupported.push_back(

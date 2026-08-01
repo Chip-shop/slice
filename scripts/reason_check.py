@@ -72,6 +72,25 @@ CORPORA = [
             ("NO-SAME-CYCLE-WITNESS",
              ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
     }),
+    ("benchmark/abort_unit.sv", "abort_unit", {
+        # The `disable iff' guard has nowhere to land: a combinational child
+        # with no reset port. A different failure from an observation that
+        # did not carry, and 32 pairs in the frozen corpus.
+        ("p_guarded", "u_nores", "rst"):
+            ("DISABLE-IFF-INCOMPATIBLE", ["DISABLE-IFF-INCOMPATIBLE"]),
+        ("p_guarded", "u_nores", "wide"): (None, []),
+        # Control: a child that does have a reset carries the whole property.
+        ("p_guarded", "u_res", "rst"): (None, []),
+        ("p_guarded", "u_res", "wide"): (None, []),
+    }),
+    ("benchmark/computed_unit.sv", "computed_unit", {
+        # The parent computes what it drives; from inside the child there is
+        # no way to recover `a'.
+        ("p_a", "u_comp", "a"):
+            ("NO-SAME-CYCLE-WITNESS",
+             ["NO-SAME-CYCLE-WITNESS", "REGISTERED", "COMPUTED-COMB"]),
+        ("p_a", "u_whole", "a"): (None, []),
+    }),
     ("benchmark/crossclock_unit.sv", "crossclock_unit", {
         # A genuine domain crossing.
         ("xclk_source_bounded", "u_cons", "source"):
