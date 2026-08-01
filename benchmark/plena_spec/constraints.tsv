@@ -1,8 +1,8 @@
 constraint_id	boundary	semantic_class	semantic_domain	evidence_origin	evidence_locator	evidence_independence	reference_type
-alu_a_finite	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
-alu_a_normal	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
-alu_b_finite	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
-alu_b_normal	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
+alu_a_finite	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+alu_a_normal	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+alu_b_finite	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+alu_b_normal	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
 alu_mul_operands_meaningful	fp_alu_spec	field-dependency	ISA	rtl-inferred	no document supplied	false	R1
 alu_op_defined	fp_alu_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false	R1
 alu_other_op_quiet	fp_alu_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
@@ -20,13 +20,13 @@ brk_quiet_v_ele	plena_spec	execution-state-sequencing	microarchitecture	rtl-infe
 brk_sticky	plena_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
 fetch_is_read	plena_spec	transaction-legality	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false	T-transaction
 fetch_progress	plena_spec	interface-handshake	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false	T-handshake
-fmt_a_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
-fmt_a_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
-fmt_b_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
-fmt_b_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
-fmt_out_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
+fmt_a_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_a_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_b_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_b_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_out_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
 fmt_out_needs_in	fp_format_spec	response-causality	microarchitecture	rtl-inferred	no document supplied	false	T-causality
-fmt_out_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
+fmt_out_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
 fmt_reset_no_out	fp_format_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
 hs_instr_a	plena_spec	interface-handshake	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false	T-handshake
 hs_m_ele_a	plena_spec	interface-handshake	interface	local-protocol-package	benchmark/plena/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)	false	T-handshake
@@ -121,9 +121,9 @@ rst_v_ele_e	plena_spec	reset-behaviour	interface	rtl-inferred	no document suppli
 rst_v_scl_a	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
 rst_v_scl_c	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
 rst_v_scl_e	plena_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
-sfu_in_finite	fp_sfu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
+sfu_in_finite	fp_sfu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
 sfu_in_nonzero_for_reci	fp_sfu_spec	field-dependency	ISA	rtl-inferred	no document supplied	false	R1
-sfu_in_normal	fp_sfu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	T-numformat
+sfu_in_normal	fp_sfu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
 sfu_op_defined	fp_sfu_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false	R1
 sfu_other_op_quiet	fp_sfu_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
 sfu_reset_quiet	fp_sfu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset

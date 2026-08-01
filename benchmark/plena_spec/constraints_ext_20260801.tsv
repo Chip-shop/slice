@@ -1,0 +1,5 @@
+constraint_id	boundary	semantic_class	semantic_domain	evidence_origin	evidence_locator	evidence_independence	reference_type
+ext_r4_mask_op_not_issued	ext_20260801_spec	illegal-encoding-inertness	ISA	design-declaration-without-implementation	benchmark/plena/src/definitions/operation.svh:167 (C_SET_V_MASK_REG declared, zero RTL references)	false	R4
+ext_r8_no_unsolicited_first	ext_20260801_spec	response-causality	interface	local-protocol-package	src/memory/HBM/TileLink_Lib/tl_pkg.svh (TL-UL A/D)	false	R8
+ext_r8_ready_when_requesting	ext_20260801_spec	response-causality	interface	rtl-inferred	conjectured from the A/D handshake; flagged as most likely to be refuted	false	R8
+ext_r8_accept_atomic	ext_20260801_spec	interface-handshake	interface	local-protocol-package	src/memory/HBM/TileLink_Lib/tl_pkg.svh (TL-UL A)	false	R8
