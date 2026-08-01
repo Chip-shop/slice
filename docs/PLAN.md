@@ -50,9 +50,22 @@ systolic 111/111、mcu 17/17、coral 4/4、tinytpu 13/13。
 **PLAN-1b 已完成**(commit `87cfca8`):coral 4→16,tinytpu 6→11,
 PLENA_full 81→112;全库 120→168(+48)。既有 120 条逐字节核对不动;
 应许清单的 written/existing/rejected/pending/blocked 去向已回填 coverage。
+**review 已过(本 session,独立复现)**:47/48 干净,条款对 PDF 属实;
+1 条返修在案(`coral_vadd_group_alignment` 的 vd 位,见 PLAN-1c C0)。
 
-**未做**:扩写后的六 benchmark 新基线验收(含 PLENA_full 整芯片约 7
-分钟);本批已获准,留给 §0.4 的独立收口阶段。
+**优先级裁定(2026-08-01 晚)**:PLENA 三个子模块 benchmark
+(systolic/mcu/fp_sfu)降为**工具测试夹具**——当初就是为快速测试工具写
+的,不再投入 spec,其空格子(含 numeric-format 的两份标准文档)不再追。
+正事是三颗芯片:PLENA_full(112)、coral-npu(16,但零传播——边界立在
+叶子模块)、tiny-tpu(11)。
+
+**进行中 → [PLAN-1c-chip-boundaries.md](PLAN-1c-chip-boundaries.md)**:
+C0 vd 返修 → C1 coral 顶层边界(主攻:RvvCore top,验收硬杠=出现真实
+传播)→ C2 decode 第二轮从账里捞 → C3 tinytpu 适度补。执行归 Leiqi 的
+Agent,验收归 opus5-high subagent。
+
+**之后收口**:验收跑批次(PLENA_full 整芯片已批 + coral 双边界 +
+tinytpu;三个夹具只冒烟)→ `make table` 第一轮芯片级表。
 
 ## 2. 工具 —— 本批修复已完成
 
