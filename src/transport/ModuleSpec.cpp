@@ -164,6 +164,39 @@ std::vector<Port> declaredPorts(const InstanceEdge& edge,
     return declared;
 }
 
+struct DesignContract {
+    std::string port;
+    std::string value;
+};
+
+// Constant bindings for THIS instance's declared input ports. An edge also
+// carries equalities used to continue into grandchildren, so both the direct
+// path check and the symbol-table direction check are part of the filter.
+std::vector<DesignContract> designContracts(const InstanceEdge& edge,
+                                            const namespacet& ns) {
+    std::vector<DesignContract> contracts;
+    std::set<irep_idt> seen;
+    const auto prefix = edge.instance + '.';
+
+    for (const auto& binding : edge.bindings) {
+        if (binding.kind != BindingKind::Constant || binding.isOutput)
+            continue;
+
+        const auto id = binding.port.get_identifier();
+        const auto shown = display(id);
+        if (shown.compare(0, prefix.size(), prefix) != 0 ||
+            shown.find('.', prefix.size()) != std::string::npos)
+            continue;
+        if (!seen.insert(id).second) continue;
+
+        const symbolt* symbol = nullptr;
+        if (ns.lookup(id, symbol) || !symbol->is_input) continue;
+        contracts.push_back(
+            {bareName(binding.port), expr2verilog(binding.parentExpr, ns)});
+    }
+    return contracts;
+}
+
 }  // namespace
 
 ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
@@ -207,11 +240,11 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             else if (row->result == TransportResult::Blocked && concerned(*row))
                 noticed.push_back(row);
         }
-        if (full.empty() && partial.empty() && noticed.empty()) continue;
-
-        const auto& edge = full.empty()
-                               ? (partial.empty() ? noticed : partial).front()->edge
-                               : full.front()->edge;
+        const auto& edge = rows.front()->edge;
+        auto contracts = designContracts(edge, ns);
+        if (full.empty() && partial.empty() && noticed.empty() &&
+            contracts.empty())
+            continue;
         auto clock = clockPort(edge);
         bool virtualClock = clock.empty();
         if (virtualClock) clock = "clk";
@@ -228,11 +261,16 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             << "//\n"
             << "// module:   " << module << "\n"
             << "// instance: " << edge.instance << "\n"
-            << "// boundary: " << boundary
-            << " -- every property below was stated there and carried\n"
-            << "// here by transport; none was authored for this module.\n"
+            << "// boundary: " << boundary << " -- broadcast entries below "
+               "were stated there\n"
+            << "// and carried here; design-stated entries instead come from "
+               "this\n"
+            << "// instance's sigma bindings.\n"
             << "//\n"
             << "// Claims, one per entry, never mixed:\n"
+            << "//   design-stated  constant input binding, entailed by this "
+               "instance;\n"
+            << "//                  not broadcast intent and not Tier-1\n"
             << "//   equivalent  proving it here proves the boundary property "
                "on this edge\n"
             << "//   partial     certified as a monitor, not written out as a "
@@ -271,6 +309,35 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
 
         auto instanceDisplay = edge.instance;
         std::set<std::string> usedLabels;
+
+        if (!contracts.empty()) {
+            out << "\n  // ------------------------------------------------"
+                << "---------------------\n"
+                << "  // Sigma tie-off contracts. claim: design-stated.\n"
+                << "  // Design-stated and entailed by construction; these are "
+                   "not broadcast intent.\n"
+                << "  // ------------------------------------------------"
+                << "---------------------\n";
+        }
+        for (std::size_t i = 0; i < contracts.size(); i++) {
+            const auto label = "sigma_tie_" + std::to_string(i);
+            usedLabels.insert(label);
+            out << "\n  // claim: design-stated -- constant input binding "
+                   "from sigma\n"
+                << "  " << label << ": assume property (@(posedge " << clock
+                << ")\n      " << contracts[i].port << " == "
+                << contracts[i].value << ");\n";
+            stats.designStated++;
+        }
+
+        if (!contracts.empty() && !full.empty()) {
+            out << "\n  // ------------------------------------------------"
+                << "---------------------\n"
+                << "  // Broadcast properties. claim: equivalent when stated "
+                   "per entry.\n"
+                << "  // ------------------------------------------------"
+                << "---------------------\n";
+        }
 
         for (const auto* row : full) {
             auto label = lastComponent(row->property);

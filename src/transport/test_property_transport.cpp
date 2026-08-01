@@ -481,6 +481,66 @@ void testRebasePrintsTheRightBits() {
           "and asserts and assumes nothing");
 }
 
+// Constant input bindings are design-stated contracts, not transported
+// intent. The corpus copies PLENA's real `.stall(1'h0)' data-register shape
+// three times so the product section, per-instance counter, and an instance
+// with no broadcast landing are all pinned.
+void testDesignStatedContractsInProduct() {
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("constant_contract_unit.sv"));
+    options.top = "constant_contract_unit";
+    options.verbosity = 0;
+
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+                                               design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto transports =
+        veval::transport::transportAll(monitors, edges, aliases);
+
+    std::string outDir = "/tmp/veval_modulespec_contracts";
+    namespacet ns(design.transitionSystem().symbol_table);
+    auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
+                                                    outDir, options.top);
+    check(stats.files == 3 && stats.tier1 == 2 &&
+              stats.designStated == 3 && stats.partial == 0 &&
+              stats.notices == 0,
+          "design-stated contracts have a denominator separate from Tier-1");
+
+    const auto first = slurp(
+        outDir +
+        "/data_reg__constant_contract_unit_u_first_spec.sv");
+    const auto second = slurp(
+        outDir +
+        "/data_reg__constant_contract_unit_u_second_spec.sv");
+    const auto contractOnly = slurp(
+        outDir +
+        "/data_reg__constant_contract_unit_u_contract_only_spec.sv");
+    for (const auto* product : {&first, &second, &contractOnly}) {
+        const auto sigma = product->find("Sigma tie-off contracts");
+        check(sigma != std::string::npos,
+              "every tied instance has a design-stated section");
+        check(product->find(
+                  "sigma_tie_0: assume property (@(posedge clk)\n"
+                  "      stall == 1'b0);") != std::string::npos,
+              "the real PLENA tie-off shape uses the instance clock");
+        check(product->find("sigma_tie_1:") == std::string::npos,
+              "sigma labels restart at zero for each instance");
+        check(product->find("not broadcast intent") != std::string::npos,
+              "the product states that a tie-off is not broadcast intent");
+    }
+    for (const auto* product : {&first, &second}) {
+        const auto sigma = product->find("Sigma tie-off contracts");
+        const auto broadcast = product->find("Broadcast properties");
+        check(broadcast != std::string::npos && sigma < broadcast,
+              "the design-stated section is separated from Tier-1");
+    }
+    check(contractOnly.find("Broadcast properties") == std::string::npos &&
+              contractOnly.find("claim: equivalent --") == std::string::npos,
+          "a tie-off-only instance gets a product without invented intent");
+}
+
 // Is the certificate's size bounded, and does exceeding the bound say so?
 // (TODO.md 6; PLAN-2-tool T4.)
 //
@@ -620,6 +680,7 @@ int main() {
     testSliceRebasesExactly();
     testConcatenatedSlices();
     testRebasePrintsTheRightBits();
+    testDesignStatedContractsInProduct();
     testCertificateIsBounded();
     testBlackboxCriterion();
 

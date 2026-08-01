@@ -13,8 +13,10 @@
 // instance and "per module" and "per instance" are the same partition.
 //
 // CLAIM DISCIPLINE. Every entry states what it claims, because the file mixes
-// three strengths and a reader must never have to guess (TODO.md 1):
+// four strengths and a reader must never have to guess (TODO.md 1):
 //
+//   design-stated a constant input binding from sigma. Entailed by the
+//                instance construction, not broadcast intent and not Tier-1.
 //   equivalent   Tier-1. Full transport, round-trip checked. Proving this
 //                property of the module alone proves the boundary property on
 //                this edge.
@@ -44,9 +46,10 @@ namespace transport {
 
 struct ModuleSpecStats {
     std::size_t files = 0;
-    std::size_t tier1 = 0;     // emitted properties (claim: equivalent)
-    std::size_t partial = 0;   // certified but comment-only
-    std::size_t notices = 0;   // Tier-2 comment blocks
+    std::size_t tier1 = 0;          // emitted properties (claim: equivalent)
+    std::size_t designStated = 0;   // sigma tie-offs; separate denominator
+    std::size_t partial = 0;        // certified but comment-only
+    std::size_t notices = 0;        // Tier-2 comment blocks
 };
 
 // Write one `<module>_spec.sv' per module that received anything, under

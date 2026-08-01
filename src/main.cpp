@@ -525,7 +525,8 @@ int runTransport(const Invocation& invocation) {
             invocation.options.top);
         std::cerr << "wrote " << stats.files << " module spec(s) to "
                   << invocation.outPath << " -- " << stats.tier1
-                  << " equivalent, " << stats.partial << " partial, "
+                  << " equivalent, " << stats.designStated
+                  << " design-stated, " << stats.partial << " partial, "
                   << stats.notices << " notice(s)\n";
     }
 
