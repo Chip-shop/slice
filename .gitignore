@@ -56,3 +56,9 @@ work/
 # from a checkout the user supplies.
 benchmark/*/rtl/src
 benchmark/*/netlist/*.v
+benchmark/*/netlist/*.sv
+
+# What `make run BENCH=X' produces: the tool's product and the run's log.
+# Regenerated, never hand-edited, so never tracked.
+Result/
+log/

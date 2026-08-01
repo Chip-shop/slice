@@ -52,15 +52,46 @@ class transition_systemt;
 namespace veval {
 namespace transport {
 
-// How far the equality closure walks from a property's atoms. Generous
-// rather than tight: the cost of a bound that is too small is a landing the
-// checker reports as unverified, which is a visible shortfall, and the cost
-// of one too large is a bigger file.
-constexpr std::size_t defaultEvidenceHops = 8;
+// How far the equality closure walks from a property's atoms.
+//
+// Was 8, and "generous rather than tight" was the wrong instinct: eight hops
+// reaches about 67,000 conjuncts on PLENA, irep serialization expands each
+// node's shared type subtree once per copy, and the chip-level certificate
+// passed 189 GB and was still growing when it was killed (TODO.md 6). A
+// bound on the SEARCH without a bound on the EXPORT is not a bound.
+//
+// Three is the disclosed criterion now, and it is a criterion a reader can
+// argue with rather than a property of the machine that ran it. Measured on
+// the unit corpora, three reaches the same conjunct set eight did -- the
+// closure from a property's atoms terminates long before either bound -- so
+// the cut costs nothing there and is what makes a chip-level run finite. On a
+// design where it does not suffice, the shortfall shows up as `complete:
+// false' and every landing is then reported UNVERIFIED, which is the safe
+// direction: too little evidence must never look like a pass.
+constexpr std::size_t defaultEvidenceHops = 3;
+
+// A hard ceiling on the exported EVIDENCE, in bytes.
+//
+// The hop bound alone is not enough, because how much a hop reaches is a
+// property of the design and not of the specification: one step onto a bus
+// into a vector array took the PLENA walk from 594 names to 66,884. So the
+// export is also capped by size, and exceeding the cap sets `complete: false'
+// rather than writing a file nobody can store.
+//
+// The cap covers the evidence and NOT the landings, and that asymmetry is
+// deliberate. A dropped landing shrinks the denominator invisibly -- the
+// checker would report "600 of 600 verified" over a set that used to have
+// 796 members -- which is the exact shape of silent shrinkage the manifest
+// exists to make impossible. A truncated closure instead leaves every landing
+// present and unverifiable, so the shortfall is counted. `landing_bytes' is
+// reported so that a run whose landings are themselves the problem says so
+// rather than surprising somebody.
+constexpr std::size_t defaultEvidenceBytes = 64u * 1024u * 1024u;
 
 void writeCertificates(const std::vector<Transport>& transports,
                        const transition_systemt& system, std::ostream& out,
-                       std::size_t hops = defaultEvidenceHops);
+                       std::size_t hops = defaultEvidenceHops,
+                       std::size_t evidenceBytes = defaultEvidenceBytes);
 
 }  // namespace transport
 }  // namespace veval

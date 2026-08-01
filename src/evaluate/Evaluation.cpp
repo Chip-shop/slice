@@ -164,7 +164,9 @@ Evaluation evaluate(const EvaluateOptions& options) {
         evaluation.properties.push_back(std::move(row));
     }
 
-    auto transports = transport::transportAll(set, edges, aliases);
+    auto transports = transport::transportAll(
+        set, edges, aliases, {},
+        transport::blackboxInstances(parent->transitionSystem(), edges));
 
     std::size_t index = 0;
 

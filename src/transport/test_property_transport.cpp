@@ -16,10 +16,15 @@
 #include <vector>
 
 #include <util/format_expr.h>
+#include <util/namespace.h>
+
+#include <ebmc/transition_system.h>
 
 #include "../automaton/BuechiMonitor.h"
 #include "../frontend/ElaboratedDesign.h"
 #include "ConnectionMap.h"
+#include "Certificate.h"
+#include "ModuleSpec.h"
 #include "PropertyTransport.h"
 
 using veval::frontend::ElaborateOptions;
@@ -357,6 +362,213 @@ void testConcatenatedSlices() {
           "a read of a bit neither piece carries is not carried");
 }
 
+// Does the PRODUCT print the bits the monitor was certified over?
+//
+// The monitor-level rebase has been tested since testSliceRebasesExactly;
+// this is the other half, and it was broken the whole time. `sourceProperty'
+// is what the product prints, and the rebase was applied to the automaton and
+// not to it -- so a landing through a slice printed the PARENT's signal at
+// the PARENT's bit bounds, under the label `equivalent'. Uncompilable against
+// the module, and wrong about which bits it meant, in the one file the tool
+// exists to produce.
+//
+// The corpus is test/tools/partial_unit.sv, whose two binding shapes are
+// copied off real RTL and whose expected bit bounds are hand-computed in its
+// header. Both directions are pinned: the single run prints, the sign
+// extension does not.
+std::string corpusPath(const char* name) {
+    // __FILE__ is absolute (cmake passes ${CMAKE_CURRENT_SOURCE_DIR}/...), so
+    // the repository root is three components up and the corpus is found
+    // whatever directory ctest runs in.
+    std::string here = __FILE__;
+    for (int up = 0; up < 3; up++) {
+        auto slash = here.rfind('/');
+        if (slash == std::string::npos) break;
+        here.resize(slash);
+    }
+    return here + "/test/tools/" + name;
+}
+
+std::string slurp(const std::string& path) {
+    std::ifstream in(path);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+void testRebasePrintsTheRightBits() {
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("partial_unit.sv"));
+    options.top = "partial_unit";
+    options.verbosity = 0;
+
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+                                               design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto transports =
+        veval::transport::transportAll(monitors, edges, aliases);
+
+    const auto* high = find(transports, "p_lane_high", "u_lane2");
+    const auto* low = find(transports, "p_lane_low", "u_lane2");
+    const auto* ext = find(transports, "p_exp", "u_exp");
+    check(high != nullptr && low != nullptr && ext != nullptr,
+          "all three landings are present");
+    if (high == nullptr || low == nullptr || ext == nullptr) return;
+
+    check(high->rebasePrintable && low->rebasePrintable,
+          "a single contiguous run is printable");
+    check(!ext->rebasePrintable,
+          "a sign extension -- two runs, one bit arriving twice -- is not");
+
+    std::string outDir = "/tmp/veval_modulespec_t2";
+    namespacet ns(design.transitionSystem().symbol_table);
+    auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
+                                                    outDir, options.top);
+    check(stats.tier1 == 2 && stats.partial == 1,
+          "two properties are written out and one is held back as a comment");
+
+    auto lane = slurp(outDir + "/lane_spec.sv");
+    // Hand-computed in the corpus header: the run is portLo 0, sigLo 16,
+    // width 8, so bundle bit 20 is port bit 4 and bundle bit 16 is port bit 0.
+    check(lane.find("elem[7:4] != 4'b1111") != std::string::npos,
+          "the read at offset 4 within the run prints as elem[7:4]");
+    check(lane.find("elem[3:0] != 4'b0000") != std::string::npos,
+          "the read at offset 0 within the run prints as elem[3:0]");
+    check(lane.find("in_top_element") == std::string::npos,
+          "and the parent's name is nowhere in the file");
+
+    auto exponent = slurp(outDir + "/exp_add_spec.sv");
+    check(exponent.find("claim: partial") != std::string::npos &&
+              exponent.find("2 run(s)") != std::string::npos,
+          "the multi-run landing is a comment that prints its runs");
+    check(exponent.find("p_exp: assume") == std::string::npos &&
+              exponent.find("p_exp: assert") == std::string::npos,
+          "and asserts and assumes nothing");
+}
+
+// Is the certificate's size bounded, and does exceeding the bound say so?
+// (TODO.md 6; PLAN-2-tool T4.)
+//
+// The failure this pins is not a wrong answer, it is a file: the chip-level
+// certificate passed 189 GB and was still growing when it was killed, because
+// a bound had been put on the SEARCH and none on the EXPORT. Three things are
+// checked, and the third is the one that earns the test.
+//
+//   the closure completes at 3 hops on a unit corpus, so cutting it from 8
+//   costs nothing measurable here;
+//   the evidence never exceeds the cap;
+//   when the cap DOES bite, `complete' goes false and NOT ONE LANDING is
+//   dropped. A dropped landing is a smaller denominator and the checker's
+//   report would not say so -- "600 of 600 verified" over a set that used to
+//   have 796 members reads exactly like success.
+std::size_t occurrences(const std::string& text, const std::string& needle) {
+    std::size_t count = 0, at = 0;
+    while ((at = text.find(needle, at)) != std::string::npos) count++, at++;
+    return count;
+}
+
+void testCertificateIsBounded() {
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("reason_unit.sv"));
+    options.top = "reason_unit";
+    options.verbosity = 0;
+
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+                                               design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto transports = veval::transport::transportAll(monitors, edges, aliases);
+
+    auto certificate = [&](std::size_t hops, std::size_t bytes) {
+        std::ostringstream text;
+        veval::transport::writeCertificates(transports,
+                                            design.transitionSystem(), text,
+                                            hops, bytes);
+        return text.str();
+    };
+
+    auto wide = certificate(8, veval::transport::defaultEvidenceBytes);
+    auto tight = certificate(veval::transport::defaultEvidenceHops,
+                             veval::transport::defaultEvidenceBytes);
+
+    // The evidence at three hops is the evidence at eight: the closure from a
+    // property's own atoms terminates long before either bound on a design
+    // this size. Compared as the exported conjunct list, not as whole files,
+    // since the files differ in the recorded hop count.
+    auto conjuncts = [](const std::string& text) {
+        auto at = text.find("\"conjuncts_exported\":");
+        return at == std::string::npos ? std::string{}
+                                       : text.substr(at, 30);
+    };
+    check(conjuncts(wide) == conjuncts(tight) && !conjuncts(tight).empty(),
+          "three hops export what eight did on a unit corpus");
+    check(tight.find("\"complete\": true") != std::string::npos,
+          "and the closure is complete at the tighter bound");
+
+    const auto landings = occurrences(tight, "\"instance\":");
+    check(landings != 0, "the certificate carries landings at all");
+
+    // Now make the cap bite. 2 KB is well under the ~18 KB this corpus's
+    // evidence needs.
+    auto capped = certificate(veval::transport::defaultEvidenceHops, 2048);
+    check(capped.find("\"complete\": false") != std::string::npos,
+          "a certificate cut short by the size cap says complete: false");
+    check(capped.size() < tight.size(),
+          "and is smaller than the uncapped one");
+    check(occurrences(capped, "\"instance\":") == landings,
+          "while dropping no landing -- the shortfall must show up as "
+          "unverified, never as a smaller denominator");
+    check(capped.find("\"format\": \"veval-transport-certificate/1\"") !=
+              std::string::npos,
+          "and the format the independent checker demands is unchanged");
+}
+
+// Does the blackbox criterion fire, and does it stay quiet? (TODO.md 7;
+// PLAN-2-tool T5.)
+//
+// `looksBlackboxed' returned false unconditionally for months, and the
+// attempt before it -- "bindings with no output among them" -- could not fire
+// on any input, because port direction comes from the module header and a
+// blackbox still has one. So the positive case alone proves nothing: the test
+// that matters is the three negatives, one of which (a module whose whole
+// body is a port-to-port assignment) was measured MISCLASSIFIED before the
+// third clause of the criterion was written.
+void testBlackboxCriterion() {
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("blackbox_unit.sv"));
+    options.top = "blackbox_unit";
+    options.verbosity = 0;
+
+    auto design = ElaboratedDesign::elaborate(options);
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto blackboxes =
+        veval::transport::blackboxInstances(design.transitionSystem(), edges);
+
+    auto named = [&](const std::string& suffix) {
+        for (const auto& instance : blackboxes)
+            if (instance.size() >= suffix.size() &&
+                instance.compare(instance.size() - suffix.size(),
+                                 suffix.size(), suffix) == 0)
+                return true;
+        return false;
+    };
+
+    check(named("u_bb"), "the module with no body is a blackbox");
+    check(!named("u_body"),
+          "a module with a register of its own is not");
+    check(!named("u_wrap"),
+          "a wrapper whose only content is an instance is not -- the "
+          "instantiation IS the body");
+    check(!named("u_pass"),
+          "a module whose whole body is a port-to-port assignment is not, "
+          "though it leaves no symbol behind either");
+    check(blackboxes.size() == 1,
+          "and nothing else in the design is one");
+}
+
 }  // namespace
 
 int main() {
@@ -373,6 +585,9 @@ int main() {
     testReachesAGrandchild();
     testSliceRebasesExactly();
     testConcatenatedSlices();
+    testRebasePrintsTheRightBits();
+    testCertificateIsBounded();
+    testBlackboxCriterion();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

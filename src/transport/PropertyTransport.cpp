@@ -21,7 +21,8 @@
 namespace veval {
 namespace transport {
 
-// The frozen precedence table, highest first (讨论.md "三方合流裁定" v1).
+// The frozen precedence table, highest first (讨论.md three-way merge
+// ruling, v1).
 //
 // The order is endorsed by the formal side and mirrors the order in which
 // formal core v2 presents the judgment's rules, so that a notice saying
@@ -77,6 +78,108 @@ std::string toString(ReasonCode code) {
             return "COMPUTED-COMB";
     }
     return "?";
+}
+
+// The flat forms, rendered from the three axes.
+//
+// Both are total functions of the axes: given the same measurement they
+// produce the same list, whatever order the code that took the measurement
+// happens to be written in. That is the property the old accumulating design
+// did not have, and it is why the catch-all could mask a premise for every
+// input in existence.
+std::vector<ReasonCode> SignalFate::reasons() const {
+    // A landing has no failed premise. Nothing about the target -- a
+    // blackboxed module, a guard that is also read elsewhere -- turns a
+    // carried observation into a refused one.
+    if (reached) return {};
+
+    std::vector<ReasonCode> codes;
+
+    // Both of these are premises about an observation sigma has NO binding
+    // for, and they are scoped to that case on purpose. A blackboxed module's
+    // PORTS are an ordinary landing -- the interface contract survives the
+    // body being abstracted -- so only a read with no binding at all is a
+    // read of its internals. And when the guard's signal does have a binding,
+    // whatever went wrong is that binding's failure and carries that
+    // binding's code; `the guard could not be carried' is the case where
+    // there was nothing to carry it through.
+    if (edge.kind == EdgeFact::Kind::None) {
+        if (edge.blackboxTarget)
+            codes.push_back(ReasonCode::BlackboxInterface);
+        if (role == RoleFact::AbortAtom)
+            codes.push_back(ReasonCode::DisableIffIncompatible);
+    }
+    if (edge.tiedOff) codes.push_back(ReasonCode::Constant);
+
+    // The base code is the ABSENCE of same-cycle evidence, and the upgrade
+    // stands alongside it rather than replacing it: the observation still has
+    // no same-cycle witness, and that is what forbids the transport.
+    if (fall == FallFact::Registered) {
+        codes.push_back(ReasonCode::Registered);
+        codes.push_back(ReasonCode::NoSameCycleWitness);
+    } else if (fall == FallFact::CrossClock) {
+        codes.push_back(ReasonCode::CrossClock);
+        codes.push_back(ReasonCode::NoSameCycleWitness);
+    }
+
+    if (edge.parentComputes) codes.push_back(ReasonCode::ComputedComb);
+
+    if (edge.kind == EdgeFact::Kind::SliceOutside)
+        codes.push_back(ReasonCode::ReadOutsideSlice);
+
+    if (edge.kind == EdgeFact::Kind::SliceRefused) {
+        // Classified Partial with no recorded shape at all: the binding kind
+        // is the only thing known about it.
+        if (edge.shapeCodes.empty())
+            codes.push_back(ReasonCode::ComputedComb);
+        else
+            for (auto shape : edge.shapeCodes) codes.push_back(shape);
+    }
+
+    return codes;
+}
+
+std::vector<std::string> SignalFate::path() const {
+    std::vector<std::string> tags;
+
+    switch (edge.kind) {
+        case EdgeFact::Kind::AlreadyLocal:
+            // Neither a refusal nor a mapping, and no branch routed it.
+            return tags;
+        case EdgeFact::Kind::Whole:
+            tags.push_back("whole");
+            if (edge.retyped) tags.push_back("typecast");
+            return tags;
+        case EdgeFact::Kind::SliceCarried:
+            tags.push_back("partial");
+            tags.push_back("slice-runs");
+            return tags;
+        case EdgeFact::Kind::SliceOutside:
+            tags.push_back("partial");
+            tags.push_back("slice-runs");
+            tags.push_back("read-outside");
+            return tags;
+        case EdgeFact::Kind::SliceRefused:
+            // No runs were recorded -- that is what makes it Refused rather
+            // than Outside -- so there is no `slice-runs' step to report.
+            tags.push_back("partial");
+            tags.push_back("shape-refused");
+            return tags;
+        case EdgeFact::Kind::None:
+            break;
+    }
+
+    // Sigma had nothing, so attribution ran. Its branches, in the order it
+    // takes them.
+    if (edge.blackboxTarget) tags.push_back("blackbox");
+    if (role == RoleFact::AbortAtom) tags.push_back("abort-atom");
+    if (edge.tiedOff) tags.push_back("constant");
+    if (fall == FallFact::Registered) tags.push_back("seq-registered");
+    if (fall == FallFact::CrossClock) tags.push_back("seq-crossclock");
+    if (edge.parentComputes) tags.push_back("computed");
+    if (reasons().empty()) tags.push_back("no-relation");
+
+    return tags;
 }
 
 ReasonCode primaryReason(const std::vector<ReasonCode>& reasons) {
@@ -641,8 +744,9 @@ namespace {
 //
 // Until then the status is `cannot-fire', and a per-code table must say so
 // rather than print a zero (PD2-20260801-021 §1).
-bool looksBlackboxed(const InstanceEdge&) {
-    return false;
+bool looksBlackboxed(const InstanceEdge& edge,
+                     const BlackboxSet& blackboxes) {
+    return blackboxes.count(edge.instance) != 0;
 }
 
 // Why asSlice refused a binding the classifier had called Partial.
@@ -657,13 +761,11 @@ bool looksBlackboxed(const InstanceEdge&) {
 void attributeSlice(SignalFate& fate, const irep_idt& key,
                     const Inverse& inverse) {
     auto shapes = inverse.partialShapes.find(key);
-    if (shapes == inverse.partialShapes.end() || shapes->second.empty()) {
-        // Classified Partial with no recorded shape at all: the binding kind
-        // is the only thing known about it.
-        fate.reasons.push_back(ReasonCode::ComputedComb);
-        return;
-    }
-    for (auto shape : shapes->second) fate.reasons.push_back(shape);
+    if (shapes == inverse.partialShapes.end()) return;
+    // Left empty when nothing was recorded: reasons() renders the bare
+    // SliceRefused kind as the fallback, which is what "the binding kind is
+    // the only thing known about it" means.
+    fate.edge.shapeCodes = shapes->second;
 }
 
 // Record every premise this observation fails.
@@ -674,13 +776,9 @@ void attributeSlice(SignalFate& fate, const irep_idt& key,
 void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
                const SequentialReach& reach, bool blackboxTarget,
                bool isAbortAtom,
-               const std::function<irep_idt(const irep_idt&)>& canonical,
                const std::map<std::string, std::string>& clocks,
                const std::string& targetInstance) {
-    if (blackboxTarget) {
-        fate.path.push_back("blackbox");
-        fate.reasons.push_back(ReasonCode::BlackboxInterface);
-    }
+    fate.edge.blackboxTarget = blackboxTarget;
 
     // The `disable iff' guard could not be carried. The transported property
     // would then abort on a condition the child does not have, which is not
@@ -691,15 +789,9 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
     // instance only through a register (14), or does not reach it at all
     // (18, e.g. `partition_a', a combinational submodule with no reset port).
     // Both were reported as having no reason at all before this.
-    if (isAbortAtom) {
-        fate.path.push_back("abort-atom");
-        fate.reasons.push_back(ReasonCode::DisableIffIncompatible);
-    }
+    fate.role = isAbortAtom ? RoleFact::AbortAtom : RoleFact::Observation;
 
-    if (inverse.constants.count(key)) {
-        fate.path.push_back("constant");
-        fate.reasons.push_back(ReasonCode::Constant);
-    }
+    fate.edge.tiedOff = inverse.constants.count(key) != 0;
 
     // Timing. The base code is the ABSENCE of same-cycle evidence, not the
     // presence of a register: a port bound to a register's output is a
@@ -758,9 +850,7 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
         bool crosses = here != clocks.end() && there != clocks.end() &&
                        here->second != there->second;
 
-        fate.path.push_back(crosses ? "seq-crossclock" : "seq-registered");
-        fate.reasons.push_back(crosses ? ReasonCode::CrossClock
-                                       : ReasonCode::Registered);
+        fate.fall = crosses ? FallFact::CrossClock : FallFact::Registered;
         fate.witnessKind = "delayed-path";
 
         // The route from the observation, so a reader can check the claim
@@ -782,10 +872,6 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
         path << ". A potential sequential dependency; no same-cycle transport "
                 "certificate";
         fate.witness = path.str();
-
-        // The base code stands alongside the upgrade: the observation still
-        // has no same-cycle witness, and that is what forbids the transport.
-        fate.reasons.push_back(ReasonCode::NoSameCycleWitness);
     }
 
     auto computed = inverse.computed.find(key);
@@ -795,15 +881,17 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
             "the parent computes what it drives into " + computed->second;
         fate.witnessKind = "computed-term";
         fate.witness = computed->second;
-        fate.path.push_back("computed");
-        fate.reasons.push_back(ReasonCode::ComputedComb);
+        fate.edge.parentComputes = true;
     }
 
-    if (fate.reasons.empty()) {
-        fate.path.push_back("no-relation");
-        // Nothing about this instance mentions the signal at all. Not a
-        // refusal of anything -- the property simply has nothing to say
-        // here, and this pair is `irrelevant' rather than `noticed'.
+    // No premise fired at all. Nothing about this instance mentions the
+    // signal, this cycle or later: not a refusal of anything -- the property
+    // simply has nothing to say here, and this pair is `irrelevant' rather
+    // than `noticed'. Axis 2 says so explicitly rather than by the absence of
+    // everything else.
+    const auto codes = fate.reasons();
+    if (codes.empty()) {
+        if (fate.fall == FallFact::NotAsked) fate.fall = FallFact::NoRelation;
         fate.blockedBy = "does not reach this instance";
         return;
     }
@@ -812,7 +900,7 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
         // The primary code already leads the printed line, so the prose must
         // add something rather than repeat it. The witness carries the
         // detail; when there is none, name the premise in words.
-        switch (primaryReason(fate.reasons)) {
+        switch (primaryReason(codes)) {
             case ReasonCode::NoSameCycleWitness:
             case ReasonCode::Registered:
                 fate.blockedBy = "no same-cycle bit-source for this "
@@ -937,87 +1025,130 @@ std::vector<std::string> Transport::unreachable() const {
     return result;
 }
 
-Transport transportDown(const automaton::Monitor& monitor,
-                        const InstanceEdge& edge,
-                        const std::map<irep_idt, irep_idt>& aliases,
-                        const Attribution& attribution,
-                        const AliasClasses& classes, ReachCache* cache) {
-    Transport transport;
-    transport.property = monitor.property;
-    transport.isAssumption = monitor.isAssumption;
-    transport.instance = edge.instance;
-    transport.module = edge.module;
-    transport.edge = edge;
+// ---------------------------------------------------------------------------
+// transportDown, as five steps with five signatures. TODO.md 2 and 3.
+//
+// It used to be one function of six parameters that built the index, judged
+// every observation, attributed the refusals, checked the round trip and
+// exported the certificate. Three edits in one day had to be made carefully
+// around the others.
+//
+// The split is not tidying. `attribution' -- the delayed edges read from
+// trans() -- was in scope for the whole of it, and the ONLY thing stopping
+// the substitution from reading it was a convention plus a CI check. Reading
+// it would rewrite a property about THIS cycle onto a signal that holds the
+// value one cycle later: a transported property that is perfectly provable
+// and about the wrong thing, which no count can detect. Adding `--hops'
+// nearly passed it in.
+//
+//   indexEdge       build the per-edge index, once
+//   carry           WHICH OBSERVATIONS CARRY, and the rewriting that carries
+//                   them. Takes no Attribution -- the blindness is a type
+//                   rather than a habit, and a future edit cannot restore it
+//                   by accident
+//   attributeAll    why the rest did not carry. The only step that sees
+//                   Attribution, and it writes no substitution
+//   roundTripsBack  undo it all and compare against what arrived
+//   exportClaims    what this code says it did, for the outside checker
+// ---------------------------------------------------------------------------
 
-    // Built here only when a caller did not supply one -- once per call is
-    // linear and honest; once per refused signal is not. transportAll always
-    // supplies it, so on a whole chip this branch does not run.
-    AliasClasses local;
-    if (classes.empty() && !aliases.empty()) local = aliasClasses(aliases);
-    const AliasClasses& classIndex = classes.empty() ? local : classes;
+namespace {
 
-    // Likewise for the reach cache: a caller that supplies one gets the walk
-    // done once per signal for the whole run, and a caller that does not gets
-    // a private one that at least does not repeat within this edge.
-    ReachCache privateCache;
-    ReachCache& reachCache = cache ? *cache : privateCache;
+// ---- 1. the index --------------------------------------------------------
 
+struct EdgeIndex {
+    Inverse inverse;
     // The guard's signals, so a refusal can tell an observation that did not
     // carry apart from an abort condition that did not carry.
     std::set<irep_idt> abortAtoms;
+    bool blackbox = false;
+};
+
+EdgeIndex indexEdge(const automaton::Monitor& monitor, const InstanceEdge& edge,
+                    const std::map<irep_idt, irep_idt>& aliases,
+                    const BlackboxSet& blackboxes) {
+    EdgeIndex index;
+    index.inverse = invert(edge, aliases);
     for (const auto& atom : monitor.abortAtoms)
-        abortAtoms.insert(atom.get_identifier());
+        index.abortAtoms.insert(atom.get_identifier());
+    index.blackbox = looksBlackboxed(edge, blackboxes);
+    return index;
+}
 
-    const auto inverse = invert(edge, aliases);
+// ---- 2. the judgment -----------------------------------------------------
 
-    // Attribution inputs. The delayed-drive map is empty until A3 builds it
-    // from trans(); passing it here now fixes the shape of the call so that
-    // adding the data later is one line and cannot accidentally reach the
-    // substitution path -- which takes no such parameter and never will.
-    const bool blackboxTarget = looksBlackboxed(edge);
+// One observation sigma has no usable edge for, held until attribution runs.
+//
+// Both names are kept. `key' is the alias class, which is what sigma and the
+// sequential search are keyed by; `identifier' is the name the PROPERTY used,
+// which is what the abort-atom set is keyed by. Collapsing the two makes a
+// guard whose signal is renamed between levels stop being recognised as a
+// guard.
+struct Unexplained {
+    std::size_t fate;
+    irep_idt identifier;
+    irep_idt key;
+};
+
+// Everything the substitution side produced, and everything it is allowed to
+// know. There is no delayed-edge information in this structure and there is
+// no path from it to any.
+struct Carried {
+    // The monitor with its bit selects rebased. Not yet substituted.
+    automaton::Monitor rewritten;
+    std::map<irep_idt, exprt> substitution;
+    std::vector<Transport::ClaimedRebase> rebased;
+    std::vector<SignalFate> fates;
+    std::vector<Unexplained> unexplained;
+
+    bool anyPartial = false;
+    bool anyBlocked = false;
+    bool mentionsDriven = false;
+    bool mentionsArriving = false;
+    bool rebasePrintable = true;
+};
+
+// Clock and reset arrive at every module and are not what "context" means
+// here. Somebody writing a specification for one module in isolation uses
+// them freely -- they are in its port list and their meaning is not in
+// question -- so a property guarded by reset is still one that could have
+// been written from the module alone.
+//
+// Recognised by name, which is a convention rather than a derivation. A
+// design that calls its reset something else would be misclassified, and the
+// classification is a measurement rather than a check, so that is a
+// limitation to state rather than a bug to fix.
+bool isGlobal(const std::string& shown) {
+    auto last = shown.rfind('.');
+    auto base = last == std::string::npos ? shown : shown.substr(last + 1);
+    return base == "clk" || base == "clock" || base == "clk_i" ||
+           base == "rst" || base == "reset" || base == "rst_n" ||
+           base == "rst_ni" || base == "resetn" || base == "rstn";
+}
+
+// WHICH OBSERVATIONS CARRY, and the rewriting that carries them.
+//
+// THE SIGNATURE IS THE SPECIFICATION. There is no Attribution parameter and
+// there must never be one: everything this function may consult comes from
+// invar() -- the port bindings -- and from the property's own syntax. The
+// transition relation says what a signal becomes A CYCLE LATER, and that is
+// never grounds for rewriting a property about this cycle.
+//
+// Observations sigma has no usable edge for are recorded in `unexplained'
+// with an empty fate, for attributeAll to finish. Splitting it that way is
+// what lets this function be blind: it can say "nothing here", which needs no
+// trans(), without being able to say why, which does.
+Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
+              const std::map<irep_idt, irep_idt>& aliases,
+              const EdgeIndex& index) {
+    Carried carried;
+    carried.rewritten = monitor;
+
+    const auto& inverse = index.inverse;
 
     auto canonical = [&aliases](const irep_idt& name) {
         auto it = aliases.find(name);
         return it == aliases.end() ? name : it->second;
-    };
-
-    std::map<irep_idt, exprt> substitution;
-    bool anyPartial = false, anyBlocked = false;
-
-    // Rewrites of bit selects happen on the monitor itself rather than
-    // through the substitution map: a slice changes what the surrounding
-    // extractbits means, not just which symbol it names.
-    auto rewritten = monitor;
-
-    // What was rebased, so the round trip can be undone and checked.
-    struct Rebased {
-        symbol_exprt name;
-        symbol_exprt port;
-        std::vector<Segment> segments;
-    };
-    std::vector<Rebased> rebased;
-
-    // Does the child drive any signal this property mentions? If not, the
-    // property constrains only what arrives at it.
-    bool mentionsDriven = false;
-    bool mentionsArriving = false;
-
-    // Clock and reset arrive at every module and are not what "context"
-    // means here. Somebody writing a specification for one module in
-    // isolation uses them freely -- they are in its port list and their
-    // meaning is not in question -- so a property guarded by reset is still
-    // one that could have been written from the module alone.
-    //
-    // Recognised by name, which is a convention rather than a derivation.
-    // A design that calls its reset something else would be misclassified,
-    // and the classification is a measurement rather than a check, so that
-    // is a limitation to state rather than a bug to fix.
-    auto isGlobal = [](const std::string& shown) {
-        auto last = shown.rfind('.');
-        auto base = last == std::string::npos ? shown : shown.substr(last + 1);
-        return base == "clk" || base == "clock" || base == "clk_i" ||
-               base == "rst" || base == "reset" || base == "rst_n" ||
-               base == "rst_ni" || base == "resetn" || base == "rstn";
     };
 
     for (const auto& symbol : monitor.atomSymbols()) {
@@ -1026,6 +1157,13 @@ Transport transportDown(const automaton::Monitor& monitor,
 
         SignalFate fate;
         fate.parentSignal = display(identifier);
+        // AXIS 3, from the property's syntax, and AXIS 1's target flag: both
+        // are known here whatever happens next, so they are recorded here
+        // rather than only where they happen to be consulted.
+        fate.role = index.abortAtoms.count(identifier) != 0
+                        ? RoleFact::AbortAtom
+                        : RoleFact::Observation;
+        fate.edge.blackboxTarget = index.blackbox;
 
         // Already inside: the child owns the signal outright, so anything
         // said about it is an property on the child.
@@ -1038,19 +1176,21 @@ Transport transportDown(const automaton::Monitor& monitor,
         // from travelling at all.
         const auto inside = edge.instance + '.';
         if (fate.parentSignal.compare(0, inside.size(), inside) == 0) {
-            // already-local: 不是拒绝也不是映射,是第三种去向
+            // already-local: neither a refusal nor a mapping -- the third
+            // destination
 
-            mentionsDriven = true;
+            carried.mentionsDriven = true;
+            fate.edge.kind = EdgeFact::Kind::AlreadyLocal;
             fate.childPort = fate.parentSignal;
             fate.through = BindingKind::Whole;
             fate.reached = true;
-            transport.fates.push_back(std::move(fate));
+            carried.fates.push_back(std::move(fate));
             continue;
         }
 
         auto whole = inverse.whole.find(key);
         if (whole != inverse.whole.end()) {
-            fate.path.push_back("whole");
+            fate.edge.kind = EdgeFact::Kind::Whole;
             fate.childPort = display(to_symbol_expr(whole->second)
                                          .get_identifier());
             fate.through = BindingKind::Whole;
@@ -1063,24 +1203,23 @@ Transport transportDown(const automaton::Monitor& monitor,
             // swap would leave it ill-typed.
             exprt replacement = whole->second;
             if (replacement.type() != symbol.type())
-                fate.path.push_back("typecast"),
+                fate.edge.retyped = true,
                 replacement = typecast_exprt{replacement, symbol.type()};
 
             if (inverse.driven.count(
                     to_symbol_expr(whole->second).get_identifier()) ||
                 inverse.drivenKeys.count(key))
-                mentionsDriven = true;
+                carried.mentionsDriven = true;
             else if (!isGlobal(fate.childPort))
-                mentionsArriving = true;
+                carried.mentionsArriving = true;
 
-            substitution.emplace(identifier, replacement);
-            transport.fates.push_back(std::move(fate));
+            carried.substitution.emplace(identifier, replacement);
+            carried.fates.push_back(std::move(fate));
             continue;
         }
 
         auto partial = inverse.partial.find(key);
         if (partial != inverse.partial.end()) {
-            fate.path.push_back("partial");
             // Some of its bits reach the child. Whether the PROPERTY reaches
             // it is a different question, and an answerable one: if every bit
             // the property reads lies inside one run the child carries, the
@@ -1089,9 +1228,8 @@ Transport transportDown(const automaton::Monitor& monitor,
             // about bits the child does not have and must not be carried.
             auto runs = inverse.slices.find(key);
             if (runs != inverse.slices.end()) {
-                fate.path.push_back("slice-runs");
                 for (const auto& run : runs->second) {
-                    auto attempt = rewritten;
+                    auto attempt = carried.rewritten;
                     if (rebase(attempt.init, identifier, run.port,
                                run.segments) &&
                         rebase(attempt.trans, identifier, run.port,
@@ -1100,15 +1238,35 @@ Transport transportDown(const automaton::Monitor& monitor,
                                run.segments) &&
                         rebase(attempt.livenessSignal, identifier, run.port,
                                run.segments)) {
-                        rewritten = std::move(attempt);
-                        rebased.push_back({symbol, run.port, run.segments});
+                        // The printed form travels the same way, and is
+                        // conjoined SEPARATELY on purpose: a printed tree
+                        // that will not rebase must cost the landing its
+                        // SVA, never the landing itself. Rebased on a copy
+                        // because a failed rebase leaves its argument half
+                        // rewritten.
+                        bool printed = false;
+                        if (run.segments.size() == 1 &&
+                            attempt.sourceProperty.is_not_nil()) {
+                            exprt candidate = attempt.sourceProperty;
+                            if (rebase(candidate, identifier, run.port,
+                                       run.segments)) {
+                                attempt.sourceProperty = std::move(candidate);
+                                printed = true;
+                            }
+                        }
+                        if (!printed) carried.rebasePrintable = false;
+
+                        carried.rewritten = std::move(attempt);
+                        carried.rebased.push_back({symbol, run.port,
+                                                   run.segments});
                         if (inverse.driven.count(run.port.get_identifier()) ||
                             inverse.drivenKeys.count(key))
-                            mentionsDriven = true;
+                            carried.mentionsDriven = true;
                         else if (!isGlobal(display(run.port.get_identifier())))
-                            mentionsArriving = true;
+                            carried.mentionsArriving = true;
                         fate.childPort =
                             display(run.port.get_identifier());
+                        fate.edge.kind = EdgeFact::Kind::SliceCarried;
                         fate.through = BindingKind::Partial;
                         fate.reached = true;
                         break;
@@ -1117,7 +1275,7 @@ Transport transportDown(const automaton::Monitor& monitor,
             }
 
             if (fate.reached) {
-                transport.fates.push_back(std::move(fate));
+                carried.fates.push_back(std::move(fate));
                 continue;
             }
 
@@ -1145,50 +1303,168 @@ Transport transportDown(const automaton::Monitor& monitor,
                 runs != inverse.slices.end() && !runs->second.empty();
 
             if (anyRunsRecorded) {
-                fate.path.push_back("read-outside");
+                fate.edge.kind = EdgeFact::Kind::SliceOutside;
                 fate.blockedBy =
                     "reaches the child only through a slice, and the property "
                     "reads outside it";
-                fate.reasons.push_back(ReasonCode::ReadOutsideSlice);
                 fate.witnessKind = "partial-bits";
-                std::ostringstream carried;
+                std::ostringstream carriedBits;
                 for (const auto& run : runs->second) {
-                    if (!carried.str().empty()) carried << ", ";
-                    carried << display(run.port.get_identifier());
+                    if (!carriedBits.str().empty()) carriedBits << ", ";
+                    carriedBits << display(run.port.get_identifier());
                 }
-                fate.witness = "carried by " + carried.str();
+                fate.witness = "carried by " + carriedBits.str();
             } else {
-                fate.path.push_back("shape-refused");
+                fate.edge.kind = EdgeFact::Kind::SliceRefused;
                 fate.blockedBy =
                     "the binding is a view the admitted fragment does not "
                     "certify";
                 attributeSlice(fate, key, inverse);
             }
-            anyPartial = true;
-            transport.fates.push_back(std::move(fate));
+            carried.anyPartial = true;
+            carried.fates.push_back(std::move(fate));
             continue;
         }
 
-        // Every premise, not the first that fails.
-        //
-        // The order below is only the order the tests are WRITTEN in; it has
-        // no effect on the answer, because nothing here exits early. The
-        // order that matters is the frozen precedence table, applied to the
-        // collected set by primaryReason(). That separation is the whole
-        // point: revising the table relabels, it never moves the record.
-        auto cached = reachCache.find(key);
-        if (cached == reachCache.end())
-            cached = reachCache
-                         .emplace(key, sequentialReach(key, aliases, classIndex,
-                                                       attribution))
+        // Sigma has no edge at all for this observation. Whether that is
+        // "nothing to do with this instance" or "it arrives a cycle later"
+        // is a question about trans(), which this function cannot see and
+        // must not answer.
+        carried.anyBlocked = true;
+        carried.unexplained.push_back({carried.fates.size(), identifier, key});
+        carried.fates.push_back(std::move(fate));
+    }
+
+    return carried;
+}
+
+// ---- 3. attribution ------------------------------------------------------
+
+// Why the observations that did not carry did not carry.
+//
+// The only step that sees Attribution, and it writes nothing that any
+// substitution reads: it fills in `blockedBy', the reason codes and the
+// witness on fates `carry' already decided against.
+void attributeAll(Carried& carried, const InstanceEdge& edge,
+                  const std::map<irep_idt, irep_idt>& aliases,
+                  const EdgeIndex& index, const Attribution& attribution,
+                  const AliasClasses& classes, ReachCache& cache) {
+    for (const auto& pending : carried.unexplained) {
+        // The walk belongs to the SIGNAL, not to this pair -- see
+        // SequentialReach. Done once per signal for the whole run when a
+        // caller supplied the cache.
+        auto cached = cache.find(pending.key);
+        if (cached == cache.end())
+            cached = cache.emplace(pending.key,
+                                   sequentialReach(pending.key, aliases,
+                                                   classes, attribution))
                          .first;
 
-        attribute(fate, key, inverse, cached->second, blackboxTarget,
-                  abortAtoms.count(identifier) != 0, canonical,
+        attribute(carried.fates[pending.fate], pending.key, index.inverse,
+                  cached->second, index.blackbox,
+                  index.abortAtoms.count(pending.identifier) != 0,
                   attribution.clocks, edge.instance);
-        anyBlocked = true;
-        transport.fates.push_back(std::move(fate));
     }
+}
+
+// ---- 4. the round trip ---------------------------------------------------
+
+// Does substituting sigma back recover the property that arrived?
+//
+// The only check there is that a landing says what it should. Everything else
+// counts landings, and a count is indifferent to whether a bit index was
+// rebased onto the wrong half of a port -- that failure produces a property
+// about the child which is perfectly provable and about the wrong thing.
+bool roundTripsBack(const automaton::Monitor& arrived,
+                    const automaton::Monitor& landed,
+                    const std::map<irep_idt, exprt>& substitution,
+                    const std::vector<Transport::ClaimedRebase>& rebased) {
+    auto back = landed;
+    bool undone = true;
+
+    std::map<irep_idt, exprt> reverse;
+    for (const auto& entry : substitution) {
+        const exprt* target = &entry.second;
+        while (target->id() == ID_typecast)
+            target = &to_typecast_expr(*target).op();
+        if (target->id() != ID_symbol) {
+            undone = false;
+            break;
+        }
+        reverse.emplace(to_symbol_expr(*target).get_identifier(),
+                        symbol_exprt{entry.first, target->type()});
+    }
+
+    if (undone) back = automaton::substituteAtoms(back, reverse);
+
+    for (const auto& one : rebased) {
+        if (!undone) break;
+        undone = unrebase(back.init, one.port, one.name, one.segments) &&
+                 unrebase(back.trans, one.port, one.name, one.segments) &&
+                 unrebase(back.errorSignal, one.port, one.name, one.segments) &&
+                 unrebase(back.livenessSignal, one.port, one.name,
+                          one.segments);
+    }
+
+    return undone && back.errorSignal == arrived.errorSignal &&
+           back.trans == arrived.trans && back.init == arrived.init;
+}
+
+// ---- 5. the export -------------------------------------------------------
+
+// The two ends and the claim, for an outside checker.
+//
+// `source' is the monitor as it ARRIVED -- before the bit-select rebasing,
+// not after -- so a checker that trusts nothing here has to redo the segment
+// arithmetic itself. Handing it the rebased monitor would quietly excuse the
+// rebaser from being checked at all.
+//
+// Deliberately not the basis of any check here either: the checker rebuilds
+// its own map from the raw elaborated equalities and then compares, so a
+// disagreement between the rebuilt map and this one is itself a finding.
+void exportClaims(Transport& transport, const automaton::Monitor& source,
+                  const std::map<irep_idt, exprt>& substitution,
+                  const std::vector<Transport::ClaimedRebase>& rebased) {
+    transport.source = source;
+    transport.claimedSubstitution = substitution;
+    transport.claimedRebases = rebased;
+}
+
+}  // namespace
+
+Transport transportDown(const automaton::Monitor& monitor,
+                        const InstanceEdge& edge,
+                        const std::map<irep_idt, irep_idt>& aliases,
+                        const Attribution& attribution,
+                        const AliasClasses& classes, ReachCache* cache,
+                        const BlackboxSet& blackboxes) {
+    Transport transport;
+    transport.property = monitor.property;
+    transport.isAssumption = monitor.isAssumption;
+    transport.instance = edge.instance;
+    transport.module = edge.module;
+    transport.edge = edge;
+
+    // Built here only when a caller did not supply one -- once per call is
+    // linear and honest; once per refused signal is not. transportAll always
+    // supplies it, so on a whole chip this branch does not run.
+    AliasClasses local;
+    if (classes.empty() && !aliases.empty()) local = aliasClasses(aliases);
+    const AliasClasses& classIndex = classes.empty() ? local : classes;
+
+    // Likewise for the reach cache: a caller that supplies one gets the walk
+    // done once per signal for the whole run, and a caller that does not gets
+    // a private one that at least does not repeat within this edge.
+    ReachCache privateCache;
+    ReachCache& reachCache = cache ? *cache : privateCache;
+
+    const auto index = indexEdge(monitor, edge, aliases, blackboxes);
+
+    auto carried = carry(monitor, edge, aliases, index);
+    attributeAll(carried, edge, aliases, index, attribution, classIndex,
+                 reachCache);
+
+    transport.fates = std::move(carried.fates);
 
     // `substitution.empty()' no longer implies blocked: a property whose
     // signals are all already inside the instance needs no substitution and
@@ -1197,66 +1473,39 @@ Transport transportDown(const automaton::Monitor& monitor,
     for (const auto& fate : transport.fates)
         if (fate.reached) anyReached = true;
 
-    if (anyBlocked || !anyReached)
+    if (carried.anyBlocked || !anyReached)
         transport.result = TransportResult::Blocked;
-    else if (anyPartial)
+    else if (carried.anyPartial)
         transport.result = TransportResult::Partial;
     else
         transport.result = TransportResult::Full;
 
     transport.isAssumptionHere =
-        transport.result != TransportResult::Blocked && !mentionsDriven;
-    transport.mentionsInput = mentionsArriving;
+        transport.result != TransportResult::Blocked && !carried.mentionsDriven;
+    transport.mentionsInput = carried.mentionsArriving;
+    transport.rebasePrintable = carried.rebasePrintable;
 
     if (transport.result != TransportResult::Blocked) {
-        transport.monitor = automaton::substituteAtoms(rewritten, substitution);
-
-        // The two ends and the claim, for an outside checker. `source' is the
-        // monitor as it arrived -- before the bit-select rebasing, not after
-        // -- so a checker that trusts nothing here has to redo the segment
-        // arithmetic itself. Handing it `rewritten' would quietly excuse the
-        // rebaser from being checked at all.
-        transport.source = monitor;
-        transport.claimedSubstitution = substitution;
-        for (const auto& one : rebased)
-            transport.claimedRebases.push_back({one.name, one.port,
-                                                one.segments});
-
-        // Undo it all and see whether the property comes back.
-        auto back = transport.monitor;
-        bool undone = true;
-
-        std::map<irep_idt, exprt> reverse;
-        for (const auto& entry : substitution) {
-            const exprt* target = &entry.second;
-            while (target->id() == ID_typecast)
-                target = &to_typecast_expr(*target).op();
-            if (target->id() != ID_symbol) {
-                undone = false;
-                break;
-            }
-            reverse.emplace(to_symbol_expr(*target).get_identifier(),
-                            symbol_exprt{entry.first, target->type()});
-        }
-
-        if (undone) back = automaton::substituteAtoms(back, reverse);
-
-        for (const auto& one : rebased) {
-            if (!undone) break;
-            undone = unrebase(back.init, one.port, one.name, one.segments) &&
-                     unrebase(back.trans, one.port, one.name, one.segments) &&
-                     unrebase(back.errorSignal, one.port, one.name,
-                              one.segments) &&
-                     unrebase(back.livenessSignal, one.port, one.name,
-                              one.segments);
-        }
-
-        transport.roundTrips =
-            undone && back.errorSignal == monitor.errorSignal &&
-            back.trans == monitor.trans && back.init == monitor.init;
+        transport.monitor =
+            automaton::substituteAtoms(carried.rewritten, carried.substitution);
+        exportClaims(transport, monitor, carried.substitution, carried.rebased);
+        transport.roundTrips = roundTripsBack(monitor, transport.monitor,
+                                              carried.substitution,
+                                              carried.rebased);
     }
 
     return transport;
+}
+
+
+bool usableAsAssumption(const Transport& transport) {
+    if (transport.result == TransportResult::Blocked) return false;
+    // A Partial landing is about SOME of the bits and the monitor says which;
+    // that is still a sound constraint on the child, so it is not excluded
+    // here. What is excluded is a landing whose round trip failed -- see the
+    // header: a wrong assumption is the one error that makes proofs pass.
+    if (!transport.roundTrips) return false;
+    return transport.isAssumption || transport.isAssumptionHere;
 }
 
 automaton::Monitor rerootToChild(const Transport& transport,
@@ -1398,6 +1647,127 @@ Attribution attributionInputs(const transition_systemt& system,
 }
 
 // The same inversion, for the same reason, over the alias map.
+BlackboxSet blackboxInstances(const transition_systemt& system,
+                              const std::vector<InstanceEdge>& edges) {
+    std::set<std::string> instances;
+    for (const auto& edge : edges) instances.insert(edge.instance);
+
+    std::set<std::string> hasBody;
+
+    // An instance under an instance is a body. A wrapper that declares no
+    // wire of its own still instantiates something, and the instantiation is
+    // what a blackbox does not have.
+    for (const auto& inner : instances) {
+        auto dot = inner.rfind('.');
+        while (dot != std::string::npos) {
+            auto ancestor = inner.substr(0, dot);
+            if (instances.count(ancestor)) hasBody.insert(ancestor);
+            dot = ancestor.rfind('.');
+        }
+    }
+
+    // Any symbol under an instance that is not one of its own ports is a
+    // body. Walked from the SYMBOL up to its nearest enclosing instance: the
+    // other direction is a loop over a design-sized container inside a loop
+    // over another one.
+    for (const auto& entry : system.symbol_table.symbols) {
+        const auto& symbol = entry.second;
+        if (symbol.is_input || symbol.is_output) continue;
+        auto shown = display(entry.first);
+        auto dot = shown.rfind('.');
+        while (dot != std::string::npos) {
+            auto scope = shown.substr(0, dot);
+            if (instances.count(scope)) {
+                hasBody.insert(scope);
+                break;
+            }
+            dot = scope.rfind('.');
+        }
+    }
+
+    // A constraint relating two names strictly under the SAME instance is
+    // that instance's own doing, and is a body. Read from BOTH invar() and
+    // trans(): a module whose entire body is `always_ff q <= d' over its own
+    // ports leaves nothing in the invariant at all -- `hs_stage' in
+    // test/tools/class_handshake.sv is exactly that, and it was reported as a
+    // blackbox until trans() was added here.
+    //
+    // This clause is what a symbol census alone misses, and the case was
+    // measured rather than imagined: `module passthru(...); assign
+    // a_rdata_o = a_wdata_i; endmodule' leaves NO symbol behind -- both names
+    // are ports -- and instantiates nothing, so the first two clauses call it
+    // a blackbox. It is not; it has a body, and the body is right there in
+    // invar() as `u_pt.a_rdata_o = u_pt.a_wdata_i'.
+    //
+    // The parent's own bindings do not trip it, which is the whole reason it
+    // works: `u_bb.a_wdata_i = top.wdata' has one name under the instance and
+    // one outside, so their deepest common scope is the parent, not the
+    // instance.
+    std::function<void(const exprt&)> walk = [&](const exprt& expr) {
+        if (expr.id() == ID_and) {
+            for (const auto& op : expr.operands()) walk(op);
+            return;
+        }
+
+        std::set<std::string> names;
+        std::function<void(const exprt&)> gather = [&](const exprt& e) {
+            if (e.id() == ID_symbol || e.id() == ID_next_symbol)
+                names.insert(display(e.get(ID_identifier)));
+            for (const auto& op : e.operands()) gather(op);
+        };
+        gather(expr);
+        if (names.size() < 2) return;
+
+        // The deepest scope containing all of them, by dotted component --
+        // not by character, or `u_a1' and `u_a2' would share `u_a'.
+        auto components = [](const std::string& name) {
+            std::vector<std::string> parts;
+            std::size_t at = 0;
+            while (true) {
+                auto dot = name.find('.', at);
+                if (dot == std::string::npos) {
+                    parts.push_back(name.substr(at));
+                    break;
+                }
+                parts.push_back(name.substr(at, dot - at));
+                at = dot + 1;
+            }
+            return parts;
+        };
+
+        std::vector<std::string> common = components(*names.begin());
+        for (const auto& name : names) {
+            auto parts = components(name);
+            std::size_t keep = 0;
+            while (keep < common.size() && keep < parts.size() &&
+                   common[keep] == parts[keep])
+                keep++;
+            common.resize(keep);
+        }
+
+        // The names themselves are inside the scope, so the last shared
+        // component is the scope only when every name has more beyond it.
+        // Trim upwards until an instance is found.
+        while (!common.empty()) {
+            std::string scope = common.front();
+            for (std::size_t i = 1; i < common.size(); i++)
+                scope += '.' + common[i];
+            if (instances.count(scope)) {
+                hasBody.insert(scope);
+                return;
+            }
+            common.pop_back();
+        }
+    };
+    walk(system.trans_expr.invar());
+    walk(system.trans_expr.trans());
+
+    BlackboxSet blackboxes;
+    for (const auto& instance : instances)
+        if (hasBody.count(instance) == 0) blackboxes.insert(instance);
+    return blackboxes;
+}
+
 AliasClasses aliasClasses(const std::map<irep_idt, irep_idt>& aliases) {
     AliasClasses classes;
     for (const auto& alias : aliases) classes[alias.second].push_back(alias.first);
@@ -1408,7 +1778,7 @@ std::vector<Transport> transportAll(
     const automaton::MonitorSet& set,
     const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases,
-    const Attribution& attribution) {
+    const Attribution& attribution, const BlackboxSet& blackboxes) {
     // Inverted once for the whole run, not once per edge: the search walks
     // forward and the map is keyed the other way.
     const auto classes = aliasClasses(aliases);
@@ -1453,7 +1823,7 @@ std::vector<Transport> transportAll(
 
                 auto transport =
                     transportDown(here.monitor, edge, aliases, attribution,
-                                  classes, &reachCache);
+                                  classes, &reachCache, blackboxes);
 
                 // How deep in the HIERARCHY, not how many search steps: with
                 // aliases followed, a property about a chip output can reach
@@ -1580,6 +1950,7 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
         out << "]\n";
 
         for (const auto& fate : transport.fates) {
+            const auto codes = fate.reasons();
             out << "    " << fate.parentSignal;
             if (fate.reached)
                 out << "  ->  " << fate.childPort;
@@ -1588,8 +1959,8 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
                 // The primary code leads, so a human scanning the log sees
                 // the same label the manifest will carry; the prose and the
                 // witness follow it.
-                if (!fate.reasons.empty())
-                    out << "[" << toString(primaryReason(fate.reasons))
+                if (!codes.empty())
+                    out << "[" << toString(primaryReason(codes))
                         << "] ";
                 out << fate.blockedBy;
                 if (!fate.witness.empty()) out << " -- " << fate.witness;
@@ -1653,24 +2024,31 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
             << "\", \"instance\": \"" << escape(transport.instance)
             << "\", \"module\": \"" << escape(transport.module)
             << "\", \"result\": \"" << toString(transport.result)
-            << "\", \"signals\": [";
+            << "\", \"round_trip\": " << (transport.roundTrips ? "true" : "false")
+            << ", \"depth\": " << transport.depth
+            << ", \"route_depth\": " << transport.routeDepth
+            << ", \"assume_here\": "
+            << (transport.isAssumptionHere ? "true" : "false")
+            << ", \"signals\": [";
         for (std::size_t f = 0; f < transport.fates.size(); f++) {
             const auto& fate = transport.fates[f];
+            const auto codes = fate.reasons();
+            const auto route = fate.path();
             if (f != 0) out << ", ";
             out << "{\"parent\": \"" << escape(fate.parentSignal)
                 << "\", \"reached\": " << (fate.reached ? "true" : "false")
                 << ", \"child_port\": \"" << escape(fate.childPort)
                 << "\", \"note\": \"" << escape(fate.blockedBy) << "\"";
-            if (!fate.reasons.empty()) {
+            if (!codes.empty()) {
                 out << ", \"primary_reason_code\": \""
-                    << toString(primaryReason(fate.reasons)) << "\"";
+                    << toString(primaryReason(codes)) << "\"";
                 out << ", \"all_reason_codes\": [";
                 // In precedence order, not discovery order, so two runs
                 // agree byte for byte whatever order the premises were
                 // written in.
                 bool firstCode = true;
                 for (auto candidate : PRECEDENCE)
-                    for (auto reason : fate.reasons)
+                    for (auto reason : codes)
                         if (reason == candidate) {
                             if (!firstCode) out << ", ";
                             firstCode = false;
@@ -1678,10 +2056,10 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
                         }
                 out << "]";
             }
-            if (!fate.path.empty()) {
+            if (!route.empty()) {
                 out << ", \"path\": [";
-                for (std::size_t k = 0; k < fate.path.size(); k++)
-                    out << (k ? ", " : "") << "\"" << fate.path[k] << "\"";
+                for (std::size_t k = 0; k < route.size(); k++)
+                    out << (k ? ", " : "") << "\"" << route[k] << "\"";
                 out << "]";
             }
             if (!fate.witnessKind.empty())

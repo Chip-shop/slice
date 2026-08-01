@@ -81,6 +81,7 @@ target_link_libraries(veval_automaton PUBLIC veval_frontend)
 add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/Certificate.cpp
     ${VEVAL_SRC}/transport/ConnectionMap.cpp
+    ${VEVAL_SRC}/transport/ModuleSpec.cpp
     ${VEVAL_SRC}/transport/PropertyTransport.cpp
     ${VEVAL_SRC}/transport/Reach.cpp)
 target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)

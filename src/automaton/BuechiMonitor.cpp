@@ -205,6 +205,7 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             monitor.property = name;
             monitor.isAssumption = property.is_assumption();
             monitor.sourceExpr = asString(property.normalized_expr);
+            monitor.sourceProperty = property.normalized_expr;
             monitor.stateSymbol = buechi.state_symbol;
             monitor.init = buechi.init;
             monitor.trans = buechi.trans;
@@ -258,6 +259,10 @@ Monitor substituteAtoms(const Monitor& monitor,
     replace_expr(replaceMap, result.trans);
     replace_expr(replaceMap, result.errorSignal);
     replace_expr(replaceMap, result.livenessSignal);
+    // The printable form travels with the automaton, under the SAME map --
+    // so the SVA the writer emits and the monitor the prover splices can
+    // never have seen different substitutions.
+    replace_expr(replaceMap, result.sourceProperty);
     return result;
 }
 

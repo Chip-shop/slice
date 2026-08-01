@@ -127,6 +127,107 @@ enum class ReasonCode {
 
 std::string toString(ReasonCode);
 
+// THE THREE AXES (TODO.md 4).
+//
+// An observation's outcome answers three questions, from three different
+// places, and they were all crammed into one flat `vector<ReasonCode>' plus a
+// `vector<string>' of route tags bolted on afterwards:
+//
+//   what sigma has for it            invar()   -- the port bindings
+//   what happens when sigma has      trans()   -- the transition relation
+//     nothing usable
+//   what the observation IS          the property's own syntax
+//
+// Flat, every consumer had to re-derive which code came from which question
+// by knowing the code names, and "is the list complete" had no constructive
+// answer. Separated, each axis is a closed set with its own source, and the
+// flat forms below -- reasons() and path() -- are RENDERINGS of the axes.
+// Nothing decides anything by reading them, and nothing can push a string
+// into the route that no axis accounts for.
+
+// AXIS 1 -- what sigma has for this observation at this edge, from invar().
+//
+// A fact about port bindings and nothing else. Timing does not appear here:
+// a port bound to a register's OUTPUT is `Whole', because it is.
+struct EdgeFact {
+    enum class Kind {
+        // No binding at this edge mentions the signal.
+        None,
+        // The signal is already named under this instance -- a hierarchical
+        // reference in the specification. Neither a refusal nor a mapping:
+        // the third destination.
+        AlreadyLocal,
+        // A port equals it.
+        Whole,
+        // It arrives through runs, and this property reads inside one.
+        SliceCarried,
+        // The runs are clean and carry specific bits; THIS property reads
+        // outside them. A property over the carried bits would transport
+        // across the same edge.
+        SliceOutside,
+        // asSlice refused the binding itself: several signals tiled, a
+        // constant pad, a dynamic index. No property transports across it.
+        SliceRefused,
+    };
+    Kind kind = Kind::None;
+
+    // The port is the same net under a different SHAPE -- a packed struct at
+    // the boundary, the vector it is laid out as inside. The substitution is
+    // sound; the expression around it needed a cast.
+    bool retyped = false;
+
+    // The signal's only route into this child is a port tied to a literal.
+    // A fact about the binding census rather than about any property: see
+    // test/tools/reason_unit.sv, where this is documented as a code no
+    // observation can make fire.
+    bool tiedOff = false;
+
+    // The parent computes what it drives, so from inside the child there is
+    // no way to recover the signal.
+    bool parentComputes = false;
+
+    // Which side-conditions the binding violates, when `kind' is
+    // SliceRefused. Read off the binding's shape, exhaustively.
+    std::vector<ReasonCode> shapeCodes;
+
+    // The instance's module has no body. Strictly a fact about the TARGET
+    // rather than about the observation, kept here because a reader looking
+    // for why an observation stopped looks at the fate.
+    bool blackboxTarget = false;
+};
+
+// AXIS 2 -- where the observation falls when axis 1 has no usable edge,
+// read from trans().
+//
+// Consulted ONLY for observations axis 1 could not carry. The transition
+// relation says what a signal becomes a cycle later, and that is never
+// grounds for rewriting a property about this cycle -- see carry(), which
+// cannot see this axis at all.
+enum class FallFact {
+    // Axis 1 answered; trans() was not consulted.
+    NotAsked,
+    // Nothing about this instance mentions the signal, this cycle or later.
+    // Not a refusal of anything: the property has nothing to say here.
+    NoRelation,
+    // A sequential path from the observation to a port of this instance
+    // exists, with the hop list as evidence.
+    Registered,
+    // ... and it crosses clock domains, so "a cycle later" is not even a
+    // well-formed statement about it.
+    CrossClock,
+};
+
+// AXIS 3 -- what the observation IS in the property, from its syntax.
+enum class RoleFact {
+    // An ordinary atomic proposition.
+    Observation,
+    // A signal of the `disable iff' guard. It fails differently: a guard that
+    // cannot be carried does not make the property partly true of the child,
+    // it makes the transported property abort on a condition the child does
+    // not have.
+    AbortAtom,
+};
+
 // What happened to one signal the property mentions.
 struct SignalFate {
     // The parent's name for it.
@@ -140,26 +241,38 @@ struct SignalFate {
     bool reached = false;
     // Why not, when it did not: the prose, kept for the human reader.
     std::string blockedBy;
-    // Every premise that failed, in precedence order. Empty when reached.
-    std::vector<ReasonCode> reasons;
+
+    EdgeFact edge;
+    FallFact fall = FallFact::NotAsked;
+    RoleFact role = RoleFact::Observation;
+
     // What can be shown to somebody reading a notice: the computed term, the
     // hop list of a sequential path, or which bits the port does carry.
     std::string witness;
     // Which of the three witness shapes, or empty. See ATTRIBUTION.md 2.
     std::string witnessKind;
 
+    // Every premise that failed, as a set. Empty when the observation
+    // carried -- a landing has no premise to have failed.
+    //
+    // Rendered from the axes rather than accumulated, so that the set is a
+    // FUNCTION of what was measured. Accumulated, it depended on the order
+    // the tests happened to be written in, which is how the catch-all came
+    // to mask MULTI-SIGNAL-AGGREGATE for every input there is.
+    std::vector<ReasonCode> reasons() const;
+
     // Which routing decisions this observation actually took.
     //
-    // One tag per branch point that ROUTES a signal, named after the branch's
-    // file:line so the inventory and the measurement cannot drift. Formatting
-    // branches are not tagged -- they change how a thing is printed, never
-    // where it went.
+    // One tag per branch point that ROUTES a signal. Formatting branches are
+    // not tagged -- they change how a thing is printed, never where it went.
     //
     // Exists to answer a question nobody could answer by reading: how many
     // DISTINCT paths do 157 intent entries actually take through this code?
     // The answer is whatever it is; the tags are emitted so it can be counted
-    // rather than guessed at.
-    std::vector<std::string> path;
+    // rather than guessed at. Rendered from the axes for the same reason
+    // reasons() is: a route the axes do not account for is not a route, it is
+    // a stray string.
+    std::vector<std::string> path() const;
 };
 
 // The highest-precedence code of a set: the label, where `reasons' is the
@@ -247,6 +360,36 @@ struct Transport {
     //
     // False on a Blocked transport, where there is nothing to check.
     bool roundTrips = false;
+
+    // Did the PRINTABLE form survive the bit-select rebasing?
+    //
+    // `monitor.sourceProperty' travels alongside the automaton so that the
+    // product can be SVA rather than a monitor dump. A SUBSTITUTION carries
+    // it for free -- substituteAtoms rewrites both. A REBASE did not: it
+    // turns `sig[19:16]' into `port[3:0]', and until this was written it was
+    // applied to the automaton and to nothing else. A landing through a slice
+    // therefore printed the PARENT's name at the PARENT's bit bounds, under
+    // the label `equivalent': not compilable against the module, and wrong
+    // about which bits it meant. Measured on a four-lane bundle, the product
+    // read `probe.bundle[23:20]' where the certified monitor read
+    // `u_lane2.elem[7:4]'.
+    //
+    // False when the rebase cannot be expressed in the printed form:
+    //
+    //   more than one run   the binding carries the signal in several
+    //                       pieces. The real shape is a sign extension --
+    //                       `.exp_a({signed_exp_a[6], signed_exp_a})',
+    //                       PLENA's fp comparator, three instances -- where
+    //                       bit 6 arrives TWICE, so which select the printed
+    //                       property should read is not determined by the
+    //                       transport. The automaton is still certified; the
+    //                       printed form is withheld.
+    //   the read did not    the printed tree holds a read the rebaser could
+    //   rewrite             not rewrite.
+    //
+    // Such a landing is recorded as a comment that says which, rather than
+    // printed. True when no rebase happened at all.
+    bool rebasePrintable = true;
 
     // The monitor over the child's ports. Only meaningful when the result is
     // Full or Partial.
@@ -393,6 +536,40 @@ Attribution attributionInputs(const transition_systemt&,
                               const std::vector<InstanceEdge>&,
                               const std::map<irep_idt, irep_idt>& aliases);
 
+// The instances whose module is an interface with no body (TODO.md 7).
+//
+// `looksBlackboxed' used to return false unconditionally, and the comment
+// where it did records why the obvious implementation is wrong, because it
+// was shipped and it was wrong: "an instance with bindings and no output
+// among them" cannot fire, since port DIRECTION comes from the module header
+// and a blackbox still has one. The blackboxed PLENA instance is 12 in and 2
+// out; across that boundary's 508 instances, zero have inputs only.
+//
+// The criterion that does work is about the BODY. A blackboxed module
+// contributes no internal signal and instantiates nothing, so:
+//
+//   an instance is a blackbox when the elaborated design holds no symbol
+//   strictly under its path that is not one of its own ports, AND no other
+//   instance sits under it.
+//
+// The second clause is not decoration: a wrapper that only instantiates
+// something, with no wire of its own, has a body -- the instantiation IS the
+// body -- and without the clause it would be reported as a blackbox.
+//
+// DISCLOSED LIMIT. A module whose whole body is a direct port-to-port
+// assignment may leave no symbol behind either, and is then indistinguishable
+// from a blackbox by this test. test/tools/blackbox_unit.sv carries that case
+// as a control and records what was measured for it.
+//
+// Computed once for the whole run, by walking each SYMBOL up to its nearest
+// enclosing instance -- not each instance over every symbol, which is a loop
+// over a design-sized container inside another and is the shape that has
+// already cost this project three runs.
+using BlackboxSet = std::set<std::string>;
+
+BlackboxSet blackboxInstances(const transition_systemt&,
+                              const std::vector<InstanceEdge>&);
+
 // How far one signal's value travels forward, and through how many clock
 // edges.
 //
@@ -476,7 +653,27 @@ Transport transportDown(const automaton::Monitor&, const InstanceEdge&,
                         const std::map<irep_idt, irep_idt>& aliases,
                         const Attribution& attribution = {},
                         const AliasClasses& classes = {},
-                        ReachCache* cache = nullptr);
+                        ReachCache* cache = nullptr,
+                        const BlackboxSet& blackboxes = {});
+
+// May this landing be used as an assumption on the module it landed on?
+//
+// TWO SOURCES, and both count. The author wrote `assume' at the boundary
+// (Monitor::isAssumption, carried into Transport::isAssumption); or every
+// signal the property mentions arrives through an INPUT of this instance, so
+// the module cannot violate it whatever keyword was used
+// (Transport::isAssumptionHere). Neither implies the other: an author's
+// `assume' over a signal the child drives is not an environment constraint
+// here, and a boundary `assert' over signals the child only receives is one.
+//
+// Round-tripping is required. An assumption is spliced into the child's
+// transition system and CONSTRAINS the search; a landing whose substitution
+// does not recover the property it came from would constrain it with
+// something nobody wrote, and unlike a wrong assertion -- which shows up as a
+// refutation -- a wrong assumption makes proofs succeed. It is the one place
+// where a silent rewriting error flatters the result, so the check that
+// everything else treats as a report is a gate here.
+bool usableAsAssumption(const Transport&);
 
 // Re-root a transported monitor onto a standalone elaboration of the child.
 //
@@ -509,7 +706,8 @@ automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
 std::vector<Transport> transportAll(const automaton::MonitorSet&,
                                     const std::vector<InstanceEdge>&,
                                     const std::map<irep_idt, irep_idt>& aliases,
-                                    const Attribution& attribution = {});
+                                    const Attribution& attribution = {},
+                                    const BlackboxSet& blackboxes = {});
 
 void writeText(const std::vector<Transport>&, std::ostream&);
 // `refused' is the exclusion ledger: properties the frontend would not turn

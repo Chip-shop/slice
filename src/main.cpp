@@ -7,12 +7,14 @@
 #include "automaton/BuechiMonitor.h"
 #include <ebmc/transition_system.h>
 #include <util/format_expr.h>
+#include <util/namespace.h>
 
 #include "frontend/ElaboratedDesign.h"
 #include "frontend/FreeDontCare.h"
 #include "frontend/InstanceHarness.h"
 #include "transport/Certificate.h"
 #include "transport/ConnectionMap.h"
+#include "transport/ModuleSpec.h"
 #include "prove/MonitorProof.h"
 #include "evaluate/Evaluation.h"
 #include "transport/PropertyTransport.h"
@@ -20,6 +22,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <set>
 #include <fstream>
 #include <iostream>
@@ -76,7 +79,11 @@ void usage() {
            "                   `freex --list'. Each verdict then reports\n"
            "                   whether one could have reached what the\n"
            "                   property observes\n"
-           "  --out PATH       freex: where to write the rewritten netlist\n"
+           "  --out PATH       the tool's product. transport: a directory,\n"
+           "                   one <module>_spec.sv per module that received\n"
+           "                   an obligation. freex: the rewritten netlist\n"
+           "  --log DIR        transport: write the machine-readable record\n"
+           "                   (transport.json) to DIR; what experiments read\n"
            "  --list PATH      freex: where to write the generated names\n"
            "  --memory G       evaluate: cap each attempt at G gigabytes of\n"
            "                   address space; exhaustion is a recorded verdict\n"
@@ -113,7 +120,13 @@ struct Invocation {
     bool entailment = false;
     bool showTrans = false;
     bool blind = false;
-    std::string freeXOutput;
+    // `--out': the tool's PRODUCT. For transport, a directory of per-module
+    // specification files; for freex, the rewritten netlist. Everything else
+    // any command prints is a log.
+    std::string outPath;
+    // `--log': where transport writes its machine-readable record. The
+    // experiment reads this; the tool's product never depends on it.
+    std::string logDir;
     std::string freeXList;
     std::string taintList;
     std::string certificate;
@@ -191,7 +204,9 @@ Invocation parseArgs(int argc, char** argv) {
             // apart, which is a measurement nobody can make otherwise.
             veval::transport::sequentialHops = std::stoul(next());
         } else if (arg == "--out") {
-            invocation.freeXOutput = next();
+            invocation.outPath = next();
+        } else if (arg == "--log") {
+            invocation.logDir = next();
         } else if (arg == "--blind") {
             invocation.blind = true;
         } else if (arg == "--show-trans") {
@@ -449,11 +464,11 @@ int runFreeX(const Invocation& invocation) {
                   << "\n";
         return 2;
     }
-    if (invocation.freeXOutput.empty()) {
+    if (invocation.outPath.empty()) {
         std::cerr << "freex: --out PATH is required\n";
         return 2;
     }
-    std::ofstream out(invocation.freeXOutput);
+    std::ofstream out(invocation.outPath);
     auto result = veval::frontend::freeDontCares(in, out);
     std::cerr << result.literals << " don't-care literal(s) -> "
               << result.wires << " free wire(s) in " << result.modules
@@ -489,13 +504,42 @@ int runTransport(const Invocation& invocation) {
             ? veval::transport::Attribution{}
             : veval::transport::attributionInputs(design.transitionSystem(),
                                                   edges, aliases);
-    auto transports =
-        veval::transport::transportAll(set, edges, aliases, attribution);
+    // Which instances have no body, computed once. Read from the symbol
+    // table, not from trans(), so it is a sigma-side fact and `--blind' does
+    // not withhold it.
+    auto blackboxes = veval::transport::blackboxInstances(
+        design.transitionSystem(), edges);
+    auto transports = veval::transport::transportAll(set, edges, aliases,
+                                                     attribution, blackboxes);
 
     if (invocation.json)
         veval::transport::writeJson(transports, std::cout, set.unsupported);
     else
         veval::transport::writeText(transports, std::cout);
+
+    // The PRODUCT: one specification file per module that received anything.
+    if (!invocation.outPath.empty()) {
+        namespacet ns(design.transitionSystem().symbol_table);
+        auto stats = veval::transport::writeModuleSpecs(
+            transports, aliases, ns, invocation.outPath,
+            invocation.options.top);
+        std::cerr << "wrote " << stats.files << " module spec(s) to "
+                  << invocation.outPath << " -- " << stats.tier1
+                  << " equivalent, " << stats.partial << " partial, "
+                  << stats.notices << " notice(s)\n";
+    }
+
+    // The LOG: the machine-readable record the experiment reads. The same
+    // execution that wrote the product writes it, so the two can never
+    // disagree.
+    if (!invocation.logDir.empty()) {
+        std::filesystem::create_directories(invocation.logDir);
+        auto path =
+            std::filesystem::path(invocation.logDir) / "transport.json";
+        std::ofstream file(path);
+        veval::transport::writeJson(transports, file, set.unsupported);
+        std::cerr << "wrote log to " << path.string() << "\n";
+    }
 
     // Both forms from one elaboration.
     //
@@ -537,13 +581,25 @@ int runProve(const Invocation& invocation) {
     reportRefusals(monitors);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
-    auto transports = veval::transport::transportAll(monitors, edges, aliases);
+    auto transports = veval::transport::transportAll(
+        monitors, edges, aliases, {},
+        veval::transport::blackboxInstances(design.transitionSystem(), edges));
 
-    std::size_t decided = 0, held = 0;
+    std::size_t decided = 0, held = 0, assumed = 0;
 
     for (const auto& transport : transports) {
         if (transport.result == veval::transport::TransportResult::Blocked)
             continue;
+
+        // An assumption is not an obligation. A module cannot be asked to
+        // establish something about signals it only receives, and asking
+        // anyway produces a refutation that says nothing about the module --
+        // it is the same property, assumed a few lines below, so proving it
+        // here would be proving what has just been granted.
+        if (veval::transport::usableAsAssumption(transport)) {
+            assumed++;
+            continue;
+        }
 
         // The child, on its own. This is the claim being tested: that the
         // property can be discharged without the parent in the picture.
@@ -577,7 +633,35 @@ int runProve(const Invocation& invocation) {
 
             auto rerooted =
                 veval::transport::rerootToChild(transport, childScope);
-            auto result = veval::prove::prove(child, rerooted, proveOptions);
+
+            // Everything that arrived at THIS instance as an environment
+            // constraint, spliced in alongside. Without it the module is
+            // elaborated with every input free, and a property whose truth
+            // depends on the context it is used in -- which is most of what a
+            // boundary specification says -- is refuted for a reason that has
+            // nothing to do with the module. That is the whole of TODO.md 5:
+            // 109 systolic landings, 109 refutations, none of them about the
+            // design.
+            //
+            // Per INSTANCE and not per module: a constraint carried to `u_a'
+            // is guaranteed by u_a's context and says nothing about u_b's,
+            // even when both are the same module. Same partition as the
+            // product files.
+            //
+            // This is assume-guarantee, and it is sound only because every
+            // assumption used here is discharged as an assertion somewhere
+            // else in the same run -- a property of the run, not of this
+            // call.
+            std::vector<veval::automaton::Monitor> given;
+            for (const auto& other : transports) {
+                if (other.instance != transport.instance) continue;
+                if (!veval::transport::usableAsAssumption(other)) continue;
+                given.push_back(
+                    veval::transport::rerootToChild(other, childScope));
+            }
+
+            auto result =
+                veval::prove::prove(child, rerooted, proveOptions, given);
 
             decided++;
             if (result.verdict == veval::prove::Verdict::Proved ||
@@ -587,6 +671,10 @@ int runProve(const Invocation& invocation) {
             std::cout << veval::prove::toString(result.verdict);
             if (result.bound != 0) std::cout << " (bound " << result.bound << ")";
             std::cout << "  " << result.seconds << "s";
+            // How many were assumed is part of the verdict, not decoration:
+            // a proof standing on nothing and a proof standing on four
+            // environment constraints are different claims.
+            std::cout << "  [assuming " << given.size() << "]";
             if (!result.detail.empty()) std::cout << "  " << result.detail;
         } catch (const std::exception& error) {
             std::cout << "child did not elaborate: " << error.what();
@@ -595,7 +683,10 @@ int runProve(const Invocation& invocation) {
         std::cout << "\n";
     }
 
-    std::cout << "\n" << held << " of " << decided << " decided properties hold\n";
+    std::cout << "\n" << held << " of " << decided
+              << " decided properties hold; " << assumed
+              << " landing(s) were environment constraints and were assumed "
+                 "rather than proved\n";
     return 0;
 }
 

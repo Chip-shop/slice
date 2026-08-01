@@ -354,6 +354,123 @@ void testDefaultParametersAreRefused() {
           "silently accepted");
 }
 
+// Does `prove' feed an instance its OWN environment constraints, from BOTH
+// sources? (TODO.md 5; PLAN-2-tool T1.)
+//
+// The corpus is test/tools/assume_unit.sv rather than a string in this file,
+// and deliberately: its control shape is copied from the systolic PE's
+// accumulator, and the whole lesson of register_shapes.sv is that an invented
+// shape certifies a detector that finds nothing on real RTL. The file's
+// header says where each line came from.
+//
+// Four directions, because two is not enough. "Refuted without, proved with"
+// would pass on an implementation that fed only the author's `assume' and
+// ignored the direction-derived one, or the reverse -- and either half alone
+// is what the systolic boundary would have needed and not got. So each source
+// is withheld in turn and must, on its own, be insufficient.
+//
+// The criterion under test is the shipped one: usableAsAssumption() is what
+// runProve calls, so this cannot drift from the product.
+const char* assumeCorpus() {
+    // __FILE__ is absolute -- cmake hands the compiler
+    // ${CMAKE_CURRENT_SOURCE_DIR}/src/prove/test_monitor_proof.cpp -- so the
+    // repository root is three components up, and the corpus is found whatever
+    // directory ctest happens to run in.
+    static std::string path = [] {
+        std::string here = __FILE__;
+        for (int up = 0; up < 3; up++) {
+            auto slash = here.rfind('/');
+            if (slash == std::string::npos) break;
+            here.resize(slash);
+        }
+        return here + "/test/tools/assume_unit.sv";
+    }();
+    return path.c_str();
+}
+
+void testProveFeedsBothAssumeSources() {
+    ElaborateOptions options;
+    options.files.push_back(assumeCorpus());
+    options.top = "assume_unit";
+    options.verbosity = 0;
+
+    auto parent = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(parent.transitionSystem(),
+                                               parent.messageHandler());
+    auto edges = veval::transport::connectionMap(parent.transitionSystem());
+    auto aliases = veval::transport::signalAliases(parent.transitionSystem());
+    auto transports = veval::transport::transportAll(monitors, edges, aliases);
+
+    const veval::transport::Transport* obligation = nullptr;
+    const veval::transport::Transport* authored = nullptr;   // source A
+    const veval::transport::Transport* directional = nullptr;  // source B
+    for (const auto& candidate : transports) {
+        if (candidate.instance.find("u_pe") == std::string::npos) continue;
+        if (candidate.property.find("p_accumulate") != std::string::npos)
+            obligation = &candidate;
+        if (candidate.property.find("a_no_reset") != std::string::npos)
+            authored = &candidate;
+        if (candidate.property.find("p_clear_not_streaming") !=
+            std::string::npos)
+            directional = &candidate;
+    }
+
+    check(obligation != nullptr && authored != nullptr &&
+              directional != nullptr,
+          "all three boundary properties land on the accumulator");
+    if (obligation == nullptr || authored == nullptr || directional == nullptr)
+        return;
+
+    // The classification itself, before any proving: the two sources are
+    // distinct, and the obligation is neither.
+    check(authored->isAssumption && veval::transport::usableAsAssumption(*authored),
+          "the author's `assume' is usable as an assumption (source A)");
+    check(!directional->isAssumption && directional->isAssumptionHere &&
+              veval::transport::usableAsAssumption(*directional),
+          "a boundary `assert' over signals the child only receives is too "
+          "(source B), and it is NOT source A");
+    check(!veval::transport::usableAsAssumption(*obligation),
+          "the property over the child's output is an obligation, not an "
+          "assumption");
+
+    veval::prove::ProveOptions proveOptions;
+    proveOptions.bound = 10;
+    proveOptions.verbosity = 0;
+
+    // A fresh elaboration per attempt: prove() splices into the transition
+    // system, so a design carries one question and no more.
+    auto attempt = [&](bool withA, bool withB) {
+        auto childOptions = options;
+        childOptions.top = obligation->module;
+        auto child = ElaboratedDesign::elaborate(childOptions);
+        auto scope = child.topInstance();
+
+        std::vector<veval::automaton::Monitor> given;
+        if (withA)
+            given.push_back(veval::transport::rerootToChild(*authored, scope));
+        if (withB)
+            given.push_back(
+                veval::transport::rerootToChild(*directional, scope));
+
+        auto rerooted = veval::transport::rerootToChild(*obligation, scope);
+        return veval::prove::prove(child, rerooted, proveOptions, given)
+            .verdict;
+    };
+
+    check(attempt(false, false) == Verdict::Refuted,
+          "with no environment at all the accumulator property is refuted -- "
+          "this is the systolic 109/109");
+    check(attempt(true, false) == Verdict::Refuted,
+          "the author's `assume' alone does not suffice: clear_accumulator is "
+          "still free");
+    check(attempt(false, true) == Verdict::Refuted,
+          "the direction-derived constraint alone does not suffice: rst is "
+          "still free");
+    check(attempt(true, true) == Verdict::ProvedWithBound,
+          "fed BOTH sources the same property is discharged on the module "
+          "alone");
+}
+
 }  // namespace
 
 int main() {
@@ -367,6 +484,7 @@ int main() {
     testUnbounded();
     testRerootingIsChecked();
     testAnAssumptionChangesTheVerdict();
+    testProveFeedsBothAssumeSources();
     testChildKeepsTheInstancesParameters();
     testDefaultParametersAreRefused();
 

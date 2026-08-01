@@ -84,7 +84,7 @@ void writeMonitor(const automaton::Monitor& monitor, std::ostream& out,
 
 void writeCertificates(const std::vector<Transport>& transports,
                        const transition_systemt& system, std::ostream& out,
-                       std::size_t hops) {
+                       std::size_t hops, std::size_t evidenceBytes) {
     std::vector<exprt> all;
     conjuncts(system.trans_expr.invar(), all);
 
@@ -142,65 +142,100 @@ void writeCertificates(const std::vector<Transport>& transports,
         frontier = std::move(next);
     }
 
+    // Rendered into a buffer first, because the size cap has to be applied
+    // BEFORE `complete' is written and `complete' comes first in the file.
+    // The buffer is bounded by the cap, which is the point of having one.
+    std::ostringstream equalities;
+    std::size_t evidenceWritten = 0, exported = 0;
+    bool truncated = false;
+    for (auto index : selected) {
+        auto text = tree(all[index]);
+        if (evidenceWritten + text.size() > evidenceBytes) {
+            truncated = true;
+            break;
+        }
+        if (exported) equalities << ",\n";
+        equalities << "    " << text;
+        evidenceWritten += text.size();
+        exported++;
+    }
+
+    // The format string is a contract with scripts/check_roundtrip.py, which
+    // refuses anything that is not `/1'. New sibling fields are additive and
+    // it ignores them; the shape of `equalities' and of `landings' is not
+    // ours to change without moving the checker in the same commit.
     out << "{\n \"format\": \"veval-transport-certificate/1\",\n";
     out << " \"evidence\": {\"kind\": \"elaborated-invariant-conjuncts\",\n";
     out << "   \"closure_hops\": " << hops << ",\n";
+    out << "   \"byte_limit\": " << evidenceBytes << ",\n";
     out << "   \"conjuncts_in_design\": " << all.size() << ",\n";
-    out << "   \"conjuncts_exported\": " << selected.size() << ",\n";
-    out << "   \"complete\": " << (frontier.empty() ? "true" : "false")
-        << ",\n";
+    out << "   \"conjuncts_selected\": " << selected.size() << ",\n";
+    out << "   \"conjuncts_exported\": " << exported << ",\n";
+    out << "   \"evidence_bytes\": " << evidenceWritten << ",\n";
+    // False when the walk was still going at the hop bound OR when the cap
+    // cut the export short. Either way the checker cannot rebuild every
+    // mapping and must report those landings unverified -- never passed.
+    out << "   \"complete\": "
+        << (frontier.empty() && !truncated ? "true" : "false") << ",\n";
     out << "   \"equalities\": [\n";
-    bool firstConjunct = true;
-    for (auto index : selected) {
-        if (!firstConjunct) out << ",\n";
-        firstConjunct = false;
-        out << "    " << tree(all[index]);
-    }
+    out << equalities.str();
     out << "\n   ]},\n";
 
-    out << " \"landings\": [\n";
+    // Buffered for one reason only: to be able to SAY how big they are. Not
+    // one is ever dropped -- see the header. A missing landing is a smaller
+    // denominator and nothing in the checker's output would say so.
+    std::ostringstream landingText;
+    std::ostream& out2 = landingText;
     for (std::size_t i = 0; i < landings.size(); i++) {
         const auto& transport = *landings[i];
-        out << "  {\"property\": \"" << escape(transport.property)
+        out2 << "  {\"property\": \"" << escape(transport.property)
             << "\", \"instance\": \"" << escape(transport.instance)
             << "\", \"module\": \"" << escape(transport.module)
             << "\", \"result\": \"" << toString(transport.result) << "\",\n";
 
-        out << "   \"source\":\n";
-        writeMonitor(transport.source, out, "    ");
-        out << ",\n   \"transported\":\n";
-        writeMonitor(transport.monitor, out, "    ");
+        out2 << "   \"source\":\n";
+        writeMonitor(transport.source, out2, "    ");
+        out2 << ",\n   \"transported\":\n";
+        writeMonitor(transport.monitor, out2, "    ");
 
-        out << ",\n   \"claimed_substitution\": [";
+        out2 << ",\n   \"claimed_substitution\": [";
         bool firstEntry = true;
         for (const auto& entry : transport.claimedSubstitution) {
-            if (!firstEntry) out << ",";
+            if (!firstEntry) out2 << ",";
             firstEntry = false;
-            out << "\n    {\"from\": \"" << escape(id2string(entry.first))
-                << "\", \"to\": " << tree(entry.second) << "}";
+            out2 << "\n    {\"from\": \"" << escape(id2string(entry.first))
+                 << "\", \"to\": " << tree(entry.second) << "}";
         }
-        out << "],\n   \"claimed_rebases\": [";
+        out2 << "],\n   \"claimed_rebases\": [";
         bool firstRebase = true;
         for (const auto& one : transport.claimedRebases) {
-            if (!firstRebase) out << ",";
+            if (!firstRebase) out2 << ",";
             firstRebase = false;
-            out << "\n    {\"signal\": \""
-                << escape(id2string(one.name.get_identifier()))
-                << "\", \"port\": \""
-                << escape(id2string(one.port.get_identifier()))
-                << "\", \"segments\": [";
+            out2 << "\n    {\"signal\": \""
+                 << escape(id2string(one.name.get_identifier()))
+                 << "\", \"port\": \""
+                 << escape(id2string(one.port.get_identifier()))
+                 << "\", \"segments\": [";
             bool firstSegment = true;
             for (const auto& segment : one.segments) {
-                if (!firstSegment) out << ", ";
+                if (!firstSegment) out2 << ", ";
                 firstSegment = false;
-                out << "{\"port_lo\": " << segment.portLo
-                    << ", \"sig_lo\": " << segment.sigLo
-                    << ", \"width\": " << segment.width << "}";
+                out2 << "{\"port_lo\": " << segment.portLo
+                     << ", \"sig_lo\": " << segment.sigLo
+                     << ", \"width\": " << segment.width << "}";
             }
-            out << "]}";
+            out2 << "]}";
         }
-        out << "]}" << (i + 1 == landings.size() ? "\n" : ",\n");
+        out2 << "]}" << (i + 1 == landings.size() ? "\n" : ",\n");
     }
+
+    // What the landings cost, next to what the evidence cost. The cap is on
+    // the evidence, so the day the landings become the problem this is the
+    // line that says so -- rather than a run that produces a file nobody can
+    // open and no field that explains why.
+    out << " \"landing_bytes\": " << landingText.str().size() << ",\n";
+    out << " \"landings\": [\n";
+    out << landingText.str();
     out << " ]\n}\n";
 }
 

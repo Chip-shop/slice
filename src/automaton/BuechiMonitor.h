@@ -64,6 +64,15 @@ struct Monitor {
     // reader can see what was converted.
     std::string sourceExpr;
 
+    // The same thing as a tree, and it travels: substituteAtoms applies the
+    // substitution to it alongside the automaton, so at a landing this IS the
+    // property in the landing's naming. It exists for exactly one consumer --
+    // the module_spec.sv writer, which needs compilable SVA over the child's
+    // names, and a monitor automaton cannot be turned back into SVA. The
+    // automaton stays the thing that is transported and proved; this is the
+    // thing that is PRINTED, and the round-trip check is what ties the two.
+    exprt sourceProperty = nil_exprt{};
+
     // The automaton's own state. Not a design signal, and never substituted.
     symbol_exprt stateSymbol{irep_idt{}, typet{}};
     // Constraints over stateSymbol and the design's signals.
