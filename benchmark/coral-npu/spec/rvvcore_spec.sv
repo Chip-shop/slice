@@ -399,7 +399,7 @@ module rvvcore_spec(
         (!inst_valid[3] || inst_data[203:202] != 2'b11));
 
     // =====================================================================
-    // build-configuration-legality
+    // configuration-state-legality
     //
     // This is the kind coral can fill and PLENA structurally cannot: PLENA's
     // configuration is fixed at build time, coral carries a RUNTIME
@@ -413,14 +413,23 @@ module rvvcore_spec(
     // architectural `vtype' must be a legal `vtype'. That is what these say,
     // and the clause numbers are checkable without our say-so.
     //
-    // The class name is kept and disclosed rather than changed: RVV calls
-    // this runtime configuration-state legality (R2), the twelve-class frame
-    // calls the box `build-configuration-legality'. Same box, different
-    // thing, and PLAN-1b's ruling request on that name is still open.
+    // THE CLASS NAME WAS RULED ON 2026-08-01 and this section carries the
+    // result. PLAN-1b had to disclose that RVV's R2 is RUNTIME
+    // configuration-state legality while the twelve-class frame only had the
+    // box `build-configuration-legality' -- PLENA's, where configuration is
+    // fixed when the design is built. Same box, different thing. The ruling
+    // separates them: `configuration-state-legality' is the new class for a
+    // state the machine carries and republishes at run time, and
+    // `build-configuration-legality' keeps its old meaning, what THIS BUILD
+    // implements (PLENA's `isa_v_ele_op_available' stays there, and so do the
+    // two Zve32x entries at the end of this section, which are about the
+    // profile compiled in and not about a value in a register). EVERY property
+    // here therefore carries its own `semantic_class' line, so which of the two
+    // it is can be read off the property and not counted back to a banner.
     //
     // All fields per the header table, and `vtype.vlmul' is [2:0], NOT [5:3].
     //
-    // semantic_class:        build-configuration-legality
+    // semantic_class:        configuration-state-legality
     // semantic_domain:       configuration
     // evidence_origin:       external-normative-document
     // evidence_locator:      RVV v1.0 §3.4 (vtype layout and fields)
@@ -439,6 +448,7 @@ module rvvcore_spec(
     // The frontend zeroes vl only (RvvFrontEnd.sv:236-242), so this is
     // expected to be refuted. It is written as promised, per PLAN-1b: a
     // promise the implementation contradicts is a result.
+    // semantic_class:        configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.4 (vill: remaining vtype bits shall be zero)
     rvvcore_published_vill_zeroes_vtype: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid && config_state[29]
@@ -448,6 +458,7 @@ module rvvcore_spec(
     // Same clause on the other channel -- the value actually written into the
     // host's vtype CSR. A different channel is a different entry, not a
     // rewording of one.
+    // semantic_class:        configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.4 (vill: remaining vtype bits shall be zero)
     rvvcore_vcsr_vill_zeroes_vtype: assert property (@(posedge clk) disable iff (!rstn)
         vcsr_valid && vector_csr[29]
@@ -455,6 +466,7 @@ module rvvcore_spec(
              && vector_csr[2:0]   == 3'b000);
 
     // Table 3 reserves every vsew encoding whose high bit is one.
+    // semantic_class:        configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.1 Table 3
     rvvcore_published_vsew_defined: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid && !config_state[29] |-> !config_state[8]);
@@ -462,6 +474,7 @@ module rvvcore_spec(
     // vlmul=3'b100 is reserved outright; Zve32x has ELEN=32 and SEWMIN=8, so
     // LMUL=1/8 (3'b101) is below SEWMIN/ELEN=1/4 and reserved for this
     // profile too.
+    // semantic_class:        configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.2 (vlmul encodings; LMUL < SEWMIN/ELEN reserved)
     rvvcore_published_vlmul_supported: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid && !config_state[29]
@@ -470,12 +483,14 @@ module rvvcore_spec(
     // vl never exceeds this build's largest possible VLMAX:
     // LMUL_max * VLEN / SEW_min = 8 * 128 / 8 = 128. The field is eight bits
     // wide and can express 129..255, so the bound excludes something.
+    // semantic_class:        configuration-state-legality
     // evidence_locator:      RVV v1.0 §6.3 rule 5(c); §3.4.2 (VLMAX)
     rvvcore_published_vl_within_vlmax: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid |-> config_state[28:21] <= 8'd128);
 
     // Zve32x supports EEW 8/16/32 only, so a settled legal state cannot carry
     // SEW=64 (RVVSEW::SEW64 = 3'b011).
+    // semantic_class:        build-configuration-legality
     // evidence_locator:      RVV v1.0 §18.2 Table 19 (Zve32x: FP64=N, ELEN=32)
     rvvcore_zve32x_no_sew64_published: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid && !config_state[29] |-> config_state[8:6] != 3'b011);
@@ -489,6 +504,7 @@ module rvvcore_spec(
     // life of the build. The decode boundary's `coral_zve32x_no_fp_decode'
     // says the FP encodings do not decode; this says the FP RESULT PATH never
     // fires, one channel further out.
+    // semantic_class:        build-configuration-legality
     // evidence_locator:      RVV v1.0 §18.2 Table 19; §18.2 (Zve32x excludes §16.2 FP scalar move)
     rvvcore_zve32x_no_fp_writeback: assert property (@(posedge clk) disable iff (!rstn)
         !async_frd_valid);

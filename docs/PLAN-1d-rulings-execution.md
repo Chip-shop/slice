@@ -49,7 +49,7 @@ frontend——新增两条的形状与相邻既有条目逐字同构,风险在"�
 
 - `tpu_empty_weight_cmd_quiet`:观察物改为
   `u_dut.systolic_inst.pe_enabled == 2'b00`(网表里 `pe_enabled` 是
-  `\systolic$tpu.systolic_inst` 内的 `reg [1:0]`,design.v:4821),命令后
+  `\systolic$tpu.systolic_inst` 内的 `reg [1:0]`,design.v:4820),命令后
   `##2` 检(缓冲第一拍寄脉冲与载荷 unified_buffer.sv:181-188,阵列第二拍寄
   使能 systolic.sv:141-153)。**前件窄化为「空间维为零」**
   (`(transpose && row==0) || (!transpose && col==0)`),与同文件

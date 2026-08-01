@@ -47,6 +47,33 @@ SVA),**constraint** = 逐模块生成物。冻结的 157 条是 PLENA 的 **arch
 (2026-08-01 后续:tsv 已废,`reference_type` 与其余四字段随迁至各 spec 的
 kind section 注释,见 `BENCHMARK.md`。)
 
+### 修订 2026-08-01(二,Leiqi 裁定):新立 `configuration-state-legality`(16 → 17 类)
+
+**运行时配置态合法性独立成一类,对参照系 R2 的贴合度是「高」。** R2
+(§3.4 vtype/vill、§6.3 vl 约束)说的是**机器在运行中携带、并且会重新发布
+出去的架构状态**是否合法。此前 12 类里没有这一格,只有 PLENA 那格**编译期**
+的 `build-configuration-legality`;当时的处置是"同名不同物,归入但必须披露
+差异",贴合度按下方 A 表记为**低**。coral-npu 是第一颗真的携带运行时向量
+状态的芯片(vill/vsew/vlmul/vl 经 `config_state` 与 `vector_csr` 两条通道
+广播过芯片边缘),这一格因此有了真实住户,不再是借住。
+
+**两类的区别一句话**:`configuration-state-legality` 约束的是设计**在运行中
+持有并广播的一个状态值**(一条 vsetvl 就能换掉它);
+`build-configuration-legality` 约束的是**这份 build 编译进来了什么**(要换它
+得重新综合)。前者的合法性由 ISA 手册的 vtype 条款定,后者由 profile 或宏
+定义定。
+
+| 类 | 对 R2 贴合度 | 谁在里面 |
+|---|---|---|
+| `configuration-state-legality`(新) | **高** | coral 顶层 5 条(k20–k24:vill×2 通道 / vsew / vlmul / vl)+ coral decode 边界 5 条(c3b vill、c13 vsew、c14 与新增的 c14-arch lmul、c15 vl) |
+| `build-configuration-legality`(原) | 低(对 R2) | PLENA 的 `isa_v_ele_op_available` 与 `isa_decode_v_ele_op_available`(MAMBA 宏门控)+ coral 两边界各 2 条 Zve32x profile 条目(无 FP 译码/写回、无 SEW=64) |
+
+**PLENA 冻结的 157 条不因此改动一个字**:它那一条仍在
+`build-configuration-legality`,A 表该行的条数与贴合度按当时口径原样保留。
+新类只影响 2026-08-01 之后写的 coral 两份 spec——**只迁 `semantic_class`
+注释行,性质本体一字未动**,逐字节核对输出在
+`docs/PLAN-1d-rulings-execution.md`。
+
 ---
 
 ## A 归入表 —— 能归进参照系的 6 类,41 条
@@ -58,7 +85,7 @@ kind section 注释,见 `BENCHMARK.md`。)
 | `illegal-encoding-inertness` | 2 | **R7** | 高 | 非法编码不得产生副作用 |
 | `issue-exclusivity` | 10 | **R1** | 中 | `isa_matrix_alone`:同一拍不得同时发两类执行操作。RVV 由"一条指令一个操作"的格式隐含,PLENA 写在**已译码包**上,故是 R1 在译码后形态上的表达 |
 | `operand-addressability` | 7 | **R3** | 高 | `msram_raddr_in_range`:地址落在 `MATRIX_SRAM_DEPTH` 内,对应 RVV 的寄存器号合法 |
-| `build-configuration-legality` | 1 | **R2** | **低** | RVV 的 vtype/vill 是**运行时**配置状态;PLENA 只有**构建期**参数合法性。同名不同物,归入但必须披露此差异 |
+| `build-configuration-legality` | 1 | **R2** | **低** | RVV 的 vtype/vill 是**运行时**配置状态;PLENA 只有**构建期**参数合法性。同名不同物,归入但必须披露此差异。**2026-08-01 裁定**:运行时那一半已独立成 `configuration-state-legality`(见上方修订二),本行仍是编译期的那一半,条数与贴合度不变 |
 
 `access-well-formedness`(5 条)一度考虑归 R5。**未归入**:R5 是"向量访存的
 寻址模式与对齐",PLENA 这 5 条是 SRAM 端口请求的良构性(req/we/addr 的组合

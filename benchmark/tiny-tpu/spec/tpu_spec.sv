@@ -218,10 +218,11 @@ module tpu_spec(
   // =====================================================================
   // illegal-encoding-inertness
   //
-  // A zero-sized weight-read command names no elements and therefore must
-  // not start an array transaction. `ub_rd_col_size_valid_out' is the
-  // command-specific launch pulse, so this assertion does not confuse an
-  // unrelated read channel already in flight with the empty command.
+  // A read command that names no elements must not put the machine to work.
+  // Each of the two array-feeding channels says that on the thing it can be
+  // observed on: the weight channel on the array's column enables, which its
+  // command-specific launch pulse carries a payload for, and the input
+  // channel, which has no launch pulse at all, on the stream itself.
   //
   // semantic_class:        illegal-encoding-inertness
   // semantic_domain:       interface
@@ -231,10 +232,34 @@ module tpu_spec(
   // reference_type:        R7
   // =====================================================================
 
+  // REWRITTEN 2026-08-01 (ruling E2). The first version of this entry observed
+  // the launch pulse `ub_rd_col_size_valid_out' and was refuted, which is kept
+  // in the record as a design finding rather than deleted: that pulse is
+  // registered from `(ub_rd_start_in && ub_ptr_select == 9'd1)' and mentions no
+  // size at all (unified_buffer.sv:185), so an empty weight command raises it
+  // exactly like a full one.
+  //
+  // What the design does promise sits one step along the same wire. The pulse
+  // carries a payload, `ub_rd_col_size_out = ub_rd_transpose ? ub_rd_row_size :
+  // ub_rd_col_size' (unified_buffer.sv:186-187) -- the SPATIAL dimension of the
+  // command, the one that has to fit the array's two columns -- and the array
+  // decodes it into its column enables: 1 -> 2'b01, 2 -> 2'b11, anything else
+  // -> 2'b00 (systolic.sv:141-153). A weight command whose spatial dimension is
+  // zero names no column, so the array must be left disabled. The enable
+  // register is named hierarchically, like every other assertion in this file.
+  //
+  // The antecedent names the SPATIAL dimension rather than "either dimension is
+  // zero", exactly as `tpu_systolic_shape_fits' does and for the same reason:
+  // which of row/col is spatial is what `ub_rd_transpose' selects, and the
+  // other one is the time dimension, which the column enables know nothing
+  // about. Two cycles: the buffer registers pulse and payload at the first
+  // edge, the array registers its enables at the second.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:181-188 (pulse and its payload); rtl/src/src/systolic.sv:141-153 (col_size -> pe_enabled)
   tpu_empty_weight_cmd_quiet: assert property (@(posedge clk) disable iff (rst)
       ub_rd_start_in && ub_ptr_select == 9'd1 &&
-      (ub_rd_row_size == 16'd0 || ub_rd_col_size == 16'd0)
-          |=> !u_dut.ub_rd_col_size_valid_out);
+      ((ub_rd_transpose && ub_rd_row_size == 16'd0) ||
+       (!ub_rd_transpose && ub_rd_col_size == 16'd0))
+          |-> ##2 u_dut.systolic_inst.pe_enabled == 2'b00);
 
   // The same sentence on the input channel -- a different channel is a new
   // entry, not a rewording (the precedent is plena_spec's undecoded-opcode
@@ -245,11 +270,21 @@ module tpu_spec(
   // the command because the command's registers are latched at the first
   // edge and read by the streaming logic at the second -- the first cycle
   // still shows whatever the previous command was doing.
+  //
+  // GUARD ADDED 2026-08-01 (ruling E2): `##1 !ub_rd_start_in', the same
+  // "not superseded" antecedent the two accepted siblings in the
+  // interface-handshake section carry, with the same wording of the reason
+  // there -- it is stronger than the promise needs (only a second command for
+  // THIS channel could supersede it) and is chosen because it needs no state
+  // to say. Without it a non-empty command arriving in the cycle after the
+  // empty one refutes this entry for putting the channel on the air, which is
+  // the correct behaviour for THAT command and says nothing about this one.
+  // The cycle checked is unchanged: command + 2.
   // evidence_locator:      rtl/src/src/unified_buffer.sv:301-339,486-501
   tpu_empty_input_cmd_quiet: assert property (@(posedge clk) disable iff (rst)
-      ub_rd_start_in && ub_ptr_select == 9'd0 &&
-      (ub_rd_row_size == 16'd0 || ub_rd_col_size == 16'd0)
-          |-> ##2 (!u_dut.ub_rd_input_valid_out_0 &&
+      (ub_rd_start_in && ub_ptr_select == 9'd0 &&
+       (ub_rd_row_size == 16'd0 || ub_rd_col_size == 16'd0)) ##1 !ub_rd_start_in
+          |-> ##1 (!u_dut.ub_rd_input_valid_out_0 &&
                    !u_dut.ub_rd_input_valid_out_1));
 
   // =====================================================================

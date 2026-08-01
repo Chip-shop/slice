@@ -61,8 +61,8 @@ PLENA_full 81→112;全库 120→168(+48)。既有 120 条逐字节核对不动;
 **优先级裁定(2026-08-01 晚)**:PLENA 三个子模块 benchmark
 (systolic/mcu/fp_sfu)降为**工具测试夹具**——当初就是为快速测试工具写
 的,不再投入 spec,其空格子(含 numeric-format 的两份标准文档)不再追。
-正事是三颗芯片:PLENA_full(112)、coral-npu(16,但零传播——边界立在
-叶子模块)、tiny-tpu(11)。
+正事是三颗芯片:PLENA_full(112)、coral-npu(顶层 32,已有真实传播;
+decode 21 为次级视图)、tiny-tpu(20)。
 
 **进行中 → [PLAN-1c-chip-boundaries.md](PLAN-1c-chip-boundaries.md)**:
 C0 vd 返修 → C1 coral 顶层边界(主攻:RvvCore top,验收硬杠=出现真实

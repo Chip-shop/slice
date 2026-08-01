@@ -8,7 +8,7 @@ subjects of "The other subjects":
 
 | | top | intent | 类 |
 |---|---|---|---|
-| `PLENA_full` | the whole chip | 81 | 11 |
+| `PLENA_full` | the whole chip | 112 | 11 |
 | `PLENA_systolic` | the systolic array | 9 | 2 |
 | `PLENA_mcu` | the matrix compute unit | 11 | 5 |
 | `PLENA_fp_sfu` | the scalar special-function unit | 9 | 6 |
@@ -78,14 +78,30 @@ The distinction matters: a per-code table must say which of the two it is.
 
 ## The other subjects
 
-| | upstream | state |
-|---|---|---|
-| `coral-npu` | public | 4 spec entries; the first whose evidence is an approved external standard rather than the design itself |
-| `tiny-tpu` | public | 6 spec entries, written from zero in the B5 audit (boundary inventory in docs/benchmark-coverage.md) |
+| | upstream | top | intent | 类 |
+|---|---|---|---|---|
+| `coral-npu` | public | `RvvCore` (the chip) | 32 | 10 |
+| `tiny-tpu` | public | `tpu` (the chip) | 20 | 6 |
 
 coral-npu exists to close the gap PLENA cannot: a rule read out of an
 implementation and then proved against that implementation is close to
-circular, and PLENA shipped no architecture document.
+circular, and PLENA shipped no architecture document. tiny-tpu's 20 entries
+were written from zero in the B5 audit and extended twice since; the boundary
+inventory for both is in `docs/benchmark-coverage.md`.
+
+**coral-npu's chip table is the top boundary and nothing else** (ruled
+2026-08-01). The folder holds a second, NESTED boundary — the arithmetic
+decode unit, `spec/decode_ari_spec.sv`, 21 entries — and `config.mk` explains
+how to point the tool at it. That boundary is a SECONDARY DIAGNOSTIC VIEW, in
+exactly the position the three PLENA submodule benchmarks now occupy: it
+exists because it is where the RVV clauses are checkable one field at a time,
+it is not a transport argument (its properties stop in the single module they
+wrap), and it does not enter the chip table. `scripts/table.py` enforces that
+by reading kinds only from the specification declaring `config.mk`'s `TOP`.
+Whoever runs the decode boundary archives its product and log first: both are
+keyed on BENCH, so the second run overwrites the first, and a number that
+cannot be reproduced is not a number. Nested views sit side by side and are
+never added — the rule that already governs the four PLENA cuts.
 
 Our own known-answer corpora are **not** here — they belong to the tool and
 live in `test/tools/`.

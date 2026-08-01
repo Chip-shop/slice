@@ -6,6 +6,11 @@ and the benchmark's own specification, where each property's kind is the
 section it sits in. There is no separate inventory to drift out of sync: the
 corpus is the inventory.
 
+Which specification is "the benchmark's own" is decided by `config.mk': the
+table is about the boundary whose top module the tool was pointed at, and only
+that one. A folder may hold other boundaries of the same design; each is its
+own run and its own table.
+
 One table per benchmark, written to log/<bench>/table.md and printed. The
 benchmarks are nested views of one design; their tables sit side by side and
 are never summed.
@@ -24,27 +29,72 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 LABEL = re.compile(r"^\s*([A-Za-z_]\w*)\s*:\s*(assert|assume)\s+property")
 CLASS = re.compile(r"^\s*//\s*semantic_class:\s*(\S+)")
+TOP = re.compile(r"^\s*TOP\s*:?=\s*(\S+)")
 
 
-def kinds(bench):
+class Ledger(Exception):
+    """The corpus and the table disagree. Never resolved by dropping a row."""
+
+
+def boundary(bench):
+    """(top module, the one specification file) this benchmark's table is about.
+
+    A benchmark is ONE top module plus the intent stated at its boundary, and
+    `config.mk' names that top. Globbing every `spec/*.sv' instead was two
+    accounting bugs at once: an extension batch written against its own top
+    contaminated a frozen chip's table (116 intents where the corpus has 112),
+    and coral-npu's two NESTED boundaries were summed into single rows -- the
+    thing Agent.md rule 7 forbids outright. So the top is read from config.mk
+    and the kinds come from the file that declares it, alone. The other spec
+    files in the folder are other boundaries; each gets its own run and its own
+    table, side by side, never added.
+    """
+    config = os.path.join(ROOT, "benchmark", bench, "config.mk")
+    if not os.path.exists(config):
+        raise Ledger(f"{bench}: no config.mk, so no declared boundary")
+    top = None
+    for line in open(config):
+        hit = TOP.match(line)
+        if hit:
+            top = hit.group(1)
+    if top is None:
+        raise Ledger(f"{bench}: config.mk declares no TOP")
+    declares = re.compile(r"^\s*module\s+%s\b" % re.escape(top), re.M)
+    found = [path for path in sorted(glob.glob(
+        os.path.join(ROOT, "benchmark", bench, "spec", "*.sv")))
+        if declares.search(open(path).read())]
+    if len(found) != 1:
+        raise Ledger(f"{bench}: TOP={top} is declared by {len(found)} of "
+                     f"benchmark/{bench}/spec/*.sv, expected exactly one")
+    return top, found[0]
+
+
+def kinds(path):
     """property label -> kind, read off the specification itself.
 
     A `semantic_class:' line in a section banner sets the kind for what
-    follows; the same line directly above one property overrides it there.
+    follows; the same line above one property overrides it from there on.
     That is the whole format.
+
+    A property under no such line is an error and not a silent skip: the table
+    would still add up, and would no longer be exhaustive over the corpus.
     """
     mapping = {}
-    for path in sorted(glob.glob(
-            os.path.join(ROOT, "benchmark", bench, "spec", "*.sv"))):
-        current = None
-        for line in open(path):
-            hit = CLASS.match(line)
-            if hit:
-                current = hit.group(1)
-                continue
-            hit = LABEL.match(line)
-            if hit:
-                mapping[hit.group(1)] = current or "unclassified"
+    current = None
+    for line in open(path):
+        hit = CLASS.match(line)
+        if hit:
+            current = hit.group(1)
+            continue
+        hit = LABEL.match(line)
+        if hit:
+            if current is None:
+                raise Ledger(
+                    f"{os.path.relpath(path, ROOT)}: property "
+                    f"`{hit.group(1)}' carries no `semantic_class:' line; a "
+                    "table that drops it is no longer exhaustive over the "
+                    "corpus")
+            mapping[hit.group(1)] = current
     return mapping
 
 
@@ -58,7 +108,8 @@ def table(bench):
     if not os.path.exists(log):
         return None
     data = json.load(open(log))
-    kind = kinds(bench)
+    top, spec = boundary(bench)
+    kind = kinds(spec)
 
     rows = collections.defaultdict(lambda: collections.Counter())
     seen = collections.defaultdict(set)
@@ -80,7 +131,7 @@ def table(bench):
 
     intents = collections.Counter(kind.values())
 
-    lines = [f"# {bench}", "",
+    lines = [f"# {bench} (top = {top})", "",
              "| kind | intents | equivalent | partial | notices |",
              "|---|---:|---:|---:|---:|"]
     order = sorted(intents, key=lambda k: (-intents[k], k))
@@ -98,6 +149,10 @@ def table(bench):
     lines.append("equivalent/partial count LANDINGS (property x instance), "
                  "intents count properties; the columns deliberately do not "
                  "share a denominator.")
+    lines.append("")
+    lines.append(f"kinds read from {os.path.relpath(spec, ROOT)}, the one "
+                 f"specification declaring TOP={top}. Another boundary of the "
+                 "same design is another table, side by side, never added.")
     return "\n".join(lines) + "\n"
 
 
@@ -111,7 +166,12 @@ def main():
         return 1
     status = 0
     for bench in benches:
-        rendered = table(bench)
+        try:
+            rendered = table(bench)
+        except Ledger as complaint:
+            print(f"LEDGER: {complaint}", file=sys.stderr)
+            status = 1
+            continue
         if rendered is None:
             print(f"{bench}: no transport.json under log/", file=sys.stderr)
             status = 1

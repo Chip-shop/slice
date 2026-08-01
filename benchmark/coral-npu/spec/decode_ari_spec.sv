@@ -15,6 +15,16 @@
 // our say-so. Each property below therefore carries the clause it comes from,
 // and `evidence_independence = true' is claimable here for the first time.
 //
+// WITH TWO EXCEPTIONS, ADDED 2026-08-01 and marked at the properties
+// themselves: `coral_valid_lmul_supported' and `coral_vadd_group_alignment'
+// read a field this design DERIVES (its reduced effective LMUL) rather than
+// the architectural one, so their source is the design's own declaration and
+// they carry `evidence_independence = false'. The clause each of them was
+// written from is stated over the architectural field instead, by the two
+// `_arch' entries added beside them. Keeping both, rather than repairing the
+// old pair in place, is what lets the file stay honest about which of the two
+// values a reader is being shown.
+//
 // SCOPE. The declared subset is the integer configuration this build
 // implements: `VLEN_128', `ZVE32F_ON' off, so the floating-point instruction
 // families are not merely unimplemented, they are absent from the encoding
@@ -37,6 +47,39 @@
 // Widths are computed from `rvv_backend.svh' and `rvv_backend_define.svh'
 // under `VLEN_128'; the layout is stated here so a reader can check the bit
 // numbers rather than trust them.
+//
+// `arch_state' is itself a packed struct (`RVVConfigState',
+// `rvv_backend.svh:65-80'), and a packed struct lays its FIRST-declared member
+// in the MOST significant bits. With `VLEN_128' the widths are `VL_WIDTH =
+// $clog2(128)+1 = 8' and `VSTART_WIDTH = $clog2(128) = 7'
+// (`rvv_backend_define.svh:153-154'), and `ZVE32F_ON' is off so `frm' is
+// compiled out. Summing from the top gives the thirty bits:
+//
+//     [29]     vill        1
+//     [28:21]  vl          8   (VL_WIDTH)
+//     [20:14]  vstart      7   (VSTART_WIDTH)
+//     [13]     ma          1
+//     [12]     ta          1
+//     [11:10]  xrm         2   (RVVXRM)
+//     [ 9]     xsat        1
+//     [ 8: 6]  sew         3   (RVVSEW: SEW8=0, SEW16=1, SEW32=2, SEW64=3)
+//     [ 5: 3]  lmul        3   (RVVLMUL)
+//     [ 2: 0]  lmul_orig   3   (RVVLMUL)
+//                        ----
+//                          30  = the declared width of `arch_state', which is
+//                                the check.
+//
+// ONE TRAP WORTH STATING LOUDLY, and it is the reason two entries below exist
+// in two versions. The RVV architectural field `vtype.vlmul' is `lmul_orig',
+// i.e. **[2:0]**. `lmul' at [5:3] is coral's own EFFECTIVE LMUL, recomputed
+// from `vl' when `REDUCE_LMUL' is on -- it is on, and the recomputation is
+// `RvvFrontEnd.sv:250' (lmul := lmul_orig) followed by `:254' onwards (reduce
+// it against vl). An entry stated over [5:3] is therefore about a value the
+// DESIGN declares it computes; only an entry stated over [2:0] is about the
+// architectural field a clause of the standard speaks of. The RVVLMUL encoding
+// is the standard's signed vlmul (RVV v1.0 §3.4.2): 000=1, 001=2, 010=4,
+// 011=8, 100=reserved, 101=1/8, 110=1/4, 111=1/2. The same trap is stated in
+// `rvvcore_spec.sv''s header, where every vtype entry reads [2:0].
 //
 // THE PROPERTIES ARE GROUPED BY KIND, one section per kind, and each
 // section's banner carries the kind's provenance as `// field: value' lines,
@@ -131,6 +174,17 @@ module decode_ari_spec(
     // Field placement per the header comment above: funct3 is inst[69:67]
     // (inst.bits[7:5], rvv_backend_decode_unit_ari.sv:98).
     //
+    // TWO CLASSES SIT UNDER THIS BANNER since the 2026-08-01 ruling that split
+    // `configuration-state-legality' (RUNTIME architectural vector state -- the
+    // vill/vsew/vlmul/vl family, which coral carries and PLENA has no
+    // equivalent of) out of `build-configuration-legality' (what THIS BUILD
+    // implements, the box PLENA's `isa_v_ele_op_available' occupies). The two
+    // Zve32x entries here -- no FP decode, no SEW=64 decode -- are the second
+    // kind and keep this banner's class; the four vill/vsew/vlmul/vl entries
+    // are the first kind. Rather than move statements around, EVERY property in
+    // this section carries its own `semantic_class' line, so the reader and the
+    // table script read the same answer without counting back to a banner.
+    //
     // semantic_class:        build-configuration-legality
     // semantic_domain:       configuration
     // evidence_origin:       external-normative-document
@@ -139,12 +193,14 @@ module decode_ari_spec(
     // reference_type:        R2
     // =====================================================================
 
+    // semantic_class:        build-configuration-legality
     coral_zve32x_no_fp_decode: assert property (@(posedge clk)
         inst_valid && (inst[69:67] == 3'b001 || inst[69:67] == 3'b101)
             |-> !lcmd_valid);
 
     // RVV v1.0 §3.4.4 requires a vtype-dependent instruction to raise an
     // illegal-instruction exception while vill is set. `vill' is inst[29].
+    // semantic_class:        configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.4
     coral_vill_rejects_arithmetic: assert property (@(posedge clk)
         inst_valid && inst[88:87] == 2'b10 &&
@@ -152,25 +208,59 @@ module decode_ari_spec(
 
     // A non-vill architectural state cannot carry a reserved vsew value.
     // Table 3 reserves every encoding whose high bit is one.
+    // semantic_class:        configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.1 Table 3
     coral_valid_vsew_defined: assume property (@(posedge clk)
         inst_valid && !inst[29] |-> !inst[8]);
 
     // Zve32x has ELEN=32. Besides the universally reserved 3'b100, LMUL=1/8
     // is below SEWMIN/ELEN=1/4 and is reserved for this profile.
-    // evidence_locator:      RVV v1.0 §3.4.2 (LMUL encodings and ELEN=32 minimum)
+    //
+    // PROVENANCE DOWNGRADED 2026-08-01 (ruling E1), STATEMENT UNTOUCHED. The
+    // field selected here is inst[5:3], and per this file's header that is NOT
+    // the architectural `vtype.vlmul': it is coral's EFFECTIVE LMUL, reduced
+    // from vl because `REDUCE_LMUL' is on (RvvFrontEnd.sv:250 assigns
+    // lmul := lmul_orig, :254 onwards reduces it). What this entry constrains
+    // is therefore a value the DESIGN declares it computes, and the design's
+    // declaration is its source; RVV §3.4.2 remains as background for why those
+    // two encodings are reserved at all, not as the clause this entry cites.
+    // The architectural reading of the same clause is the separate entry
+    // `coral_valid_lmul_supported_arch' below, which does carry §3.4.2 and
+    // claims independence.
+    // semantic_class:        configuration-state-legality
+    // evidence_origin:       design-declaration
+    // evidence_locator:      RvvFrontEnd.sv:250,254 (lmul = effective LMUL, REDUCE_LMUL=1); RVV v1.0 §3.4.2 as background
+    // evidence_independence: false
     coral_valid_lmul_supported: assume property (@(posedge clk)
         inst_valid && !inst[29]
             |-> inst[5:3] != 3'b100 && inst[5:3] != 3'b101);
 
+    // Added 2026-08-01 (ruling E1). The same clause read on the architectural
+    // field: `vtype.vlmul' is `lmul_orig' = inst[2:0], the last member of
+    // `RVVConfigState' and the one the standard speaks of. 3'b100 is reserved
+    // outright; 3'b101 is LMUL=1/8, below SEWMIN/ELEN = 8/32 = 1/4, so it is
+    // reserved for a Zve32x build too. This is a new entry rather than a repair
+    // of the one above because the two select two DIFFERENT VALUES of the same
+    // command -- what the architecture configured, and what this decoder will
+    // act on -- and constraining one says nothing about the other.
+    // semantic_class:        configuration-state-legality
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §3.4.2 (vlmul encodings; LMUL < SEWMIN/ELEN reserved)
+    // evidence_independence: true
+    coral_valid_lmul_supported_arch: assume property (@(posedge clk)
+        inst_valid && !inst[29]
+            |-> inst[2:0] != 3'b100 && inst[2:0] != 3'b101);
+
     // vl never exceeds this build's largest possible VLMAX:
     // LMUL_max * VLEN / SEW_min = 8 * 128 / 8 = 128.
+    // semantic_class:        configuration-state-legality
     // evidence_locator:      RVV v1.0 §6.3 rule 5(c); §3.4.2 (VLMAX)
     coral_vl_within_build_max: assume property (@(posedge clk)
         inst_valid |-> inst[28:21] <= 8'd128);
 
     // Zve32x supports EEW 8/16/32 only. A command presented under SEW=64
     // therefore cannot be accepted by this arithmetic decoder.
+    // semantic_class:        build-configuration-legality
     // evidence_locator:      RVV v1.0 §18.2 Table 19
     coral_zve32x_no_sew64_decode: assert property (@(posedge clk)
         inst_valid && inst[88:87] == 2'b10 &&
@@ -266,7 +356,20 @@ module decode_ari_spec(
     // (inst[64:62]/inst[72:70]/inst[77:75]). vlmul is arch_state's low field,
     // inst[5:3], encoded per RVV §3.4.2 as 001=2, 010=4, 011=8.
     //
-    // evidence_locator:      RVV v1.0 §3.4.2; §5.2; §11.1
+    // PROVENANCE DOWNGRADED 2026-08-01 (ruling E1), STATEMENT UNTOUCHED. The
+    // selector below is inst[5:3], which this file's header shows is coral's
+    // EFFECTIVE LMUL (reduced from vl, `REDUCE_LMUL' on, RvvFrontEnd.sv:250,254)
+    // and not the architectural `vtype.vlmul' = lmul_orig = inst[2:0]. Alignment
+    // stated against the reduced value is WEAKER than the clause asks: an
+    // architectural LMUL=8 whose vl reduces the effective LMUL to 2 is checked
+    // here for an even vd only. The entry is kept as written, because the
+    // reduced value is what this decoder acts on and the design declares that it
+    // computes it -- but its source is that declaration; §5.2 stays as
+    // background for what group alignment means. The architectural reading is
+    // the separate entry `coral_vadd_group_alignment_arch' below.
+    // evidence_origin:       design-declaration
+    // evidence_locator:      RvvFrontEnd.sv:250,254 (inst[5:3] = effective LMUL, REDUCE_LMUL=1); RVV v1.0 §5.2; §11.1 as background
+    // evidence_independence: false
     coral_vadd_group_alignment: assert property (@(posedge clk)
         inst_valid && inst[88:87] == 2'b10 &&
         inst[69:67] == 3'b000 && inst[86:81] == 6'b000000 &&
@@ -276,6 +379,32 @@ module decode_ari_spec(
           (inst[63:62] != 2'b00 || inst[71:70] != 2'b00 ||
            inst[76:75] != 2'b00)) ||
          (inst[5:3] == 3'b011 &&
+          (inst[64:62] != 3'b000 || inst[72:70] != 3'b000 ||
+           inst[77:75] != 3'b000))) |-> !lcmd_valid);
+
+    // Added 2026-08-01 (ruling E1): the same clause on the architectural field.
+    // `vtype.vlmul' is `lmul_orig' = inst[2:0], the last member of
+    // `RVVConfigState' (see this file's header), encoded per RVV §3.4.2 as
+    // 001=2, 010=4, 011=8 -- the same three encodings, read one field lower.
+    // The register bits tested are unchanged from the derivation above, because
+    // alignment is a property of the register NUMBER and not of the LMUL
+    // selector: LMUL=2 tests bit [0] of each field (inst[62]/inst[70]/inst[75]),
+    // LMUL=4 bits [1:0] (inst[63:62]/inst[71:70]/inst[76:75]), LMUL=8 bits [2:0]
+    // (inst[64:62]/inst[72:70]/inst[77:75]). This is the entry §3.4.2 and §5.2
+    // actually support, and it is where `evidence_independence' belongs; the
+    // effective-LMUL entry above is design-declared and weaker.
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §3.4.2 (vlmul encoding); §5.2 (register group alignment); §11.1 (vadd encoding)
+    // evidence_independence: true
+    coral_vadd_group_alignment_arch: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        inst[69:67] == 3'b000 && inst[86:81] == 6'b000000 &&
+        ((inst[2:0] == 3'b001 &&
+          (inst[62] || inst[70] || inst[75])) ||
+         (inst[2:0] == 3'b010 &&
+          (inst[63:62] != 2'b00 || inst[71:70] != 2'b00 ||
+           inst[76:75] != 2'b00)) ||
+         (inst[2:0] == 3'b011 &&
           (inst[64:62] != 3'b000 || inst[72:70] != 3'b000 ||
            inst[77:75] != 3'b000))) |-> !lcmd_valid);
 
