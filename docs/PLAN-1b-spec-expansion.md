@@ -134,6 +134,11 @@ TOTAL baseline=120 current=168 mismatch=0
 零个重复 body。本计划按授权不运行 transport/elaborate/make;语法与
 落地数归 PLAN.md §0 已批的六个验收跑。
 
+完成性复核补记(2026-08-01):PLENA_full 六处共享出处块原沿用不存在的
+`rtl/src/{definitions,memory,frontend}` 旧路径;已按当前 checkout 校正为
+`rtl/src/src/{definitions,memory,frontend}`。只改 `evidence_locator`,全部
+112 条 PLENA_full property body 与上述计数不变;所指文件均已逐一确认存在。
+
 ## 执行时的启动参数
 
 `model: "opus"` 显式;范围、红线、报告方式照上;完成后勾选本文件并附
