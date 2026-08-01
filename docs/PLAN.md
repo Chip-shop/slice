@@ -60,19 +60,18 @@ BLACKBOX-INTERFACE 能发;expr2verilog 位选差一已修(vendored)。
   6. A6 全量(等证书 intern 裁定)
   7. ext_20260801 批(独立 top、独立 run,照实报)
 
-## 4. 待裁定(问 Leiqi,按急缓排)
+## 4. 裁定与执行队列
 
-1. **PLENA_full 整芯片验收跑**(~7 分钟)——批了 §1 就收口。
-2. **irep 类型 intern**:证书体积 84–96% 在 landing 的 monitor 树上,
-   intern 是对的刀;但动它必须连独立复核器一起改,复核器已随 scripts
-   清空。裁:现在动(连复核器一起重建)还是等 §3 时代。
-3. **σ 接死合同并入产物**:836 条 design-stated assume 现只打 stdout;
-   并入 `module_spec.sv` 需定三件事——用哪个时钟、`sigma_tie_<n>` 全局
-   编号还是按实例、836 挂在哪个分母上。
-4. **`brk_sticky` 与 `isa_break_is_final` 同文重复**:合并则 82→81 并
-   更正已报数;保留则每个落点计两次。
-5. **already-local 的 JSON 导出**:三轴重构后只差一行,但会变 `--json`
-   字节;PD2-015 裁定的"单独统计"才能落地。
-6. **OCP MX / IEEE 754 文档入 RelatedWork/**:systolic/mcu 的
+**2026-08-01 已裁定四项**(执行队列在
+[PLAN-2b-ruled-fixes.md](PLAN-2b-ruled-fixes.md),**未启动**):
+already-local 现在加(R1);σ 合同并入产物、design-stated 单独一节、
+按实例编号、分母单列(R2);brk_sticky 合并 82→81,**等 1b 交货后执行**
+(R3);irep intern 拖到 §3 连复核器一起重建(已记入 §3.6)。
+
+**仍待裁定 / 待 Leiqi 动作:**
+
+1. **PLENA_full 整芯片验收跑**(~7 分钟)——1b 交货后连同五个 benchmark
+   重跑一并批。
+2. **OCP MX / IEEE 754 文档入 RelatedWork/**:systolic/mcu 的
    numeric-format 格子解封靠它。
-7. `table.py` 全覆盖红线是否重建(见 §3)。
+3. `table.py` 全覆盖红线是否重建(见 §3)。
