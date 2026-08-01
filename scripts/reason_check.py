@@ -72,25 +72,27 @@ CORPORA = [
             ("NO-SAME-CYCLE-WITNESS",
              ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
     }),
-    # 按类型学的固定回归(PD2-028 §2 追加)。每类一份最小设计,形状抄自
-    # 真实 intent 条目;期望值全部由实测确定后写下,不是先写期望再让代码
-    # 迎合它 —— 握手那一份的初始期望就是错的,已按实测改正。
+    # The per-taxonomy fixed regressions (added by PD2-028 §2). One minimal
+    # design per kind, shape copied from a real intent entry; every expected
+    # value was written down AFTER being measured, never written first and
+    # the code bent to it -- the handshake one's initial expectation was
+    # wrong and was corrected to the measurement.
     ("test/tools/class_r7_inertness.sv", "class_r7_inertness", {
-        ("p_r7", "u_dec", "opcode"): (None, []),      # R7:落到译码器
-        ("p_r7", "u_exe", "opcode"): (None, []),      # 不到执行单元,无码
+        ("p_r7", "u_dec", "opcode"): (None, []),      # R7: lands at the decoder
+        ("p_r7", "u_exe", "opcode"): (None, []),      # not at the exe unit, no code
     }),
     ("test/tools/class_handshake.sv", "class_handshake", {
         ("p_hs", "u_sink", "a_valid"): (None, []),
         ("p_hs", "u_sink", "a_ready"): (None, []),
-        ("p_hs", "u_stage", "a_ready"): (None, []),   # 握手对拆不开
+        ("p_hs", "u_stage", "a_ready"): (None, []),   # the pair cannot be split
     }),
     ("test/tools/class_payload.sv", "class_payload", {
-        ("p_payload", "u_cons", "payload"): (None, []),  # $stable 可表达
+        ("p_payload", "u_cons", "payload"): (None, []),  # $stable is expressible
         ("p_payload", "u_cons", "v"): (None, []),
     }),
     ("test/tools/class_transaction.sv", "class_transaction", {
-        ("p_tx", "u_port", "a_bits"): (None, []),     # 切片进去了
-        ("p_tx", "u_port", "valid"): (None, []),      # valid 留在发起方
+        ("p_tx", "u_port", "a_bits"): (None, []),     # goes in as a slice
+        ("p_tx", "u_port", "valid"): (None, []),      # valid stays with the issuer
     }),
     ("test/tools/class_access.sv", "class_access", {
         ("p_access", "u_arr", "req"): (None, []),
@@ -126,6 +128,51 @@ CORPORA = [
         ("xclk_control_bounded", "u_cons2", "source"):
             ("NO-SAME-CYCLE-WITNESS",
              ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
+    }),
+    # BLACKBOX-INTERFACE, which returned false unconditionally until
+    # PLAN-2-tool T5. One positive and four negatives: the attempt before this
+    # one could not fire on any input at all, so a detector with no controls
+    # is exactly what must not be trusted here.
+    ("test/tools/blackbox_unit.sv", "blackbox_unit", {
+        ("p_other", "u_bb", "other"):
+            ("BLACKBOX-INTERFACE", ["BLACKBOX-INTERFACE"]),
+        # A landing on the blackbox's own PORTS is an ordinary landing -- the
+        # interface contract survives the body being abstracted.
+        ("p_wdata", "u_bb", "wdata"): (None, []),
+        # The same refusal shape at modules that DO have a body. If any of
+        # these acquires the code, the criterion has become "every refusal".
+        ("p_wdata", "u_body", "wdata"): (None, []),
+        ("p_wdata", "u_wrap", "wdata"): (None, []),   # only an instance in it
+        ("p_wdata", "u_pass", "wdata"): (None, []),   # only an assign in it
+    }),
+    # The real select shapes, and what they actually produce (T6). Neither
+    # DYNAMIC-SELECT nor WIDTH-TYPE is among them, and the corpus header
+    # carries the census that says why: no port binding in any of the four
+    # subjects has a runtime index.
+    ("test/tools/select_shapes.sv", "select_shapes", {
+        # A packed 2-D lane -- mx_mini_systolic_array's PE feed.
+        ("p_lane", "u_2d", "vert"): ("COMPUTED-COMB", ["COMPUTED-COMB"]),
+        # A part select at a genvar offset -- mx_systolic_mcu.sv:287.
+        ("p_part", "u_ps", "v1_element"):
+            ("COMPUTED-COMB", ["COMPUTED-COMB"]),
+        # The implicit widening TODO.md 8 calls out: it carries.
+        ("p_exp", "u_exp", "signed_exp_a"): (None, []),
+    }),
+    # The T1 and T2 corpora, so that the whole set is driven from one command.
+    # Their real regressions are in C++ -- a prove verdict and a printed bit
+    # range are not reason codes -- but a transport that stopped carrying
+    # these would break both silently otherwise.
+    ("test/tools/assume_unit.sv", "assume_unit", {
+        ("p_accumulate", "u_pe", "acc_out"): (None, []),
+        ("a_no_reset", "u_pe", "rst"): (None, []),
+        ("p_clear_not_streaming", "u_pe", "clear_accumulator"): (None, []),
+    }),
+    ("test/tools/partial_unit.sv", "partial_unit", {
+        ("p_lane_high", "u_lane2", "in_top_element"): (None, []),
+        ("p_lane_low", "u_lane2", "in_top_element"): (None, []),
+        # Two runs of one signal: the monitor carries, the printed form does
+        # not. reason_check sees only the first half.
+        ("p_exp", "u_exp", "signed_exp_a"): (None, []),
     }),
 ]
 
