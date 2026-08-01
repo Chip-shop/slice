@@ -147,6 +147,19 @@ struct SignalFate {
     std::string witness;
     // Which of the three witness shapes, or empty. See ATTRIBUTION.md 2.
     std::string witnessKind;
+
+    // Which routing decisions this observation actually took.
+    //
+    // One tag per branch point that ROUTES a signal, named after the branch's
+    // file:line so the inventory and the measurement cannot drift. Formatting
+    // branches are not tagged -- they change how a thing is printed, never
+    // where it went.
+    //
+    // Exists to answer a question nobody could answer by reading: how many
+    // DISTINCT paths do 157 intent entries actually take through this code?
+    // The answer is whatever it is; the tags are emitted so it can be counted
+    // rather than guessed at.
+    std::vector<std::string> path;
 };
 
 // The highest-precedence code of a set: the label, where `reasons' is the

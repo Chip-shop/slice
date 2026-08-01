@@ -677,7 +677,10 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
                const std::function<irep_idt(const irep_idt&)>& canonical,
                const std::map<std::string, std::string>& clocks,
                const std::string& targetInstance) {
-    if (blackboxTarget) fate.reasons.push_back(ReasonCode::BlackboxInterface);
+    if (blackboxTarget) {
+        fate.path.push_back("blackbox");
+        fate.reasons.push_back(ReasonCode::BlackboxInterface);
+    }
 
     // The `disable iff' guard could not be carried. The transported property
     // would then abort on a condition the child does not have, which is not
@@ -688,11 +691,15 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
     // instance only through a register (14), or does not reach it at all
     // (18, e.g. `partition_a', a combinational submodule with no reset port).
     // Both were reported as having no reason at all before this.
-    if (isAbortAtom)
+    if (isAbortAtom) {
+        fate.path.push_back("abort-atom");
         fate.reasons.push_back(ReasonCode::DisableIffIncompatible);
+    }
 
-    if (inverse.constants.count(key))
+    if (inverse.constants.count(key)) {
+        fate.path.push_back("constant");
         fate.reasons.push_back(ReasonCode::Constant);
+    }
 
     // Timing. The base code is the ABSENCE of same-cycle evidence, not the
     // presence of a register: a port bound to a register's output is a
@@ -751,6 +758,7 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
         bool crosses = here != clocks.end() && there != clocks.end() &&
                        here->second != there->second;
 
+        fate.path.push_back(crosses ? "seq-crossclock" : "seq-registered");
         fate.reasons.push_back(crosses ? ReasonCode::CrossClock
                                        : ReasonCode::Registered);
         fate.witnessKind = "delayed-path";
@@ -787,10 +795,12 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
             "the parent computes what it drives into " + computed->second;
         fate.witnessKind = "computed-term";
         fate.witness = computed->second;
+        fate.path.push_back("computed");
         fate.reasons.push_back(ReasonCode::ComputedComb);
     }
 
     if (fate.reasons.empty()) {
+        fate.path.push_back("no-relation");
         // Nothing about this instance mentions the signal at all. Not a
         // refusal of anything -- the property simply has nothing to say
         // here, and this pair is `irrelevant' rather than `noticed'.
@@ -1028,6 +1038,8 @@ Transport transportDown(const automaton::Monitor& monitor,
         // from travelling at all.
         const auto inside = edge.instance + '.';
         if (fate.parentSignal.compare(0, inside.size(), inside) == 0) {
+            // already-local: 不是拒绝也不是映射,是第三种去向
+
             mentionsDriven = true;
             fate.childPort = fate.parentSignal;
             fate.through = BindingKind::Whole;
@@ -1038,6 +1050,7 @@ Transport transportDown(const automaton::Monitor& monitor,
 
         auto whole = inverse.whole.find(key);
         if (whole != inverse.whole.end()) {
+            fate.path.push_back("whole");
             fate.childPort = display(to_symbol_expr(whole->second)
                                          .get_identifier());
             fate.through = BindingKind::Whole;
@@ -1050,6 +1063,7 @@ Transport transportDown(const automaton::Monitor& monitor,
             // swap would leave it ill-typed.
             exprt replacement = whole->second;
             if (replacement.type() != symbol.type())
+                fate.path.push_back("typecast"),
                 replacement = typecast_exprt{replacement, symbol.type()};
 
             if (inverse.driven.count(
@@ -1066,6 +1080,7 @@ Transport transportDown(const automaton::Monitor& monitor,
 
         auto partial = inverse.partial.find(key);
         if (partial != inverse.partial.end()) {
+            fate.path.push_back("partial");
             // Some of its bits reach the child. Whether the PROPERTY reaches
             // it is a different question, and an answerable one: if every bit
             // the property reads lies inside one run the child carries, the
@@ -1074,6 +1089,7 @@ Transport transportDown(const automaton::Monitor& monitor,
             // about bits the child does not have and must not be carried.
             auto runs = inverse.slices.find(key);
             if (runs != inverse.slices.end()) {
+                fate.path.push_back("slice-runs");
                 for (const auto& run : runs->second) {
                     auto attempt = rewritten;
                     if (rebase(attempt.init, identifier, run.port,
@@ -1129,6 +1145,7 @@ Transport transportDown(const automaton::Monitor& monitor,
                 runs != inverse.slices.end() && !runs->second.empty();
 
             if (anyRunsRecorded) {
+                fate.path.push_back("read-outside");
                 fate.blockedBy =
                     "reaches the child only through a slice, and the property "
                     "reads outside it";
@@ -1141,6 +1158,7 @@ Transport transportDown(const automaton::Monitor& monitor,
                 }
                 fate.witness = "carried by " + carried.str();
             } else {
+                fate.path.push_back("shape-refused");
                 fate.blockedBy =
                     "the binding is a view the admitted fragment does not "
                     "certify";
@@ -1658,6 +1676,12 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
                             firstCode = false;
                             out << "\"" << toString(candidate) << "\"";
                         }
+                out << "]";
+            }
+            if (!fate.path.empty()) {
+                out << ", \"path\": [";
+                for (std::size_t k = 0; k < fate.path.size(); k++)
+                    out << (k ? ", " : "") << "\"" << fate.path[k] << "\"";
                 out << "]";
             }
             if (!fate.witnessKind.empty())
