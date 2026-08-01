@@ -139,9 +139,12 @@ DESIGNS = {
         top="plena",
         patches=os.path.join(ROOT, "benchmark/PLENA/design/rtl"),
         drift_patches=os.path.join(ROOT, "benchmark/PLENA/design/rtl/drift-control"),
-        spec_dir=os.path.join(ROOT, "benchmark/PLENA/spec"),
-        boundaries=("plena", "mcu", "vmachine", "fp_sfu", "fp_alu", "systolic",
-                    "matrix_sram", "vector_sram", "fp_format", "bdb_alone"),
+        # The four PLENA_* benchmarks share one design and one netlist and
+            # differ only in which module is the top. They are nested -- mcu
+            # sits inside plena -- so their results are not ten independent
+            # designs and must never be added up as if they were.
+        spec_dir=os.path.join(ROOT, "benchmark"),
+        boundaries=("plena", "systolic", "mcu", "fp_sfu"),
         includes=("include", "src/definitions", "src/memory/HBM/TileLink_Lib"),
         prelude=(("src/memory/HBM/TileLink_Lib/tl_pkg.svh", "tl_pkg.sv"),),
     ),
@@ -306,11 +309,27 @@ def freex_job(design, netlist):
     return job
 
 
+BENCHMARK = {"plena": "PLENA_full", "systolic": "PLENA_systolic",
+             "mcu": "PLENA_mcu", "fp_sfu": "PLENA_fp_sfu"}
+
+
+def spec_path(d, boundary):
+    """Where a benchmark's specification lives.
+
+    One folder per benchmark, per PLENA_full / PLENA_mcu / ... The four PLENA
+    benchmarks share `PLENA/design` and differ only in their top module.
+    """
+    name = BENCHMARK.get(boundary)
+    if name:
+        return os.path.join(d.spec_dir, name, "spec", f"{boundary}_spec.sv")
+    return os.path.join(d.spec_dir, f"{boundary}_spec.sv")
+
+
 def transport_jobs(design, netlist):
     d = DESIGNS[design]
     jobs = []
     for boundary in d.boundaries:
-        spec = os.path.join(d.spec_dir, f"{boundary}_spec.sv")
+        spec = spec_path(d, boundary)
         if not os.path.exists(spec):
             continue
         argv = [VEVAL, "transport"]
@@ -337,7 +356,7 @@ def entailment_jobs(design, netlist, timeout, bound):
     d = DESIGNS[design]
     jobs = []
     for boundary in d.boundaries:
-        spec = os.path.join(d.spec_dir, f"{boundary}_spec.sv")
+        spec = spec_path(d, boundary)
         if not os.path.exists(spec):
             continue
         reserve = RESERVE["entailment-wide" if boundary in WIDE

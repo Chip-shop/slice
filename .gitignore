@@ -50,3 +50,9 @@ work/
 # coordination mail. Kept local: it discusses a borrowed, unreleased design,
 # and the central AgentGit has a public remote.
 .agent-mailbox/
+
+# Per-benchmark inputs: the borrowed source and the netlist derived from it.
+# The recipe beside them is tracked, so `rtl/netlist.sh' rebuilds the netlist
+# from a checkout the user supplies.
+benchmark/*/rtl/src
+benchmark/*/netlist/*.v

@@ -1,0 +1,51 @@
+constraint_id	boundary	semantic_class	semantic_domain	evidence_origin	evidence_locator	evidence_independence	reference_type
+alu_a_finite	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+alu_a_normal	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+alu_b_finite	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+alu_b_normal	fp_alu_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+alu_mul_operands_meaningful	fp_alu_spec	field-dependency	ISA	rtl-inferred	no document supplied	false	R1
+alu_op_defined	fp_alu_spec	encoding-legality	ISA	design-header-constant	benchmark/plena/src/definitions/operation.svh (CUSTOM_ISA_OPCODE/M_OP/V_ELEMENT_OP/V_REDUCT_OP/S_FP_OP/C_OP/H_OP)	false	R1
+alu_other_op_quiet	fp_alu_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
+alu_reset_quiet	fp_alu_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+alu_stall_quiet	fp_alu_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
+alu_waddr_stable	fp_alu_spec	payload-stability	interface	rtl-inferred	no document supplied	false	T-payload
+bdb_no_spontaneous_output	bdb_alone_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+bdb_output_contiguous	bdb_alone_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
+bdb_output_terminates	bdb_alone_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
+bdb_reset_data_zero	bdb_alone_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+bdb_reset_quiet	bdb_alone_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+fmt_a_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_a_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_b_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_b_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_out_finite	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_out_needs_in	fp_format_spec	response-causality	microarchitecture	rtl-inferred	no document supplied	false	T-causality
+fmt_out_normal	fp_format_spec	numeric-format	ISA	design-embedded-assertion	benchmark/plena/src/basic_components/fp_operation/rtl/fp_ieee_partition.sv:35	false	I1
+fmt_reset_no_out	fp_format_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+msram_idle_quiet	matrix_sram_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
+msram_prefetch_in_range	matrix_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false	R3
+msram_raddr_in_range	matrix_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false	R3
+msram_req_or_idle	matrix_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false	T-access
+msram_reset_quiet	matrix_sram_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+msram_transpose_is_read	matrix_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false	T-access
+msram_transpose_not_write	matrix_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false	T-access
+msram_waddr_in_range	matrix_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false	R3
+vm_addr_with_req	vmachine_spec	writeback-consistency	microarchitecture	rtl-inferred	no document supplied	false	T-writeback
+vm_input_held	vmachine_spec	payload-stability	interface	rtl-inferred	no document supplied	false	T-payload
+vm_no_input_in_reset	vmachine_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+vm_reset_no_scalar	vmachine_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+vm_reset_no_write	vmachine_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+vm_reset_scalar_zero	vmachine_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+vm_scalar_held	vmachine_spec	payload-stability	interface	rtl-inferred	no document supplied	false	T-payload
+vsram_a_addr_in_range	vector_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false	R3
+vsram_a_mask_meaningful	vector_sram_spec	field-dependency	ISA	rtl-inferred	no document supplied	false	R1
+vsram_a_write_is_request	vector_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false	T-access
+vsram_b_addr_in_range	vector_sram_spec	operand-addressability	configuration	design-header-constant	benchmark/plena/src/definitions/configuration.svh (VECTOR_SRAM_DEPTH, ON_CHIP_ADDR_WIDTH)	false	R3
+vsram_b_mask_meaningful	vector_sram_spec	field-dependency	ISA	rtl-inferred	no document supplied	false	R1
+vsram_b_one_answer	vector_sram_spec	field-dependency	ISA	rtl-inferred	no document supplied	false	R1
+vsram_b_one_precision	vector_sram_spec	field-dependency	ISA	rtl-inferred	no document supplied	false	R1
+vsram_b_write_is_request	vector_sram_spec	access-well-formedness	interface	rtl-inferred	no document supplied	false	T-access
+vsram_no_same_address_write	vector_sram_spec	port-conflict-freedom	microarchitecture	rtl-inferred	benchmark/plena/src/memory/vector_sram/rtl/prim_generic_ram_2p.sv (true dual-write-port)	false	T-portconflict
+vsram_no_write_in_reset	vector_sram_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+vsram_no_write_leaving_reset	vector_sram_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
+vsram_reset_quiet	vector_sram_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
