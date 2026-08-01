@@ -2,8 +2,30 @@
 
 三步走(Leiqi 定序):**1 完成 benchmark → 2 修复工具 → 3 跑实验**。
 已完成的分计划(PLAN-1、PLAN-2)已删除,过程与实测数据在 git 历史
-(`e6d21c9` 及之前)。当前唯一在执行的分计划:
-[PLAN-1b-spec-expansion.md](PLAN-1b-spec-expansion.md)。
+(`e6d21c9` 及之前)。
+
+## 0. 当前批次(2026-08-01 晚,Leiqi:停 1b agent,做 plan,继续干完)
+
+顺序与分工,执行中:
+
+**分工(Leiqi 2026-08-01 裁定):本 session 只写 plan、只做 review;
+一切执行由 Leiqi 安排给其他 Agent。**
+
+1. ~~R3 brk_sticky 合并~~ **已完成**(裁定后、分工令前,本 session 执行:
+   82→81,其余 81 条逐字节核对通过;BENCHMARK.md 计数已改,TODO §11a 关)
+2. **PLAN-1b 续写** → 其他 Agent。任务书
+   [PLAN-1b-spec-expansion.md](PLAN-1b-spec-expansion.md) 自足;起点是
+   coverage 文档里已有的 coral 应许清单(161 行,三步法 1/2 步的样例)。
+3. **R1 already-local 导出 + R2 σ 合同并入产物** → 其他 Agent。任务书
+   [PLAN-2b-ruled-fixes.md](PLAN-2b-ruled-fixes.md)(R3 一节已标完成)。
+   与 2 无文件交集,可并行。
+4. 2、3 落地并 review 通过后收口:语料 + 回归 → **六个验收跑**
+   (五 benchmark + PLENA_full 整芯片,已批)→ `make table` 第一轮表。
+
+**review 清单(交付时逐项过):** 既有性质逐字节核对输出;新性质出处块
+完整、条款可对 PDF;方向试金石抽查(遮住实现读意图句);近重复比对;
+回归例数只增不减;验收跑的落地数与 spec 增量对得上;JSON/产物字节变化
+只在裁定允许的范围内。
 
 两条纪律,贯穿全程:
 

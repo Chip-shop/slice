@@ -226,3 +226,164 @@ unified_buffer.sv:489-549 的 case 无 default)、operand-addressability 1
 4. tiny-tpu:sys_switch 影子权重互锁;未定义 ptr_select 的惰性断言。
 5. mcu:matrix_machine 实际只发 {STALL_M,MV_IC,MV_WO,MM_IC,MM_WO} 的更强
    子集 assume——需查 matrix_machine 发射逻辑后再写。
+
+---
+
+# 计划 1b:36 格应许清单(2026-08-01,第二轮)
+
+方法照 `docs/PLAN-1b-spec-expansion.md`:**先问"这个角色的边界该承诺
+什么",不问"实现里能挖出什么"**。三步严格分离——(1) 应许清单,**不打开任何
+实现文件**;(2) 出处坐实并分级;(3) 才打开 RTL/网表绑定信号名与位布局。
+本清单的每一条"应许句"都通过试金石:**把实现遮住,这句话仍讲得出"为什么
+该有"**。
+
+去向取值:`写` / `rejected-no-source` / `blocked-doc-missing` /
+`pending-ruling` / `角色无此承诺`。第 3 步绑定后被改判的,行末注明
+"绑定后改判"。
+
+## coral-npu — 角色:RVV Zve32x / VLEN=128 的**算术译码边界**
+
+输入是指令位 + 已取的标量操作数 + **架构向量状态**(vl/vstart/ma/ta/xrm/
+xsat/sew/lmul),输出是一条已译码命令与它的 valid。这个角色的承诺来自一份
+**公开手册**:一条编码合法或保留,不由这份 RTL 决定。
+
+**本文件的一条分工约定(新立,写进 spec 节注释)**:此边界上
+`encoding-legality` 记**关于输入流良构性的 assume**,
+`illegal-encoding-inertness` 记**"保留编码不得译出"的 assert**。二者在
+此边界都只能落到 `lcmd_valid` 上,不这样分就会变成同一句话的两种措辞。
+
+| 格 | # | 该承诺什么 | 依据 | 去向 |
+|---|---|---|---|---|
+| reset-behaviour | c1 | 复位后向量状态应是"可被单条 vsetvl 读回再恢复"的一致状态 | RVV §3.11 | rejected-no-source:状态在 CSR 侧,不过此边界 |
+| | c2 | 复位期间不得译出命令 | 类定义 T-reset | rejected-no-source:**纯组合译码单元无复位端口**(DISABLE-IFF-INCOMPATIBLE 实例,文件头已自陈) |
+| | c3 | 复位后 vill 置位直到一条合法 vset 写入 | RVV §3.11 Note | rejected-no-source:`arch_state` 无 vill 字段 |
+| interface-handshake | c4 | 已提供的指令在被接受前不得撤回 | AXI/TileLink 惯例 | rejected-no-source:**边界无 ready**,inst_valid 单向 |
+| | c5 | 未准备好时不得接受指令 | 同上 | rejected-no-source:同上 |
+| | c6 | 有输出必有输入(因果) | 类定义 T-causality | 已有 `ari_lcmd_needs_inst` |
+| payload-stability | c7 | 指令位在未被接受期间不得改变 | AXI-Stream 惯例 | rejected-no-source:无 stall 窗口(同拍组合消费) |
+| | c8 | arch_state 在指令有效期间不得改变 | 同上 | rejected-no-source:同上 |
+| | c9 | bits/rs1/arch_state 必须属于同一条指令 | 类定义 | rejected-no-source:同一 packed struct,按构造成立 |
+| encoding-legality | c10 | 主类别 opcode 必须落在标准定义的三类内 | RVV §5 | 已有 `rvv_opcode_defined` |
+| | c11 | **配置指令(funct3=OPCFG=3'b111)不该进算术译码单元**——vset{i}vl{i} 写的是 vtype/vl,不是算术操作 | RVV §6、§10.1 Table 15 | **写**(assume) |
+| | c12 | 未分配的 funct6 不得被当作合法指令 | RVV §19 | 归 R7,见 c22 |
+| build-configuration-legality(此格在 coral 上是**运行时**配置状态,详见下方裁定请求) | c13 | **vsew 的 1XX 编码是保留值**,不得作为架构状态出现 | RVV §3.4.1 Table 3 | **写**(assume) |
+| | c14 | **vlmul=3'b100 是保留编码** | RVV §3.4.2 Table 5 | **写**(assume) |
+| | c15 | **vl 不得超过 VLMAX**;本 build VLEN=128,VLMAX ≤ LMUL_max·VLEN/SEW_min = 8·128/8 = 128 | RVV §6.3 规则 5c + §3.4.2 | **写**(assume) |
+| | c16 | **vstart 不得超过当前配置的最大元素号**;上界 = VLMAX_max−1 = VLEN−1 = 127 | RVV §3.7 | **写**(assume) |
+| | c17 | **Zve32x 不支持 EEW=64**,携 SEW=64 的指令在本 build 不得译出 | RVV §18.2 Table 19 | **写**(assert) |
+| | c18 | 浮点指令族在 ZVE32F 关时不得译出 | RVV §18.2、§10.1 | 已有 `coral_zve32x_no_fp_decode` |
+| issue-exclusivity | c19 | 一条指令只命令一个执行单元 | RVV §5(一指令一操作) | rejected-no-source:**输出是单条已译码命令,执行单元由单一枚举字段命名,互斥按构造成立**——与 PLENA 相反(那里各单元字段并排,才需要 10 条) |
+| | c20 | 同拍不得译出两条 uop | 类定义 | rejected-no-source:`lcmd_valid` 是单比特 |
+| | c21 | 掩码写与数据写不得同拍发向同一目标 | 类定义 | rejected-no-source:此边界无写端口 |
+| field-dependency | c22 | **vadc/vsbc 恒为带掩码形式,vm=1 的编码是保留的** | RVV §11.4 | **写**(assert) |
+| | c23 | **vmv.v.\*(与 vmerge 共享 funct6,vm=1)的 vs2 必须是 v0**,其余 vs2 保留 | RVV §11.16 | **写**(assert) |
+| | c24 | vmadc/vmsbc 的 vm 只切换有无进位输入,两种都合法 | RVV §11.4 | rejected-no-source:**标准明说两种都合法,没有可写的约束** |
+| operand-addressability | c25 | **LMUL>1 时寄存器组必须按 LMUL 对齐**(LMUL=2 偶数、4 的倍数、8 的倍数),否则编码保留 | RVV §3.4.2、§5.2 | **写**(assert) |
+| | c26 | **vadc/vsbc 的 vd 不得为 v0**(v0 是进位来源) | RVV §11.4 末句 | **写**(assert) |
+| | c27 | 带掩码指令的 vd 不得与 v0 重叠(写掩码值者除外) | RVV §5.3 | 已有 `coral_masked_vadd_vd_not_v0` |
+| illegal-encoding-inertness | c28 | **OPIVV 下未分配的 funct6 不得译出** | RVV §19 指令清单 | **写**(assert) |
+| | c29 | **某 funct6 未分配的 funct3 变体不得译出**(如 OPIVI 无 vsub/vmin/vmax 变体) | RVV §19 | **写**(assert) |
+| | c30 | 第四类 opcode(2'b11)的惰性 | — | rejected:已被 `rvv_opcode_defined` 假设排除,断言空真(首轮已记) |
+| execution-state-sequencing | c31 | 冒险互锁 | 类定义 T-pipeline | rejected-no-source:组合单元,无执行状态 |
+| | c32 | uop 发射顺序 | 同上 | rejected-no-source:同上 |
+| | c33 | vstart 恢复后的续跑序 | RVV §3.7 | rejected-no-source:此边界看不到执行 |
+| numeric-format | c34 | 浮点格式约定 | IEEE 754 | 角色无此承诺:Zve32x 整数子集,`EXE_UNIT_e` 无 FP 成员 |
+| | c35 | 定点舍入模式必须是定义值 | RVV §3.8 Table 5 | rejected-no-source:**vxrm 两比特四值(rnu/rne/rdn/rod)全部有定义,无非法值可排除** |
+| | c36 | 饱和标志的格式约定 | RVV §3.9 | rejected-no-source:vxsat 是单比特,同上 |
+
+**请 Leiqi 裁定(不阻塞本轮)**:c13–c17 是 RVV 意义上的 **R2 运行时配置状态
+合法性**,而 12 类里这一格的名字是 `build-configuration-legality`。PLENA 当初
+披露的是"我们只有构建期,同名不同物";coral 这里第一次真的写到了运行时状态。
+本轮**沿用旧类名 + `reference_type: R2` + 节注释披露**,没有新增类名(新增会动
+12 类参照系)。若要拆成两个类名,请裁定。
+
+## tiny-tpu — 角色:一个**脉动阵列训练加速器**的顶层
+
+主机写口、UB 读命令口、标量超参、VPU 链路选择与影子权重切换;**无输出端口**,
+所以断言经层级引用落到设计自陈的两个内部接口上(先例:plena_spec 的
+`exe_stage_op`,理由写在那份文件头)。上游是公开教学设计、无架构文档,
+`evidence_origin` 基本是 `rtl-inferred`,`evidence_independence=false` 照实标。
+**这不影响方向**:下面每一条的理由都是"一个 TPU 该怎样",不是"RTL 里有什么"。
+
+| 格 | # | 该承诺什么 | 依据 | 去向 |
+|---|---|---|---|---|
+| reset-behaviour | t1 | 复位中主机不得写 / 不得发读命令 | 交付惯例 | 已有两条 assume |
+| | t2 | 复位中内部两个接口不得宣告数据 | 同上 | 已有两条 assert |
+| | t3 | **复位中不得脉冲影子权重切换**——切换是一次架构事件,复位中发出它没有定义的含义 | 交付惯例(与 t1 同族,换通道) | **写**(assume) |
+| | t4 | **复位后阵列不得向缓冲宣告结果** | 同上 | **写**(assert,层级引用) |
+| interface-handshake | t5 | 主机写口应有背压 | AXI-Stream | rejected-no-source:**全边界无 ready**;写成条目即凭空发明协议 |
+| | t6 | 读命令应被确认 | 同上 | rejected-no-source:同上 |
+| | t7 | 内部操作数流应有 ready | 同上 | rejected-no-source:阵列是 valid-only 流 |
+| payload-stability | t8 | **学习率在一次训练步进行中不得改变**——它被广播给所有 lane,中途变化会让同一步的不同 lane 用不同学习率 | 角色(训练加速器的超参语义) | **写**(assume) |
+| | t9 | **VPU 的 leak factor / inv_batch 在一趟流进行中不得改变**——同理,同一趟的元素必须用同一组常数 | 同上 | **写**(assume) |
+| | t10 | 读命令字段在流进行中保持 | AXI-Stream | rejected-no-source:命令只在 start 拍被采样(首轮已记) |
+| transaction-legality | t11–t13 | 通道/事务字段合法性、id 纪律、突发长度 | TileLink/AMBA | 角色无此承诺:**无总线协议**,主机口是裸写通道 |
+| encoding-legality | t14 | 读命令必须命名一个已定义的读通道 | 设计声明(case 臂 0–6 无 default) | 已有 `tpu_ptr_select_defined` |
+| | t15 | **读命令必须命名一块非空的数据**(row/col 皆非零) | 角色:命令必须命令点什么 | 归 R7 写成惰性断言(见 t22),避免与 assume 互相架空 |
+| | t16 | VPU 链路选择的每个组合都该是定义好的通路 | 设计结构 | rejected-no-source:各位是带旁路的链使能,任意组合合法(首轮已记) |
+| build-configuration-legality | t17–t19 | 构建期宏门控的编码 / 配置门控的操作 / 配置相关的合法性 | 设计声明 | 角色无此承诺:**全设计无配置宏**(netlist.sh 自陈);尺寸是参数但无编码被它门控 |
+| issue-exclusivity | t20 | 同时只能有一个命令占用读通路 | 角色:单命令口、单流引擎 | rejected-no-source:按构造只有一个命令口,无并行发射字段可互斥;时序侧的"不得重入"归 t23 |
+| | t21 | 权重载入与矩阵乘不得同时 | 角色 | rejected-no-source:**双缓冲影子权重的全部意义就是两者可以并行** |
+| field-dependency | t22 | 转置修饰只对二维张量有意义 | 角色 | pending-ruling:需先确定各通道是否都按二维读;绑定时若 RTL 一律施加转置,则此承诺讲不通 |
+| | t23 | 命令字段依赖 start | 采样构造 | rejected-no-source:写成条目即复述 RTL(首轮已记) |
+| | t24 | 超参字段只在其消费者被使能时有意义 | 角色 | rejected-no-source:超参是常驻广播值,无使能位与之配对 |
+| operand-addressability | t25 | 读命令基址必须落在缓冲深度内 | 设计常量 | 已有 `tpu_rd_addr_in_range` |
+| | t26 | **读命令的形状不得超过阵列一次能接的行/列数**——超过的部分没有硬件接得住 | 设计常量(阵列尺寸) | **写**(assume) |
+| | t27 | **主机写不得越过缓冲末端** | 设计常量 | **写**(assert,层级引用内部写指针) |
+| illegal-encoding-inertness | t28 | **空命令(row 或 col 为零)不得启动一趟流**——一条不搬运任何数据的命令,不该让机器动起来 | 角色 | **写**(assert) |
+| | t29 | 未定义的 ptr_select 不得有效果 | 角色 | rejected:已被 `tpu_ptr_select_defined`(assume)排除,断言空真——与 coral c30 同型 |
+| | t30 | 越界地址不得写入 | 角色 | rejected:同上,已被 `tpu_rd_addr_in_range` 排除 |
+| execution-state-sequencing | t31 | **一趟流进行中不得再发 start**——单流引擎,重入会截断上一趟 | 角色 | **写**(assume,层级引用流水标志) |
+| | t32 | 影子权重切换与载入之间的互锁 | — | pending-ruling(首轮已记):RTL 未自陈互锁,写之即臆测 |
+| | t33 | 结果写回必须跟在一趟流之后 | 角色(因果) | rejected-no-source:属 T-causality(12 类之外),且需要跨接口的计数器 |
+| numeric-format | t34 | 定点格式的特殊值约定 | IEEE 754 / 定点惯例 | 角色无此承诺:16 位定点每个位型都是数,无保留编码 |
+| | t35 | 溢出/饱和策略 | 外部文档 | blocked-doc-missing:库中无定点格式规范可引 |
+| | t36 | 尺度/指数字段的合法性 | OCP MX | 角色无此承诺:非块浮点设计 |
+
+## PLENA_full — 角色:**TileLink host 芯片 + 一套自我声明的 ISA**
+
+五条 host 链 + 一份 `operation.svh` 声明的指令集。承诺的两个来源是
+**vendored 的 TileLink 包**(声明,不是行为)与 **operation.svh**(同上);
+`evidence_independence` 一律 false,措辞照既有 locator。
+
+| 格 | # | 该承诺什么 | 依据 | 去向 |
+|---|---|---|---|---|
+| reset-behaviour | p1 | 复位中不得占用任一链的请求通道 | 类定义 T-reset | 已有 15 条 |
+| | p2 | **复位中不得对任一链宣告"可以收响应"**——现有三条只盖了 instr/m_ele/v_ele,**两条 scale 链是缺口**;设备可以对一台正在复位的机器完成事务 | 同上,换通道 | **写** ×2 |
+| | p3 | 复位是状态不是沿 | 同上 | 已有 `rst_hold_instr` |
+| interface-handshake | p4 | host 侧 A 通道 valid 不得撤回 | tl_pkg | 已有 5 条 |
+| | p5 | **设备侧 D 通道 valid 同样不得撤回**——不可撤回是**每个通道的发送方**的义务,现有六条只写了 host 侧;没有这条,下游模块的环境里响应可以凭空消失 | tl_pkg(TL-UL D) | **写** ×3(instr / m_ele / v_ele,即三条有 d_ready 的链) |
+| | p6 | 请求最终会被接受 | 类定义(liveness) | 已有 `fetch_progress` |
+| payload-stability | p7 | A 通道载荷在停等期间不得变 | 类定义 | 已有 5 条 |
+| | p8 | 取回的指令字在未被接受期间不得变 | 同上 | 已有 `isa_instr_stable` |
+| | p9 | D 通道整包载荷稳定(而非只有 opcode 位段) | 同上 | rejected-no-source:与 p8 同一意图换措辞,正是 `brk_sticky` 教训要避免的 |
+| transaction-legality | p10 | **本设计是 TL-UL host:A 通道 opcode 只能是 Get/PutFullData/PutPartialData**,不得出现 Acquire\*/Intent/Arithmetic/Logical——十条 no_c/no_e 已经说明它不参与一致性,那么它也不该发一致性/扩展操作码 | tl_pkg `tl_a_op_e` | **写** ×4(四条数据链;instr 链已有更强的 `fetch_is_read`) |
+| | p11 | **取指的响应只能是 AccessAckData**——A 侧全是 Get,TL-UL 里 Get 的应答就是它 | tl_pkg `tl_d_op_e` | **写**(assume) |
+| | p12 | **取指的响应不得 denied 或 corrupt**——这两位是 TileLink 的错误面,而本设计没有错误通路 | tl_pkg TL_D_STRUCT | **写**(assume)+ 记为设计发现 |
+| | p13 | 请求地址必须按其 size 对齐 | TileLink 惯例 | pending-ruling:绑定时若取指地址不是字节地址则此句不成立,见下方绑定记录 |
+| | p14 | source/sink 纪律(响应的 source 必须是在飞请求的 source) | tl_pkg | rejected-no-source:需要在飞事务表,边界上没有计数器,写成有界形式就退化成 p11 |
+| encoding-legality | p15 | 已译码包的六个操作字段都不得超出各自枚举 | operation.svh | 已有 6 条(**exe 级**) |
+| | p16 | **译码器自己的输出同样不得超出枚举**——`exe_stage_op` 说的是"调度器与它之间的一切",`decode_stage_op` 说的是"译码器本身";文件头已把这对仗写成规矩("Saying a thing at both is not repetition") | operation.svh | **写** ×6(decode 级) |
+| | p17 | 取回的指令字 opcode 合法 | operation.svh | 已有 2 条 assume |
+| build-configuration-legality | p18 | MAMBA 关时两个扩展 opcode 不得出现在已译码包 | global_define.vh:7 | 已有 `isa_v_ele_op_available`(exe 级) |
+| | p19 | **同一句在译码器输出上也该成立**——否则"译码器可以译出本 build 没有的操作,只要调度器拦住"就是没被排除的实现 | 同上 | **写**(decode 级) |
+| | p20 | 其它被宏门控的操作 | global_define.vh | rejected-no-source:该头文件中除 MAMBA 外无门控执行操作的宏臂 |
+| issue-exclusivity | p21 | 一条指令只命令一个单元 | decoder 发射结构 | 已有 7 条(exe 级)+ 3 条(decode 级) |
+| | p22 | **decode 级的对仗还缺四条**:v_reduct 独占、BREAK 独占、配置写独占、Hadamard 独占 | 同上 | **写** ×4 |
+| | p23 | 已译码包内不得同时命名两个写目标 | 类定义 | rejected-no-source:与 `isa_no_dest_when_stalled`/`isa_stall_writes_nothing` 重叠 |
+| field-dependency | p24 | 修饰位只在被修饰的操作出现时有效 | decoder | 已有 5 条 |
+| | p25 | **步长寄存器字段是访存的修饰,没有访存时它修饰不了任何东西** | 角色 + operation.svh(gp_rstride 属 OP_BUNDLE) | pending-ruling:需绑定时核对译码器是否在无访存时清零;若不清零则是发现 |
+| | p26 | fp 目标寄存器只应由标量 FP 操作命名 | operation.svh | rejected-no-source:`isa_no_dest_when_stalled` 已覆盖"全停时不得命名";更强的"只有 S_FP 能命名 fpd"没有出处支持(矩阵/向量路径是否写 fp 寄存器,声明里看不出来) |
+| operand-addressability | p27 | 片上地址必须落在存储深度内 | configuration.svh | 已有 2 条(exe 级) |
+| | p28 | **译码器输出的地址同样必须在范围内** | 同上 | **写** ×2(decode 级) |
+| | p29 | 寄存器号合法性 | — | 角色无此承诺:`DEPTH = 1 << FIELD_WIDTH`,按构造不可越界(文件里已自陈删除过两条同义反复) |
+| illegal-encoding-inertness | p30 | 未译码的九个 opcode 到达后矩阵单元必须保持停 | decoder default 臂 | 已有 `isa_undecoded_is_invalid_type` |
+| | p31 | **"不理会"应当是对**所有**单元说的**——现有条目只盖了 m_op 一个字段,而"未译码指令不得动机器"显然也管向量、标量与访存通路 | 同上,换字段 | **写** ×3(v 通路 / s 通路 / h+c 通路) |
+| | p32 | 停机的矩阵操作不得写地址 | decoder | 已有 `isa_stall_m_means_idle` |
+| execution-state-sequencing | p33 | 复位后已译码包全停 | 类定义 | 已有 2 条,但 **decode 级只列了四个字段,c_op/h_op 是缺口** → **写** ×1 |
+| | p34 | 停机后不得再发射 | 类定义 | 已有 `isa_no_issue_after_break`(exe 级);**decode 级缺** → **写** ×1 |
+| | p35 | **停机后必须停止占用**所有**链**——现有三条只盖了 instr/m_ele/v_ele,两条 scale 链是缺口 | 类定义 | **写** ×2 |
+| | p36 | 停机只能由取到的 BREAK 引起 | decoder | 已有 `isa_break_only_on_break` |
+| numeric-format | p37 | 过芯片边缘的 scale 载荷应当是良构的块尺度 | **OCP MX** | **blocked-doc-missing**:`m_out_scale`/`v_out_scale` 两条链确实把 MX 尺度搬过芯片边缘,所以这一格**不是"角色无此承诺",是"承诺写不出来"**——OCP MX 文档不在 `RelatedWork/`。这是对首轮"chip 顶层无 numeric-format 是事实,不是遗漏"的**细化**,请 Leiqi 复核措辞 |
+| | p38 | 过边界的元素载荷的格式约定 | IEEE 754 / OCP MX | blocked-doc-missing:同上 |
+| | p39 | 标量 1+6+5 格式的特殊值排除 | IEEE 754 编码约定 | 角色无此承诺:该格式不过芯片边缘,已在 fp_sfu 边界立(首轮结论不变) |
