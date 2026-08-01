@@ -1,0 +1,88 @@
+# Agent.md — working rules for any agent in this repository
+
+veval transports formal properties stated at one boundary of a SystemVerilog
+design down its hierarchy, so each module can be verified alone. It is the
+tool behind the ConsFlow ASPLOS 2027 submission. Decisions ("rulings") belong
+to Leiqi; when blocked on one, record it in `docs/PLAN.md` §4 and move on —
+never improvise past a ruling.
+
+**`docs/PLAN.md` is the single current picture.** Read it first. Active
+efforts have a task book in `docs/`; completed task books are deleted (their
+trails live in git history).
+
+## The three-way separation (never blur it)
+
+| | lives in | is |
+|---|---|---|
+| tool | `src/`, `test/tools/` | reads netlist + Spec.sv + top; writes the product and logs |
+| benchmark | `benchmark/` | six self-contained units: `rtl/ netlist/ spec/ config.mk` |
+| experiment | `scripts/`, `log/`, tables | reads logs only; postponed until Leiqi reopens it |
+
+The tool never reads experiment bookkeeping. Specs carry their own inventory
+(kind sections with `// field: value` provenance comments) — there is no
+side table to drift out of sync.
+
+## Entry points
+
+```
+make run BENCH=PLENA_mcu    tool on one benchmark -> Result/<bench>Spec/ + log/<bench>/
+make table                  tables from log/, via scripts/table.py
+make test                   the regression corpus (42 known-answer cases)
+cmake --build build -j8     build; after editing third_party/hw-cbmc/src/**,
+                            first `make -C third_party/hw-cbmc/src/<dir> -j8`
+                            (cmake links prebuilt .a archives, it will NOT
+                            recompile them)
+```
+
+## Hard rules (each one was ruled or paid for)
+
+1. **Code comments always English.** Docs may be Chinese.
+2. **Testing uses unit corpora only.** No benchmark transports, no chip-scale
+   runs, no full campaigns unless Leiqi names them. Acceptance runs need
+   explicit (pre-)authorization.
+3. **Spec direction:** an entry is written because this hardware OUGHT to
+   have this spec — never because the implementation contains something
+   statable. Method: promise list (no implementation files open) →
+   provenance grading (external standard > design's own declaration > none;
+   none = do not write) → only then bind signal names.
+   `evidence_independence=true` only for external-document citations.
+4. **Existing properties are immutable** without a ruling. Format-only moves
+   must be verified byte-by-byte on the extracted property statements.
+5. **Corpus iron rule:** known-answer shapes are copied off real RTL, never
+   invented — an invented shape certifies a detector that finds nothing real.
+   Each corpus header names where its shape came from.
+6. **Subtree netlists are extracted from the chip netlist**
+   (`rtl/subtree.py`), never synthesised standalone: a submodule as its own
+   top takes default parameters, which is a different design (fp_sfu came
+   out 16-bit against the chip's 12).
+7. **Claims never mix.** equivalent / partial / notice / design-stated are
+   different strengths; every product entry states its claim; numbers with
+   different denominators are never summed or compared bare. The four PLENA
+   benchmarks are nested views of one design — their tables sit side by
+   side and are NEVER added.
+8. **Report by attribution:** what was verified (with the measured numbers),
+   what is blocked and by what — never a bald failure count, never an
+   expected number written before it is measured.
+9. **The quadratic habit:** before running anything design-sized, grep new
+   code for a loop over `aliases`/`invar`/`drives`/`edges` inside a loop
+   over signals; ask what the computation depends on and key it by that.
+   This shape has cost four separate runs.
+10. **Subagents:** always launched with `model` pinned explicitly (Opus 5;
+    never Fable 5 — inheritance follows the current session model). Scope
+    boundaries and acceptance criteria live in the task book; ticking an
+    item requires its measured result appended.
+11. **Commits:** the lead agent commits; commit often, in logical units.
+    Working-tree state from subagents stays uncommitted until reviewed.
+
+## Load-bearing background
+
+- σ (port bindings) comes from `invar()`; registers live in `trans()` and
+  transport must never read them — attribution may, and the separation is
+  now enforced by type. Sequential search is bounded (4 hops) so REGISTERED
+  means something; the bound is a disclosed criterion, not a budget.
+- One row per (property, instance); the shallowest route survives.
+- `proved-with-bound` is not a proof; only k-induction results are.
+- The netlist is reproducible only up to the order of independent
+  continuous assignments; the frozen artefact is the file.
+- Frozen numbers from before 2026-08-01 (157/796/…) are void; every paper
+  number comes from the next experiment round.
