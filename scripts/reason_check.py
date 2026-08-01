@@ -72,6 +72,31 @@ CORPORA = [
             ("NO-SAME-CYCLE-WITNESS",
              ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
     }),
+    # 按类型学的固定回归(PD2-028 §2 追加)。每类一份最小设计,形状抄自
+    # 真实 intent 条目;期望值全部由实测确定后写下,不是先写期望再让代码
+    # 迎合它 —— 握手那一份的初始期望就是错的,已按实测改正。
+    ("benchmark/class_r7_inertness.sv", "class_r7_inertness", {
+        ("p_r7", "u_dec", "opcode"): (None, []),      # R7:落到译码器
+        ("p_r7", "u_exe", "opcode"): (None, []),      # 不到执行单元,无码
+    }),
+    ("benchmark/class_handshake.sv", "class_handshake", {
+        ("p_hs", "u_sink", "a_valid"): (None, []),
+        ("p_hs", "u_sink", "a_ready"): (None, []),
+        ("p_hs", "u_stage", "a_ready"): (None, []),   # 握手对拆不开
+    }),
+    ("benchmark/class_payload.sv", "class_payload", {
+        ("p_payload", "u_cons", "payload"): (None, []),  # $stable 可表达
+        ("p_payload", "u_cons", "v"): (None, []),
+    }),
+    ("benchmark/class_transaction.sv", "class_transaction", {
+        ("p_tx", "u_port", "a_bits"): (None, []),     # 切片进去了
+        ("p_tx", "u_port", "valid"): (None, []),      # valid 留在发起方
+    }),
+    ("benchmark/class_access.sv", "class_access", {
+        ("p_access", "u_arr", "req"): (None, []),
+        ("p_access", "u_arr", "wen"): (None, []),
+        ("p_access", "u_dec", "req"): (None, []),
+    }),
     ("benchmark/abort_unit.sv", "abort_unit", {
         # The `disable iff' guard has nowhere to land: a combinational child
         # with no reset port. A different failure from an observation that
