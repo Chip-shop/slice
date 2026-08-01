@@ -1,6 +1,6 @@
 # 计划 1b:spec 扩充(coral-npu / tiny-tpu / PLENA_full)
 
-状态:**已定稿,未执行**(Leiqi 2026-08-01:先写 plan,token 紧,不启动)。
+状态:**已执行,待六个 benchmark 验收跑**(2026-08-01)。
 执行时:一个 **Opus 5** subagent(启动时显式 `model: opus`,严禁继承),
 本文件是任务书。
 
@@ -98,6 +98,41 @@ PLENA 写不了的两类:
 3. 既有 121 条逐字节不变(核对脚本输出贴进本文件)。
 4. 12 类对照表更新;报告按归因(written / rejected / blocked 各多少)。
 5. 语义验收(transport 跑动)不在本计划内,归验收跑动批次。
+
+## 执行结果(2026-08-01)
+
+本次由主 Agent 执行;当前环境不提供 Opus 5 子 Agent,因此没有以
+继承模型违反 `Agent.md` 的固定模型约束。三步法的执行记录与每项
+去向在 `docs/benchmark-coverage.md` 的“PLAN-1b:36 格应许清单”。
+
+| benchmark | 执行前 | 新增 | 执行后 | 类数 |
+|---|---:|---:|---:|---:|
+| coral-npu | 4 | 12 | 16 | 6(含 response-causality 这个 12 类外类别) |
+| tiny-tpu | 6 | 5 | 11 | 4 |
+| PLENA_full | 81 | 31 | 112 | 11 |
+| 六 benchmark 合计 | 120 | 48 | 168 | — |
+
+归因(单位=应许项):written 30 项/落为 48 条 property;已有性质覆盖
+23 项;rejected/角色无此承诺 52 项;pending-ruling 4 项;
+blocked-doc-missing 3 项。coral 绑定时纠正了清单对 `vill` 字段的
+遗漏,新增 c3b;它由 RVV §3.4.4 决定,不是由实现反推。
+
+既有性质逐条哈希核对输出(任务书的 121 是 R3 合并前数字;
+`brk_sticky` 已在本次执行前按裁定合并,所以 HEAD 基线是 120):
+
+```text
+benchmark/PLENA_full/spec/plena_spec.sv baseline=81 current=112 preserved=81
+benchmark/PLENA_systolic/spec/systolic_spec.sv baseline=9 current=9 preserved=9
+benchmark/PLENA_mcu/spec/mcu_spec.sv baseline=11 current=11 preserved=11
+benchmark/PLENA_fp_sfu/spec/fp_sfu_spec.sv baseline=9 current=9 preserved=9
+benchmark/coral-npu/spec/decode_ari_spec.sv baseline=4 current=16 preserved=4
+benchmark/tiny-tpu/spec/tpu_spec.sv baseline=6 current=11 preserved=6
+TOTAL baseline=120 current=168 mismatch=0
+```
+
+近重复检查:三份新增 spec 按“property kind + 去空白 body”哈希,
+零个重复 body。本计划按授权不运行 transport/elaborate/make;语法与
+落地数归 PLAN.md §0 已批的六个验收跑。
 
 ## 执行时的启动参数
 

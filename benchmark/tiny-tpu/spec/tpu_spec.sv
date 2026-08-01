@@ -89,6 +89,11 @@ module tpu_spec(
   tpu_no_read_cmd_in_reset: assume property (@(posedge clk)
       rst |-> !ub_rd_start_in);
 
+  // Switching shadow weights is an architectural event just like issuing a
+  // read command, and has no defined meaning while the array is in reset.
+  tpu_no_weight_switch_in_reset: assume property (@(posedge clk)
+      rst |-> !sys_switch_in);
+
   // The UB-to-systolic operand streams: all four valids are registers the
   // unified buffer clears under reset.
   // evidence_locator:      rtl/src/src/unified_buffer.sv:206-240
@@ -100,6 +105,12 @@ module tpu_spec(
   // evidence_locator:      rtl/src/src/vpu.sv:369-381
   tpu_reset_no_writeback: assert property (@(posedge clk)
       rst |=> !u_dut.vpu_valid_out_1 && !u_dut.vpu_valid_out_2);
+
+  // The array result interface is distinct from VPU write-back and must be
+  // quiet as well. Both valids come from resettable PE pipeline registers.
+  // evidence_locator:      rtl/src/src/pe.sv:61-77; rtl/src/src/systolic.sv:101-139
+  tpu_reset_no_array_result: assert property (@(posedge clk)
+      rst |=> !u_dut.sys_valid_out_21 && !u_dut.sys_valid_out_22);
 
   // =====================================================================
   // encoding-legality
@@ -142,5 +153,47 @@ module tpu_spec(
 
   tpu_rd_addr_in_range: assume property (@(posedge clk) disable iff (rst)
       ub_rd_start_in |-> ub_rd_addr_in < 16'd128);
+
+  // Commands feeding the 2-wide array may be arbitrarily long in the time
+  // dimension, but their spatial dimension must fit its two lanes. The
+  // transpose bit selects which input dimension becomes spatial.
+  // evidence_origin:       design-header-constant
+  // evidence_locator:      rtl/src/src/tpu.sv:5 (SYSTOLIC_ARRAY_WIDTH=2); rtl/src/src/unified_buffer.sv:301-381
+  tpu_systolic_shape_fits: assume property (@(posedge clk) disable iff (rst)
+      ub_rd_start_in && (ub_ptr_select == 9'd0 || ub_ptr_select == 9'd1)
+          |-> (ub_rd_transpose && ub_rd_row_size <= 16'd2) ||
+              (!ub_rd_transpose && ub_rd_col_size <= 16'd2));
+
+  // The host and the two VPU lanes share a monotonically advancing write
+  // pointer. At address 127 only one lane can be accepted; two simultaneous
+  // writes would make the second access fall beyond the 128-entry memory.
+  // evidence_origin:       rtl-inferred
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:59,69,266-280
+  tpu_host_write_in_range: assert property (@(posedge clk) disable iff (rst)
+      ub_wr_host_valid_in != 2'b00
+          |-> u_dut.ub_inst.wr_ptr < 16'd127 ||
+              (u_dut.ub_inst.wr_ptr == 16'd127 &&
+               ub_wr_host_valid_in != 2'b11));
+
+  // =====================================================================
+  // illegal-encoding-inertness
+  //
+  // A zero-sized weight-read command names no elements and therefore must
+  // not start an array transaction. `ub_rd_col_size_valid_out' is the
+  // command-specific launch pulse, so this assertion does not confuse an
+  // unrelated read channel already in flight with the empty command.
+  //
+  // semantic_class:        illegal-encoding-inertness
+  // semantic_domain:       interface
+  // evidence_origin:       rtl-inferred
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:177-188,486-515
+  // evidence_independence: false
+  // reference_type:        R7
+  // =====================================================================
+
+  tpu_empty_weight_cmd_quiet: assert property (@(posedge clk) disable iff (rst)
+      ub_rd_start_in && ub_ptr_select == 9'd1 &&
+      (ub_rd_row_size == 16'd0 || ub_rd_col_size == 16'd0)
+          |=> !u_dut.ub_rd_col_size_valid_out);
 
 endmodule

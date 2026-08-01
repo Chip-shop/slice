@@ -31,8 +31,8 @@
 //     [88:87]  opcode      RVVOpCode, 2 bits
 //     [86:62]  bits        25 bits of encoded instruction
 //     [61:30]  rs1         32 bits, already read from the scalar file
-//     [29: 0]  arch_state  RVVConfigState -- vl, vstart, ma, ta, xrm,
-//                          xsat, sew, lmul, lmul_orig
+//     [29: 0]  arch_state  RVVConfigState -- vill, vl, vstart, ma, ta,
+//                          xrm, xsat, sew, lmul, lmul_orig
 //
 // Widths are computed from `rvv_backend.svh' and `rvv_backend_define.svh'
 // under `VLEN_128'; the layout is stated here so a reader can check the bit
@@ -85,6 +85,15 @@ module decode_ari_spec(
     rvv_opcode_defined: assume property (@(posedge clk)
         inst_valid |-> inst[88:87] != 2'b11);
 
+    // Configuration-setting instructions use OPCFG and update vl/vtype;
+    // they are not arithmetic commands for this boundary. Qualifying the
+    // rule with the RVV major category keeps LOAD/STORE payload bits out of
+    // an arithmetic-format judgement.
+    // evidence_locator:      RVV v1.0 §6; §10.1 Table 15 (OPCFG=3'b111)
+    coral_no_config_in_arithmetic: assume property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10
+            |-> inst[69:67] != 3'b111);
+
     // =====================================================================
     // response-causality
     //
@@ -134,6 +143,75 @@ module decode_ari_spec(
         inst_valid && (inst[69:67] == 3'b001 || inst[69:67] == 3'b101)
             |-> !lcmd_valid);
 
+    // RVV v1.0 §3.4.4 requires a vtype-dependent instruction to raise an
+    // illegal-instruction exception while vill is set. `vill' is inst[29].
+    // evidence_locator:      RVV v1.0 §3.4.4
+    coral_vill_rejects_arithmetic: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        inst[69:67] != 3'b111 && inst[29] |-> !lcmd_valid);
+
+    // A non-vill architectural state cannot carry a reserved vsew value.
+    // Table 3 reserves every encoding whose high bit is one.
+    // evidence_locator:      RVV v1.0 §3.4.1 Table 3
+    coral_valid_vsew_defined: assume property (@(posedge clk)
+        inst_valid && !inst[29] |-> !inst[8]);
+
+    // Zve32x has ELEN=32. Besides the universally reserved 3'b100, LMUL=1/8
+    // is below SEWMIN/ELEN=1/4 and is reserved for this profile.
+    // evidence_locator:      RVV v1.0 §3.4.2 (LMUL encodings and ELEN=32 minimum)
+    coral_valid_lmul_supported: assume property (@(posedge clk)
+        inst_valid && !inst[29]
+            |-> inst[5:3] != 3'b100 && inst[5:3] != 3'b101);
+
+    // vl never exceeds this build's largest possible VLMAX:
+    // LMUL_max * VLEN / SEW_min = 8 * 128 / 8 = 128.
+    // evidence_locator:      RVV v1.0 §6.3 rule 5(c); §3.4.2 (VLMAX)
+    coral_vl_within_build_max: assume property (@(posedge clk)
+        inst_valid |-> inst[28:21] <= 8'd128);
+
+    // Zve32x supports EEW 8/16/32 only. A command presented under SEW=64
+    // therefore cannot be accepted by this arithmetic decoder.
+    // evidence_locator:      RVV v1.0 §18.2 Table 19
+    coral_zve32x_no_sew64_decode: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        inst[69:67] != 3'b111 && inst[8:6] == 3'b011
+            |-> !lcmd_valid);
+
+    // =====================================================================
+    // field-dependency
+    //
+    // These are relationships between fields of otherwise recognizable
+    // integer arithmetic encodings. They are assertions about refusal, not
+    // assumptions that remove the reserved combinations from the input.
+    //
+    // semantic_class:        field-dependency
+    // semantic_domain:       ISA
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §11.4; §11.16
+    // evidence_independence: true
+    // reference_type:        R1
+    // =====================================================================
+
+    // vadc/vsbc always consume carry/borrow from v0 and are encoded vm=0;
+    // the unmasked vm=1 forms are reserved.
+    coral_carry_requires_mask: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        ((inst[86:81] == 6'b010000 &&
+          (inst[69:67] == 3'b000 || inst[69:67] == 3'b011 ||
+           inst[69:67] == 3'b100)) ||
+         (inst[86:81] == 6'b010010 &&
+          (inst[69:67] == 3'b000 || inst[69:67] == 3'b100))) &&
+        inst[80] == 1'b1 |-> !lcmd_valid);
+
+    // vmv.v.* shares funct6 with vmerge. In the vm=1 move form, vs2 must
+    // contain v0; every other vs2 number is reserved.
+    coral_move_requires_v0_vs2: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        (inst[69:67] == 3'b000 || inst[69:67] == 3'b011 ||
+         inst[69:67] == 3'b100) &&
+        inst[86:81] == 6'b010111 && inst[80] == 1'b1 &&
+        inst[79:75] != 5'b00000 |-> !lcmd_valid);
+
     // =====================================================================
     // operand-addressability
     //
@@ -165,6 +243,59 @@ module decode_ari_spec(
     coral_masked_vadd_vd_not_v0: assert property (@(posedge clk)
         inst_valid && inst[69:67] == 3'b000 && inst[86:81] == 6'b000000
                    && inst[80] == 1'b0 && inst[66:62] == 5'b00000
+            |-> !lcmd_valid);
+
+    // For a same-width VADD.VV all three vector operands use LMUL. Integer
+    // groups of 2/4/8 registers must begin at a matching alignment.
+    // evidence_locator:      RVV v1.0 §3.4.2; §5.2; §11.1
+    coral_vadd_group_alignment: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        inst[69:67] == 3'b000 && inst[86:81] == 6'b000000 &&
+        ((inst[5:3] == 3'b001 &&
+          (inst[66] || inst[70] || inst[75])) ||
+         (inst[5:3] == 3'b010 &&
+          (inst[67:66] != 2'b00 || inst[71:70] != 2'b00 ||
+           inst[76:75] != 2'b00)) ||
+         (inst[5:3] == 3'b011 &&
+          (inst[68:66] != 3'b000 || inst[72:70] != 3'b000 ||
+           inst[77:75] != 3'b000))) |-> !lcmd_valid);
+
+    // vadc/vsbc reserve vd=v0 because v0 supplies carry/borrow.
+    // evidence_locator:      RVV v1.0 §11.4
+    coral_carry_vd_not_v0: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        ((inst[86:81] == 6'b010000 &&
+          (inst[69:67] == 3'b000 || inst[69:67] == 3'b011 ||
+           inst[69:67] == 3'b100)) ||
+         (inst[86:81] == 6'b010010 &&
+          (inst[69:67] == 3'b000 || inst[69:67] == 3'b100))) &&
+        inst[66:62] == 5'b00000 |-> !lcmd_valid);
+
+    // =====================================================================
+    // illegal-encoding-inertness
+    //
+    // A concrete blank in each of two columns of the normative instruction
+    // listing. These properties intentionally choose one representative
+    // encoding each rather than inventing a detector over the whole table.
+    //
+    // semantic_class:        illegal-encoding-inertness
+    // semantic_domain:       ISA
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §19 Vector Instruction Listing
+    // evidence_independence: true
+    // reference_type:        R7
+    // =====================================================================
+
+    // funct6=010100 has no OPIVV instruction assigned.
+    coral_reserved_opivv_quiet: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        inst[69:67] == 3'b000 && inst[86:81] == 6'b010100
+            |-> !lcmd_valid);
+
+    // vsub exists in OPIVV/OPIVX, but its OPIVI variant is unassigned.
+    coral_reserved_vsub_vi_quiet: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        inst[69:67] == 3'b011 && inst[86:81] == 6'b000010
             |-> !lcmd_valid);
 
 endmodule
