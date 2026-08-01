@@ -42,6 +42,9 @@ void usage() {
            "                   model a PROVED verdict must come from\n"
            "  automaton        print each property as a monitor automaton\n"
            "  transport        push each property down each instantiation edge\n"
+           "  contracts        emit the environment contracts sigma already\n"
+           "                   states -- tied-off inputs. Not broadcast intent\n"
+           "                   and never counted with it\n"
            "  reach            which modules a specification at this boundary\n"
            "                   could ever touch, before any is written\n"
            "  prove            transport, then prove each property on the\n"
@@ -216,6 +219,51 @@ Invocation parseArgs(int argc, char** argv) {
     }
 
     return invocation;
+}
+
+// Contracts the DESIGN states about itself, as opposed to intent carried down.
+//
+// A tied-off port is a fact sitting in sigma: `.a(4'b0101)' says that child's
+// input is that constant, always. Verified on its own, the child's inputs are
+// free and a great many of its own properties are then unprovable; handing it
+// this one line often makes them provable. It costs nothing to extract -- the
+// binding is already classified.
+//
+// It is NOT broadcast intent, and the paper must never merge the two. An
+// intent carried down says something the module's own source does not contain
+// -- that is what the entailment experiment measured, 109 not entailed. A
+// tie-off is by construction entailed by the design: it is written in this
+// module's own instantiation context. Useful engineering, different claim,
+// separate column.
+int runContracts(const Invocation& invocation) {
+    auto design =
+        veval::frontend::ElaboratedDesign::elaborate(invocation.options);
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+
+    std::size_t emitted = 0, instances = 0;
+    for (const auto& edge : edges) {
+        std::size_t here = 0;
+        for (const auto& binding : edge.bindings) {
+            if (binding.kind != veval::transport::BindingKind::Constant)
+                continue;
+            if (binding.isOutput) continue;
+            if (here == 0) {
+                std::cout << "\n// " << edge.instance << " : " << edge.module
+                          << "\n";
+                instances++;
+            }
+            std::cout << "sigma_tie_" << emitted << ": assume property (@("
+                      << "posedge clk) "
+                      << veval::frontend::displayName(
+                             id2string(binding.port.get_identifier()))
+                      << " == " << format(binding.parentExpr) << ");\n";
+            here++;
+            emitted++;
+        }
+    }
+    std::cerr << emitted << " tie-off contract(s) over " << instances
+              << " instance(s)\n";
+    return 0;
 }
 
 int runSigma(const Invocation& invocation) {
@@ -596,6 +644,7 @@ int main(int argc, char** argv) {
 
         if (invocation.command == "freex") return runFreeX(invocation);
         if (invocation.command == "sigma") return runSigma(invocation);
+        if (invocation.command == "contracts") return runContracts(invocation);
         if (invocation.command == "automaton") return runAutomaton(invocation);
         if (invocation.command == "transport") return runTransport(invocation);
         if (invocation.command == "reach") return runReach(invocation);
