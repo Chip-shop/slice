@@ -11,6 +11,8 @@
 **分工更新(Leiqi 2026-08-01):1b/2b 后由 Leiqi 交给 root Agent 执行;
 以下提交已落 main。**
 
+本批交付与验证汇总见 [REPORT-1b-2b.md](REPORT-1b-2b.md)。
+
 1. ~~R3 brk_sticky 合并~~ **已完成**(裁定后、分工令前,本 session 执行:
    82→81,其余 81 条逐字节核对通过;BENCHMARK.md 计数已改,TODO §11a 关)
 2. ~~**PLAN-1b 续写**~~ **已完成**(commit `87cfca8`,120→168,+48;
