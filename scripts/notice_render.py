@@ -143,6 +143,14 @@ def main():
     parser.add_argument("--spec-dir", required=True)
     parser.add_argument("--inventory", default="")
     parser.add_argument("--out", required=True)
+    # PD2-20260801-019 withdrew the ruling that no-refusal pairs may be
+    # delivered; the policy is now the author's to make. Rendering them is
+    # therefore OFF until he rules -- the manifest still counts them, so
+    # nothing goes quiet, but nobody receives a notice whose form has not been
+    # agreed. The flag exists so the ruling is one word to apply, not an edit.
+    parser.add_argument("--render-no-refusal", action="store_true",
+                        help="also render pairs that had nothing refused "
+                             "(held pending the author's ruling)")
     parser.add_argument("--audit-sample", type=int, default=20,
                         help="how many notices to export for human review")
     parser.add_argument("--seed", type=int, default=20260801,
@@ -153,7 +161,14 @@ def main():
     provenance = inventory(args.inventory)
 
     with open(args.manifest) as handle:
-        rows = [r for r in csv.DictReader(handle) if r["tier"] == "noticed"]
+        noticed = [r for r in csv.DictReader(handle) if r["tier"] == "noticed"]
+
+    held = [r for r in noticed if not r["primary_reason_code"]]
+    rows = noticed if args.render_no_refusal else \
+        [r for r in noticed if r["primary_reason_code"]]
+    if held and not args.render_no_refusal:
+        print(f"holding {len(held)} no-refusal notice(s): the delivery policy "
+              f"for them is not settled (PD2-20260801-019)", file=sys.stderr)
 
     if not rows:
         print("no noticed pairs: nothing to render", file=sys.stderr)
