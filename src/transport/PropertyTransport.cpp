@@ -47,6 +47,8 @@ const ReasonCode PRECEDENCE[] = {
     ReasonCode::ComputedComb,
 };
 
+std::size_t sequentialHops = maxSequentialHops;
+
 std::string toString(ReasonCode code) {
     switch (code) {
         case ReasonCode::BlackboxInterface:
@@ -1277,7 +1279,7 @@ SequentialReach sequentialReach(const irep_idt& key,
         for (const auto& member : members->second) seed(member);
     seed(key);
 
-    for (std::size_t hop = 1; hop <= maxSequentialHops && !frontier.empty();
+    for (std::size_t hop = 1; hop <= sequentialHops && !frontier.empty();
          hop++) {
         std::vector<Node> next;
         auto step = [&](const Node& from, const irep_idt& to, bool delayed) {

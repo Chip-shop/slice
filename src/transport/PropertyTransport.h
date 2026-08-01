@@ -444,6 +444,13 @@ using ReachCache = std::map<irep_idt, SequentialReach>;
 // a budget is a property of the machine that ran it.
 constexpr std::size_t maxSequentialHops = 4;
 
+// The bound in force. Frozen at maxSequentialHops for every published run;
+// raising it is a DIAGNOSTIC, so that "no path within the disclosed bound"
+// can be told apart from "no path at all". PD2-20260801-019's second bucket
+// -- connected-beyond-bound -- is exactly that difference, and without a way
+// to widen the search there is no way to measure it.
+extern std::size_t sequentialHops;
+
 SequentialReach sequentialReach(const irep_idt& key,
                                 const std::map<irep_idt, irep_idt>& aliases,
                                 const AliasClasses&, const Attribution&);

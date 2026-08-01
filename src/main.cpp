@@ -182,6 +182,11 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.certificate = next();
         } else if (arg == "--json-out") {
             invocation.jsonOut = next();
+        } else if (arg == "--hops") {
+            // Diagnostic only. Published runs use the frozen bound; this
+            // exists so "no path within 4" and "no path at all" can be told
+            // apart, which is a measurement nobody can make otherwise.
+            veval::transport::sequentialHops = std::stoul(next());
         } else if (arg == "--out") {
             invocation.freeXOutput = next();
         } else if (arg == "--blind") {
