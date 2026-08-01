@@ -22,8 +22,13 @@
 3. ~~**R1 already-local 导出 + R2 σ 合同并入产物**~~ **已完成**
    (R1 `70567ee`,R2 `61e9773`;42/42;design-stated 分母独立)。任务书
    [PLAN-2b-ruled-fixes.md](PLAN-2b-ruled-fixes.md)。
-4. **下一步**:2、3 已落地并过单元 review;收口仍需 **六个验收跑**
-   (五 benchmark + PLENA_full 整芯片,已批)→ `make table` 第一轮表。
+4. ~~**下一步**:2、3 已落地并过单元 review;收口仍需 **六个验收跑**
+   (五 benchmark + PLENA_full 整芯片,已批)→ `make table` 第一轮表。~~
+   **验收跑已全部跑完**(PLENA_full 20:28、coral 顶层 20:43、tinytpu 在
+   PLAN-1d E2 后重跑;三个 PLENA 子模块已降为夹具)。
+5. **PLAN-1d(五项裁定 + table.py 两 bug)已执行完毕**,任务书
+   [PLAN-1d-rulings-execution.md](PLAN-1d-rulings-execution.md) 带逐项实测、
+   逐字节核对与三芯片第一轮表;**工作树未提交,等 opus5-high review**。
 
 **review 清单(交付时逐项过):** 既有性质逐字节核对输出;新性质出处块
 完整、条款可对 PDF;方向试金石抽查(遮住实现读意图句);近重复比对;
@@ -69,16 +74,22 @@ Agent,验收归 opus5-high subagent。
 产物 3,941 份(453 equivalent / **199 design-stated** / 94 partial /
 397,320 notice);frontend 拒收清单**空**——今天全部新性质均可转换。
 
-**table.py 两个账目 bug(排队修;修好前 PLENA_full 与 coral 的表一律
-不得引用、不得对 coral 跑 `make table`)**:
+~~**table.py 两个账目 bug(排队修;修好前 PLENA_full 与 coral 的表一律
+不得引用、不得对 coral 跑 `make table`)**~~ **已修(PLAN-1d E6)**:
 ① `kinds()` 通配 `spec/*.sv`,把 ext 批 4 条混进冻结表(116≠112,
-response-causality 整行幻影)——修法:排除 `ext_*`;
-② coral 现有两个**嵌套**边界的 spec 文件,同一通配会把 19+32 加成一行
-51 条 intent——正犯 Agent.md 第 7 条"嵌套表永不相加"。修法:表按
-(benchmark, TOP) 分行,kinds 只读与该 TOP 匹配的 spec 文件。
+response-causality 整行幻影);
+② coral 两个**嵌套**边界被同一通配加成一行 51 条 intent(正犯 Agent.md
+第 7 条)。修法比原设想更彻底:**kinds 只读 `config.mk` 里 TOP 对应的
+那一份 spec**,两个 bug 一并没了;另补红线——性质头上没有
+`semantic_class:` 行就报错,不静默跳过。实测 116→**112**、51→**32**,
+三芯片第一轮表见 `docs/PLAN-1d-rulings-execution.md`。
 
-**剩余收口**:coral 双边界 + tinytpu 验收跑(等 C1/C3 落地);三个夹具
-只冒烟;`make table` 第一轮芯片级表(等 table.py 修)。
+**剩余收口** → **已收(PLAN-1d,2026-08-01)**:coral 顶层已跑(32 条,
+55 落地,20:43);tinytpu 已在 E2 改写后重跑(20 条,52 full + 2 partial,
+54/54 round-trip);coral decode 作为**次级边界**按裁定 E3 不进表、本批不跑;
+`make table` 已出**三芯片第一轮表**(PLENA_full 112 / coral 32 / tinytpu 20,
+三个 PLENA 夹具的表照出不引用),全部贴在
+[PLAN-1d-rulings-execution.md](PLAN-1d-rulings-execution.md)。
 
 ## 2. 工具 —— 本批修复已完成
 
@@ -126,22 +137,32 @@ BLACKBOX-INTERFACE 能发;expr2verilog 位选差一已修(vendored)。
 **本批下一步(已批):**扩写后的五个子 benchmark + PLENA_full 整芯片验收,
 随后 `make table` 形成第一轮新表。
 
-**仍待裁定 / 待 Leiqi 动作(验收后更新):**
+**2026-08-01 晚已逐题裁定并落地**(执行记录、逐字节核对与三芯片第一轮表在
+[PLAN-1d-rulings-execution.md](PLAN-1d-rulings-execution.md);工作树待 review
+后提交):
 
-1. **LMUL 选择位**(验收新发现,正中 C0 那条):架构 vtype.vlmul 是
-   `lmul_orig`=inst[2:0],inst[5:3] 是 coral 化简后的**有效** LMUL
-   (REDUCE_LMUL=1,RvvFrontEnd.sv:250/254)。既有两条 decode 性质
-   (`coral_valid_lmul_supported`、`coral_vadd_group_alignment` 的选择位)
-   引的是架构条款却选在 [5:3]——化简后是弱化(架构 LMUL=8 只查 vd%2)。
-   既有性质不可动,裁:改选 [2:0] / 保留并注记 / 记为发现。
-2. **tinytpu 两案**:`tpu_empty_weight_cmd_quiet` 预计被证否(验收独立
-   确认 unified_buffer.sv:185 与尺寸无关)——改判/保留/记发现;
-   D7 守卫不对称(`tpu_empty_input_cmd_quiet`)下轮修或说明。
-3. **coral 双边界的 --out/--log 覆盖**:要并排就得归档或 Makefile 加
-   边界后缀(动 Makefile 需裁定);decode 边界现行数字待验收批次重测。
-4. **R2 类名案**(c13–c17/k20–k26,现跨两个边界):RVV 运行时配置态
-   合法性挂在 `build-configuration-legality` 名下是否改名。
+1. ~~**LMUL 选择位**~~ **裁定 E1**:既有两条**本体不动**,出处降为
+   design-declared(引 RvvFrontEnd.sv:250/254,§3.4.2 只作背景);另
+   **新增两条架构版**选 inst[2:0],引 §3.4.2、independence=true。
+   decode 19→**21**。
+2. ~~**tinytpu 两案**~~ **裁定 E2**:`tpu_empty_weight_cmd_quiet` **改写**
+   为观察 `pe_enabled == 2'b00`(空权重命令不得使能阵列),原"无脉冲"
+   预期记为设计发现(unified_buffer.sv:185 脉冲空发);
+   `tpu_empty_input_cmd_quiet` 补 `##1 !ub_rd_start_in` 守卫,D7 了结。
+3. ~~**coral 双边界的 --out/--log 覆盖**~~ **裁定 E3**:芯片表**只有顶层**,
+   decode 降为次级诊断视图(照 PLENA 子模块夹具先例),不进表、跑它的人
+   自行归档;**Makefile 与 config.mk 不动**。decode 边界的旧数字维持
+   "作废,不引用"。
+4. ~~**R2 类名案**~~ **裁定 E4**:新立 `configuration-state-legality`
+   (16→17 类,对 R2 贴合度高),coral 两份 spec 的运行时条目迁入(各 5 条),
+   Zve32x profile 条目与 PLENA 的 `isa_v_ele_op_available` 留原类。
 5. coral 两处"实现疑似违背标准"(vill 未清零 vtype 其余位,§3.4.4
-   shall;inst_ready 无复位限定)——证明轮裁决。
+   shall;inst_ready 无复位限定)——证明轮裁决。**裁定 E5 已定**:这两条
+   性质**保留、文本零改动**,理由记在 coverage("不成立也是成果;spec 三
+   环节已验对,证否发生在证明环节")。
 6. **OCP MX / IEEE 754 文档入 RelatedWork/**(已降级,夹具解封用)。
-7. `table.py` 全覆盖红线是否重建(见 §3)。
+7. ~~`table.py` 全覆盖红线是否重建~~ **裁定 E6 并已修**:见 §1 与 §3。
+
+**仍待 Leiqi 的**:第 5 条的证明轮裁决、第 6 条的文档入库;另有 PLAN-1d
+文末执行侧自陈的三点(decode 未跑、E2 第一条前件窄化的选择、
+`semantic_class` 覆写作用域)。
