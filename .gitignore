@@ -60,6 +60,7 @@ benchmark/*
 !benchmark/reason_unit.sv
 !benchmark/crossclock_unit.sv
 !benchmark/register_shapes.sv
+!benchmark/computed_unit.sv
 !benchmark/plena-drift/
 !benchmark/plena-drift/**
 !benchmark/plena-drift2/
