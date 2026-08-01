@@ -69,10 +69,13 @@ Agent,验收归 opus5-high subagent。
 产物 3,941 份(453 equivalent / **199 design-stated** / 94 partial /
 397,320 notice);frontend 拒收清单**空**——今天全部新性质均可转换。
 
-**验收跑暴露的账目 bug(排队修,表在修前不得引用)**:`table.py` 的
-`kinds()` 通配 `spec/*.sv`,把 ext 批 4 条的 kind 标签混进冻结表
-(116≠112,response-causality 整行是幻影)——违反 ext 文件自己的红线。
-修法:排除 `ext_*` 前缀,照 constraint_table.py 旧例。
+**table.py 两个账目 bug(排队修;修好前 PLENA_full 与 coral 的表一律
+不得引用、不得对 coral 跑 `make table`)**:
+① `kinds()` 通配 `spec/*.sv`,把 ext 批 4 条混进冻结表(116≠112,
+response-causality 整行幻影)——修法:排除 `ext_*`;
+② coral 现有两个**嵌套**边界的 spec 文件,同一通配会把 19+32 加成一行
+51 条 intent——正犯 Agent.md 第 7 条"嵌套表永不相加"。修法:表按
+(benchmark, TOP) 分行,kinds 只读与该 TOP 匹配的 spec 文件。
 
 **剩余收口**:coral 双边界 + tinytpu 验收跑(等 C1/C3 落地);三个夹具
 只冒烟;`make table` 第一轮芯片级表(等 table.py 修)。
@@ -123,8 +126,22 @@ BLACKBOX-INTERFACE 能发;expr2verilog 位选差一已修(vendored)。
 **本批下一步(已批):**扩写后的五个子 benchmark + PLENA_full 整芯片验收,
 随后 `make table` 形成第一轮新表。
 
-**仍待裁定 / 待 Leiqi 动作:**
+**仍待裁定 / 待 Leiqi 动作(验收后更新):**
 
-1. **OCP MX / IEEE 754 文档入 RelatedWork/**:systolic/mcu 的
-   numeric-format 格子解封靠它。
-2. `table.py` 全覆盖红线是否重建(见 §3)。
+1. **LMUL 选择位**(验收新发现,正中 C0 那条):架构 vtype.vlmul 是
+   `lmul_orig`=inst[2:0],inst[5:3] 是 coral 化简后的**有效** LMUL
+   (REDUCE_LMUL=1,RvvFrontEnd.sv:250/254)。既有两条 decode 性质
+   (`coral_valid_lmul_supported`、`coral_vadd_group_alignment` 的选择位)
+   引的是架构条款却选在 [5:3]——化简后是弱化(架构 LMUL=8 只查 vd%2)。
+   既有性质不可动,裁:改选 [2:0] / 保留并注记 / 记为发现。
+2. **tinytpu 两案**:`tpu_empty_weight_cmd_quiet` 预计被证否(验收独立
+   确认 unified_buffer.sv:185 与尺寸无关)——改判/保留/记发现;
+   D7 守卫不对称(`tpu_empty_input_cmd_quiet`)下轮修或说明。
+3. **coral 双边界的 --out/--log 覆盖**:要并排就得归档或 Makefile 加
+   边界后缀(动 Makefile 需裁定);decode 边界现行数字待验收批次重测。
+4. **R2 类名案**(c13–c17/k20–k26,现跨两个边界):RVV 运行时配置态
+   合法性挂在 `build-configuration-legality` 名下是否改名。
+5. coral 两处"实现疑似违背标准"(vill 未清零 vtype 其余位,§3.4.4
+   shall;inst_ready 无复位限定)——证明轮裁决。
+6. **OCP MX / IEEE 754 文档入 RelatedWork/**(已降级,夹具解封用)。
+7. `table.py` 全覆盖红线是否重建(见 §3)。

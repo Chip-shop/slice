@@ -247,17 +247,36 @@ module decode_ari_spec(
 
     // For a same-width VADD.VV all three vector operands use LMUL. Integer
     // groups of 2/4/8 registers must begin at a matching alignment.
+    //
+    // BIT DERIVATION (2026-08-01 repair; the vd terms named the group's high
+    // bits, which alignment says nothing about). From the RVVCmd layout in
+    // this file's header: `bits' occupies inst[86:62] and carries insn[31:7],
+    // so insn[n] sits at inst[n + 55] -- check the ends, insn[31] -> inst[86]
+    // and insn[7] -> inst[62]. The three register fields therefore land as
+    //
+    //     vd  = insn[11: 7] -> inst[66:62],  vd[j]  = inst[62 + j]
+    //     vs1 = insn[19:15] -> inst[74:70],  vs1[j] = inst[70 + j]
+    //     vs2 = insn[24:20] -> inst[79:75],  vs2[j] = inst[75 + j]
+    //
+    // A group of LMUL registers must start at a multiple of LMUL, i.e. the
+    // low log2(LMUL) bits of the register NUMBER are zero; a violation is
+    // those low bits being nonzero. Hence LMUL=2 tests bit [0] of each field
+    // (inst[62]/inst[70]/inst[75]), LMUL=4 tests bits [1:0]
+    // (inst[63:62]/inst[71:70]/inst[76:75]), LMUL=8 tests bits [2:0]
+    // (inst[64:62]/inst[72:70]/inst[77:75]). vlmul is arch_state's low field,
+    // inst[5:3], encoded per RVV §3.4.2 as 001=2, 010=4, 011=8.
+    //
     // evidence_locator:      RVV v1.0 §3.4.2; §5.2; §11.1
     coral_vadd_group_alignment: assert property (@(posedge clk)
         inst_valid && inst[88:87] == 2'b10 &&
         inst[69:67] == 3'b000 && inst[86:81] == 6'b000000 &&
         ((inst[5:3] == 3'b001 &&
-          (inst[66] || inst[70] || inst[75])) ||
+          (inst[62] || inst[70] || inst[75])) ||
          (inst[5:3] == 3'b010 &&
-          (inst[67:66] != 2'b00 || inst[71:70] != 2'b00 ||
+          (inst[63:62] != 2'b00 || inst[71:70] != 2'b00 ||
            inst[76:75] != 2'b00)) ||
          (inst[5:3] == 3'b011 &&
-          (inst[68:66] != 3'b000 || inst[72:70] != 3'b000 ||
+          (inst[64:62] != 3'b000 || inst[72:70] != 3'b000 ||
            inst[77:75] != 3'b000))) |-> !lcmd_valid);
 
     // vadc/vsbc reserve vd=v0 because v0 supplies carry/borrow.
@@ -278,6 +297,16 @@ module decode_ari_spec(
     // listing. These properties intentionally choose one representative
     // encoding each rather than inventing a detector over the whole table.
     //
+    // Extended 2026-08-01 (PLAN-1c C2) to one representative per column. The
+    // integer subset this build declares has five funct3 columns in the §19
+    // listing -- OPIVV, OPIVX, OPIVI, OPMVV, OPMVX -- and the first two
+    // properties covered OPIVV and OPIVI, so three columns had no
+    // representative at all. Choosing one blank per column, and only one, is
+    // the same self-imposed limit as before: it keeps each property a
+    // checkable citation into the printed table rather than a home-made
+    // decoder for it. Every encoding named below was read out of §19 and can
+    // be found there by funct6 row and funct3 column.
+    //
     // semantic_class:        illegal-encoding-inertness
     // semantic_domain:       ISA
     // evidence_origin:       external-normative-document
@@ -296,6 +325,30 @@ module decode_ari_spec(
     coral_reserved_vsub_vi_quiet: assert property (@(posedge clk)
         inst_valid && inst[88:87] == 2'b10 &&
         inst[69:67] == 3'b011 && inst[86:81] == 6'b000010
+            |-> !lcmd_valid);
+
+    // OPIVX (funct3 = 3'b100). Row 110000 of the integer table carries
+    // vwredsumu in the V column only, so the vector-scalar form of that row
+    // is unassigned.
+    coral_reserved_opivx_quiet: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        inst[69:67] == 3'b100 && inst[86:81] == 6'b110000
+            |-> !lcmd_valid);
+
+    // OPMVV (funct3 = 3'b010). Row 001110 carries vslide1up in the X column
+    // only -- sliding by one element is defined for a scalar source and not
+    // for a vector one -- so the OPMVV form of that row is unassigned.
+    coral_reserved_opmvv_quiet: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        inst[69:67] == 3'b010 && inst[86:81] == 6'b001110
+            |-> !lcmd_valid);
+
+    // OPMVX (funct3 = 3'b110). Row 000000 carries vredsum in the V column
+    // only; a reduction has no vector-scalar form, so the OPMVX form of that
+    // row is unassigned.
+    coral_reserved_opmvx_quiet: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 &&
+        inst[69:67] == 3'b110 && inst[86:81] == 6'b000000
             |-> !lcmd_valid);
 
 endmodule

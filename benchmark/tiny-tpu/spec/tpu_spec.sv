@@ -23,8 +23,12 @@
 //
 // The read-command group (`ub_rd_start_in' + ptr/addr/sizes/transpose) is
 // sampled only on the start pulse (unified_buffer.sv:488), which is why the
-// two command assumptions below are qualified by `ub_rd_start_in' and no
-// payload-stability kind exists at this boundary.
+// two command assumptions below are qualified by `ub_rd_start_in' and why NO
+// COMMAND FIELD carries a payload-stability property: a field that is
+// sampled once has no window in which to be held. The payload-stability
+// section added by PLAN-1c C3 is about the other reading of that kind -- a
+// value the machine is STILL USING must not change under it -- and neither
+// of its two values is a command field.
 
 module tpu_spec(
     input logic clk,
@@ -133,6 +137,42 @@ module tpu_spec(
   tpu_ptr_select_defined: assume property (@(posedge clk) disable iff (rst)
       ub_rd_start_in |-> ub_ptr_select <= 9'd6);
 
+  // THE CONFIGURATION FIELDS ARE PART OF THIS BOUNDARY'S ENCODING. Three of
+  // the ports carry no command at all: they are scalar hyper-parameters,
+  // read as fixed-point numbers by the units that consume them. A field
+  // whose declared meaning fixes a range still has encodings outside it,
+  // and this is the kind where they belong -- R1 read as "instruction OR
+  // configuration interface encoding" (PLAN-1c C3). The format is the
+  // design's own and it is uniform: every fxp_* instance in the design is
+  // instantiated WITHOUT parameter overrides, so the library defaults hold
+  // everywhere -- 8 integer bits, 8 fraction bits, signed Q8.8. One is
+  // 16'd256. Only two of the three fields have a range their meaning fixes;
+  // the learning rate has none (any positive fraction is a legitimate
+  // choice), so it gets no property here.
+  //
+  // A leaky ReLU is the activation whose leak factor is a fraction below
+  // one: at one the unit is the identity, above one it amplifies exactly
+  // what it exists to damp, and read as Q8.8 the values at or above 16'd256
+  // are also every negative one, which would flip the sign of each damped
+  // element. None of those encodings names this unit's function.
+  // semantic_domain:       configuration
+  // evidence_origin:       design-header-constant
+  // evidence_locator:      rtl/src/src/fixedpoint.sv:278-284 (fxp_mul defaults WII=8/WIF=8, never overridden); rtl/src/src/leaky_relu_child.sv:17-22,31-36
+  tpu_leak_factor_is_a_fraction: assume property (@(posedge clk) disable iff (rst)
+      vpu_leak_factor_in < 16'd256);
+
+  // This port's meaning is declared in the RTL's own words -- "2/N as
+  // fixed-point input" -- for a batch of N examples. A batch is at least one
+  // example, so the field ranges over (0, 2.0]: zero annihilates every
+  // gradient the backward pass computes, and above 2.0 names a batch
+  // smaller than a single example.
+  // semantic_domain:       configuration
+  // evidence_origin:       design-header-constant
+  // evidence_locator:      rtl/src/src/loss_child.sv:13 ("2/N as fixed-point input"), :36-41; rtl/src/src/fixedpoint.sv:278-284 (Q8.8)
+  tpu_inv_batch_size_in_range: assume property (@(posedge clk) disable iff (rst)
+      inv_batch_size_times_two_in != 16'd0 &&
+      inv_batch_size_times_two_in <= 16'd512);
+
   // =====================================================================
   // operand-addressability
   //
@@ -195,5 +235,151 @@ module tpu_spec(
       ub_rd_start_in && ub_ptr_select == 9'd1 &&
       (ub_rd_row_size == 16'd0 || ub_rd_col_size == 16'd0)
           |=> !u_dut.ub_rd_col_size_valid_out);
+
+  // The same sentence on the input channel -- a different channel is a new
+  // entry, not a rewording (the precedent is plena_spec's undecoded-opcode
+  // family, one property per unit). There is no dedicated launch pulse
+  // here, so what must not happen is the stream itself: with either
+  // dimension zero the per-lane window is empty for every lane in every
+  // cycle, and the channel must stay off the air. Checked two cycles after
+  // the command because the command's registers are latched at the first
+  // edge and read by the streaming logic at the second -- the first cycle
+  // still shows whatever the previous command was doing.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:301-339,486-501
+  tpu_empty_input_cmd_quiet: assert property (@(posedge clk) disable iff (rst)
+      ub_rd_start_in && ub_ptr_select == 9'd0 &&
+      (ub_rd_row_size == 16'd0 || ub_rd_col_size == 16'd0)
+          |-> ##2 (!u_dut.ub_rd_input_valid_out_0 &&
+                   !u_dut.ub_rd_input_valid_out_1));
+
+  // =====================================================================
+  // payload-stability
+  //
+  // On a boundary with no ready line anywhere, payload stability cannot
+  // mean "hold it until it is taken" -- nothing here can refuse to take it.
+  // It means the other half of the class: A VALUE THE MACHINE IS STILL
+  // USING MUST NOT CHANGE UNDER IT. Two such values exist here, and neither
+  // is a command field (see the file header for why no command field can
+  // carry this kind).
+  //
+  // THE WEIGHTS. A systolic array multiplies by a matrix it holds in place
+  // while the other one streams through it; if the held matrix changed
+  // mid-stream the result would be the product of no matrix at all. Which
+  // event may change it is not ours to invent -- the design declares it in
+  // structure, by spending a top-level port (`sys_switch_in') on promoting
+  // a shadow register: weights are double-buffered here and switching is an
+  // architectural event, exactly like issuing a read command. So each half
+  // of the double buffer gets one property: the active register may move
+  // only on a switch, the shadow register only while the weight stream is
+  // loading it. Both are ASSERTIONS -- this is the array's own discipline,
+  // not something a host could be asked to keep.
+  //
+  // THE LEARNING RATE is the opposite case: the host's value, used across a
+  // computation the host cannot see. A bias gradient update ACCUMULATES --
+  // `value_updated_out' feeds back as the next subtraction's operand -- so
+  // one step is spread over many cycles and every gradient in it must be
+  // scaled by the same rate, or the result is a step no single learning
+  // rate explains. Nothing in the design can stop the rate from moving, so
+  // this one is an ASSUMPTION on the host. It is stated over a
+  // design-driven signal, which is what plena_spec's `hs_*_d' assumptions
+  // also do (they read PLENA's own ready outputs); the difference is only
+  // that this top has no output ports, so the signal is named
+  // hierarchically -- the same reason the reset assertions above are.
+  //
+  // semantic_class:        payload-stability
+  // semantic_domain:       interface
+  // evidence_origin:       rtl-inferred
+  // evidence_locator:      no document supplied
+  // evidence_independence: false
+  // reference_type:        T-payload
+  // =====================================================================
+
+  // `pe_enabled' is in the antecedent because a disabled column is cleared,
+  // not held: the promise is about a column that is in service.
+  // evidence_locator:      rtl/src/src/pe.sv:32-33,74-81; rtl/src/src/systolic.sv:57-66 (pe11's switch input is the chip's own sys_switch_in)
+  tpu_active_weight_stable_without_switch: assert property (@(posedge clk) disable iff (rst)
+      u_dut.systolic_inst.pe11.pe_enabled && !sys_switch_in
+          |=> $stable(u_dut.systolic_inst.pe11.weight_reg_active));
+
+  // The shadow half of the same buffer: it may move only while the
+  // UB-to-array weight stream is announcing into this column, which is one
+  // of the two internal interfaces this file is written on.
+  // evidence_locator:      rtl/src/src/pe.sv:33,84-86; rtl/src/src/systolic.sv:65 (pe11's accept-weight is ub_rd_weight_valid_out_0)
+  tpu_shadow_weight_stable_without_load: assert property (@(posedge clk) disable iff (rst)
+      u_dut.systolic_inst.pe11.pe_enabled && !u_dut.ub_rd_weight_valid_out_0
+          |=> $stable(u_dut.systolic_inst.pe11.weight_reg_inactive));
+
+  // `grad_descent_valid_in' is the cycle in which an update is applied and
+  // an accumulation is a run of them, so holding the rate across each such
+  // cycle holds it across the whole accumulation. It holds it for one cycle
+  // beyond the last update as well: that is one cycle more than the promise
+  // needs, and it is the price of not inventing a transaction boundary this
+  // design does not declare (the same reason the second round rejected the
+  // per-pass form of this promise for the VPU's constants).
+  // evidence_locator:      rtl/src/src/gradient_descent.sv:35-40,50-64; rtl/src/src/unified_buffer.sv:141-155,191-204
+  tpu_learning_rate_stable_while_updating: assume property (@(posedge clk) disable iff (rst)
+      u_dut.ub_inst.grad_descent_valid_in != 2'b00 |=> $stable(learning_rate_in));
+
+  // =====================================================================
+  // interface-handshake
+  //
+  // Not one interface on this chip has a ready line -- host writes, read
+  // commands and both internal streams are valid-only. That is not the
+  // absence of a contract; it is a contract whose obligations have moved,
+  // and two of them can be said here.
+  //
+  // WHAT A RECEIVER OWES. A port with valid and no ready promises that what
+  // is announced is taken, because the announcer has no way of being told
+  // to wait. The unified buffer breaks that promise in one place: a VPU
+  // write-back and a host write on the same lane index compete for one
+  // address, the write-back wins, and the host's word is not deferred but
+  // DROPPED. With no ready line the design has no way to say "not now", so
+  // the obligation lands on the host and is stated as an assumption. The
+  // lane order is the flattening of the unpacked ports -- RTL element 0 is
+  // bit 1 (netlist/design.v:5089-5090) -- so bit 1 pairs with
+  // `vpu_valid_out_1'.
+  //
+  // WHAT ACCEPTANCE LOOKS LIKE. On a command port with no ready, "the
+  // command was accepted" has exactly one observable form: the machine
+  // starts working. A well-formed command that is not superseded must put
+  // its channel's stream on the air; a machine that swallowed commands
+  // silently would satisfy every safety property in this file. That is the
+  // role plena_spec's `fetch_progress' plays there, and it sits in this
+  // kind for the same reason: what it constrains is the command-and-
+  // announcement pair, not what the data means.
+  //
+  // semantic_class:        interface-handshake
+  // semantic_domain:       interface
+  // evidence_origin:       rtl-inferred
+  // evidence_locator:      no document supplied
+  // evidence_independence: false
+  // reference_type:        T-handshake
+  // =====================================================================
+
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:271-279 (write-back wins the lane, the host's word is dropped)
+  tpu_host_write_not_dropped: assume property (@(posedge clk) disable iff (rst)
+      (ub_wr_host_valid_in &
+       {u_dut.vpu_valid_out_1, u_dut.vpu_valid_out_2}) == 2'b00);
+
+  // Two cycles: the start pulse latches the channel's registers at the
+  // first edge and the streaming logic evaluates them at the second. The
+  // `!ub_rd_start_in' in the antecedent is what "not superseded" means --
+  // stronger than the promise needs (only a second command for THIS channel
+  // could supersede it) and chosen because it needs no state to say.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:301-339,486-501
+  tpu_input_cmd_is_accepted: assert property (@(posedge clk) disable iff (rst)
+      (ub_rd_start_in && ub_ptr_select == 9'd0 &&
+       ub_rd_row_size != 16'd0 && ub_rd_col_size != 16'd0) ##1 !ub_rd_start_in
+          |-> ##1 (u_dut.ub_rd_input_valid_out_0 ||
+                   u_dut.ub_rd_input_valid_out_1));
+
+  // The same statement on the weight channel: the array's other feed, with
+  // a different set of command registers behind it.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:342-382,502-515
+  tpu_weight_cmd_is_accepted: assert property (@(posedge clk) disable iff (rst)
+      (ub_rd_start_in && ub_ptr_select == 9'd1 &&
+       ub_rd_row_size != 16'd0 && ub_rd_col_size != 16'd0) ##1 !ub_rd_start_in
+          |-> ##1 (u_dut.ub_rd_weight_valid_out_0 ||
+                   u_dut.ub_rd_weight_valid_out_1));
 
 endmodule
