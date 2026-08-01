@@ -4,22 +4,23 @@
 已完成的分计划(PLAN-1、PLAN-2)已删除,过程与实测数据在 git 历史
 (`e6d21c9` 及之前)。
 
-## 0. 当前批次(2026-08-01 晚,Leiqi:停 1b agent,做 plan,继续干完)
+## 0. 当前批次(2026-08-01 晚,1b/2b 已交货,待验收跑收口)
 
 顺序与分工,执行中:
 
-**分工(Leiqi 2026-08-01 裁定):本 session 只写 plan、只做 review;
-一切执行由 Leiqi 安排给其他 Agent。**
+**分工更新(Leiqi 2026-08-01):1b/2b 后由 Leiqi 交给 root Agent 执行;
+以下提交已落 main。**
 
 1. ~~R3 brk_sticky 合并~~ **已完成**(裁定后、分工令前,本 session 执行:
    82→81,其余 81 条逐字节核对通过;BENCHMARK.md 计数已改,TODO §11a 关)
-2. **PLAN-1b 续写** → 其他 Agent。任务书
+2. ~~**PLAN-1b 续写**~~ **已完成**(commit `87cfca8`,120→168,+48;
+   既有 120 条逐字节不动)；任务书
    [PLAN-1b-spec-expansion.md](PLAN-1b-spec-expansion.md) 自足;起点是
    coverage 文档里已有的 coral 应许清单(161 行,三步法 1/2 步的样例)。
-3. **R1 already-local 导出 + R2 σ 合同并入产物** → 其他 Agent。任务书
-   [PLAN-2b-ruled-fixes.md](PLAN-2b-ruled-fixes.md)(R3 一节已标完成)。
-   与 2 无文件交集,可并行。
-4. 2、3 落地并 review 通过后收口:语料 + 回归 → **六个验收跑**
+3. ~~**R1 already-local 导出 + R2 σ 合同并入产物**~~ **已完成**
+   (R1 `70567ee`,R2 `61e9773`;42/42;design-stated 分母独立)。任务书
+   [PLAN-2b-ruled-fixes.md](PLAN-2b-ruled-fixes.md)。
+4. **下一步**:2、3 已落地并过单元 review;收口仍需 **六个验收跑**
    (五 benchmark + PLENA_full 整芯片,已批)→ `make table` 第一轮表。
 
 **review 清单(交付时逐项过):** 既有性质逐字节核对输出;新性质出处块
@@ -35,7 +36,7 @@
 
 ---
 
-## 1. benchmark —— 结构完成,语料扩写进行中
+## 1. benchmark —— 结构与语料扩写已完成,待新基线验收
 
 **完成的**(2026-08-01,已提交):六个同构单元(4×PLENA + coral-npu +
 tiny-tpu),各含 rtl/ + netlist/ + spec/ + config.mk;子树网表一律从芯片
@@ -44,12 +45,14 @@ tiny-tpu),各含 rtl/ + netlist/ + spec/ + config.mk;子树网表一律从芯片
 五个非芯片 benchmark 验收全绿、全部 round-trip:fp_sfu 21/21、
 systolic 111/111、mcu 17/17、coral 4/4、tinytpu 13/13。
 
-**进行中**:PLAN-1b spec 扩写(coral / tinytpu / PLENA_full;方向铁律:
-因为该有才写,三步法,配额压在应许清单上)。
+**PLAN-1b 已完成**(commit `87cfca8`):coral 4→16,tinytpu 6→11,
+PLENA_full 81→112;全库 120→168(+48)。既有 120 条逐字节核对不动;
+应许清单的 written/existing/rejected/pending/blocked 去向已回填 coverage。
 
-**未做**:PLENA_full 整芯片验收跑(~7 分钟,待 Leiqi 点名)。
+**未做**:扩写后的六 benchmark 新基线验收(含 PLENA_full 整芯片约 7
+分钟);本批已获准,留给 §0.4 的独立收口阶段。
 
-## 2. 工具 —— 可做的已做完,余项全部卡裁定
+## 2. 工具 —— 本批修复已完成
 
 **完成的**(2026-08-01,已提交,42 例回归全绿):产物形态(netlist+Spec+top
 → `Result/<bench>Spec/<module>_spec.sv`,Tier-1+Tier-2 逐条标 claim,其余
@@ -61,8 +64,10 @@ BLACKBOX-INTERFACE 能发;expr2verilog 位选差一已修(vendored)。
 **如实记录的"没有"**:三个网表零条动态索引端口绑定——DYNAMIC-SELECT
 没有可抄的真实形状,不发明语料;WIDTH-TYPE 三个真实形状已钉进语料。
 
-**余项 = 待裁定**(见 §4):irep intern、σ 合同并入产物、already-local
-导出、claim 升为类型(TODO §1)。
+**本批新增完成**:already-local 逐 fate 导出(R1);σ 常量输入合同以
+`claim: design-stated` 并入 module spec、按实例编号、独立计数(R2)。
+
+**余项**:irep intern 留 PLAN-3;claim 升为类型仍待裁定(TODO §1)。
 
 ## 3. 实验 —— 按裁定压着,入口已就绪
 
@@ -84,16 +89,17 @@ BLACKBOX-INTERFACE 能发;expr2verilog 位选差一已修(vendored)。
 
 ## 4. 裁定与执行队列
 
-**2026-08-01 已裁定四项**(执行队列在
-[PLAN-2b-ruled-fixes.md](PLAN-2b-ruled-fixes.md),**未启动**):
-already-local 现在加(R1);σ 合同并入产物、design-stated 单独一节、
-按实例编号、分母单列(R2);brk_sticky 合并 82→81,**等 1b 交货后执行**
-(R3);irep intern 拖到 §3 连复核器一起重建(已记入 §3.6)。
+**2026-08-01 已裁定四项**(执行记录在
+[PLAN-2b-ruled-fixes.md](PLAN-2b-ruled-fixes.md)):already-local 导出
+(R1)已完成;σ 合同并入产物、design-stated 单独一节、按实例编号、分母
+单列(R2)已完成;brk_sticky 合并 82→81(R3)已完成;irep intern 拖到 §3
+连复核器一起重建(已记入 §3.6)。
+
+**本批下一步(已批):**扩写后的五个子 benchmark + PLENA_full 整芯片验收,
+随后 `make table` 形成第一轮新表。
 
 **仍待裁定 / 待 Leiqi 动作:**
 
-1. **PLENA_full 整芯片验收跑**(~7 分钟)——1b 交货后连同五个 benchmark
-   重跑一并批。
-2. **OCP MX / IEEE 754 文档入 RelatedWork/**:systolic/mcu 的
+1. **OCP MX / IEEE 754 文档入 RelatedWork/**:systolic/mcu 的
    numeric-format 格子解封靠它。
-3. `table.py` 全覆盖红线是否重建(见 §3)。
+2. `table.py` 全覆盖红线是否重建(见 §3)。
