@@ -32,45 +32,15 @@ third_party/hw-cbmc/lib/minisat-2.2.1/
 third_party/hw-cbmc/lib/cbmc/minisat-2.2.1/
 third_party/hw-cbmc/lib/glucose-syrup/
 
-# Third-party designs under benchmark/ are NOT tracked: they carry no licence
-# that permits redistribution. See benchmark/README.md. Our own SVA corpus is
-# tracked, hence the exception.
-benchmark/*
-!benchmark/README.md
-!benchmark/sva/
-!benchmark/sva/**
-!benchmark/sva_crosscheck/
-!benchmark/sva_crosscheck/**
-!benchmark/plena-fixes/
-!benchmark/plena-fixes/**
-!benchmark/plena_spec/
-!benchmark/plena_spec/**
-!benchmark/coral-fixes/
-!benchmark/coral-fixes/**
-!benchmark/coral_spec/
-!benchmark/coral_spec/**
-!benchmark/tiny-tpu-fixes/
-!benchmark/tiny-tpu-fixes/**
-# Our own known-answer corpora. Every one of these is code we wrote; two of
-# them (reason_unit, crossclock_unit) sat untracked for weeks purely because
-# nobody added the exception, which is the same failure as the drift mutation
-# living only in a scratch directory: the thing an experiment actually ran on
-# was not in version control.
-!benchmark/entailment_unit.sv
-!benchmark/reason_unit.sv
-!benchmark/crossclock_unit.sv
-!benchmark/register_shapes.sv
-!benchmark/computed_unit.sv
-!benchmark/abort_unit.sv
-!benchmark/class_r7_inertness.sv
-!benchmark/class_handshake.sv
-!benchmark/class_payload.sv
-!benchmark/class_transaction.sv
-!benchmark/class_access.sv
-!benchmark/plena-drift/
-!benchmark/plena-drift/**
-!benchmark/plena-drift2/
-!benchmark/plena-drift2/**
+# Borrowed designs and their derivatives are NOT tracked: they carry no licence
+# that permits redistribution. What IS tracked is everything needed to rebuild
+# them -- our patches and the synthesis recipe -- because an experiment whose
+# actual input is not in version control cannot be read back correctly. That is
+# not a hypothetical: the drift mutation lived only in a scratch directory for a
+# week and its results were repeatedly explained with the wrong patch.
+benchmark/*/design/rtl/src/
+benchmark/*/design/netlist/*.v
+benchmark/*/design/netlist/*.sv
 
 # local scratch
 build/

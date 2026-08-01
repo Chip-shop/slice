@@ -32,8 +32,8 @@ def shape(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--spec-dir", default="benchmark/plena_spec")
-    ap.add_argument("--inventory", default="benchmark/plena_spec/constraints.tsv")
+    ap.add_argument("--spec-dir", default="benchmark/PLENA/spec")
+    ap.add_argument("--inventory", default="benchmark/PLENA/spec/constraints.tsv")
     ap.add_argument("--show", type=int, default=2, help="patterns to print per class")
     args = ap.parse_args()
 

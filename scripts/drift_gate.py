@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The drift gate: what does the tool say about the landings a timing fix cost?
 
-The experiment is a paired pair of netlists -- `benchmark/plena-drift2/` holds
+The experiment is a paired pair of netlists -- `benchmark/PLENA/design/rtl/drift-control/` holds
 the one-patch mutation -- built from the same tree in the same run. Registering
 the decoded bundle on its way into the vector machine changes no interface, no
 behaviour anybody would call semantic, and no line inside either module, and it

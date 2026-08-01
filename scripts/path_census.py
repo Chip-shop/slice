@@ -22,7 +22,7 @@ import argparse, collections, csv, json, sys
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("documents", nargs="+")
-    ap.add_argument("--inventory", default="benchmark/plena_spec/constraints.tsv")
+    ap.add_argument("--inventory", default="benchmark/PLENA/spec/constraints.tsv")
     args = ap.parse_args()
 
     cls = {}

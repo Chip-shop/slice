@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Do the attribution codes still say what benchmark/reason_unit.sv expects?
+"""Do the attribution codes still say what test/tools/reason_unit.sv expects?
 
 The third known-answer corpus in this repository, after the SVA fragment and
 the entailment criterion. The pattern is the same and it is the only defence
@@ -39,7 +39,7 @@ VEVAL = os.path.join(ROOT, "build/veval")
 # read off whichever alias name the search happened to end on. A known-answer
 # case nobody runs is a comment.
 CORPORA = [
-    ("benchmark/reason_unit.sv", "reason_unit", {
+    ("test/tools/reason_unit.sv", "reason_unit", {
         ("p_whole", "u_whole", "wide"): (None, []),
         ("p_aggregate", "u_agg", "wide"):
             ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
@@ -57,7 +57,7 @@ CORPORA = [
             ("NO-SAME-CYCLE-WITNESS",
              ["NO-SAME-CYCLE-WITNESS", "REGISTERED"]),
     }),
-    ("benchmark/register_shapes.sv", "register_shapes", {
+    ("test/tools/register_shapes.sv", "register_shapes", {
         # Written field by field -- what a packed struct becomes, and what
         # PLENA's drift actually does.
         ("p_shapes", "u_lo", "wide"):
@@ -75,29 +75,29 @@ CORPORA = [
     # 按类型学的固定回归(PD2-028 §2 追加)。每类一份最小设计,形状抄自
     # 真实 intent 条目;期望值全部由实测确定后写下,不是先写期望再让代码
     # 迎合它 —— 握手那一份的初始期望就是错的,已按实测改正。
-    ("benchmark/class_r7_inertness.sv", "class_r7_inertness", {
+    ("test/tools/class_r7_inertness.sv", "class_r7_inertness", {
         ("p_r7", "u_dec", "opcode"): (None, []),      # R7:落到译码器
         ("p_r7", "u_exe", "opcode"): (None, []),      # 不到执行单元,无码
     }),
-    ("benchmark/class_handshake.sv", "class_handshake", {
+    ("test/tools/class_handshake.sv", "class_handshake", {
         ("p_hs", "u_sink", "a_valid"): (None, []),
         ("p_hs", "u_sink", "a_ready"): (None, []),
         ("p_hs", "u_stage", "a_ready"): (None, []),   # 握手对拆不开
     }),
-    ("benchmark/class_payload.sv", "class_payload", {
+    ("test/tools/class_payload.sv", "class_payload", {
         ("p_payload", "u_cons", "payload"): (None, []),  # $stable 可表达
         ("p_payload", "u_cons", "v"): (None, []),
     }),
-    ("benchmark/class_transaction.sv", "class_transaction", {
+    ("test/tools/class_transaction.sv", "class_transaction", {
         ("p_tx", "u_port", "a_bits"): (None, []),     # 切片进去了
         ("p_tx", "u_port", "valid"): (None, []),      # valid 留在发起方
     }),
-    ("benchmark/class_access.sv", "class_access", {
+    ("test/tools/class_access.sv", "class_access", {
         ("p_access", "u_arr", "req"): (None, []),
         ("p_access", "u_arr", "wen"): (None, []),
         ("p_access", "u_dec", "req"): (None, []),
     }),
-    ("benchmark/abort_unit.sv", "abort_unit", {
+    ("test/tools/abort_unit.sv", "abort_unit", {
         # The `disable iff' guard has nowhere to land: a combinational child
         # with no reset port. A different failure from an observation that
         # did not carry, and 32 pairs in the frozen corpus.
@@ -108,7 +108,7 @@ CORPORA = [
         ("p_guarded", "u_res", "rst"): (None, []),
         ("p_guarded", "u_res", "wide"): (None, []),
     }),
-    ("benchmark/computed_unit.sv", "computed_unit", {
+    ("test/tools/computed_unit.sv", "computed_unit", {
         # The parent computes what it drives; from inside the child there is
         # no way to recover `a'.
         ("p_a", "u_comp", "a"):
@@ -116,7 +116,7 @@ CORPORA = [
              ["NO-SAME-CYCLE-WITNESS", "REGISTERED", "COMPUTED-COMB"]),
         ("p_a", "u_whole", "a"): (None, []),
     }),
-    ("benchmark/crossclock_unit.sv", "crossclock_unit", {
+    ("test/tools/crossclock_unit.sv", "crossclock_unit", {
         # A genuine domain crossing.
         ("xclk_source_bounded", "u_cons", "source"):
             ("NO-SAME-CYCLE-WITNESS",

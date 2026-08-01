@@ -26,8 +26,8 @@ and no witness gets no notice at all -- only a line in the rejection report.
 The whole feature dies if it becomes noise.
 
   scripts/manifest.py out.json --run-id R > manifest.csv
-  scripts/notice_render.py manifest.csv --spec-dir benchmark/plena_spec \\
-      --inventory benchmark/plena_spec/constraints.tsv --out notices/
+  scripts/notice_render.py manifest.csv --spec-dir benchmark/PLENA/spec \\
+      --inventory benchmark/PLENA/spec/constraints.tsv --out notices/
 """
 import argparse
 import collections

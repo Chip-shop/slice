@@ -56,9 +56,9 @@ exclusions, and the configuration.
 
 | design | upstream | recipe | patches | what is excluded |
 |---|---|---|---|---|
-| `plena` | borrowed, unreleased | `scripts/plena_netlist.sh` | `benchmark/plena-fixes/` (9) | memories blackboxed; 5 unparseable dead files; `-D SYNTHESIS` |
-| `coral` | coral-npu, public | `scripts/coral_netlist.sh` | `benchmark/coral-fixes/` (1) | float units (CVFPU dependency) — this is what makes it the **integer subset**; dead FIFOs; `-D VLEN_128` |
-| `tinytpu` | tiny-tpu, public | `scripts/tinytpu_netlist.sh` | `benchmark/tiny-tpu-fixes/` (1) | nothing |
+| `plena` | borrowed, unreleased | `benchmark/PLENA/design/rtl/netlist.sh` | `design/rtl/*.patch` (9) | memories blackboxed; 5 unparseable dead files; `-D SYNTHESIS` |
+| `coral` | coral-npu, public | `benchmark/coral-npu/design/rtl/netlist.sh` | `design/rtl/*.patch` (1) | float units (CVFPU dependency) — this is what makes it the **integer subset**; dead FIFOs; `-D VLEN_128` |
+| `tinytpu` | tiny-tpu, public | `benchmark/tiny-tpu/design/rtl/netlist.sh` | `design/rtl/*.patch` (1) | nothing |
 
 Every patch in all three is a defect a conforming elaborator rejects — a
 declaration read before it appears, `$fatal("...")` with a string where the
@@ -130,7 +130,7 @@ needs a second netlist built from a modified upstream, and the proof-side
   domain test that compared names rather than nets passed. Both bugs were
   found on PLENA, by numbers that were obviously wrong (0 of 25, then 25 of
   25 cross-clock on a single-clock chip) rather than by the tests.
-  `benchmark/register_shapes.sv` exists for the first of these, and its
+  `test/tools/register_shapes.sv` exists for the first of these, and its
   header records where each shape was copied from.
 - **One row per (root, instance), because that is what the pair is.** An
   instance is tried from every ancestor the search passes through, so the
@@ -160,7 +160,7 @@ needs a second netlist built from a modified upstream, and the proof-side
   neither works the run stops. A blind `patch --forward` prompts for a
   filename and exits non-zero, which is why that path had never once run to
   completion.
-- **The frozen corpus is `benchmark/plena_spec/constraints.tsv`.**
+- **The frozen corpus is `benchmark/PLENA/spec/constraints.tsv`.**
   `scripts/constraint_table.py` errors — not warns — if a specification
   contains a property with no class, or the inventory names one that no
   specification declares. A table that silently stops being exhaustive is

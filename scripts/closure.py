@@ -6,8 +6,8 @@ nothing in a Verilog source says which file a module lives in. So: start with
 the files given, run, and whenever the frontend says `module X not found`, add
 the file that declares X and run again. Stops when the answer stops changing.
 
-  scripts/closure.py --top plena_spec --dir benchmark/plena/src \
-      --seed benchmark/plena_spec/plena_spec.sv -- --show-properties
+  scripts/closure.py --top plena_spec --dir benchmark/PLENA/design/rtl/src/src \
+      --seed benchmark/PLENA/spec/plena_spec.sv -- --show-properties
 """
 import argparse, re, subprocess, sys
 from pathlib import Path

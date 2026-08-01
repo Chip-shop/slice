@@ -11,8 +11,8 @@ earlier version of this survey fed each module a single file and no synthesis
 define, and reported six modules as broken that elaborate cleanly when asked
 properly.
 
-  scripts/elaboration_survey.py --dir benchmark/plena/src \\
-      --inc benchmark/plena/include --inc benchmark/plena/src/definitions \\
+  scripts/elaboration_survey.py --dir benchmark/PLENA/design/rtl/src/src \\
+      --inc benchmark/PLENA/design/rtl/src/include --inc benchmark/PLENA/design/rtl/src/src/definitions \\
       --define VIVADO_SYNTHESIS --modules modules.txt
 """
 import argparse

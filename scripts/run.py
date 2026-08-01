@@ -134,12 +134,12 @@ class Design:
 DESIGNS = {
     "plena": Design(
         name="plena",
-        upstream=os.path.join(ROOT, "benchmark/plena"),
-        recipe="plena_netlist.sh",
+        upstream=os.path.join(ROOT, "benchmark/PLENA/design/rtl/src"),
+        recipe="PLENA/design/rtl/netlist.sh",
         top="plena",
-        patches=os.path.join(ROOT, "benchmark/plena-fixes"),
-        drift_patches=os.path.join(ROOT, "benchmark/plena-drift2"),
-        spec_dir=os.path.join(ROOT, "benchmark/plena_spec"),
+        patches=os.path.join(ROOT, "benchmark/PLENA/design/rtl"),
+        drift_patches=os.path.join(ROOT, "benchmark/PLENA/design/rtl/drift-control"),
+        spec_dir=os.path.join(ROOT, "benchmark/PLENA/spec"),
         boundaries=("plena", "mcu", "vmachine", "fp_sfu", "fp_alu", "systolic",
                     "matrix_sram", "vector_sram", "fp_format", "bdb_alone"),
         includes=("include", "src/definitions", "src/memory/HBM/TileLink_Lib"),
@@ -149,19 +149,19 @@ DESIGNS = {
         name="coral",
         upstream="/home/magna/Projects/research/Consflow/benchmark/public/"
                  "coral-npu/coral-npu-repo",
-        recipe="coral_netlist.sh",
+        recipe="coral-npu/design/rtl/netlist.sh",
         top="RvvCore",
-        patches=os.path.join(ROOT, "benchmark/coral-fixes"),
-        spec_dir=os.path.join(ROOT, "benchmark/coral_spec"),
+        patches=os.path.join(ROOT, "benchmark/coral-npu/design/rtl"),
+        spec_dir=os.path.join(ROOT, "benchmark/coral-npu/spec"),
         boundaries=(),
     ),
     "tinytpu": Design(
         name="tinytpu",
         upstream="/home/magna/Projects/research/Consflow/benchmark/public/"
                  "tiny-tpu/tiny-tpu-repo",
-        recipe="tinytpu_netlist.sh",
+        recipe="tiny-tpu/design/rtl/netlist.sh",
         top="tpu",
-        patches=os.path.join(ROOT, "benchmark/tiny-tpu-fixes"),
+        patches=os.path.join(ROOT, "benchmark/tiny-tpu/design/rtl"),
         boundaries=(),
     ),
 }
@@ -253,7 +253,7 @@ def netlist_job(design, drift=False):
         for name in names:
             if name.endswith((".sv", ".svh", ".vh", ".v")):
                 sources.append(os.path.join(base, name))
-    recipe = os.path.join(ROOT, "scripts", d.recipe)
+    recipe = os.path.join(ROOT, "benchmark", d.recipe)
     patches = patch_files(design, drift)
     job = Job(design, "netlist", d.top + ("-drift" if drift else ""),
               [recipe, d.upstream, "OUT"], sources + [recipe] + patches,

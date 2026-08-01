@@ -51,7 +51,7 @@ down the instantiation hierarchy by rewriting its monitor's atoms through the
 inverse of the port-binding substitution σ (read from the elaborated design's
 `invar()`). A landing is checked by substituting σ back and requiring the
 byte-identical original monitor ("round-trip"). On the frozen corpus
-(`benchmark/plena_spec/constraints.tsv`, 157 roots, ten boundaries) this
+(`benchmark/PLENA/spec/constraints.tsv`, 157 roots, ten boundaries) this
 yields 796 landings, 796/796 round-trip.
 
 **What is wrong — measured, not suspected.**
@@ -353,7 +353,7 @@ and must not be quoted (consolidation ruling, "涟漪二").
 ## 6. CROSS-CLOCK: build the evidence before the detector
 
 Order is fixed by the owner's ruling: construct
-`benchmark/crossclock_unit.sv` first —
+`test/tools/crossclock_unit.sv` first —
 
 - two clock inputs; a producer register on `clk_b`; a child whose port binds
   to that register's output; a property on the `clk_a` domain naming the
@@ -362,7 +362,7 @@ Order is fixed by the owner's ruling: construct
   so the detector's specificity is tested, not only its sensitivity;
 - a comment block stating, per property, the expected code — the same
   known-answer style as `benchmark/entailment_unit.sv` and
-  `benchmark/sva/xz_sensitive.sv`.
+  `test/tools/sva/xz_sensitive.sv`.
 
 A validated positive case is what licenses the `CROSS-CLOCK` *upgrade* of
 the base code — the same auditability bar as REGISTERED (a detector with no
@@ -518,7 +518,7 @@ The pattern is already in the repo three times (`entailment_unit.sv`,
 answers are stated in comments and asserted by CI, so a criterion cannot
 drift silently. Additions:
 
-1. **`benchmark/reason_unit.sv`** — one child instantiation per reason
+1. **`test/tools/reason_unit.sv`** — one child instantiation per reason
    code, annotated with its expected `all_reason_codes` set AND expected
    primary, including the masking case that killed the first-failure
    design: a port bound to `f(a[3:0], b)` must record *both*
@@ -653,5 +653,5 @@ the draft; the posted version is the one that binds.)*
 | round-trip (self-inverse audit) | `Transport::roundTrips`, `src/transport/PropertyTransport.cpp` ~line 609 |
 | monitor construction + XZ refusal (patch 0024 consumer) | `src/automaton/BuechiMonitor.cpp` |
 | runner, tiers, memory scheduling | `scripts/run.py`, `EXPERIMENTS.md` |
-| frozen inventory (7 columns) | `benchmark/plena_spec/constraints.tsv` |
-| known-answer corpora to imitate | `benchmark/entailment_unit.sv`, `benchmark/sva/xz_sensitive.sv` |
+| frozen inventory (7 columns) | `benchmark/PLENA/spec/constraints.tsv` |
+| known-answer corpora to imitate | `benchmark/entailment_unit.sv`, `test/tools/sva/xz_sensitive.sv` |

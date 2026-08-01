@@ -27,7 +27,7 @@ properties of the input:
 Mixing any of them in would make the table describe what happened to a
 constraint rather than what the constraint says.
 
-The inventory lives in benchmark/plena_spec/constraints.tsv and is checked
+The inventory lives in benchmark/PLENA/spec/constraints.tsv and is checked
 against the specification sources on every run: a property with no class, or
 a class entry with no property, is an error rather than a warning. That is
 what keeps the classification exhaustive as the corpus changes.
@@ -43,8 +43,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-INVENTORY = os.path.join(ROOT, "benchmark/plena_spec/constraints.tsv")
-SPECS = os.path.join(ROOT, "benchmark/plena_spec/*.sv")
+INVENTORY = os.path.join(ROOT, "benchmark/PLENA/spec/constraints.tsv")
+SPECS = os.path.join(ROOT, "benchmark/PLENA/spec/*.sv")
 
 DECLARED = re.compile(r"^\s+([a-z_0-9]+)\s*:\s*(assert|assume) property", re.M)
 LANDED = re.compile(r"^(\S+)  ->  \S+ : (.*?)   \[(full|partial|blocked)")
@@ -116,6 +116,12 @@ def read_inventory():
 def declared_properties():
     found = {}
     for path in sorted(glob.glob(SPECS)):
+        # Extension batches carry their own inventory and their own accounting
+        # (PD2-20260801-031 §2: never merged with the frozen corpus), so the
+        # frozen inventory must not be checked against them. Recognised by the
+        # file name rather than by a list, so adding a batch needs no edit here.
+        if os.path.basename(path).startswith("ext_"):
+            continue
         boundary = os.path.basename(path)[:-3]
         with open(path) as handle:
             for match in DECLARED.finditer(handle.read()):
