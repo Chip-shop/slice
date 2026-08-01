@@ -2039,6 +2039,8 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
                 << "\", \"reached\": " << (fate.reached ? "true" : "false")
                 << ", \"child_port\": \"" << escape(fate.childPort)
                 << "\", \"note\": \"" << escape(fate.blockedBy) << "\"";
+            if (fate.edge.kind == EdgeFact::Kind::AlreadyLocal)
+                out << ", \"edge\": \"already-local\"";
             if (!codes.empty()) {
                 out << ", \"primary_reason_code\": \""
                     << toString(primaryReason(codes)) << "\"";

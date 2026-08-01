@@ -133,6 +133,39 @@ void testLandsOnTheRightChild() {
     }
 }
 
+// Already-local is the third destination: neither a port mapping nor a
+// refusal. It used to be present in the typed result and disappear in JSON,
+// making downstream accounting unable to keep it out of the transport
+// denominator without reimplementing the analysis.
+void testAlreadyLocalIsInJson() {
+    auto transports = transportsOf("already_local", R"(
+        module child(input clk, input logic d, output logic q);
+          always_ff @(posedge clk) q <= d;
+        endmodule
+
+        module top(input clk, input logic d, output logic q);
+          child u_child(.clk(clk), .d(d), .q(q));
+          p_inside: assert property (@(posedge clk) !u_child.q);
+        endmodule
+      )",
+                                    "top");
+
+    const auto* transport = find(transports, "p_inside", "u_child");
+    bool typed = false;
+    if (transport != nullptr)
+        for (const auto& fate : transport->fates)
+            if (fate.edge.kind ==
+                veval::transport::EdgeFact::Kind::AlreadyLocal)
+                typed = true;
+    check(typed, "a hierarchical observation is typed already-local");
+
+    std::ostringstream json;
+    veval::transport::writeJson(transports, json);
+    check(json.str().find("\"edge\": \"already-local\"") !=
+              std::string::npos,
+          "and the already-local destination is exported in JSON");
+}
+
 void testBlockedSaysWhy() {
     auto transports = transportsOf("chain", chainDesign, "parent");
     const auto* blocked = find(transports, "p_reset", "u_c0");
@@ -579,6 +612,7 @@ int main() {
     }
 
     testLandsOnTheRightChild();
+    testAlreadyLocalIsInJson();
     testBlockedSaysWhy();
     testAtomsAreRenamedAndNothingElseIs();
     testSliceDoesNotSubstitute();
