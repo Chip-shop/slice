@@ -64,8 +64,18 @@ C0 vd 返修 → C1 coral 顶层边界(主攻:RvvCore top,验收硬杠=出现真
 传播)→ C2 decode 第二轮从账里捞 → C3 tinytpu 适度补。执行归 Leiqi 的
 Agent,验收归 opus5-high subagent。
 
-**之后收口**:验收跑批次(PLENA_full 整芯片已批 + coral 双边界 +
-tinytpu;三个夹具只冒烟)→ `make table` 第一轮芯片级表。
+**PLENA_full 整芯片验收已跑(2026-08-01 20:28,8m48s)**:112 条 →
+**453 full + 94 partial,547/547 round-trip**;290 assert + 257 assume;
+产物 3,941 份(453 equivalent / **199 design-stated** / 94 partial /
+397,320 notice);frontend 拒收清单**空**——今天全部新性质均可转换。
+
+**验收跑暴露的账目 bug(排队修,表在修前不得引用)**:`table.py` 的
+`kinds()` 通配 `spec/*.sv`,把 ext 批 4 条的 kind 标签混进冻结表
+(116≠112,response-causality 整行是幻影)——违反 ext 文件自己的红线。
+修法:排除 `ext_*` 前缀,照 constraint_table.py 旧例。
+
+**剩余收口**:coral 双边界 + tinytpu 验收跑(等 C1/C3 落地);三个夹具
+只冒烟;`make table` 第一轮芯片级表(等 table.py 修)。
 
 ## 2. 工具 —— 本批修复已完成
 
