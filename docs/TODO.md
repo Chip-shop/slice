@@ -102,27 +102,29 @@ coral 0,tinytpu 0;黑盒实例**在**连接图里
 "跑一次完整实验"现在是:runner 跑到 `out.json` 就停,后面接六七条命令,
 数字散在终端里,报告靠手抄。
 
-## 10. 目录布局(已定,未执行)
+## 10. 目录布局 —— 已执行(2026-08-01)
 
-```
-benchmark/<SUBJECT>/design/   RTL + 我们打的补丁
-benchmark/<SUBJECT>/spec/     SVA + 出处标注
-test/tools/                   我们自己的回归语料 + sva/ + sva_crosscheck/
-```
+四个自足 benchmark(`PLENA_full/systolic/mcu/fp_sfu`,各含
+`rtl/ netlist/ spec/` 与一键 `netlist.sh`),回归语料在 `test/tools/`。
+遗留:`plena-drift` / `plena-drift2` 两个名字仍要改成说人话的;
+runner key 因搬家全变,重跑后冻结记录里的 key 要跟着改。
 
-忽略规则收成 `benchmark/*/design/rtl/` 一条(现在是 20 行例外)。
-`plena-drift` / `plena-drift2` 两个名字要改成说人话的——一个是数据通路
-一个是控制通路,我因此读错过一次结果。
+## 11. 出处标注 —— benchmark 侧已完成,实验脚本侧未接(2026-08-01)
 
-搬完 runner key 全变,要重跑一次全量(7 分钟),冻结记录里的 key 要跟着改。
+tsv 已删。出处在 spec 内按 kind 分 section,banner 里 `// field: value`
+为该类默认值,单条属性上方同形行覆盖之。已核对:107 条的五字段与被删
+tsv 逐条一致,性质文本与 HEAD 逐字节相同。
 
-## 11. 出处标注应是注释,不是第二个文件
+**未接的一头:`constraint_table.py` 仍指向已删除的
+`benchmark/PLENA/spec/constraints.tsv`,现在必然报错。** 要改成扫 spec
+注释;属实验脚本,按"工具/实验分界"待 Leiqi 点头后动。
 
-`constraints.tsv` 七列与 spec 分成两个文件,靠 `constraint_table.py` 强制
-对齐。加一条 intent 要动两处;加 `reference_type` 列时要写脚本回填 157 行。
+## 11a. 分 kind 相邻后暴露的一个重复,待裁定
 
-coral 那条已经是正确写法(出处写在属性上方的结构化注释里)。改成扫 spec
-生成清单后,强制对齐的检查**不再需要**——不一致在构造上不可能。
+`isa_break_is_final` 与 `brk_sticky` 是同一条性质的两个名字
+(`system_break |=> system_break`,同钟同 abort)。原文件里相隔 200 行,
+按 kind 排到一起才看见。语料已冻结、82 是已报数,**未合并**,已在
+spec 注释里点名。两义:合并则总数变 81 并需说明;保留则每个落点计两次。
 
 ## 12. 分母不跟着数字走
 
