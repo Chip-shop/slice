@@ -1,8 +1,10 @@
 # Fixes to coral-npu, for the RVV integer subset
 
-coral-npu is not tracked here (see `../README.md`); the edits live as patches
-so they are visible and reproducible. Apply with `patch -p1` from the
-upstream checkout root.
+coral-npu is public (Google Research, Apache-2.0) but not tracked here; the
+edits live as patches so they are visible and reproducible. Put a checkout —
+or just its `hdl/verilog/rvv` subtree, under the same relative path — at
+`src/` beside this file, and apply the patches with `patch -p1` from the
+checkout root.
 
 | patch | what |
 |---|---|
@@ -10,7 +12,7 @@ upstream checkout root.
 
 ## What is excluded, and why
 
-The netlist recipe (`scripts/coral_netlist.sh`) drops these. Each is stated
+The netlist recipe (`netlist.sh` beside this file) drops these. Each is stated
 because an exclusion that is not stated is an abstraction in disguise.
 
 - **Floating-point units** — `rvv_backend_fma*`, `rvv_backend_fdiv*`,

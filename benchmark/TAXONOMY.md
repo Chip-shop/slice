@@ -44,6 +44,8 @@ SVA),**constraint** = 逐模块生成物。冻结的 157 条是 PLENA 的 **arch
 文档放进 `RelatedWork/`。**
 
 `constraints.tsv` 已加 `reference_type` 列,逐条落位,脚本照旧强制全覆盖。
+(2026-08-01 后续:tsv 已废,`reference_type` 与其余四字段随迁至各 spec 的
+kind section 注释,见 `BENCHMARK.md`。)
 
 ---
 

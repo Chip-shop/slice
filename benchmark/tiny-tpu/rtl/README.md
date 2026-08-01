@@ -1,8 +1,9 @@
 # Fixes to tiny-tpu
 
-Same arrangement as `../coral-fixes/` and `../plena-fixes/`: the design is not
-tracked here, the edits are. Apply with `patch -p1` from the upstream
-checkout root.
+Same arrangement as the other benchmarks' `rtl/`: the design is not tracked
+here, the edits are. Put a checkout — or just its `src/` subtree, under the
+same relative path — at `src/` beside this file, and apply the patch with
+`patch -p1` from the checkout root.
 
 | patch | what |
 |---|---|

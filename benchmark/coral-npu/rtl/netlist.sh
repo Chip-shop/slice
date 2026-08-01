@@ -1,7 +1,7 @@
 #!/bin/sh
 # Re-emit coral-npu's RVV backend, integer subset, through Yosys+slang.
 #
-# Companion to plena_netlist.sh. The same three things are load-bearing there
+# Companion to the PLENA recipes. The same three things are load-bearing there
 # and here -- keep the hierarchy or sigma is empty, name every exclusion, and
 # state the configuration -- so only what differs is commented.
 #
@@ -15,19 +15,37 @@
 # distinction PLENA's `isa_v_ele_op_available` had to be added for, and here
 # it comes from the design's own configuration rather than from us.
 #
-#   scripts/coral_netlist.sh CORAL_REPO OUT.v
-#
-# CORAL_REPO is the upstream checkout root, with benchmark/coral-fixes/
-# applied (`patch -p1`).
+# No --top is passed: slang picks `RvvCore` itself, and naming a top that is
+# not the elaboration root is rejected. RvvCore is the root of the netlist;
+# `rvv_backend` is its child and appears as `rvv_backend$RvvCore.backend`.
 
 set -eu
 
-src=${1:?usage: $0 CORAL_REPO OUT.v}
-out=${2:?usage: $0 CORAL_REPO OUT.v}
+# One command, no arguments:
+#
+#     benchmark/coral-npu/rtl/netlist.sh
+#
+# writes ../netlist/design.v with top `RvvCore'. Needs yosys with the slang
+# plugin on PATH. Both paths may still be overridden as $1 and $2.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="${1:-$HERE/src}"
+OUT="${2:-$HERE/../netlist/design.v}"
 
-rvv=$src/hdl/verilog/rvv
+if [ ! -d "$SRC" ]; then
+    echo "no RTL at $SRC" >&2
+    echo "coral-npu is public (Google Research, Apache-2.0):" >&2
+    echo "    https://github.com/google-coral/coralnpu" >&2
+    echo "but it is not tracked in this repository. Put a checkout (or just" >&2
+    echo "its hdl/verilog/rvv subtree, under the same relative path) there," >&2
+    echo "or pass the checkout root as \$1, then apply the patches beside" >&2
+    echo "this script with \`patch -p1' from the checkout root." >&2
+    exit 2
+fi
+mkdir -p "$(dirname "$OUT")"
 
-# Excluded, and every one is named in benchmark/coral-fixes/README.md:
+rvv=$SRC/hdl/verilog/rvv
+
+# Excluded, and every one is named in README.md beside this script:
 #
 #   *fma* *fdiv* *freduction* *sqrt7*  the float units. They instantiate
 #                                      fpnew_pkg from the vendored CVFPU
@@ -46,11 +64,8 @@ files=$(find "$rvv/design" "$rvv/common" -name '*.sv' \
     ! -name '*fma*' ! -name '*fdiv*' \
     ! -name '*freduction*' ! -name '*sqrt7*' | sort)
 
-# No --top: slang picks RvvCore itself, and naming a top that is not the
-# elaboration root is rejected. RvvCore is the root; rvv_backend is its child
-# and appears in the netlist as `rvv_backend$RvvCore.backend'.
-exec "$(dirname "$0")/yosys_reemit.sh" \
-    -o "$out" \
+exec "$HERE/yosys_reemit.sh" \
+    -o "$OUT" \
     -D VLEN_128 \
     -I "$rvv/inc" \
     $files

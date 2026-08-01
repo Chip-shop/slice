@@ -1,8 +1,0 @@
-constraint_id	boundary	semantic_class	semantic_domain	evidence_origin	evidence_locator	evidence_independence	reference_type
-sys_clear_no_output	systolic_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
-sys_clear_not_control	systolic_spec	execution-state-sequencing	microarchitecture	rtl-inferred	no document supplied	false	T-pipeline
-sys_no_input_in_reset	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
-sys_out_not_in_reset	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
-sys_reset_clears	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
-sys_reset_not_control	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset
-sys_reset_then_clear	systolic_spec	reset-behaviour	interface	rtl-inferred	no document supplied	false	T-reset

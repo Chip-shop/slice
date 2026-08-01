@@ -3,43 +3,63 @@
 ## Units
 
 A benchmark is **one top module** plus the intent stated at its boundary.
-Four of them today, all cut from the same design:
+Six of them today: four cut from one design (below), plus the two public
+subjects of "The other subjects":
 
 | | top | intent | 类 |
 |---|---|---|---|
 | `PLENA_full` | the whole chip | 82 | 11 |
-| `PLENA_systolic` | the systolic array | 7 | 2 |
-| `PLENA_mcu` | the matrix compute unit | 9 | 3 |
+| `PLENA_systolic` | the systolic array | 9 | 2 |
+| `PLENA_mcu` | the matrix compute unit | 11 | 5 |
 | `PLENA_fp_sfu` | the scalar special-function unit | 9 | 6 |
 
-**They share `PLENA/design/` and they are nested** — the MCU sits inside the
-chip. So their results are four views of one design, not four independent
-designs, and their per-benchmark numbers must never be summed as if they
-were. Adding across nested views is how a binding census once came out at
-1,027,652 when the design has 519,781.
+**They are four cuts of one design and they are nested** — the MCU sits
+inside the chip, the systolic array inside the MCU. Each folder carries its
+own identical copy of the borrowed PLENA source under `rtl/src` (the shared
+`PLENA/design/` was retired 2026-08-01), but the results are still four
+views of one design, not four independent designs, and their per-benchmark
+numbers must never be summed as if they were. Adding across nested views is
+how a binding census once came out at 1,027,652 when the design has 519,781.
 
-Each keeps its own `spec/constraints.tsv`; there is no combined inventory.
+Each keeps its own inventory, and the inventory IS the specification: the
+properties are grouped by kind, one section per kind, and each section's
+banner carries the provenance as `// field: value` comment lines (a line of
+the same shape above one property overrides the section's value there). There
+is no `constraints.tsv` any more and no combined inventory — a table is read
+off the corpus, so it cannot drift from it.
 
 ## Layout
 
 ```
-PLENA/design/rtl/       how the netlist is obtained — patches, recipe
-PLENA/design/netlist/   the netlist — the tool's input, shared by all four
-PLENA_<name>/spec/      the intent — the tool's other input
-PLENA_retired/          benchmarks we withdrew, kept and excluded from every number
+<name>/rtl/        how the netlist is obtained — src, patches, one-command netlist.sh
+<name>/netlist/    the netlist — the tool's clean input (design.v; chip.v where extracted)
+<name>/spec/       the intent — the tool's other input, provenance inline
+<name>/config.mk   what the tool needs to run it — SPEC/TOP/INCLUDES/PRELUDE
+PLENA_retired/     benchmarks we withdrew, kept and excluded from every number
 ```
 
 **The tool's input is a netlist, not "a netlist from Yosys".**
-`design/rtl/` records how we obtained ours so the result is reproducible;
+`rtl/` records how we obtained ours so the result is reproducible;
 anyone may substitute a netlist from another synthesiser. That separation is
 also what makes a "different synthesiser, same landings" check possible.
 
+**Subtree netlists are extracted, never synthesised standalone.** A
+submodule synthesised as its own top takes its DEFAULT parameters, and the
+chip does not use the defaults: standalone `fp_sfu` came out 16 bits wide
+against the chip's 12, and the standalone systolic array came out larger
+than the whole chip. So `PLENA_systolic`, `PLENA_mcu` and `PLENA_fp_sfu`
+synthesise the chip whole (`netlist/chip.v`) and cut their module's closure
+out of it with `rtl/subtree.py`, top renamed to the plain module name.
+Parameters are exact by construction, and the acceptance check is that the
+extracted top's ports match the chip netlist's specialised module
+port-for-port.
+
 | | tracked | why |
 |---|---|---|
-| `design/rtl/*.patch`, `netlist.sh` | yes | an experiment whose actual input is not in version control cannot be read back correctly — the drift mutation lived in a scratch directory for a week and its results were repeatedly explained with the wrong patch |
-| `design/rtl/src/` | no | borrowed, no licence to redistribute |
-| `design/netlist/` | no | derived; rebuild from the two above |
-| `*/spec/` | yes | this is the artifact |
+| `rtl/*.patch`, `rtl/netlist.sh` | yes | an experiment whose actual input is not in version control cannot be read back correctly — the drift mutation lived in a scratch directory for a week and its results were repeatedly explained with the wrong patch |
+| `rtl/src/` | no | borrowed designs carry no licence to redistribute (PLENA is unreleased; coral-npu and tiny-tpu are public but still not vendored) |
+| `netlist/` | no | derived; rebuild from the two above |
+| `spec/`, `config.mk` | yes | this is the artifact |
 
 ## What was withdrawn, and what it costs
 
@@ -60,8 +80,8 @@ The distinction matters: a per-code table must say which of the two it is.
 
 | | upstream | state |
 |---|---|---|
-| `coral-npu` | public | 2 spec entries; the first whose evidence is an approved external standard rather than the design itself |
-| `tiny-tpu` | public | netlist recipe only |
+| `coral-npu` | public | 4 spec entries; the first whose evidence is an approved external standard rather than the design itself |
+| `tiny-tpu` | public | 6 spec entries, written from zero in the B5 audit (boundary inventory in docs/benchmark-coverage.md) |
 
 coral-npu exists to close the gap PLENA cannot: a rule read out of an
 implementation and then proved against that implementation is close to
