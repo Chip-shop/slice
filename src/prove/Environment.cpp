@@ -22,6 +22,7 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <utility>
 
 namespace veval {
 namespace prove {
@@ -283,32 +284,73 @@ std::map<std::string, InstanceEnvironment> environment(
     // retire every verdict on every run.
     std::map<std::string, std::set<std::string>> digestLines;
 
+    // A RESET CONTRACT THAT LANDED AND FED NOTHING, said aloud.
+    //
+    // Every `continue' in the loop below is a landing that produced no
+    // premise, and each of them used to be silent. That is the wrong kind of
+    // quiet: the entry was written to decide something, the properties it was
+    // meant to decide come back refuted, and nothing anywhere connects the
+    // two. Dropping the premise stays the sound direction -- one premise
+    // fewer never makes a proof succeed -- so nothing here changes what the
+    // run does.
+    //
+    // Aggregated by (label, reason) rather than printed per landing: a chip
+    // boundary's contract lands on every instance the reset reaches (coral:
+    // 1085), and a diagnostic that can print a thousand lines is a
+    // diagnostic that gets filtered out of the log.
+    struct Dropped {
+        std::size_t landings = 0;
+        std::vector<std::string> examples;
+    };
+    std::map<std::pair<std::string, std::string>, Dropped> dropped;
+    auto drop = [&dropped](const std::string& property,
+                           const std::string& reason,
+                           const std::string& instance) {
+        auto& record = dropped[{property, reason}];
+        record.landings++;
+        if (record.examples.size() < 3) record.examples.push_back(instance);
+    };
+
     // W1: the reset contract, wherever it landed.
     for (const auto& row : transports) {
         if (!row.isResetContract) continue;
+        // Not a landing at all: the property never reached this instance, so
+        // there is nothing here to have swallowed. Warning per blocked row
+        // would say `no premise' about every module a reset does not reach.
         if (row.result == transport::TransportResult::Blocked) continue;
         // The same gate every assumption passes: a landing whose round trip
         // failed would constrain the child with a sentence nobody wrote, and
         // a wrong assumption is the one error that makes proofs succeed.
-        if (!row.roundTrips) continue;
+        if (!row.roundTrips) {
+            drop(row.property,
+                 "its round trip failed here, so the sentence that would be "
+                 "fed is not the one the boundary wrote",
+                 row.instance);
+            continue;
+        }
         // And the direction gate the assumption channel applies: every signal
         // it names arrives through an input of this instance, so the module
         // cannot violate it. A "reset contract" over something the child
         // drives would be a constraint on the child's own output, which is
         // not an environment fact whatever it is labelled.
-        if (!row.isAssumptionHere) continue;
+        if (!row.isAssumptionHere) {
+            drop(row.property,
+                 row.isAssumption
+                     ? "it names a signal this instance DRIVES, so it is not "
+                       "a fact about this instance's environment"
+                     : "it is an `assert' over a signal this instance DRIVES; "
+                       "the reserved `reset_contract' prefix makes it neither "
+                       "an obligation nor a premise",
+                 row.instance);
+            continue;
+        }
 
         auto predicate = resetPredicate(row.monitor.sourceProperty);
         if (!predicate.has_value()) {
-            // SAID ALOUD. Dropping it is the sound direction -- one premise
-            // fewer -- but a boundary that states a reset contract and gets
-            // no premise from it would otherwise look like a tool that
-            // worked, and the properties it was meant to decide would come
-            // back refuted with no explanation anywhere.
-            std::cerr << "reset contract `" << row.property
-                      << "' has no initial-instant reading: its body is not a "
-                         "state predicate, so nothing was fed at "
-                      << row.instance << "\n";
+            drop(row.property,
+                 "its body is not a state predicate, so it has no reading at "
+                 "the initial instant",
+                 row.instance);
             continue;
         }
 
@@ -321,6 +363,18 @@ std::map<std::string, InstanceEnvironment> environment(
         premise.digestLine = "initial: " + asString(*predicate);
         byInstance[row.instance].premises.push_back(std::move(premise));
         digestLines[row.instance].insert("initial: " + asString(*predicate));
+    }
+
+    for (const auto& [what, record] : dropped) {
+        std::cerr << "reset contract `" << what.first
+                  << "' fed no initial premise at " << record.landings
+                  << " landing(s): " << what.second << " -- ";
+        for (std::size_t i = 0; i < record.examples.size(); i++)
+            std::cerr << (i == 0 ? "" : ", ") << record.examples[i];
+        if (record.landings > record.examples.size())
+            std::cerr << ", and " << (record.landings - record.examples.size())
+                      << " more";
+        std::cerr << "\n";
     }
 
     const auto defined = definitions(system);
@@ -456,6 +510,13 @@ Environment forChild(const InstanceEnvironment& instanceEnvironment,
         (premise.when == Premise::When::Initial ? environment.initial
                                                 : environment.always)
             .push_back(std::move(constraint));
+        // Only now, past the two ways a premise can fail to be fed. What a
+        // counterexample header lists has to be what the engine actually
+        // stood on.
+        environment.shown.push_back(
+            (premise.when == Premise::When::Initial ? "initial: "
+                                                    : "always:  ") +
+            premise.shown);
     }
 
     return environment;

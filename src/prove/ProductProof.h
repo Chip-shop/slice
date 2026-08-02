@@ -107,9 +107,24 @@ struct ProductProofOptions {
     // The premises each instance's attempts may stand on, by instance path.
     // Computed once for the run; see prove/Environment.h.
     std::map<std::string, InstanceEnvironment> environment;
-    // Where the verdict record will live, for the counterexample pointer in a
+    // Where the verdict record will live, for the record pointer in a
     // `refuted' line. Empty leaves the pointer out rather than inventing one.
     std::string verdictsPath;
+    // Where a refutation's counterexample trace is written -- one file per
+    // refuted landing, `log/<bench>/cex/<property>__<instance>.txt'. Empty
+    // means no trace is written at all, which is what a run with no log
+    // directory gets: derived evidence belongs beside the log it was derived
+    // in, and inventing a directory for it would litter whatever the working
+    // directory happened to be.
+    //
+    // ONLY REFUTATIONS produce a file (see prove::TraceRequest). A stale file
+    // from an earlier run is removed before its landing is decided OR
+    // skipped -- before every path that ends in a verdict, not only before
+    // the ones that run an engine -- so a trace never outlives the refutation
+    // that produced it. The one landing this cannot reach is one that has
+    // stopped being a Tier-1 landing at all: the prover never visits it, and
+    // its file waits for the log directory to be cleaned.
+    std::string traceDir;
     // Where the generated harness files go.
     std::string workDir = "/tmp";
 };

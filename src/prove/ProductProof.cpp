@@ -135,6 +135,48 @@ std::string briefFate(const evaluate::IsolatedResult& isolated, bool capped) {
     return "no answer";
 }
 
+// --- where a counterexample goes -------------------------------------------
+
+// A name component every filesystem accepts, from a name the design chose.
+//
+// Dots stay: they are how a hierarchical name reads, and a reader looking for
+// `p_reset_no_accept' in `log/<bench>/cex/' should find it spelt the way the
+// specification spells it. Everything a path or a shell would argue with --
+// separators, the brackets a generate block puts in an instance name
+// (`gen[0].u_pe'), whitespace -- becomes an underscore.
+std::string sanitized(const std::string& name) {
+    std::string out;
+    out.reserve(name.size());
+    for (char ch : name) {
+        const bool plain = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                           (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' ||
+                           ch == '-';
+        out += plain ? ch : '_';
+    }
+    return out;
+}
+
+// The trace file for one landing: deterministic, so a second run overwrites
+// the file the first wrote rather than accumulating one per run, and unique,
+// because one landing is one (property, instance) pair.
+//
+// Long names are cut and fingerprinted rather than truncated bare: a chip's
+// property and instance names together can exceed what a filesystem takes for
+// one component, and two properties that agree in their first hundred
+// characters would otherwise silently share a file.
+std::string tracePath(const std::string& directory,
+                      const std::string& property,
+                      const std::string& instance) {
+    const auto stem = sanitized(property) + "__" + sanitized(instance);
+    constexpr std::size_t room = 180;
+    const auto name =
+        stem.size() <= room
+            ? stem
+            : stem.substr(0, room) + "-" +
+                  veval::transport::fingerprintOf(stem);
+    return (std::filesystem::path(directory) / (name + ".txt")).string();
+}
+
 }  // namespace
 
 std::string wholeDesignInstance(
@@ -171,6 +213,13 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
     // which on a chip boundary is the quadratic habit Agent.md rule 9 names.
     std::map<std::string, std::size_t> landingsElsewhere;
     for (const auto& transport : transports) {
+        // A reset contract has no landings in this sense: it is never an
+        // obligation, so it is never skipped and never excepted, and the
+        // count is never read for it. Filtered here all the same, so that
+        // what this map holds is what its name says -- the loop below applies
+        // exactly this filter, and two filters that must agree should be
+        // written once each rather than one of them left implicit.
+        if (transport.isResetContract) continue;
         if (!veval::transport::isTier1(transport)) continue;
         if (!options.wholeDesignInstance.empty() &&
             transport.instance == options.wholeDesignInstance)
@@ -188,6 +237,31 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
 
         const auto key =
             veval::transport::proofKey(transport.instance, transport.property);
+
+        // WHERE THIS LANDING'S COUNTEREXAMPLE WILL GO, if it has one, and the
+        // removal of whatever an earlier run left there.
+        //
+        // BEFORE EVERY `continue' BELOW, and that is the whole point of its
+        // position: a landing that was refuted yesterday and is skipped today
+        // -- a property flipped to an assumption, a second landing appearing
+        // so the whole-design skip takes over, a harness that no longer
+        // builds -- would otherwise keep a trace file that its `proof:' line
+        // no longer mentions and no run would ever clear. Evidence for a
+        // verdict that does not exist is worse than no evidence.
+        //
+        // Computed in the parent for the same reason the harness file is: the
+        // child that writes it is about to exit, and the parent has to be
+        // able to name the file afterwards. What goes into it is
+        // prove::writeTrace's business.
+        const std::string traceFile =
+            options.traceDir.empty()
+                ? std::string()
+                : tracePath(options.traceDir, transport.property,
+                            transport.instance);
+        if (!traceFile.empty()) {
+            std::error_code ignored;
+            std::filesystem::remove(traceFile, ignored);
+        }
 
         // An assumption is not an obligation. A module cannot be asked to
         // establish something about signals it only receives, and asking
@@ -259,6 +333,14 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             continue;
         }
 
+        // Started from what the run asked for, so the caps the command line
+        // set survive; only this landing's own four facts are filled in here.
+        TraceRequest traceRequest = options.prove.trace;
+        traceRequest.path = traceFile;
+        traceRequest.property = transport.property;
+        traceRequest.instance = transport.instance;
+        traceRequest.module = transport.module;
+
         // ONE ATTEMPT, engine and clock given. The induction attempt and the
         // BMC scout differ in nothing else -- same child, same assumptions,
         // same memory cap -- so they are one lambda called twice rather than
@@ -273,6 +355,15 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                         built.options);
                     auto childScope = child.top() + '.' + built.instancePath;
 
+                    // What the trace can only learn on this side of the fork:
+                    // the scope the child was elaborated in, and the labels
+                    // of the assumptions -- the latter collected in the loop
+                    // that builds them rather than in a second pass over the
+                    // transports, which would be a scan of the whole set per
+                    // landing (Agent.md rule 9).
+                    ProveOptions withTrace = asked;
+                    withTrace.trace.childScope = childScope;
+
                     std::vector<automaton::Monitor> given;
                     for (const auto& other : transports) {
                         if (other.instance != transport.instance) continue;
@@ -284,6 +375,8 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                             continue;
                         given.push_back(
                             veval::transport::rerootToChild(other, childScope));
+                        if (!withTrace.trace.path.empty())
+                            withTrace.trace.assumptions.push_back(other.property);
                     }
 
                     // THE DERIVED ENVIRONMENT. Nothing here was written by a
@@ -301,7 +394,7 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                     auto rerooted =
                         veval::transport::rerootToChild(transport, childScope);
                     auto result =
-                        prove(child, rerooted, asked, given, premises);
+                        prove(child, rerooted, withTrace, given, premises);
 
                     computed.verdict = result.verdict;
                     computed.detail = renderDetail(result, asked, given.size(),
@@ -366,11 +459,22 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             } else if (isolated.verdict == Verdict::Refuted) {
                 auto detail = isolated.detail;
                 if (!note.empty()) detail += "; " + note;
-                // The record pointer stays last: it is where the reader goes
-                // next, so nothing is appended behind it.
+                // The two pointers stay last, in the order a reader follows
+                // them: the record, then the counterexample the record's
+                // verdict came from. Nothing is appended behind them.
                 if (!options.verdictsPath.empty())
                     detail += "; recorded in " + options.verdictsPath;
-                return {"refuted", detail};
+                // ONLY IF THE FILE IS THERE. The child writes it and the
+                // child can die in ways that leave nothing behind, so the
+                // pointer is a statement about the filesystem and is checked
+                // against the filesystem -- a `trace:' pointing at nothing is
+                // worse than no pointer.
+                std::string trace;
+                if (!traceFile.empty() && std::filesystem::exists(traceFile)) {
+                    trace = traceFile;
+                    detail += "; trace: " + traceFile;
+                }
+                return {"refuted", detail, std::string(), std::string(), trace};
             } else {
                 line = {"unknown", isolated.detail.empty()
                                        ? "the attempt produced no answer"
@@ -380,8 +484,11 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             return line;
         };
 
-        auto isolated = attempt(options.prove, options.timeoutSeconds);
-        auto line = classify(isolated, options.prove, options.timeoutSeconds,
+        ProveOptions induction = options.prove;
+        induction.trace = traceRequest;
+
+        auto isolated = attempt(induction, options.timeoutSeconds);
+        auto line = classify(isolated, induction, options.timeoutSeconds,
                              std::string());
         double seconds = isolated.seconds;
 
@@ -390,7 +497,10 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
         // something. Only after an unknown -- a refutation and a proof are
         // both final, and asking again would only cost time.
         if (line.status == "unknown" && options.scoutBound != 0) {
-            ProveOptions scoutOptions = options.prove;
+            // The trace request rides along: a counterexample the scout finds
+            // is a counterexample, and it is written to the same file the
+            // first attempt would have written.
+            ProveOptions scoutOptions = induction;
             // The empty name IS bounded model checking; the scout is never
             // whatever unbounded engine the run asked for and failed with.
             scoutOptions.engine.clear();
@@ -505,7 +615,15 @@ void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
             // nobody asked; with this in the record, the product can tell.
             << "\", \"content\": \"" << escape(line.content)
             // ... and what it was allowed to stand on while answering.
-            << "\", \"environment\": \"" << escape(line.environment) << "\"}";
+            << "\", \"environment\": \"" << escape(line.environment)
+            // WHERE THE COUNTEREXAMPLE IS. A path, and nothing about it is
+            // fingerprinted: the trace is DERIVED EVIDENCE, regenerated by
+            // whichever run decides the property, and not part of what the
+            // verdict says. Fingerprinting it would retire a verdict because
+            // a file it points at was rewritten byte-identically, which is a
+            // fact about the filesystem and not about the question or the
+            // environment.
+            << "\", \"trace\": \"" << escape(line.trace) << "\"}";
         first = false;
     }
     out << "\n  ]\n}\n";
@@ -528,7 +646,8 @@ VerdictMap readVerdicts(std::istream& in) {
         auto object = text.substr(open, end - open + 1);
         at = end + 1;
 
-        std::string instance, property, status, detail, content, environment;
+        std::string instance, property, status, detail, content, environment,
+            trace;
         if (!field(object, "instance", instance)) continue;
         if (!field(object, "property", property)) continue;
         if (!field(object, "status", status)) continue;
@@ -543,8 +662,12 @@ VerdictMap readVerdicts(std::istream& in) {
         // landing matches and is replayed rather than being retired for a
         // field it could not have carried.
         field(object, "environment", environment);
+        // The pointer, when the record has one. Nothing depends on it -- it
+        // is not compared, not fingerprinted and not required -- so a record
+        // written before the field existed reads exactly as it always did.
+        field(object, "trace", trace);
         verdicts[veval::transport::proofKey(instance, property)] = {
-            status, detail, content, environment};
+            status, detail, content, environment, trace};
     }
     return verdicts;
 }

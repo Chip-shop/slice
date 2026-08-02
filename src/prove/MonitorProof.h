@@ -43,6 +43,55 @@ enum class Verdict {
 
 std::string toString(Verdict);
 
+// WHERE A COUNTEREXAMPLE IS WRITTEN, and what the file has to say about
+// itself.
+//
+// A refutation used to be one sentence -- `counterexample at cycle N' -- and
+// that sentence is the same for a real defect and for an artefact of a free
+// power-on state. It cost the project a whole triage round (report.md section
+// 11 addendum): coral's sixteen refutations had to be re-derived by driving
+// the vendored engine by hand, because the tool kept nothing of what the
+// engine had found, and the eleven genuine ones still cannot be written up as
+// design findings for want of a trace. So the engine's own witness is written
+// out, once, at the moment it exists.
+//
+// ONLY FOR A REFUTATION. A proved or unknown attempt has no witness, and a
+// file per attempt would put a directory of empty evidence beside every run.
+struct TraceRequest {
+    // The file to write. Empty means write nothing, which is the default and
+    // is what every caller that has no log directory gets.
+    std::string path;
+    // What the header names, so the file can be read on its own: the label
+    // the boundary wrote, the instance the property landed on, and that
+    // instance's module.
+    std::string property;
+    std::string instance;
+    std::string module;
+    // The scope the ISOLATED elaboration gives this module -- the harness's
+    // `veval_dut.u_dut'. Signals are written under the instance's own
+    // hierarchical name instead, by swapping this prefix for `instance': a
+    // trace is read next to the RTL, and `top.u_frontend.rstn' is a name that
+    // file has while the harness's is a name nothing outside this tool has
+    // ever seen. Empty leaves the child's own names alone.
+    std::string childScope;
+    // The labels of the properties carried here as assumptions. The premises
+    // come from the Environment below, which is what was actually fed.
+    std::vector<std::string> assumptions;
+
+    // THE SIZE CAP. A timeframe of a chip submodule carries every state
+    // variable and every wire the engine kept -- thousands on coral's
+    // frontend -- and a dozen refutations at a dozen timeframes each would
+    // put tens of megabytes of derived evidence into log/. The signals the
+    // property and its premises name are written first, so the cap falls on
+    // the tail rather than on the part a reader came for, and what it cut is
+    // stated in the file rather than left as a silent short trace.
+    std::size_t signalsPerTimeframe = 200;
+    // Timeframes are bounded by the failure anyway (nothing after the failing
+    // one is written), so this only guards a refutation found at a very deep
+    // bound.
+    std::size_t timeframes = 64;
+};
+
 struct ProveOptions {
     // Bound for bounded model checking. Ignored by the unbounded engines.
     std::size_t bound = 10;
@@ -54,6 +103,9 @@ struct ProveOptions {
     std::string engine;
 
     unsigned verbosity = 1;
+
+    // Write the counterexample out, when there is one. See TraceRequest.
+    TraceRequest trace;
 };
 
 struct ProofResult {
@@ -99,6 +151,15 @@ struct ProofResult {
 struct Environment {
     std::vector<exprt> initial;
     std::vector<exprt> always;
+    // One line per premise actually fed, as the product spells it. Filled by
+    // forChild, so it lists what SURVIVED the re-rooting rather than what the
+    // instance had -- a premise dropped for naming something outside the
+    // child is not something the attempt stood on, and a counterexample
+    // header that said it did would be a header nobody could trust.
+    //
+    // Display only: the order is the order the premises were derived, which
+    // is not index-aligned with either list above.
+    std::vector<std::string> shown;
 
     bool empty() const { return initial.empty() && always.empty(); }
     std::size_t size() const { return initial.size() + always.size(); }

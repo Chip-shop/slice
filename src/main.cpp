@@ -105,6 +105,12 @@ void usage() {
            "                   the unknown (default 20; 0 = no scout)\n"
            "  --scout-timeout S  transport: seconds for that bounded run\n"
            "                   (default 30)\n"
+           "  --trace-signals N  transport: signals per timeframe in a\n"
+           "                   refutation's counterexample trace\n"
+           "                   (<log>/cex/*.txt, written only for a refuted\n"
+           "                   entry). The signals the property and its\n"
+           "                   premises name come first, and what the cap cut\n"
+           "                   is stated in the file (default 200; 0 = no cap)\n"
            "  --log DIR        transport: write the machine-readable record\n"
            "                   (transport.json) to DIR; what experiments read\n"
            "  --list PATH      freex: where to write the generated names\n"
@@ -177,6 +183,13 @@ struct Invocation {
     // unknown, at this bound and this clock. `--scout-bound 0' turns it off.
     std::size_t scoutBound = 20;
     double scoutTimeoutSeconds = 30;
+    // How many signals a counterexample trace writes per timeframe before it
+    // says what it cut. A cap, not a budget: it exists so that a refutation
+    // on a chip submodule leaves readable evidence rather than a megabyte of
+    // every wire the engine kept, and it is on the command line because a
+    // reader chasing one signal down a wide module should be able to raise it
+    // without editing the tool. `0' asks for no cap, explicitly.
+    std::size_t traceSignals = 200;
     std::size_t minDepth = 1;
     std::string boundary;
     std::string reachTo;
@@ -264,6 +277,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.scoutBound = std::stoul(next());
         } else if (arg == "--scout-timeout") {
             invocation.scoutTimeoutSeconds = std::stod(next());
+        } else if (arg == "--trace-signals") {
+            invocation.traceSignals = std::stoul(next());
         } else if (arg == "--out") {
             invocation.outPath = next();
         } else if (arg == "--log") {
@@ -508,6 +523,39 @@ void reportRefusals(const veval::automaton::MonitorSet& set) {
                   << refused.reason << "\n";
 }
 
+// Say which entries claimed the reserved prefix and are not reset contracts.
+//
+// `reset_contract...' is a label convention, and a convention has no compiler
+// behind it. An entry that begins with it and is an ASSERT is swallowed with
+// no diagnostic anywhere, and swallowed in one of two ways depending on which
+// signals it names -- both measured on a corpus, both silent until now:
+//
+//   over an output   it is not an obligation (reset contracts are excluded
+//                    from the product and from --prove) and not a premise
+//                    (its signals are not all inputs), so it disappears
+//                    entirely: no verdict, no line in any file, no count.
+//   over inputs only it becomes an INITIAL-STATE PREMISE. An assertion the
+//                    boundary wrote as an obligation is then granted to the
+//                    engine instead of being discharged, which is the one
+//                    direction that can make a proof succeed.
+//
+// Nothing here changes what the run does -- the ruling defines the prefix,
+// and the label is what carries it across elaboration. What changes is that
+// the author is told, by the label, that this entry is not what they think.
+void reportReservedLabels(const veval::automaton::MonitorSet& set) {
+    for (const auto& monitor : set.monitors) {
+        if (!monitor.isResetContract || monitor.isAssumption) continue;
+        std::cerr
+            << "reserved label -- " << monitor.property
+            << ": `reset_contract...' is reserved for a reset-contract "
+               "environment fact, which must be written `assume property'. "
+               "This entry is an `assert', so it is not an obligation of any "
+               "module (reset contracts are never proved) and it carries no "
+               "semantic class. Rename it, or write it as an assumption if a "
+               "reset contract is what was meant.\n";
+    }
+}
+
 // Rewrite a netlist's don't-cares into free values.
 //
 // Not part of any other command on purpose: which model a verdict came from
@@ -587,6 +635,7 @@ int runTransport(const Invocation& invocation) {
                                    design.messageHandler()),
         invocation.propertyFilters);
     reportRefusals(set);
+    reportReservedLabels(set);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
     // Attribution only: see DelayedDrives. `--blind' withholds it, which is
@@ -665,6 +714,15 @@ int runTransport(const Invocation& invocation) {
         proveOptions.scoutBound = invocation.scoutBound;
         proveOptions.scoutTimeoutSeconds = invocation.scoutTimeoutSeconds;
         proveOptions.verdictsPath = verdictsPath;
+        // WHERE A REFUTATION'S COUNTEREXAMPLE GOES. Beside the record that
+        // points at it, under the same `--log' directory the run was given,
+        // so the evidence travels with the log rather than with whatever
+        // directory the tool was launched from. Only refutations write here;
+        // the directory is created by the attempt that first needs it.
+        if (!invocation.logDir.empty())
+            proveOptions.traceDir =
+                (std::filesystem::path(invocation.logDir) / "cex").string();
+        proveOptions.prove.trace.signalsPerTimeframe = invocation.traceSignals;
         // WHICH INSTANCE IS THE DESIGN ENTIRE, from the connection map this
         // run already built. Landings there are not attempted: that is the
         // monolithic proof, which is what this tool is measured against.
@@ -793,6 +851,7 @@ int runProve(const Invocation& invocation) {
                                    design.messageHandler()),
         invocation.propertyFilters);
     reportRefusals(monitors);
+    reportReservedLabels(monitors);
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
     auto transports = veval::transport::transportAll(

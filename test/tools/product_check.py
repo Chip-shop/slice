@@ -64,6 +64,18 @@ Six sections.
      Take the reset contract away and the verdicts decided under it are
      retired, with a reason that says it was the environment and not the
      property text.
+  K  THE COUNTEREXAMPLE IS KEPT. A refutation writes the engine's own trace
+     to log/<bench>/cex/, the `proof:' line and verdicts.json both point at
+     it, and the file says what was asked, at which cycle it broke and what
+     the attempt stood on. Only a refutation writes one; the per-timeframe
+     cap states what it cut and never cuts the property's own signals; and a
+     trace an earlier run left is removed rather than left pointing at a
+     verdict that no longer exists.
+  L  THE RESERVED PREFIX IS NOT SWALLOWED IN SILENCE. An `assert' whose label
+     claims `reset_contract...' is neither an obligation nor a premise. Two
+     warnings name it -- the label, and the landings where it fed nothing --
+     and NOT ONE COUNT MOVES: the same corpus with and without the mislabel
+     produces the same entries, the same verdicts and the same ledger.
 
     test/tools/product_check.py                 # expects ./build/veval and
                                                 # third_party/.../ebmc/ebmc
@@ -126,6 +138,7 @@ POST2D_CORPORA = [
     ("reset_contract_unit.sv", "reset_contract_free_unit"),
     ("reset_contract_unit.sv", "reset_contract_high_unit"),
     ("reset_contract_unit.sv", "reset_contract_high_free_unit"),
+    ("reset_contract_unit.sv", "reset_contract_mislabel_unit"),
     ("derived_premise_unit.sv", "derived_premise_unit"),
     ("whole_design_sole_unit.sv", "whole_design_sole_unit"),
 ]
@@ -565,6 +578,10 @@ def proving():
             # corpus's child now dies with something that does not -- so it
             # demonstrates the other half of FIX-6 (below) and this corpus
             # demonstrates the valve.
+            # The words that make a death an ALLOCATION failure. Read by both
+            # halves of FIX-6 below, so it is defined once, here.
+            allocation = ("bad_alloc", "allocate memory", "out of memory",
+                          "died on signal 9")
             run("blackbox_unit.sv", "blackbox_unit", outDir=valve,
                 extra=["--prove", "--prove-memory", "0.005",
                        "--scout-bound", "0"])
@@ -577,6 +594,17 @@ def proving():
             check(len(capped) == 1,
                   "the address-space cap fires and the attempt says `unknown "
                   f"(memory cap NG)' (found {len(capped)})")
+            # BELT AND BRACES on the FIX-6 rule below. That rule is `all(...)'
+            # over the lines a corpus blamed on the cap, and `all' of an empty
+            # list is true -- so a change that stopped blaming ANYTHING on the
+            # cap would pass it in silence. This corpus is the one that is
+            # known to produce a blamed line, so it is where the list is
+            # asserted non-empty and the rule is checked against it.
+            check(len(capped) >= 1 and
+                  all(any(word in line for word in allocation)
+                      for line in capped),
+                  "and that blamed line does SAY allocation, so the FIX-6 "
+                  f"rule below is checked against a non-empty list -- {capped}")
             run(CORPUS, TOP, outDir=valve,
                 extra=["--prove", "--prove-memory", "0.005",
                        "--scout-bound", "0"])
@@ -589,9 +617,10 @@ def proving():
             # of argv is enough to move it, and adding one object file to
             # the binary moved it in PLAN-3a. Counting `both attempts died
             # this way' pinned that layout; what FIX-6 says is a rule about
-            # each line, so each line is what is checked.
-            allocation = ("bad_alloc", "allocate memory", "out of memory",
-                          "died on signal 9")
+            # each line, so each line is what is checked. Whether THIS corpus
+            # blames anything on the cap depends on that heap layout, which is
+            # why the non-emptiness is asserted on blackbox_unit above rather
+            # than here.
             blamed = [line for line in lines
                       if line.startswith("unknown (memory cap")]
             other = [line for line in lines
@@ -600,11 +629,22 @@ def proving():
                       for line in blamed),
                   "a death under the cap is blamed on the cap only when it "
                   f"SAYS allocation (FIX-6) -- {blamed}")
-            check(len(other) >= 1 and
-                  not any(any(word in line for word in allocation)
+            # The mirror of the same rule. NOT asserted non-empty, and the
+            # reason is measured rather than assumed: under this cap every
+            # attempt on this corpus now dies saying `std::bad_alloc' (checked
+            # at 0.004, 0.005, 0.006, 0.008 and 0.01 GB -- the whole range
+            # between "no failure" and "elaboration cannot start"), so a
+            # non-allocation death here is not a known answer at all. It was
+            # one line at HEAD and it moved when this file's binary grew,
+            # which is precisely the heap-layout lottery the paragraph above
+            # describes; pinning it would pin the layout. The half of FIX-6
+            # that must never go vacuous is the other one -- do not blame the
+            # cap without evidence -- and that is asserted non-empty on
+            # blackbox_unit above.
+            check(not any(any(word in line for word in allocation)
                           for line in other),
-                  "and a death that does not say allocation is written "
-                  f"`unknown (error: ...)' instead (FIX-6) -- {other}")
+                  "and a death that does not say allocation is never written "
+                  f"`unknown (memory cap ...)' (FIX-6) -- {other}")
         finally:
             shutil.rmtree(valve, ignore_errors=True)
 
@@ -1027,6 +1067,265 @@ def environmentRetirement():
         shutil.rmtree(work, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# K. THE COUNTEREXAMPLE IS KEPT.
+#
+# `counterexample at cycle N' is the same sentence for a real defect and for
+# an artefact of a free power-on state, and coral's sixteen refutations had to
+# be re-derived by hand because the tool kept nothing else (report.md, section
+# 11 addendum; section 12 leftover 1). The trace is what closes that: the
+# engine's own witness, written where the verdict points.
+#
+# The known answer is reset_contract_unit's touchstone -- `p_reset_no_accept'
+# is refuted at cycle 1, every run, because `ready_o' has no reset term at all
+# -- so the file's cycle, its premises and its signal values are all pinned.
+
+TRACE_NAME = ("reset_contract_unit.p_reset_no_accept"
+              "__reset_contract_unit.u_dut.u_leaf.txt")
+
+
+def timeframes(text):
+    """[(index, [signal lines])] for one trace file."""
+    blocks, current = [], None
+    for line in text.splitlines():
+        hit = re.match(r"timeframe (\d+)", line)
+        if hit:
+            current = (int(hit.group(1)), [])
+            blocks.append(current)
+            continue
+        if current is not None and line.startswith("  "):
+            current[1].append(line.strip())
+    return blocks
+
+
+def counterexampleTrace():
+    print("\n== K. a refutation leaves the engine's own trace behind")
+    out = tempfile.mkdtemp(prefix="veval_cex_")
+    log = tempfile.mkdtemp(prefix="veval_cexlog_")
+    try:
+        run("reset_contract_unit.sv", "reset_contract_unit", outDir=out,
+            logDir=log, extra=["--prove"])
+        entries = entryProofs(open(os.path.join(out,
+                                                "cfg_route_spec.sv")).read())
+        refuted = entries.get("p_reset_no_accept", "")
+        pointer = re.search(r"; trace: (\S+)$", refuted)
+        check(pointer is not None,
+              f"the refuted entry's proof line points at a trace -- {refuted}")
+        check("; recorded in " in refuted and
+              refuted.index("; recorded in ") < refuted.index("; trace: "),
+              "and the two pointers are in the order a reader follows them, "
+              "the record then the counterexample")
+
+        path = pointer.group(1) if pointer else ""
+        check(path == os.path.join(log, "cex", TRACE_NAME),
+              "the file is named from the property and the instance, "
+              f"deterministically -- {path}")
+        check(os.path.exists(path), f"and it is there -- {path}")
+
+        text = open(path).read() if os.path.exists(path) else ""
+        header = dict(re.findall(r"^(property|instance|module|engine|fails at|"
+                                 r"timeframes|premises|assumptions):\s+(.*)$",
+                                 text, re.M))
+        check(header.get("property") == "reset_contract_unit.p_reset_no_accept"
+              and header.get("instance") ==
+              "reset_contract_unit.u_dut.u_leaf" and
+              header.get("module") == "cfg_route",
+              "the header names the property, the instance and the module it "
+              f"was decided about -- {header}")
+        check(header.get("engine", "").startswith("k-induction"),
+              f"and which engine found it -- {header.get('engine')}")
+
+        # THE CYCLE COUNT, against the proof line rather than against a
+        # number written here: one refutation, one cycle, said twice and
+        # never allowed to drift.
+        online = re.search(r"counterexample at cycle (\d+)", refuted)
+        check(online is not None and
+              header.get("fails at") == f"cycle {online.group(1)}",
+              "the cycle in the trace is the cycle on the proof line -- "
+              f"{header.get('fails at')} vs {refuted[:60]}")
+        check(header.get("fails at") == "cycle 1",
+              "and it is the known answer: the leaf accepts a request one "
+              f"cycle into reset -- {header.get('fails at')}")
+
+        # WHAT THE ATTEMPT STOOD ON, in the file itself. A trace whose
+        # premises have to be looked up elsewhere is a trace nobody can
+        # triage, which is the whole complaint the ledger recorded.
+        check(header.get("premises", "").startswith("1 fed") and
+              "initial: reset asserted at the initial instant, from "
+              "`reset_contract_unit.reset_contract_power_on'" in text,
+              "the header names the premise set that was fed, and where it "
+              f"came from -- {header.get('premises')}")
+        check(header.get("assumptions", "").startswith("1 carried") and
+              "reset_contract_unit.a_cfg_legal" in text,
+              "and the assumptions carried to the instance -- "
+              f"{header.get('assumptions')}")
+
+        blocks = timeframes(text)
+        check([index for index, _ in blocks] == [0, 1] and
+              header.get("timeframes", "").startswith("2 written of"),
+              "one block per timeframe up to the failure, and no block after "
+              f"it -- {[index for index, _ in blocks]}")
+        failing = dict(blocks).get(1, [])
+        check("reset_contract_unit.u_dut.u_leaf.rstn = 0" in failing and
+              "reset_contract_unit.u_dut.u_leaf.ready_o = 1" in failing,
+              "and the failing timeframe carries the values that are the "
+              f"finding: held in reset, and accepting -- {failing[:4]}")
+        check(all(line.startswith("reset_contract_unit.u_dut.u_leaf.")
+                  for line in failing),
+              "signals are named as the design names them, not as the "
+              f"isolated harness does -- {failing[:2]}")
+
+        # ONLY A REFUTATION WRITES ONE.
+        record = json.load(open(os.path.join(log, "verdicts.json")))
+        traced = {one["property"]: one["trace"] for one in record["verdicts"]
+                  if one.get("trace")}
+        check(list(traced) == ["reset_contract_unit.p_reset_no_accept"] and
+              traced["reset_contract_unit.p_reset_no_accept"] == path,
+              "verdicts.json carries the pointer, against the refuted "
+              f"landing and no other -- {traced}")
+        check(sorted(os.listdir(os.path.join(log, "cex"))) == [TRACE_NAME],
+              "and the directory holds that one file: a proved or unknown "
+              "attempt has no counterexample and writes nothing -- "
+              f"{sorted(os.listdir(os.path.join(log, 'cex')))}")
+        check(not any("trace:" in line for label, line in entries.items()
+                      if label != "p_reset_no_accept"),
+              "no other proof line points at a trace")
+
+        # THE SIZE CAP. What it cut is stated, and what it never cuts is the
+        # part a reader came for: the signals the property and its premises
+        # name are written first.
+        small = tempfile.mkdtemp(prefix="veval_cexcap_")
+        smallLog = tempfile.mkdtemp(prefix="veval_cexcaplog_")
+        try:
+            run("reset_contract_unit.sv", "reset_contract_unit", outDir=small,
+                logDir=smallLog, extra=["--prove", "--trace-signals", "2"])
+            capped = open(os.path.join(smallLog, "cex", TRACE_NAME)).read()
+            cut = [line for _, lines in timeframes(capped) for line in lines
+                   if line.startswith("... truncated:")]
+            check(len(cut) == 2 and all("(cap 2)" in line for line in cut),
+                  "the per-timeframe cap says how many signals it cut, in "
+                  f"every timeframe -- {cut}")
+            first = dict(timeframes(capped)).get(1, [])
+            check(first[:2] == ["reset_contract_unit.u_dut.u_leaf.rstn = 0",
+                                "reset_contract_unit.u_dut.u_leaf.req_i = 1"],
+                  "and what survives the cut is what the property names -- "
+                  f"{first[:2]}")
+        finally:
+            shutil.rmtree(small, ignore_errors=True)
+            shutil.rmtree(smallLog, ignore_errors=True)
+
+        # A TRACE NEVER OUTLIVES ITS REFUTATION. The file an earlier run left
+        # for a landing is removed before that landing is decided OR SKIPPED,
+        # so `cex/' can never hold evidence for a verdict that is no longer
+        # refuted -- which would be worse than holding nothing.
+        #
+        # THE SKIPPED PATHS ARE THE ONES WORTH PINNING. A landing that is
+        # attempted again overwrites its own file whatever the removal does;
+        # a landing that stops being attempted -- a property flipped to an
+        # assumption, a second landing appearing so the whole-design skip
+        # takes over -- is where a file could be orphaned, and each of those
+        # exits the loop by its own `continue'. One planted file per exit.
+        stale = {
+            "decided": "reset_contract_unit.p_published_cfg_defined"
+                       "__reset_contract_unit.u_dut.u_leaf.txt",
+            "assumed here": "reset_contract_unit.a_cfg_legal"
+                            "__reset_contract_unit.u_dut.u_leaf.txt",
+            "whole-design skip": "reset_contract_unit.p_reset_no_accept"
+                                 "__reset_contract_unit.u_dut.txt",
+        }
+        for name in stale.values():
+            open(os.path.join(log, "cex", name), "w").write(
+                "a trace from a run whose verdict has changed\n")
+        run("reset_contract_unit.sv", "reset_contract_unit", outDir=out,
+            logDir=log, extra=["--prove"])
+        left = [why for why, name in stale.items()
+                if os.path.exists(os.path.join(log, "cex", name))]
+        check(not left,
+              "a stale trace is removed on every path a landing can take, "
+              f"the skipped ones included -- {left or 'none left'}")
+        check(os.path.exists(path),
+              "while the refuted landing's trace is rewritten in place")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.rmtree(log, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# L. THE RESERVED PREFIX IS NOT SWALLOWED IN SILENCE.
+#
+# `reset_contract...' is read as a reset-contract environment fact, and an
+# `assert' that claims it is therefore neither an obligation (reset contracts
+# are never proved) nor a premise (its signals are ones the instance drives).
+# It used to vanish with no diagnostic anywhere -- measured on this corpus,
+# report.md section 12, leftover 4.
+#
+# The fix is a WARNING AND NOTHING ELSE, so this section is a pair: the two
+# warnings fire, and the same corpus with and without the mislabelled entry
+# produces the same everything.
+
+def reservedPrefix():
+    print("\n== L. a mislabelled entry is announced, and changes nothing")
+    plain = tempfile.mkdtemp(prefix="veval_prefix_plain_")
+    plainLog = tempfile.mkdtemp(prefix="veval_prefixlog_plain_")
+    mislabel = tempfile.mkdtemp(prefix="veval_prefix_mis_")
+    mislabelLog = tempfile.mkdtemp(prefix="veval_prefixlog_mis_")
+    try:
+        _, quiet = run("reset_contract_unit.sv", "reset_contract_unit",
+                       outDir=plain, logDir=plainLog, extra=["--prove"])
+        _, loud = run("reset_contract_unit.sv", "reset_contract_mislabel_unit",
+                      outDir=mislabel, logDir=mislabelLog, extra=["--prove"])
+
+        label = ("reserved label -- "
+                 "reset_contract_mislabel_unit.reset_contractual_silence:")
+        check(label in loud and "must be written `assume property'" in loud,
+              "the entry that claims the reserved prefix and is an `assert' "
+              "is named on stderr, with what to do about it")
+        check("fed no initial premise at 2 landing(s)" in loud and
+              "reset_contract_mislabel_unit.reset_contractual_silence" in
+              loud.split("fed no initial premise")[0].splitlines()[-1],
+              "and the landings where it fed nothing are named too, "
+              "aggregated rather than one line per instance")
+        check("reserved label" not in quiet and
+              "fed no initial premise" not in quiet,
+              "while the same boundary without the mislabel warns about "
+              "nothing")
+
+        # NOT ONE COUNT MOVES. The tool's own summary lines, and then the
+        # verdicts themselves.
+        def counts(stderr):
+            return [line.split(" -- ")[1] for line in stderr.splitlines()
+                    if line.startswith("wrote ") and " -- " in line] + \
+                   [line.split(" to ")[0] for line in stderr.splitlines()
+                    if line.startswith("wrote ") and "verdict(s)" in line]
+        check(counts(quiet) == counts(loud) and counts(quiet),
+              f"the product's counts are unchanged -- {counts(loud)}")
+
+        def decided(outDir):
+            entries = entryProofs(open(os.path.join(outDir,
+                                                    "cfg_route_spec.sv")).read())
+            # The paths in a refuted line name the run's own directories, so
+            # the comparison stops where the counts stop.
+            return {label: line.split("; recorded in")[0]
+                    for label, line in entries.items()}
+        check(decided(plain) == decided(mislabel) and decided(plain),
+              "and so is every entry, every verdict and every premise count "
+              f"-- {decided(mislabel)}")
+        check(not any(label.startswith("reset_contract")
+                      for label in decided(mislabel)),
+              "the mislabelled entry is still not written out as a property "
+              "anywhere -- the warning is a warning, not a behaviour change")
+        stated = {re.search(r"ledger: boundary states (\d+) propert",
+                            open(os.path.join(where, name)).read()).group(1)
+                  for where in (plain, mislabel)
+                  for name in sorted(os.listdir(where))
+                  if name.endswith("_spec.sv")}
+        check(stated == {"3"},
+              f"and the ledger counts three properties in both (found {stated})")
+    finally:
+        for path in (plain, plainLog, mislabel, mislabelLog):
+            shutil.rmtree(path, ignore_errors=True)
+
+
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
@@ -1052,6 +1351,8 @@ def main():
     derivedPremises()
     soleLanding()
     environmentRetirement()
+    counterexampleTrace()
+    reservedPrefix()
     print(f"\n{passes} of {passes + len(failures)} checks as expected")
     for what in failures:
         print(f"  FAILED: {what}")

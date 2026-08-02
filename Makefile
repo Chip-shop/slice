@@ -7,7 +7,13 @@
 #                                log     -> log/<BENCH>/transport.json
 #   make run BENCH=X PROVE=1   the same, and decide every Tier-1 entry:
 #                                log/<BENCH>/verdicts.json, and a filled-in
-#                                `proof:' line in each product
+#                                `proof:' line in each product. A refuted
+#                                entry also writes the engine's own
+#                                counterexample to log/<BENCH>/cex/, which
+#                                both the proof line and the record point at
+#                                (the tool's `--trace-signals' caps how much
+#                                of each timeframe it writes; nothing else
+#                                writes a trace)
 #                              PROVE_TIMEOUT=S and PROVE_MEMORY=G override the
 #                                ruled per-attempt budget (60 s, 32 GB), which
 #                                the tool applies on its own when neither is

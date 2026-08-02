@@ -4,6 +4,7 @@
 
 #include <util/cmdline.h>
 #include <util/format_expr.h>
+#include <util/namespace.h>
 #include <util/replace_expr.h>
 #include <util/std_expr.h>
 #include <util/symbol.h>
@@ -13,11 +14,18 @@
 #include <ebmc/property_checker.h>
 #include <ebmc/transition_system.h>
 #include <temporal-logic/ctl.h>
+#include <trans-netlist/trans_trace.h>
 #include <trans-word-level/next_symbol.h>
+#include <verilog/expr2verilog.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
 #include <iostream>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -86,6 +94,211 @@ Verdict verdictOf(const ebmc_propertiest::propertyt& property) {
             return Verdict::Inconclusive;
         default:
             return Verdict::Error;
+    }
+}
+
+// --- the counterexample trace ----------------------------------------------
+//
+// The engine's witness, written out in the plainest form there is: a header
+// that says what was asked and what it was allowed to stand on, then one
+// block per timeframe of `signal = value' lines. Not the engine's own
+// show_trans_trace, for two reasons -- it writes to std::cout whatever stream
+// it is handed, and it says nothing about the property, the instance or the
+// premises, which is exactly what a reader of `log/<bench>/cex/' has no other
+// way to learn.
+
+// One value, in the design's own language. expr2verilog is what the product
+// prints premises with, so a trace and the specification beside it spell the
+// same constant the same way; a value the solver left free is `?'.
+std::string valueOf(const exprt& value, const namespacet& ns) {
+    if (value.is_nil()) return "?";
+    try {
+        return expr2verilog(value, ns);
+    } catch (...) {
+        std::ostringstream fallback;
+        fallback << format(value);
+        return fallback.str();
+    }
+}
+
+// The identifiers the property and the premises name.
+//
+// These go first in every timeframe. A counterexample is read by looking at
+// the signals the sentence is about, and on a chip submodule they would
+// otherwise be four lines somewhere inside a thousand -- or, past the cap,
+// not in the file at all.
+std::set<irep_idt> signalsOfInterest(const automaton::Monitor& monitor,
+                                     const Environment& environment) {
+    std::set<irep_idt> interesting;
+    for (const auto& atom : monitor.atomSymbols())
+        interesting.insert(atom.get_identifier());
+
+    std::function<void(const exprt&)> gather = [&](const exprt& expr) {
+        if (expr.id() == ID_symbol || expr.id() == ID_next_symbol)
+            interesting.insert(expr.get(ID_identifier));
+        for (const auto& op : expr.operands()) gather(op);
+    };
+    for (const auto& premise : environment.initial) gather(premise);
+    for (const auto& premise : environment.always) gather(premise);
+    return interesting;
+}
+
+// A signal under the name the DESIGN has for it: the harness scope the child
+// was elaborated in, swapped back for the instance path the property landed
+// on. The inverse of transport::rerootToChild, applied to a name rather than
+// to an expression.
+std::string designName(const std::string& shown, const std::string& scope,
+                       const std::string& instance) {
+    if (scope.empty() || instance.empty()) return shown;
+    const auto prefix = scope + '.';
+    if (shown.compare(0, prefix.size(), prefix) != 0) return shown;
+    return instance + '.' + shown.substr(prefix.size());
+}
+
+// One timeframe: the interesting signals, then the rest, then what was cut.
+void writeTimeframe(std::ostream& out, std::size_t timeframe,
+                    const trans_tracet::statet& state, const namespacet& ns,
+                    const std::set<irep_idt>& interesting, std::size_t cap,
+                    const std::string& scope, const std::string& instance) {
+    out << "timeframe " << timeframe << (state.property_failed
+                                             ? "  (the property fails here)"
+                                             : "")
+        << "\n";
+
+    // Two passes over ONE timeframe's assignments, which is linear in the
+    // trace and not a scan of the design per signal (Agent.md rule 9): the
+    // interesting set is built once for the whole attempt and looked up here.
+    std::size_t written = 0, skipped = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        for (const auto& assignment : state.assignments) {
+            if (assignment.lhs.id() != ID_symbol) continue;
+            const symbolt* symbol = nullptr;
+            if (ns.lookup(to_symbol_expr(assignment.lhs).get_identifier(),
+                          symbol))
+                continue;
+            // The monitor's state and the harness's scaffolding are not
+            // signals of the design; the engine marks them, so this is its
+            // own judgement rather than a name test of ours.
+            if (symbol->is_auxiliary) continue;
+
+            const bool wanted =
+                interesting.count(symbol->name) != 0 ? pass == 0 : pass == 1;
+            if (!wanted) continue;
+
+            if (cap != 0 && written >= cap) {
+                skipped++;
+                continue;
+            }
+            out << "  "
+                << designName(id2string(symbol->display_name()), scope,
+                              instance)
+                << " = " << valueOf(assignment.rhs, ns) << "\n";
+            written++;
+        }
+    }
+
+    if (skipped != 0)
+        out << "  ... truncated: " << skipped
+            << " more signal(s) in this timeframe (cap " << cap << ")\n";
+    out << "\n";
+}
+
+void writeTrace(const trans_tracet& trace, const namespacet& ns,
+                const ProveOptions& options, const automaton::Monitor& monitor,
+                const Environment& environment,
+                const std::optional<std::size_t>& failing) {
+    const auto& request = options.trace;
+    // A refutation with no states is not a thing the engine produces, and a
+    // file claiming to be a trace of nothing would be worse than the absent
+    // file a reader can see is absent.
+    if (trace.states.empty()) return;
+
+    std::error_code ignored;
+    std::filesystem::create_directories(
+        std::filesystem::path(request.path).parent_path(), ignored);
+    std::ofstream out(request.path);
+    if (!out) {
+        std::cerr << "could not write the counterexample to " << request.path
+                  << "\n";
+        return;
+    }
+
+    // Nothing after the failure is evidence of anything: the solver returns a
+    // full-depth trace whether the property broke at the first step or the
+    // last, and the timeframes past the break are whatever satisfied the
+    // unrolling. The engine's own printer stops at the same place.
+    const auto last = failing.has_value()
+                          ? *failing
+                          : (trace.states.empty() ? 0 : trace.states.size() - 1);
+    const auto shown = request.timeframes != 0
+                           ? std::min<std::size_t>(last + 1, request.timeframes)
+                           : last + 1;
+
+    out << "veval counterexample trace\n"
+        << "==========================\n"
+        << "\n"
+        << "property:     " << request.property << "\n"
+        << "instance:     " << request.instance << "\n"
+        << "module:       " << request.module << "\n"
+        << "engine:       "
+        << (options.engine.empty() ? "bounded model checking" : options.engine)
+        << ", bound " << options.bound << "\n";
+    if (failing.has_value())
+        out << "fails at:     cycle " << *failing << "\n";
+    else
+        out << "fails at:     not marked in the trace\n";
+    out << "timeframes:   " << shown << " written of " << trace.states.size()
+        << " in the trace\n";
+
+    out << "premises:     " << environment.size()
+        << " fed at this instance\n";
+    for (const auto& line : environment.shown) out << "  - " << line << "\n";
+    if (environment.size() != 0 && environment.shown.empty())
+        out << "  - (the premises carry no printable form)\n";
+    out << "assumptions:  " << request.assumptions.size()
+        << " carried here\n";
+    for (const auto& label : request.assumptions) out << "  - " << label << "\n";
+
+    // The child's scope as a reader sees it, not as the symbol table spells
+    // it (`Verilog::$root.veval_dut.u_dut'), which is also the form the
+    // trace's own display names are in.
+    const auto scope = request.childScope.empty()
+                           ? std::string()
+                           : frontend::displayName(request.childScope);
+
+    out << "\n"
+        << "Signals are named as the design names them: the module was\n"
+        << "elaborated on its own, where this scope is `" << scope << "'.\n"
+        << "The signals the property and the premises name come first in each\n"
+        << "timeframe; the rest follow in the engine's own order. `?' is a\n"
+        << "value the solver left free. This file is DERIVED EVIDENCE: it is\n"
+        << "regenerated by the run that decides the property and is not part\n"
+        << "of the verdict.\n"
+        << "\n";
+
+    const auto interesting = signalsOfInterest(monitor, environment);
+    for (std::size_t t = 0; t < shown; t++)
+        writeTimeframe(out, t, trace.states[t], ns, interesting,
+                       request.signalsPerTimeframe, scope, request.instance);
+
+    if (shown < last + 1)
+        out << "... truncated: " << (last + 1 - shown)
+            << " more timeframe(s) up to the failure (cap "
+            << request.timeframes << ")\n";
+
+    // DID IT ALL GET THERE? A stream that fills the disk keeps taking writes
+    // and reports the failure only when it is asked, so without this the file
+    // that a `proof: refuted' line points at can be a trace that stops in the
+    // middle of a timeframe -- evidence with no way to tell it is partial.
+    // The half-written file is removed rather than left: the pointer is
+    // added by the parent only if the file exists, so removing it here is
+    // also what stops the line pointing at it.
+    out.flush();
+    if (!out) {
+        std::error_code ignored;
+        std::filesystem::remove(request.path, ignored);
+        std::cerr << "the counterexample could not be written in full to "
+                  << request.path << " -- the partial file was removed\n";
     }
 }
 
@@ -284,6 +497,44 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                     decided.witness_trace->get_min_failing_timeframe();
                 if (failing.has_value())
                     result.counterexampleAt = static_cast<long>(*failing);
+
+                // THE WITNESS, WRITTEN OUT. Only for a refutation, and only
+                // when a caller asked for a file: everything else has no
+                // counterexample to write, and the alternative to writing it
+                // here is not writing it at all -- the trace lives in the
+                // property the checker returns, in this process, and this
+                // attempt is an isolated child that is about to exit.
+                //
+                // UNDER ITS OWN CATCH, because a verdict is not a file. The
+                // enclosing handler turns any exception into `Verdict::Error',
+                // which for this attempt would be a genuine refutation
+                // reported as a failed attempt -- and the exception most
+                // likely to arrive here is a bad_alloc, since the child is
+                // nearest its address-space cap exactly when it has just
+                // finished solving something large. So the evidence is
+                // allowed to fail: the partial file goes, the reader is told,
+                // and the answer stands.
+                if (result.verdict == Verdict::Refuted &&
+                    !options.trace.path.empty()) {
+                    try {
+                        namespacet traceNs(system.symbol_table);
+                        writeTrace(*decided.witness_trace, traceNs, options,
+                                   renamed, environment, failing);
+                    } catch (const std::exception& error) {
+                        std::error_code ignored;
+                        std::filesystem::remove(options.trace.path, ignored);
+                        std::cerr << "the counterexample could not be written "
+                                     "to " << options.trace.path << ": "
+                                  << error.what()
+                                  << " -- the refutation stands\n";
+                    } catch (...) {
+                        std::error_code ignored;
+                        std::filesystem::remove(options.trace.path, ignored);
+                        std::cerr << "the counterexample could not be written "
+                                     "to " << options.trace.path
+                                  << " -- the refutation stands\n";
+                    }
+                }
             }
             if (decided.failure_reason.has_value())
                 result.detail = *decided.failure_reason;

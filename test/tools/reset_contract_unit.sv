@@ -263,6 +263,110 @@ module reset_contract_free_unit(input  logic       clk,
 
 endmodule
 
+// THE RESERVED PREFIX, CLAIMED BY AN ENTRY THAT IS NOT A RESET CONTRACT.
+//
+// `reset_contract...' is a label convention, and a convention has no compiler
+// behind it: any label that BEGINS with it is read as a reset-contract
+// environment fact. An entry that begins with it and is an `assert' is
+// therefore an obligation nobody will ever discharge -- reset contracts are
+// excluded from the product and from --prove -- and, before the warning this
+// corpus pins, it left no trace anywhere at all.
+//
+// SHAPE PROVENANCE, per Agent.md rule 5. The shape copied here is not RTL but
+// a SPEC-SIDE shape, and it was measured rather than invented: the review of
+// PLAN-3a wrote `reset_contractual_silence: assert property' against this
+// very corpus and found the entry gone -- no verdict, no line in any product,
+// no count anywhere (docs/report.md, section 12, leftover 4). The label is
+// that one verbatim: `reset_contractual' collides with the reserved prefix by
+// accident, which is exactly how a real specification would meet it.
+//
+// The BODY is the routing block's own reset arm (vpu.sv:200-243, as
+// `cfg_route' copies it above): held in reset, the routed outputs are
+// silent. It is TRUE of the leaf and would be proved in a line if it were an
+// obligation -- which is what makes the swallow worth a warning rather than a
+// note.
+//
+// TWO DIRECTIONS, both measured on this file, and only the first is pinned
+// here because the second cannot be pinned without changing the counts it is
+// supposed to leave alone: an entry over signals the instance DRIVES (this
+// one) disappears entirely, while one over signals it only RECEIVES is fed to
+// the engine as an initial-state premise -- an assertion granted instead of
+// discharged. The label warning fires for both.
+//
+// Everything else in this boundary is `reset_contract_unit' verbatim, so a
+// check has a known answer to compare against: the same entries, the same
+// verdicts, the same ledger, the same premise counts.
+module reset_contract_mislabel_unit(input  logic       clk,
+                                    input  logic       rstn,
+                                    input  logic       cfg_we,
+                                    input  logic [1:0] cfg_i,
+                                    input  logic       req_i,
+                                    output logic       cfg_valid_o,
+                                    output logic [1:0] cfg_o,
+                                    output logic       ready_o);
+
+    cfg_design u_dut(.clk(clk),
+                     .rstn(rstn),
+                     .cfg_we(cfg_we),
+                     .cfg_i(cfg_i),
+                     .req_i(req_i),
+                     .cfg_valid_o(cfg_valid_o),
+                     .cfg_o(cfg_o),
+                     .ready_o(ready_o));
+
+    // =====================================================================
+    // reset-contract
+    //
+    // entry_class:           environment-fact
+    // environment_fact:      reset-contract
+    // reset_port:            rstn
+    // reset_polarity:        active-low
+    // reset_style:           asynchronous
+    // evidence_origin:       design-declaration
+    // evidence_locator:      cfg_route.rstn, after RvvFrontEnd.sv:326-347
+    // evidence_independence: false
+    // =====================================================================
+
+    reset_contract_power_on: assume property (@(posedge clk) !rstn);
+
+    // THE MISLABEL. An `assert' whose label claims the reserved prefix. It is
+    // not a reset contract, and it is not an obligation either: the tool must
+    // say so on stderr, and must otherwise behave exactly as it does for the
+    // boundary above.
+    reset_contractual_silence: assert property (@(posedge clk)
+        !rstn |-> !cfg_valid_o);
+
+    // =====================================================================
+    // configuration-state-legality
+    //
+    // semantic_class:        configuration-state-legality
+    // semantic_domain:       interface
+    // evidence_origin:       rtl-inferred
+    // evidence_locator:      no document supplied
+    // evidence_independence: false
+    // reference_type:        T-config
+    // =====================================================================
+
+    a_cfg_legal: assume property (@(posedge clk) cfg_i != 2'b11);
+
+    p_published_cfg_defined: assert property (@(posedge clk)
+        cfg_valid_o |-> cfg_o != 2'b11);
+
+    // =====================================================================
+    // reset-behaviour
+    //
+    // semantic_class:        reset-behaviour
+    // semantic_domain:       interface
+    // evidence_origin:       rtl-inferred
+    // evidence_locator:      no document supplied
+    // evidence_independence: false
+    // reference_type:        T-reset
+    // =====================================================================
+
+    p_reset_no_accept: assert property (@(posedge clk) !rstn |=> !ready_o);
+
+endmodule
+
 // ---------------------------------------------------------------------------
 // THE OTHER POLARITY (amendment A7). A reset contract is one sentence about a
 // port, so it states each chip's OWN protocol: coral promises `rstn' low at
