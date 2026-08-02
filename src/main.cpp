@@ -97,7 +97,7 @@ void usage() {
            "  --prove-memory G transport: gigabytes of address space per\n"
            "                   attempt; exhaustion is written `unknown (memory\n"
            "                   cap NG)' rather than deciding the run's fate\n"
-           "                   (default: no cap)\n"
+           "                   (default 8; 0 = no cap)\n"
            "  --log DIR        transport: write the machine-readable record\n"
            "                   (transport.json) to DIR; what experiments read\n"
            "  --list PATH      freex: where to write the generated names\n"
@@ -157,7 +157,12 @@ struct Invocation {
     // which belong to `evaluate': one command's budget is not the other's.
     bool prove = false;
     double proveTimeoutSeconds = 60;
-    double proveMemoryGb = 0;
+    // Both valves are RULED (Leiqi, the proving round): 60 seconds and 8
+    // gigabytes per attempt. The memory valve defaults to the budget rather
+    // than to no cap -- an uncapped attempt makes the verdict a property of
+    // whichever host it ran on, which is not a verdict. `--prove-memory 0'
+    // still asks for no cap, explicitly and on the record.
+    double proveMemoryGb = 8;
     std::size_t minDepth = 1;
     std::string boundary;
     std::string reachTo;
@@ -621,6 +626,23 @@ int runTransport(const Invocation& invocation) {
 
         auto fresh =
             veval::prove::proveProducts(transports, proveOptions, std::cerr);
+
+        // WHAT THE ENGINE WAS ASKED, stored with what it answered. The
+        // fingerprint of the property text as the product prints it: on a
+        // later regeneration the product replays a verdict only onto the
+        // sentence it was decided against, so editing a property at the
+        // boundary retires its old answer instead of inheriting it.
+        namespacet proofNs(design.transitionSystem().symbol_table);
+        for (const auto& transport : transports) {
+            if (!veval::transport::isTier1(transport)) continue;
+            auto key = veval::transport::proofKey(transport.instance,
+                                                  transport.property);
+            auto found = fresh.find(key);
+            if (found == fresh.end()) continue;
+            found->second.content =
+                veval::transport::propertyFingerprint(transport, proofNs);
+        }
+
         for (const auto& [key, line] : fresh) verdicts[key] = line;
 
         if (!verdictsPath.empty()) {

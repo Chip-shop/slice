@@ -57,10 +57,12 @@ struct ProductProofOptions {
     // Engine and bound. `--prove' defaults the engine to k-induction, because
     // a bounded engine can never produce the line the flag exists to write.
     ProveOptions prove;
-    // The valves. Seconds of wall clock per attempt (0 = no limit) and
-    // gigabytes of address space per attempt (0 = no cap).
+    // The valves, at the ruled budget: seconds of wall clock per attempt
+    // (0 = no limit) and gigabytes of address space per attempt (0 = no cap).
+    // The cap is on by default because an attempt without one answers "how
+    // much memory does this need" with "as much as this host had".
     double timeoutSeconds = 60;
-    double memoryGb = 0;
+    double memoryGb = 8;
     // Where the verdict record will live, for the counterexample pointer in a
     // `refuted' line. Empty leaves the pointer out rather than inventing one.
     std::string verdictsPath;

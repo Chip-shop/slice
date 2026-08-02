@@ -120,7 +120,16 @@ def table(bench):
     # is a Ledger complaint, and like every other one here it is never
     # resolved by dropping rows.
     logged = {row["property"].split(".")[-1] for row in data["transports"]}
-    if logged and kind and not (logged & set(kind)):
+    if not logged:
+        # And an EMPTY log is the same complaint, not an exception to it. The
+        # guard below reads "no overlap", and a log with nothing in it has no
+        # overlap with anything -- it used to slip past and render the very
+        # column of zeros the guard exists to prevent.
+        raise Ledger(
+            f"{bench}: log/{bench}/transport.json has no transports at all, so "
+            "every row of the table would be a zero -- the run failed, or this "
+            "is not the file it left. Re-run `make run BENCH=" + bench + "'")
+    if kind and not (logged & set(kind)):
         raise Ledger(
             f"{bench}: not one of the {len(logged)} propert(ies) in "
             f"log/{bench}/transport.json appears among the {len(kind)} "
@@ -148,8 +157,13 @@ def table(bench):
 
     intents = collections.Counter(kind.values())
 
+    # The rendered vocabulary is PLAN-2d's (D1): a landing is Tier-1 -- exact
+    # or partial -- or a Tier-2 notice. `equivalent'/`partial'/`notice' below
+    # are the counter keys and the JSON's field names, which D1 left alone on
+    # purpose; only what a reader is shown had to change.
     lines = [f"# {bench} (top = {top})", "",
-             "| kind | intents | equivalent | partial | notices |",
+             "| kind | intents | Tier-1 exact | Tier-1 partial "
+             "| Tier-2 notices |",
              "|---|---:|---:|---:|---:|"]
     order = sorted(intents, key=lambda k: (-intents[k], k))
     total = collections.Counter()
@@ -163,9 +177,9 @@ def table(bench):
     lines.append(f"| **total** | {total['intents']} | {total['equivalent']} "
                  f"| {total['partial']} | {total['notice']} |")
     lines.append("")
-    lines.append("equivalent/partial count LANDINGS (property x instance), "
-                 "intents count properties; the columns deliberately do not "
-                 "share a denominator.")
+    lines.append("The Tier-1 and Tier-2 columns count LANDINGS (property x "
+                 "instance), intents count properties; the columns "
+                 "deliberately do not share a denominator.")
     lines.append("")
     lines.append(f"kinds read from {os.path.relpath(spec, ROOT)}, the one "
                  f"specification declaring TOP={top}. Another boundary of the "

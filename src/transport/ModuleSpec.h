@@ -99,6 +99,13 @@ struct ProofLine {
     // What to put in the parentheses, or after `refuted -- ': the engine, the
     // bound, the valve that fired, the pointer to the counterexample.
     std::string detail;
+    // WHAT THE ENGINE WAS ASKED. A fingerprint of the property text this
+    // verdict was decided against (propertyFingerprint below). A verdict is
+    // an answer to a question; when the question is edited the answer is no
+    // longer about it, and replaying it onto the new text would attach an
+    // engine's name to a sentence no engine ever saw. Empty means the record
+    // predates this field, which counts as "does not match".
+    std::string content;
 };
 
 // Key for the verdict map: one landing is one (instance, property) pair.
@@ -111,6 +118,15 @@ std::string proofKey(const std::string& instance, const std::string& property);
 // line with no verdict is the thing --prove exists to remove. One predicate,
 // two readers -- see prove/ProductProof.cpp.
 bool isTier1(const Transport&);
+
+// A fingerprint of the property text the product prints for this landing --
+// the exact sentence a prover is handed. Empty when the landing has no
+// printed spelling, which no Tier-1 landing has.
+//
+// Exported for the same reason isTier1 is: the verdict record has to store
+// what the engine was asked, and the product has to recognise it later. One
+// function, so the two can never compute it differently.
+std::string propertyFingerprint(const Transport&, const namespacet& ns);
 
 struct ModuleSpecOptions {
     // Where the two files go, created if absent.

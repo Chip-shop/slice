@@ -8,6 +8,7 @@
 #include <ostream>
 #include <istream>
 #include <sstream>
+#include <system_error>
 
 namespace veval {
 namespace prove {
@@ -76,6 +77,41 @@ std::string renderDetail(const ProofResult& result,
     return out.str();
 }
 
+// Does this failure actually say `allocation'? Only two things do: the
+// engine's own bad_alloc, and a kill that the kernel delivers for memory.
+// Everything else -- an invariant violation, a frontend abort, a child that
+// answered nothing -- would happen with or without a cap in force, and
+// printing `memory cap NG' over it hands a reader a diagnosis nobody made.
+bool allocationFailure(const std::string& detail) {
+    static const char* signatures[] = {"bad_alloc", "Cannot allocate memory",
+                                       "cannot allocate memory",
+                                       "out of memory", "Out of memory",
+                                       // SIGKILL: what an OOM killer sends.
+                                       // RLIMIT_AS itself fails the
+                                       // allocation instead, which lands in
+                                       // one of the strings above.
+                                       "died on signal 9"};
+    for (const char* signature : signatures)
+        if (detail.find(signature) != std::string::npos) return true;
+    return false;
+}
+
+// The generated harness, owned by whoever holds this. The file used to be
+// created inside the forked child, where its name died with the child: the
+// parent never learned it, so nothing could remove it, and one
+// veval_harness_*.sv was left behind per Tier-1 attempt (1017 of them in one
+// reviewed session). Built in the parent instead, the name outlives every way
+// a child can end -- answer, timeout, kill, throw -- and this destructor is
+// the one place that removes it.
+struct HarnessFile {
+    std::string path;
+    ~HarnessFile() {
+        if (path.empty()) return;
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+    }
+};
+
 }  // namespace
 
 VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
@@ -112,17 +148,36 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                  << transport.instance << " : " << transport.module << "  ";
         progress.flush();
 
-        // The child, on its own. This is the claim being tested: that the
-        // property can be discharged without the parent in the picture. Not
+        // The wrapper the child will elaborate, written HERE. Not
         // `top = transport.module': a module elaborated on its own takes its
         // DEFAULT parameters, which is usually not the module the design
-        // instantiated. The harness gives it the instance's own.
+        // instantiated. The harness gives it the instance's own. The parent
+        // writes it so the parent can delete it; see HarnessFile.
+        veval::frontend::Harness built;
+        HarnessFile harnessFile;
+        std::string harnessError;
+        try {
+            built = veval::frontend::harness(options.design, transport.module,
+                                             transport.edge.parameters,
+                                             options.workDir);
+            harnessFile.path = built.file;
+        } catch (const std::exception& error) {
+            harnessError = error.what();
+        }
+
+        if (!harnessError.empty()) {
+            transport::ProofLine failed = {
+                "unknown", "the harness could not be written: " + harnessError};
+            progress << failed.status << " (" << failed.detail << ")\n";
+            verdicts[key] = failed;
+            continue;
+        }
+
+        // The child, on its own. This is the claim being tested: that the
+        // property can be discharged without the parent in the picture.
         auto work = [&]() -> evaluate::Work {
             evaluate::Work computed;
             try {
-                auto built = veval::frontend::harness(
-                    options.design, transport.module,
-                    transport.edge.parameters, options.workDir);
                 auto child =
                     veval::frontend::ElaboratedDesign::elaborate(built.options);
                 auto childScope = child.top() + '.' + built.instancePath;
@@ -160,16 +215,26 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             detail << "timeout " << options.timeoutSeconds << "s";
             line = {"unknown", detail.str()};
         } else if (memoryKb > 0 && isolated.verdict == Verdict::Error &&
-                   (isolated.detail.find("bad_alloc") != std::string::npos ||
-                    isolated.detail.rfind("the attempt", 0) == 0)) {
-            // An allocation failed, or the child died without answering,
-            // while a cap was in force. The honest reading is the cap: the
-            // answer is a property of the budget, so the budget is printed
-            // with it and the engine's own words are kept behind it.
+                   allocationFailure(isolated.detail)) {
+            // An allocation failed while a cap was in force. The honest
+            // reading is the cap: the answer is a property of the budget, so
+            // the budget is printed with it and the engine's own words are
+            // kept behind it. Only when the failure SAYS allocation -- a
+            // generic death under a cap is not evidence about memory, and
+            // used to be filed as one.
             std::ostringstream detail;
             detail << "memory cap " << options.memoryGb << "G";
             if (!isolated.detail.empty()) detail << " -- " << isolated.detail;
             line = {"unknown", detail.str()};
+        } else if (isolated.verdict == Verdict::Error) {
+            // The attempt failed and nothing here knows why. Print what the
+            // engine or the isolate said, labelled as the error it is, rather
+            // than a cause this code guessed at.
+            line = {"unknown",
+                    "error: " + (isolated.detail.empty()
+                                     ? std::string("the attempt produced no "
+                                                   "answer")
+                                     : isolated.detail)};
         } else if (isolated.verdict == Verdict::Proved &&
                    unbounded(options.prove.engine)) {
             line = {"proved", isolated.detail};
@@ -261,7 +326,11 @@ void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
         out << (first ? "" : ",\n") << "    {\"instance\": \""
             << escape(instance) << "\", \"property\": \"" << escape(property)
             << "\", \"status\": \"" << escape(line.status)
-            << "\", \"detail\": \"" << escape(line.detail) << "\"}";
+            << "\", \"detail\": \"" << escape(line.detail)
+            // What the engine was asked. A verdict replayed onto a property
+            // whose text has since changed would be an answer to a question
+            // nobody asked; with this in the record, the product can tell.
+            << "\", \"content\": \"" << escape(line.content) << "\"}";
         first = false;
     }
     out << "\n  ]\n}\n";
@@ -284,13 +353,17 @@ VerdictMap readVerdicts(std::istream& in) {
         auto object = text.substr(open, end - open + 1);
         at = end + 1;
 
-        std::string instance, property, status, detail;
+        std::string instance, property, status, detail, content;
         if (!field(object, "instance", instance)) continue;
         if (!field(object, "property", property)) continue;
         if (!field(object, "status", status)) continue;
         field(object, "detail", detail);
-        verdicts[veval::transport::proofKey(instance, property)] = {status,
-                                                                   detail};
+        // A record written before this field existed has no content, which
+        // matches no property text and is therefore not replayed. That is the
+        // whole of the migration: re-run --prove and it is decided again.
+        field(object, "content", content);
+        verdicts[veval::transport::proofKey(instance, property)] = {
+            status, detail, content};
     }
     return verdicts;
 }

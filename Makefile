@@ -8,6 +8,12 @@
 #   make run BENCH=X PROVE=1   the same, and decide every Tier-1 entry:
 #                                log/<BENCH>/verdicts.json, and a filled-in
 #                                `proof:' line in each product
+#                              PROVE_TIMEOUT=S and PROVE_MEMORY=G override the
+#                                ruled per-attempt budget (60 s, 8 GB), which
+#                                the tool applies on its own when neither is
+#                                given. The engine is not a make variable:
+#                                --prove picks k-induction, and anything else
+#                                is the tool's own --engine.
 #   make table                 tables from every log/<bench>/, via
 #                                scripts/table.py
 #   make test                  the tool's own regression corpus
@@ -26,9 +32,23 @@ VEVAL := build/veval
 # line and into log/<BENCH>/verdicts.json. Off by default: proving is minutes
 # per module where transporting is seconds. The verdicts are merged back on
 # the next plain `make run', so the product stays rebuildable in one command.
+#
+# The two valves are RULED at 60 seconds and 8 GB per attempt and the tool
+# applies both by itself, so neither variable is needed for a ruled run. They
+# exist because a valve that cannot be moved from the entry point gets moved
+# by editing the entry point, and then a run's budget is whatever the file
+# said that day. Set them and the run says what it used.
 PROVE ?=
+PROVE_TIMEOUT ?=
+PROVE_MEMORY ?=
 ifneq ($(PROVE),)
 PROVE_FLAGS := --prove
+ifneq ($(PROVE_TIMEOUT),)
+PROVE_FLAGS += --prove-timeout $(PROVE_TIMEOUT)
+endif
+ifneq ($(PROVE_MEMORY),)
+PROVE_FLAGS += --prove-memory $(PROVE_MEMORY)
+endif
 endif
 
 .PHONY: build run table test

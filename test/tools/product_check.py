@@ -8,7 +8,7 @@ PLAN-2d promises are only visible from outside: that the .sv file a prover is
 handed actually parses, and that regenerating the product does not lose a
 verdict an engine established.
 
-Five sections.
+Six sections.
 
   A  VOCABULARY (D1). The retired words -- claim:, equivalent, notice,
      design-stated -- appear nowhere in any product file, over every corpus
@@ -32,6 +32,11 @@ Five sections.
      own status, never `proved' and no longer swept into `unknown'.
   E  ONE-COMMAND REBUILD (D3). The verdicts survive into log/<bench>/
      verdicts.json and come back on a regeneration that does no proving.
+  F  A VERDICT IS AN ANSWER TO A QUESTION (Leiqi, the proving round). Edit the
+     property a verdict was decided against and it is not replayed onto the
+     new text; restore the text and it comes back. Plus the guard that makes
+     `--out' safe to sweep: a directory holding a file veval did not generate
+     is refused before anything is written or deleted.
 
     test/tools/product_check.py                 # expects ./build/veval
     VEVAL=/path/to/veval test/tools/product_check.py
@@ -492,6 +497,84 @@ def proving():
         shutil.rmtree(log, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# F. A VERDICT IS AN ANSWER TO A QUESTION (Leiqi, the proving round), and the
+# guard on --out.
+#
+# A stored verdict is replayed only onto the property text it was decided
+# against. Edit the property at the boundary and the old answer is an answer
+# to the old question: the entry goes back to `unknown', with the reason, and
+# an engine's name is never attached to a sentence no engine read.
+#
+# And --out is swept, so it has to be a directory the tool owns: a hand-
+# written .sv in it stops the run before anything is written or removed.
+
+def retirement():
+    print("\n== F. an edited property does not inherit the old verdict")
+    work = tempfile.mkdtemp(prefix="veval_2d_retire_")
+    try:
+        source = os.path.join(work, "corpus.sv")
+        shutil.copy(os.path.join(ROOT, "test/tools", CORPUS), source)
+        out = os.path.join(work, "out")
+        log = os.path.join(work, "log")
+
+        def regenerate(outDir, extra=()):
+            argv = [VEVAL, "transport", source, "--top", TOP,
+                    "--out", outDir, "--log", log] + list(extra)
+            done = subprocess.run(argv, capture_output=True, text=True,
+                                  timeout=1800)
+            if done.returncode != 0:
+                print(done.stderr[-2000:], file=sys.stderr)
+                raise SystemExit(f"veval exited {done.returncode}")
+            return open(os.path.join(outDir, "acc_pe_spec.sv")).read()
+
+        proved = regenerate(out, ["--prove"])
+        record = json.load(open(os.path.join(log, "verdicts.json")))
+        check(all(one.get("content") for one in record["verdicts"]),
+              "every verdict records the property text it was decided "
+              "against")
+
+        # The body of p_clear_zeroes, and nothing else: same label, same
+        # signals, a different sentence.
+        text = open(source).read()
+        edited = text.replace("clear_accumulator |=> !acc_out)",
+                              "clear_accumulator |=> (acc_out == 0))")
+        check(edited != text, "the corpus edit applied (the test is real)")
+        open(source, "w").write(edited)
+
+        after = proofLines(regenerate(os.path.join(work, "edited")))
+        check(sum(1 for line in after
+                  if line == "unknown (not attempted: property text changed "
+                             "since last verdict)") == 1,
+              "the edited property is not replayed: it reads `unknown (not "
+              "attempted: property text changed since last verdict)'")
+        check(sum(1 for line in after if line.startswith("refuted")) == 1,
+              "and the properties that did not change replay untouched")
+
+        open(source, "w").write(text)
+        check(regenerate(os.path.join(work, "restored")) == proved,
+              "restoring the property text brings its verdict back -- the "
+              "record is retired, never deleted")
+
+        # The guard on --out. A hand-written .sv means this is not the tool's
+        # directory, and the run must stop before writing or sweeping.
+        theirs = os.path.join(work, "handwritten")
+        os.makedirs(theirs)
+        open(os.path.join(theirs, "boundary_spec.sv"), "w").write(
+            "module boundary_spec;\nendmodule\n")
+        done = subprocess.run(
+            [VEVAL, "transport", source, "--top", TOP, "--out", theirs],
+            capture_output=True, text=True, timeout=1800)
+        check(done.returncode != 0 and "refusing to write products" in
+              done.stderr,
+              "--out refuses a directory holding a file veval did not "
+              "generate")
+        check(os.listdir(theirs) == ["boundary_spec.sv"],
+              "and nothing was written into it or removed from it")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
@@ -503,6 +586,7 @@ def main():
     compiles()
     equivalence()
     proving()
+    retirement()
     print(f"\n{passes} of {passes + len(failures)} checks as expected")
     for what in failures:
         print(f"  FAILED: {what}")
