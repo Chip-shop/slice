@@ -117,7 +117,9 @@ module decode_ari_spec(
     // as LOAD=0, STORE=1, RVV=2. The fourth encoding is not a category the
     // standard defines.
     //
-    // semantic_class:        encoding-legality
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        instruction-legality
+    // semantic_subclass:     encoding-legality
     // semantic_domain:       ISA
     // evidence_origin:       external-normative-document
     // evidence_locator:      RVV v1.0 §5
@@ -219,7 +221,9 @@ module decode_ari_spec(
     //   because its reasoning is what PART TWO had to obey -- the four columns
     //   are still a different table, and are treated as one there.
     //
-    // semantic_class:        encoding-legality
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        instruction-legality
+    // semantic_subclass:     encoding-legality
     // semantic_domain:       ISA
     // evidence_origin:       external-normative-document
     // evidence_locator:      RVV v1.0 §19 Vector Instruction Listing (integer
@@ -601,7 +605,9 @@ module decode_ari_spec(
     // for the declarations of `LCMD_t' and `EEW_e' -- which fix how a width is
     // spelled, never which width a row takes.
     //
-    // semantic_class:        encoding-legality
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        instruction-legality
+    // semantic_subclass:     encoding-legality
     // semantic_domain:       ISA
     // evidence_origin:       external-normative-document
     // evidence_locator:      RVV v1.0 §19 Vector Instruction Listing (integer
@@ -1958,7 +1964,9 @@ module decode_ari_spec(
     // boundary, and it is labelled as such rather than dressed up as
     // architecture.
     //
-    // semantic_class:        response-causality
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `interface-protocol'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        interface-protocol
+    // semantic_subclass:     response-causality
     // semantic_domain:       interface
     // evidence_origin:       rtl-inferred
     // evidence_locator:      no document supplied
@@ -1998,7 +2006,9 @@ module decode_ari_spec(
     // this section carries its own `semantic_class' line, so the reader and the
     // table script read the same answer without counting back to a banner.
     //
-    // semantic_class:        build-configuration-legality
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `configuration-legality'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     build-configuration-legality
     // semantic_domain:       configuration
     // evidence_origin:       external-normative-document
     // evidence_locator:      RVV v1.0 §18.2 Table 19 (Zve32x: FP32=N, FP64=N); §10.1 (funct3 encoding)
@@ -2006,14 +2016,16 @@ module decode_ari_spec(
     // reference_type:        R2
     // =====================================================================
 
-    // semantic_class:        build-configuration-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     build-configuration-legality
     coral_zve32x_no_fp_decode: assert property (@(posedge clk)
         inst_valid && (inst[69:67] == 3'b001 || inst[69:67] == 3'b101)
             |-> !lcmd_valid);
 
     // RVV v1.0 §3.4.4 requires a vtype-dependent instruction to raise an
     // illegal-instruction exception while vill is set. `vill' is inst[29].
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.4
     coral_vill_rejects_arithmetic: assert property (@(posedge clk)
         inst_valid && inst[88:87] == 2'b10 &&
@@ -2021,7 +2033,8 @@ module decode_ari_spec(
 
     // A non-vill architectural state cannot carry a reserved vsew value.
     // Table 3 reserves every encoding whose high bit is one.
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.1 Table 3
     coral_valid_vsew_defined: assume property (@(posedge clk)
         inst_valid && !inst[29] |-> !inst[8]);
@@ -2040,7 +2053,8 @@ module decode_ari_spec(
     // The architectural reading of the same clause is the separate entry
     // `coral_valid_lmul_supported_arch' below, which does carry §3.4.2 and
     // claims independence.
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_origin:       design-declaration
     // evidence_locator:      RvvFrontEnd.sv:250,254 (lmul = effective LMUL, REDUCE_LMUL=1); RVV v1.0 §3.4.2 as background
     // evidence_independence: false
@@ -2056,7 +2070,8 @@ module decode_ari_spec(
     // of the one above because the two select two DIFFERENT VALUES of the same
     // command -- what the architecture configured, and what this decoder will
     // act on -- and constraining one says nothing about the other.
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_origin:       external-normative-document
     // evidence_locator:      RVV v1.0 §3.4.2 (vlmul encodings; LMUL < SEWMIN/ELEN reserved)
     // evidence_independence: true
@@ -2066,14 +2081,16 @@ module decode_ari_spec(
 
     // vl never exceeds this build's largest possible VLMAX:
     // LMUL_max * VLEN / SEW_min = 8 * 128 / 8 = 128.
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_locator:      RVV v1.0 §6.3 rule 5(c); §3.4.2 (VLMAX)
     coral_vl_within_build_max: assume property (@(posedge clk)
         inst_valid |-> inst[28:21] <= 8'd128);
 
     // Zve32x supports EEW 8/16/32 only. A command presented under SEW=64
     // therefore cannot be accepted by this arithmetic decoder.
-    // semantic_class:        build-configuration-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     build-configuration-legality
     // evidence_locator:      RVV v1.0 §18.2 Table 19
     coral_zve32x_no_sew64_decode: assert property (@(posedge clk)
         inst_valid && inst[88:87] == 2'b10 &&
@@ -2087,7 +2104,9 @@ module decode_ari_spec(
     // integer arithmetic encodings. They are assertions about refusal, not
     // assumptions that remove the reserved combinations from the input.
     //
-    // semantic_class:        field-dependency
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        instruction-legality
+    // semantic_subclass:     field-dependency
     // semantic_domain:       ISA
     // evidence_origin:       external-normative-document
     // evidence_locator:      RVV v1.0 §11.4; §11.16

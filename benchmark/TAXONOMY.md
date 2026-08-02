@@ -74,6 +74,62 @@ kind section 注释,见 `BENCHMARK.md`。)
 注释行,性质本体一字未动**,逐字节核对输出在
 `docs/PLAN-1d-rulings-execution.md`。
 
+### 修订 2026-08-02(三,Leiqi 裁定):**17 类合并为 9 类**
+
+17 格里有若干格是同一个参照系答案的不同粒度切片(R1 一格被切成三份,R2 一格
+被切成两份,T 侧的接口惯例被切成四份、存储惯例被切成三份)。切得越细,读者
+越要靠背表才能读懂一张 kind 表,而**类型学本身要回答的问题只有一个:这条
+intent 的合法性由谁定**。故合并到 **9 类**。
+
+#### 硬约束:**永不跨 R/T 边界合并**
+
+R 侧 = 合法性由**外部 ISA / 标准手册的参照系**定(R1–R8、I1);
+T 侧 = 合法性由**行业 RTL 交付惯例**定(T-\*)。这条边界是整个类型学的论点
+所在——"哪些 intent 有手册可依、哪些没有"——**任何合并都不得跨越它**,否则
+A 表 / B 表的划分就失去意义。9 类因此是 **R 侧 5 类 + T 侧 4 类**。
+
+#### 完整映射表(17 → 9)
+
+| 侧 | 新类(9) | 由哪些旧类合并(17) | 参照系 | 合并理由 |
+|---|---|---|---|---|
+| R | `instruction-legality` | `encoding-legality`、`field-dependency`、`issue-exclusivity` | **R1** | 三者的参照系答案完全同一格(R1 指令编码合法性),区别只是**在编码的哪一层**说:整字段枚举 / 字段间依赖 / 已译码包上的互斥。粒度差异保留为 subclass |
+| R | `configuration-legality` | `build-configuration-legality`、`configuration-state-legality` | **R2** | 同为 R2。**构建期 / 运行期的区分是本项目的真发现,不作废**——它降级为 subclass 继续逐条可读,A 表两行的贴合度(低 / 高)照旧成立 |
+| R | `operand-addressability` | (不变) | R3 | 独占 R3,无可并者 |
+| R | `illegal-encoding-inertness` | (不变) | R7 | 独占 R7,且它是**否定式**陈述(非法编码不得有副作用),与 R1 的肯定式陈述不是一回事,不并入 `instruction-legality` |
+| R | `numeric-format` | (不变) | I1 | 权威在另一份手册(IEEE 754 编码约定 / OCP MX),见修订 2026-08-01 |
+| T | `interface-protocol` | `interface-handshake`、`payload-stability`、`transaction-legality`、`response-causality` | T-handshake / T-payload / T-transaction / T-causality | 四者都是**同一条链路上的总线契约**:何时可发、发出后载荷不得变、事务字段合法、响应必有请求。任一条总线规范(AXI / TileLink)都把它们写在同一章 |
+| T | `storage-discipline` | `access-well-formedness`、`port-conflict-freedom`、`writeback-consistency` | T-access / T-portconflict / T-writeback | 三者都是**存储阵列端口的使用纪律**:请求良构、多口不冲突、写回一致。旧三格各只有 1–5 条,单独成类无信息量 |
+| T | `reset-behaviour` | (不变) | T-reset | 现存最大的 T 侧族,自成一格 |
+| T | `execution-state-sequencing` | (不变) | T-pipeline | 流水线冒险互锁,与接口契约、存储纪律都不是一回事 |
+
+**`reference_type` 一行未改**:9 类之下,每条 intent 仍逐条带自己的
+R1–R8 / I1 / T-\* 归属。类型学变粗了,参照系归属没有。
+
+#### subclass 约定
+
+merge 掉的 12 个旧类名**不作废,降级为 subclass**。凡属四个合并类之一的条目,
+其 `semantic_class:` 行下方紧跟一行
+
+```
+    // semantic_subclass:     <合并前的旧类名>
+```
+
+写法与其余 `// field: value` 行同列对齐;**未合并的五类不写 subclass 行**
+(没有可写的东西,写了反而暗示存在一个不存在的细分)。banner 管辖处写在
+banner 上,存在逐条覆盖处写在逐条上——与 `semantic_class` 的管辖规则完全一致,
+`scripts/table.py` 的 `kinds()` 不读 subclass 行,故表按 9 类出。
+
+合并当天(2026-08-02)对全部 live spec 执行,**性质本体逐字节未动**:488 条
+性质全部 byte-identical,0 changed / 0 lost / 0 added。核对输出与逐文件计数在
+`docs/report.md` 第九节。`benchmark/PLENA_retired/` 未动。
+
+#### 历史记录一律保留旧名
+
+本文件下方的 A / B / C 三张表,以及 `docs/benchmark-coverage.md`、
+`docs/PLAN-*.md`、`docs/report.md` 第八节以前的各节,**全部保留合并前的 17 类
+名称,作为历史记录不改写**。读这些文档时按上表换算。唯一的现行权威口径是
+上表与 `docs/report.md` §8.1。
+
 ---
 
 ## A 归入表 —— 能归进参照系的 6 类,41 条

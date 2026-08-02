@@ -1,5 +1,14 @@
 # spec 覆盖审计(B5,2026-08-01)
 
+> **2026-08-02 注(类合并 17 → 9)。** 本文件以下**全部小节的类名都是合并前的
+> 17 类口径**,作为该次审计的历史记录**原样保留、不改写**。现行权威是 9 类:
+> R 侧 `instruction-legality` / `configuration-legality` /
+> `operand-addressability` / `illegal-encoding-inertness` / `numeric-format`,
+> T 侧 `interface-protocol` / `storage-discipline` / `reset-behaviour` /
+> `execution-state-sequencing`。**完整 17 → 9 映射表、永不跨 R/T 边界的规则、
+> subclass 约定**见 `benchmark/TAXONOMY.md` 修订 2026-08-02(三);合并后的
+> 逐文件逐类计数与逐字节核对见 `docs/report.md` 第九节。
+
 审计对象:六个 benchmark 的边界 spec。方法:逐边界读网表端口族 + 读 RTL
 找真实依据;每条补写性质都给出出处(文件:行,或 RVV 条款号),拿不准的
 不写,记入"待定"。**既有性质一个字未动**;补写只增不改,逐文件用抽取脚本

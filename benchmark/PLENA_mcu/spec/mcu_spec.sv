@@ -109,7 +109,9 @@ module mcu_spec(
   // an ASSERTION (the result is produced inside it): the claim strength
   // differs and the kind does not record that -- see TODO.md §1.
   //
-  // semantic_class:        payload-stability
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `interface-protocol'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        interface-protocol
+  // semantic_subclass:     payload-stability
   // semantic_domain:       interface
   // evidence_origin:       rtl-inferred
   // evidence_locator:      no document supplied
@@ -167,7 +169,9 @@ module mcu_spec(
   // (mx_systolic_mcu.sv:189-191, 205-216) -- so this assumption is the only
   // honest form of the contract; an R7 inertness assertion would be false.
   //
-  // semantic_class:        encoding-legality
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        instruction-legality
+  // semantic_subclass:     encoding-legality
   // semantic_domain:       ISA
   // evidence_origin:       design-header-constant
   // evidence_locator:      rtl/src/src/definitions/operation.svh:22-33 (M_OP, MM_PS last)

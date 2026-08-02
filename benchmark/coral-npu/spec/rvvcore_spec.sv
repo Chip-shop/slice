@@ -294,7 +294,9 @@ module rvvcore_spec(
     // these are point-to-point design-private channels, unlike PLENA's
     // vendored TileLink package. Labelled rtl-inferred, not dressed up.
     //
-    // semantic_class:        interface-handshake
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `interface-protocol'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        interface-protocol
+    // semantic_subclass:     interface-handshake
     // semantic_domain:       interface
     // evidence_origin:       rtl-inferred
     // evidence_locator:      no document supplied
@@ -344,7 +346,9 @@ module rvvcore_spec(
     // accepting edge must not be able to see one address and complete
     // another.
     //
-    // semantic_class:        payload-stability
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `interface-protocol'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        interface-protocol
+    // semantic_subclass:     payload-stability
     // semantic_domain:       interface
     // evidence_origin:       rtl-inferred
     // evidence_locator:      no document supplied
@@ -396,7 +400,9 @@ module rvvcore_spec(
     // not about a lane, and splitting it would be four wordings of one rule.
     // Lane k's opcode is `inst_data[59k+26 : 59k+25]' per the header table.
     //
-    // semantic_class:        encoding-legality
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        instruction-legality
+    // semantic_subclass:     encoding-legality
     // semantic_domain:       ISA
     // evidence_origin:       external-normative-document
     // evidence_locator:      RVV v1.0 §5 (LOAD-FP, STORE-FP, OP-V)
@@ -441,7 +447,9 @@ module rvvcore_spec(
     //
     // All fields per the header table, and `vtype.vlmul' is [2:0], NOT [5:3].
     //
-    // semantic_class:        configuration-state-legality
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `configuration-legality'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // semantic_domain:       configuration
     // evidence_origin:       external-normative-document
     // evidence_locator:      RVV v1.0 §3.4 (vtype layout and fields)
@@ -460,7 +468,8 @@ module rvvcore_spec(
     // The frontend zeroes vl only (RvvFrontEnd.sv:236-242), so this is
     // expected to be refuted. It is written as promised, per PLAN-1b: a
     // promise the implementation contradicts is a result.
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.4 (vill: remaining vtype bits shall be zero)
     rvvcore_published_vill_zeroes_vtype: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid && config_state[29]
@@ -470,7 +479,8 @@ module rvvcore_spec(
     // Same clause on the other channel -- the value actually written into the
     // host's vtype CSR. A different channel is a different entry, not a
     // rewording of one.
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.4 (vill: remaining vtype bits shall be zero)
     rvvcore_vcsr_vill_zeroes_vtype: assert property (@(posedge clk) disable iff (!rstn)
         vcsr_valid && vector_csr[29]
@@ -478,7 +488,8 @@ module rvvcore_spec(
              && vector_csr[2:0]   == 3'b000);
 
     // Table 3 reserves every vsew encoding whose high bit is one.
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.1 Table 3
     rvvcore_published_vsew_defined: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid && !config_state[29] |-> !config_state[8]);
@@ -486,7 +497,8 @@ module rvvcore_spec(
     // vlmul=3'b100 is reserved outright; Zve32x has ELEN=32 and SEWMIN=8, so
     // LMUL=1/8 (3'b101) is below SEWMIN/ELEN=1/4 and reserved for this
     // profile too.
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_locator:      RVV v1.0 §3.4.2 (vlmul encodings; LMUL < SEWMIN/ELEN reserved)
     rvvcore_published_vlmul_supported: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid && !config_state[29]
@@ -495,14 +507,16 @@ module rvvcore_spec(
     // vl never exceeds this build's largest possible VLMAX:
     // LMUL_max * VLEN / SEW_min = 8 * 128 / 8 = 128. The field is eight bits
     // wide and can express 129..255, so the bound excludes something.
-    // semantic_class:        configuration-state-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
     // evidence_locator:      RVV v1.0 §6.3 rule 5(c); §3.4.2 (VLMAX)
     rvvcore_published_vl_within_vlmax: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid |-> config_state[28:21] <= 8'd128);
 
     // Zve32x supports EEW 8/16/32 only, so a settled legal state cannot carry
     // SEW=64 (RVVSEW::SEW64 = 3'b011).
-    // semantic_class:        build-configuration-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     build-configuration-legality
     // evidence_locator:      RVV v1.0 §18.2 Table 19 (Zve32x: FP64=N, ELEN=32)
     rvvcore_zve32x_no_sew64_published: assert property (@(posedge clk) disable iff (!rstn)
         config_state_valid && !config_state[29] |-> config_state[8:6] != 3'b011);
@@ -516,7 +530,8 @@ module rvvcore_spec(
     // life of the build. The decode boundary's `coral_zve32x_no_fp_decode'
     // says the FP encodings do not decode; this says the FP RESULT PATH never
     // fires, one channel further out.
-    // semantic_class:        build-configuration-legality
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     build-configuration-legality
     // evidence_locator:      RVV v1.0 §18.2 Table 19; §18.2 (Zve32x excludes §16.2 FP scalar move)
     rvvcore_zve32x_no_fp_writeback: assert property (@(posedge clk) disable iff (!rstn)
         !async_frd_valid);
@@ -524,7 +539,9 @@ module rvvcore_spec(
     // =====================================================================
     // field-dependency
     //
-    // semantic_class:        field-dependency
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        instruction-legality
+    // semantic_subclass:     field-dependency
     // semantic_domain:       interface
     // evidence_origin:       design-embedded-assertion
     // evidence_locator:      RvvFrontEnd.sv:449-454 (design's own assert); RVV v1.0 §10.1 (funct3 encoding)
@@ -562,7 +579,9 @@ module rvvcore_spec(
     //
     // Lane k's address is `reg_write_addr[5k+4 : 5k]' per the header table.
     //
-    // semantic_class:        port-conflict-freedom
+    // MERGED 2026-08-02 (17 -> 9): this section's class is now `storage-discipline'; the pre-merge name is kept as `semantic_subclass'.
+    // semantic_class:        storage-discipline
+    // semantic_subclass:     port-conflict-freedom
     // semantic_domain:       interface
     // evidence_origin:       design-declaration
     // evidence_locator:      RvvCore.sv:43,48 (two writeback paths, declared disjoint by function)

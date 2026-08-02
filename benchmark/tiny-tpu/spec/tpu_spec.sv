@@ -138,7 +138,9 @@ module tpu_spec(
   // are silently ignored, which is precisely why saying they cannot arrive
   // is worth a property. An assumption: the field is this design's input.
   //
-  // semantic_class:        encoding-legality
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        instruction-legality
+  // semantic_subclass:     encoding-legality
   // semantic_domain:       ISA
   // evidence_origin:       rtl-inferred
   // evidence_locator:      rtl/src/src/unified_buffer.sv:489-549 (case arms 0..6, no default)
@@ -333,7 +335,9 @@ module tpu_spec(
   // that this top has no output ports, so the signal is named
   // hierarchically -- the same reason the reset assertions above are.
   //
-  // semantic_class:        payload-stability
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `interface-protocol'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        interface-protocol
+  // semantic_subclass:     payload-stability
   // semantic_domain:       interface
   // evidence_origin:       rtl-inferred
   // evidence_locator:      no document supplied
@@ -395,7 +399,9 @@ module tpu_spec(
   // kind for the same reason: what it constrains is the command-and-
   // announcement pair, not what the data means.
   //
-  // semantic_class:        interface-handshake
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `interface-protocol'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        interface-protocol
+  // semantic_subclass:     interface-handshake
   // semantic_domain:       interface
   // evidence_origin:       rtl-inferred
   // evidence_locator:      no document supplied

@@ -206,24 +206,44 @@ computed=0 的真实边界是"σ 只看端口绑定"。
 
 ## 八、概念框架速查(现行权威版,2026-08-02;论文方法章的骨架)
 
-### 8.1 Intent 的类型学:12 种 → 16 → **17 类**(演化要在论文里交代)
+### 8.1 Intent 的类型学:12 → 16 → 17 → **9 类**(演化要在论文里交代)
 
-最初对外说"12 种";逐步细化成 16 class;E4 裁定(2026-08-02)新立
-`configuration-state-legality` 后为 **17 类**。两个正交维度:类型学
-(class)与参照系归属(R1–R8 / I1 / T-*),表在 `benchmark/TAXONOMY.md`。
+**演化线,论文里必须原样交代:** 最初对外说 **12 种**(PLENA 一颗芯片的
+11 节 + fp_sfu 的 numeric-format);B5 覆盖审计细化成 **16 class**;E4 裁定
+(2026-08-01)把运行时配置态从编译期配置里拆出、新立
+`configuration-state-legality`,成 **17 类**;Leiqi 裁定(2026-08-02)判定
+17 格里多数细分是同一个参照系答案的不同粒度切片,**合并为 9 类**。
 
-**能归入行业参照系的(A 侧):** encoding-legality(R1)、
-field-dependency(R1)、issue-exclusivity(R1,译码后形态)、
-illegal-encoding-inertness(R7)、operand-addressability(R3)、
-build-configuration-legality(R2 低贴合:编译期)、
-**configuration-state-legality(R2 高贴合:运行时状态,新立,只 coral 有
-真住户)**、numeric-format(I1:IEEE754 编码约定)。
+**合并的硬约束:永不跨 R/T 边界。** R 侧 = 合法性由外部 ISA/标准手册定;
+T 侧 = 合法性由行业 RTL 交付惯例定。这条边界正是本类型学的论点所在
+(哪些 intent 有手册可依、哪些没有),任何合并都不得跨越。9 类 =
+**R 侧 5 + T 侧 4**。
 
-**ISA 手册天然不含的(T 侧):** reset-behaviour(T-reset)、
-interface-handshake(T-handshake)、payload-stability(T-payload)、
-transaction-legality(T-transaction)、access-well-formedness(T-access)、
-execution-state-sequencing(T-pipeline)、port-conflict-freedom、
-response-causality、writeback-consistency。
+**R 侧 5 类(参照系 = ISA / 标准手册):**
+
+| 类 | 参照系 | 合并自 |
+|---|---|---|
+| `instruction-legality` | **R1** | encoding-legality、field-dependency、issue-exclusivity |
+| `configuration-legality` | **R2** | build-configuration-legality、configuration-state-legality(构建期/运行期之分降为 subclass,继续逐条可读) |
+| `operand-addressability` | R3 | (不变) |
+| `illegal-encoding-inertness` | R7 | (不变;否定式陈述,不并入 R1) |
+| `numeric-format` | I1 | (不变;权威在 IEEE 754 / OCP MX) |
+
+**T 侧 4 类(参照系 = 行业惯例,ISA 手册天然不含):**
+
+| 类 | 参照系 | 合并自 |
+|---|---|---|
+| `interface-protocol` | T-handshake / T-payload / T-transaction / T-causality | interface-handshake、payload-stability、transaction-legality、response-causality |
+| `storage-discipline` | T-access / T-portconflict / T-writeback | access-well-formedness、port-conflict-freedom、writeback-consistency |
+| `reset-behaviour` | T-reset | (不变) |
+| `execution-state-sequencing` | T-pipeline | (不变) |
+
+**两个正交维度仍然是两个:** 类型学(9 个 class)与参照系归属
+(R1–R8 / I1 / T-\*)。**`reference_type` 一行未改**——类型学变粗了,逐条的
+参照系归属没有。合并后的 12 个旧类名降级为 `semantic_subclass`,不作废。
+
+映射表与规则的权威副本在 `benchmark/TAXONOMY.md` 修订 2026-08-02(三);
+执行档案(逐文件逐类计数、逐字节核对、改了哪些文件)在下方第九节。
 
 ### 8.2 Edge 上的绑定形状:σ 视角,**M1 后有一格从"不可搬"翻成"可搬"**
 
@@ -259,3 +279,292 @@ response-causality、writeback-consistency。
 Tier-1/Tier-2;每条 Tier-1 带 `proof: proved / refuted / unknown` 行
 (严格归纳才许 proved);未搬全一律 "Should read spec from <边界 spec>";
 黑话(equivalent/partial/notice/design-stated)退回代码内部。
+
+---
+
+## 九、类合并档案(17 → 9,2026-08-02)
+
+本节是**为「只读本节即可审计」而写的**:裁定、映射与理由、逐文件逐类的
+合并前后计数、约定的实例、逐字节核对输出、改了哪些文件、以及**明确没有碰
+什么**,全在这一节里,不需要看 diff。
+
+### 9.1 裁定与硬约束
+
+Leiqi 2026-08-02 裁定:17 个 semantic class 合并为 **9 类**。
+
+**硬约束(优先于一切合并收益):永不跨 R 侧 / T 侧边界合并。**
+R 侧 = 这条 intent 的合法性由**外部 ISA / 标准手册**(参照系 R1–R8、I1)定;
+T 侧 = 由**行业 RTL 交付惯例**(T-\*)定。这条边界就是本类型学要论证的东西
+——"哪些架构师意图有手册可依、哪些天然没有"——**跨过它的合并会直接抹掉论点**。
+因此 9 = **R 侧 5 + T 侧 4**,两侧的条目在任何一次合并中都不曾相遇。
+
+第二条约束:**`reference_type` 一行未改。** 类型学粒度变粗,逐条的参照系
+归属没有变。合并前的 12 个旧类名不作废,降级为 `semantic_subclass` 逐条保留,
+所以任何按旧口径做过的统计都能在新语料上原样复现。
+
+### 9.2 完整映射表与逐条合并理由
+
+**R 侧 5 类**
+
+| 新类 | 合并自(旧类) | 参照系 | 为什么可以合、合了不丢什么 |
+|---|---|---|---|
+| `instruction-legality` | `encoding-legality`、`field-dependency`、`issue-exclusivity` | **R1** | 三者在参照系里落的是同一格:R1「指令编码合法性」。区别只是**在编码的哪一层说话**——字段取值必须落在已定义枚举内 / 字段之间的依赖 / 已译码包上同拍不得双发。RVV 把后两者都当作 §5 格式与保留编码的推论,`issue-exclusivity` 更是 R1 在**译码后形态**上的表达(TAXONOMY A 表原话)。三层粒度全部由 subclass 保留,一条不丢 |
+| `configuration-legality` | `build-configuration-legality`、`configuration-state-legality` | **R2** | 同为 R2「配置状态合法性」。**构建期 / 运行期的区分是本项目 2026-08-01 的真发现,不作废**:它降级为 subclass,逐条仍可读,A 表两行的贴合度(编译期=低、运行时=高)照旧成立。合并的理由是:一条 intent 的**合法性由谁定**这个问题上两者答案相同(都由 ISA 手册的 vtype/profile 条款定),差的是那个值什么时候固定下来——这是 subclass 该管的粒度 |
+| `operand-addressability` | (不变) | R3 | 独占 R3,无可并者 |
+| `illegal-encoding-inertness` | (不变) | R7 | 独占 R7。**刻意不并入 `instruction-legality`**:R1 是肯定式(合法编码必须被这样解释),R7 是否定式(非法编码不得产生任何副作用),两者的失效模式与写法都不同,合并会让"这颗芯片对非法编码惰性做了多少承诺"这个可单独回答的问题消失 |
+| `numeric-format` | (不变) | I1 | 权威在另一份手册(IEEE 754 编码约定 / OCP MX),见 TAXONOMY 修订 2026-08-01。它与 R 侧其余四类的参照系不是同一本书,不能并 |
+
+**T 侧 4 类**
+
+| 新类 | 合并自(旧类) | 参照系 | 为什么可以合、合了不丢什么 |
+|---|---|---|---|
+| `interface-protocol` | `interface-handshake`、`payload-stability`、`transaction-legality`、`response-causality` | T-handshake / T-payload / T-transaction / T-causality | 四者是**同一条链路上同一份总线契约的四个条款**:何时可以发起(valid 不得撤回)、发起后载荷不得变、事务字段必须合法、响应必有请求在先。任何一份总线规范(AMBA AXI、TileLink)都把这四件事写在同一章里,分成四个 class 是我们自己切的,不是规范切的 |
+| `storage-discipline` | `access-well-formedness`、`port-conflict-freedom`、`writeback-consistency` | T-access / T-portconflict / T-writeback | 三者是**存储阵列端口的使用纪律**:请求组合良构、多口不冲突、写回一致。三格在全部语料里分别只有 5 / 1 / 1 条(且前后两格的住户全在已退役的 PLENA_retired 里),单独成类只制造一行 1 的表格,不带信息 |
+| `reset-behaviour` | (不变) | T-reset | T 侧最大的族(live 语料 51 条),自成一格;它还是唯一不带 `disable iff (rst)` 的族,与其它 T 类在写法上就不能混 |
+| `execution-state-sequencing` | (不变) | T-pipeline | 流水线冒险互锁是**实现必须自证**的东西,与接口契约(对外)和存储纪律(对内存)都不是一回事 |
+
+**两个旧类名在 live 语料里零住户**:`access-well-formedness`(5 条)与
+`writeback-consistency`(1 条)只存在于 `benchmark/PLENA_retired/constraints.tsv`。
+映射照样立,理由是退役语料与历史文档要能按新框架读回来;但**它们对本次
+live spec 的改写没有产生任何一行改动**,下表里也不会出现。
+
+### 9.3 逐 benchmark、逐 spec 文件的合并前后计数
+
+计数口径 = `scripts/table.py` 的 `kinds()`(banner 管辖 + 逐条覆盖),
+对每份 live spec 文件独立计算。**四个 PLENA benchmark 是同一设计的嵌套视图,
+下面各表并排、永不相加**(Agent.md 规则 7);coral 两份是两个嵌套边界,同理。
+
+#### PLENA_full / `plena_spec.sv` —— 合并前 11 类 → 合并后 7 类,**191 条**
+
+| 新类(后) | 条数 | 由哪些旧类(前)构成 |
+|---|---:|---|
+| `instruction-legality` | **78** | encoding-legality 54 + issue-exclusivity 14 + field-dependency 10 |
+| `interface-protocol` | **42** | transaction-legality 25 + interface-handshake 11 + payload-stability 6 |
+| `operand-addressability` | **28** | operand-addressability 28 |
+| `reset-behaviour` | **22** | reset-behaviour 22 |
+| `execution-state-sequencing` | **14** | execution-state-sequencing 14 |
+| `illegal-encoding-inertness` | **5** | illegal-encoding-inertness 5 |
+| `configuration-legality` | **2** | build-configuration-legality 2 |
+| 合计 | **191** | 54+14+10+25+11+6+28+22+14+5+2 = 191 |
+
+#### PLENA_full / `ext_20260801_spec.sv`(扩展批,自带 top)—— 3 类 → 2 类,**4 条**
+
+| 新类(后) | 条数 | 由哪些旧类(前)构成 |
+|---|---:|---|
+| `interface-protocol` | **3** | response-causality 2 + interface-handshake 1 |
+| `illegal-encoding-inertness` | **1** | illegal-encoding-inertness 1 |
+| 合计 | **4** | 2+1+1 = 4 |
+
+#### PLENA_systolic / `systolic_spec.sv` —— 2 类 → 2 类(无合并发生),**9 条**
+
+| 新类(后) | 条数 | 由哪些旧类(前)构成 |
+|---|---:|---|
+| `reset-behaviour` | **7** | reset-behaviour 7 |
+| `execution-state-sequencing` | **2** | execution-state-sequencing 2 |
+| 合计 | **9** | 7+2 = 9 |
+
+#### PLENA_mcu / `mcu_spec.sv` —— 5 类 → 5 类,**11 条**
+
+| 新类(后) | 条数 | 由哪些旧类(前)构成 |
+|---|---:|---|
+| `reset-behaviour` | **5** | reset-behaviour 5 |
+| `interface-protocol` | **3** | payload-stability 3 |
+| `execution-state-sequencing` | **1** | execution-state-sequencing 1 |
+| `instruction-legality` | **1** | encoding-legality 1 |
+| `operand-addressability` | **1** | operand-addressability 1 |
+| 合计 | **11** | 5+3+1+1+1 = 11 |
+
+#### PLENA_fp_sfu / `fp_sfu_spec.sv` —— 6 类 → 5 类,**9 条**
+
+| 新类(后) | 条数 | 由哪些旧类(前)构成 |
+|---|---:|---|
+| `execution-state-sequencing` | **2** | execution-state-sequencing 2 |
+| `instruction-legality` | **2** | encoding-legality 1 + field-dependency 1 |
+| `numeric-format` | **2** | numeric-format 2 |
+| `reset-behaviour` | **2** | reset-behaviour 2 |
+| `interface-protocol` | **1** | payload-stability 1 |
+| 合计 | **9** | 2+1+1+2+2+1 = 9 |
+
+#### coral-npu / `decode_ari_spec.sv`(译码边界)—— 7 类 → 5 类,**210 条**
+
+| 新类(后) | 条数 | 由哪些旧类(前)构成 |
+|---|---:|---|
+| `instruction-legality` | **193** | encoding-legality 191 + field-dependency 2 |
+| `configuration-legality` | **7** | configuration-state-legality 5 + build-configuration-legality 2 |
+| `illegal-encoding-inertness` | **5** | illegal-encoding-inertness 5 |
+| `operand-addressability` | **4** | operand-addressability 4 |
+| `interface-protocol` | **1** | response-causality 1 |
+| 合计 | **210** | 191+2+5+2+5+4+1 = 210 |
+
+#### coral-npu / `rvvcore_spec.sv`(顶层边界)—— 10 类 → 7 类,**33 条**
+
+| 新类(后) | 条数 | 由哪些旧类(前)构成 |
+|---|---:|---|
+| `interface-protocol` | **11** | interface-handshake 6 + payload-stability 5 |
+| `reset-behaviour` | **8** | reset-behaviour 8 |
+| `configuration-legality` | **7** | configuration-state-legality 5 + build-configuration-legality 2 |
+| `execution-state-sequencing` | **3** | execution-state-sequencing 3 |
+| `instruction-legality` | **2** | encoding-legality 1 + field-dependency 1 |
+| `illegal-encoding-inertness` | **1** | illegal-encoding-inertness 1 |
+| `storage-discipline` | **1** | port-conflict-freedom 1 |
+| 合计 | **33** | 6+5+8+5+2+3+1+1+1+1 = 33 |
+
+#### tiny-tpu / `tpu_spec.sv` —— 6 类 → 5 类,**21 条**
+
+| 新类(后) | 条数 | 由哪些旧类(前)构成 |
+|---|---:|---|
+| `reset-behaviour` | **7** | reset-behaviour 7 |
+| `interface-protocol` | **6** | payload-stability 3 + interface-handshake 3 |
+| `instruction-legality` | **3** | encoding-legality 3 |
+| `operand-addressability` | **3** | operand-addressability 3 |
+| `illegal-encoding-inertness` | **2** | illegal-encoding-inertness 2 |
+| 合计 | **21** | 7+3+3+3+3+2 = 21 |
+
+**逐文件合计核对(每一格都是各自的分母,不相加):**
+191 / 210 / 33 / 21 / 9 / 11 / 9 / 4 —— 合并前后**每一份文件的总条数都一字不差**,
+只是类内的分布变粗了。
+
+**九类的 kinds() 扫描结论:** 全部 live spec 的 class 名去重后**恰为 9 个**,
+无第十个,无残留旧名:`configuration-legality`、
+`execution-state-sequencing`、`illegal-encoding-inertness`、
+`instruction-legality`、`interface-protocol`、`numeric-format`、
+`operand-addressability`、`reset-behaviour`、`storage-discipline`。
+
+### 9.4 subclass 约定与两个实例
+
+**约定。** 属于四个**合并类**之一的条目,其 `semantic_class:` 行**正下方**跟
+一行 `semantic_subclass:`,值必须是该类合并前的旧类名之一;**未合并的五类
+不写 subclass 行**(写了会暗示存在一个并不存在的细分)。subclass 的管辖规则
+与 `semantic_class` 完全一致:**banner 管辖处写在 banner 上,存在逐条覆盖处
+写在逐条上**。`scripts/table.py` 的 `kinds()` 只认 `semantic_class:`,不读
+subclass 行,所以表按 9 类出,subclass 只服务于读者与按旧口径的复算。
+
+**实例一(banner 级)** —— `benchmark/PLENA_full/spec/plena_spec.sv`,
+原 `interface-handshake` 节的字段块:
+
+```
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `interface-protocol'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        interface-protocol
+  // semantic_subclass:     interface-handshake
+  // semantic_domain:       interface
+  // evidence_origin:       local-protocol-package
+  // evidence_locator:      rtl/src/src/memory/HBM/TileLink_Lib/tl_pkg.svh (NOT an external TileLink clause)
+  // evidence_independence: false
+  // reference_type:        T-handshake
+  // =====================================================================
+```
+
+注意 `reference_type: T-handshake` **原样未动**——参照系归属仍是逐条的。
+banner 上方的那一行 `MERGED 2026-08-02` 是本次唯一允许加进 banner 散文的东西
+(每个发生了合并的 banner 恰好一行,共 30 行)。
+
+**实例二(逐条覆盖级)** —— `benchmark/coral-npu/spec/rvvcore_spec.sv`,
+该节因为一个 banner 下坐着两个旧类,**每条性质都自带 `semantic_class` 行**,
+所以 subclass 也逐条写:
+
+```
+    // semantic_class:        configuration-legality
+    // semantic_subclass:     configuration-state-legality
+    // evidence_locator:      RVV v1.0 §3.4.4 (vill: remaining vtype bits shall be zero)
+    rvvcore_published_vill_zeroes_vtype: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[29]
+            |-> config_state[13:12] == 2'b00 && config_state[8:6] == 3'b000
+             && config_state[2:0]   == 3'b000);
+```
+
+同一节里紧随其后的 `rvvcore_zve32x_no_sew64_published` 写的是
+`semantic_subclass: build-configuration-legality`——**合并前"两个类共处一个
+banner"的那件事,合并后原封不动地活在 subclass 层**,这正是 9.2 里说的
+"构建期/运行期之分不作废"的落地形态。
+
+**subclass 扫描结论(全部 live spec,488 条逐条检查):**
+
+| 新类 | subclass | 条数 |
+|---|---|---:|
+| `configuration-legality` | build-configuration-legality | 6 |
+| `configuration-legality` | configuration-state-legality | 10 |
+| `instruction-legality` | encoding-legality | 251 |
+| `instruction-legality` | field-dependency | 14 |
+| `instruction-legality` | issue-exclusivity | 14 |
+| `interface-protocol` | interface-handshake | 21 |
+| `interface-protocol` | payload-stability | 18 |
+| `interface-protocol` | response-causality | 3 |
+| `interface-protocol` | transaction-legality | 25 |
+| `storage-discipline` | port-conflict-freedom | 1 |
+| `execution-state-sequencing` | (未合并,无 subclass) | 22 |
+| `illegal-encoding-inertness` | (未合并,无 subclass) | 14 |
+| `numeric-format` | (未合并,无 subclass) | 2 |
+| `operand-addressability` | (未合并,无 subclass) | 36 |
+| `reset-behaviour` | (未合并,无 subclass) | 51 |
+
+违例 **0**:没有一条合并类条目缺 subclass,没有一条 subclass 值不属于其新类的
+合法旧名,也没有一条未合并类被错加了 subclass。
+(这张表把八份 spec 竖着加了起来,**只是为了核对本次改写的覆盖性**,不是任何
+芯片结论;跨芯片的条数永不并列比较。)
+
+### 9.5 逐字节核对输出
+
+抽取脚本按 `^\s*(label)\s*:\s*(assert|assume)\s+property` 取每条性质,从标签行
+起按括号配平取到语句结尾,**连同缩进与换行原样**存为 label → bytes 的映射,
+合并前后各跑一次逐字节比对:
+
+```
+1. PROPERTY-STATEMENT BYTE CHECK (all live spec files)
+  benchmark/PLENA_fp_sfu/spec/fp_sfu_spec.sv        9 identical  0 changed  0 lost  0 added
+  benchmark/PLENA_full/spec/ext_20260801_spec.sv    4 identical  0 changed  0 lost  0 added
+  benchmark/PLENA_full/spec/plena_spec.sv         191 identical  0 changed  0 lost  0 added
+  benchmark/PLENA_mcu/spec/mcu_spec.sv             11 identical  0 changed  0 lost  0 added
+  benchmark/PLENA_systolic/spec/systolic_spec.sv    9 identical  0 changed  0 lost  0 added
+  benchmark/coral-npu/spec/decode_ari_spec.sv     210 identical  0 changed  0 lost  0 added
+  benchmark/coral-npu/spec/rvvcore_spec.sv         33 identical  0 changed  0 lost  0 added
+  benchmark/tiny-tpu/spec/tpu_spec.sv              21 identical  0 changed  0 lost  0 added
+  TOTAL: 488 properties, 488 byte-identical, 0 changed, 0 lost, 0 added
+```
+
+**488 条性质本体一个字节没动;没有条目消失,也没有条目凭空出现。**
+(488 是本次改写覆盖的性质总数,**不是任何芯片的语料规模**——它把嵌套视图
+竖着加了起来,只在"改写覆盖性"这一个意义上有效。)
+
+### 9.6 本次动过的文件,逐个一行
+
+| 文件 | 改了什么 |
+|---|---|
+| `benchmark/PLENA_full/spec/plena_spec.sv` | 14 处 `semantic_class` 改写(9 处发生合并)、9 行 `semantic_subclass`、9 行 banner 合并注记 |
+| `benchmark/PLENA_full/spec/ext_20260801_spec.sv` | 3 处 `semantic_class`(2 处合并)、2 行 subclass、1 行 banner 注记(另 1 处是逐条覆盖,不加注记) |
+| `benchmark/PLENA_systolic/spec/systolic_spec.sv` | 2 处 `semantic_class` 全属未合并类,**内容实际无变化**(reset-behaviour / execution-state-sequencing) |
+| `benchmark/PLENA_mcu/spec/mcu_spec.sv` | 5 处 `semantic_class`(2 处合并)、2 行 subclass、2 行 banner 注记 |
+| `benchmark/PLENA_fp_sfu/spec/fp_sfu_spec.sv` | 6 处 `semantic_class`(3 处合并)、3 行 subclass、3 行 banner 注记 |
+| `benchmark/coral-npu/spec/decode_ari_spec.sv` | 15 处 `semantic_class`(13 处合并)、13 行 subclass、6 行 banner 注记(7 处是逐条覆盖) |
+| `benchmark/coral-npu/spec/rvvcore_spec.sv` | 16 处 `semantic_class`(13 处合并)、13 行 subclass、6 行 banner 注记(7 处是逐条覆盖) |
+| `benchmark/tiny-tpu/spec/tpu_spec.sv` | 6 处 `semantic_class`(3 处合并)、3 行 subclass、3 行 banner 注记 |
+| `benchmark/TAXONOMY.md` | 新增「修订 2026-08-02(三)」:17 → 9、完整映射表、永不跨 R/T 边界的硬约束、subclass 约定、历史文档保留旧名的声明 |
+| `docs/benchmark-coverage.md` | **历史小节一字未改**;仅在文件顶部加一条 2026-08-02 注,声明本文件全部类名是合并前口径并给出映射表位置 |
+| `docs/report.md` | §8.1 改写为 9 类口径(含 12→16→17→9 演化线与不跨界规则);新增本第九节 |
+
+全语料合计:**67 处 `semantic_class` 行**(45 处发生合并、22 处属未合并类),
+**45 行 `semantic_subclass`**(30 行在 banner、15 行在逐条覆盖),
+**30 行 banner 合并注记**(逐条覆盖处按约定不加)。
+
+### 9.7 明确没有碰的东西
+
+1. **性质本体。** 488 条 `assert/assume property` 语句逐字节未动,见 9.5。
+   任何一条的时序、蕴含、位选、`disable iff` 子句都没有被顺手"顺一下"。
+2. **`reference_type` 行。** 一行未改。R1–R8 / I1 / T-\* 的逐条归属与合并
+   无关,合并只动 class 这一列。
+3. **其余三个 provenance 字段。** `semantic_domain`、`evidence_origin`、
+   `evidence_locator`、`evidence_independence` 全部原样。
+4. **`benchmark/PLENA_retired/`。** 8 份退役 spec 与 `constraints.tsv`
+   完全未动,仍是合并前的 17 类口径——退役语料是历史记录。这也是
+   `access-well-formedness` / `writeback-consistency` 两个旧名在 live 语料里
+   零住户的原因。
+5. **历史文档。** `docs/benchmark-coverage.md` 的全部审计小节、
+   `docs/PLAN-*.md`、`docs/REPORT-1b-2b.md`、`docs/report.md` 第八节以前的
+   各节,**保留合并前的类名不改写**。改写它们会让"当时按什么口径审的"这件事
+   不可复原;要换算就查 TAXONOMY 修订三的映射表。
+6. **`benchmark/TAXONOMY.md` 的 A / B / C 三张表。** 原样保留 17 类口径,
+   作为参照系归类工作的历史记录;新映射写在它们上方的修订段里。
+7. **工具与实验代码。** `src/`、`scripts/table.py`、`test/` 一行未改——
+   `kinds()` 读什么它就报什么,9 类是语料改出来的,不是脚本改出来的。
+8. **任何跑动。** 本次没有 transport、没有 make、没有构建;只做静态改写与
+   静态核对。合并不改变任何已测得的搬运数字(它们按 kind 分组的表需要在
+   下一轮重出时按 9 类重排,那是重跑时的事,不在此处预填)。

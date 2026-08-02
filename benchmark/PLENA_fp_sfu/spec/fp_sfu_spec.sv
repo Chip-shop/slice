@@ -79,7 +79,9 @@ module fp_sfu_spec(
   // not a crash; it is a silently ignored command, which is precisely why
   // saying it cannot arrive is worth a property.
   //
-  // semantic_class:        encoding-legality
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        instruction-legality
+  // semantic_subclass:     encoding-legality
   // semantic_domain:       ISA
   // evidence_origin:       design-header-constant
   // evidence_locator:      rtl/src/definitions/operation.svh (S_FP_OP)
@@ -123,7 +125,9 @@ module fp_sfu_spec(
   // it is a write-back target carried alongside a result rather than a bus
   // payload under a stalled request.
   //
-  // semantic_class:        payload-stability
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `interface-protocol'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        interface-protocol
+  // semantic_subclass:     payload-stability
   // semantic_domain:       interface
   // evidence_origin:       rtl-inferred
   // evidence_locator:      no document supplied
@@ -179,7 +183,9 @@ module fp_sfu_spec(
   // stops at this boundary while the numeric-format pair above travels into
   // the arithmetic.
   //
-  // semantic_class:        field-dependency
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        instruction-legality
+  // semantic_subclass:     field-dependency
   // semantic_domain:       ISA
   // evidence_origin:       rtl-inferred
   // evidence_locator:      no document supplied
