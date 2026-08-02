@@ -1,30 +1,48 @@
-// ModuleSpec: the tool's product, one specification file per module.
+// ModuleSpec: the tool's product, TWO files per module.
 //
 // Everything else `veval transport' prints is a log. THIS is what the tool is
 // for: a module that received obligations gets a `<module>_spec.sv' it can be
 // verified against on its own, in the same shape a hand-written boundary
-// specification takes -- a wrapper module that instantiates the DUT and
-// states properties over its ports. The properties were written at an
-// ancestor's boundary and carried here; none was authored for this module,
-// and the file says so.
+// specification takes -- a wrapper module that instantiates the DUT and states
+// properties over its ports. The properties were written at an ancestor's
+// boundary and carried here; none was authored for this module, and the file
+// says so.
 //
-// One file per netlist module. The netlists are fully specialised -- each
-// module name carries its instance path -- so a module has exactly one
+// One pair of files per netlist module. The netlists are fully specialised --
+// each module name carries its instance path -- so a module has exactly one
 // instance and "per module" and "per instance" are the same partition.
 //
-// CLAIM DISCIPLINE. Every entry states what it claims, because the file mixes
-// four strengths and a reader must never have to guess (TODO.md 1):
+// THE SPLIT (PLAN-2d D2). Two files, because they have two readers:
 //
-//   design-stated a constant input binding from sigma. Entailed by the
-//                instance construction, not broadcast intent and not Tier-1.
-//   equivalent   Tier-1. Full transport, round-trip checked. Proving this
-//                property of the module alone proves the boundary property on
-//                this edge.
-//   partial      the monitor over the carried bits was certified, but a
-//                monitor is not printable as SVA; recorded as a comment, not
-//                as a property.
-//   notice       Tier-2. NOT carried; nothing is asserted or assumed. The
-//                comment says which signal stopped it and why.
+//   <module>_spec.sv    Tier-1 properties and the design's own constant
+//                       tie-offs, and nothing else. Clean, compilable, fed
+//                       to a prover as it stands. A one-line ledger in the
+//                       header says how much of the boundary got here.
+//   <module>_notes.md   every Tier-2 entry: what did not arrive, or did not
+//                       arrive whole, with the signal or the code that
+//                       stopped it, and one pointer line per entry back to
+//                       the boundary specification. Nothing here is asserted
+//                       or assumed, so nothing here belongs in a .sv file.
+//
+// Together they carry exactly what the single file used to: the split moves
+// entries between files, it never drops one. test/tools/product_check.py
+// reconciles the two against the pre-split bytes, entry by entry.
+//
+// THE VOCABULARY (PLAN-2d D1). Two strengths, named the way the paper names
+// them, and never mixed:
+//
+//   Tier-1   stated at the boundary, carried here whole, round-trip checked.
+//            Proving it of this module alone proves the boundary property on
+//            this edge. Written out as a property, and carries a `proof:'
+//            line -- what an engine said about it, or `unknown' when none has
+//            been asked.
+//   Tier-2   did not arrive, or did not arrive whole. Nothing is asserted or
+//            assumed; the entry says what stopped it and points at the
+//            boundary specification, which remains the place to read it.
+//
+// The design's own constant tie-offs are a third thing and are not a tier at
+// all: they are entailed by the instantiation, not carried intent, and the
+// file says so in a plain sentence rather than a label.
 //
 // Assertion vs assumption is decided by arrival direction (isAssumptionHere),
 // not by the keyword the boundary author wrote: a boundary assertion whose
@@ -37,6 +55,7 @@
 #include "PropertyTransport.h"
 
 #include <iosfwd>
+#include <map>
 #include <string>
 
 class namespacet;
@@ -45,22 +64,77 @@ namespace veval {
 namespace transport {
 
 struct ModuleSpecStats {
-    std::size_t files = 0;
-    std::size_t tier1 = 0;          // emitted properties (claim: equivalent)
-    std::size_t designStated = 0;   // sigma tie-offs; separate denominator
-    std::size_t partial = 0;        // certified but comment-only
-    std::size_t notices = 0;        // Tier-2 comment blocks
+    std::size_t files = 0;         // <module>_spec.sv written
+    std::size_t notes = 0;         // <module>_notes.md written
+    std::size_t tier1 = 0;         // properties written out
+    std::size_t designStated = 0;  // sigma tie-offs; separate denominator
+    std::size_t tier2Partial = 0;  // arrived, but not whole: pointer entries
+    std::size_t tier2Blocked = 0;  // did not arrive: pointer entries
+    // Files left in the output directory by an EARLIER run that this one did
+    // not write, and deleted. A module that used to receive something and no
+    // longer does would otherwise keep its stale file, and a stale product is
+    // worse than a missing one: it reads exactly like a current one.
+    std::size_t stale = 0;
 };
 
-// Write one `<module>_spec.sv' per module that received anything, under
-// `outDir' (created if absent). `boundary' names the specification the
-// obligations came from, for the provenance header. Returns what was written;
-// failures to open a file throw.
+// One engine answer about one landing, in the words the product prints.
+//
+// Filled by prove::proveProducts (and by log/<bench>/verdicts.json on a
+// regeneration); empty when nobody has asked, which is the default and prints
+// as `unknown'.
+struct ProofLine {
+    // FOUR values (Leiqi, 2026-08-03), never three and never two:
+    //
+    //   proved         an UNBOUNDED engine decided it for all executions.
+    //                  k-induction only; `proved (k-induction, k=N)'.
+    //   refuted        a counterexample exists, and the detail points at it.
+    //   bounded-clean  a bounded run reached k=N and found nothing. That is
+    //                  something -- no execution of N cycles breaks the
+    //                  property -- and it is not a proof. Its own status so
+    //                  that neither a reader nor a table can promote it.
+    //   unknown        nobody decided it, and the detail says why: a valve
+    //                  fired (timeout Ns, memory cap NG), or it was never
+    //                  attempted.
+    std::string status = "unknown";
+    // What to put in the parentheses, or after `refuted -- ': the engine, the
+    // bound, the valve that fired, the pointer to the counterexample.
+    std::string detail;
+};
+
+// Key for the verdict map: one landing is one (instance, property) pair.
+std::string proofKey(const std::string& instance, const std::string& property);
+
+// Does this landing become a Tier-1 property in the product?
+//
+// Exported because the prover must decide exactly the entries the product
+// prints: a verdict about anything else has no line to land on, and a Tier-1
+// line with no verdict is the thing --prove exists to remove. One predicate,
+// two readers -- see prove/ProductProof.cpp.
+bool isTier1(const Transport&);
+
+struct ModuleSpecOptions {
+    // Where the two files go, created if absent.
+    std::string outDir;
+    // The boundary the obligations were stated at: its top module, and the
+    // file that declares it when the invocation makes that discoverable.
+    // The Tier-2 pointer lines name the file, because "go and read it" is
+    // only useful with a path.
+    std::string boundary;
+    std::string boundarySpecPath;
+    // How many properties the boundary states, for the header ledger. Zero
+    // means "not supplied", and the ledger then counts what reached this run.
+    std::size_t boundaryProperties = 0;
+    // Verdicts by proofKey(), from this run's --prove or from a previous
+    // run's verdicts.json. Absent keys print as plain `unknown'.
+    std::map<std::string, ProofLine> proofs;
+};
+
+// Write `<module>_spec.sv' and `<module>_notes.md' for every module that
+// received anything. Returns what was written; failures to open a file throw.
 ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                                  const std::map<irep_idt, irep_idt>& aliases,
                                  const namespacet& ns,
-                                 const std::string& outDir,
-                                 const std::string& boundary);
+                                 const ModuleSpecOptions& options);
 
 }  // namespace transport
 }  // namespace veval

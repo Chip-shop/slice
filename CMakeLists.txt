@@ -86,14 +86,22 @@ add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/Reach.cpp)
 target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
 
+# Isolate.cpp lives under evaluate/ and is built here: running one attempt in
+# a forked child with a clock and a memory cap is a proving concern, and the
+# product's --prove pass needs it as much as `evaluate' does. Moving the file
+# would rename its namespace and every caller with it; building it in the
+# library that needs it lowest costs nothing and keeps the dependency going
+# one way (evaluate -> prove -> transport).
 add_library(veval_prove STATIC
     ${VEVAL_SRC}/prove/MonitorProof.cpp
-    ${VEVAL_SRC}/prove/CompletionCone.cpp)
-target_link_libraries(veval_prove PUBLIC veval_frontend veval_automaton)
+    ${VEVAL_SRC}/prove/CompletionCone.cpp
+    ${VEVAL_SRC}/prove/ProductProof.cpp
+    ${VEVAL_SRC}/evaluate/Isolate.cpp)
+target_link_libraries(veval_prove PUBLIC veval_frontend veval_automaton
+                                         veval_transport)
 
 add_library(veval_evaluate STATIC
-    ${VEVAL_SRC}/evaluate/Evaluation.cpp
-    ${VEVAL_SRC}/evaluate/Isolate.cpp)
+    ${VEVAL_SRC}/evaluate/Evaluation.cpp)
 target_link_libraries(veval_evaluate PUBLIC veval_transport veval_prove)
 
 # --- executables ------------------------------------------------------------

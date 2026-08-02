@@ -1,0 +1,513 @@
+#!/usr/bin/env python3
+"""Known answers for PLAN-2d -- the product's vocabulary, its split, --prove.
+
+The fourth known-answer corpus in this repository, after the SVA fragment,
+the entailment criterion and the attribution codes. Driven through the CLI,
+because the product IS the CLI's output and because two of the four things
+PLAN-2d promises are only visible from outside: that the .sv file a prover is
+handed actually parses, and that regenerating the product does not lose a
+verdict an engine established.
+
+Five sections.
+
+  A  VOCABULARY (D1). The retired words -- claim:, equivalent, notice,
+     design-stated -- appear nowhere in any product file, over every corpus
+     that produces one. A grep, and it is the acceptance criterion verbatim.
+  B  THE TIER-1 FILE PARSES (D1/D2). Each <module>_spec.sv is fed back to the
+     tool's own frontend together with the design, and must elaborate with
+     exactly the properties it declares. This is not a formality: before
+     PLAN-2d, 379 entries in the frozen products were an irep dump and 232
+     more used `||' between properties, so the file a reader was told to hand
+     a prover did not parse at all.
+  C  THE SPLIT LOSES NOTHING (D2). Against the bytes the PRE-PLAN-2d binary
+     wrote -- test/tools/baseline/<top>.pre2d.txt, recorded from HEAD -- every
+     item of information in the old single file is found again in the new
+     .sv/.md pair: every entry and its label, every property body, every
+     `from:' line, every refusal with its code and witness, every uncarried
+     signal, every rebase run, every tie-off. Item by item, not by eye.
+  D  THE FOUR PROOF LINES (D3, as amended by Leiqi 2026-08-03). proved /
+     refuted / bounded-clean / unknown, each genuinely produced by running an
+     engine on test/tools/prove_verdicts_unit.sv, plus both valves firing,
+     plus the red line: a clean BOUNDED run is `bounded-clean (k=N)' -- its
+     own status, never `proved' and no longer swept into `unknown'.
+  E  ONE-COMMAND REBUILD (D3). The verdicts survive into log/<bench>/
+     verdicts.json and come back on a regeneration that does no proving.
+
+    test/tools/product_check.py                 # expects ./build/veval
+    VEVAL=/path/to/veval test/tools/product_check.py
+    test/tools/product_check.py --record-pre2d  # ONLY against a pre-2d binary
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+VEVAL = os.environ.get("VEVAL", os.path.join(ROOT, "build/veval"))
+BASELINE = os.path.join(ROOT, "test/tools/baseline")
+
+failures = []
+passes = 0
+
+
+def check(ok, what):
+    global passes
+    if ok:
+        passes += 1
+        print(f"  ok   {what}")
+    else:
+        failures.append(what)
+        print(f"  FAIL {what}")
+
+
+# Every corpus that produces a product. The three PLAN-2c guard corpora are
+# here too: their products change shape under D2 like everyone else's, and
+# section C is what replaces the byte guard for them.
+CORPORA = [
+    ("computed_unit.sv", "computed_unit"),
+    ("register_shapes.sv", "register_shapes"),
+    ("partial_unit.sv", "partial_unit"),
+    ("reason_unit.sv", "reason_unit"),
+    ("constant_contract_unit.sv", "constant_contract_unit"),
+    ("concat_cmd_unit.sv", "concat_cmd_unit"),
+    ("concat_refused_unit.sv", "concat_refused_unit"),
+    ("assume_unit.sv", "assume_unit"),
+    ("select_shapes.sv", "select_shapes"),
+    ("blackbox_unit.sv", "blackbox_unit"),
+]
+
+
+def run(design, top, outDir=None, logDir=None, extra=()):
+    argv = [VEVAL, "transport", os.path.join(ROOT, "test/tools", design),
+            "--top", top]
+    if outDir:
+        argv += ["--out", outDir]
+    if logDir:
+        argv += ["--log", logDir]
+    argv += list(extra)
+    done = subprocess.run(argv, capture_output=True, text=True, timeout=1800)
+    if done.returncode != 0:
+        print(done.stderr[-2000:], file=sys.stderr)
+        raise SystemExit(f"veval exited {done.returncode} on {design}")
+    return done.stdout, done.stderr
+
+
+def products(design, top, extra=()):
+    """{filename: text} for one corpus, in a directory of its own."""
+    out = tempfile.mkdtemp(prefix="veval_2d_")
+    try:
+        run(design, top, outDir=out, extra=extra)
+        return {name: open(os.path.join(out, name)).read()
+                for name in sorted(os.listdir(out))}
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# A. the vocabulary.
+
+# Retired by Leiqi's 2026-08-01 ruling. `partial' is handled separately: it is
+# a substring of test/tools/partial_unit.sv, which legitimately appears in a
+# `boundary:' line, so the rule for it is "not as a word of this product".
+RETIRED = ["claim:", "equivalent", "design-stated", "notice"]
+
+
+def vocabulary():
+    print("\n== A. the retired vocabulary is gone from every product")
+    for design, top in CORPORA:
+        files = products(design, top)
+        offenders = []
+        for name, text in files.items():
+            for line in text.splitlines():
+                for word in RETIRED:
+                    if word in line:
+                        offenders.append(f"{name}: {line.strip()[:70]}")
+                # `partial' has two innocent occurrences and one retired one.
+                # test/tools/partial_unit.sv is a path; `partial-bits carried'
+                # is a WITNESS KIND, transport's word for which bits of a
+                # signal arrived, and was never a claim. Anything else is the
+                # retired claim label.
+                if (re.search(r"\bpartial\b", line) and
+                        "partial_unit" not in line and
+                        "partial-bits" not in line):
+                    offenders.append(f"{name}: {line.strip()[:70]}")
+        check(not offenders,
+              f"{top}: no retired term in any of its {len(files)} product "
+              f"file(s)" + ("" if not offenders else f" -- {offenders[:2]}"))
+        # And the vocabulary that replaced it is actually used.
+        if any(name.endswith("_spec.sv") for name in files):
+            check(all("Tier-1" in text
+                      for name, text in files.items()
+                      if name.endswith("_spec.sv")),
+                  f"{top}: every .sv states its tier")
+        if any(name.endswith("_notes.md") for name in files):
+            check(all("Should read spec from" in text
+                      for name, text in files.items()
+                      if name.endswith("_notes.md")),
+                  f"{top}: every notes file points back at the specification")
+            # The ledger is a statement about the directory, so it is checked
+            # against the directory. A notes file that says its .sv does not
+            # exist while it does -- or the other way round -- is a product
+            # that lies about itself in the one line a reader starts from.
+            wrong = []
+            for name, text in files.items():
+                if not name.endswith("_notes.md"):
+                    continue
+                sibling = name[:-len("_notes.md")] + "_spec.sv"
+                claimsNone = f"there is no `{sibling}'" in text
+                if claimsNone == (sibling in files):
+                    wrong.append(name)
+            check(not wrong,
+                  f"{top}: every notes ledger agrees with what is on disk "
+                  f"about its .sv" + ("" if not wrong else f" -- {wrong}"))
+
+
+# ---------------------------------------------------------------------------
+# B. the Tier-1 file parses, and states what it says it states.
+
+ENTRY = re.compile(r"^\s*(\w+):\s*(assert|assume)\s+property", re.M)
+
+
+def compiles():
+    print("\n== B. every <module>_spec.sv parses and elaborates")
+    for design, top in CORPORA:
+        out = tempfile.mkdtemp(prefix="veval_2d_parse_")
+        try:
+            run(design, top, outDir=out)
+            for name in sorted(os.listdir(out)):
+                if not name.endswith("_spec.sv"):
+                    continue
+                path = os.path.join(out, name)
+                wrapper = name[:-3]
+                # The tool's own frontend is the parser a prover would use:
+                # `automaton' elaborates and converts every property it finds.
+                done = subprocess.run(
+                    [VEVAL, "automaton",
+                     os.path.join(ROOT, "test/tools", design), path,
+                     "--top", wrapper],
+                    capture_output=True, text=True, timeout=900)
+                declared = len(ENTRY.findall(open(path).read()))
+                converted = len(re.findall(r"^%s\.\w+:" % re.escape(wrapper),
+                                           done.stdout, re.M))
+                check(done.returncode == 0 and converted == declared and
+                      declared > 0,
+                      f"{top}/{name}: elaborates with all {declared} of its "
+                      f"properties (converted {converted}, exit "
+                      f"{done.returncode})")
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# C. the split loses nothing.
+#
+# `atoms' is deliberately format-agnostic where it can be: a refusal is a
+# (signal, code, witness) triple whether it was written `//   x refused: C'
+# or `  - x refused: C'. Where the two formats cannot be read by one rule --
+# a property name that was `// NOT carried: top.p_x' and is now a `## p_x'
+# heading -- each side gets its own rule and both reduce to the same atom.
+
+REFUSAL = re.compile(r"(\S+) refused: (\S+)(?:\s+\[([^\]]*)\])?")
+ARRIVED = re.compile(r"(\S+) arrived as (\S+)")
+RUNS = re.compile(r"(\S+) -> (\S+) in (\d+) run\(s\):(.*)")
+TIE = re.compile(r"(sigma_tie_\d+): assume property \(@\(posedge (\w+)\)\s*\n"
+                 r"\s*(.+?)\);", re.S)
+BODY = re.compile(r"^\s*(\w+):\s*(assert|assume)\s+property\s*"
+                  r"\(@\(posedge (\w+)\)\s*\n\s*(.*?)\);\s*$", re.M | re.S)
+FROM = re.compile(r"//\s*from:\s*(\S+)")
+OLD_NOTICE = re.compile(r"//\s*NOT carried:\s*(\S+)")
+OLD_PARTIAL = re.compile(r"//\s*claim: partial\s*--\s*(\S+)")
+NEW_HEADING = re.compile(r"^##\s+(\S+)\s+--\s+(.*)$", re.M)
+LONE = re.compile(r"^\s*(?://\s+|-\s+)([\w.$\[\]]+)\s*$", re.M)
+
+
+def last(name):
+    return name.split(".")[-1]
+
+
+def canonical(body):
+    """A property body as a token sequence, insensitive to the SVA spelling.
+
+    PLAN-2d rewrites `a || (always [1:1] b)' -- which reads well and is not
+    SystemVerilog, `||' being a boolean operator -- into `(a) or (always [1:1]
+    b)'. The two say the same thing, and an equivalence check that called them
+    different would be checking the printer's punctuation rather than the
+    property. So the keywords are folded back onto the symbols and the
+    grouping is dropped; what is compared is which signals, constants and
+    operators the property is made of, which is what a silent drop would
+    change.
+    """
+    for keyword, symbol in ((" implies ", "=>"), (" or ", "||"),
+                            (" and ", "&&")):
+        body = body.replace(keyword, symbol)
+    return re.sub(r"[()\s]", "", body)
+
+
+def atoms(text, markdown=False):
+    """Every item of information one product file carries, as a set of atoms.
+
+    Not a normalisation of the file: a set of the things a reader could learn
+    from it. Two files carry the same information exactly when they yield the
+    same set.
+    """
+    found = set()
+    for label, keyword, clock, body in BODY.findall(text):
+        if label.startswith("sigma_tie_"):
+            found.add(("tie", clock, canonical(body)))
+            continue
+        found.add(("entry", label, keyword))
+        found.add(("body", label, canonical(body)))
+    for name in FROM.findall(text):
+        found.add(("from", last(name)))
+    for signal, code, witness in REFUSAL.findall(text):
+        found.add(("refused", last(signal), code, (witness or "").strip()))
+    for signal, port in ARRIVED.findall(text):
+        found.add(("arrived", last(signal), last(port)))
+    for name, port, count, segments in RUNS.findall(text):
+        found.add(("runs", last(name), last(port), count,
+                   " ".join(segments.split())))
+    if markdown:
+        for name, rest in NEW_HEADING.findall(text):
+            found.add(("tier2", last(name)))
+    else:
+        for name in OLD_NOTICE.findall(text):
+            found.add(("tier2", last(name)))
+        for name in OLD_PARTIAL.findall(text):
+            found.add(("tier2", last(name)))
+    for name in LONE.findall(text):
+        # The uncarried-signal lists, on both sides. Everything else on a line
+        # of its own is a word of prose, and prose is not an atom.
+        if "." in name or "[" in name:
+            found.add(("uncarried", last(name)))
+    return found
+
+
+def pre2dPath(top):
+    return os.path.join(BASELINE, top + ".pre2d.txt")
+
+
+def readSections(text):
+    """`### product <name>' sections back into {name: text}."""
+    sections = {}
+    name = None
+    for line in text.splitlines(keepends=True):
+        if line.startswith("### product "):
+            name = line[len("### product "):].strip()
+            sections[name] = ""
+        elif name is not None:
+            sections[name] += line
+    return sections
+
+
+def equivalence(record=False):
+    print("\n== C. the two files carry what the one file carried")
+    for design, top in CORPORA:
+        files = products(design, top)
+        if record:
+            with open(pre2dPath(top), "w") as handle:
+                for name, text in files.items():
+                    handle.write(f"### product {name}\n{text}")
+            print(f"  recorded {pre2dPath(top)}")
+            continue
+        if not os.path.exists(pre2dPath(top)):
+            check(False, f"{top}: no pre-2d baseline at {pre2dPath(top)}")
+            continue
+        old = readSections(open(pre2dPath(top)).read())
+
+        # Every module that had a file then has at least one file now, and the
+        # atoms of the old file are all in the union of the new pair.
+        for name, text in old.items():
+            stem = name[:-len("_spec.sv")]
+            now = files.get(stem + "_spec.sv", "") + "\n" + \
+                files.get(stem + "_notes.md", "")
+            was = atoms(text)
+            # A property body HEAD could not print at all -- the irep dump --
+            # cannot be compared as text; what must survive is the entry.
+            broken = {label for label, _, _, body in BODY.findall(text)
+                      if "* type:" in body}
+            was = {atom for atom in was
+                   if not (atom[0] == "body" and atom[1] in broken)}
+            missing = was - atoms(files.get(stem + "_spec.sv", "")) - \
+                atoms(files.get(stem + "_notes.md", ""), markdown=True)
+            check(not missing,
+                  f"{top}/{stem}: all {len(was)} item(s) of the old single "
+                  f"file are in the new pair" +
+                  ("" if not missing else f" -- lost {sorted(missing)[:3]}"))
+            if broken:
+                check(all(f"{label}:" in now for label in broken),
+                      f"{top}/{stem}: the {len(broken)} entr(ies) HEAD could "
+                      "not print are present, and now printable")
+            # The other direction: the .sv holds Tier-1 and constants only,
+            # the .md holds Tier-2 only. A Tier-2 heading in the .sv or a
+            # property statement in the .md is the split done wrong.
+            check("## " not in files.get(stem + "_spec.sv", ""),
+                  f"{top}/{stem}: no Tier-2 entry leaked into the .sv")
+            check(not BODY.findall(files.get(stem + "_notes.md", "")),
+                  f"{top}/{stem}: the notes file asserts and assumes nothing")
+
+
+# ---------------------------------------------------------------------------
+# D + E. --prove: the three lines, both valves, the red line, the replay.
+
+CORPUS = "prove_verdicts_unit.sv"
+TOP = "prove_verdicts_unit"
+
+
+def proofLines(text):
+    return [line.strip()[len("// proof: "):]
+            for line in text.splitlines()
+            if line.strip().startswith("// proof: ")]
+
+
+def proving():
+    print("\n== D. the four proof lines, each genuinely produced")
+    out = tempfile.mkdtemp(prefix="veval_2d_prove_")
+    log = tempfile.mkdtemp(prefix="veval_2d_provelog_")
+    try:
+        # k-induction, the default under --prove: an unbounded engine, so a
+        # `proved' line is allowed to exist.
+        run(CORPUS, TOP, outDir=out, logDir=log, extra=["--prove"])
+        spec = open(os.path.join(out, "acc_pe_spec.sv")).read()
+        lines = proofLines(spec)
+        check(len(lines) == 4,
+              f"every Tier-1 entry carries a proof line (found {len(lines)} "
+              "for 4 entries)")
+        check(any(re.match(r"proved \(k-induction, k=\d+", line)
+                  for line in lines),
+              "p_clear_zeroes is PROVED, and the line names the unbounded "
+              "engine and the k it ran at")
+        check(not any(line.startswith("bounded-clean") for line in lines),
+              "and an unbounded run produces no bounded-clean line")
+        refuted = [line for line in lines if line.startswith("refuted -- ")]
+        check(len(refuted) == 1 and "counterexample at cycle" in refuted[0],
+              "p_stream_sets is REFUTED, and the line points at the "
+              "counterexample")
+        check(refuted and "verdicts.json" in refuted[0],
+              "and at the record the counterexample was written to")
+        check(sum(1 for line in lines
+                  if line.startswith("unknown (not attempted: assumed here"))
+              == 2,
+              "the two environment constraints say why no engine was asked "
+              "of them, under the `not attempted' reason")
+
+        # THE RED LINE. A clean bounded run is not a proof, and the product
+        # is exactly where it would be mistaken for one.
+        bounded = tempfile.mkdtemp(prefix="veval_2d_bounded_")
+        boundedLog = tempfile.mkdtemp(prefix="veval_2d_boundedlog_")
+        try:
+            run(CORPUS, TOP, outDir=bounded, logDir=boundedLog,
+                extra=["--prove", "--engine", "bounded", "--bound", "8"])
+            lines = proofLines(open(os.path.join(bounded,
+                                                 "acc_pe_spec.sv")).read())
+            check(not any(line.startswith("proved") for line in lines),
+                  "a bounded engine writes no `proved' line anywhere")
+            check(any(line == "bounded-clean (k=8; assuming 2 environment "
+                              "constraint(s))" for line in lines),
+                  "the clean bounded run is `bounded-clean (k=8)', the bound "
+                  "and all -- its own status, not `unknown'")
+            check(any(line.startswith("refuted -- ") for line in lines),
+                  "and a bounded refutation is still a refutation")
+            # The status travels: a table reading verdicts.json must be able
+            # to keep bounded-clean apart from proved without re-parsing
+            # prose.
+            record = json.load(open(os.path.join(boundedLog,
+                                                 "verdicts.json")))
+            byProperty = {last(one["property"]): one
+                          for one in record["verdicts"]}
+            check(byProperty.get("p_clear_zeroes", {}).get("status") ==
+                  "bounded-clean",
+                  "and verdicts.json carries `bounded-clean' as the status "
+                  "itself, not as a note on an unknown")
+        finally:
+            shutil.rmtree(bounded, ignore_errors=True)
+            shutil.rmtree(boundedLog, ignore_errors=True)
+
+        # THE VALVES. Both are part of the definition: a run that cannot
+        # finish must produce a line, not a hang.
+        valve = tempfile.mkdtemp(prefix="veval_2d_valve_")
+        try:
+            run(CORPUS, TOP, outDir=valve,
+                extra=["--prove", "--prove-timeout", "0.001"])
+            lines = proofLines(open(os.path.join(valve,
+                                                 "acc_pe_spec.sv")).read())
+            check(sum(1 for line in lines
+                      if line.startswith("unknown (timeout 0.001")) == 2,
+                  "the wall clock fires and both attempts say `unknown "
+                  "(timeout Ns)'")
+            run(CORPUS, TOP, outDir=valve,
+                extra=["--prove", "--prove-memory", "0.005"])
+            lines = proofLines(open(os.path.join(valve,
+                                                 "acc_pe_spec.sv")).read())
+            check(sum(1 for line in lines
+                      if line.startswith("unknown (memory cap 0.005")) == 2,
+                  "the address-space cap fires and both attempts say "
+                  "`unknown (memory cap NG)'")
+        finally:
+            shutil.rmtree(valve, ignore_errors=True)
+
+        print("\n== E. the verdicts survive a regeneration that proves "
+              "nothing")
+        record = json.load(open(os.path.join(log, "verdicts.json")))
+        byProperty = {last(one["property"]): one for one in record["verdicts"]}
+        check(byProperty.get("p_clear_zeroes", {}).get("status") == "proved" and
+              byProperty.get("p_stream_sets", {}).get("status") == "refuted",
+              "verdicts.json records both verdicts under the property they "
+              "belong to")
+        check(len(record["verdicts"]) == 4,
+              f"and one line per Tier-1 landing (found "
+              f"{len(record['verdicts'])})")
+
+        again = tempfile.mkdtemp(prefix="veval_2d_again_")
+        try:
+            # No --prove: the product must come back identical all the same.
+            run(CORPUS, TOP, outDir=again, logDir=log)
+            rebuilt = open(os.path.join(again, "acc_pe_spec.sv")).read()
+            check(proofLines(rebuilt) == proofLines(spec),
+                  "regenerating without --prove replays every verdict from "
+                  "verdicts.json rather than resetting it to unknown")
+            check(rebuilt == spec,
+                  "and the rebuilt product is byte-identical to the proved "
+                  "one -- one command, same file")
+        finally:
+            shutil.rmtree(again, ignore_errors=True)
+
+        # Nobody has asked, and the product says exactly that.
+        blank = tempfile.mkdtemp(prefix="veval_2d_blank_")
+        try:
+            run(CORPUS, TOP, outDir=blank)
+            lines = proofLines(open(os.path.join(blank,
+                                                 "acc_pe_spec.sv")).read())
+            check(sum(1 for line in lines
+                      if line == "unknown (not attempted: no engine has been "
+                                 "asked; run with --prove)") == 2,
+                  "and with no verdicts at all the obligations read `unknown "
+                  "(not attempted: no engine has been asked)'")
+        finally:
+            shutil.rmtree(blank, ignore_errors=True)
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.rmtree(log, ignore_errors=True)
+
+
+def main():
+    if not os.path.exists(VEVAL):
+        raise SystemExit(f"{VEVAL} not found; cmake --build build first")
+    record = "--record-pre2d" in sys.argv
+    if record:
+        equivalence(record=True)
+        return 0
+    vocabulary()
+    compiles()
+    equivalence()
+    proving()
+    print(f"\n{passes} of {passes + len(failures)} checks as expected")
+    for what in failures:
+        print(f"  FAILED: {what}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

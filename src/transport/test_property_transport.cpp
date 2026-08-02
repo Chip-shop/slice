@@ -429,6 +429,12 @@ std::string slurp(const std::string& path) {
     return text.str();
 }
 
+std::size_t occurrences(const std::string& text, const std::string& needle) {
+    std::size_t count = 0, at = 0;
+    while ((at = text.find(needle, at)) != std::string::npos) count++, at++;
+    return count;
+}
+
 void testRebasePrintsTheRightBits() {
     ElaborateOptions options;
     options.files.push_back(corpusPath("partial_unit.sv"));
@@ -457,10 +463,14 @@ void testRebasePrintsTheRightBits() {
 
     std::string outDir = "/tmp/veval_modulespec_t2";
     namespacet ns(design.transitionSystem().symbol_table);
-    auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
-                                                    outDir, options.top);
-    check(stats.tier1 == 2 && stats.partial == 1,
-          "two properties are written out and one is held back as a comment");
+    veval::transport::ModuleSpecOptions product;
+    product.outDir = outDir;
+    product.boundary = options.top;
+    product.boundarySpecPath = corpusPath("partial_unit.sv");
+    auto stats =
+        veval::transport::writeModuleSpecs(transports, aliases, ns, product);
+    check(stats.tier1 == 2 && stats.tier2Partial == 1,
+          "two properties are written out and one becomes a Tier-2 pointer");
 
     auto lane = slurp(outDir + "/lane_spec.sv");
     // Hand-computed in the corpus header: the run is portLo 0, sigLo 16,
@@ -472,13 +482,32 @@ void testRebasePrintsTheRightBits() {
     check(lane.find("in_top_element") == std::string::npos,
           "and the parent's name is nowhere in the file");
 
-    auto exponent = slurp(outDir + "/exp_add_spec.sv");
-    check(exponent.find("claim: partial") != std::string::npos &&
-              exponent.find("2 run(s)") != std::string::npos,
-          "the multi-run landing is a comment that prints its runs");
-    check(exponent.find("p_exp: assume") == std::string::npos &&
-              exponent.find("p_exp: assert") == std::string::npos,
-          "and asserts and assumes nothing");
+    // THE SPLIT (PLAN-2d D2). The multi-run landing is Tier-2: it moves to
+    // the notes file whole, and the module -- which has nothing else -- gets
+    // no .sv at all rather than a wrapper stating nothing.
+    auto exponent = slurp(outDir + "/exp_add_notes.md");
+    check(exponent.find("Should read spec from") != std::string::npos &&
+              exponent.find("partial_unit.sv (p_exp)") != std::string::npos,
+          "the Tier-2 entry points at the boundary specification and the "
+          "property in it");
+    check(exponent.find("2 run(s)") != std::string::npos,
+          "and still prints the runs that stopped it");
+    check(exponent.find("NOTHING IN THIS FILE IS ASSERTED OR ASSUMED") !=
+              std::string::npos,
+          "the notes file says outright that it states nothing");
+    check(slurp(outDir + "/exp_add_spec.sv").empty(),
+          "a module with only Tier-2 entries gets no .sv: an empty wrapper "
+          "would be a specification stating nothing");
+    check(occurrences(lane, "// proof: ") == 2 &&
+              lane.find("proof: unknown (not attempted: assumed here, "
+                        "discharged where it is asserted)") !=
+                  std::string::npos,
+          "every Tier-1 entry carries a proof line, and an entry assumed "
+          "here says why no engine was asked");
+    check(lane.find("claim:") == std::string::npos &&
+              lane.find("equivalent") == std::string::npos &&
+              lane.find("notice") == std::string::npos,
+          "and the retired vocabulary is gone from the product");
 }
 
 // Constant input bindings are design-stated contracts, not transported
@@ -501,12 +530,16 @@ void testDesignStatedContractsInProduct() {
 
     std::string outDir = "/tmp/veval_modulespec_contracts";
     namespacet ns(design.transitionSystem().symbol_table);
-    auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
-                                                    outDir, options.top);
+    veval::transport::ModuleSpecOptions product;
+    product.outDir = outDir;
+    product.boundary = options.top;
+    auto stats =
+        veval::transport::writeModuleSpecs(transports, aliases, ns, product);
     check(stats.files == 3 && stats.tier1 == 2 &&
-              stats.designStated == 3 && stats.partial == 0 &&
-              stats.notices == 0,
-          "design-stated contracts have a denominator separate from Tier-1");
+              stats.designStated == 3 && stats.tier2Partial == 0 &&
+              stats.tier2Blocked == 0,
+          "the design's own constants keep a denominator separate from "
+          "Tier-1");
 
     const auto first = slurp(
         outDir +
@@ -518,26 +551,35 @@ void testDesignStatedContractsInProduct() {
         outDir +
         "/data_reg__constant_contract_unit_u_contract_only_spec.sv");
     for (const auto* product : {&first, &second, &contractOnly}) {
-        const auto sigma = product->find("Sigma tie-off contracts");
+        const auto sigma = product->find("The design's own constants.");
         check(sigma != std::string::npos,
-              "every tied instance has a design-stated section");
+              "every tied instance has its own constants section");
         check(product->find(
                   "sigma_tie_0: assume property (@(posedge clk)\n"
                   "      stall == 1'b0);") != std::string::npos,
               "the real PLENA tie-off shape uses the instance clock");
         check(product->find("sigma_tie_1:") == std::string::npos,
               "sigma labels restart at zero for each instance");
-        check(product->find("not broadcast intent") != std::string::npos,
-              "the product states that a tie-off is not broadcast intent");
+        // PLAN-2d D1: the plain sentence, in these words, and no coined term
+        // anywhere near it.
+        check(product->find("The design itself ties this input to a constant; "
+                            "stated so the") != std::string::npos &&
+                  product->find("Not carried intent.") != std::string::npos,
+              "the tie-off is explained in a sentence rather than labelled "
+              "with a term of art");
+        check(product->find("design-stated") == std::string::npos,
+              "and the retired label is gone from it");
     }
     for (const auto* product : {&first, &second}) {
-        const auto sigma = product->find("Sigma tie-off contracts");
-        const auto broadcast = product->find("Broadcast properties");
+        const auto sigma = product->find("The design's own constants.");
+        const auto broadcast = product->find("Tier-1: carried from the "
+                                             "boundary.");
         check(broadcast != std::string::npos && sigma < broadcast,
-              "the design-stated section is separated from Tier-1");
+              "the constants section is separated from Tier-1");
     }
-    check(contractOnly.find("Broadcast properties") == std::string::npos &&
-              contractOnly.find("claim: equivalent --") == std::string::npos,
+    check(contractOnly.find("Tier-1: carried from the boundary.") ==
+                  std::string::npos &&
+              contractOnly.find("// Tier-1 --") == std::string::npos,
           "a tie-off-only instance gets a product without invented intent");
 }
 
@@ -556,12 +598,6 @@ void testDesignStatedContractsInProduct() {
 //   dropped. A dropped landing is a smaller denominator and the checker's
 //   report would not say so -- "600 of 600 verified" over a set that used to
 //   have 796 members reads exactly like success.
-std::size_t occurrences(const std::string& text, const std::string& needle) {
-    std::size_t count = 0, at = 0;
-    while ((at = text.find(needle, at)) != std::string::npos) count++, at++;
-    return count;
-}
-
 void testCertificateIsBounded() {
     ElaborateOptions options;
     options.files.push_back(corpusPath("reason_unit.sv"));
@@ -866,14 +902,19 @@ void testWholeMemberConcatPrints() {
 
     std::string outDir = "/tmp/veval_modulespec_concat_m1";
     namespacet ns(design.transitionSystem().symbol_table);
-    auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
-                                                    outDir, options.top);
+    veval::transport::ModuleSpecOptions product;
+    product.outDir = outDir;
+    product.boundary = options.top;
+    auto stats =
+        veval::transport::writeModuleSpecs(transports, aliases, ns, product);
     // Seven properties on two modules, all of them Tier-1: nothing here is
-    // partial, and a `partial' count above zero would mean a member was
+    // held back, and a Tier-2 count above zero would mean a member was
     // carried as a monitor the product could not print.
-    check(stats.files == 2 && stats.tier1 == 14 && stats.partial == 0 &&
-              stats.notices == 0 && stats.designStated == 0,
+    check(stats.files == 2 && stats.tier1 == 14 && stats.tier2Partial == 0 &&
+              stats.tier2Blocked == 0 && stats.designStated == 0,
           "fourteen whole-member landings are written out, none held back");
+    check(stats.notes == 0,
+          "and no notes file is written for a module with nothing to note");
 
     // The bits, hand-computed in the corpus header. `[lo_i+a : lo_i+b]'.
     struct Printed { const char* text; std::size_t times; };
@@ -995,17 +1036,26 @@ void testRefusedConcatShapesStayRefused() {
 
     std::string outDir = "/tmp/veval_modulespec_concat_refused";
     namespacet ns(design.transitionSystem().symbol_table);
-    auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
-                                                    outDir, options.top);
-    check(stats.files == 3 && stats.tier1 == 0 && stats.partial == 0 &&
-              stats.designStated == 0 && stats.notices == 5,
-          "three products, five notices, and not one property asserted");
-    auto signext = slurp(outDir + "/sink16_spec.sv");
+    veval::transport::ModuleSpecOptions product;
+    product.outDir = outDir;
+    product.boundary = options.top;
+    product.boundarySpecPath = corpusPath("concat_refused_unit.sv");
+    auto stats =
+        veval::transport::writeModuleSpecs(transports, aliases, ns, product);
+    check(stats.files == 0 && stats.notes == 3 && stats.tier1 == 0 &&
+              stats.tier2Partial == 0 && stats.designStated == 0 &&
+              stats.tier2Blocked == 5,
+          "three notes files, five Tier-2 entries, and not one .sv written");
+    auto signext = slurp(outDir + "/sink16_notes.md");
     check(signext.find("MULTI-SIGNAL-AGGREGATE") != std::string::npos,
-          "the notice states the code");
-    check(signext.find("p_evl_in_bundle: assume") == std::string::npos &&
-              signext.find("p_evl_in_bundle: assert") == std::string::npos,
-          "and asserts and assumes nothing");
+          "the Tier-2 entry states the code");
+    check(signext.find("Should read spec from") != std::string::npos &&
+              signext.find("concat_refused_unit.sv (p_evl_in_bundle)") !=
+                  std::string::npos,
+          "and sends the reader to the boundary specification by path and "
+          "property");
+    check(slurp(outDir + "/sink16_spec.sv").empty(),
+          "nothing is asserted or assumed: there is no .sv to assert it in");
 
     // The same sign extension ALONE is a different route and must not have
     // moved: test/tools/partial_unit.sv's `.exp_a({signed_exp_a[6],

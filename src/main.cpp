@@ -16,6 +16,7 @@
 #include "transport/ConnectionMap.h"
 #include "transport/ModuleSpec.h"
 #include "prove/MonitorProof.h"
+#include "prove/ProductProof.h"
 #include "evaluate/Evaluation.h"
 #include "transport/PropertyTransport.h"
 #include "transport/Reach.h"
@@ -80,8 +81,23 @@ void usage() {
            "                   whether one could have reached what the\n"
            "                   property observes\n"
            "  --out PATH       the tool's product. transport: a directory,\n"
-           "                   one <module>_spec.sv per module that received\n"
-           "                   an obligation. freex: the rewritten netlist\n"
+           "                   one <module>_spec.sv (Tier-1 and the design's\n"
+           "                   own constants) plus one <module>_notes.md\n"
+           "                   (Tier-2 pointers) per module that received\n"
+           "                   anything. freex: the rewritten netlist\n"
+           "  --prove          transport: decide each Tier-1 entry against the\n"
+           "                   child alone, in the same run, and write the\n"
+           "                   verdict into its `proof:' line and into\n"
+           "                   <log>/verdicts.json. Off by default; the engine\n"
+           "                   then defaults to k-induction, since a bounded\n"
+           "                   one can never produce a proof\n"
+           "  --prove-timeout S  transport: seconds per attempt before it is\n"
+           "                   written `unknown (timeout Ns)' (default 60;\n"
+           "                   0 = no limit)\n"
+           "  --prove-memory G transport: gigabytes of address space per\n"
+           "                   attempt; exhaustion is written `unknown (memory\n"
+           "                   cap NG)' rather than deciding the run's fate\n"
+           "                   (default: no cap)\n"
            "  --log DIR        transport: write the machine-readable record\n"
            "                   (transport.json) to DIR; what experiments read\n"
            "  --list PATH      freex: where to write the generated names\n"
@@ -115,6 +131,10 @@ struct Invocation {
     veval::frontend::ElaborateOptions options;
     bool json = false;
     std::string engine;
+    // Whether --engine was given at all. The bounded engine IS the empty
+    // name, so "not chosen" and "chosen bounded" are otherwise the same
+    // value, and transport --prove has to tell them apart.
+    bool engineChosen = false;
     std::size_t bound = 10;
     bool skipMonolithic = false;
     bool entailment = false;
@@ -133,6 +153,11 @@ struct Invocation {
     std::string jsonOut;
     double timeoutSeconds = 0;
     double memoryLimitGb = 0;
+    // transport --prove and its two valves. Separate from --timeout/--memory,
+    // which belong to `evaluate': one command's budget is not the other's.
+    bool prove = false;
+    double proveTimeoutSeconds = 60;
+    double proveMemoryGb = 0;
     std::size_t minDepth = 1;
     std::string boundary;
     std::string reachTo;
@@ -168,6 +193,13 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.options.defines.push_back(next());
         } else if (arg == "--engine") {
             invocation.engine = next();
+            // The bounded engine is the empty name internally, and `bounded'
+            // is what every message in this tool calls it. Without this there
+            // is no way to ASK for it -- only to omit the option -- and
+            // `transport --prove' reads an omitted engine as k-induction,
+            // which would leave the bounded path unreachable from the CLI.
+            if (invocation.engine == "bounded") invocation.engine.clear();
+            invocation.engineChosen = true;
         } else if (arg == "--bound") {
             invocation.bound = std::stoul(next());
         } else if (arg == "--property") {
@@ -203,6 +235,12 @@ Invocation parseArgs(int argc, char** argv) {
             // exists so "no path within 4" and "no path at all" can be told
             // apart, which is a measurement nobody can make otherwise.
             veval::transport::sequentialHops = std::stoul(next());
+        } else if (arg == "--prove") {
+            invocation.prove = true;
+        } else if (arg == "--prove-timeout") {
+            invocation.proveTimeoutSeconds = std::stod(next());
+        } else if (arg == "--prove-memory") {
+            invocation.proveMemoryGb = std::stod(next());
         } else if (arg == "--out") {
             invocation.outPath = next();
         } else if (arg == "--log") {
@@ -486,6 +524,38 @@ int runFreeX(const Invocation& invocation) {
     return 0;
 }
 
+// The file that DECLARES the boundary's top module.
+//
+// That file is the specification the properties were written in, and a Tier-2
+// entry is only useful if it can say where to go and read the property in
+// full. The rule is scripts/table.py's: the netlist declares the design, the
+// specification declares the top the tool was pointed at. First match wins --
+// the Makefile passes the specification before the netlist -- and no match is
+// not an error: the pointer then names the module and the run goes on.
+std::string boundarySpecPath(const veval::frontend::ElaborateOptions& options) {
+    for (const auto& file : options.files) {
+        std::ifstream in(file);
+        if (!in) continue;
+        std::string line;
+        while (std::getline(in, line)) {
+            auto at = line.find_first_not_of(" \t");
+            if (at == std::string::npos) continue;
+            if (line.compare(at, 6, "module") != 0) continue;
+            at = line.find_first_not_of(" \t", at + 6);
+            if (at == std::string::npos ||
+                line.compare(at, options.top.size(), options.top) != 0)
+                continue;
+            auto after = at + options.top.size();
+            if (after < line.size() &&
+                (std::isalnum(static_cast<unsigned char>(line[after])) ||
+                 line[after] == '_' || line[after] == '$'))
+                continue;
+            return file;
+        }
+    }
+    return {};
+}
+
 int runTransport(const Invocation& invocation) {
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
@@ -517,17 +587,73 @@ int runTransport(const Invocation& invocation) {
     else
         veval::transport::writeText(transports, std::cout);
 
-    // The PRODUCT: one specification file per module that received anything.
+    // THE VERDICTS. Loaded before the product is written and merged into it,
+    // so that regenerating a product does not silently downgrade every
+    // `proof:' line back to unknown: the tool's product must stay rebuildable
+    // in one command, and a rebuild that loses what an engine established is
+    // not a rebuild.
+    veval::prove::VerdictMap verdicts;
+    std::string verdictsPath;
+    if (!invocation.logDir.empty()) {
+        verdictsPath =
+            (std::filesystem::path(invocation.logDir) / "verdicts.json")
+                .string();
+        std::ifstream previous(verdictsPath);
+        if (previous) {
+            verdicts = veval::prove::readVerdicts(previous);
+            std::cerr << "read " << verdicts.size() << " previous verdict(s) "
+                      << "from " << verdictsPath << "\n";
+        }
+    }
+
+    if (invocation.prove) {
+        veval::prove::ProductProofOptions proveOptions;
+        proveOptions.design = invocation.options;
+        proveOptions.prove.bound = invocation.bound;
+        // A bounded engine can never write the line --prove exists for, so
+        // the flag chooses the engine when the user has not.
+        proveOptions.prove.engine =
+            invocation.engineChosen ? invocation.engine : "k-induction";
+        proveOptions.prove.verbosity = invocation.options.verbosity;
+        proveOptions.timeoutSeconds = invocation.proveTimeoutSeconds;
+        proveOptions.memoryGb = invocation.proveMemoryGb;
+        proveOptions.verdictsPath = verdictsPath;
+
+        auto fresh =
+            veval::prove::proveProducts(transports, proveOptions, std::cerr);
+        for (const auto& [key, line] : fresh) verdicts[key] = line;
+
+        if (!verdictsPath.empty()) {
+            std::filesystem::create_directories(invocation.logDir);
+            std::ofstream file(verdictsPath);
+            veval::prove::writeVerdicts(verdicts, file);
+            std::cerr << "wrote " << verdicts.size() << " verdict(s) to "
+                      << verdictsPath << "\n";
+        }
+    }
+
+    // The PRODUCT: two files per module that received anything -- the Tier-1
+    // specification and the Tier-2 notes beside it.
     if (!invocation.outPath.empty()) {
         namespacet ns(design.transitionSystem().symbol_table);
-        auto stats = veval::transport::writeModuleSpecs(
-            transports, aliases, ns, invocation.outPath,
-            invocation.options.top);
-        std::cerr << "wrote " << stats.files << " module spec(s) to "
-                  << invocation.outPath << " -- " << stats.tier1
-                  << " equivalent, " << stats.designStated
-                  << " design-stated, " << stats.partial << " partial, "
-                  << stats.notices << " notice(s)\n";
+        veval::transport::ModuleSpecOptions productOptions;
+        productOptions.outDir = invocation.outPath;
+        productOptions.boundary = invocation.options.top;
+        productOptions.boundarySpecPath = boundarySpecPath(invocation.options);
+        productOptions.boundaryProperties = set.monitors.size();
+        productOptions.proofs = verdicts;
+
+        auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
+                                                        productOptions);
+        std::cerr << "wrote " << stats.files << " module spec(s) and "
+                  << stats.notes << " notes file(s) to " << invocation.outPath
+                  << " -- " << stats.tier1 << " Tier-1, " << stats.designStated
+                  << " design constant(s), " << stats.tier2Partial
+                  << " Tier-2 not whole, " << stats.tier2Blocked
+                  << " Tier-2 not carried\n";
+        if (stats.stale != 0)
+            std::cerr << "removed " << stats.stale
+                      << " file(s) left by an earlier run\n";
     }
 
     // The LOG: the machine-readable record the experiment reads. The same

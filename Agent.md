@@ -55,9 +55,12 @@ cmake --build build -j8     build; after editing third_party/hw-cbmc/src/**,
    (`rtl/subtree.py`), never synthesised standalone: a submodule as its own
    top takes default parameters, which is a different design (fp_sfu came
    out 16-bit against the chip's 12).
-7. **Claims never mix.** equivalent / partial / notice / design-stated are
-   different strengths; every product entry states its claim; numbers with
-   different denominators are never summed or compared bare. The four PLENA
+7. **Claims never mix.** The product speaks Tier-1 (compilable obligations,
+   each carrying a `proof:` line — proved / refuted / bounded-clean /
+   unknown, and only unbounded induction may say proved) and Tier-2
+   (pointer notes that assert nothing), plus the design's own tied-off
+   constants as a non-tier fact; numbers with different denominators are
+   never summed or compared bare. The four PLENA
    benchmarks are nested views of one design — their tables sit side by
    side and are NEVER added.
 8. **Report by attribution:** what was verified (with the measured numbers),

@@ -111,6 +111,23 @@ def table(bench):
     top, spec = boundary(bench)
     kind = kinds(spec)
 
+    # THE ZERO-OVERLAP GUARD. A log whose properties share not one label with
+    # the specification config.mk declares is not a thin table, it is the
+    # wrong pair: a log left behind by an older boundary, a spec whose labels
+    # were renamed, a benchmark run against another top. Every row would be
+    # dropped by the `kind is None' arm below and the table would render as a
+    # column of zeros -- which reads like a measurement and is not one. So it
+    # is a Ledger complaint, and like every other one here it is never
+    # resolved by dropping rows.
+    logged = {row["property"].split(".")[-1] for row in data["transports"]}
+    if logged and kind and not (logged & set(kind)):
+        raise Ledger(
+            f"{bench}: not one of the {len(logged)} propert(ies) in "
+            f"log/{bench}/transport.json appears among the {len(kind)} "
+            f"declared in {os.path.relpath(spec, ROOT)} -- the log and the "
+            "declared boundary are from different runs, and every row of the "
+            "table would be a zero. Re-run `make run BENCH=" + bench + "'")
+
     rows = collections.defaultdict(lambda: collections.Counter())
     seen = collections.defaultdict(set)
     for row in data["transports"]:

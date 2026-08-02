@@ -2,8 +2,12 @@
 #
 #   make build                 build the tool (into build/)
 #   make run BENCH=PLENA_mcu   run the tool on one benchmark:
-#                                product -> Result/<BENCH>Spec/*.sv
+#                                product -> Result/<BENCH>Spec/*_spec.sv
+#                                           + *_notes.md
 #                                log     -> log/<BENCH>/transport.json
+#   make run BENCH=X PROVE=1   the same, and decide every Tier-1 entry:
+#                                log/<BENCH>/verdicts.json, and a filled-in
+#                                `proof:' line in each product
 #   make table                 tables from every log/<bench>/, via
 #                                scripts/table.py
 #   make test                  the tool's own regression corpus
@@ -16,6 +20,16 @@
 
 BENCH ?=
 VEVAL := build/veval
+
+# make run BENCH=X PROVE=1 -- decide each Tier-1 entry in the product against
+# the child alone, in the same run, and write the verdict into its `proof:'
+# line and into log/<BENCH>/verdicts.json. Off by default: proving is minutes
+# per module where transporting is seconds. The verdicts are merged back on
+# the next plain `make run', so the product stays rebuildable in one command.
+PROVE ?=
+ifneq ($(PROVE),)
+PROVE_FLAGS := --prove
+endif
 
 .PHONY: build run table test
 
@@ -33,7 +47,7 @@ $(NETLIST):
 run: build $(NETLIST) $(PRELUDE)
 	$(VEVAL) transport $(PRELUDE) $(SPEC) $(NETLIST) --top $(TOP) \
 	    --verilog $(INCLUDES) \
-	    --out Result/$(BENCH)Spec --log log/$(BENCH)
+	    --out Result/$(BENCH)Spec --log log/$(BENCH) $(PROVE_FLAGS)
 else
 run:
 	@echo "usage: make run BENCH=<benchmark>   (a folder under benchmark/)" >&2

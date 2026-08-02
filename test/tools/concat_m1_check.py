@@ -261,18 +261,23 @@ def negative():
     try:
         _, summary = run("test/tools/concat_refused_unit.sv",
                          "concat_refused_unit", outDir=out)
-        check("0 equivalent" in summary and "5 notice(s)" in summary,
-              "five notices and not one certified entry")
-        product = slurp(os.path.join(out, "sink16_spec.sv"))
+        # PLAN-2d reworded this summary and split the file it counts; the
+        # COUNTS are the same counts. `0 Tier-1' was `0 equivalent' and
+        # `5 Tier-2 not carried' was `5 notice(s)'.
+        check("0 Tier-1" in summary and "5 Tier-2 not carried" in summary,
+              "five Tier-2 entries and not one certified entry")
+        product = slurp(os.path.join(out, "sink16_notes.md"))
         for line in product.splitlines():
             if "refused: MULTI-SIGNAL-AGGREGATE" not in line:
                 continue
             check("[" in line,
-                  "the notice carries its witness into the product: " +
+                  "the Tier-2 entry carries its witness into the notes: " +
                   line.strip()[:100])
         check("p_evl_in_bundle: assume" not in product and
               "p_evl_in_bundle: assert" not in product,
               "and asserts and assumes nothing")
+        check(not os.path.exists(os.path.join(out, "sink16_spec.sv")),
+              "and there is no .sv for a module with nothing to state")
     finally:
         shutil.rmtree(out, ignore_errors=True)
 
@@ -323,8 +328,48 @@ def capture(design, top):
         shutil.rmtree(log, ignore_errors=True)
 
 
+# WHAT PLAN-2d MOVED, AND WHAT IT MUST NOT HAVE.
+#
+# PLAN-2d rewrites the product by ruling: two files instead of one, Tier-1/
+# Tier-2 instead of the four claim labels, a `proof:' line on every carried
+# entry. So the product sections of these baselines cannot be compared byte
+# for byte any more, and re-recording them against the implementation under
+# review would turn the guard into a tautology -- the failure mode the README
+# warns about.
+#
+# The guard is therefore split rather than weakened. The three outputs
+# PLAN-2d does not touch stay byte-identical to the HEAD recording, which is
+# still the HEAD recording. The product's own reconciliation moves to
+# test/tools/product_check.py section C, which checks item by item that
+# nothing in the old single file is missing from the new pair. And the
+# SUMMARY's counts are checked here: the split moved entries between files,
+# and it must have moved none between tiers.
+UNTOUCHED = ("### text", "### json", "### log transport.json")
+
+# `-- N equivalent, M design-stated, P partial, Q notice(s)' (HEAD) against
+# `-- N Tier-1, M design constant(s), P Tier-2 not whole, Q Tier-2 not
+# carried' (now). The same four numbers in the same order.
+HEAD_COUNTS = re.compile(r"-- (\d+) equivalent, (\d+) design-stated, "
+                         r"(\d+) partial, (\d+) notice")
+NOW_COUNTS = re.compile(r"-- (\d+) Tier-1, (\d+) design constant\(s\), "
+                        r"(\d+) Tier-2 not whole, (\d+) Tier-2 not carried")
+
+
+def sections(text):
+    """`### <name>' blocks into {name: body}."""
+    out = {}
+    name = None
+    for line in text.splitlines(keepends=True):
+        if line.startswith("### "):
+            name = line.rstrip("\n")
+            out[name] = ""
+        elif name is not None:
+            out[name] += line
+    return out
+
+
 def stability(record=False):
-    print("\n== D. non-concatenation paths, byte for byte")
+    print("\n== D. the paths PLAN-2c and PLAN-2d do not touch, byte for byte")
     for design, top in GUARDS:
         path = os.path.join(BASELINE, top + ".head.txt")
         now = capture(design, top)
@@ -337,13 +382,25 @@ def stability(record=False):
             check(False, f"{top}: no baseline at {path}")
             continue
         was = slurp(path)
-        check(was == now, f"{top}: all four outputs byte-identical to HEAD")
-        if was != now:
-            import difflib
-            diff = list(difflib.unified_diff(was.splitlines(),
-                                             now.splitlines(),
-                                             "HEAD", "now", lineterm=""))
-            print("\n".join("    " + line for line in diff[:40]))
+        before, after = sections(was), sections(now)
+        for name in UNTOUCHED:
+            check(before.get(name) == after.get(name),
+                  f"{top}: {name[4:]} is byte-identical to HEAD")
+            if before.get(name) != after.get(name):
+                import difflib
+                diff = list(difflib.unified_diff(
+                    (before.get(name) or "").splitlines(),
+                    (after.get(name) or "").splitlines(),
+                    "HEAD", "now", lineterm=""))
+                print("\n".join("    " + line for line in diff[:40]))
+        headCounts = HEAD_COUNTS.search(before.get("### summary", ""))
+        nowCounts = NOW_COUNTS.search(after.get("### summary", ""))
+        check(headCounts is not None and nowCounts is not None and
+              headCounts.groups() == nowCounts.groups(),
+              f"{top}: the split reworded the summary and changed none of "
+              f"its four counts "
+              f"({headCounts.groups() if headCounts else None} -> "
+              f"{nowCounts.groups() if nowCounts else None})")
 
 
 def main():

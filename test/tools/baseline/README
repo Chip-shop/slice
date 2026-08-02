@@ -31,3 +31,32 @@ Why these three corpora and not the others:
 test/tools/reason_unit.sv is deliberately absent. Its `u_agg' binding IS a
 concatenation, so milestone 1 is expected to add a witness to its refusal;
 its stability belongs to scripts/reason_check.py's code table, not here.
+
+
+<top>.pre2d.txt -- the product as it was before PLAN-2d
+-------------------------------------------------------
+
+PLAN-2d splits the product in two (`<module>_spec.sv' + `<module>_notes.md'),
+retires the four claim labels, and puts a `proof:' line on every carried
+entry. All three were Leiqi's rulings of 2026-08-01, so the product's BYTES
+were always going to change; what must not change is the INFORMATION in them.
+
+These files hold what the pre-2d binary wrote, for ten corpora -- the product
+files only, `### product <name>' per section, no paths in them. Recorded
+2026-08-02 from build/veval md5 fe5dc1be467afa3dd8f81f61cdefa911, built from
+the tree at commit 7bb7ca4 before any PLAN-2d source change.
+
+    test/tools/product_check.py                  # section C reconciles
+    test/tools/product_check.py --record-pre2d   # ONLY against a pre-2d
+                                                 # binary, and never again
+                                                 # once 2d has landed
+
+Section C reads each old single file into a set of information atoms -- every
+entry with its label and keyword, every property body, every `from:' line,
+every refusal with its code and witness, every signal that arrived, every
+uncarried signal, every rebase run, every tie-off -- and requires each atom to
+be found again in the new .sv/.md pair. That is the "逐条对账,不许静默丢" of
+PLAN-2d 验收 2, and it is why the .head.txt product sections above are no
+longer compared byte for byte: concat_m1_check.py section D now compares only
+the three outputs 2d does not touch (stdout, --json, log/transport.json) plus
+the summary's four COUNTS, and the product's reconciliation lives here.
