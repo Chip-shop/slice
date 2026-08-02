@@ -21,7 +21,7 @@ illegal-encoding-inertness / execution-state-sequencing / numeric-format
 
 ---
 
-## PLENA_full(top = plena,81 → 112 → 167 条,11 类)
+## PLENA_full(top = plena,81 → 112 → 167 → 191 条,11 类)
 
 边界:五条 TileLink host 链 + clk/rst/system_break;译码包
 `exe_stage_op`/`decode_stage_op` 以层级引用入内(plena_spec.sv 头注释)。
@@ -36,7 +36,7 @@ illegal-encoding-inertness / execution-state-sequencing / numeric-format
 | build-configuration-legality | 1+1 |
 | issue-exclusivity | 10+4 |
 | field-dependency | 5**+5**(1e T2:修饰位映射族) |
-| operand-addressability | 2+2 |
+| operand-addressability | 2+2**+24**(1g T24/T25:操作数空间族)= **28** |
 | illegal-encoding-inertness | 2+3 |
 | execution-state-sequencing | 10+4 |
 | numeric-format | **blocked-doc-missing**:`m_out_scale`/`v_out_scale` 确实把 MX 尺度搬过芯片边缘;OCP MX 文档不在 RelatedWork/,PLAN-1b 不臆测 |
@@ -45,6 +45,8 @@ illegal-encoding-inertness / execution-state-sequencing / numeric-format
 31 条,全部是既有意图在缺失通道或 `decode_stage_op` 上的对仗。
 **PLAN-1e(2026-08-02)再增 55 条**:映射族 40 + 修饰位映射族 5 +
 D 通道族 10;既有 112 条逐字节不动(核对输出在任务书)。
+**PLAN-1g(2026-08-02)再增 24 条**:操作数空间族 8 + 地址/整数操作数族 16
+(T24/T25,见文末"计划 1g"节),既有 167 条逐字节不动,类数仍 11。
 本轮**唯一改动的既有文字**是 `hs_instr_d` 上方那句注释里的"the three
 response-bearing links"——两条 scale 链补上后它就不成立了,改成"every
 link's D channel"并在原处注明改期,**property 本体零改动**(先例:
@@ -743,6 +745,8 @@ spec、PLENA 四份)哈希不变;E1 只新增两条。核对输出贴在
 | T7 | 片上地址范围族:addr_1/addr_2 × 2 级 | 4 | 全枚举 | 逐字段 | ✅ 4/4 已满 |
 | T8 | 未译码惰性族:9 个未译码 opcode × 4 个字段组(m / v_ele+v_reduct / s_fp / c+h) | 4 组 | **不适用挑代表:组内 9 个 opcode 汇合在同一条 default 臂,写成一条析取** | 九个操作码走的是**同一条** `default: INVALID_TYPE`(decoder.sv:144),是一段共用逻辑,故 9 个成员写成一条的析取、按字段组分四条 | ✅ 4/4 已满(既有形状不动) |
 | T9 | scalar-INT 族在包里的落位 | 7 | 全枚举 | 同 T1 | 并入 T1 的 40 条:`OP_BUNDLE` **没有 s_int_op 字段**(operation.svh:199-219),所以这七个操作码的映射承诺是"包里四个执行单元字段全停" |
+| T24 | **操作数空间族**:操作码 × `OP_BUNDLE` 的浮点寄存器操作数字段(`fps1`/`fps2`/`fpd`,operation.svh:208-210) | 8 占用格 | **全枚举(声明可判定的那部分)** | 与 T1 同判据(逐操作码的三元链);占用格由**声明的操作数空间不相交**定出:`instruction_pkg` 分别声明 `INT_OPERAND_WIDTH`(=4,configuration.svh:47)与 `FP_OPERAND_WIDTH`(=3,:48)两套操作数 | **+8 新写**(7 个 `S_*_INT` + `C_BREAK`);其余各类为什么不占格,逐格理由见文末"计划 1g"节 |
+| T25 | **地址/整数操作数族**:操作码 × `addr_1`/`addr_2`(operation.svh:215,216)与 `gp_reg1`/`gp_reg2`/`gp_rstride`/`gp_rd`(:211-214) | 8 + 8 占用格 | **全枚举(声明可判定的那部分)** | 同上;`S_INT` 整类**本轮没有地址格**——`S_INT_OP` 声明了四个生成地址的成员(`PASS_ADDR`/`PASS_ADDR_2`/`COMP_ADDR`/`COMP_ADDR_2`,operation.svh:78-81)而**没有任何操作码命名它们**,所以在"整数操作码落到哪个成员"被钉住之前,无法把任何整数操作码排除在"可能带地址"之外。**注意这不是"声明排除不了"**:钉住它的载体是有的——`assigned_int_op`(decoder.sv:37 `output S_INT_OP assigned_int_op`、plena.sv:54、网表 `wire [3:0] assigned_int_op` 与 `decode_stage_op` 并排,design.v:986715/986725),照 `plena_spec.sv` 既有的层级引用先例可达,七个整数操作码与 `S_INT_OP` 成员**同名对应**;那条钉住的性质**只是还没写**(它属映射族 T1 的对象,T9/1e/1g 三轮都只盯 `OP_BUNDLE` 而漏看)。余矿一格见文末"计划 1g"节 | **+16 新写**(7 个 `S_*_FP` 算术 + `C_BREAK`,各两格);逐格理由见文末"计划 1g"节 |
 
 **T1 清点的两处声明侧发现**(不是性质,是查表时查明的事实,记在这里):
 `S_FP_OP::MV_FP`(4'hC)与 `M_OP::MM_PS`(4'h9)**被声明为操作,却没有任何
@@ -1047,3 +1051,294 @@ TOTAL baseline=313 current=464 preserved=313
 无 `changed`、无 `LOST`:既有 313 条 property 本体逐字节未动。**本轮零跑动**:
 没有 transport、没有 elaborate、没有 make;只有 `pdftotext` 抽标准正文与两支
 只读的静态核对脚本。
+
+---
+
+# 计划 1g:PLENA 组合表第二轮(精度轴 + 地址轴,2026-08-02)
+
+任务书 `docs/PLAN-1g-plena-combinations.md`。只这两轴,凭声明写,写不满不凑。
+**本轮零跑动**:没有 transport、没有 elaborate、没有 make;只读了四个声明文件
+(`precision.svh` 两份、`operation.svh`、`configuration.svh`)与既有 spec,
+外加一支只读的提取核对脚本。**没有打开 `decoder.sv`**——本轮的两条轴按任务书
+明令都不得从译码器行为里读出来。
+
+## 第一步的结论:声明里没有精度枚举,而 `fps*`/`fpd` 不是精度字段
+
+任务书要求"第一步先查清声明里到底有没有精度枚举"。查了,**没有**:
+
+- `rtl/src/src/definitions/precision.svh` 全文 **53 行、32 个 `localparam`、
+  0 个 `enum`**。它声明的全是**位宽常量**(`V_FP_EXP_WIDTH=6`、
+  `S_FP_MANT_WIDTH=5`、`ROUND_FP_MANT_WIDTH=3`、`INT_DATA_WIDTH=32` …),
+  没有任何"精度码"的编码值可供指令字段携带。formal 流用的镜像
+  `rtl/src/include/precision.svh` 同样(两份只差注释与空白)。
+- `operation.svh` 里也没有精度枚举:全文九个枚举是 `M_OP`、`V_ELEMENT_OP`、
+  `V_REDUCT_OP`、`S_FP_OP`、`S_INT_OP`、`C_OP`、`H_OP`、`CUSTOM_ISA_OPCODE`
+  与 `CUSTOM_ISA_TYPE`,没有一个是精度。
+- 更要紧的一条:**`fps1`/`fps2`/`fpd` 不是精度字段**。它们声明在
+  `instruction_pkg::FP_OPERAND_WIDTH`(=3,configuration.svh:48)上
+  (operation.svh:208-210),与 `gp_reg1`/`gp_reg2`/`gp_rstride`/`gp_rd`
+  声明在 `INT_OPERAND_WIDTH`(=4,configuration.svh:47)上
+  (operation.svh:211-214)**严格对称**——它们是**浮点寄存器操作数选择子**
+  (fp source 1 / fp source 2 / fp destination),不是精度码。
+
+既有语料自己早就这么读:`isa_no_dest_when_stalled` 把 `fpd` 与 `gp_rd` 并列
+当"目的寄存器"(plena_spec.sv:1474-1481,注释原文 "A destination is named
+only by an operation that produces a result");operand-addressability 节的
+节注释直接引了 `regfile_2p1w #(.DEPTH(1 << FP_OPERAND_WIDTH))`
+(plena_spec.sv:1243),并据此判定寄存器号合法性按构造成立、删掉了两条同义反复。
+
+**去向**:任务书轴 1 的字面命题("浮点类操作携带的精度码必须落在声明的精度
+枚举内;非浮点类操作的精度字段必须为零")= **rejected-no-declaration**。
+而且不是"声明没说清楚"那种拒绝,是**被断言的对象在这份设计里不存在**:没有
+精度枚举,也没有精度字段。这是本轮最该交代清楚的一条。轴 1 因此改按声明真正
+支撑的那一半走——**操作码 × 浮点寄存器操作数字段**(T24),命题从"精度码合法"
+变成"整数类指令不得命名浮点寄存器",出处从"精度枚举"换成"两套互不相交的
+操作数空间声明"。
+
+## OP_BUNDLE 位表(逐成员宽度累加,共 114 位)
+
+`OP_BUNDLE` 上游声明在 `rtl/src/src/definitions/operation.svh:199-219`,是
+**unpacked** 的 `typedef struct`;**packed** 的那份是 formal 侧的镜像
+`rtl/src/include/operation.svh:201-221`(`typedef struct packed`),其文件头
+自陈"struct layouts stay bit-compatible with the upstream unpacked form"
+(include/operation.svh:5-9),故位段按 packed 那一份算;下表"声明行"列引的仍是
+**上游**行号(镜像整体后移 2 行)。MSB 在前。位段是逐成员
+宽度累加算出来的,**两端都能对上既有性质**(下表"既有引用"列):19 个成员里
+有 14 个的位段被既有条目直接用过,剩下 5 个(`fps1`/`fps2`/`gp_reg1`/
+`gp_reg2`/`gp_rstride`)夹在被证实的邻居之间——`v_broadcast_en[91]` 在
+`fps1` 之上、`fpd[84:82]` 在 `fps2` 之下、`gp_rd[69:66]` 在 `gp_rstride`
+之下,连续段两头都被钉住,所以推出来的位段不是孤证。
+
+| 成员 | 声明行 | 宽度 | 位段 | 既有引用 |
+|---|---|---:|---|---|
+| `m_op` | :200 | 4 | `[113:110]` | `isa_matrix_alone` 等 |
+| `v_ele_op` | :201 | 4 | `[109:106]` | `isa_vector_ele_alone` 等 |
+| `v_reduct_op` | :202 | 3 | `[105:103]` | `isa_vector_red_alone` 等 |
+| `s_fp_op` | :203 | 4 | `[102:99]` | `isa_scalar_alone` 等 |
+| `c_op` | :204 | 3 | `[98:96]` | `isa_break_alone`、`isa_config_alone` |
+| `h_op` | :205 | 3 | `[95:93]` | `isa_hadamard_alone` |
+| `m_transposed_read` | :206 | 1 | `[92]` | `isa_transpose_needs_matrix` |
+| `v_broadcast_en` | :207 | 1 | `[91]` | `isa_broadcast_is_vf` |
+| `fps1` | :208 | 3 | `[90:88]` | 无(本轮 T24 首次) |
+| `fps2` | :209 | 3 | `[87:85]` | 无(本轮 T24 首次) |
+| `fpd` | :210 | 3 | `[84:82]` | `isa_no_dest_when_stalled` |
+| `gp_reg1` | :211 | 4 | `[81:78]` | 无(本轮 T25 首次) |
+| `gp_reg2` | :212 | 4 | `[77:74]` | 无(本轮 T25 首次) |
+| `gp_rstride` | :213 | 4 | `[73:70]` | 无(本轮 T25 首次) |
+| `gp_rd` | :214 | 4 | `[69:66]` | `isa_no_dest_when_stalled` |
+| `addr_1` | :215 | 32 | `[65:34]` | `isa_addr1_in_range` |
+| `addr_2` | :216 | 32 | `[33:2]` | `isa_addr2_in_range` |
+| `update_m_waddr` | :217 | 1 | `[1]` | `isa_stall_writes_nothing` |
+| `update_v_waddr` | :218 | 1 | `[0]` | `isa_stall_writes_nothing` |
+
+## 应许清单(三步法:1 应许 → 2 出处分级 → 3 才绑信号)
+
+三族共 **24 条**,全部落在 decode 级、用映射族同一个 `##[1:3]` 窗口和同一个
+`instr_mem_tl_d_valid_i` 前件——因为它们的前件是**取回来的操作码**,和 T1/T2
+是同一张表的另外几列。类别取 `operand-addressability`(**不是** encoding-legality):
+映射族说的是"哪个单元执行",这三族说的是"这条指令可以命名哪些操作数、哪些
+地址",后者正是 operand-addressability 这一类的主语。文件里已经有两处
+`encoding-legality`、两处 `field-dependency` 的先例,`scripts/table.py` 的
+`kinds()` 按"最近的 banner 生效"处理,故本轮**类数仍是 11**。
+
+**出处分级**:三族全部 `design-declaration`(次于外部标准、优于 rtl-inferred),
+`evidence_independence: false`,`reference_type: R1`。
+
+### A 族(T24):整数类与停机类不得命名浮点寄存器 —— 8 条
+
+前件 `opcode == X`,后件 `decode_stage_op[90:88] == 0 && [87:85] == 0 && [84:82] == 0`。
+
+| # | 标签 | 操作码 | 出处 |
+|---|---|---|---|
+| 1 | `isa_comb_s_add_int_no_fp_operand` | `S_ADD_INT` 6'h21 | operation.svh:150; :70-83; :208-210 |
+| 2 | `isa_comb_s_addi_int_no_fp_operand` | `S_ADDI_INT` 6'h22 | :151; :70-83; :208-210 |
+| 3 | `isa_comb_s_sub_int_no_fp_operand` | `S_SUB_INT` 6'h23 | :152; :70-83; :208-210 |
+| 4 | `isa_comb_s_mul_int_no_fp_operand` | `S_MUL_INT` 6'h24 | :153; :70-83; :208-210 |
+| 5 | `isa_comb_s_lui_int_no_fp_operand` | `S_LUI_INT` 6'h25 | :154; :70-83; :208-210 |
+| 6 | `isa_comb_s_ld_int_no_fp_operand` | `S_LD_INT` 6'h26 | :155; :70-83; :208-210 |
+| 7 | `isa_comb_s_st_int_no_fp_operand` | `S_ST_INT` 6'h27 | :156; :70-83; :208-210 |
+| 8 | `isa_comb_c_break_no_fp_operand` | `C_BREAK` 6'h34 | :175 → :90 (BREAK); :208-210 |
+
+**为什么这七个整数操作码能写而地址格不能写**(同一组操作码在两轴上去向相反,
+这是本轮最需要说清的一处):`OP_BUNDLE` 没有 `s_int_op` 字段,而**语料里也
+还没有任何一条**把整数操作码钉到某个 `S_INT_OP` 成员上——地址轴因此死在这里
+(下见 B 族)。**这个"死"是暂时的、不是原则性的**:钉住它的载体存在,只是在
+包外——`assigned_int_op`(decoder.sv:37、plena.sv:54、网表 design.v:986715),
+那条钉住的性质属映射族(T1)的对象,本轮未写,记在文末余矿。但浮点轴不死:`S_INT_OP` 的**全部十二个成员**(operation.svh:70-83)
+逐个看下来——`ADD_INT`/`ADDI_INT`/`SUB_INT`/`MUL_INT`/`LUI_INT`/`LD_INT`/
+`ST_INT`/`PASS_ADDR`/`PASS_ADDR_2`/`COMP_ADDR`/`COMP_ADDR_2`/`STALL_S_INT`
+——**没有一个碰浮点寄存器**。所以不管整数操作码落到哪个成员,浮点操作数字段
+都不该被命名。这是**穷举成员**得出的结论,不是类比。
+
+### B 族(T25 地址半边):寄存器内算术与停机不得携带片上地址 —— 8 条
+
+前件 `opcode == X`,后件 `decode_stage_op[65:34] == 0 && [33:2] == 0`。
+
+| # | 标签 | 操作码 | 映射族已钉的操作 | 出处 |
+|---|---|---|---|---|
+| 9 | `isa_comb_s_add_fp_no_addr` | `S_ADD_FP` 6'h17 | `ADD_FP` | operation.svh:138 → :55; :215,216 |
+| 10 | `isa_comb_s_sub_fp_no_addr` | `S_SUB_FP` 6'h18 | `SUB_FP` | :139 → :56; :215,216 |
+| 11 | `isa_comb_s_max_fp_no_addr` | `S_MAX_FP` 6'h19 | `MAX_FP` | :140 → :57; :215,216 |
+| 12 | `isa_comb_s_mul_fp_no_addr` | `S_MUL_FP` 6'h1A | `MUL_FP` | :141 → :58; :215,216 |
+| 13 | `isa_comb_s_exp_fp_no_addr` | `S_EXP_FP` 6'h1B | `EXP_FP` | :142 → :59; :215,216 |
+| 14 | `isa_comb_s_reci_fp_no_addr` | `S_RECI_FP` 6'h1C | `RECI_FP` | :143 → :60; :215,216 |
+| 15 | `isa_comb_s_sqrt_fp_no_addr` | `S_SQRT_FP` 6'h1D | `SQRT_FP` | :144 → :61; :215,216 |
+| 16 | `isa_comb_c_break_no_addr` | `C_BREAK` 6'h34 | `BREAK` | :175 → :90; :215,216 |
+
+这八格能站住,靠的是**映射族已经把操作钉成单个成员**:七条 FP 算术的
+`s_fp_op` 被 `isa_map_s_add_fp` … `isa_map_s_sqrt_fp` 钉在 `ADD_FP` …
+`SQRT_FP` 上,而 `S_FP_OP` 里碰存储的成员是另外四个(`LD_REG_FP`/`LD_OUT_FP`/
+`ST_REG_FP`/`ST_IN_FP`,:62-65),被这七条钉死排除;`C_BREAK` 的 `c_op` 被
+`isa_map_c_break` 钉在 `BREAK` 上,而停机不命名任何东西。`addr_1`/`addr_2`
+是 `ON_CHIP_ADDR_WIDTH` 宽的**片上地址**(configuration.svh:15),寄存器内的
+算术不访问片上存储,所以不该带。
+
+### C 族(T25 整数操作数半边):浮点类算术与停机不得命名整数寄存器 —— 8 条
+
+A 族的镜像。前件 `opcode == X`,后件
+`decode_stage_op[81:78] == 0 && [77:74] == 0 && [73:70] == 0 && [69:66] == 0`。
+
+| # | 标签 | 操作码 | 出处 |
+|---|---|---|---|
+| 17 | `isa_comb_s_add_fp_no_gp_operand` | `S_ADD_FP` 6'h17 | operation.svh:138 → :55; :211-214 |
+| 18 | `isa_comb_s_sub_fp_no_gp_operand` | `S_SUB_FP` 6'h18 | :139 → :56; :211-214 |
+| 19 | `isa_comb_s_max_fp_no_gp_operand` | `S_MAX_FP` 6'h19 | :140 → :57; :211-214 |
+| 20 | `isa_comb_s_mul_fp_no_gp_operand` | `S_MUL_FP` 6'h1A | :141 → :58; :211-214 |
+| 21 | `isa_comb_s_exp_fp_no_gp_operand` | `S_EXP_FP` 6'h1B | :142 → :59; :211-214 |
+| 22 | `isa_comb_s_reci_fp_no_gp_operand` | `S_RECI_FP` 6'h1C | :143 → :60; :211-214 |
+| 23 | `isa_comb_s_sqrt_fp_no_gp_operand` | `S_SQRT_FP` 6'h1D | :144 → :61; :211-214 |
+| 24 | `isa_comb_c_break_no_gp_operand` | `C_BREAK` 6'h34 | :175 → :90; :211-214 |
+
+`S_LD_FP`/`S_ST_FP` **不占这一格**:访存的浮点指令地址可能来自整数寄存器,
+声明没有排除它,所以不写(下表有记)。
+
+### 试金石(遮住实现,这句话还说得出"为什么该有"吗)
+
+- A 族:遮住 `decoder.sv`——"一条整数指令的译码结果里出现了一个非零的浮点
+  寄存器号"是**指令集层面的错**:它意味着这条整数指令悄悄命名了另一个寄存器
+  文件里的一个位置。指令集声明了两套互不相交的操作数空间,跨空间的命名是
+  静默的语义改写。**过**。
+- B 族:"一条寄存器到寄存器的浮点加法的译码结果里带着一个非零的片上地址"
+  ——它意味着一条不访存的指令向存储子系统递了一个地址。**过**。
+- C 族:同 A 族反向。**过**。
+- 三族共同的一条:它们说的都是"这条指令**不得**命名什么",不是"实现里恰好
+  是零"。方向对。
+
+## 逐格去向(两轴的完整交代)
+
+### 轴 1(操作码 × 浮点寄存器操作数字段)
+
+| 操作码类 | 去向 | 理由 |
+|---|---|---|
+| `S_*_INT`(7 个) | **written 7**(A 族 1-7) | `S_INT_OP` 十二个成员穷举下来无一碰浮点寄存器 |
+| `C_BREAK` | **written 1**(A 族 8) | 映射族把 `c_op` 钉在 `BREAK`;停机不命名操作数 |
+| `S_*_FP`(10 个) | **不写:声明不给值** | 它们**要用** `fps*`/`fpd`,而声明只给字段宽度,不给"该是哪个寄存器号";写"合法"是同义反复(operand-addressability 节注释已记的那个坑,plena_spec.sv:1238-1251) |
+| `M_*`(6 个已译码) | **不写:无排除依据** | 矩阵单元是否可以取一个标量浮点操作数(偏置一类),声明没说;`OP_BUNDLE` 把 `fps*` 与 `m_op` 并排放着,不构成排除 |
+| `V_*`(12 个) | **不写:声明反着指** | `.VF` 三个形态**就是**向量-标量形式,那个标量极可能就从浮点寄存器来;写"向量指令不得命名浮点寄存器"会与 `isa_map_v_add_vf_broadcast` 这一族打架 |
+| `H_*`(3 个) | **不写:无排除依据** | 搬运指令用地址和整数寄存器,但声明没有把浮点操作数排除 |
+| `C_SET_*`(3 个) | **不写:无排除依据** | `C_SET_SCALE_REG` 设的是 scale 寄存器,scale 是浮点相关的量,声明没排除它从浮点寄存器取值 |
+| 精度码合法性 | **rejected-no-declaration** | 见本节开头:没有精度枚举,也没有精度字段 |
+| `fpd` 在全停时为零 | **已覆盖** | `isa_no_dest_when_stalled`(前件更弱 ⇒ 结论更强),不得重复立条 |
+
+### 轴 2(操作码 × 地址字段,及声明同法支撑的 `gp_*` 尾巴)
+
+| 操作码类 | 地址格 | 整数操作数格 | 理由 |
+|---|---|---|---|
+| `S_*_FP` 算术(7 个) | **written 7**(B 族) | **written 7**(C 族) | 映射族已把 `s_fp_op` 钉成单个算术成员,访存的四个成员被排除 |
+| `C_BREAK` | **written 1** | **written 1** | 停机不命名任何东西 |
+| `S_LD_FP`/`S_ST_FP` | **不写:本来就访存** | **不写:地址可能来自整数寄存器** | 声明给的是"一个操作码两个成员"(`LD_REG_FP`/`LD_OUT_FP`),不给地址值 |
+| `S_MAP_V_FP` | **不写:去向不明** | 同左 | "把标量映射进向量"要不要片上地址,声明没说 |
+| `S_*_INT`(7 个) | **不写:前置条目未写**(原记 rejected-no-declaration,2026-08-02 验收改判) | **不写:整数指令本来就用整数寄存器** | `S_INT_OP` 声明了四个生成地址的成员 `PASS_ADDR`/`PASS_ADDR_2`/`COMP_ADDR`/`COMP_ADDR_2`(operation.svh:78-81,上游还带注释 "addr_port_2: rd and addr_port_1: rs1 + imm"),而 `CUSTOM_ISA_OPCODE` **没有任何成员命名这四个操作**;`OP_BUNDLE` 里也没有 `s_int_op` 字段。**但由此推出"声明钉不住"是错的**:设计另有专用载体 `assigned_int_op`(decoder.sv:37 `output S_INT_OP assigned_int_op`、plena.sv:54、网表 `wire [3:0] assigned_int_op`,design.v:986715),照 `plena_spec.sv` 既有先例可层级引用,且七个整数操作码与 `S_INT_OP` 成员同名对应(`S_ADD_INT`↔`ADD_INT` …),映射按声明**可判定**。所以此格的真实去向是:钉住的那条属映射族(T1),**尚未写**,一写就有;在它写出来之前,任何整数操作码都可能是生成地址的那个,连 `S_LUI_INT` 也不能单独排除。余矿见下节 |
+| `M_*` / `V_*` / `H_*` | **不写:触存储的类,声明不给值** | 同左 | 任务书说"触存储的类照声明写它该带什么"——声明**只给了宽度和范围**(`ON_CHIP_ADDR_WIDTH`、各 SRAM 深度),范围那一格既有 `isa_addr{1,2}_in_range` 四条已占;"哪条指令该带哪个地址"没有任何声明 |
+| `C_SET_ADDR_REG` / `C_SET_STRIDE_REG` / `C_SET_SCALE_REG` | **不写:声明反着指** | 同左 | 名字本身就说它们是**寻址状态**的设置指令,把它们判成"不碰地址"是拿名字反着用 |
+| 按存储深度细化地址上界(FP_SRAM_DEPTH=512、INT_SRAM_DEPTH=32) | **rejected-no-declaration** | — | 想写"浮点访存的地址 < 512"就得先知道**哪个** `addr_` 字段承载浮点访存的地址,声明没有这条绑定;而且它会去修既有 `isa_addr*_in_range` 的强度,那要裁定 |
+| `gp_rd` 在全停时为零 | — | **已覆盖** | `isa_no_dest_when_stalled` |
+| `update_m_waddr`/`update_v_waddr` 在全停时为零 | — | **已覆盖** | `isa_stall_writes_nothing`(前件只要三个字段,更弱更强) |
+| 两个修饰位在全停时为零 | — | **已覆盖** | `isa_transpose_needs_matrix` / `isa_broadcast_needs_vector` 的逆否即是 |
+
+### 余矿:**没写但记下**的几格,留给 Leiqi 裁定
+
+`isa_no_dest_when_stalled` 只钉了 `fpd` 与 `gp_rd` 两个**目的**字段;同一个
+"全停"条件下的 `fps1`/`fps2`/`gp_reg1`/`gp_reg2`/`gp_rstride`/`addr_1`/
+`addr_2` 七个**源与地址**字段没有任何条目说过。把它补上是同一条按构造论证的
+自然延伸,但要注意前件必须收紧到**六个**操作字段全停(既有那条只用四个,
+`c_op`/`h_op` 不在里面——一条 H 预取正好满足那四个字段全停却理应带地址,
+用四字段前件写地址会写出一条假的)。本轮**不写**,理由是:任务书把全停情形
+明确划给了既有那条,本轮的两轴都是**操作码**索引的;这一格是字段维的延伸,
+不是操作码维的。同类还有一格:write-interlock 族(`isa_no_dest_when_stalled`、
+`isa_stall_writes_nothing`)与 field-dependency 五条**都只有 exe 级、没有
+decode 级孪生条**,而语料在别处(复位、独占、映射)是逐条配 decode 孪生的。
+
+**第三格(2026-08-02 验收发现,最实):`assigned_int_op` 映射 7 条。**
+七个 `S_*_INT` 操作码 → `S_INT_OP` 的同名成员(`S_ADD_INT`↔`ADD_INT`、
+`S_ADDI_INT`↔`ADDI_INT`、`S_SUB_INT`↔`SUB_INT`、`S_MUL_INT`↔`MUL_INT`、
+`S_LUI_INT`↔`LUI_INT`、`S_LD_INT`↔`LD_INT`、`S_ST_INT`↔`ST_INT`;
+operation.svh:150-156 对 :71-77),落到 `u_plena.assigned_int_op` 上,与映射族
+(T1)同前件、同 `##[1:3]` 窗口、同 `design-declaration` 出处分级。载体是设计
+自己声明的:`decoder.sv:37 output S_INT_OP assigned_int_op`、`plena.sv:54`、
+网表 `wire [3:0] assigned_int_op` 与 `wire [113:0] decode_stage_op` 并排在
+`module plena` 内(design.v:986715/986725),照 `plena_spec.sv` 既有的层级引用先例可达。
+**T9、1e、1g 三轮都漏了它**——三轮都只盯 `OP_BUNDLE` 的字段表,而这个值是
+放在包外的一条独立输出。**后续**:这 7 条一旦写下,本轮 B 族的地址轴模板即可
+延伸到**非 load/store 的整数操作码**(ADD/ADDI/SUB/MUL/LUI 的钉住成员都不是
+`PASS_ADDR`/`PASS_ADDR_2`/`COMP_ADDR`/`COMP_ADDR_2` 四个生成地址的成员),
+上面轴 2 表里 `S_*_INT` 那格的"不写"也随之解除。
+
+三格都请 Leiqi 定夺是否单开一小轮。
+
+## 近重复比对(逐条比过)
+
+- **对 `isa_map_*`(T1,40 条)**:同一个操作码、同一个前件、同一个窗口,
+  但**后件字段互不相交**——映射族只碰六个操作字段
+  (`[113:110]`/`[109:106]`/`[105:103]`/`[102:99]`/`[98:96]`/`[95:93]`),
+  本轮三族只碰操作数与地址字段(`[90:82]`/`[81:66]`/`[65:2]`)。**零重叠**,
+  逐条核过。这正是 T2 修饰位映射族与 T1 之间已经用过的关系(同操作码、另一列)。
+- **对 `isa_no_dest_when_stalled`**:该条前件是**包的状态**(四字段全停),
+  本轮前件是**取回的操作码**;该条钉 `fpd`+`gp_rd` 两格,本轮 A 族钉
+  `fps1`+`fps2`+`fpd`、C 族钉四个 `gp_*`。**在"全停"这一格上不重复立条**
+  ——A/C 两族的前件都不是全停,而是具体操作码;全停那一格已记"已覆盖"。
+- **对 field-dependency 五条**:那五条读修饰位问操作,本轮读操作码问操作数
+  字段,主语与方向都不同。
+- **对 `isa_addr{1,2}_in_range` 四条**:那四条说**范围**(< 1024),无前件;
+  B 族说**特定操作码下必须为零**,有前件。零蕴含范围但范围不蕴含零,互不
+  取代。类别同为 `operand-addressability`,故本轮新节紧挨着它们放,便于复核。
+- **对 `isa_undecoded_*` 四条**:那四条的九个操作码与本轮的十六个操作码
+  **交集为空**(那九个是未译码的 `M_B*` 与 `C_LOOP_*`/`C_SET_V_MASK_REG`)。
+- **同轮内部**:A 族 8 条各自操作码不同;B/C 两族共用同八个操作码但后件字段
+  不相交(地址 vs 整数寄存器),按语料既有做法**分立**而不合并——每条一个
+  单一论证、一个单一出处、可被单独反驳。
+
+## 计数对账与字节核对
+
+| 文件 | 执行前 | 新增 | 执行后 | 类数 |
+|---|---:|---:|---:|---:|
+| `PLENA_full/spec/plena_spec.sv` | 167 | **+24**(A 8 / B 8 / C 8) | **191** | 11(不变) |
+| 全库(含 3 个夹具与 ext 批) | 464 | +24 | **488** | — |
+
+**既有 464 条逐字节核对**(开工前 dump / 交货后 check,同一支提取脚本,
+对 `git show HEAD:` 比 SHA-1):
+
+```text
+benchmark/coral-npu/spec/decode_ari_spec.sv baseline=210 current=210 preserved=210
+benchmark/coral-npu/spec/rvvcore_spec.sv baseline=33 current=33 preserved=33
+benchmark/PLENA_fp_sfu/spec/fp_sfu_spec.sv baseline=9 current=9 preserved=9
+benchmark/PLENA_full/spec/ext_20260801_spec.sv baseline=4 current=4 preserved=4
+benchmark/PLENA_full/spec/plena_spec.sv baseline=167 current=191 preserved=167 added=24
+benchmark/PLENA_mcu/spec/mcu_spec.sv baseline=11 current=11 preserved=11
+benchmark/PLENA_systolic/spec/systolic_spec.sv baseline=9 current=9 preserved=9
+benchmark/tiny-tpu/spec/tpu_spec.sv baseline=21 current=21 preserved=21
+TOTAL baseline=464 current=488 preserved=464 added=24
+```
+
+无 `changed`、无 `LOST`:既有 464 条 property 本体逐字节未动。
+
+**归因小结(按两轴)**:轴 1 应许 9 类格 → written 8 条(占 2 格:`S_*_INT`
+7 条 + `C_BREAK` 1 条)、covered-by-existing 1 格、rejected-no-declaration
+1 格(**精度枚举整个命题**)、**不写:声明不给值 1 格**(`S_*_FP` 10 个——
+它们要用 `fps*`/`fpd`,声明只给宽度不给值)、无排除依据/声明反指 4 类
+(`M_*`/`V_*`/`H_*`/`C_SET_*`),9 格对齐;
+轴 2 应许 11 类格 → written 16 条、covered-by-existing 3 格、
+rejected-no-declaration 1 格(按深度细化上界)、**不写:前置条目未写 1 格**
+(整数类地址——钉住 `assigned_int_op` 的映射条未写,2026-08-02 验收改判,
+见上节余矿第三格)、其余按"触存储/声明反指/去向不明"逐格记。
+预计 +15~25,实得 **+24**。
