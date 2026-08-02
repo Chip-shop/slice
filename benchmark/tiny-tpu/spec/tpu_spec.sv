@@ -67,6 +67,48 @@ module tpu_spec(
   );
 
   // =====================================================================
+  // reset-contract
+  //
+  // AN ENVIRONMENT FACT, NOT A PROMISE THIS HARDWARE MAKES, and the only
+  // entry of that kind in this file. Everything else here is intent: what
+  // `tpu' owes, or what its host owes about the stream it feeds. This is
+  // the one sentence about the reset protocol itself, stated once at the
+  // chip's outermost boundary and carried down from there, so that no
+  // submodule ever needs a hand-written assumption of its own.
+  //
+  // THE ACCOUNTING RULE (ruling D1, 2026-08-02). A reset-contract entry is
+  // never counted as an intent, never appears in a chip table, and carries
+  // no `semantic_class:' line -- hence none in this banner, and hence
+  // scripts/table.py skipping the label rather than complaining about it.
+  //
+  // POLARITY. tiny-tpu's reset is ACTIVE HIGH, so "asserted at the initial
+  // instant" is `rst', where coral's active-low boundary writes `!rstn'.
+  // The entry states this chip's own protocol; nothing in the tool assumes
+  // a polarity.
+  //
+  // WHAT IT SAYS, and what it does not. `rst' is asserted at the initial
+  // instant -- nothing about later instants, so reset may be asserted again
+  // and the reset-behaviour properties below stay answerable. No register
+  // is zeroed by this entry: the design's own asynchronous reset arms
+  // (`always_ff @(posedge clk or posedge rst)', unified_buffer.sv:180,206
+  // and the same family throughout) are what make the state definite, and
+  // they do it through the transition relation.
+  //
+  // entry_class:           environment-fact
+  // environment_fact:      reset-contract
+  // reset_port:            rst
+  // reset_polarity:        active-high
+  // reset_style:           asynchronous
+  // evidence_origin:       design-declaration
+  // evidence_locator:      tpu.sv:8 (the port); unified_buffer.sv:180,206
+  //                        (`always_ff @(posedge clk or posedge rst)' with an
+  //                        `if (rst)' arm)
+  // evidence_independence: false
+  // =====================================================================
+
+  reset_contract_power_on: assume property (@(posedge clk) rst);
+
+  // =====================================================================
   // reset-behaviour
   //
   // In reset the host feeds nothing and the machine's two internal

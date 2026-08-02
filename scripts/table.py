@@ -31,6 +31,19 @@ LABEL = re.compile(r"^\s*([A-Za-z_]\w*)\s*:\s*(assert|assume)\s+property")
 CLASS = re.compile(r"^\s*//\s*semantic_class:\s*(\S+)")
 TOP = re.compile(r"^\s*TOP\s*:?=\s*(\S+)")
 
+# THE RESET-CONTRACT LABEL. An entry in a chip's `reset-contract' section is
+# an ENVIRONMENT FACT -- what the host promises the design about reset -- and
+# not a piece of intent: never counted, never a row of a chip table, no
+# taxonomy. So it is excluded here, and excluded WITHOUT tripping the
+# missing-`semantic_class:' red line, which its section deliberately does not
+# carry. The red line still fires for every ordinary property.
+#
+# The convention is the one the tool reads (automaton::resetContractLabel):
+# the label begins with `reset_contract'. A comment could not carry it -- the
+# tool sees an elaborated design, where comments are gone -- so the label is
+# the channel, and one convention serves the tool and this script.
+RESET_CONTRACT = re.compile(r"^reset_contract")
+
 
 class Ledger(Exception):
     """The corpus and the table disagree. Never resolved by dropping a row."""
@@ -88,6 +101,9 @@ def kinds(path):
             continue
         hit = LABEL.match(line)
         if hit:
+            if RESET_CONTRACT.match(hit.group(1)):
+                # An environment fact, not intent. See RESET_CONTRACT above.
+                continue
             if current is None:
                 raise Ledger(
                     f"{os.path.relpath(path, ROOT)}: property "

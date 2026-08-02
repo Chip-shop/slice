@@ -84,15 +84,21 @@ proof 行原因文本相应分流:多落点的维持
 
 ## 完成定义
 
-- [ ] W1 落地:coral / tiny-tpu 顶层 spec 各立 reset-contract 节;运输与
-      证明通路生效;held-in-reset 验金石通过(该问的仍问得出)
-- [ ] W2a 落地:σ 常量合同入证明前提
-- [ ] W2b 落地或降级(降级须书面理由)
-- [ ] W3 落地:唯一落点整机实例真尝试
-- [ ] 环境集合入判决指纹;单元语料 + 全套件绿;既有产物字节变化仅限
-      裁定允许范围
-- [ ] 背对背测试 job 交叉验收通过
-- [ ] 重推 tiny-tpu + coral,预登记逐条开奖,report.md 入账
+- [x] W1 落地:两 spec 各立 reset-contract 节(纯增行,52→53 / 21→22,
+      既有条目零字节变化);验金石三连过:held-in-reset 仍 refuted(cycle 1)、
+      复位再断言可达(cycle 2,无一次性语义)、lmul_orig 缺口仍 refuted
+      (无全局清零)
+- [x] W2a 落地:tied proved / free refuted(known-answer 对)
+- [x] W2b 落地未降级:识别 4 种钳位形状;验收员另造 6 个对抗形状
+      (异号/非常量界/两臂不一致/符号扩展等)全部拒喂,soundness 无破口
+- [x] W3 落地:唯一落点真尝试(语料实测 refuted 带新原因文本),多落点
+      原因文本与 HEAD 逐字节一致;单趟 Tier-1 计数,无二次扫描
+- [x] 环境集合入判决指纹(独立 environment 字段,见补遗 A9);退休不回放,
+      老账本迁移实测:有前提处退休、无前提处逐字节回放;
+      套件 4/4、72/72、282/282(207→282 逐节对账无丢失)、84/84
+- [x] 背对背交叉验收过(盲测 18 PASS / 4 FAIL 全裁 test-wrong / 1 FLAG;
+      验收 COMMIT-READY 零阻塞)
+- [ ] 重推 tiny-tpu + coral,预登记逐条开奖,report.md 入账(进行中)
 
 
 ## 补遗:盲测方 A1–A8 含混点的定义裁定(lead,2026-08-02;裁定本体不变)
@@ -116,3 +122,20 @@ proof 行原因文本相应分流:多落点的维持
   自然支持两种极性(它本就是对端口的一句环境事实)。
 - **A8(W3 时钟成本)**:已含在获批重推预算内(coral ~10×90s、
   tiny-tpu 至多 ~11×90s),无需另批。
+
+- **A9(验收后追认,lead)**:环境前提集合的指纹落在判决记录的**独立
+  `environment` 字段**,不并入 `content`——产物能区分"性质文本变了"与
+  "环境变了"。C17 判据按字段名检查故 FAIL,裁 test-wrong;操作条款
+  ("环境变了旧判决作废重推")由 C18 + §J + 迁移实测三方验真。
+
+## 执行记录(2026-08-02,dev + 盲测 + 验收三方完账)
+
+- 实现面:16 改 + 5 新,+802/−50;新 src/prove/Environment.{h,cpp};
+  spec 侧纯增行。验收员逐文件核过均在任务面内。
+- 盲测 4 FAIL 裁决:C17 = A9(见上);C16a/C14/C14b = 盲测语料
+  w3_landing_unit 的多落点性质经 assign 直通,两落点全 Tier-2,
+  round-trip 退化——验收员修正语料重测,W3 行为全对。
+- 遗留(非阻塞,记队列):① reset_contract 前缀裸匹配会静默吞掉
+  误标性质(实测 reset_contractual_* 消失且无诊断)——待加响亮告警;
+  ② FIX-6 blamed 空集时空真(有 blackbox_unit 正向兜底);
+  ③ landingsElsewhere 未滤 reset-contract 行(键不被读,纯化妆)。

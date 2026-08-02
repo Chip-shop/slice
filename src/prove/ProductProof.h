@@ -55,6 +55,7 @@
 #ifndef VEVAL_PROVE_PRODUCTPROOF_H
 #define VEVAL_PROVE_PRODUCTPROOF_H
 
+#include "Environment.h"
 #include "MonitorProof.h"
 
 #include "../frontend/ElaboratedDesign.h"
@@ -97,10 +98,15 @@ struct ProductProofOptions {
     // measurement of the first attempt alone is taken.
     std::size_t scoutBound = 20;
     double scoutTimeoutSeconds = 30;
-    // The instance that IS the whole design, as `top.u_dut' -- landings there
-    // are not attempted. Empty means there is no such instance and every
-    // landing is fair game; see wholeDesignInstance().
+    // The instance that IS the whole design, as `top.u_dut'. A landing there
+    // is not attempted WHEN the property lands somewhere else as well; when
+    // it is the property's only landing the narrow exception applies and one
+    // ordinary attempt is made (ruling D2). Empty means there is no such
+    // instance and every landing is fair game; see wholeDesignInstance().
     std::string wholeDesignInstance;
+    // The premises each instance's attempts may stand on, by instance path.
+    // Computed once for the run; see prove/Environment.h.
+    std::map<std::string, InstanceEnvironment> environment;
     // Where the verdict record will live, for the counterexample pointer in a
     // `refuted' line. Empty leaves the pointer out rather than inventing one.
     std::string verdictsPath;

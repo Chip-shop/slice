@@ -166,6 +166,13 @@ void collectAbortAtoms(const exprt& expr, std::vector<symbol_exprt>& into) {
 
 }  // namespace
 
+bool resetContractLabel(const std::string& name) {
+    auto dot = name.rfind('.');
+    const auto label = dot == std::string::npos ? name : name.substr(dot + 1);
+    static const std::string prefix = "reset_contract";
+    return label.compare(0, prefix.size(), prefix) == 0;
+}
+
 MonitorSet monitors(const transition_systemt& transitionSystem,
                     message_handlert& messageHandler) {
     MonitorSet result;
@@ -204,6 +211,7 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             Monitor monitor;
             monitor.property = name;
             monitor.isAssumption = property.is_assumption();
+            monitor.isResetContract = resetContractLabel(name);
             monitor.sourceExpr = asString(property.normalized_expr);
             monitor.sourceProperty = property.normalized_expr;
             monitor.stateSymbol = buechi.state_symbol;

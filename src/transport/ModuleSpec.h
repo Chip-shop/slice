@@ -57,6 +57,7 @@
 #include <iosfwd>
 #include <map>
 #include <string>
+#include <vector>
 
 class namespacet;
 
@@ -106,6 +107,17 @@ struct ProofLine {
     // engine's name to a sentence no engine ever saw. Empty means the record
     // predates this field, which counts as "does not match".
     std::string content;
+    // WHAT THE ENGINE WAS ALLOWED TO STAND ON. A fingerprint of the premises
+    // and assumptions fed at this instance (prove::InstanceEnvironment).
+    //
+    // The other half of the same idea, and the half that stood open for a
+    // round: a verdict decided with four assumptions in force is not an
+    // answer about a module with three, and until this field existed the old
+    // answer was replayed onto the new environment without a word. Kept
+    // apart from `content' rather than mixed into it so the product can say
+    // WHICH of the two changed -- a reader who edited a property and a reader
+    // who added a tie-off are looking for different things.
+    std::string environment;
 };
 
 // Key for the verdict map: one landing is one (instance, property) pair.
@@ -128,6 +140,30 @@ bool isTier1(const Transport&);
 // function, so the two can never compute it differently.
 std::string propertyFingerprint(const Transport&, const namespacet& ns);
 
+// One input port of one instance that the design itself ties to a constant.
+struct ConstantBinding {
+    // Hierarchical, as the parent's elaboration names it: `top.u_c0.stall'.
+    symbol_exprt port;
+    // What the parent binds it to.
+    exprt value;
+};
+
+// The design's own tie-offs on this instance's declared INPUT ports.
+//
+// Exported so that the sentence the product prints (`sigma_tie_0: assume
+// property (... stall == 1'h0)') and the premise --prove feeds the engine are
+// read from one place. Two readers of the edge would be two chances to feed
+// an engine something the file does not say.
+std::vector<ConstantBinding> constantInputBindings(const InstanceEdge&,
+                                                   const namespacet& ns);
+
+// The hash the verdict record's fingerprints are made with (FNV-1a, 64-bit,
+// sixteen hex digits). Exported so that everything stored in that record --
+// the property text here, the environment digest in prove/Environment.h -- is
+// hashed by one function, and so that a value written today still means the
+// same thing next month and on another machine.
+std::string fingerprintOf(const std::string& text);
+
 struct ModuleSpecOptions {
     // Where the two files go, created if absent.
     std::string outDir;
@@ -143,6 +179,13 @@ struct ModuleSpecOptions {
     // Verdicts by proofKey(), from this run's --prove or from a previous
     // run's verdicts.json. Absent keys print as plain `unknown'.
     std::map<std::string, ProofLine> proofs;
+    // Per instance: the fingerprint of the premises and assumptions --prove
+    // feeds there, and the lines describing them for the reader. Both come
+    // from prove::environment(), so the file and the verdict record are
+    // talking about the same environment by construction rather than by two
+    // computations agreeing.
+    std::map<std::string, std::string> environmentFingerprint;
+    std::map<std::string, std::vector<std::string>> environmentShown;
 };
 
 // Write `<module>_spec.sv' and `<module>_notes.md' for every module that

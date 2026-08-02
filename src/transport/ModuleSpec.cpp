@@ -373,31 +373,13 @@ struct DesignContract {
     std::string value;
 };
 
-// Constant bindings for THIS instance's declared input ports. An edge also
-// carries equalities used to continue into grandchildren, so both the direct
-// path check and the symbol-table direction check are part of the filter.
+// The printable form of the tie-offs, from the one reader of the edge.
 std::vector<DesignContract> designContracts(const InstanceEdge& edge,
                                             const namespacet& ns) {
     std::vector<DesignContract> contracts;
-    std::set<irep_idt> seen;
-    const auto prefix = edge.instance + '.';
-
-    for (const auto& binding : edge.bindings) {
-        if (binding.kind != BindingKind::Constant || binding.isOutput)
-            continue;
-
-        const auto id = binding.port.get_identifier();
-        const auto shown = display(id);
-        if (shown.compare(0, prefix.size(), prefix) != 0 ||
-            shown.find('.', prefix.size()) != std::string::npos)
-            continue;
-        if (!seen.insert(id).second) continue;
-
-        const symbolt* symbol = nullptr;
-        if (ns.lookup(id, symbol) || !symbol->is_input) continue;
+    for (const auto& binding : constantInputBindings(edge, ns))
         contracts.push_back(
-            {bareName(binding.port), expr2verilog(binding.parentExpr, ns)});
-    }
+            {bareName(binding.port), expr2verilog(binding.value, ns)});
     return contracts;
 }
 
@@ -424,7 +406,8 @@ std::string specPointer(const ModuleSpecOptions& options,
 // and it is decided again -- but it is not spoken for either.
 std::string proofBody(const ModuleSpecOptions& options,
                       const Transport& transport, bool assumedHere,
-                      const std::string& content) {
+                      const std::string& content,
+                      const std::string& environment) {
     auto found = options.proofs.find(
         proofKey(transport.instance, transport.property));
     if (found != options.proofs.end()) {
@@ -432,6 +415,13 @@ std::string proofBody(const ModuleSpecOptions& options,
         if (proof.content != content)
             return "unknown (not attempted: property text changed since last "
                    "verdict)";
+        // And the same for what the engine was allowed to stand on. A verdict
+        // decided with a reset contract, a tie-off or an assumption that is
+        // no longer there -- or without one that now is -- is an answer to a
+        // different question, and is retired rather than replayed.
+        if (proof.environment != environment)
+            return "unknown (not attempted: the environment it was proved in "
+                   "changed since last verdict)";
         if (proof.status == "refuted")
             return proof.detail.empty() ? "refuted"
                                         : "refuted -- " + proof.detail;
@@ -545,6 +535,35 @@ std::string proofKey(const std::string& instance,
 
 bool isTier1(const Transport& transport) { return tier1(transport); }
 
+std::string fingerprintOf(const std::string& text) { return fingerprint(text); }
+
+// Constant bindings for THIS instance's declared input ports. An edge also
+// carries equalities used to continue into grandchildren, so both the direct
+// path check and the symbol-table direction check are part of the filter.
+std::vector<ConstantBinding> constantInputBindings(const InstanceEdge& edge,
+                                                   const namespacet& ns) {
+    std::vector<ConstantBinding> bindings;
+    std::set<irep_idt> seen;
+    const auto prefix = edge.instance + '.';
+
+    for (const auto& binding : edge.bindings) {
+        if (binding.kind != BindingKind::Constant || binding.isOutput)
+            continue;
+
+        const auto id = binding.port.get_identifier();
+        const auto shown = display(id);
+        if (shown.compare(0, prefix.size(), prefix) != 0 ||
+            shown.find('.', prefix.size()) != std::string::npos)
+            continue;
+        if (!seen.insert(id).second) continue;
+
+        const symbolt* symbol = nullptr;
+        if (ns.lookup(id, symbol) || !symbol->is_input) continue;
+        bindings.push_back({binding.port, binding.parentExpr});
+    }
+    return bindings;
+}
+
 std::string propertyFingerprint(const Transport& transport,
                                 const namespacet& ns) {
     auto text = printedProperty(transport, ns);
@@ -572,7 +591,12 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
     for (const auto& transport : transports) {
         byInstance[transport.instance].push_back(&transport);
         instancesOf[transport.module].insert(transport.instance);
-        boundaryProperties.insert(transport.property);
+        // A reset contract is not one of the properties the boundary states.
+        // It is an environment fact, and the ledger a reader is given --
+        // "the boundary states N properties, M arrive here" -- would be
+        // wrong by one on every file in the product if it were counted.
+        if (!transport.isResetContract)
+            boundaryProperties.insert(transport.property);
     }
 
     // How many properties the boundary states. Supplied by the caller, which
@@ -595,6 +619,13 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         std::vector<const Transport*> carried, partial, blocked;
         std::size_t unrelated = 0;
         for (const auto* row : rows) {
+            // A reset contract is an environment fact, not a landing: it is
+            // never an obligation, never a pointer entry, and never counted
+            // anywhere. What it does at this module is listed in the
+            // environment block below, in one line that says where to read
+            // it.
+            if (row->isResetContract)
+                continue;
             if (tier1(*row))
                 carried.push_back(row);
             else if (row->result != TransportResult::Blocked && row->roundTrips)
@@ -766,6 +797,31 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             stats.designStated++;
         }
 
+        // WHAT `--prove' STOOD ON, beyond the tie-offs written above. A
+        // reset contract carried from the chip's boundary, a range the
+        // parent's own driving expression clamps an input to: facts about how
+        // this instance is USED, derived mechanically and never authored
+        // here. They are comments and not statements because neither has an
+        // SVA spelling that would mean what it says -- an initial-instant
+        // premise written `assume property' would read as "held in reset
+        // forever" -- and because nothing in this file may claim more than
+        // the tool established.
+        auto environmentLines = options.environmentShown.find(edge.instance);
+        if (environmentLines != options.environmentShown.end() &&
+            !environmentLines->second.empty()) {
+            out << "\n  // ------------------------------------------------"
+                << "---------------------\n"
+                << "  // The environment `--prove' was given, derived from "
+                   "the design\n"
+                << "  // itself. Not carried intent, and nothing here is "
+                   "asserted or\n"
+                << "  // assumed of this module.\n"
+                << "  // ------------------------------------------------"
+                << "---------------------\n";
+            for (const auto& line : environmentLines->second)
+                out << "  // premise: " << line << "\n";
+        }
+
         if (!contracts.empty() && !carried.empty()) {
             out << "\n  // ------------------------------------------------"
                 << "---------------------\n"
@@ -790,9 +846,15 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                     << "  // is the environment the boundary guarantees, not "
                        "an obligation.\n";
             auto text = printedProperty(*row, ns);
+            auto environmentAt =
+                options.environmentFingerprint.find(row->instance);
             out << "  // proof: "
                 << proofBody(options, *row, assume,
-                             text ? fingerprint(*text) : std::string())
+                             text ? fingerprint(*text) : std::string(),
+                             environmentAt ==
+                                     options.environmentFingerprint.end()
+                                 ? std::string()
+                                 : environmentAt->second)
                 << "\n";
             // tier1() asked the same question before this landing was put in
             // this bucket, so a failure here means the two have drifted --

@@ -97,6 +97,7 @@ target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
 # library that needs it lowest costs nothing and keeps the dependency going
 # one way (evaluate -> prove -> transport).
 add_library(veval_prove STATIC
+    ${VEVAL_SRC}/prove/Environment.cpp
     ${VEVAL_SRC}/prove/MonitorProof.cpp
     ${VEVAL_SRC}/prove/CompletionCone.cpp
     ${VEVAL_SRC}/prove/ProductProof.cpp

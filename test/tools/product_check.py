@@ -44,6 +44,26 @@ Six sections.
      new text; restore the text and it comes back. Plus the guard that makes
      `--out' safe to sweep: a directory holding a file veval did not generate
      is refused before anything is written or deleted.
+  G  THE RESET CONTRACT (PLAN-3a W1, ruling D1). One property is refuted at
+     cycle 0 by a free power-on state and decided once the chip's boundary
+     states that reset is asserted at the initial instant -- the known-answer
+     pair, in both reset polarities. The touchstone alongside it: the
+     held-in-reset question is still refutable, which a one-shot reset would
+     have made vacuous. And the accounting: the entry is not a Tier-1 entry,
+     not in the ledger's count of what the boundary states, and named in the
+     product as the premise it is.
+  H  DERIVED INPUT FACTS (PLAN-3a W2). A tie-off and two spellings of a
+     min-clamp are read off the parent's own instantiation and fed to the
+     child; the same property about the same module with a free input in
+     front of it is refuted. The proof line counts them separately from the
+     carried assumptions.
+  I  THE NARROW WHOLE-DESIGN EXCEPTION (PLAN-3a W3, ruling D2). A property
+     whose only Tier-1 landing is the whole design is attempted; one that
+     lands elsewhere too keeps the stated exclusion.
+  J  A VERDICT IS ALSO AN ANSWER IN AN ENVIRONMENT (PLAN-3a, acceptance 3).
+     Take the reset contract away and the verdicts decided under it are
+     retired, with a reason that says it was the environment and not the
+     property text.
 
     test/tools/product_check.py                 # expects ./build/veval and
                                                 # third_party/.../ebmc/ebmc
@@ -102,6 +122,12 @@ CORPORA = [
 # product parses is a property of the product, not of any comparison.
 POST2D_CORPORA = [
     ("unary_print_unit.sv", "unary_print_unit"),
+    ("reset_contract_unit.sv", "reset_contract_unit"),
+    ("reset_contract_unit.sv", "reset_contract_free_unit"),
+    ("reset_contract_unit.sv", "reset_contract_high_unit"),
+    ("reset_contract_unit.sv", "reset_contract_high_free_unit"),
+    ("derived_premise_unit.sv", "derived_premise_unit"),
+    ("whole_design_sole_unit.sv", "whole_design_sole_unit"),
 ]
 
 ALL_CORPORA = CORPORA + POST2D_CORPORA
@@ -556,11 +582,29 @@ def proving():
                        "--scout-bound", "0"])
             lines = proofLines(open(os.path.join(valve,
                                                  "acc_pe_spec.sv")).read())
-            check(sum(1 for line in lines
-                      if line.startswith("unknown (error: ")) == 2,
-                  "a death under the cap that does not say `allocation' is "
-                  "written `unknown (error: ...)' and not blamed on the cap "
-                  "(FIX-6)")
+            # FIX-6 ITSELF, rather than a count of which attempt died how.
+            # A 5 MB address-space cap is far below what the process has
+            # already mapped, so EVERY allocation in the child fails and
+            # which one fails first is decided by heap layout -- the length
+            # of argv is enough to move it, and adding one object file to
+            # the binary moved it in PLAN-3a. Counting `both attempts died
+            # this way' pinned that layout; what FIX-6 says is a rule about
+            # each line, so each line is what is checked.
+            allocation = ("bad_alloc", "allocate memory", "out of memory",
+                          "died on signal 9")
+            blamed = [line for line in lines
+                      if line.startswith("unknown (memory cap")]
+            other = [line for line in lines
+                     if line.startswith("unknown (error: ")]
+            check(all(any(word in line for word in allocation)
+                      for line in blamed),
+                  "a death under the cap is blamed on the cap only when it "
+                  f"SAYS allocation (FIX-6) -- {blamed}")
+            check(len(other) >= 1 and
+                  not any(any(word in line for word in allocation)
+                          for line in other),
+                  "and a death that does not say allocation is written "
+                  f"`unknown (error: ...)' instead (FIX-6) -- {other}")
         finally:
             shutil.rmtree(valve, ignore_errors=True)
 
@@ -767,6 +811,222 @@ def retirement():
         shutil.rmtree(work, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# G + H + I + J. PLAN-3a: the derived environment, and the narrow whole-design
+# exception.
+#
+# The shape of every check here is a PAIR. A premise that turns a refutation
+# into a proof is only evidence when the same property about the same module
+# WITHOUT it is still refuted -- otherwise the check passes on a property that
+# never needed the premise at all, and a premise that does nothing is
+# indistinguishable from one that does the wrong thing.
+
+
+def proved(lines, label):
+    """The proof line of one entry, by its label, from a product file."""
+    return lines.get(label, "")
+
+
+def entryProofs(text):
+    """{label: proof line} for one product file."""
+    found, pending = {}, None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("// proof: "):
+            pending = stripped[len("// proof: "):]
+            continue
+        hit = re.match(r"(\w+):\s*(assert|assume)\s+property", stripped)
+        if hit and pending is not None:
+            found[hit.group(1)] = pending
+            pending = None
+    return found
+
+
+def resetContract():
+    print("\n== G. the reset contract decides what a free power-on state did "
+          "not")
+    for top, polarity in (("reset_contract_unit", "active-low"),
+                          ("reset_contract_high_unit", "active-high")):
+        leaf = "cfg_route_spec.sv" if polarity == "active-low" \
+            else "cfg_route_high_spec.sv"
+        withContract = products("reset_contract_unit.sv", top,
+                                extra=["--prove"])
+        free = products("reset_contract_unit.sv",
+                        top.replace("_unit", "_free_unit"), extra=["--prove"])
+        held = entryProofs(withContract[leaf])
+        loose = entryProofs(free[leaf])
+
+        check(held.get("p_published_cfg_defined", "").startswith("proved ("),
+              f"{polarity}: with the contract the published configuration is "
+              f"decided -- {held.get('p_published_cfg_defined')}")
+        check(loose.get("p_published_cfg_defined", "").startswith(
+                  "refuted -- counterexample at cycle 0"),
+              f"{polarity}: without it the same property is refuted at cycle "
+              f"0, which is the artefact -- "
+              f"{loose.get('p_published_cfg_defined')}")
+
+        # THE TOUCHSTONE. Reset is asserted at the initial instant and free
+        # afterwards, so a property about what the design does while held in
+        # reset is still answerable -- and the answer is still a
+        # counterexample. A one-shot reset would have made it vacuously true
+        # and lost the finding.
+        check(held.get("p_reset_no_accept", "").startswith("refuted"),
+              f"{polarity}: the held-in-reset question is still refuted with "
+              f"the contract in force -- {held.get('p_reset_no_accept')}")
+
+        # THE ACCOUNTING. Not an intent, so not a Tier-1 entry anywhere and
+        # not in the count of what the boundary states.
+        entries = {label
+                   for name, text in withContract.items()
+                   if name.endswith("_spec.sv")
+                   for label in entryProofs(text)}
+        check(not any(label.startswith("reset_contract") for label in entries),
+              f"{polarity}: the reset-contract entry is written out as a "
+              "property nowhere in the product")
+        stated = {re.search(r"ledger: boundary states (\d+) propert", text)
+                  .group(1)
+                  for name, text in withContract.items()
+                  if name.endswith("_spec.sv")}
+        check(stated == {"3"},
+              f"{polarity}: the ledger counts the three properties the "
+              f"boundary states and not the environment fact (found {stated})")
+        check("premise: reset asserted at the initial instant" in
+              withContract[leaf],
+              f"{polarity}: the product names the premise the attempt stood "
+              "on, and where it came from")
+
+
+def derivedPremises():
+    print("\n== H. the parent's own logic is read as the child's environment")
+    files = products("derived_premise_unit.sv", "derived_premise_unit",
+                     extra=["--prove"])
+    byInstance = {name: entryProofs(text) for name, text in files.items()}
+
+    def line(instance, label):
+        for name, entries in byInstance.items():
+            if instance in name and label in entries:
+                return entries[label]
+        return ""
+
+    # W2a: the tie-off.
+    check(line("u_tied", "p_tied_follows").startswith("proved ("),
+          "a tie-off the design itself states is fed to the child -- "
+          + line("u_tied", "p_tied_follows"))
+    check("1 derived premise(s)" in line("u_tied", "p_tied_follows"),
+          "and the line counts it apart from the carried assumptions")
+    check(line("u_untied", "p_untied_follows").startswith("refuted"),
+          "while the same property at the instance whose `stall' is a free "
+          "input is refuted -- " + line("u_untied", "p_untied_follows"))
+
+    # W2b: the clamp, in both spellings.
+    check(line("u_clamped", "p_clamped_capacity").startswith("proved ("),
+          "a min-clamp in the parent's driving expression bounds the child's "
+          "input -- " + line("u_clamped", "p_clamped_capacity"))
+    check(line("u_netlist", "p_netlist_capacity").startswith("proved ("),
+          "and the same clamp as the netlist spells it -- a ternary through "
+          "an alias chain, widened by a zero concatenation -- is recognised "
+          "too: " + line("u_netlist", "p_netlist_capacity"))
+    check(line("u_free", "p_loose_capacity").startswith("refuted"),
+          "while the same property at the instance with no clamp in front of "
+          "it is refuted -- " + line("u_free", "p_loose_capacity"))
+
+
+def soleLanding():
+    print("\n== I. the whole design is attempted when it is the only landing")
+    out = tempfile.mkdtemp(prefix="veval_3a_sole_")
+    log = tempfile.mkdtemp(prefix="veval_3a_solelog_")
+    try:
+        run("whole_design_sole_unit.sv", "whole_design_sole_unit", outDir=out,
+            logDir=log, extra=["--prove"])
+        design = entryProofs(open(os.path.join(out,
+                                               "sole_design_spec.sv")).read())
+        leaf = entryProofs(open(os.path.join(out,
+                                             "sole_leaf_spec.sv")).read())
+
+        sole = design.get("p_idle_excludes_request", "")
+        check("only landing, so it was attempted" in sole,
+              "the property whose only Tier-1 landing is the whole design is "
+              f"attempted, and the line says which exception it is -- {sole}")
+        check(sole.startswith("proved (") or sole.startswith("refuted") or
+              sole.startswith("bounded-clean") or
+              sole.startswith("unknown (timeout") or
+              sole.startswith("unknown (memory cap"),
+              "and what is recorded is a measured outcome rather than a "
+              f"stated exclusion -- {sole}")
+
+        shared = design.get("p_leaf_clear_zeroes", "")
+        check(shared == "unknown (not attempted: whole-design instance; "
+                        "monolithic proof is out of scope)",
+              "the property that lands on a module inside keeps the stated "
+              f"exclusion on the whole design -- {shared}")
+        check(leaf.get("p_leaf_clear_zeroes", "").startswith("proved ("),
+              "and is decided where it belongs -- "
+              + leaf.get("p_leaf_clear_zeroes", ""))
+
+        record = json.load(open(os.path.join(log, "verdicts.json")))
+        skipped = {one["property"].split(".")[-1] for one in record["verdicts"]
+                   if "monolithic proof is out of scope" in one["detail"]}
+        check(skipped == {"p_leaf_clear_zeroes"},
+              "and verdicts.json carries the exclusion for that property "
+              f"alone (found {skipped})")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.rmtree(log, ignore_errors=True)
+
+
+def environmentRetirement():
+    print("\n== J. a verdict is retired when its environment changes")
+    work = tempfile.mkdtemp(prefix="veval_3a_env_")
+    try:
+        source = os.path.join(work, "corpus.sv")
+        shutil.copy(os.path.join(ROOT, "test/tools/reset_contract_unit.sv"),
+                    source)
+        log = os.path.join(work, "log")
+
+        def regenerate(outDir, extra=()):
+            argv = [VEVAL, "transport", source, "--top", "reset_contract_unit",
+                    "--out", outDir, "--log", log] + list(extra)
+            done = subprocess.run(argv, capture_output=True, text=True,
+                                  timeout=1800)
+            if done.returncode != 0:
+                print(done.stderr[-2000:], file=sys.stderr)
+                raise SystemExit(f"veval exited {done.returncode}")
+            return open(os.path.join(outDir, "cfg_route_spec.sv")).read()
+
+        decided = regenerate(os.path.join(work, "out"), ["--prove"])
+        record = json.load(open(os.path.join(log, "verdicts.json")))
+        check(all(one.get("environment") for one in record["verdicts"]),
+              "every verdict records the environment it was decided in")
+        check(entryProofs(decided).get(
+                  "p_published_cfg_defined", "").startswith("proved ("),
+              "the property is decided under the contract")
+
+        # Take the contract away and nothing else. The property text is
+        # untouched, so the reason must name the environment.
+        text = open(source).read()
+        edited = text.replace(
+            "    reset_contract_power_on: assume property "
+            "(@(posedge clk) !rstn);\n",
+            "", 1)
+        check(edited != text, "the corpus edit applied (the test is real)")
+        open(source, "w").write(edited)
+
+        after = entryProofs(regenerate(os.path.join(work, "without")))
+        check(after.get("p_published_cfg_defined") ==
+              "unknown (not attempted: the environment it was proved in "
+              "changed since last verdict)",
+              "the verdict decided under the contract is not replayed once "
+              "the contract is gone, and the reason names the environment -- "
+              + str(after.get("p_published_cfg_defined")))
+
+        open(source, "w").write(text)
+        check(regenerate(os.path.join(work, "restored")) == decided,
+              "putting the contract back brings the verdict back -- the "
+              "record is retired, never deleted")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
@@ -788,6 +1048,10 @@ def main():
     equivalence()
     proving()
     retirement()
+    resetContract()
+    derivedPremises()
+    soleLanding()
+    environmentRetirement()
     print(f"\n{passes} of {passes + len(failures)} checks as expected")
     for what in failures:
         print(f"  FAILED: {what}")

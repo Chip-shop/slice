@@ -49,6 +49,29 @@ struct Monitor {
     // The property this monitor came from, as the design names it.
     std::string property;
 
+    // A RESET-CONTRACT entry rather than an ordinary property (PLAN-3a W1).
+    //
+    // The chip's top boundary states, once, what its host promises about
+    // reset: for coral-npu, that `rstn' is asserted at the initial instant.
+    // That is an ENVIRONMENT FACT, not intent -- it is never counted as a
+    // property of the hardware, never appears in a chip table, and carries no
+    // semantic class.
+    //
+    // The body is read AT THE INITIAL INSTANT ONLY. SVA has no spelling for
+    // "at time zero", so the entry is written `assume property (@(posedge
+    // clk) <reset is asserted>)' -- the transport channel -- and this flag is
+    // what says the sentence means cycle 0 and not every cycle. Reading it as
+    // an ordinary assumption would forbid the design from ever leaving reset,
+    // which makes every held-in-reset property vacuous; that is exactly the
+    // damage EBMC's one-shot `--reset' does from the other side, and the
+    // ruling (D1, 2026-08-02) excludes both.
+    //
+    // Set from the entry's LABEL: `reset_contract...' and nothing else. The
+    // section banner that documents it is a comment, and comments do not
+    // survive elaboration, so the label is the only channel a property has
+    // into the tool. See resetContractLabel().
+    bool isResetContract = false;
+
     // An `assume' rather than an `assert'.
     //
     // The distinction survives transport and matters at the far end. An
@@ -118,6 +141,21 @@ struct MonitorSet {
     std::vector<Monitor> monitors;
     std::vector<UnsupportedProperty> unsupported;
 };
+
+// Is this property's name the name of a reset-contract entry?
+//
+// THE SPEC SYNTAX, in one sentence: an entry whose label begins with
+// `reset_contract' is a reset-contract entry, and everything else is not.
+// `name' may be hierarchical (`rvvcore_spec.reset_contract_power_on'); only
+// the last component is read.
+//
+// A convention rather than a keyword because a comment cannot cross
+// elaboration and a side table would drift from the corpus -- the same reason
+// the kind sections carry their provenance in the specification itself. It
+// fails loudly rather than quietly: an entry meant as a reset contract but
+// labelled otherwise lands in a kind section with no `semantic_class:' line,
+// and scripts/table.py stops on it.
+bool resetContractLabel(const std::string& name);
 
 // Convert every property of the design into a monitor.
 MonitorSet monitors(const transition_systemt&, message_handlert&);

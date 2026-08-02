@@ -306,6 +306,17 @@ struct Transport {
     // Carried from the monitor: what the specification author wrote.
     bool isAssumption = false;
 
+    // Carried from the monitor: this is a reset-contract entry (PLAN-3a W1),
+    // an environment fact stated once at the chip's top boundary and read at
+    // the INITIAL INSTANT only. See automaton::Monitor::isResetContract.
+    //
+    // It rides the ordinary transport channel -- that is how `rstn' is
+    // re-expressed in each child's own naming -- and then leaves it: it is
+    // not an obligation, not a Tier-1 entry, not an intent, and NOT usable as
+    // an ordinary always-assumption. prove::environment() picks it up from
+    // here and turns it into an initial-instant premise.
+    bool isResetContract = false;
+
     // Every signal this property mentions arrives through an INPUT of the
     // child, so the child cannot violate it: it is a constraint on the
     // child's environment, not an property on the child.

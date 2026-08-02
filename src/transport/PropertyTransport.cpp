@@ -1719,6 +1719,7 @@ Transport transportDown(const automaton::Monitor& monitor,
     Transport transport;
     transport.property = monitor.property;
     transport.isAssumption = monitor.isAssumption;
+    transport.isResetContract = monitor.isResetContract;
     transport.instance = edge.instance;
     transport.module = edge.module;
     transport.edge = edge;
@@ -1778,6 +1779,14 @@ Transport transportDown(const automaton::Monitor& monitor,
 
 bool usableAsAssumption(const Transport& transport) {
     if (transport.result == TransportResult::Blocked) return false;
+    // A RESET CONTRACT IS NOT AN ALWAYS-ASSUMPTION. This function licenses
+    // splicing a monitor in and constraining it never to fail, i.e. `at every
+    // instant'; a reset contract says `at the initial instant', and granting
+    // it at every instant would hold the design in reset forever -- every
+    // held-in-reset property would then be vacuously true, which is precisely
+    // the failure ruling D1 excludes. It is fed as an initial-state premise
+    // instead; see prove::environment().
+    if (transport.isResetContract) return false;
     // A Partial landing is about SOME of the bits and the monitor says which;
     // that is still a sound constraint on the child, so it is not excluded
     // here. What is excluded is a landing whose round trip failed -- see the
@@ -2283,8 +2292,24 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
     out << full << " full, " << partial << " partial, " << blocked
         << " blocked; " << roundTripped << " of " << (full + partial)
         << " round-trip\n";
+    // How many of those assumption landings are RESET CONTRACTS -- said only
+    // when there are any, so a corpus without one prints the line it always
+    // printed. The mechanical tally above counts every landing that arrives
+    // through inputs, and a reset contract does; but a reader adding this
+    // line up against a chip table would be adding an environment fact to a
+    // count of intent, so the line says how many to take out.
+    std::size_t resetContracts = 0;
+    for (const auto& transport : transports)
+        if (transport.isResetContract && transport.isAssumptionHere)
+            resetContracts++;
+
     out << (full + partial - constraints) << " assertion(s) and "
-        << constraints << " assumption(s)\n";
+        << constraints << " assumption(s)";
+    if (resetContracts != 0)
+        out << " (" << resetContracts
+            << " of them reset-contract landing(s), which are environment "
+               "facts and not intent)";
+    out << "\n";
 }
 
 void writeJson(const std::vector<Transport>& transports, std::ostream& out,

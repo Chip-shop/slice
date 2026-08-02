@@ -80,6 +80,30 @@ struct ProofResult {
     double seconds = 0;
 };
 
+// The premises an attempt stands on, as expressions over THIS design's own
+// signals (see prove::forChild). Two lists because they enter the transition
+// system in two different places, and the difference is the whole of ruling
+// D1's reset semantics:
+//
+//   initial   conjoined onto init(). True at the initial instant and said
+//             about no other instant -- the shape a reset contract takes.
+//             `!rstn' here means the design powers on in reset; it does NOT
+//             forbid reset being asserted again later, so a property about
+//             what the design does while held in reset is still askable.
+//   always    conjoined onto invar(). True in every state: what the parent
+//             ties to a constant, or clamps to a range, is that constant or
+//             in that range whenever this module runs.
+//
+// Both narrow the search, so both are only as sound as their derivation.
+// Nothing is put in either list by hand -- see prove/Environment.h.
+struct Environment {
+    std::vector<exprt> initial;
+    std::vector<exprt> always;
+
+    bool empty() const { return initial.empty() && always.empty(); }
+    std::size_t size() const { return initial.size() + always.size(); }
+};
+
 // Splice `monitor' into `design' and decide it. The monitor's atoms must
 // already name signals of THIS design -- see transport::rerootToChild.
 //
@@ -96,7 +120,8 @@ struct ProofResult {
 // scripts/closure.py's counterpart for the transported set.
 ProofResult prove(frontend::ElaboratedDesign& design,
                   const automaton::Monitor& monitor, const ProveOptions&,
-                  const std::vector<automaton::Monitor>& assumptions = {});
+                  const std::vector<automaton::Monitor>& assumptions = {},
+                  const Environment& environment = {});
 
 }  // namespace prove
 }  // namespace veval

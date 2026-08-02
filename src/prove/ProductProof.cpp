@@ -1,5 +1,7 @@
 #include "ProductProof.h"
 
+#include "Environment.h"
+
 #include "../evaluate/Isolate.h"
 #include "../frontend/InstanceHarness.h"
 
@@ -30,7 +32,7 @@ bool unbounded(const std::string& engine) {
 // fields into that string to unpack them again in the parent would be the
 // same rendering written twice.
 std::string renderDetail(const ProofResult& result, const ProveOptions& asked,
-                         std::size_t assumed) {
+                         std::size_t assumed, std::size_t derived) {
     std::ostringstream out;
     const auto reached = result.bound != 0 ? result.bound : asked.bound;
     switch (result.verdict) {
@@ -72,6 +74,14 @@ std::string renderDetail(const ProofResult& result, const ProveOptions& asked,
     }
     if (!result.detail.empty()) out << "; " << result.detail;
     out << "; assuming " << assumed << " environment constraint(s)";
+    // The derived premises are counted SEPARATELY and only when there are
+    // any. Separately because they are a different kind of claim -- a carried
+    // assumption is discharged elsewhere in the same run, a derived premise
+    // is true by construction of the parent's own instantiation -- and only
+    // when there are any because a line that says `and 0 derived' on every
+    // corpus that has none is noise on every line to hide one number.
+    if (derived != 0)
+        out << " and " << derived << " derived premise(s)";
     return out.str();
 }
 
@@ -155,7 +165,25 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             ? static_cast<long>(options.memoryGb * 1024 * 1024)
             : 0;
 
+    // WHICH PROPERTIES HAVE SOMEWHERE ELSE TO LAND (ruling D2). Counted once,
+    // over the Tier-1 landings, rather than rescanned per landing: the shape
+    // this replaces is a loop over transports inside a loop over transports,
+    // which on a chip boundary is the quadratic habit Agent.md rule 9 names.
+    std::map<std::string, std::size_t> landingsElsewhere;
     for (const auto& transport : transports) {
+        if (!veval::transport::isTier1(transport)) continue;
+        if (!options.wholeDesignInstance.empty() &&
+            transport.instance == options.wholeDesignInstance)
+            continue;
+        landingsElsewhere[transport.property]++;
+    }
+
+    for (const auto& transport : transports) {
+        // A reset contract is not an obligation and is not a landing: it is
+        // an environment fact, stated once at the chip boundary, and it has
+        // already been turned into a premise. It gets no verdict, no proof
+        // line and no row in any table.
+        if (transport.isResetContract) continue;
         if (!veval::transport::isTier1(transport)) continue;
 
         const auto key =
@@ -175,18 +203,32 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             continue;
         }
 
-        // Neither is the design entire an obligation this tool takes on. The
-        // landing on the wrapper's own child asks for the monolithic proof --
-        // the baseline this tool is measured against -- and an hour of wall
-        // clock spent failing at it would be reported as a tool that cannot
-        // cope rather than as a question that was never this tool's.
+        // Neither is the design entire an obligation this tool takes on --
+        // WHEN THE PROPERTY HAS SOMEWHERE ELSE TO LAND. The landing on the
+        // wrapper's own child asks for the monolithic proof, the baseline
+        // this tool is measured against, and an hour of wall clock spent
+        // failing at it would be reported as a tool that cannot cope rather
+        // than as a question that was never this tool's.
+        //
+        // THE NARROW EXCEPTION (ruling D2, 2026-08-02). When the whole design
+        // is a property's ONLY landing, skipping it means the property is
+        // never asked at all -- ten of coral's fifty-two intents were
+        // untestable under the old rule, and "not attempted" is not a
+        // measurement of anything. So it gets one real attempt on the ordinary
+        // budget. Failing to prove the whole design is the expected outcome
+        // and is recorded as what it is; what is not acceptable is a silent
+        // exclusion that reads like a result.
         if (!options.wholeDesignInstance.empty() &&
-            transport.instance == options.wholeDesignInstance) {
+            transport.instance == options.wholeDesignInstance &&
+            landingsElsewhere[transport.property] != 0) {
             verdicts[key] = {"unknown",
                              "not attempted: whole-design instance; "
                              "monolithic proof is out of scope"};
             continue;
         }
+        const bool soleWholeDesign =
+            !options.wholeDesignInstance.empty() &&
+            transport.instance == options.wholeDesignInstance;
 
         progress << "prove " << transport.property << " -> "
                  << transport.instance << " : " << transport.module << "  ";
@@ -234,18 +276,36 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                     std::vector<automaton::Monitor> given;
                     for (const auto& other : transports) {
                         if (other.instance != transport.instance) continue;
+                        // A reset contract never enters here: usable-as-
+                        // assumption already refuses it, because granting it
+                        // at every instant would hold the design in reset.
+                        // It arrives below, as an initial-state premise.
                         if (!veval::transport::usableAsAssumption(other))
                             continue;
                         given.push_back(
                             veval::transport::rerootToChild(other, childScope));
                     }
 
+                    // THE DERIVED ENVIRONMENT. Nothing here was written by a
+                    // person: a reset contract carried from the chip
+                    // boundary, the constants the parent ties this instance
+                    // to, the ranges the parent's own driving expression
+                    // clamps it to. See prove/Environment.h.
+                    auto found = options.environment.find(transport.instance);
+                    Environment premises =
+                        found == options.environment.end()
+                            ? Environment{}
+                            : forChild(found->second, transport.instance,
+                                       childScope);
+
                     auto rerooted =
                         veval::transport::rerootToChild(transport, childScope);
-                    auto result = prove(child, rerooted, asked, given);
+                    auto result =
+                        prove(child, rerooted, asked, given, premises);
 
                     computed.verdict = result.verdict;
-                    computed.detail = renderDetail(result, asked, given.size());
+                    computed.detail = renderDetail(result, asked, given.size(),
+                                                   premises.size());
                 } catch (const std::exception& error) {
                     computed.verdict = Verdict::Error;
                     computed.detail =
@@ -360,6 +420,18 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             }
         }
 
+        // The narrow exception says so on the line. A reader has to be able
+        // to tell an attempt on the whole design from an attempt on a module
+        // -- the two cost different things and mean different things -- and
+        // the record pointer of a refutation stays last, so this goes first.
+        if (soleWholeDesign)
+            line.detail =
+                line.detail.empty()
+                    ? std::string("whole-design instance, and this property's "
+                                  "only landing, so it was attempted")
+                    : "whole-design instance, and this property's only "
+                      "landing, so it was attempted; " + line.detail;
+
         progress << line.status;
         if (!line.detail.empty()) progress << " (" << line.detail << ")";
         progress << "  " << seconds << "s\n";
@@ -431,7 +503,9 @@ void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
             // What the engine was asked. A verdict replayed onto a property
             // whose text has since changed would be an answer to a question
             // nobody asked; with this in the record, the product can tell.
-            << "\", \"content\": \"" << escape(line.content) << "\"}";
+            << "\", \"content\": \"" << escape(line.content)
+            // ... and what it was allowed to stand on while answering.
+            << "\", \"environment\": \"" << escape(line.environment) << "\"}";
         first = false;
     }
     out << "\n  ]\n}\n";
@@ -454,7 +528,7 @@ VerdictMap readVerdicts(std::istream& in) {
         auto object = text.substr(open, end - open + 1);
         at = end + 1;
 
-        std::string instance, property, status, detail, content;
+        std::string instance, property, status, detail, content, environment;
         if (!field(object, "instance", instance)) continue;
         if (!field(object, "property", property)) continue;
         if (!field(object, "status", status)) continue;
@@ -463,8 +537,14 @@ VerdictMap readVerdicts(std::istream& in) {
         // matches no property text and is therefore not replayed. That is the
         // whole of the migration: re-run --prove and it is decided again.
         field(object, "content", content);
+        // The environment reads the same way, with one difference that
+        // matters for the migration: an instance with no premises and no
+        // assumptions has an EMPTY environment, so an older record of such a
+        // landing matches and is replayed rather than being retired for a
+        // field it could not have carried.
+        field(object, "environment", environment);
         verdicts[veval::transport::proofKey(instance, property)] = {
-            status, detail, content};
+            status, detail, content, environment};
     }
     return verdicts;
 }

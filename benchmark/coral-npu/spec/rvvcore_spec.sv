@@ -254,6 +254,57 @@ module rvvcore_spec(
     );
 
     // =====================================================================
+    // reset-contract
+    //
+    // AN ENVIRONMENT FACT, NOT A PROMISE THIS HARDWARE MAKES, and the only
+    // entry of that kind in this file. Everything else here is intent: what
+    // `RvvCore' owes its host. This is the other direction -- what the HOST
+    // owes `RvvCore' -- and it is stated once, at the chip's outermost
+    // boundary, because that is where a chip's reset protocol is a fact
+    // about the chip rather than a guess about a submodule.
+    //
+    // THE ACCOUNTING RULE (ruling D1, 2026-08-02). A reset-contract entry is
+    // never counted as an intent, never appears in a chip table, and carries
+    // no `semantic_class:' line -- which is why this banner has none, and
+    // why scripts/table.py skips the label rather than raising its
+    // missing-class complaint over it.
+    //
+    // WHAT IT SAYS. `rstn' is asserted at the initial instant. Nothing more:
+    // it does NOT say reset is released afterwards, and it does not forbid
+    // reset being asserted again. That matters here more than anywhere,
+    // because `rvvcore_reset_no_inst_accept' below is a question about what
+    // this core does WHILE HELD IN RESET, and under a one-shot reset -- the
+    // semantics EBMC's own `--reset' implements, true at cycle 0 and false
+    // ever after -- that question could never be answered at all. The tool
+    // reads this body at the initial instant only; the kind carries the
+    // meaning, `assume property' is merely the channel that carries it down
+    // the hierarchy, SVA having no spelling for "at time zero".
+    //
+    // WHAT IT DOES NOT DO. It zeroes no register. A submodule's power-on
+    // state stays free except where this core's own reset logic makes it
+    // otherwise, which for coral is an asynchronous active-low reset arm
+    // (RvvFrontEnd.sv:326-347) that takes effect through the transition
+    // relation. Where that arm leaves a field unassigned -- and
+    // `config_state_q.lmul_orig' is such a field -- the flip-flop stays free
+    // and whatever that refutes is a finding about the RTL, not a gap to be
+    // plugged with an assumption nobody can source.
+    //
+    // entry_class:           environment-fact
+    // environment_fact:      reset-contract
+    // reset_port:            rstn
+    // reset_polarity:        active-low
+    // reset_style:           asynchronous
+    // evidence_origin:       design-declaration
+    // evidence_locator:      RvvCore.sv:24 (the port); RvvFrontEnd.sv:326-327
+    //                        (`always_ff @(posedge clk or negedge rstn)' with
+    //                        an `if (!rstn)' arm -- the family every
+    //                        sequential block in this design belongs to)
+    // evidence_independence: false
+    // =====================================================================
+
+    reset_contract_power_on: assume property (@(posedge clk) !rstn);
+
+    // =====================================================================
     // reset-behaviour
     //
     // A coprocessor held in reset owes its host exactly one thing: silence.

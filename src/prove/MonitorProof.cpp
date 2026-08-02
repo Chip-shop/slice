@@ -94,7 +94,8 @@ Verdict verdictOf(const ebmc_propertiest::propertyt& property) {
 ProofResult prove(frontend::ElaboratedDesign& design,
                   const automaton::Monitor& monitor,
                   const ProveOptions& options,
-                  const std::vector<automaton::Monitor>& assumptions) {
+                  const std::vector<automaton::Monitor>& assumptions,
+                  const Environment& environment) {
     ProofResult result;
     auto started = std::chrono::steady_clock::now();
 
@@ -226,6 +227,30 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                 and_exprt{system.trans_expr.invar(),
                           not_exprt{copy.errorSignal}};
         }
+
+        // THE DERIVED ENVIRONMENT (PLAN-3a, ruling D1). Two conjunctions, and
+        // which one a premise joins is its meaning.
+        //
+        // invar() holds at every instant, which is what a tie-off and a clamp
+        // say: the parent binds this input to that constant, or drives it
+        // through that clamp, for as long as the module runs.
+        //
+        // init() holds at the initial instant and says nothing about any
+        // other, which is what a reset contract says. Note what this does NOT
+        // do: it does not zero a single register. `!rstn' at the initial
+        // instant reaches the flip-flops through the design's own reset
+        // logic and through nothing else -- one clock edge later for a
+        // transition system, since a transition relation has no way to
+        // express an asynchronous clear of the state it starts in. So a
+        // property refuted AT CYCLE 0 by a free register stays refuted, and
+        // that is the truthful answer rather than a hole plugged with an
+        // invented register-zero assumption.
+        for (const auto& always : environment.always)
+            system.trans_expr.invar() =
+                and_exprt{system.trans_expr.invar(), always};
+        for (const auto& initial : environment.initial)
+            system.trans_expr.init() =
+                and_exprt{system.trans_expr.init(), initial};
 
         // Reaching the error signal is the property failing: the automaton
         // was built for its negation.

@@ -15,6 +15,7 @@
 #include "transport/Certificate.h"
 #include "transport/ConnectionMap.h"
 #include "transport/ModuleSpec.h"
+#include "prove/Environment.h"
 #include "prove/MonitorProof.h"
 #include "prove/ProductProof.h"
 #include "evaluate/Evaluation.h"
@@ -609,6 +610,28 @@ int runTransport(const Invocation& invocation) {
     else
         veval::transport::writeText(transports, std::cout);
 
+    // THE ENVIRONMENT, computed ONCE for the run and read by three places:
+    // the prover (what an attempt may stand on), the verdict record (what it
+    // stood on, so a change retires the answer) and the product (what a
+    // reader is told it stood on). One computation, so the three can never
+    // describe different environments.
+    namespacet environmentNs(design.transitionSystem().symbol_table);
+    auto environment = veval::prove::environment(
+        transports, edges, design.transitionSystem(), environmentNs);
+
+    std::map<std::string, std::string> environmentFingerprint;
+    std::map<std::string, std::vector<std::string>> environmentShown;
+    for (const auto& [instance, own] : environment) {
+        environmentFingerprint[instance] =
+            veval::transport::fingerprintOf(own.digest);
+        for (const auto& premise : own.premises)
+            // The tie-offs are already written out as statements of the
+            // module; listing them again as prose would be the same fact
+            // twice in one file.
+            if (premise.source != veval::prove::Premise::Source::TieOff)
+                environmentShown[instance].push_back(premise.shown);
+    }
+
     // THE VERDICTS. Loaded before the product is written and merged into it,
     // so that regenerating a product does not silently downgrade every
     // `proof:' line back to unknown: the tool's product must stay rebuildable
@@ -647,6 +670,7 @@ int runTransport(const Invocation& invocation) {
         // monolithic proof, which is what this tool is measured against.
         proveOptions.wholeDesignInstance =
             veval::prove::wholeDesignInstance(edges);
+        proveOptions.environment = environment;
 
         auto fresh =
             veval::prove::proveProducts(transports, proveOptions, std::cerr);
@@ -665,6 +689,13 @@ int runTransport(const Invocation& invocation) {
             if (found == fresh.end()) continue;
             found->second.content =
                 veval::transport::propertyFingerprint(transport, proofNs);
+            // And what it was allowed to stand on. Same map the product reads
+            // when it decides whether to replay this answer.
+            auto environmentAt = environmentFingerprint.find(transport.instance);
+            found->second.environment =
+                environmentAt == environmentFingerprint.end()
+                    ? std::string()
+                    : environmentAt->second;
         }
 
         for (const auto& [key, line] : fresh) verdicts[key] = line;
@@ -686,8 +717,18 @@ int runTransport(const Invocation& invocation) {
         productOptions.outDir = invocation.outPath;
         productOptions.boundary = invocation.options.top;
         productOptions.boundarySpecPath = boundarySpecPath(invocation.options);
-        productOptions.boundaryProperties = set.monitors.size();
+        // How many properties the boundary states -- reset contracts NOT
+        // among them. They are environment facts: never an intent, never a
+        // row in a chip table, never a denominator (ruling D1's accounting
+        // rule), so the ledger every product file opens with does not count
+        // them either.
+        std::size_t stated = 0;
+        for (const auto& monitor : set.monitors)
+            if (!monitor.isResetContract) stated++;
+        productOptions.boundaryProperties = stated;
         productOptions.proofs = verdicts;
+        productOptions.environmentFingerprint = environmentFingerprint;
+        productOptions.environmentShown = environmentShown;
 
         auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
                                                         productOptions);
@@ -758,11 +799,18 @@ int runProve(const Invocation& invocation) {
         monitors, edges, aliases, {},
         veval::transport::blackboxInstances(design.transitionSystem(), edges));
 
+    namespacet environmentNs(design.transitionSystem().symbol_table);
+    auto environment = veval::prove::environment(
+        transports, edges, design.transitionSystem(), environmentNs);
+
     std::size_t decided = 0, held = 0, assumed = 0;
 
     for (const auto& transport : transports) {
         if (transport.result == veval::transport::TransportResult::Blocked)
             continue;
+        // Not an obligation and not a landing: an environment fact, already
+        // turned into a premise. See prove/Environment.h.
+        if (transport.isResetContract) continue;
 
         // An assumption is not an obligation. A module cannot be asked to
         // establish something about signals it only receives, and asking
@@ -833,8 +881,15 @@ int runProve(const Invocation& invocation) {
                     veval::transport::rerootToChild(other, childScope));
             }
 
-            auto result =
-                veval::prove::prove(child, rerooted, proveOptions, given);
+            auto found = environment.find(transport.instance);
+            auto premises = found == environment.end()
+                                ? veval::prove::Environment{}
+                                : veval::prove::forChild(
+                                      found->second, transport.instance,
+                                      childScope);
+
+            auto result = veval::prove::prove(child, rerooted, proveOptions,
+                                              given, premises);
 
             decided++;
             if (result.verdict == veval::prove::Verdict::Proved ||
