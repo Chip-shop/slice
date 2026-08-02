@@ -143,7 +143,9 @@ BLACKBOX-INTERFACE 能发;expr2verilog 位选差一已修(vendored)。
 ## 4c. 2026-08-03:证明轮口径全齐(Leiqi 逐题裁定)
 
 - **标准**:k-induction = proved 的唯一来源;BMC 当侦察(默认查 20 拍),
-  两者都戴表;三种回答的占比不猜、跑出来入表。
+  两者都戴表;**BMC 干净是独立结果**(裁定追加 2026-08-03):proof 行四值
+  proved / refuted / **bounded-clean (k=N)** / unknown,bounded-clean 如实
+  进 Result 与表,永不冒充 proved;占比不猜、跑出来入表。
 - **预算**:每次尝试 k-induction 60s / BMC 30s / 内存硬顶 8GB(进程级
   RLIMIT),超即记 unknown(带原因);全部命令行可调(2d 的 --prove-*)。
 - **调度**:串行一次一个,不造调度器;首轮实测分布后再调。
