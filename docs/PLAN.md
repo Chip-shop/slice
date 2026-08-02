@@ -140,6 +140,22 @@ BLACKBOX-INTERFACE 能发;expr2verilog 位选差一已修(vendored)。
   6. A6 全量(等证书 intern 裁定)
   7. ext_20260801 批(独立 top、独立 run,照实报)
 
+## 4b. 2026-08-02 深夜:讨论迁址 + 两个新工作项
+
+**讨论迁址**:实验/工具/论文的一切讨论移至 Papers 仓
+`2027_ASPLOS/DISCUSSION.md`(远端 agent 已并档,单文件,英文;更新写成
+带日期的节,commit 并 push)。veval 数字仍以本仓 `docs/report.md` 为准。
+
+**类合并 17→9 已落地**(`3ffc3de`;17 类状态在 `fc8236c`),审核档
+report.md §九,Leiqi 读审待回。
+
+**新工作项(待立任务书):**
+1. **coral 顶层立 instruction-legality 族**——Leiqi 更正:coral-npu 是
+   一个 benchmark、顶层是 RvvCore;decode 的 193 条指令合法性不广播,
+   顶层现只有 2 条。下一份 coral spec 任务书的对象。
+2. **Trainium2 第四 benchmark**——Leiqi 宣布;来源/边界/证据等级三问
+   待答,答完按标准布局(rtl/netlist/spec/config.mk)立项。
+
 ## 4a. 2026-08-01 深夜追加裁定(逐题过完的后半场)
 
 - **拼接穿透必须做**(PLAN-2c):双 Opus job 背对背(实现/测试互不可见),
