@@ -142,7 +142,7 @@ data_out_valid、reg_waddr/stored_reg_waddr[2:0]。审计结论:六个空类各�
 | execution-state-sequencing | 2 |
 | numeric-format | 2 |
 
-## coral-npu 嵌套 decode 边界(= decode_ari_spec,2 → 4 → 16 → 19 → 21 → 59 条)
+## coral-npu 嵌套 decode 边界(= decode_ari_spec,2 → 4 → 16 → 19 → 21 → 59 → 210 条)
 
 **这个边界是次级诊断视图,不进芯片表**(2026-08-01 裁定 E3):coral 的芯片
 表只有顶层 `RvvCore`(下一节),decode 与它是**嵌套的两个视图**,两表并排、
@@ -185,7 +185,7 @@ vd=[66:62]。参照:RVV v1.0 手册在
 | interface-handshake | **理由**:无 ready/背压,inst_valid 单向 |
 | payload-stability | **理由**:组合译码同拍消费,无 stall/hold 语义 |
 | transaction-legality | **理由**:无总线/通道 |
-| encoding-legality | 1+1**+38**(1e T10:§19 整数清单 OPIVV 列 38 行 × `LCMD_t` 宽度字段,全枚举;CLAUSES.md §4 的全量条款战役仍是独立工作项) |
+| encoding-legality | 1+1**+38**(1e T10:§19 整数清单 OPIVV 列 38 行 × `LCMD_t` 宽度字段,全枚举)**+151**(1f T10b:OPIVX 40 / OPIVI 29 / OPMVV 48 / OPMVX 34,逐列派生见本文末"计划 1f"节;CLAUSES.md §4 的全量条款战役仍是独立工作项)= **191** |
 | build-configuration-legality | 1+5 **→ 裁定 E4 后拆为 2**(`coral_zve32x_no_fp_decode`、`coral_zve32x_no_sew64_decode`:本 build 编译进了什么) |
 | configuration-state-legality(新类) | **4 + 裁定 E1 新增 1 = 5**(`coral_vill_rejects_arithmetic`、`coral_valid_vsew_defined`、`coral_valid_lmul_supported`、`coral_valid_lmul_supported_arch`、`coral_vl_within_build_max`:运行时 vtype/vl 状态) |
 | issue-exclusivity | **理由**:一进一出,无并行发射字段 |
@@ -765,6 +765,12 @@ spec、PLENA 四份)哈希不变;E1 只新增两条。核对输出贴在
 的宽度出处要回到 §11/§12 各自的正文句;这是一张**独立的表**,不是本轮这张表的
 剩余格子。列出在此以免它被当成"漏了"。
 
+> **2026-08-02 补记(计划 1f)**:上面这张"独立的表"已经做完,实测 **153 格**
+> (不是"约 150"),written 151 / 留在清单里不写 2。逐列占用行清单、逐格去向与
+> 不写的两格的理由,见本文件末尾的**"计划 1f:coral 另外四列"**节。上面这段
+> 保留原文不改,因为它写的判断(四列是另一张表、宽度出处必须回条款正文)正是
+> 1f 必须遵守的那条,做完之后它依然成立。
+
 ## coral-npu 顶层(top = `RvvCore`)
 
 | # | 联动表 | 成员数 | 全枚举/代表 | 判据结论 | 去向 |
@@ -803,3 +809,241 @@ spec 的族注释与上表);既有 218 条逐字节不动,零重复 body,每条�
 `semantic_class`(用 `scripts/table.py` 的 `kinds()` 静态复核过,未跑任何 transport)。
 
 **没有跑动**:语法与落地数归收口批次的验收跑,本计划按授权不 transport、不 make。
+
+## 计划 1f:coral 另外四列(OPIVX / OPIVI / OPMVV / OPMVX)的逐列派生与去向
+
+**派生方法(验收可独立重做)**:`pdftotext -layout` 抽 `Papers/MyPapers/2027_ASPLOS/RelatedWork/riscv-v-spec-1.0.pdf` 的 §19 整数清单,按页块内 funct6 三簇列位切块,逐行读 V/X/I 标记。**自检**:同一支脚本对 OPIVV 列给出的占用行是 **38 行且与 1e 已写的 38 条逐格相同**——脚本先在已知答案上对过表,再用于四个新列。四列占用格合计 **153**(不是任务书里估的“约 150”)。
+
+**逐列宽度规则(为什么四列不是同一张表)**:§5 决定第二源操作数的形态,形态决定条款能定住什么。OPIVX/OPMVX 的 vs1 字段是 `rs1`(标量,值经 `inst[61:30]` 到达边界),OPIVI 的是 5 位立即数——§5.2 只给**向量**操作数分配 EEW,§11/§12/§14/§15/§16 也没有任何一句给标量或立即数定宽度,故这三列**一律不写 `eew_vs1`**(`LCMD_t` 声明了该字段也提供 `EEW_NONE`,但那是**设计**对一个标准没问过的问题的回答,按方向铁律“无外部出处则不写”)。只有 OPMVV 的 vs1 是向量寄存器,该列逐条写满三个字段。
+
+### OPIVX 列(funct3 = 3'b100,§10.1 Table 15):占用 40 格,written 40,留清单不写 0
+
+| §19 行(funct6) | 助记符 | 定宽度的条款 | 写进 lcmd 的字段 | 标签 |
+|---|---|---|---|---|
+| `000000` | vadd | §11.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vadd_vx` |
+| `000010` | vsub | §11.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsub_vx` |
+| `000011` | vrsub | §11.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vrsub_vx` |
+| `000100` | vminu | §11.9; §5.2 | vd=SEW / vs2=SEW | `coral_map_vminu_vx` |
+| `000101` | vmin | §11.9; §5.2 | vd=SEW / vs2=SEW | `coral_map_vmin_vx` |
+| `000110` | vmaxu | §11.9; §5.2 | vd=SEW / vs2=SEW | `coral_map_vmaxu_vx` |
+| `000111` | vmax | §11.9; §5.2 | vd=SEW / vs2=SEW | `coral_map_vmax_vx` |
+| `001001` | vand | §11.5; §5.2 | vd=SEW / vs2=SEW | `coral_map_vand_vx` |
+| `001010` | vor | §11.5; §5.2 | vd=SEW / vs2=SEW | `coral_map_vor_vx` |
+| `001011` | vxor | §11.5; §5.2 | vd=SEW / vs2=SEW | `coral_map_vxor_vx` |
+| `001100` | vrgather | §16.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vrgather_vx` |
+| `001110` | vslideup | §16.3.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vslideup_vx` |
+| `001111` | vslidedown | §16.3.2; §5.2 | vd=SEW / vs2=SEW | `coral_map_vslidedown_vx` |
+| `010000` | vadc | §11.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vadc_vx` |
+| `010001` | vmadc | §11.4; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmadc_vx` |
+| `010010` | vsbc | §11.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsbc_vx` |
+| `010011` | vmsbc | §11.4; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsbc_vx` |
+| `010111` | vmerge/vmv | §11.15; §11.16; §5.2 | vd=SEW | `coral_map_vmerge_vmv_vx` |
+| `011000` | vmseq | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmseq_vx` |
+| `011001` | vmsne | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsne_vx` |
+| `011010` | vmsltu | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsltu_vx` |
+| `011011` | vmslt | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmslt_vx` |
+| `011100` | vmsleu | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsleu_vx` |
+| `011101` | vmsle | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsle_vx` |
+| `011110` | vmsgtu | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsgtu_vx` |
+| `011111` | vmsgt | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsgt_vx` |
+| `100000` | vsaddu | §12.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsaddu_vx` |
+| `100001` | vsadd | §12.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsadd_vx` |
+| `100010` | vssubu | §12.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vssubu_vx` |
+| `100011` | vssub | §12.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vssub_vx` |
+| `100101` | vsll | §11.6; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsll_vx` |
+| `100111` | vsmul | §12.3; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsmul_vx` |
+| `101000` | vsrl | §11.6; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsrl_vx` |
+| `101001` | vsra | §11.6; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsra_vx` |
+| `101010` | vssrl | §12.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vssrl_vx` |
+| `101011` | vssra | §12.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vssra_vx` |
+| `101100` | vnsrl | §11.7; §5.2 | vd=SEW / vs2=2*SEW | `coral_map_vnsrl_vx` |
+| `101101` | vnsra | §11.7; §5.2 | vd=SEW / vs2=2*SEW | `coral_map_vnsra_vx` |
+| `101110` | vnclipu | §12.5; §5.2 | vd=SEW / vs2=2*SEW | `coral_map_vnclipu_vx` |
+| `101111` | vnclip | §12.5; §5.2 | vd=SEW / vs2=2*SEW | `coral_map_vnclip_vx` |
+
+### OPIVI 列(funct3 = 3'b011,§10.1 Table 15):占用 29 格,written 29,留清单不写 0
+
+| §19 行(funct6) | 助记符 | 定宽度的条款 | 写进 lcmd 的字段 | 标签 |
+|---|---|---|---|---|
+| `000000` | vadd | §11.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vadd_vi` |
+| `000011` | vrsub | §11.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vrsub_vi` |
+| `001001` | vand | §11.5; §5.2 | vd=SEW / vs2=SEW | `coral_map_vand_vi` |
+| `001010` | vor | §11.5; §5.2 | vd=SEW / vs2=SEW | `coral_map_vor_vi` |
+| `001011` | vxor | §11.5; §5.2 | vd=SEW / vs2=SEW | `coral_map_vxor_vi` |
+| `001100` | vrgather | §16.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vrgather_vi` |
+| `001110` | vslideup | §16.3.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vslideup_vi` |
+| `001111` | vslidedown | §16.3.2; §5.2 | vd=SEW / vs2=SEW | `coral_map_vslidedown_vi` |
+| `010000` | vadc | §11.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vadc_vi` |
+| `010001` | vmadc | §11.4; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmadc_vi` |
+| `010111` | vmerge/vmv | §11.15; §11.16; §5.2 | vd=SEW | `coral_map_vmerge_vmv_vi` |
+| `011000` | vmseq | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmseq_vi` |
+| `011001` | vmsne | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsne_vi` |
+| `011100` | vmsleu | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsleu_vi` |
+| `011101` | vmsle | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsle_vi` |
+| `011110` | vmsgtu | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsgtu_vi` |
+| `011111` | vmsgt | §11.8; §5.2 | vd=EEW1 / vs2=SEW | `coral_map_vmsgt_vi` |
+| `100000` | vsaddu | §12.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsaddu_vi` |
+| `100001` | vsadd | §12.1; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsadd_vi` |
+| `100101` | vsll | §11.6; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsll_vi` |
+| `100111` | vmv<nr>r | §16.6 | vd=SEW / vs2=SEW | `coral_map_vmvnrr_vi` |
+| `101000` | vsrl | §11.6; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsrl_vi` |
+| `101001` | vsra | §11.6; §5.2 | vd=SEW / vs2=SEW | `coral_map_vsra_vi` |
+| `101010` | vssrl | §12.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vssrl_vi` |
+| `101011` | vssra | §12.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vssra_vi` |
+| `101100` | vnsrl | §11.7; §5.2 | vd=SEW / vs2=2*SEW | `coral_map_vnsrl_vi` |
+| `101101` | vnsra | §11.7; §5.2 | vd=SEW / vs2=2*SEW | `coral_map_vnsra_vi` |
+| `101110` | vnclipu | §12.5; §5.2 | vd=SEW / vs2=2*SEW | `coral_map_vnclipu_vi` |
+| `101111` | vnclip | §12.5; §5.2 | vd=SEW / vs2=2*SEW | `coral_map_vnclip_vi` |
+
+### OPMVV 列(funct3 = 3'b010,§10.1 Table 15):占用 50 格,written 48,留清单不写 2
+
+| §19 行(funct6) | 助记符 | 定宽度的条款 | 写进 lcmd 的字段 | 标签 |
+|---|---|---|---|---|
+| `000000` | vredsum | §14.1; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vredsum_mvv` |
+| `000001` | vredand | §14.1; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vredand_mvv` |
+| `000010` | vredor | §14.1; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vredor_mvv` |
+| `000011` | vredxor | §14.1; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vredxor_mvv` |
+| `000100` | vredminu | §14.1; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vredminu_mvv` |
+| `000101` | vredmin | §14.1; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vredmin_mvv` |
+| `000110` | vredmaxu | §14.1; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vredmaxu_mvv` |
+| `000111` | vredmax | §14.1; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vredmax_mvv` |
+| `001000` | vaaddu | §12.2; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vaaddu_mvv` |
+| `001001` | vaadd | §12.2; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vaadd_mvv` |
+| `001010` | vasubu | §12.2; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vasubu_mvv` |
+| `001011` | vasub | §12.2; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vasub_mvv` |
+| `010000` | VWXUNARY0 | — | — | **不写**:§19 Table 21 三个成员(vmv.x.s / vcpop.m / vfirst.m)都写标量 x 寄存器,`eew_vd` 无条款可依;vs2 的宽度三者不一致(§16.1 是 SEW,§15.2/§15.3 是掩码即 EEW=1)。整格没有共同字段,按“不许照列内其他行类推”留在清单 |
+| `010010` | VXUNARY0 | §11.3; §5.2 | vd=SEW | `coral_map_vxunary0_mvv` |
+| `010100` | VMUNARY0 | — | — | **不写**:§19 Table 27 五个成员,vd 与 vs2 **两个字段都打架**——vmsbf/vmsof/vmsif(§15.4-§15.6)vd/vs2 皆掩码,viota.m(§15.8)vs2 掩码而 vd 是 SEW,vid.v(§15.9)vd 是 SEW 且**根本没有 vs2 操作数**(该字段必须为 v0 否则编码保留)。整格无共同字段,留在清单 |
+| `010111` | vcompress | §16.5; §5.2 | vd=SEW / vs2=SEW / vs1=EEW1 | `coral_map_vcompress_mvv` |
+| `011000` | vmandnot | §15.1; §5.2 | vd=EEW1 / vs2=EEW1 / vs1=EEW1 | `coral_map_vmandnot_mvv` |
+| `011001` | vmand | §15.1; §5.2 | vd=EEW1 / vs2=EEW1 / vs1=EEW1 | `coral_map_vmand_mvv` |
+| `011010` | vmor | §15.1; §5.2 | vd=EEW1 / vs2=EEW1 / vs1=EEW1 | `coral_map_vmor_mvv` |
+| `011011` | vmxor | §15.1; §5.2 | vd=EEW1 / vs2=EEW1 / vs1=EEW1 | `coral_map_vmxor_mvv` |
+| `011100` | vmornot | §15.1; §5.2 | vd=EEW1 / vs2=EEW1 / vs1=EEW1 | `coral_map_vmornot_mvv` |
+| `011101` | vmnand | §15.1; §5.2 | vd=EEW1 / vs2=EEW1 / vs1=EEW1 | `coral_map_vmnand_mvv` |
+| `011110` | vmnor | §15.1; §5.2 | vd=EEW1 / vs2=EEW1 / vs1=EEW1 | `coral_map_vmnor_mvv` |
+| `011111` | vmxnor | §15.1; §5.2 | vd=EEW1 / vs2=EEW1 / vs1=EEW1 | `coral_map_vmxnor_mvv` |
+| `100000` | vdivu | §11.11; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vdivu_mvv` |
+| `100001` | vdiv | §11.11; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vdiv_mvv` |
+| `100010` | vremu | §11.11; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vremu_mvv` |
+| `100011` | vrem | §11.11; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vrem_mvv` |
+| `100100` | vmulhu | §11.10; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vmulhu_mvv` |
+| `100101` | vmul | §11.10; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vmul_mvv` |
+| `100110` | vmulhsu | §11.10; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vmulhsu_mvv` |
+| `100111` | vmulh | §11.10; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vmulh_mvv` |
+| `101001` | vmadd | §11.13; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vmadd_mvv` |
+| `101011` | vnmsub | §11.13; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vnmsub_mvv` |
+| `101101` | vmacc | §11.13; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vmacc_mvv` |
+| `101111` | vnmsac | §11.13; §5.2 | vd=SEW / vs2=SEW / vs1=SEW | `coral_map_vnmsac_mvv` |
+| `110000` | vwaddu | §11.2; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwaddu_mvv` |
+| `110001` | vwadd | §11.2; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwadd_mvv` |
+| `110010` | vwsubu | §11.2; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwsubu_mvv` |
+| `110011` | vwsub | §11.2; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwsub_mvv` |
+| `110100` | vwaddu.w | §11.2; §5.2 | vd=2*SEW / vs2=2*SEW / vs1=SEW | `coral_map_vwaddu_w_mvv` |
+| `110101` | vwadd.w | §11.2; §5.2 | vd=2*SEW / vs2=2*SEW / vs1=SEW | `coral_map_vwadd_w_mvv` |
+| `110110` | vwsubu.w | §11.2; §5.2 | vd=2*SEW / vs2=2*SEW / vs1=SEW | `coral_map_vwsubu_w_mvv` |
+| `110111` | vwsub.w | §11.2; §5.2 | vd=2*SEW / vs2=2*SEW / vs1=SEW | `coral_map_vwsub_w_mvv` |
+| `111000` | vwmulu | §11.12; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwmulu_mvv` |
+| `111010` | vwmulsu | §11.12; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwmulsu_mvv` |
+| `111011` | vwmul | §11.12; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwmul_mvv` |
+| `111100` | vwmaccu | §11.14; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwmaccu_mvv` |
+| `111101` | vwmacc | §11.14; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwmacc_mvv` |
+| `111111` | vwmaccsu | §11.14; §5.2 | vd=2*SEW / vs2=SEW / vs1=SEW | `coral_map_vwmaccsu_mvv` |
+
+### OPMVX 列(funct3 = 3'b110,§10.1 Table 15):占用 34 格,written 34,留清单不写 0
+
+| §19 行(funct6) | 助记符 | 定宽度的条款 | 写进 lcmd 的字段 | 标签 |
+|---|---|---|---|---|
+| `001000` | vaaddu | §12.2; §5.2 | vd=SEW / vs2=SEW | `coral_map_vaaddu_mvx` |
+| `001001` | vaadd | §12.2; §5.2 | vd=SEW / vs2=SEW | `coral_map_vaadd_mvx` |
+| `001010` | vasubu | §12.2; §5.2 | vd=SEW / vs2=SEW | `coral_map_vasubu_mvx` |
+| `001011` | vasub | §12.2; §5.2 | vd=SEW / vs2=SEW | `coral_map_vasub_mvx` |
+| `001110` | vslide1up | §16.3.3; §5.2 | vd=SEW / vs2=SEW | `coral_map_vslide1up_mvx` |
+| `001111` | vslide1down | §16.3.4; §5.2 | vd=SEW / vs2=SEW | `coral_map_vslide1down_mvx` |
+| `010000` | VRXUNARY0 | §16.1; §5.2 | vd=SEW | `coral_map_vmv_s_x_mvx` |
+| `100000` | vdivu | §11.11; §5.2 | vd=SEW / vs2=SEW | `coral_map_vdivu_mvx` |
+| `100001` | vdiv | §11.11; §5.2 | vd=SEW / vs2=SEW | `coral_map_vdiv_mvx` |
+| `100010` | vremu | §11.11; §5.2 | vd=SEW / vs2=SEW | `coral_map_vremu_mvx` |
+| `100011` | vrem | §11.11; §5.2 | vd=SEW / vs2=SEW | `coral_map_vrem_mvx` |
+| `100100` | vmulhu | §11.10; §5.2 | vd=SEW / vs2=SEW | `coral_map_vmulhu_mvx` |
+| `100101` | vmul | §11.10; §5.2 | vd=SEW / vs2=SEW | `coral_map_vmul_mvx` |
+| `100110` | vmulhsu | §11.10; §5.2 | vd=SEW / vs2=SEW | `coral_map_vmulhsu_mvx` |
+| `100111` | vmulh | §11.10; §5.2 | vd=SEW / vs2=SEW | `coral_map_vmulh_mvx` |
+| `101001` | vmadd | §11.13; §5.2 | vd=SEW / vs2=SEW | `coral_map_vmadd_mvx` |
+| `101011` | vnmsub | §11.13; §5.2 | vd=SEW / vs2=SEW | `coral_map_vnmsub_mvx` |
+| `101101` | vmacc | §11.13; §5.2 | vd=SEW / vs2=SEW | `coral_map_vmacc_mvx` |
+| `101111` | vnmsac | §11.13; §5.2 | vd=SEW / vs2=SEW | `coral_map_vnmsac_mvx` |
+| `110000` | vwaddu | §11.2; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwaddu_mvx` |
+| `110001` | vwadd | §11.2; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwadd_mvx` |
+| `110010` | vwsubu | §11.2; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwsubu_mvx` |
+| `110011` | vwsub | §11.2; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwsub_mvx` |
+| `110100` | vwaddu.w | §11.2; §5.2 | vd=2*SEW / vs2=2*SEW | `coral_map_vwaddu_w_mvx` |
+| `110101` | vwadd.w | §11.2; §5.2 | vd=2*SEW / vs2=2*SEW | `coral_map_vwadd_w_mvx` |
+| `110110` | vwsubu.w | §11.2; §5.2 | vd=2*SEW / vs2=2*SEW | `coral_map_vwsubu_w_mvx` |
+| `110111` | vwsub.w | §11.2; §5.2 | vd=2*SEW / vs2=2*SEW | `coral_map_vwsub_w_mvx` |
+| `111000` | vwmulu | §11.12; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwmulu_mvx` |
+| `111010` | vwmulsu | §11.12; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwmulsu_mvx` |
+| `111011` | vwmul | §11.12; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwmul_mvx` |
+| `111100` | vwmaccu | §11.14; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwmaccu_mvx` |
+| `111101` | vwmacc | §11.14; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwmacc_mvx` |
+| `111110` | vwmaccus | §11.14; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwmaccus_mvx` |
+| `111111` | vwmaccsu | §11.14; §5.2 | vd=2*SEW / vs2=SEW | `coral_map_vwmaccsu_mvx` |
+### 归因与对账(计划 1f)
+
+| 列 | funct3 | 占用格 | written | 留清单不写 | inapplicable-by-configuration |
+|---|---|---:|---:|---:|---:|
+| OPIVX | `3'b100` | 40 | 40 | 0 | 0 |
+| OPIVI | `3'b011` | 29 | 29 | 0 | 0 |
+| OPMVV | `3'b010` | 50 | 48 | **2** | 0 |
+| OPMVX | `3'b110` | 34 | 34 | 0 | 0 |
+| **合计** | | **153** | **151** | **2** | **0** |
+
+**为什么 inapplicable-by-configuration 是 0 格**:CLAUSES.md §2 逐句引了 §18.2——
+Zve32x 强制**全部** §11 整数、§12 定点、§14.1/§14.2 整数归约、§15 掩码、
+§16∖§16.2 置换。这四列的每一格都落在这些章里,没有一格是被 profile 划走的
+(被划走的是 §13、§14.3/§14.4、§16.2 与 EEW=64,它们全在 OPFVV/OPFVF 两列,
+已由既有的 `coral_zve32x_no_fp_decode` 一条覆盖)。所以本轮**没有** inapplicable
+去向可记——这是查过条款得出的 0,不是没查。
+
+**近重复**:同 funct6 不同列 = 不同指令 = 另立一条(最典型的是 funct6 `100111`:
+V/X 列是 vsmul(§12.3),I 列是 vmv<nr>r.v(§16.6),两条不同条款、两套不同宽度
+规则);同列同 funct6 全库零出现(逐条读 funct3/funct6 常量核过)。标签按列加
+后缀 `_vx`/`_vi`/`_mvv`/`_mvx`,无后缀的 `coral_map_*` 是 1e 的 OPIVV 列。
+静态复核:`decode_ari_spec.sv` **properties=210 / duplicate-bodies=0 /
+labels-unique=true**,210 条全部能读出 `semantic_class`(`scripts/table.py` 的
+`kinds()`),括号逐条与全文件均配平。
+
+**与既有保留格族的交叉自检**(顺手做的,五条全对):本轮派生出的占用集合说
+`010100 × OPIVV`、`000010 × OPIVI`、`110000 × OPIVX`、`001110 × OPMVV`、
+`000000 × OPMVX` 五格**都是空的**,与 PLAN-1c C2 写的五条
+`coral_reserved_*_quiet` 逐格吻合;`coral_carry_requires_mask` /
+`coral_move_requires_v0_vs2` 里列的 funct3 组合也与派生表一致。
+
+**一处如实写下的风险面**:加宽族要求 `eew_vd` = 2*SEW,SEW=32 时即 EEW=64,
+而 Zve32x 没有这个宽度(§18.2 Table 19)。这些条目都条件在 `lcmd_valid` 上,
+只说“被接受的命令必须携带什么宽度”,不说“该不该被接受”——后者是另一类
+(legality)的事,本轮不越界去写。若证明轮把其中某条变成反例,按 E5 记为发现,
+不回头放宽本文。
+
+| 文件 | 执行前 | 新增 | 执行后 | 类数 |
+|---|---:|---:|---:|---:|
+| `coral-npu/spec/decode_ari_spec.sv` | 59 | **+151** | **210** | 7(不变) |
+| 全库(含 3 个夹具与 ext 批) | 313 | +151 | **464** | — |
+
+**既有 313 条逐字节核对**(开工前 dump / 交货后 check,同一支提取脚本):
+
+```text
+benchmark/PLENA_fp_sfu/spec/fp_sfu_spec.sv baseline=9 current=9 preserved=9
+benchmark/PLENA_full/spec/ext_20260801_spec.sv baseline=4 current=4 preserved=4
+benchmark/PLENA_full/spec/plena_spec.sv baseline=167 current=167 preserved=167
+benchmark/PLENA_mcu/spec/mcu_spec.sv baseline=11 current=11 preserved=11
+benchmark/PLENA_systolic/spec/systolic_spec.sv baseline=9 current=9 preserved=9
+benchmark/coral-npu/spec/decode_ari_spec.sv baseline=59 current=210 preserved=59 added=151
+benchmark/coral-npu/spec/rvvcore_spec.sv baseline=33 current=33 preserved=33
+benchmark/tiny-tpu/spec/tpu_spec.sv baseline=21 current=21 preserved=21
+TOTAL baseline=313 current=464 preserved=313
+```
+
+无 `changed`、无 `LOST`:既有 313 条 property 本体逐字节未动。**本轮零跑动**:
+没有 transport、没有 elaborate、没有 make;只有 `pdftotext` 抽标准正文与两支
+只读的静态核对脚本。
