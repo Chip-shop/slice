@@ -108,6 +108,28 @@
 //     `sew', `lmul_orig', `ta' and `ma' keep the rejected values, while RVV
 //     v1.0 §3.4.4 says "When the vill bit is set, the other XLEN-1 bits in
 //     vtype shall be zero."
+//
+// AMENDED 2026-08-03 (PLAN-1h H1), comment only, nothing above deleted: the
+// count is no longer two. Nine more properties are written here expecting to
+// be refuted, and by ONE fact rather than nine. `trap_valid_o' is driven only
+// by vill (`RvvFrontEnd.sv:356'), so the standard's requirement that certain
+// instructions raise an illegal-instruction exception when `vstart' is
+// non-zero -- §14's reductions, §15.2/15.3/15.4/15.5/15.6/15.8, §16.5 -- is
+// not implemented at all. That is a Zve32x conformance finding, since §18.2
+// mandates those very sections; it is reported once, and the nine properties
+// below root in eight clauses (§14's preamble mandates twice), not nine
+// defects -- one root cause, nine properties, eight clauses. Ruling E5 already
+// settles that such entries stay as written.
+//
+// THE SECOND THING THAT ROUND ADDED, and it is a change of shape rather than
+// a count: the instruction-supply channel now carries a legality family of
+// its own, written as ASSUMPTIONS. The four obligations listed above are what
+// this core owes its host; a supply channel also runs the other way, and what
+// the HOST owes the core is that the stream it hands over contains only
+// encodings the standard defines. The family banner in `encoding-legality'
+// derives the instruction word's field layout, with three self-checks, and
+// explains why the same clauses are assertions at the nested decode boundary
+// and assumptions here.
 
 module rvvcore_spec(
     input  logic         clk,
@@ -416,6 +438,157 @@ module rvvcore_spec(
         (!inst_valid[2] || inst_data[144:143] != 2'b11) &&
         (!inst_valid[3] || inst_data[203:202] != 2'b11));
 
+    // ---- THE SUPPLY-CHANNEL LEGALITY FAMILY ------------------------------
+    //
+    // Added 2026-08-03 (PLAN-1h H1). The ruling this family executes:
+    // instruction legality has to live at the top, because that is where it
+    // broadcasts. The nested decode boundary carries 193 instruction-legality
+    // entries and they land in exactly one module; the obligations an
+    // instruction STREAM owes an RVV core are owed at the chip edge, and this
+    // is the channel they are owed across.
+    //
+    // HOW MANY OF THOSE 193 COME ACROSS -- asked and answered rather than
+    // assumed. 189 of them -- one per OCCUPIED §19 cell -- are the mapping
+    // family, whose subject is `lcmd''s width fields. There is no `lcmd' at
+    // this boundary: what crosses here is the RAW INSTRUCTION WORD, before the
+    // frontend has read rs1 or attached any architectural state. Those 189 are
+    // not restatable here and are not restated -- that is a fact about the two
+    // boundaries, not a gap.
+    // The remaining FOUR have the raw instruction word as their subject, and
+    // each is accounted for rather than counted out: TWO are the
+    // field-dependency pair and are restated here this round, in the
+    // field-dependency section below; ONE (`rvv_opcode_defined') was already
+    // restated at this boundary in an earlier round, as
+    // `rvvcore_inst_major_opcode_defined'; and ONE
+    // (`coral_no_config_in_arithmetic') is an internal routing rule about
+    // where a configuration instruction may appear INSIDE the decoder, which
+    // belongs where it is and is not owed by the supplier.
+    //
+    // WHY THESE ARE ASSUMPTIONS WHERE THE DECODE BOUNDARY WROTE ASSERTIONS,
+    // which is the whole reason this family exists rather than being a copy.
+    // That boundary has a REFUSAL BIT: `lcmd_valid' is the decoder's entire
+    // legality verdict, so `reserved |-> !lcmd_valid' is a claim about the
+    // design. This boundary has no such bit. `trap_valid_o' is not one: the
+    // standard demands an illegal-instruction exception only where it says so
+    // in words -- vill (§3.4.4) and a non-zero vstart on the instructions
+    // listed in the illegal-encoding-inertness section below -- and about a
+    // merely RESERVED encoding it says nothing a machine must do. Asserting a
+    // trap there would be inventing a clause.
+    // What is statable here is the other face of the same clause: an
+    // instruction stream handed to an RVV core owes it that the stream
+    // contains no encoding the standard leaves unassigned. That is an
+    // obligation on the SCALAR CORE, i.e. on the environment, and an
+    // assumption is what an obligation on the environment is written as --
+    // the form `rvvcore_inst_major_opcode_defined' above already uses.
+    // So each entry below is a DIFFERENT SENTENCE from its decode-boundary
+    // counterpart: different boundary, different subject (the supplier rather
+    // than the decoder), different modality. Per the PLAN-1f rule that makes
+    // it a new entry, and the counterpart is named on each so the pair can be
+    // read together.
+    //
+    // THE INSTRUCTION WORD AT THIS BOUNDARY, DERIVED RATHER THAN ASSERTED.
+    // `RvvFrontEnd' declares the port `input RVVInstruction [N-1:0]
+    // inst_data_i' (RvvFrontEnd.sv:38) and `RvvCore' forwards the same
+    // declaration outward (RvvCore.sv:33) with `N = 4' (RvvCore.sv:15).
+    // `RVVInstruction' is the packed struct `{pc[`PC_WIDTH-1:0], opcode[1:0],
+    // bits[24:0]}' (rvv_backend.svh:90-95) and `PC_WIDTH = 32'
+    // (rvv_backend_define.svh:100), so one element is 32 + 2 + 25 = 59 bits
+    // and the port is 4 x 59 = 236 bits.
+    //   SELF-CHECK ONE: the wrapper's port is declared `inst_data[235:0]',
+    //   which is 236 bits. The two numbers agree, and that agreement is what
+    //   makes the rest of this derivation checkable rather than asserted.
+    // A packed array puts element 0 in the LEAST significant bits, so lane k
+    // is `inst_data[59k+58 : 59k]', and inside a lane pc = [59k+58:59k+27],
+    // opcode = [59k+26:59k+25], bits = [59k+24:59k]. `bits' is insn[31:7] (the
+    // struct's own comment), so insn[n] = inst_data[59k + n - 7]:
+    //
+    //     funct6 = insn[31:26] -> inst_data[59k+24 : 59k+19]
+    //     vm     = insn[25]    -> inst_data[59k+18]
+    //     vs2    = insn[24:20] -> inst_data[59k+17 : 59k+13]
+    //     vs1    = insn[19:15] -> inst_data[59k+12 : 59k+ 8]   (rs1 / imm)
+    //     funct3 = insn[14:12] -> inst_data[59k+ 7 : 59k+ 5]
+    //     vd     = insn[11: 7] -> inst_data[59k+ 4 : 59k+ 0]   (rd)
+    //
+    //   SELF-CHECK TWO: the two ends of `bits' must land on the two ends of
+    //   the field. insn[31] -> inst_data[59k+24] and insn[7] -> inst_data[59k]
+    //   are exactly the declared bounds of `bits'.
+    //   SELF-CHECK THREE, against entries written before this table existed
+    //   and not altered for it: `rvvcore_inst_major_opcode_defined' above
+    //   reads lane 0's opcode at [26:25], and `rvvcore_scalar_operand_supplied'
+    //   reads funct3[2] at inst_data[7]. Both agree with the table.
+    //
+    // LANE 0 STANDS FOR THE CHANNEL, per this file's own convention and the
+    // justification it already gives two sections up: the four lanes are ONE
+    // ISSUE PORT REPLICATED N=4 TIMES, so one representative is written rather
+    // than four restatements of one sentence. `rvvcore_inst_major_opcode_defined'
+    // is the single exception -- it has no antecedent and is one flat
+    // conjunction -- and it is left exactly as it stands.
+    //
+    // FIVE BLANK CELLS, ONE PER COLUMN, AND DELIBERATELY NOT MORE. The §19
+    // integer listing has five columns inside this build's declared subset and
+    // each has unassigned cells. The complete occupancy of all five was
+    // derived from the standard in PLAN-1f and is recorded in
+    // `docs/benchmark-coverage.md', so the full blank set is known and could be
+    // enumerated here. Its size is RE-DERIVED here rather than quoted: five
+    // columns of 64 (funct6) cells each is 320 cells, of which 189 are occupied
+    // -- one per mapping-family entry at the decode boundary -- leaving 131
+    // blanks. It is not enumerated, for the reason the decode boundary's own
+    // reserved-blank family gives for its five: an entry per blank cell would
+    // be ONE obligation written a hundred and thirty-one
+    // times, and what makes each entry worth having is that it is a checkable
+    // citation into the printed table, which one per column already is. The
+    // five cells named below are the SAME five that boundary named, so each
+    // pair reads as one fact seen from two sides.
+    //
+    // semantic_class:        instruction-legality
+    // semantic_subclass:     encoding-legality
+    // semantic_domain:       ISA
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §19 Vector Instruction Listing (integer
+    //                        table; the per-entry lines below name the cell)
+    // evidence_independence: true
+    // reference_type:        R1
+    //
+    // The block above governs every entry down to the end of this section.
+
+    // funct6=010100 has no OPIVV instruction assigned.
+    // Counterpart at the decode boundary: `coral_reserved_opivv_quiet'.
+    // evidence_locator:      RVV v1.0 §19 (row 010100 x OPIVV is blank)
+    rvvcore_inst_no_reserved_opivv: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b000
+            |-> inst_data[24:19] != 6'b010100);
+
+    // vsub exists in OPIVV and OPIVX; its OPIVI variant is unassigned.
+    // Counterpart at the decode boundary: `coral_reserved_vsub_vi_quiet'.
+    // evidence_locator:      RVV v1.0 §19 (row 000010 x OPIVI is blank)
+    rvvcore_inst_no_reserved_opivi: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b011
+            |-> inst_data[24:19] != 6'b000010);
+
+    // Row 110000 carries vwredsumu in the V column only, so the vector-scalar
+    // form of that row names nothing.
+    // Counterpart at the decode boundary: `coral_reserved_opivx_quiet'.
+    // evidence_locator:      RVV v1.0 §19 (row 110000 x OPIVX is blank)
+    rvvcore_inst_no_reserved_opivx: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b100
+            |-> inst_data[24:19] != 6'b110000);
+
+    // Row 001110 carries vslide1up in the X column only -- sliding by one
+    // element is defined for a scalar source and not for a vector one.
+    // Counterpart at the decode boundary: `coral_reserved_opmvv_quiet'.
+    // evidence_locator:      RVV v1.0 §19 (row 001110 x OPMVV is blank)
+    rvvcore_inst_no_reserved_opmvv: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b010
+            |-> inst_data[24:19] != 6'b001110);
+
+    // Row 000000 carries vredsum in the V column only; a reduction has no
+    // vector-scalar form.
+    // Counterpart at the decode boundary: `coral_reserved_opmvx_quiet'.
+    // evidence_locator:      RVV v1.0 §19 (row 000000 x OPMVX is blank)
+    rvvcore_inst_no_reserved_opmvx: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b110
+            |-> inst_data[24:19] != 6'b000000);
+
     // =====================================================================
     // configuration-state-legality
     //
@@ -562,6 +735,144 @@ module rvvcore_spec(
         inst_valid[0] && inst_ready[0] && inst_data[26:25] == 2'b10 && inst_data[7]
             |-> reg_read_valid[0]);
 
+    // Added 2026-08-03 (PLAN-1h H1). These are the two entries restated from
+    // the decode boundary THIS ROUND. Of that boundary's 193
+    // instruction-legality entries, 189 have `lcmd''s width fields as subject
+    // and cannot cross; the other four have the raw instruction word as
+    // subject, and these two are the pair whose subject is a relationship
+    // between two FIELDS of that word, which is what crosses here. (Of the
+    // other two, `rvv_opcode_defined' was already restated at this boundary as
+    // `rvvcore_inst_major_opcode_defined', and `coral_no_config_in_arithmetic'
+    // is an internal routing rule that belongs where it is.) Both
+    // carry their own provenance because this section's banner is about the
+    // design's embedded assertion, and these two are clause-derived; the
+    // supply-channel family banner in encoding-legality above explains why
+    // they are assumptions here and assertions there, and its bit table is
+    // what the field selections come from.
+
+    // vadc/vsbc take their carry/borrow from v0 and are therefore encoded as
+    // masked instructions; the unmasked forms are not other instructions, they
+    // are reserved. Counterpart: `coral_carry_requires_mask'.
+    // semantic_class:        instruction-legality
+    // semantic_subclass:     field-dependency
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §11.4 ("Encodings corresponding to the unmasked versions (vm=1) are reserved"); §19 for the two rows
+    // evidence_independence: true
+    rvvcore_inst_carry_requires_mask: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 &&
+        ((inst_data[24:19] == 6'b010000 &&
+          (inst_data[7:5] == 3'b000 || inst_data[7:5] == 3'b011 ||
+           inst_data[7:5] == 3'b100)) ||
+         (inst_data[24:19] == 6'b010010 &&
+          (inst_data[7:5] == 3'b000 || inst_data[7:5] == 3'b100)))
+            |-> !inst_data[18]);
+
+    // vmv.v.* shares funct6 with vmerge and is distinguished by vm=1. In that
+    // form vs2 must hold v0; every other vs2 number is reserved, so the
+    // encoding does not silently become a third instruction.
+    // Counterpart: `coral_move_requires_v0_vs2'.
+    // semantic_class:        instruction-legality
+    // semantic_subclass:     field-dependency
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §11.16 ("The first operand specifier (vs2) must contain v0, and any other vector register number in vs2 is reserved")
+    // evidence_independence: true
+    rvvcore_inst_move_requires_v0_vs2: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 &&
+        (inst_data[7:5] == 3'b000 || inst_data[7:5] == 3'b011 ||
+         inst_data[7:5] == 3'b100) &&
+        inst_data[24:19] == 6'b010111 && inst_data[18]
+            |-> inst_data[17:13] == 5'b00000);
+
+    // =====================================================================
+    // operand-addressability
+    //
+    // Added 2026-08-03 (PLAN-1h H1), and this section exists at all because a
+    // recorded refusal was too broad. PLAN-1b's promise list rejected
+    // operand-addressability at this boundary (k30-k32) on the ground that
+    // every register number crossing here is exactly as wide as the file it
+    // indexes -- five bits for thirty-two registers -- so a range statement
+    // would be the tautology PLENA's R3 audit deleted. That reason is correct
+    // and it is not withdrawn. It disposes of RANGE. It says nothing about the
+    // other thing the standard reserves at the operand level: WHICH register
+    // number a particular encoding may name. §5.2 reserves a register group
+    // that does not start at its lowest-numbered register, §5.3 reserves a
+    // masked instruction whose destination overlaps v0, and §11.4 reserves
+    // vadc/vsbc with vd = v0. None of those is a range, none is a tautology,
+    // and all three are about the instruction word that crosses this edge.
+    //
+    // ASSUMPTIONS, for the reason the supply-channel family banner gives: the
+    // clauses say an encoding is RESERVED, not that a machine must refuse it,
+    // and this boundary has no refusal bit to assert about anyway.
+    //
+    // NARROWED TO VADD.VV where the clause is about masked instructions or
+    // about register groups in general -- the same narrowing the decode
+    // boundary uses, and for the same reason: a rule quantified over "every
+    // masked instruction" would have to know which encodings write mask
+    // values or a reduction scalar, since §5.3 exempts exactly those, and that
+    // exemption list is not something to reconstruct silently.
+    //
+    // semantic_class:        operand-addressability
+    // semantic_domain:       ISA
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §5.2; §5.3; §11.4 (the per-entry lines
+    //                        below name the clause each one uses)
+    // evidence_independence: true
+    // reference_type:        R3
+    // =====================================================================
+
+    // v0 supplies the carry, so it cannot also be the destination.
+    // Counterpart: `coral_carry_vd_not_v0'.
+    // evidence_locator:      RVV v1.0 §11.4 ("For vadc and vsbc, the instruction encoding is reserved if the destination vector register is v0")
+    rvvcore_inst_carry_vd_not_v0: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 &&
+        ((inst_data[24:19] == 6'b010000 &&
+          (inst_data[7:5] == 3'b000 || inst_data[7:5] == 3'b011 ||
+           inst_data[7:5] == 3'b100)) ||
+         (inst_data[24:19] == 6'b010010 &&
+          (inst_data[7:5] == 3'b000 || inst_data[7:5] == 3'b100)))
+            |-> inst_data[4:0] != 5'b00000);
+
+    // A masked instruction reads its mask from v0 while it writes vd; if the
+    // two are the same register the instruction destroys the mask it is still
+    // reading. Counterpart: `coral_masked_vadd_vd_not_v0'.
+    // evidence_locator:      RVV v1.0 §5.3 ("The destination vector register group for a masked vector instruction cannot overlap the source mask register (v0) ... These instruction encodings are reserved"); §11.1 (vadd encoding)
+    rvvcore_inst_masked_vadd_vd_not_v0: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 &&
+        inst_data[7:5] == 3'b000 && inst_data[24:19] == 6'b000000 &&
+        !inst_data[18]
+            |-> inst_data[4:0] != 5'b00000);
+
+    // Register-group alignment, and this is the entry that only THIS boundary
+    // can state in this shape. §5.2 makes a group specified by other than its
+    // lowest-numbered register a reserved encoding, so with LMUL = 2/4/8 the
+    // low 1/2/3 bits of each register field must be zero. The decode boundary
+    // reads LMUL out of the arch_state travelling inside the same command
+    // word; here the instruction channel carries no architectural state at
+    // all, so the entry has to CROSS TWO CHANNELS -- the instruction offered
+    // on the supply channel against the architectural state the core
+    // broadcasts. `config_state_valid' is what makes the second one the state
+    // this instruction will be judged against: it is raised exactly when no
+    // instruction occupies a frontend slot (RvvFrontEnd.sv:89-96), so no
+    // in-flight vsetvl can move vtype underneath.
+    // `vtype.vlmul' is `lmul_orig' = config_state[2:0], NOT the reduced
+    // effective LMUL at [5:3] -- the trap this file's header states loudly.
+    // Fields per the supply-channel family's bit table: vd = inst_data[4:0],
+    // vs1 = inst_data[12:8], vs2 = inst_data[17:13]; §3.4.2 encodes vlmul as
+    // 001=2, 010=4, 011=8. Counterpart: `coral_vadd_group_alignment_arch'.
+    // evidence_locator:      RVV v1.0 §5.2 ("Using other than the lowest-numbered vector register to specify a vector register group is a reserved encoding"); §3.4.2 (vlmul encoding); §11.1 (vadd encoding)
+    rvvcore_inst_vadd_group_alignment_arch: assume property (@(posedge clk) disable iff (!rstn)
+        inst_valid[0] && inst_data[26:25] == 2'b10 &&
+        inst_data[7:5] == 3'b000 && inst_data[24:19] == 6'b000000 &&
+        config_state_valid
+            |-> !((config_state[2:0] == 3'b001 &&
+                   (inst_data[0] || inst_data[8] || inst_data[13])) ||
+                  (config_state[2:0] == 3'b010 &&
+                   (inst_data[1:0] != 2'b00 || inst_data[9:8] != 2'b00 ||
+                    inst_data[14:13] != 2'b00)) ||
+                  (config_state[2:0] == 3'b011 &&
+                   (inst_data[2:0] != 3'b000 || inst_data[10:8] != 3'b000 ||
+                    inst_data[15:13] != 3'b000))));
+
     // =====================================================================
     // port-conflict-freedom
     //
@@ -661,6 +972,168 @@ module rvvcore_spec(
         inst_valid[0] && inst_ready[0] &&
         inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b000 &&
         inst_data[24:19] == 6'b000000
+            |=> trap_valid_o);
+
+    // ---- THE NON-ZERO-VSTART FAMILY --------------------------------------
+    //
+    // Added 2026-08-03 (PLAN-1h H1). This is the half of instruction legality
+    // that ONLY the top boundary can state, and the reason is the one the
+    // section banner above already gives: the decode boundary's whole
+    // vocabulary of refusal is `!lcmd_valid', while the standard here does not
+    // say "reserved", it says an exception is RAISED -- and the exception is a
+    // port of this chip.
+    //
+    // WHERE THE MEMBERS COME FROM, and this family is ENUMERATED rather than
+    // sampled: the standard states the rule as separate normative sentences,
+    // one per instruction or group, of the form "... will raise an illegal
+    // instruction exception if vstart is non-zero". Searching the standard for
+    // that sentence gives exactly EIGHT normative sites inside the Zve32x
+    // subset -- §14's reduction preamble, §15.2, §15.3, §15.4, §15.5, §15.6,
+    // §15.8 and §16.5 -- and the nine entries below occupy all eight (the
+    // reduction preamble is written twice because §14.1 and §14.2 sit in
+    // different columns of the §19 listing and so have different encodings).
+    // §15.9's vid.v is deliberately NOT here: it has no such sentence, and the
+    // criterion is the sentence, not the family resemblance.
+    // §3.7 carries a NINTH normative sentence of this rule -- instructions
+    // "will raise an illegal instruction exception as defined below" when
+    // vstart is out of range -- and it is deliberately not counted as a SITE:
+    // it names no instruction, so no encoding can be rooted at it. The eight
+    // above are the sentences that name what they govern.
+    //
+    // WHY THE RULE EXISTS, stated without looking at the design: these
+    // instructions cannot be resumed midway. A reduction has an accumulator
+    // and a mask scan has a prefix meaning, so starting at element vstart does
+    // not compute a suffix of the same answer -- it computes a different
+    // answer, silently. A machine that runs them anyway is wrong, not slow.
+    //
+    // NINE ENTRIES THAT ARE EXPECTED TO BE REFUTED, AND BY ONE FACT. This
+    // design's only trap condition is
+    //     unaligned_trap_valid[i] = valid_inst_q[i] && !is_setvl[i] &&
+    //                               inst_config_state[i+1].vill;
+    // (RvvFrontEnd.sv:356) -- `trap_valid_o' is driven by vill alone and
+    // `vstart' takes no part in it. So the profile requirement is not
+    // implemented at all, which is a §18.2 conformance finding (Zve32x
+    // mandates §14.1, §14.2, §15 and §16 minus §16.2). It is ONE finding
+    // reported by nine properties, not nine defects, and it must be counted
+    // that way. The entries are written as promised per PLAN-1b's direction
+    // rule and kept per ruling E5, exactly as the two contradictions this
+    // file's header already names.
+    //   Why nine and not one representative: the decode boundary picks one
+    //   representative per column for its reserved-blank family because those
+    //   cells share one absent decoder arm -- they share an IMPLEMENTATION
+    //   fact. What these nine share is the reason they will fail, not their
+    //   source: they root in EIGHT DIFFERENT SENTENCES of the standard -- §14's
+    //   reduction preamble mandates twice, which is exactly why nine entries
+    //   occupy eight sites -- and `CLAUSES.md' §4's deliverable is how many
+    //   clauses can be rooted at a boundary. One representative would erase
+    //   SEVEN clauses from that count. The family in one line: ONE ROOT CAUSE,
+    //   NINE PROPERTIES, EIGHT CLAUSES.
+    //
+    // ANTECEDENT SHAPE, copied from `rvvcore_vill_traps_vtype_dependent'
+    // above rather than invented: the instruction is ACCEPTED
+    // (`inst_valid[0] && inst_ready[0]'), and the architectural state is the
+    // settled one (`config_state_valid', i.e. no instruction in a frontend
+    // slot, so nothing in flight can move vstart underneath). vstart is
+    // `config_state[20:14]' per this file's header table. Encodings are per
+    // the supply-channel family's bit table in encoding-legality: funct3 =
+    // inst_data[7:5], funct6 = inst_data[24:19], vs1 = inst_data[12:8].
+    //
+    // evidence_locator lines below name the clause and, where the instruction
+    // is selected by the vs1 field, the §19 encoding-space table.
+    //
+    // semantic_class:        illegal-encoding-inertness
+    // semantic_domain:       ISA
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §14, §15, §16.5 (the "illegal
+    //                        instruction exception if vstart is non-zero"
+    //                        sentences; per-entry lines refine it)
+    // evidence_independence: true
+    // reference_type:        R7
+    //
+    // The block above governs every entry down to the end of this section. It
+    // repeats the section banner's five values unchanged -- it is here so the
+    // family can be read on its own, not to override anything.
+
+    // Single-width integer reductions: OPMVV rows 000000..000111 of the §19
+    // integer listing (vredsum, vredand, vredor, vredxor, vredminu, vredmin,
+    // vredmaxu, vredmax). All eight rows of that block are occupied and all
+    // eight are reductions, and they are exactly the funct6 values whose top
+    // three bits are zero -- funct6[5:3] = inst_data[24:22] -- so one property
+    // covers the block rather than eight properties naming one clause.
+    // evidence_locator:      RVV v1.0 §14 preamble ("Vector reduction operations raise an illegal instruction exception if vstart is non-zero"); §14.1; §19 (OPMVV rows 000000-000111)
+    rvvcore_vstart_traps_int_reduction: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[20:14] != 7'd0 &&
+        inst_valid[0] && inst_ready[0] &&
+        inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b010 &&
+        inst_data[24:22] == 3'b000
+            |=> trap_valid_o);
+
+    // Widening integer reductions. Same clause, but §14.2's two instructions
+    // sit in the OPIVV column at rows 110000 (vwredsumu) and 110001
+    // (vwredsum), so they cannot share the antecedent above.
+    // evidence_locator:      RVV v1.0 §14 preamble; §14.2; §19 (OPIVV rows 110000, 110001)
+    rvvcore_vstart_traps_widening_reduction: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[20:14] != 7'd0 &&
+        inst_valid[0] && inst_ready[0] &&
+        inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b000 &&
+        (inst_data[24:19] == 6'b110000 || inst_data[24:19] == 6'b110001)
+            |=> trap_valid_o);
+
+    // vcpop.m (printed vpopc in the Table 21 encoding space).
+    // evidence_locator:      RVV v1.0 §15.2 ("The vcpop.m instruction will raise an illegal instruction exception if vstart is non-zero"); §19 Table 21 (VWXUNARY0, vs1=10000)
+    rvvcore_vstart_traps_vcpop: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[20:14] != 7'd0 &&
+        inst_valid[0] && inst_ready[0] &&
+        inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b010 &&
+        inst_data[24:19] == 6'b010000 && inst_data[12:8] == 5'b10000
+            |=> trap_valid_o);
+
+    // evidence_locator:      RVV v1.0 §15.3 ("The vfirst instruction will raise an illegal instruction exception if vstart is non-zero"); §19 Table 21 (VWXUNARY0, vs1=10001)
+    rvvcore_vstart_traps_vfirst: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[20:14] != 7'd0 &&
+        inst_valid[0] && inst_ready[0] &&
+        inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b010 &&
+        inst_data[24:19] == 6'b010000 && inst_data[12:8] == 5'b10001
+            |=> trap_valid_o);
+
+    // evidence_locator:      RVV v1.0 §15.4 ("The vmsbf instruction will raise an illegal instruction exception if vstart is non-zero"); §19 Table 27 (VMUNARY0, vs1=00001)
+    rvvcore_vstart_traps_vmsbf: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[20:14] != 7'd0 &&
+        inst_valid[0] && inst_ready[0] &&
+        inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b010 &&
+        inst_data[24:19] == 6'b010100 && inst_data[12:8] == 5'b00001
+            |=> trap_valid_o);
+
+    // evidence_locator:      RVV v1.0 §15.5 ("The vmsif instruction will raise an illegal instruction exception if vstart is non-zero"); §19 Table 27 (VMUNARY0, vs1=00011)
+    rvvcore_vstart_traps_vmsif: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[20:14] != 7'd0 &&
+        inst_valid[0] && inst_ready[0] &&
+        inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b010 &&
+        inst_data[24:19] == 6'b010100 && inst_data[12:8] == 5'b00011
+            |=> trap_valid_o);
+
+    // evidence_locator:      RVV v1.0 §15.6 ("The vmsof instruction will raise an illegal instruction exception if vstart is non-zero"); §19 Table 27 (VMUNARY0, vs1=00010)
+    rvvcore_vstart_traps_vmsof: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[20:14] != 7'd0 &&
+        inst_valid[0] && inst_ready[0] &&
+        inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b010 &&
+        inst_data[24:19] == 6'b010100 && inst_data[12:8] == 5'b00010
+            |=> trap_valid_o);
+
+    // evidence_locator:      RVV v1.0 §15.8 ("An illegal instruction exception is raised if vstart is non-zero"); §19 Table 27 (VMUNARY0, vs1=10000)
+    rvvcore_vstart_traps_viota: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[20:14] != 7'd0 &&
+        inst_valid[0] && inst_ready[0] &&
+        inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b010 &&
+        inst_data[24:19] == 6'b010100 && inst_data[12:8] == 5'b10000
+            |=> trap_valid_o);
+
+    // evidence_locator:      RVV v1.0 §16.5 ("Executing a vcompress instruction with a non-zero vstart raises an illegal instruction exception"); §19 (OPMVV row 010111)
+    rvvcore_vstart_traps_vcompress: assert property (@(posedge clk) disable iff (!rstn)
+        config_state_valid && config_state[20:14] != 7'd0 &&
+        inst_valid[0] && inst_ready[0] &&
+        inst_data[26:25] == 2'b10 && inst_data[7:5] == 3'b010 &&
+        inst_data[24:19] == 6'b010111
             |=> trap_valid_o);
 
 endmodule

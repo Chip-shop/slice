@@ -30,7 +30,11 @@ illegal-encoding-inertness / execution-state-sequencing / numeric-format
 
 ---
 
-## PLENA_full(top = plena,81 → 112 → 167 → 191 条,11 类)
+## PLENA_full(top = plena,81 → 112 → 167 → 191 → 203 条,11 类)
+
+> **2026-08-03 补记(计划 1h H2)**:再增 12 条 —— `assigned_int_op` 映射 7 条
+> (encoding-legality)+ 整数类地址轴 5 条(operand-addressability)。载体是
+> 三轮漏看的包外输出 `u_plena.assigned_int_op`;详见文末"计划 1h(H2)"节。
 
 边界:五条 TileLink host 链 + clk/rst/system_break;译码包
 `exe_stage_op`/`decode_stage_op` 以层级引用入内(plena_spec.sv 头注释)。
@@ -41,11 +45,11 @@ illegal-encoding-inertness / execution-state-sequencing / numeric-format
 | interface-handshake | 6+3**+2**(1e T3:D 通道不可撤回补齐两条 scale 链) |
 | payload-stability | 6 |
 | transaction-legality | 11+6**+8**(1e T3:四条数据链的 D 响应操作码与 denied/corrupt 各 4) |
-| encoding-legality | 8+6**+40**(1e T1:映射族全枚举) |
+| encoding-legality | 8+6**+40**(1e T1:映射族全枚举)**+7**(1h H2:`assigned_int_op` 映射七格) |
 | build-configuration-legality | 1+1 |
 | issue-exclusivity | 10+4 |
 | field-dependency | 5**+5**(1e T2:修饰位映射族) |
-| operand-addressability | 2+2**+24**(1g T24/T25:操作数空间族)= **28** |
+| operand-addressability | 2+2**+24**(1g T24/T25:操作数空间族)= **28** **+5**(1h H2:整数类地址轴,前置条目就位后解除)= **33** |
 | illegal-encoding-inertness | 2+3 |
 | execution-state-sequencing | 10+4 |
 | numeric-format | **blocked-doc-missing**:`m_out_scale`/`v_out_scale` 确实把 MX 尺度搬过芯片边缘;OCP MX 文档不在 RelatedWork/,PLAN-1b 不臆测 |
@@ -232,7 +236,12 @@ vd=[66:62]。参照:RVV v1.0 手册在
 - spec 文件头补上 `arch_state` 的逐位表与"要害一条"(与 `rvvcore_spec.sv`
   头注释同文),读者可以自己核 `[2:0]` 与 `[5:3]` 的位置。
 
-## coral-npu 顶层边界(top = `RvvCore`,新立,0 → 32 → 33 条)
+## coral-npu 顶层边界(top = `RvvCore`,新立,0 → 32 → 33 → 52 条)
+
+> **2026-08-03 补记(计划 1h H1)**:本节的应许清单 k1–k42 是 2026-08-01 那轮的
+> 记录,**原样保留**。指令供给通道上新增的应许 k43–k62 与其去向、位布局派生的
+> 三道自检、九条 vstart 条目"预知会被证否、同一根因"的交代,见本文件末尾的
+> **"计划 1h(H1)"**节。
 
 **为什么开这个边界(动机是实测)**:decode 边界的验收跑给出 4 full /
 0 blocked / **1 个落地模块**(2026-08-01 按扩到 19 条后重跑,数字变成
@@ -325,13 +334,13 @@ opcode[26:25] / bits[24:0]=指令位 31:7,lane k 占 `inst_data[59k+58:59k]`。
 | interface-handshake | 6 |
 | payload-stability | 4**+1**(1e T15:`rvvcore_lsu_payload_stable_1`——两条物理 LSU 通路的载荷稳定只写了 0 号) |
 | transaction-legality | **理由**:无总线协议过此边界(k40) |
-| encoding-legality | 1 |
+| encoding-legality | 1**+5**(1h k43:§19 五列空格,每列一个代表,assume) |
 | build-configuration-legality | **裁定 E4 后 2**(k25 无 SEW=64、k26 无 FP 写回:profile 决定的) |
 | configuration-state-legality(新类) | **5**(k20/k21 vill 两通道、k22 vsew、k23 vlmul、k24 vl:运行时 vtype/vl 状态) |
 | issue-exclusivity | **理由**:无并排执行单元字段(k33) |
-| field-dependency | 1 |
-| operand-addressability | **理由**:寄存器号位宽=寄存器堆深度,同义反复(k30–k32) |
-| illegal-encoding-inertness | 1 |
+| field-dependency | 1**+2**(1h k45/k46:vadc/vsbc 的 vm、vmv 的 vs2) |
+| operand-addressability | **理由**:寄存器号位宽=寄存器堆深度,同义反复(k30–k32)。**2026-08-03(1h)部分改判**:该理由只否掉**范围**一类,没有否掉 §5.2/§5.3/§11.4 的**保留重叠与对齐**一类;原理由保留,本边界因此首开此节 **3 条**(k47–k49) |
+| illegal-encoding-inertness | 1**+9**(1h k50–k58:vstart≠0 的八条规范句,九条 property) |
 | execution-state-sequencing | 3 |
 | numeric-format | **理由**:整数子集,无格式过边界(k41) |
 
@@ -1257,7 +1266,7 @@ A 族的镜像。前件 `opcode == X`,后件
 | `C_BREAK` | **written 1** | **written 1** | 停机不命名任何东西 |
 | `S_LD_FP`/`S_ST_FP` | **不写:本来就访存** | **不写:地址可能来自整数寄存器** | 声明给的是"一个操作码两个成员"(`LD_REG_FP`/`LD_OUT_FP`),不给地址值 |
 | `S_MAP_V_FP` | **不写:去向不明** | 同左 | "把标量映射进向量"要不要片上地址,声明没说 |
-| `S_*_INT`(7 个) | **不写:前置条目未写**(原记 rejected-no-declaration,2026-08-02 验收改判) | **不写:整数指令本来就用整数寄存器** | `S_INT_OP` 声明了四个生成地址的成员 `PASS_ADDR`/`PASS_ADDR_2`/`COMP_ADDR`/`COMP_ADDR_2`(operation.svh:78-81,上游还带注释 "addr_port_2: rd and addr_port_1: rs1 + imm"),而 `CUSTOM_ISA_OPCODE` **没有任何成员命名这四个操作**;`OP_BUNDLE` 里也没有 `s_int_op` 字段。**但由此推出"声明钉不住"是错的**:设计另有专用载体 `assigned_int_op`(decoder.sv:37 `output S_INT_OP assigned_int_op`、plena.sv:54、网表 `wire [3:0] assigned_int_op`,design.v:986715),照 `plena_spec.sv` 既有先例可层级引用,且七个整数操作码与 `S_INT_OP` 成员同名对应(`S_ADD_INT`↔`ADD_INT` …),映射按声明**可判定**。所以此格的真实去向是:钉住的那条属映射族(T1),**尚未写**,一写就有;在它写出来之前,任何整数操作码都可能是生成地址的那个,连 `S_LUI_INT` 也不能单独排除。余矿见下节 |
+| `S_*_INT`(7 个) | ~~**不写:前置条目未写**~~ → **2026-08-03(1h)已解除:written 5 / 不写 2**(原记 rejected-no-declaration,2026-08-02 验收改判为"前置条目未写";本轮把前置的七条 `assigned_int_op` 映射写了,`S_ADD/ADDI/SUB/MUL/LUI_INT` 五条地址条随即成立,`S_LD_INT`/`S_ST_INT` 仍不写——**它们本来就访存**。见文末"计划 1h(H2)"节) | **不写:整数指令本来就用整数寄存器**(不变) | `S_INT_OP` 声明了四个生成地址的成员 `PASS_ADDR`/`PASS_ADDR_2`/`COMP_ADDR`/`COMP_ADDR_2`(operation.svh:78-81,上游还带注释 "addr_port_2: rd and addr_port_1: rs1 + imm"),而 `CUSTOM_ISA_OPCODE` **没有任何成员命名这四个操作**;`OP_BUNDLE` 里也没有 `s_int_op` 字段。**但由此推出"声明钉不住"是错的**:设计另有专用载体 `assigned_int_op`(decoder.sv:37 `output S_INT_OP assigned_int_op`、plena.sv:54、网表 `wire [3:0] assigned_int_op`,design.v:986715),照 `plena_spec.sv` 既有先例可层级引用,且七个整数操作码与 `S_INT_OP` 成员同名对应(`S_ADD_INT`↔`ADD_INT` …),映射按声明**可判定**。所以此格的真实去向是:钉住的那条属映射族(T1),**尚未写**,一写就有;在它写出来之前,任何整数操作码都可能是生成地址的那个,连 `S_LUI_INT` 也不能单独排除。余矿见下节 |
 | `M_*` / `V_*` / `H_*` | **不写:触存储的类,声明不给值** | 同左 | 任务书说"触存储的类照声明写它该带什么"——声明**只给了宽度和范围**(`ON_CHIP_ADDR_WIDTH`、各 SRAM 深度),范围那一格既有 `isa_addr{1,2}_in_range` 四条已占;"哪条指令该带哪个地址"没有任何声明 |
 | `C_SET_ADDR_REG` / `C_SET_STRIDE_REG` / `C_SET_SCALE_REG` | **不写:声明反着指** | 同左 | 名字本身就说它们是**寻址状态**的设置指令,把它们判成"不碰地址"是拿名字反着用 |
 | 按存储深度细化地址上界(FP_SRAM_DEPTH=512、INT_SRAM_DEPTH=32) | **rejected-no-declaration** | — | 想写"浮点访存的地址 < 512"就得先知道**哪个** `addr_` 字段承载浮点访存的地址,声明没有这条绑定;而且它会去修既有 `isa_addr*_in_range` 的强度,那要裁定 |
@@ -1351,3 +1360,272 @@ rejected-no-declaration 1 格(按深度细化上界)、**不写:前置条目未�
 (整数类地址——钉住 `assigned_int_op` 的映射条未写,2026-08-02 验收改判,
 见上节余矿第三格)、其余按"触存储/声明反指/去向不明"逐格记。
 预计 +15~25,实得 **+24**。
+
+---
+
+## 计划 1h(H1):coral 顶层指令合法族 —— 应许清单与逐条去向
+
+**裁定背景(Leiqi 2026-08-02/03)**:coral-npu 是一个 benchmark,顶层 =
+`RvvCore`;decode 边界的 **193 条 instruction-legality 不广播**(实测 19 full /
+0 blocked / 仍只有 1 个落地模块),指令合法性要立到顶层去。对象是顶层的
+**指令供给通道**(`inst_valid[3:0]` / `inst_data[235:0]` / `inst_ready[3:0]`)。
+
+### 先问一句:decode 的 193 条里,顶层能诚实重述几条
+
+| decode 侧 | 条数 | 顶层能否重述 | 理由 |
+|---|---:|---|---|
+| 映射族(§19 五列 × `LCMD_t` 的 `eew_*` 字段) | **189**(§19 每个**占用格**一条) | **不能** | 主语是 `lcmd`——**顶层没有 lcmd**。过这条边界的是 scalar core 递过来的**原始指令字**,frontend 还没读 rs1、还没挂 arch_state。不是"没写",是这个边界上没有这个主语 |
+| field-dependency 两条(`coral_carry_requires_mask`、`coral_move_requires_v0_vs2`) | **2** | **能** | 主语是指令字里两个字段的关系,顶层看得见同样的字段;**本轮重述**(k45/k46) |
+| `rvv_opcode_defined` | **1** | **能,且已重述** | 主语是原始指令字的主 opcode;顶层早先已有 `rvvcore_inst_major_opcode_defined`,本轮不重复 |
+| `coral_no_config_in_arithmetic`(k61) | **1** | **不重述** | 它说的是 config 指令在**译码器内部**的走向(路由规则),不是供给方欠核的义务,**属于它现在待的地方** |
+
+**189 + 2 + 1 + 1 = 193**,逐条有着落。所以顶层这一族**不是 193 条的子集**,
+而是这个边界自己的族:它由 decode 侧本轮可重述的 2 条、decode 的
+illegal-encoding-inertness 5 条、operand-addressability 2 条、外加两条
+**只有顶层写得出**的(架构 vlmul 跨通道、vstart 例外)组成。
+
+### 位布局派生(先派生再动笔,自检写进族注释)
+
+- `RvvFrontEnd` 声明 `input RVVInstruction [N-1:0] inst_data_i`
+  (`RvvFrontEnd.sv:38`),`RvvCore` 原样外推(`RvvCore.sv:33`),`N=4`
+  (`RvvCore.sv:15`)。
+- `RVVInstruction` = `{pc[`PC_WIDTH-1:0], opcode[1:0], bits[24:0]}`
+  (`rvv_backend.svh:90-95`),`PC_WIDTH=32`(`rvv_backend_define.svh:100`)
+  → 单 lane 32+2+25 = **59** 位,四 lane = **236** 位。
+- **自检一**:wrapper 端口声明是 `inst_data[235:0]`,即 236 位。两数相符。
+- packed array 元素 0 在低位 → lane k 占 `inst_data[59k+58 : 59k]`;
+  `bits` = insn[31:7](结构体自带注释)→ `insn[n] = inst_data[59k+n-7]`:
+
+| 字段 | insn 位 | lane k | lane 0 |
+|---|---|---|---|
+| funct6 | [31:26] | `[59k+24 : 59k+19]` | `[24:19]` |
+| vm | [25] | `[59k+18]` | `[18]` |
+| vs2 | [24:20] | `[59k+17 : 59k+13]` | `[17:13]` |
+| vs1 / rs1 / imm | [19:15] | `[59k+12 : 59k+8]` | `[12:8]` |
+| funct3 | [14:12] | `[59k+7 : 59k+5]` | `[7:5]` |
+| vd / rd | [11:7] | `[59k+4 : 59k]` | `[4:0]` |
+
+- **自检二**:`bits` 两端必须落在字段两端 —— insn[31] → `inst_data[59k+24]`、
+  insn[7] → `inst_data[59k]`,正是 `bits` 的声明边界。
+- **自检三(与既有条目对表,既有条目一字未改)**:
+  `rvvcore_inst_major_opcode_defined` 读 lane 0 的 `[26:25]` 当 opcode、
+  `rvvcore_scalar_operand_supplied` 读 `inst_data[7]` 当 funct3[2] —— 两条都与
+  上表吻合。
+
+**lane 代表制**:照本文件既有约定与 spec 头注释的自陈(四 lane 是**同一发射口
+复制 N=4 次**),本轮新条一律写 lane 0。既有 `rvvcore_inst_major_opcode_defined`
+是唯一写满四 lane 的一条(它没有前件、是一条平铺合取),不改、不照抄。
+
+### 为什么顶层是 assume,decode 是 assert(这一族存在的全部理由)
+
+decode 有**拒绝位**:`lcmd_valid` 就是译码器的合法性总判决,所以
+"保留编码 → `!lcmd_valid`" 是对**设计**的断言。**顶层没有这个位**。
+`trap_valid_o` 不是:标准只在**明文写出**的地方要求非法指令异常(vill,§3.4.4;
+vstart≠0 的那批指令,见下),对**单纯保留**的编码它不规定机器必须做什么——
+在那里断言 trap 等于自造条款。顶层能说的是同一条款的另一面:**递给 RVV 核的
+指令流欠这颗核"不投喂标准未指派的编码"**,那是对**环境(scalar core)**的义务,
+写作 assume——正是既有 `rvvcore_inst_major_opcode_defined` 用的形式。
+因此每条与 decode 侧的对应条**不是重述**:不同边界、不同主语、不同模态,按
+1f 规矩算新条,但逐条注明对应标签。
+
+**反过来,标准明文要求异常的地方,顶层比 decode 强**:decode 上唯一的拒绝
+表现是 `!lcmd_valid`,顶层有 `trap_valid_o`,所以 vstart 那一批只有顶层写得出。
+
+### 应许清单(续 k 编号;k1–k42 见上文顶层节)
+
+| 格 | # | 该承诺什么 | 依据 | 去向 |
+|---|---|---|---|---|
+| encoding-legality | k43 | **不得投喂 §19 整数清单的空格**(五列各取一个具体空格作代表) | RVV §19 指令清单 | written ×5(assume):`rvvcore_inst_no_reserved_opivv/_opivi/_opivx/_opmvv/_opmvx`;对应 decode 的 `coral_reserved_opivv_quiet` / `coral_reserved_vsub_vi_quiet` / `coral_reserved_opivx_quiet` / `coral_reserved_opmvv_quiet` / `coral_reserved_opmvx_quiet`(**同五格**,便于成对读) |
+| | k44 | 五列的**全部**空格逐格写 | RVV §19 | **不写(自限)**:1f 已派生出五列完整占用集合;空格数**本轮重新推导**(不引 1f 的旧数):五列 × 64 个 funct6 格 = **320** 格,占用 **189** 格(与 decode 映射族逐格一一对应),故空格 **131** 个。全枚举等于把**一条**环境义务写 131 遍;照 decode 该族自陈的理由"每列一个代表就已经是可核对的清单引用"。全集在本文件"计划 1f"节,可随时展开 |
+| field-dependency | k45 | **vadc/vsbc 的 vm=1 编码是保留的**,不得投喂 | RVV §11.4:"Encodings corresponding to the unmasked versions (vm=1) are reserved." | written `rvvcore_inst_carry_requires_mask`(assume);对应 `coral_carry_requires_mask` |
+| | k46 | **vmv.v.\*(funct6=010111,vm=1)的 vs2 必须是 v0** | RVV §11.16:"The first operand specifier (vs2) must contain v0, and any other vector register number in vs2 is reserved." | written `rvvcore_inst_move_requires_v0_vs2`(assume);对应 `coral_move_requires_v0_vs2` |
+| operand-addressability(**本边界首次开节**,见下方"改判") | k47 | **vadc/vsbc 的 vd 不得为 v0** | RVV §11.4 末句:"For vadc and vsbc, the instruction encoding is reserved if the destination vector register is v0." | written `rvvcore_inst_carry_vd_not_v0`(assume);对应 `coral_carry_vd_not_v0` |
+| | k48 | **带掩码指令的 vd 不得与掩码源 v0 重叠** | RVV §5.3:"The destination vector register group for a masked vector instruction cannot overlap the source mask register (v0) … These instruction encodings are reserved." | written `rvvcore_inst_masked_vadd_vd_not_v0`(assume,照 decode 先例窄化到 VADD.VV) |
+| | k49 | **LMUL>1 时寄存器组必须按 LMUL 对齐** | RVV §5.2:"Using other than the lowest-numbered vector register to specify a vector register group is a reserved encoding.";§3.4.2 vlmul 编码 | written `rvvcore_inst_vadd_group_alignment_arch`(assume)。**这一条只有顶层写得出这个形态**:它把**指令通道**与**架构状态广播通道**交叉——vlmul 取 `config_state[2:0]`(架构 `lmul_orig`,不是 [5:3] 的等效 LMUL),前件带 `config_state_valid`(无在飞指令能改它)。对应 `coral_vadd_group_alignment_arch`,那条在 decode 侧读的是同一指令里捎带的 arch_state |
+| illegal-encoding-inertness | k50 | **vstart≠0 时,单宽整数归约必须上报非法指令异常** | RVV §14 归约前言:"Vector reduction operations raise an illegal instruction exception if vstart is non-zero.";§14.1 占用行 | written `rvvcore_vstart_traps_int_reduction`(assert,OPMVV 的 000000–000111 八行) |
+| | k51 | 同上,**加宽整数归约** | 同上句 + §14.2(OPIVV 的 110000/110001) | written `rvvcore_vstart_traps_widening_reduction` |
+| | k52 | vstart≠0 时 **vcpop.m** 必须上报 | RVV §15.2 | written `rvvcore_vstart_traps_vcpop`(OPMVV 010000 × vs1=10000,Table 21) |
+| | k53 | vstart≠0 时 **vfirst.m** 必须上报 | RVV §15.3 | written `rvvcore_vstart_traps_vfirst`(vs1=10001,Table 21) |
+| | k54 | vstart≠0 时 **vmsbf.m** 必须上报 | RVV §15.4 | written `rvvcore_vstart_traps_vmsbf`(OPMVV 010100 × vs1=00001,Table 27) |
+| | k55 | vstart≠0 时 **vmsif.m** 必须上报 | RVV §15.5 | written `rvvcore_vstart_traps_vmsif`(vs1=00011) |
+| | k56 | vstart≠0 时 **vmsof.m** 必须上报 | RVV §15.6 | written `rvvcore_vstart_traps_vmsof`(vs1=00010) |
+| | k57 | vstart≠0 时 **viota.m** 必须上报 | RVV §15.8 | written `rvvcore_vstart_traps_viota`(vs1=10000) |
+| | k58 | vstart≠0 时 **vcompress** 必须上报 | RVV §16.5 | written `rvvcore_vstart_traps_vcompress`(OPMVV 010111) |
+| | k59 | vstart≠0 时 **vid.v** 是否也要上报 | — | **rejected-no-source**:§15.9 没有这一句。判据是**逐句穷举**而不是类推——全文 `vstart is non-zero`/`non-zero vstart` 的规范句只有 8 处(§14 前言、§15.2/15.3/15.4/15.5/15.6/15.8、§16.5),k50–k58 恰好把这 8 处占满,vid 不在其中 |
+| build-configuration-legality | k60 | **Zve32x 无浮点指令,浮点 funct3 列(OPFVV=001 / OPFVF=101)不得投喂** | RVV §18.2 Table 19(FP32=N/FP64=N)+ §18.2 对 §16.2 的明文排除 | **pending-ruling**:写成 assume 会**削弱既有条目** `rvvcore_zve32x_no_fp_writeback`——那条断言浮点写回口终生静默,理由正是"唯一会写 f 寄存器的 vfmv.f.s 被 profile 排除",而 vfmv.f.s 就在 OPFVV 里;一旦把整列 assume 掉,那条断言就从"自证"变成"在更强环境下才成立"。改判既有条目的强度按裁定 E1 的先例需要 Leiqi 裁定。写成 assert(要求 trap)则缺条款:§18.2 没有一句说**谁**上报。两条路都摆在这里,本轮不写 |
+| encoding-legality | k61 | OPCFG(funct3=3'b111)不得进算术译码 | RVV §6、§10.1 | **非本边界的承诺**:vset{i}vl{i} **本来就该**递到顶层来(frontend 自己处理它),"不得进算术译码单元"是芯片内部的路由规矩,留在 decode 的 `coral_no_config_in_arithmetic` |
+| illegal-encoding-inertness | k62 | 保留编码本身必须惰性/必须 trap | — | **rejected-no-source**:标准不规定保留编码必须 trap;顶层没有 `lcmd_valid` 那样的拒绝位。这一格由 k43 的 assume 承担(与 k39"assume 掉之后断言空真"同一处置) |
+
+### 试金石(遮住实现,这句话还说得出"为什么该有"吗)
+
+- k43:"一颗 RVV 核收到一个标准根本没指派的编码"——那是取指/译码链路已经错了,
+  这颗核没有任何定义好的行为可依。**过**。
+- k45/k46:vadc 的进位**只能**来自 v0,所以它的编码天生是 masked;vmv 与 vmerge
+  共享 funct6,vm=1 那一支若允许任意 vs2,同一编码就有两种读法。**过**。
+- k47/k48:v0 同时是掩码源和候选目的时,一条指令会一边读一边毁掉自己的掩码。
+  **过**。
+- k49:寄存器组用非最低号寄存器指定,等于同一条指令有多种读法。**过**。
+- k50–k58:标准明文"will raise an illegal instruction exception"。这类指令
+  **无法从中途重启**(归约的累加器、mask 扫描的前缀语义),所以带着非零 vstart
+  执行会静默算错,而不是慢一点。**过**。
+
+### 绑定时的发现:九条 vstart 条目预知会被证否,而且是**同一个**原因
+
+`RvvFrontEnd.sv:356` 是本设计**唯一**的 trap 条件:
+
+```systemverilog
+unaligned_trap_valid[i] = valid_inst_q[i] && !is_setvl[i] &&
+    inst_config_state[i+1].vill;
+```
+
+即 `trap_valid_o` 只由 **vill** 触发,`vstart` 完全不参与。所以 k50–k58 九条
+按应许写下去、**九条都会被证否**——这是 profile 违规(§18.2 强制 §14.1/§14.2/
+§15/§16∖16.2,而这些章的 vstart 例外一条也没实现),不是九个 bug:
+**九条 property,一个根因**,按 `Agent.md` 第 8 条归因报告,绝不记成"九个失败"。
+处置照 PLAN-1b 方向铁律与裁定 **E5**(预知会被证否的性质保留、文本零改动)。
+
+**为什么仍然写九条而不是一条代表**:decode 的保留空格族选"每列一个代表",
+理由是那 131 格**共用同一个缺席的译码分支**;这里九条共用的是**被证否的原因**,
+不是**出处**——它们扎在标准的**八条不同规范句**上(逐句 grep 得到的 8 处规范句
+恰好被九条占满,§14 归约前言**管两条**,所以是**八处、九条**),
+而 `CLAUSES.md` §4 的交付物本来就是"能在边界上扎根的条款数"。一条代表会把
+**七条**条款从清单上抹掉。一句话:**一个根因、九条 property、八条条款**。
+
+(§3.7 那句泛指的 "will raise an illegal instruction exception as defined
+below" 是承载同一规则的**第九条规范句**,**故意不计为一处**:它不点名任何
+指令,扎不到编码上。)
+
+### 近重复比对(逐条比过)
+
+- **对顶层既有 2 条指令条目**:`rvvcore_inst_major_opcode_defined` 说的是
+  **主 opcode 类别**(`inst_data[26:25]`),本轮无一条碰这两位当结论;
+  `rvvcore_scalar_operand_supplied` 说的是 funct3[2] 与 `reg_read_valid` 的
+  **跨通道**依赖,本轮 k45/k46 读 funct3 只当**前件**,结论落在 vm/vs2。零重叠。
+- **对 decode 侧同名意图的 9 条**:不同边界(顶层供给通道 vs 译码单元输入)、
+  不同模态(assume vs assert)、不同主语(供给方 vs 译码器),按 1f"不同边界不同条"
+  算新条;逐条在注释里写出对应标签。
+- **本轮内部对 k43 五条**:五个 (funct6, funct3) 格互不相同。
+- **k49 对 decode 的两条 alignment**:decode 有 effective/arch 两版,本轮只写
+  **arch 版**(`config_state[2:0]`);顶层的 `[5:3]` 等效 LMUL 版**不写**——
+  顶层没有"这颗译码器将据以行动的值"这个论证,那是 decode 内部的事。
+- **k50–k58 对 `rvvcore_vill_traps_vtype_dependent`**:同一个 `trap_valid_o`,
+  但前件是 **vstart≠0** 而不是 **vill**,条款也不同(§14/§15/§16.5 vs §3.4.4)。
+  两者可同时成立也可同时被证否,互不蕴含。
+- **k60 若将来写**:与 `rvvcore_zve32x_no_fp_writeback` 的关系已在上表交代,
+  正是它被留作 pending-ruling 的原因。
+
+### 归因与计数
+
+| 去向 | 项数 | 落为 property |
+|---|---:|---:|
+| written | **15 项**(k43、k45–k49、k50–k58) | **+19 条**(k43 一项出五条,k50 一条覆盖八行) |
+| pending-ruling | 1 项(k60) | 0 |
+| rejected-no-source | 2 项(k59,k62) | 0 |
+| 不写(自限,理由在表内) | 1 项(k44) | 0 |
+| 非本边界的承诺 | 1 项(k61) | 0 |
+| **合计** | **20 项**(k43–k62,应许清单全数) | **+19** |
+
+### 本边界 kind 表的改判(既有行原样保留,后加补注)
+
+- `encoding-legality`:1 → **1+5**(k43)。
+- `field-dependency`:1 → **1+2**(k45/k46)。
+- `illegal-encoding-inertness`:1 → **1+9**(k50–k58)。
+- `operand-addressability`:原记 **"角色无此承诺"(k30–k32:寄存器号位宽=寄存器堆
+  深度,同义反复)**。**2026-08-03 改判为部分成立**:那条理由只否掉了**范围**
+  一类(可寻址性同义反复),没有否掉 §5.2/§5.3/§11.4 的**保留重叠与对齐**一类
+  ——后者说的不是"号码越界",是"这个号码在这条指令里被标准保留"。原理由**一字
+  不删**,本边界因此首次开 `operand-addressability` 节,**3 条**(k47–k49)。
+
+## 计划 1h(H2):PLENA `assigned_int_op` 映射七格 + 地址轴延伸
+
+**载体(验收已核实,本轮再核一遍)**:`decoder.sv:37 output S_INT_OP
+assigned_int_op`;`plena.sv:54` 在父模块里与 `OP_BUNDLE decode_stage_op,
+exe_stage_op;` 并排声明 `S_INT_OP assigned_int_op;`;网表
+`design.v:986715 wire [3:0] assigned_int_op` 与 `:986725 wire [113:0]
+decode_stage_op` 同在 `module plena`(模块起于 `:986692`)。层级引用先例照
+`exe_stage_op` / `decode_stage_op`(plena_spec.sv 头注释)。
+
+### 七格映射(同名判据,T1 方法照搬)
+
+判据与 T1 完全同型:**操作码枚举里的名字**对**该单元操作枚举里的同名成员**,
+只读声明、不读 case 分支。
+
+| # | 操作码 | 值 | `S_INT_OP` 同名成员 | 值 | 出处 | 标签 |
+|---:|---|---|---|---|---|---|
+| 1 | `S_ADD_INT` | 6'h21 | `ADD_INT` | 4'h1 | operation.svh:150 → :71 | `isa_map_assigned_int_s_add` |
+| 2 | `S_ADDI_INT` | 6'h22 | `ADDI_INT` | 4'h2 | :151 → :72 | `isa_map_assigned_int_s_addi` |
+| 3 | `S_SUB_INT` | 6'h23 | `SUB_INT` | 4'h3 | :152 → :73 | `isa_map_assigned_int_s_sub` |
+| 4 | `S_MUL_INT` | 6'h24 | `MUL_INT` | 4'h4 | :153 → :74 | `isa_map_assigned_int_s_mul` |
+| 5 | `S_LUI_INT` | 6'h25 | `LUI_INT` | 4'h5 | :154 → :75 | `isa_map_assigned_int_s_lui` |
+| 6 | `S_LD_INT` | 6'h26 | `LD_INT` | 4'h6 | :155 → :76 | `isa_map_assigned_int_s_ld` |
+| 7 | `S_ST_INT` | 6'h27 | `ST_INT` | 4'h7 | :156 → :77 | `isa_map_assigned_int_s_st` |
+
+前件、窗口(`##[1:3]`)、出处分级(design-declaration,independence=false)、
+kind 节(encoding-legality)全部与 T1 一致;位选择不需要——网表里它就是
+一条 4 位线,没有 struct 形状要穿透。
+
+### 地址轴延伸(1g 群组 (b) 模板,**仅当声明支撑**)
+
+模板:前件 `opcode == X`,后件 `decode_stage_op[65:34] == 0 && [33:2] == 0`
+(`addr_1`/`addr_2`,operation.svh:215,216,宽度 `ON_CHIP_ADDR_WIDTH`,
+configuration.svh:15)。支撑它的是**映射族已把操作钉成单个成员**,而
+`S_INT_OP` 里生成地址的成员是另外四个(`PASS_ADDR`/`PASS_ADDR_2`/
+`COMP_ADDR`/`COMP_ADDR_2`,:78-81,上游还自带注释
+"addr_port_2: rd and addr_port_1: rs1 + imm")。
+
+| 操作码 | 钉住的成员 | 去向 | 理由 |
+|---|---|---|---|
+| `S_ADD_INT` | `ADD_INT` | **written** `isa_comb_s_add_int_no_addr` | 寄存器到寄存器的整数加,不是四个生成地址的成员之一 |
+| `S_ADDI_INT` | `ADDI_INT` | **written** `isa_comb_s_addi_int_no_addr` | 同上 |
+| `S_SUB_INT` | `SUB_INT` | **written** `isa_comb_s_sub_int_no_addr` | 同上 |
+| `S_MUL_INT` | `MUL_INT` | **written** `isa_comb_s_mul_int_no_addr` | 同上 |
+| `S_LUI_INT` | `LUI_INT` | **written** `isa_comb_s_lui_int_no_addr` | 立即数装载,不访存 |
+| `S_LD_INT` | `LD_INT` | **不写** | **它本来就访存**——载入要地址,声明没有给"该是哪个地址",写"不得带地址"是反着写 |
+| `S_ST_INT` | `ST_INT` | **不写** | 同上 |
+
+**为什么这五条现在站得住而 1g 时站不住**:1g 记的理由是"钉住成员的那条性质
+**尚未写**,所以任何整数操作码都可能是生成地址的那一个,连 `S_LUI_INT` 也不能
+单独排除"。本轮把那七条写了,前提就位,五条随即成立;两条访存的仍不写,理由
+换成"本来就该带地址",不是"钉不住"。
+
+### 1g "轴 2 · `S_*_INT` 格"处置的更新
+
+1g 的逐格表把这一格记作 **"不写:前置条目未写"**(2026-08-02 验收由
+`rejected-no-declaration` 改判而来)。**2026-08-03 再更新**:前置条目已写
+(本节七条),该格转为 **written 5 / 不写 2(访存,理由另立)**;整数操作数
+半边(`gp_*`)维持"不写:整数指令本来就用整数寄存器",不变。原文一字不删,
+以本节为准。
+
+### 近重复比对
+
+- **对 `isa_map_s_*_int` 七条(T1 既有)**:同操作码、同前件、同窗口,但
+  **后件字段完全不相交**——既有那七条说的是 `decode_stage_op` 的四个执行单元
+  字段全为零(`[113:110]`/`[109:106]`/`[105:103]`/`[102:99]`),本轮七条说的是
+  **另一条信号** `assigned_int_op`。既有那七条的注释自陈"`OP_BUNDLE` 里没有
+  s_int_op",本轮补的正是它遗漏的那个包外载体。零重叠。
+- **对 1g A 族 `isa_comb_s_*_int_no_fp_operand`**:同操作码,后件是
+  `[90:88]/[87:85]/[84:82]`(浮点操作数),与本轮地址五条的 `[65:34]/[33:2]`
+  不相交。
+- **对 1g B 族八条**:操作码集合与本轮五条**交集为空**(那八个是七个 `S_*_FP`
+  算术加 `C_BREAK`)。
+- **对 `isa_addr{1,2}_in_range` 四条**:那四条无前件说**范围**,本轮五条有前件
+  说**必须为零**,互不取代(同 1g 已记的关系)。
+- **对 `isa_no_dest_when_stalled` / `isa_stall_writes_nothing`**:那两条的前件是
+  **包的全停状态**,本轮前件是**取回的操作码**;且那两条都不碰 `addr_*` 与
+  `assigned_int_op`。
+
+### 试金石
+
+- 七条映射:遮住 `decoder.sv`——指令集把七个整数操作码与 `S_INT_OP` 的七个成员
+  **同名成对**声明出来,一条 `S_MUL_INT` 译出 `LUI_INT` 就是把程序里的乘法悄悄
+  换成了装载。这正是 T1 全族的论证,只是换了一条载体。**过**。
+- 五条地址:一条寄存器到寄存器的整数加,其译码结果里带着一个非零的片上地址,
+  意味着一条不访存的指令向存储子系统递了地址。**过**。
+
+### 计数
+
+| 文件 | 执行前 | 新增 | 执行后 |
+|---|---:|---:|---:|
+| `PLENA_full/spec/plena_spec.sv` | 191 | **+12**(映射 7 / 地址 5) | **203** |
+| `coral-npu/spec/rvvcore_spec.sv` | 33 | **+19**(H1) | **52** |
+| 全库(含三个夹具与 ext 批) | 488 | **+31** | **519** |
