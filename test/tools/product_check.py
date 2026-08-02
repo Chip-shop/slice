@@ -15,10 +15,13 @@ Six sections.
      that produces one. A grep, and it is the acceptance criterion verbatim.
   B  THE TIER-1 FILE PARSES (D1/D2). Each <module>_spec.sv is fed back to the
      tool's own frontend together with the design, and must elaborate with
-     exactly the properties it declares. This is not a formality: before
-     PLAN-2d, 379 entries in the frozen products were an irep dump and 232
-     more used `||' between properties, so the file a reader was told to hand
-     a prover did not parse at all.
+     exactly the properties it declares; and the file ALONE is parsed by the
+     vendored ebmc, which is what handing it to a prover means. This is not a
+     formality: before PLAN-2d, 379 entries in the frozen products were an
+     irep dump and 232 more used `||' between properties, so the file a reader
+     was told to hand a prover did not parse at all -- and after PLAN-2d three
+     coral products still did not, on a `!!rstn' the elaborating check could
+     have caught but no corpus produced.
   C  THE SPLIT LOSES NOTHING (D2). Against the bytes the PRE-PLAN-2d binary
      wrote -- test/tools/baseline/<top>.pre2d.txt, recorded from HEAD -- every
      item of information in the old single file is found again in the new
@@ -42,9 +45,14 @@ Six sections.
      `--out' safe to sweep: a directory holding a file veval did not generate
      is refused before anything is written or deleted.
 
-    test/tools/product_check.py                 # expects ./build/veval
+    test/tools/product_check.py                 # expects ./build/veval and
+                                                # third_party/.../ebmc/ebmc
     VEVAL=/path/to/veval test/tools/product_check.py
     test/tools/product_check.py --record-pre2d  # ONLY against a pre-2d binary
+
+Both binaries are prerequisites and neither is optional: section B is a
+statement about a file a reader hands to a prover, so it is made with the
+prover. A missing one stops the suite rather than shrinking it.
 """
 import json
 import os
@@ -88,6 +96,16 @@ CORPORA = [
     ("blackbox_unit.sv", "blackbox_unit"),
 ]
 
+# Corpora written AFTER PLAN-2d. Section C compares against bytes a pre-2d
+# binary wrote, and no such binary exists to record a baseline from any more,
+# so C does not run on these. A and B do, and B is the point: whether the
+# product parses is a property of the product, not of any comparison.
+POST2D_CORPORA = [
+    ("unary_print_unit.sv", "unary_print_unit"),
+]
+
+ALL_CORPORA = CORPORA + POST2D_CORPORA
+
 
 def run(design, top, outDir=None, logDir=None, extra=()):
     argv = [VEVAL, "transport", os.path.join(ROOT, "test/tools", design),
@@ -126,7 +144,7 @@ RETIRED = ["claim:", "equivalent", "design-stated", "notice"]
 
 def vocabulary():
     print("\n== A. the retired vocabulary is gone from every product")
-    for design, top in CORPORA:
+    for design, top in ALL_CORPORA:
         files = products(design, top)
         offenders = []
         for name, text in files.items():
@@ -179,10 +197,25 @@ def vocabulary():
 
 ENTRY = re.compile(r"^\s*(\w+):\s*(assert|assume)\s+property", re.M)
 
+# The vendored prover, read as a DOWNSTREAM CONSUMER rather than as a library.
+# `veval automaton' and ebmc share this frontend, but they are not the same
+# check: automaton is handed the design too, ebmc is handed the .sv alone --
+# which is what "hand this file to a prover" actually means, and is how the
+# `!!rstn' that made three coral products unreadable was found. Parse only:
+# --show-modules stops after the parse trees, so this costs milliseconds and
+# proves nothing about the design.
+#
+# It is a PREREQUISITE, not an option: main() refuses to run without it. An
+# earlier draft skipped this check when the binary was absent, which is the
+# worst of both -- the suite still printed a green total, one check per
+# product smaller, and the run that most needs the check (a fresh tree where
+# nobody has built ebmc) is exactly the run that silently stopped making it.
+EBMC = os.path.join(ROOT, "third_party/hw-cbmc/src/ebmc/ebmc")
+
 
 def compiles():
     print("\n== B. every <module>_spec.sv parses and elaborates")
-    for design, top in CORPORA:
+    for design, top in ALL_CORPORA:
         out = tempfile.mkdtemp(prefix="veval_2d_parse_")
         try:
             run(design, top, outDir=out)
@@ -206,6 +239,17 @@ def compiles():
                       f"{top}/{name}: elaborates with all {declared} of its "
                       f"properties (converted {converted}, exit "
                       f"{done.returncode})")
+                # And the file on its own, through the prover binary a reader
+                # is told to hand it to. A syntax error is written to stderr
+                # and does not always set the exit code, so both are read.
+                seen = subprocess.run(
+                    [EBMC, path, "--show-modules"],
+                    capture_output=True, text=True, timeout=120)
+                quiet = seen.returncode == 0 and not seen.stderr.strip()
+                check(quiet,
+                      f"{top}/{name}: the vendored ebmc parses it"
+                      + ("" if quiet else
+                         f" -- {seen.stderr.strip().splitlines()[:1]}"))
         finally:
             shutil.rmtree(out, ignore_errors=True)
 
@@ -726,6 +770,15 @@ def retirement():
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
+    # Section B needs the vendored prover, and a check that quietly does not
+    # run is a check that passes. Refuse the whole suite instead, naming the
+    # binary and how to get it: a smaller N with the same `all as expected'
+    # line is indistinguishable from a green run.
+    if not os.path.exists(EBMC):
+        raise SystemExit(
+            f"{EBMC} not found -- section B parses every product with the "
+            "vendored prover and will not be skipped; build it with "
+            "`make -C third_party/hw-cbmc/src -j\"$(nproc)\"'")
     record = "--record-pre2d" in sys.argv
     if record:
         equivalence(record=True)

@@ -32,13 +32,23 @@ written permission.
 
 ## Local modifications
 
-Patches to the SystemVerilog frontend and to the SVA-to-automaton path,
-applied to the vendored tree and also kept as standalone diffs under
-`patches/` so that what was changed is visible without a diff against
-upstream. They are candidates for upstream submission; nothing else in this
-directory was touched. The numbering has no `0010`: a regeneration of `0005`
-as a whole-file diff absorbed the change that would have been `0010`, and
-renumbering the rest would break references from the commit log.
+Patches to the SystemVerilog frontend, to the SVA-to-automaton path and to the
+expression printer, applied to the vendored tree and also kept as standalone
+diffs under `patches/` so that what was changed is visible without a diff
+against upstream. They are candidates for upstream submission.
+
+**The table below is the whole of it: every local modification to this
+directory is enumerated here, and nothing outside these patches was touched.**
+That is a checkable claim, not a promise — reverse-applying every patch in
+`patches/` to this tree returns it to the vendored commit, file by file. It
+was not true between 2026-07-31 and 2026-08-02, when three edits (`0024`,
+`0025`, `0026`) lived in the tree with no row and no diff; they are recorded
+now, `0024` and `0025` after the fact.
+
+The numbering has no `0010`: a regeneration of `0005` as a whole-file diff
+absorbed the change that would have been `0010`, and renumbering the rest
+would break references from the commit log — and, since `0024`, from comments
+in the patched source itself.
 
 | patch | file | change |
 |---|---|---|
@@ -64,6 +74,9 @@ renumbering the rest would break references from the commit log.
 | `0021-unpacked-array-conflict-diagnostic.patch` | `verilog_synthesis.cpp` | Diagnostic only; no behaviour changes. "conflicting assignment types" now says, for an unpacked array, that 1800-2017 6.5 makes each element its own variable -- so `assign a[0] = x` alongside an `always_ff` over `a[1:N]` is legal, and the refusal is this model's limitation rather than a defect in the design. slang accepts exactly that pattern and rejects the genuinely overlapping ones, which is what says the distinction is real. Fixing it properly means modelling part of a symbol as an invariant and the rest as state, which the per-symbol assignment map cannot express; `scripts/yosys_reemit.sh` is the way through in the meantime. |
 | `0020-directives-inert-in-a-skipped-conditional.patch` | `verilog_preprocessor.cpp` | `` `__FILE__ ``, `` `__LINE__ `` and `` `default_nettype `` produced output even inside a conditional that was not taken; every other directive that writes to the output stream already checked. The visible effect needs two files: a header with an include guard, included by both. On the second file the guard fires and the body is skipped -- except for the `` `__FILE__ `` and `` `__LINE__ `` inside the macro bodies, which emit a string literal and a number into the middle of whatever the parser was doing. lowRISC's `prim_assert.sv` is exactly that header, included by every SRAM wrapper, and the result was a syntax error reported at the line of its own include guard, in a file the parser had no business being in. This is what blocked the whole PLENA top. |
 | `0019-sva-throughout-within-and-zero-range-delay.patch` | `ltl_sva_to_string.cpp` | Three SVA sequence forms that did not become automata. (a) `exp throughout seq` (1800-2017 16.9.9) is the length-matching intersection `(exp)[*] && (seq)`: `&&` pins both operands to one interval, so `exp[*]` contributes one copy of `exp` per tick and constrains the length not at all. (b) `seq1 within seq2` (16.9.10) is `(1[*] ; seq1 ; 1[*]) && seq2`, which is the standard's own definition written in Spot's SERE syntax. (c) `f ##[0:to] g` was refused outright; the zero end of the range is a fusion rather than a delay, so it splits as `(f : g) \| (f ; 1[*0..to-1] ; g)`. An lhs admitting an empty match is still refused, because 16.9.2.1 says `empty ##0 g` does not match and the fusion would not respect that. `scripts/sva_crosscheck.sh` checks the results against EBMC's independent word-level sequence semantics. |
+| `0024-xz-sensitive-mark-and-isunknown-guard.patch` | `hw_cbmc_irep_ids.h`, `verilog_expr.h`, `verilog_lowering.cpp`, `verilog_typecheck_expr.cpp` | Two changes, recorded after the fact: the patch was applied in commit `d50e455` and referenced by number from five places (three of them in the patched source) before it had a row here. (a) Lowering erases the x/z-sensitive comparisons: `a === b` and `a == b` become the same expression, and `==?` / `!=?` become their `aval_bval` expansion, so a consumer downstream cannot tell that the author was distinguishing x and z. Each lowering now leaves the operator it came from on the result as `C_verilog_xz_sensitive`; the id is declared in `hw_cbmc_irep_ids.h`. veval refuses to build a monitor from such a comparison (`src/automaton/BuechiMonitor.cpp`), which it could not do while the mark was absent -- it would have checked `==` and said nothing. (b) `$isunknown` folds its argument only when that argument really is a constant expression. Handing a variable to `elaborate_constant_expression` reaches `var_value`, whose precondition is `false` in this typechecker, so `$isunknown(some_signal)` aborted the process instead of reporting anything; giving up is what the neighbouring branches already do for every other non-constant case. |
+| `0025-extractbits-msb-off-by-one.patch` | `expr2verilog.cpp` | Recorded after the fact: applied in commit `a628651`. The msb of a width-`w` select starting at bit `i` is `i + w - 1`, and the printer wrote `i + w` -- a width-6 extraction at index 5 printed as `[11:5]`, a seven-bit select. Both branches were wrong, the constant-index one and the variable-index one. The product is a compilable obligation a reader hands to a prover, so a printed property that is not the property transported is the worst kind of defect this printer can have: it is legal Verilog and it says something else. |
+| `0026-nested-unary-operand-brackets.patch` | `expr2verilog.cpp` | `convert_unary` bracketed its operand on `precedence > op.p`, which is never true when both are unary, so two nested unary operators printed with nothing between them. Two consequences, and the second is a silent one. `!(!x)` printed `!!x`, which the grammar refuses -- `unary_operator ... primary` -- and that is how three coral products came out unreadable; the frontend normalises `!rstn \|=> X` into a not over a not, so the shape is routine rather than exotic. But `-(-x)` printed `--x`, which the lexer reads as one `--` token and the parser accepts as `ID_predecrement`: legal, parseable, and a different expression. The condition is now `>=`. It also brackets a second class that was never bracketed before -- the CTL operators `AG`/`EG`/`AX`/`EX` sit at the bottom precedence, where `>` could not fire -- which changes no veval product, since veval's printing paths do not reach them, but is a behaviour change of the function and is stated here rather than found later. Known answers: `test/tools/unary_print_unit.sv`, checked by `test/tools/product_check.py` section B, which parses every generated `.sv` with the vendored `ebmc` itself. |
 
 
 Measured effect on the SystemVerilog benchmark used to develop them

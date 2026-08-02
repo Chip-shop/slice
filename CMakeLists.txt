@@ -1,8 +1,12 @@
 # The veval build.
 #
 # Only src/ is built here. third_party/hw-cbmc keeps its own upstream make
-# build, on purpose: leaving it untouched is what lets us say the vendored
-# tree is verbatim. Build it once first:
+# build, on purpose: not one upstream build file is modified, so the tree
+# builds the way its own project says it does. Its SOURCES are locally
+# patched -- every patch enumerated, with a standalone diff, in
+# third_party/hw-cbmc/PROVENANCE.md -- which is why editing them means
+# running that make first (see Agent.md): cmake links the prebuilt archives
+# and will not recompile them. Build it once first:
 #
 #   make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download
 #   make -C third_party/hw-cbmc/src -j"$(nproc)"
