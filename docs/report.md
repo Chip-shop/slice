@@ -636,3 +636,52 @@ design finding,反例细节输出是前置条件。
 
 耗时画像:28 次真尝试合计 946s;墙钟 1076s,差值为运输图构建(94/67766)。
 零 bad_alloc、零崩溃。
+
+
+### §十一补:triage 审计裁定(opus5-high,2026-08-02;方法:vendored EBMC 直驱产物文件,run A 与战役 19/19 一致后方可代言)
+
+**工具语义(决定性事实):`--prove` 尝试里子件初始状态完全自由。**
+harness 端口全不连(InstanceHarness.cpp:75,含 rstn);EBMC 的
+`--reset/--initial-zero` 在 ElaboratedDesign.cpp:87-89 已声明但无字段可达,
+从未生效;netlist 只有 12 个 ROM initial 块,寄存器无复位值。故 k-induction
+base-case 反例起点是任意状态+任意 rstn。14 条环境假设全部只约束
+inst_data_i/inst_valid_i,不碰初始态。
+
+**16 条 refuted 的裁定:**
+- **11 条预登记预言:全部 GENUINE**,加复位+零初始化重查后依然 refuted。
+  - vstart 九条:根因逐字命中——全模块 vstart 仅现身 3 处,唯一 trap 条件
+    (RvvFrontEnd.sv:356-357)只测 vill 从不测 vstart;复位后确定态 cycle 7→8
+    重现。
+  - reset_no_inst_accept:held-in-reset + 合法容量 + 确定态下,frontend 仍在
+    复位期间 claim 指令(inst_ready_o 组合逻辑无任何 rstn 项)。对照组:同
+    实例结构相同的 reset_no_trap / reset_no_config_writeback 走被复位的
+    valid_inst_q,战役里双双 proved——harness 并非无差别打烂复位性质,
+    打烂的恰是 RTL 真没守卫的那条。
+  - vill_zeroes_vtype:复位+零初始化下 cycle 8 仍违背(非法 vsetvli 置
+    vill=1 但保留指令编码的 sew/ta/ma/lmul_orig)。
+- **4 条 ARTIFACT**(published_vsew_defined / zve32x_no_sew64 /
+  published_vlmul_supported / published_vl_within_vlmax):自由初始寄存器
+  伪反例;有复位即 bounded-clean(k=8)。**不得作为 finding,现有
+  verdicts.json 的 refuted 记录属于过声明。**
+- **capacity_within_interface:记录在案的反例是 ARTIFACT**(自由输入
+  queue_capacity_i=9,芯片侧 RvvCore.sv:136-142 有钳位但该事实未被运输为
+  假设);加范围约束后浮出**第二反例**:RvvFrontEnd.sv:101-103 的 4 位无守卫
+  减法下溢到 15——真实 backend 能否产生该输入序列 **UNDECIDED**,缺一条
+  remaining_count_cq2rvs 行为约束。
+
+**顺带的真实 RTL 事实:**config_state_q.lmul_orig 复位分支从未赋值
+(RvvFrontEnd.sv:326-347 赋了其余全部字段),未复位触发器直达 config_state
+端口 [2:0]——复位完备性缺口,候选 design finding。
+
+**产物缺陷(工具 bug):**RvvFrontEnd 产物第 181 行打印出 `(!!rstn)`,
+EBMC 解析失败——产物号称 compilable 实际不可。修复 job 已发。
+
+**待裁定(三个可分离的欠约束修复方向,便宜优先):**
+1. 复位假设走 config.mk → EBMC `--reset`;注意其语义是"cycle 0 为真以后
+   永假"的一次性复位,会让 held-in-reset 形态的复位性质问不出——更忠实的
+   形状是"只要求 cycle 0 在复位,不禁止再断言"的复位假设类。
+2. spec 里立 reset-state assumption 类,复位契约随 spec 一起运输(重,但守
+   "spec 自带家底"纪律)。
+3. σ 侧接口事实(如 queue_capacity_i≤8 这类 design-stated 钳位)进假设——
+   与复位独立的第二类欠约束。
+**任一方向选定后 coral 判决须重推;现 16 条不可作为单一数字进论文。**
