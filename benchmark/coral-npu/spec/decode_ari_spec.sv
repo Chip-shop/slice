@@ -137,6 +137,403 @@ module decode_ari_spec(
         inst_valid && inst[88:87] == 2'b10
             |-> inst[69:67] != 3'b111);
 
+    // ---- THE MAPPING FAMILY: one entry per row of the §19 listing --------
+    //
+    // Added 2026-08-02 (PLAN-1e F3). Every entry above and below says what
+    // must NOT decode. This family says what a decoded command must BE. The
+    // standard's instruction listing is a table -- funct6 down the side,
+    // funct3 across the top -- and for each occupied cell the standard fixes
+    // the element width of every operand. So the decoder's output is not
+    // free: `this encoding' implies `this command, with these widths', and a
+    // decoder that accepted vnsrl and reported a single-width source has
+    // silently changed which instruction the program contains. That is the
+    // positive contract, and it is the one thing a reserved-encoding rule
+    // cannot express.
+    //
+    // WHY THE WIDTH FIELDS ARE THE RIGHT OBSERVABLE. `LCMD_t' is the design's
+    // own declaration of what a decoded command carries
+    // (`rvv_backend.svh:137-152'), and the width fields are the only part of
+    // it the STANDARD fixes: `eew_vd', `eew_vs2', `eew_vs1'. Everything else
+    // in the command is either the instruction copied through or a
+    // micro-architectural count. So the family is the §19 table crossed with
+    // exactly those three declared fields.
+    //
+    // `lcmd' BIT LAYOUT, derived rather than asserted, the same way this
+    // file's header derives `inst'. `LCMD_t' is a packed struct, first member
+    // most significant; `UOP_INDEX_WIDTH = 5' and `VL_WIDTH = 8'
+    // (`rvv_backend_define.svh:131,154'):
+    //
+    //     [136:48]  cmd        89  = the RVVCmd of this file's header
+    //                              (opcode [136:135], bits [134:110],
+    //                               rs1 [109:78], arch_state [77:48])
+    //     [47:45]   eew_vs1     3   (EEW_e)
+    //     [44:42]   eew_vs2     3
+    //     [41:39]   eew_vd      3
+    //     [38:36]   eew_max     3
+    //     [35:32]   emul_vs1    4   (EMUL_e)
+    //     [31:28]   emul_vs2    4
+    //     [27:24]   emul_vd     4
+    //     [23:20]   emul_max    4
+    //     [19:15]   uop_vstart  5   (UOP_INDEX_WIDTH)
+    //     [14:10]   uop_index_max 5
+    //     [ 9: 2]   evl         8   (VL_WIDTH)
+    //     [ 1]      force_vma_agnostic
+    //     [ 0]      force_vta_agnostic
+    //                        ----
+    //                         137  = the declared width of `lcmd', which is
+    //                                the check.
+    //
+    // HOW A WIDTH IS WRITTEN. `EEW_e' is declared EEW_NONE=0, EEW1=1, EEW8=2,
+    // EEW16=3, EEW32=4, EEW64=5 (`rvv_backend.svh:127-134') and `RVVSEW' is
+    // SEW8=0, SEW16=1, SEW32=2, SEW64=3, so the two declarations line up:
+    // EEW(SEW) is `sew + 2' and EEW(2*SEW) is `sew + 3', with `sew' =
+    // inst[8:6]. The arithmetic is three bits wide on both sides, so it is
+    // the identity of the two enumerations and not a re-encoding. What the
+    // CLAUSE contributes is which of the three each operand takes; what the
+    // declaration contributes is only how to spell it.
+    //
+    // EVERY ENTRY IS CONDITIONED ON `lcmd_valid'. This family is about the
+    // command produced, not about whether the encoding is accepted -- vill,
+    // an illegal vtype, a misaligned register group and this build's absent
+    // SEW=64 all make acceptance conditional, and each of those already has
+    // its own entry in this file. Conditioning here keeps this family saying
+    // one thing: IF you decode this encoding, the command must carry the
+    // widths the standard assigns it.
+    //
+    // ENUMERATED, NOT SAMPLED, and over a stated table: the OPIVV column of
+    // the §19 integer listing, all thirty-eight occupied rows. Each funct6
+    // has its own arm in the decoder, so the members share no logic and one
+    // representative would certify nothing about the rest -- the opposite of
+    // the reserved-blank family below, where a whole column falls through one
+    // absent arm and one representative per column is the honest form.
+    // The other four columns (OPIVX, OPIVI, OPMVV, OPMVX) are a DIFFERENT
+    // TABLE, not the remainder of this one: what changes across a column is
+    // the form of the source operand (vector, scalar, immediate), so `eew_vs1'
+    // takes a different value per column and the width evidence moves from
+    // §19 to the per-instruction prose of §11/§12. Recorded in
+    // `docs/benchmark-coverage.md' so the omission is visible rather than
+    // silent.
+    //
+    // semantic_class:        encoding-legality
+    // semantic_domain:       ISA
+    // evidence_origin:       external-normative-document
+    // evidence_locator:      RVV v1.0 §19 Vector Instruction Listing (integer
+    //                        table, OPIVV column) with §5.2 for what an
+    //                        operand width means; the per-entry lines below
+    //                        name the row and the clause
+    // evidence_independence: true
+    // reference_type:        R1
+    //
+    // The block above governs every entry down to the end of this section.
+
+    // ---- single-width integer arithmetic: vd, vs2 at SEW -----------------
+    //
+    // §5.2: "By default, for most operands of most instructions, EEW=SEW and
+    // EMUL=LMUL." These rows are that default.
+
+    // evidence_locator:      RVV v1.0 §19 (row 000000 x OPIVV = vadd); §11.1; §5.2
+    coral_map_vadd: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b000000 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 000010 x OPIVV = vsub); §11.1; §5.2
+    coral_map_vsub: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b000010 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 000100 x OPIVV = vminu); §11.9; §5.2
+    coral_map_vminu: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b000100 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 000101 x OPIVV = vmin); §11.9; §5.2
+    coral_map_vmin: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b000101 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 000110 x OPIVV = vmaxu); §11.9; §5.2
+    coral_map_vmaxu: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b000110 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 000111 x OPIVV = vmax); §11.9; §5.2
+    coral_map_vmax: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b000111 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 001001 x OPIVV = vand); §11.5; §5.2
+    coral_map_vand: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b001001 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 001010 x OPIVV = vor); §11.5; §5.2
+    coral_map_vor: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b001010 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 001011 x OPIVV = vxor); §11.5; §5.2
+    coral_map_vxor: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b001011 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 010000 x OPIVV = vadc); §11.4; §5.2
+    coral_map_vadc: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b010000 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 010010 x OPIVV = vsbc); §11.4; §5.2
+    coral_map_vsbc: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b010010 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // This row is two instructions selected by vm -- vmerge reads vs2, the
+    // vm=1 move form does not -- so what the row fixes for BOTH is the
+    // destination, and only the destination is stated. Naming vs2 here would
+    // be reading the row as if it held one instruction.
+    // evidence_locator:      RVV v1.0 §19 (row 010111 x OPIVV = vmerge/vmv); §11.15; §11.16; §5.2
+    coral_map_vmerge_vmv: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b010111 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 100000 x OPIVV = vsaddu); §12.1; §5.2
+    coral_map_vsaddu: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b100000 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 100001 x OPIVV = vsadd); §12.1; §5.2
+    coral_map_vsadd: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b100001 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 100010 x OPIVV = vssubu); §12.1; §5.2
+    coral_map_vssubu: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b100010 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 100011 x OPIVV = vssub); §12.1; §5.2
+    coral_map_vssub: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b100011 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 100101 x OPIVV = vsll); §11.6; §5.2
+    coral_map_vsll: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b100101 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 100111 x OPIVV = vsmul); §12.3; §5.2
+    coral_map_vsmul: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b100111 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 101000 x OPIVV = vsrl); §11.6; §5.2
+    coral_map_vsrl: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b101000 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 101001 x OPIVV = vsra); §11.6; §5.2
+    coral_map_vsra: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b101001 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 101010 x OPIVV = vssrl); §12.4; §5.2
+    coral_map_vssrl: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b101010 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 101011 x OPIVV = vssra); §12.4; §5.2
+    coral_map_vssra: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b101011 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // ---- register gather: the index operand is the whole point -----------
+    //
+    // §16.4: "The vrgather.vv form uses SEW/LMUL for both the data and
+    // indices. The vrgatherei16.vv form uses SEW/LMUL for the data in vs2
+    // but EEW=16 ... for the indices in vs1." Two adjacent rows that differ
+    // in exactly one width field, which is why both are written and why
+    // these are the two entries in this family that name `eew_vs1'.
+
+    // evidence_locator:      RVV v1.0 §19 (row 001100 x OPIVV = vrgather); §16.4
+    coral_map_vrgather: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b001100 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2) &&
+                lcmd[47:45] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 001110 x OPIVV = vrgatherei16); §16.4
+    coral_map_vrgatherei16: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b001110 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2) &&
+                lcmd[47:45] == 3'd3);
+
+    // ---- rows whose destination is a mask: vd at EEW=1 --------------------
+    //
+    // §5.2: "For the purpose of determining register group overlap
+    // constraints, mask elements have EEW=1." §11.8 gives the compares a mask
+    // destination and §11.4 gives the carry-out instructions one. A decoder
+    // that reported these as single-width would be describing a different
+    // instruction: the destination is a mask register, not a vector of
+    // elements.
+
+    // evidence_locator:      RVV v1.0 §19 (row 010001 x OPIVV = vmadc); §11.4; §5.2
+    coral_map_vmadc: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b010001 && lcmd_valid
+            |-> lcmd[41:39] == 3'd1 &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 010011 x OPIVV = vmsbc); §11.4; §5.2
+    coral_map_vmsbc: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b010011 && lcmd_valid
+            |-> lcmd[41:39] == 3'd1 &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 011000 x OPIVV = vmseq); §11.8; §5.2
+    coral_map_vmseq: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b011000 && lcmd_valid
+            |-> lcmd[41:39] == 3'd1 &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 011001 x OPIVV = vmsne); §11.8; §5.2
+    coral_map_vmsne: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b011001 && lcmd_valid
+            |-> lcmd[41:39] == 3'd1 &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 011010 x OPIVV = vmsltu); §11.8; §5.2
+    coral_map_vmsltu: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b011010 && lcmd_valid
+            |-> lcmd[41:39] == 3'd1 &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 011011 x OPIVV = vmslt); §11.8; §5.2
+    coral_map_vmslt: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b011011 && lcmd_valid
+            |-> lcmd[41:39] == 3'd1 &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 011100 x OPIVV = vmsleu); §11.8; §5.2
+    coral_map_vmsleu: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b011100 && lcmd_valid
+            |-> lcmd[41:39] == 3'd1 &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 011101 x OPIVV = vmsle); §11.8; §5.2
+    coral_map_vmsle: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b011101 && lcmd_valid
+            |-> lcmd[41:39] == 3'd1 &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // ---- narrowing rows: the source is the double-width one ---------------
+    //
+    // §5.2: "Narrowing instructions have a source operand that has
+    // EEW=2*SEW ... but with a destination where EEW=SEW." These four rows
+    // are the integer and fixed-point narrowings this profile mandates; the
+    // asymmetry between vd and vs2 IS the instruction, so both fields are
+    // named.
+
+    // evidence_locator:      RVV v1.0 §19 (row 101100 x OPIVV = vnsrl); §11.7; §5.2
+    coral_map_vnsrl: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b101100 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd3));
+
+    // evidence_locator:      RVV v1.0 §19 (row 101101 x OPIVV = vnsra); §11.7; §5.2
+    coral_map_vnsra: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b101101 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd3));
+
+    // evidence_locator:      RVV v1.0 §19 (row 101110 x OPIVV = vnclipu); §12.5; §5.2
+    coral_map_vnclipu: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b101110 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd3));
+
+    // evidence_locator:      RVV v1.0 §19 (row 101111 x OPIVV = vnclip); §12.5; §5.2
+    coral_map_vnclip: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b101111 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd2) &&
+                lcmd[44:42] == (inst[8:6] + 3'd3));
+
+    // ---- widening reductions: the destination is the double-width one -----
+    //
+    // §14.2, in the standard's own comment: "vwredsumu.vs vd, vs2, vs1, vm #
+    // 2*SEW = 2*SEW + sum(zero-extend(SEW))" -- the vector source is read at
+    // SEW and the accumulator and result are 2*SEW. The mirror image of the
+    // narrowing rows, and the last two occupied rows of this column.
+
+    // evidence_locator:      RVV v1.0 §19 (row 110000 x OPIVV = vwredsumu); §14.2; §5.2
+    coral_map_vwredsumu: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b110000 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd3) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
+    // evidence_locator:      RVV v1.0 §19 (row 110001 x OPIVV = vwredsum); §14.2; §5.2
+    coral_map_vwredsum: assert property (@(posedge clk)
+        inst_valid && inst[88:87] == 2'b10 && inst[69:67] == 3'b000 &&
+        inst[86:81] == 6'b110001 && lcmd_valid
+            |-> lcmd[41:39] == (inst[8:6] + 3'd3) &&
+                lcmd[44:42] == (inst[8:6] + 3'd2));
+
     // =====================================================================
     // response-causality
     //

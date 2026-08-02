@@ -21,7 +21,7 @@ illegal-encoding-inertness / execution-state-sequencing / numeric-format
 
 ---
 
-## PLENA_full(top = plena,81 → 112 条,11 类)
+## PLENA_full(top = plena,81 → 112 → 167 条,11 类)
 
 边界:五条 TileLink host 链 + clk/rst/system_break;译码包
 `exe_stage_op`/`decode_stage_op` 以层级引用入内(plena_spec.sv 头注释)。
@@ -29,13 +29,13 @@ illegal-encoding-inertness / execution-state-sequencing / numeric-format
 | 类 | 条数/理由 |
 |---|---|
 | reset-behaviour | 20+2 |
-| interface-handshake | 6+3 |
+| interface-handshake | 6+3**+2**(1e T3:D 通道不可撤回补齐两条 scale 链) |
 | payload-stability | 6 |
-| transaction-legality | 11+6 |
-| encoding-legality | 8+6 |
+| transaction-legality | 11+6**+8**(1e T3:四条数据链的 D 响应操作码与 denied/corrupt 各 4) |
+| encoding-legality | 8+6**+40**(1e T1:映射族全枚举) |
 | build-configuration-legality | 1+1 |
 | issue-exclusivity | 10+4 |
-| field-dependency | 5 |
+| field-dependency | 5**+5**(1e T2:修饰位映射族) |
 | operand-addressability | 2+2 |
 | illegal-encoding-inertness | 2+3 |
 | execution-state-sequencing | 10+4 |
@@ -43,6 +43,12 @@ illegal-encoding-inertness / execution-state-sequencing / numeric-format
 
 清点:`brk_sticky` 已按裁定合并,82→81;PLAN-1b 在此基线上新增
 31 条,全部是既有意图在缺失通道或 `decode_stage_op` 上的对仗。
+**PLAN-1e(2026-08-02)再增 55 条**:映射族 40 + 修饰位映射族 5 +
+D 通道族 10;既有 112 条逐字节不动(核对输出在任务书)。
+本轮**唯一改动的既有文字**是 `hs_instr_d` 上方那句注释里的"the three
+response-bearing links"——两条 scale 链补上后它就不成立了,改成"every
+link's D channel"并在原处注明改期,**property 本体零改动**(先例:
+PLAN-1c C3 改 tpu_spec 文件头那一句)。
 
 ## PLENA_systolic(top = mx_systolic_array,7 → 9 条,2 类不变)
 
@@ -136,7 +142,7 @@ data_out_valid、reg_waddr/stored_reg_waddr[2:0]。审计结论:六个空类各�
 | execution-state-sequencing | 2 |
 | numeric-format | 2 |
 
-## coral-npu 嵌套 decode 边界(= decode_ari_spec,2 → 4 → 16 → 19 → 21 条)
+## coral-npu 嵌套 decode 边界(= decode_ari_spec,2 → 4 → 16 → 19 → 21 → 59 条)
 
 **这个边界是次级诊断视图,不进芯片表**(2026-08-01 裁定 E3):coral 的芯片
 表只有顶层 `RvvCore`(下一节),decode 与它是**嵌套的两个视图**,两表并排、
@@ -179,7 +185,7 @@ vd=[66:62]。参照:RVV v1.0 手册在
 | interface-handshake | **理由**:无 ready/背压,inst_valid 单向 |
 | payload-stability | **理由**:组合译码同拍消费,无 stall/hold 语义 |
 | transaction-legality | **理由**:无总线/通道 |
-| encoding-legality | 1+1(CLAUSES.md §4 的全量条款战役仍是独立工作项) |
+| encoding-legality | 1+1**+38**(1e T10:§19 整数清单 OPIVV 列 38 行 × `LCMD_t` 宽度字段,全枚举;CLAUSES.md §4 的全量条款战役仍是独立工作项) |
 | build-configuration-legality | 1+5 **→ 裁定 E4 后拆为 2**(`coral_zve32x_no_fp_decode`、`coral_zve32x_no_sew64_decode`:本 build 编译进了什么) |
 | configuration-state-legality(新类) | **4 + 裁定 E1 新增 1 = 5**(`coral_vill_rejects_arithmetic`、`coral_valid_vsew_defined`、`coral_valid_lmul_supported`、`coral_valid_lmul_supported_arch`、`coral_vl_within_build_max`:运行时 vtype/vl 状态) |
 | issue-exclusivity | **理由**:一进一出,无并行发射字段 |
@@ -215,7 +221,7 @@ vd=[66:62]。参照:RVV v1.0 手册在
 - spec 文件头补上 `arch_state` 的逐位表与"要害一条"(与 `rvvcore_spec.sv`
   头注释同文),读者可以自己核 `[2:0]` 与 `[5:3]` 的位置。
 
-## coral-npu 顶层边界(top = `RvvCore`,新立,0 → 32 条)
+## coral-npu 顶层边界(top = `RvvCore`,新立,0 → 32 → 33 条)
 
 **为什么开这个边界(动机是实测)**:decode 边界的验收跑给出 4 full /
 0 blocked / **1 个落地模块**(2026-08-01 按扩到 19 条后重跑,数字变成
@@ -306,7 +312,7 @@ opcode[26:25] / bits[24:0]=指令位 31:7,lane k 占 `inst_data[59k+58:59k]`。
 |---|---|
 | reset-behaviour | 8 |
 | interface-handshake | 6 |
-| payload-stability | 4 |
+| payload-stability | 4**+1**(1e T15:`rvvcore_lsu_payload_stable_1`——两条物理 LSU 通路的载荷稳定只写了 0 号) |
 | transaction-legality | **理由**:无总线协议过此边界(k40) |
 | encoding-legality | 1 |
 | build-configuration-legality | **裁定 E4 后 2**(k25 无 SEW=64、k26 无 FP 写回:profile 决定的) |
@@ -346,7 +352,7 @@ rejected(空真)1 项(k39)、角色无此承诺 6 项/4 行(k30–k33,k40,k41)�
 限度与诊断记在 `docs/PLAN-1c-chip-boundaries.md` 的 C1 节。
 **与 decode 边界的两张表并排,永不相加。**
 
-## tiny-tpu(top = tpu,0 → 6 → 11 → 20 条,从零立)
+## tiny-tpu(top = tpu,0 → 6 → 11 → 20 → 21 条,从零立)
 
 **边界清单(先立边界,后动笔)**:top `tpu` **无任何输出端口**(训练结果留在
 内部 unified_buffer,上游只在仿真里层级读取)——所以边界上的 assert 只能
@@ -369,7 +375,7 @@ unified_buffer.sv:489-549 的 case 无 default)、operand-addressability 1
 
 | 类 | 条数/理由 |
 |---|---|
-| reset-behaviour | 4+2 |
+| reset-behaviour | 4+2**+1**(1e T20:launch 脉冲是缓冲发给阵列的第五个宣告物) |
 | interface-handshake | 0+0+3(**第三轮改判**:"无 ready"不等于"无握手承诺"——义务只是换了边。收方欠的:valid-only 口宣告即必须收下,而同 lane 上写回赢、主机字被丢弃,所以这条落回主机为 assume;发方欠的:没有 ready 时"命令被接受"唯一可观察的形式是机器开始干活,故 input/weight 两条通道各一条 assert) |
 | payload-stability | 0+0+3(**第三轮改判**:命令字段确实无 hold 窗口,但这一类的另一半是"机器**还在用**的值不得在它脚下变"——阵列握着的那组权重(双缓冲两半各一条 assert)与广播给累加中的学习率(assume)) |
 | transaction-legality | **理由**:无总线协议,主机口是裸写通道 |
@@ -711,3 +717,89 @@ blocked-doc-missing 0 项。第二轮遗留的 pending-ruling t22(转置修饰)
 **逐字节纪律**:本批只有这两条 property 本体被改,其余 214 条(含 coral 两份
 spec、PLENA 四份)哈希不变;E1 只新增两条。核对输出贴在
 `docs/PLAN-1d-rulings-execution.md`。
+
+---
+
+# 计划 1e F1:族清单(family-completeness inventory,2026-08-02)
+
+任务书 `docs/PLAN-1e-family-completeness.md`。**这张清单是族完备的验收基准**:
+每一类背后的真实联动表逐张列出——表名、成员数、全枚举还是挑代表、判据结论、
+去向。判据照裁定:**族成员在实现里走不同 case 分支的全枚举;同一电路复制 N 份
+的挑代表 + 一句说明**。写不出出处的格子留在表里带理由,不补齐、不凑数。
+
+三个 benchmark 之外的三个 PLENA 夹具(systolic/mcu/fp_sfu)按 2026-08-01 的
+优先级裁定不再投入,故不列族表。
+
+## PLENA_full(top = plena)
+
+| # | 联动表 | 成员数 | 全枚举/代表 | 判据结论 | 去向 |
+|---|---|---:|---|---|---|
+| T1 | **映射族**:`CUSTOM_ISA_OPCODE` → 已译码包的单元字段(operation.svh:107-176 声明的名字与分组就是表) | 53 | **全枚举** | **不是"逐操作码各有一条 case 臂"**——decoder.sv:113-148 的第一层 case 只按 opcode 把全集分进**六个类型分组臂 + 一个 default**;具体是哪个操作,由第二层(按 type 的)case 里的**三元链**逐 opcode 选出(矩阵组见 decoder.sv:263-266,其余组同理)。判据结论仍是全枚举:三元链本身就是逐操作码的逻辑,成员之间不互相蕴含,取一个代表证不出其余 | **+40 新写**;9 个未译码成员由既有 `isa_undecoded_*` 四条(负面半边)覆盖;`INVALID_OPCODE` 由既有 assume `isa_opcode_not_invalid` 排除;`V_PS_V`/`V_SHFT_V` **inapplicable-by-configuration**(MAMBA 关,实现不在这份 build 里,正面映射无从承诺,由 `isa_v_ele_op_available` 兜);`C_HADAMARD_TRANSFORM` **不写并记原因**(声明自相矛盾:前缀 `C_` 属控制类,而全设计唯一的 Hadamard 操作 `INNER_HADAMARD_TRANSFORM` 声明在 `V_ELEMENT_OP` 里;两个声明打架时按红线宁缺) |
+| T2 | **修饰位映射族**:两个修饰位 × 声明里带修饰语义的操作码(`M_TMM`/`M_TMV` 的转置、`V_*_VF` 的广播) | 5 | **全枚举** | 同上,逐操作码 | **+5 新写**(既有 5 条修饰依赖说的是反方向:修饰位出现时操作必须在;这五条说正方向) |
+| T3 | **TileLink D 通道族**:5 条链 × 3 项(valid 不可撤回 / 响应操作码属 TL-UL / 不得 denied+corrupt) | 15 | **全枚举** | 五条链是五个物理端口、接五个不同设备,数据位宽有**三种**分布在这五条链上(`instr_mem` = `INSTRUCTION_LENGTH`;`m_out_element`/`v_out_element` = `HBM_ELE_WIDTH`;`m_out_scale`/`v_out_scale` = `HBM_SCALE_WIDTH`),不是同一电路的复制——与已经 5/5 满的 `rst_*_a/c/e`、`no_c/no_e_*`、`pay_*_a`、`brk_quiet_*` 四族同处置 | 已有 5(`hs_{instr,m_ele,v_ele}_d`、`fetch_response_is_data`、`fetch_response_has_no_error`)→ **+10 新写** |
+| T4 | 单元字段枚举上界族:6 个操作字段 × 2 级(exe/decode) | 12 | 全枚举 | 逐字段不同枚举 | ✅ 12/12 已满 |
+| T5 | 独占族:7 个独占句 × 2 级 | 14 | 全枚举 | 逐单元字段 | ✅ 14/14 已满 |
+| T6 | 复位/停机静默族:A/C/E×5 链、d_ready×5、brk_quiet×5 | 25 | 全枚举 | 逐链逐通道 | ✅ 25/25 已满(两条 scale 链的缺口 PLAN-1b 已补) |
+| T7 | 片上地址范围族:addr_1/addr_2 × 2 级 | 4 | 全枚举 | 逐字段 | ✅ 4/4 已满 |
+| T8 | 未译码惰性族:9 个未译码 opcode × 4 个字段组(m / v_ele+v_reduct / s_fp / c+h) | 4 组 | **不适用挑代表:组内 9 个 opcode 汇合在同一条 default 臂,写成一条析取** | 九个操作码走的是**同一条** `default: INVALID_TYPE`(decoder.sv:144),是一段共用逻辑,故 9 个成员写成一条的析取、按字段组分四条 | ✅ 4/4 已满(既有形状不动) |
+| T9 | scalar-INT 族在包里的落位 | 7 | 全枚举 | 同 T1 | 并入 T1 的 40 条:`OP_BUNDLE` **没有 s_int_op 字段**(operation.svh:199-219),所以这七个操作码的映射承诺是"包里四个执行单元字段全停" |
+
+**T1 清点的两处声明侧发现**(不是性质,是查表时查明的事实,记在这里):
+`S_FP_OP::MV_FP`(4'hC)与 `M_OP::MM_PS`(4'h9)**被声明为操作,却没有任何
+`CUSTOM_ISA_OPCODE` 成员命名它们**——与 `C_SET_V_MASK_REG` 那格(声明了编码
+没有实现)方向相反:这里是声明了操作没有编码。两者都不写性质。
+
+## coral-npu decode 边界(= decode_ari_spec,次级视图)
+
+| # | 联动表 | 成员数 | 全枚举/代表 | 判据结论 | 去向 |
+|---|---|---:|---|---|---|
+| T10 | **映射族**:RVV §19 整数清单 OPIVV 列的非空格 × `LCMD_t` 声明的宽度字段(`eew_vd`/`eew_vs2`/`eew_vs1`) | 38 行 | **全枚举** | 逐 funct6 在译码器里走各自的 case 臂 | **+38 新写**;每条一个 §19 行号(funct6)与决定宽度的条款号,`evidence_independence=true` |
+| T11 | §19 空格族(保留编码惰性) | 5 列约 150 个空格 | **挑代表:5 个代表覆盖 5 列** | 一列里的空格由同一段"没有臂就落 default"的逻辑处理;每列取一个具体空格,理由已写在 spec 的节注释里 | ✅ 5 条已写(每列一条,PLAN-1c C2);**不是 5/5 的"满",是 150 格里挑了 5 个代表** |
+| T12 | 运行时配置态族:vill / vsew / vlmul(有效+架构两版) / vl | 5 | 全枚举 | 逐字段 | ✅ 5/5 已满 |
+| T13 | Zve32x profile 族:无 FP 译码 / 无 SEW=64 | 2 | 全枚举 | 逐 profile 条款 | ✅ 2/2 已满 |
+| T14 | 保留 vm/vs2/vd 组合族(vadc/vsbc/vmv/掩码 vd 重叠/LMUL 对齐) | 6 | 挑代表(窄写到具体指令族) | 条款自带例外(compares 写掩码值者豁免),写宽即越过条款——理由已在文件里 | ✅ 已满,不扩 |
+
+**OPIVX/OPIVI/OPMVV/OPMVX 四列的映射族**:成员数与 OPIVV 列同量级(共约 150
+格),本轮**不动**并记原因——列与列之间的差别是**源操作数形态**(vs1 是向量 /
+标量 / 立即数),`eew_vs1` 的取值因此逐列不同,而 §19 只给助记符不给宽度,逐列
+的宽度出处要回到 §11/§12 各自的正文句;这是一张**独立的表**,不是本轮这张表的
+剩余格子。列出在此以免它被当成"漏了"。
+
+## coral-npu 顶层(top = `RvvCore`)
+
+| # | 联动表 | 成员数 | 全枚举/代表 | 判据结论 | 去向 |
+|---|---|---:|---|---|---|
+| T15 | LSU 两口族 × 3 项(不可撤回 / 载荷稳定 / 复位静默) | 6 | **全枚举** | `NUM_LSU=2` 是**两条物理通路**不是复制——文件自己已经这么写并据此写了两条不可撤回 | 载荷稳定只写了 `_0`,**+1 新写** `rvvcore_lsu_payload_stable_1`;复位静默一条覆盖两位 ✅ |
+| T16 | 指令供给 4 lane 族 | 4 | **挑代表** | 四 lane 是同一发射口的 N=4 复制,理由已写在 spec 里 | ✅ 已满(lane 0 代表) |
+| T17 | 运行时配置态族 × 两条广播通道(config_state / vector_csr) | 5+1 | 全枚举 | 逐字段;vill 一条按通道各写一条 | ✅ 已满 |
+| T18 | idle 排除族(LSU / retire / 配置写回) | 3 | 全枚举 | 逐通道 | ✅ 3/3 已满 |
+
+## tiny-tpu(top = `tpu`)
+
+| # | 联动表 | 成员数 | 全枚举/代表 | 判据结论 | 去向 |
+|---|---|---:|---|---|---|
+| T19 | **7 条读通道族** × (空命令惰性 / 命令必须被接受) | 7 | **全枚举(能观察的部分)** | 七条通道在 `ub_ptr_select` 的 case 里各有一臂(unified_buffer.sv:489-549),不是复制 | 2/7 已写(input、weight);**其余五条不写并记原因**:bias/Y/H 三条在缓冲的接口上**只有 data 没有 valid**(unified_buffer.sv:43-52),grad_bias/grad_weight 两条根本没有读侧输出端口(它们喂内部的 gradient_descent),"命令被接受"在边界上**没有可观察形式**——不是漏写,是这三/两格没有观察物 |
+| T20 | 复位静默族:输入流 / 权重流 / VPU 写回 / 阵列结果 / **launch 脉冲** | 5 | 全枚举 | 逐接口,各自的复位臂 | 4/5 已写 → **+1 新写**(`ub_rd_col_size_valid_out` 是缓冲发给阵列的第五个宣告物,复位臂 unified_buffer.sv:181-185) |
+| T21 | 2×2 阵列的权重双缓冲族(4 个 PE × 2 个半边) | 8 | **挑代表** | 四个 PE 是**同一个 `pe` 模块实例化四份**,同一电路复制 → 取 pe11 一个代表 | ✅ 已满(两条,active/shadow 各一) |
+| T22 | 超参族(learning_rate / leak_factor / inv_batch) | 3 | 全枚举 | 逐端口各自的含义 | ✅ 已满:2 written + learning_rate 无区间的理由已在案 |
+| T23 | 主机写 2 lane 族 | 2 | 一条覆盖两位 | 两 lane 是空间维的复制,一条按位与写完 | ✅ 已满 |
+
+## 实测回填(执行后,2026-08-02)
+
+| 文件 | 执行前 | 新增 | 执行后 | 类数 |
+|---|---:|---:|---:|---:|
+| `PLENA_full/spec/plena_spec.sv` | 112 | **+55**(T1 40 / T2 5 / T3 10) | **167** | 11(不变) |
+| `coral-npu/spec/decode_ari_spec.sv` | 21 | **+38**(T10) | **59** | 7(不变) |
+| `coral-npu/spec/rvvcore_spec.sv` | 32 | **+1**(T15) | **33** | 10(不变) |
+| `tiny-tpu/spec/tpu_spec.sv` | 20 | **+1**(T20) | **21** | 6(不变) |
+| 全库(含 3 个夹具与 ext 批) | 218 | +95 | **313** | — |
+
+**归因(单位=族的格子)**:written 95 格;
+**inapplicable-by-configuration 2 格**(T1 的 `V_PS_V`/`V_SHFT_V`);
+**声明自相矛盾、不写 1 格**(T1 的 `C_HADAMARD_TRANSFORM`);
+**边界上无观察物、不写 5 格**(T19 的 bias/Y/H/grad_bias/grad_weight 五条读通道);
+**另立一张表、本轮不动**(coral decode 的 OPIVX/OPIVI/OPMVV/OPMVX 四列,理由已写进
+spec 的族注释与上表);既有 218 条逐字节不动,零重复 body,每条都能读出
+`semantic_class`(用 `scripts/table.py` 的 `kinds()` 静态复核过,未跑任何 transport)。
+
+**没有跑动**:语法与落地数归收口批次的验收跑,本计划按授权不 transport、不 make。

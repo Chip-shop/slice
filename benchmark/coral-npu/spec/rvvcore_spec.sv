@@ -366,6 +366,18 @@ module rvvcore_spec(
             |=> $stable(uop_lsu_vregfile_addr_rvv2lsu[4:0])
              && $stable(uop_lsu_vregfile_data_rvv2lsu[127:0]));
 
+    // Added 2026-08-02 (PLAN-1e F4/T15). LSU port 1, and the reason it is a
+    // second entry rather than a restatement is the one this file already
+    // gives two sections up: `NUM_LSU = 2' is TWO PHYSICAL PATHS, not one
+    // path replicated, which is why the non-withdrawal rule was written for
+    // both. Payload stability had been written for port 0 only, so the pair
+    // said the two ports are equals for one obligation and not for the
+    // other. Port 1's halves of the two packed arrays are the upper ones.
+    rvvcore_lsu_payload_stable_1: assert property (@(posedge clk) disable iff (!rstn)
+        uop_lsu_valid_rvv2lsu[1] && !uop_lsu_ready_lsu2rvv[1]
+            |=> $stable(uop_lsu_vregfile_addr_rvv2lsu[9:5])
+             && $stable(uop_lsu_vregfile_data_rvv2lsu[255:128]));
+
     // The producer's side of the same rule, on lane 0 of the supply channel.
     rvvcore_inst_payload_stable: assume property (@(posedge clk) disable iff (!rstn)
         inst_valid[0] && !inst_ready[0] |=> $stable(inst_data[58:0]));

@@ -116,6 +116,18 @@ module tpu_spec(
   tpu_reset_no_array_result: assert property (@(posedge clk)
       rst |=> !u_dut.sys_valid_out_21 && !u_dut.sys_valid_out_22);
 
+  // Added 2026-08-02 (PLAN-1e F4/T20). The fifth thing this design announces
+  // internally, and the one the three assertions above had left out: the
+  // buffer's launch pulse to the array, which carries the command's spatial
+  // dimension and is what the array turns into its column enables (the wire
+  // `tpu_empty_weight_cmd_quiet' below reasons about). An announcement is an
+  // announcement -- a machine in reset must not be issuing one -- so the
+  // reset-quiescence family is stated over it too, and is now complete over
+  // every announcing interface the top declares.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:181-185 (registered, cleared under reset); rtl/src/src/tpu.sv:38,126-127
+  tpu_reset_no_launch_pulse: assert property (@(posedge clk)
+      rst |=> !u_dut.ub_rd_col_size_valid_out);
+
   // =====================================================================
   // encoding-legality
   //
