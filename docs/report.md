@@ -587,3 +587,10 @@ refuted 0 / bounded-clean 0(本轮未跑 BMC)/ unknown 49
 默认 8→**32GB**(主机 250GB、串行);③归纳 unknown 后自动补 BMC 侦察
 (20 拍、30s)——填 bounded-clean 列、抓浅反例。实现后 TinyTPU 重跑出
 第二版表,再进 coral。
+
+**试刀 v2(2026-08-03,三项裁定落地后重跑,9m17s)**:proved 6(判决缓存
+回放,仅 12 次真尝试)/ refuted 0 / bounded-clean 0 / unknown 49 =
+**整机跳过 11**(零尝试)+ 诚实超时 6(unified_buffer:60s 归纳 + 30s
+scout k=20 双超时,32GB 下零 bad_alloc)+ assumed 32。内存不再是约束,
+墙钟是;unified_buffer 量级两引擎现行预算均啃不动——中型模块成本画像
+入档。TinyTPU 终表定格,下一站 coral。
