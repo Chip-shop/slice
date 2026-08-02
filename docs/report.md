@@ -717,3 +717,7 @@ intent 计数不动(52/21)。运输侧 coral 79→1179 full 为 reset-contract �
 ④ reset_contract 前缀误标静默吞条目待加告警。
 
 **下一站**:PLENA_full 证明跑(通宵档),待 Leiqi 点名。
+
+**队列追加(2026-08-02 快审发现):**benchmark/BENCHMARK.md 的 PLENA_full
+行仍写 112 条/11 类,实测 203 条/7 类(kinds() 逐标签核对);其余行未核,
+整表需一次对账后统一改,改前不得作为论文数字来源。
