@@ -224,7 +224,21 @@ void writeCertificates(const std::vector<Transport>& transports,
                      << ", \"sig_lo\": " << segment.sigLo
                      << ", \"width\": " << segment.width << "}";
             }
-            out2 << "]}";
+            out2 << "]";
+            // Additive, and emitted only where it is true, so a certificate
+            // over bindings that have no such run is byte for byte what it
+            // was. It says the port carries this signal ENTIRE as one member
+            // of a concatenation -- which is what licenses a BARE read of the
+            // signal to have become a select of the port's own bits, and an
+            // outside checker redoing the arithmetic has to know that was
+            // claimed rather than infer it from a run that happens to cover
+            // the signal (a sign extension has one of those too).
+            if (one.wholeSignal) out2 << ", \"whole_signal\": true";
+            // ... and whether the property took that licence up: a read of
+            // the signal as a whole became this select, which is the one
+            // rewrite a checker cannot re-derive from the segments alone.
+            if (one.wholeRead) out2 << ", \"whole_read\": true";
+            out2 << "}";
         }
         out2 << "]}" << (i + 1 == landings.size() ? "\n" : ",\n");
     }

@@ -174,6 +174,90 @@ CORPORA = [
         # not. reason_check sees only the first half.
         ("p_exp", "u_exp", "signed_exp_a"): (None, []),
     }),
+    # PLAN-2c milestone 1 -- WHOLE-MEMBER CONCATENATION.
+    #
+    # `port = {s_k, ..., s_0}' with every member the whole of some signal.
+    # The shape is coral's RVVCmd command bundle: benchmark/coral-npu/
+    # netlist/design.v:339743-339747 tiles `lcmd[19:0]' out of five whole
+    # wires, and test/tools/concat_cmd_unit.sv is those five, at their real
+    # widths and their real offsets, written as the port binding sigma reads.
+    #
+    # Every triple carries, so every entry here is `None'. That is a weaker
+    # statement than it looks -- reason_check reads `None' as "no code", which
+    # a signal with no relation to the instance also satisfies -- so the
+    # DIRECTION (reached, round-tripped, and printed at the bits hand-computed
+    # in the corpus header) is pinned in test/tools/concat_m1_check.py and in
+    # src/transport/test_property_transport.cpp instead. What this table adds
+    # is the thing it is for: that no refusal code comes back.
+    ("test/tools/concat_cmd_unit.sv", "concat_cmd_unit", {
+        # The child, where the concatenation is.
+        ("p_vstart_top", "u_lcq", "uop_vstart"): (None, []),
+        ("p_vstart_whole", "u_lcq", "uop_vstart"): (None, []),
+        ("p_index_mid", "u_lcq", "uop_index_max"): (None, []),
+        ("p_evl_mid", "u_lcq", "evl"): (None, []),
+        ("p_vma", "u_lcq", "force_vma_agnostic"): (None, []),
+        ("p_vta_low", "u_lcq", "force_vta_agnostic"): (None, []),
+        ("p_two_members", "u_lcq", "uop_vstart"): (None, []),
+        ("p_two_members", "u_lcq", "evl"): (None, []),
+        # The grandchild, reached through a WHOLE binding below the
+        # concatenation: composition, which is where a rebase applied twice
+        # shows up.
+        #
+        # The parent signal on THIS hop is `lcmd', not a member name. Below
+        # the concatenation the members no longer exist: the first hop
+        # rewrote every one of them onto `lcmd', and the second edge's
+        # binding is `cmd_i(lcmd)' -- a whole wire whose parent signal is
+        # `lcmd'. That is what these rows are about, and it is not special to
+        # concatenation: HEAD reports the same for a plain slice, naming the
+        # signal the binding on the hop actually mentions.
+        #
+        # Seven rows, not eight, for the same reason: `p_two_members' names
+        # two members above the first hop and ONE signal below it.
+        ("p_vstart_top", "u_sink", "lcmd"): (None, []),
+        ("p_vstart_whole", "u_sink", "lcmd"): (None, []),
+        ("p_index_mid", "u_sink", "lcmd"): (None, []),
+        ("p_evl_mid", "u_sink", "lcmd"): (None, []),
+        ("p_vma", "u_sink", "lcmd"): (None, []),
+        ("p_vta_low", "u_sink", "lcmd"): (None, []),
+        ("p_two_members", "u_sink", "lcmd"): (None, []),
+    }),
+    # The other half of milestone 1: the shapes it does NOT admit, which must
+    # keep refusing. Members that are slices (coral design.v:339733), a
+    # repeated bit (PLENA_full design.v:660085, inside a bundle), constant
+    # padding (coral design.v:339726, and design.v:314632 as a port binding).
+    #
+    # `p_evl_in_bundle' is the discriminating one. `evl' IS a whole member of
+    # u_signext's port; it still must not carry, because the port also holds
+    # a bit with two homes. Admitting the good members of a bad bundle is
+    # milestone 2 done without its per-bit certificates, and no count would
+    # show it.
+    #
+    # The `None' rows here are the OTHER direction -- a property that has
+    # nothing to do with an instance -- and they are listed so the table
+    # covers every triple these corpora produce. concat_m1_check.py
+    # distinguishes them from landings by `reached'.
+    ("test/tools/concat_refused_unit.sv", "concat_refused_unit", {
+        ("p_inst_top", "u_slicemem", "inst"):
+            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+        ("p_inst_top", "u_signext", "inst"): (None, []),
+        ("p_inst_top", "u_pad", "inst"): (None, []),
+        ("p_evstart_mid", "u_slicemem", "evstart"):
+            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+        ("p_evstart_mid", "u_signext", "evstart"): (None, []),
+        ("p_evstart_mid", "u_pad", "evstart"): (None, []),
+        ("p_exp_low", "u_signext", "signed_exp_a"):
+            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+        ("p_exp_low", "u_slicemem", "signed_exp_a"): (None, []),
+        ("p_exp_low", "u_pad", "signed_exp_a"): (None, []),
+        ("p_evl_in_bundle", "u_signext", "evl"):
+            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+        ("p_evl_in_bundle", "u_slicemem", "evl"): (None, []),
+        ("p_evl_in_bundle", "u_pad", "evl"): (None, []),
+        ("p_csr", "u_pad", "csr_vstart"):
+            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+        ("p_csr", "u_slicemem", "csr_vstart"): (None, []),
+        ("p_csr", "u_signext", "csr_vstart"): (None, []),
+    }),
 ]
 
 

@@ -375,14 +375,36 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                     out << "  //     " << name << "\n";
             }
             if (!row->rebasePrintable) {
-                out << "  //   a bit-select rebase the printed form cannot "
-                       "express. The port\n"
-                    << "  //   carries the signal in more than one run -- a "
-                       "sign extension\n"
-                    << "  //   carries one bit twice -- so which select the "
-                       "property should\n"
-                    << "  //   read is not decided by the transport. The "
-                       "carried runs:\n";
+                // WHY it could not be printed, and the two answers are not
+                // interchangeable. More than one run is the sign-extension
+                // shape: the bits themselves are ambiguous. A whole-member
+                // concatenation has exactly one run per member, so the bits
+                // are not in question and what stopped the printing is the
+                // printed tree. Saying the first about the second sends the
+                // reader to look for an ambiguity that is not there.
+                bool multiRun = false, wholeMember = false;
+                for (const auto& rebase : row->claimedRebases) {
+                    if (rebase.segments.size() > 1) multiRun = true;
+                    if (rebase.wholeSignal) wholeMember = true;
+                }
+
+                if (wholeMember && !multiRun)
+                    out << "  //   a bit-select rebase the printed form cannot "
+                           "express. Each run\n"
+                        << "  //   is one contiguous field of the port -- a "
+                           "whole member of a\n"
+                        << "  //   concatenation -- so the bits are decided; "
+                           "what did not rewrite\n"
+                        << "  //   is the printed tree. The carried runs:\n";
+                else
+                    out << "  //   a bit-select rebase the printed form cannot "
+                           "express. The port\n"
+                        << "  //   carries the signal in more than one run -- a "
+                           "sign extension\n"
+                        << "  //   carries one bit twice -- so which select the "
+                           "property should\n"
+                        << "  //   read is not decided by the transport. The "
+                           "carried runs:\n";
                 for (const auto& rebase : row->claimedRebases) {
                     out << "  //     " << display(rebase.name.get_identifier())
                         << " -> " << lastComponent(

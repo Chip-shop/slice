@@ -662,6 +662,378 @@ void testBlackboxCriterion() {
           "and nothing else in the design is one");
 }
 
+// PLAN-2c MILESTONE 1 -- WHOLE-MEMBER CONCATENATION.
+//
+// `port = {s_k, ..., s_0}' where every member is the WHOLE of some signal.
+// Each member occupies [lo_i + |s_i| - 1 : lo_i] with lo_i the sum of the
+// widths to its right, and a read of s_i[a:b] becomes port[lo_i+a : lo_i+b].
+//
+// The corpus is test/tools/concat_cmd_unit.sv -- coral's RVVCmd command
+// bundle at reduced width, offsets copied off the netlist -- and its header
+// hand-computes the tiling this file asserts:
+//
+//   member              width   lo_i   occupies
+//   force_vta_agnostic    1       0    lcmd[0]
+//   force_vma_agnostic    1       1    lcmd[1]
+//   evl                   8       2    lcmd[9:2]
+//   uop_index_max         5      10    lcmd[14:10]
+//   uop_vstart            5      15    lcmd[19:15]
+//
+// Three separate things are pinned, because each fails silently on its own:
+// that the transport carries and round trips, that the arithmetic it CLAIMS
+// (claimedRebases, one segment per member, sigLo 0 because the member is
+// whole) is the arithmetic above, and that the printed product reads those
+// bits. A rebase that is wrong in the same way in all three is a property
+// about the wrong field that compiles and proves.
+const veval::transport::Transport::ClaimedRebase* rebaseOf(
+    const Transport& transport, const std::string& signalSuffix) {
+    for (const auto& claimed : transport.claimedRebases) {
+        auto name = veval::frontend::displayName(
+            id2string(claimed.name.get_identifier()));
+        if (name.size() >= signalSuffix.size() &&
+            name.compare(name.size() - signalSuffix.size(),
+                         signalSuffix.size(), signalSuffix) == 0)
+            return &claimed;
+    }
+    return nullptr;
+}
+
+// One member's claimed segment, reported with the numbers found so that a
+// failure says what the arithmetic came out as, not merely that it was wrong.
+void checkMemberSegment(const Transport* transport, const char* signal,
+                        int portLo, int width, const std::string& what) {
+    if (transport == nullptr) {
+        check(false, what + " (no transport)");
+        return;
+    }
+    const auto* claimed = rebaseOf(*transport, signal);
+    if (claimed == nullptr || claimed->segments.size() != 1) {
+        check(false, what + " (expected one claimed segment for " + signal +
+                         ", found " +
+                         std::to_string(claimed == nullptr
+                                            ? 0
+                                            : claimed->segments.size()) +
+                         ")");
+        return;
+    }
+    const auto& segment = claimed->segments.front();
+    std::string got = "portLo " + std::to_string(segment.portLo.to_long()) +
+                      ", sigLo " + std::to_string(segment.sigLo.to_long()) +
+                      ", width " + std::to_string(segment.width.to_long());
+    check(segment.portLo == portLo && segment.sigLo == 0 &&
+              segment.width == width,
+          what + " (got " + got + ")");
+}
+
+void testWholeMemberConcatCarries() {
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("concat_cmd_unit.sv"));
+    options.top = "concat_cmd_unit";
+    options.verbosity = 0;
+
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+                                               design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto transports =
+        veval::transport::transportAll(monitors, edges, aliases);
+
+    // Every property is over ONE member, so every landing is Full: a member
+    // is carried entire or the binding is refused entire, and `partial' here
+    // would mean the port was admitted with bits nobody accounted for.
+    struct MemberCase {
+        const char* property;
+        const char* signal;
+        int portLo;
+        int width;
+    };
+    const MemberCase members[] = {
+        {"p_vta_low", "force_vta_agnostic", 0, 1},    // LOW end
+        {"p_vma", "force_vma_agnostic", 1, 1},
+        {"p_evl_mid", "evl", 2, 8},
+        {"p_index_mid", "uop_index_max", 10, 5},
+        {"p_vstart_top", "uop_vstart", 15, 5},        // HIGH end
+        {"p_vstart_whole", "uop_vstart", 15, 5},
+    };
+
+    for (const auto& one : members) {
+        const auto* landing = find(transports, one.property, "u_lcq");
+        std::string label = std::string(one.property) + " @ u_lcq";
+        check(landing != nullptr && landing->result == TransportResult::Full,
+              label + ": a read of a whole member carries");
+        if (landing == nullptr) continue;
+        check(landing->roundTrips,
+              label + ": and substituting sigma back recovers the property");
+        check(landing->rebasePrintable,
+              label + ": and the rebase is expressible as a select");
+        checkMemberSegment(landing, one.signal, one.portLo, one.width,
+                           label + ": claims lo_i " +
+                               std::to_string(one.portLo) + ", width " +
+                               std::to_string(one.width));
+    }
+
+    // Two members in one property: the rebases have to compose inside one
+    // automaton. uop_vstart sits at 15 and evl at 2, the two ends of the
+    // bundle, so a single shared offset cannot satisfy both.
+    const auto* both = find(transports, "p_two_members", "u_lcq");
+    check(both != nullptr && both->result == TransportResult::Full &&
+              both->roundTrips,
+          "a property over two members carries and round trips");
+    check(both != nullptr && both->claimedRebases.size() == 2,
+          "and claims one rebase per member");
+    checkMemberSegment(both, "uop_vstart", 15, 5,
+                       "p_two_members: the high member is at lo_i 15");
+    checkMemberSegment(both, "evl", 2, 8,
+                       "p_two_members: the low member is at lo_i 2");
+
+    // COMPOSITION. The second edge is a whole wire, so it adds nothing to
+    // lo_i: whatever landed on lcmd[9:6] has to arrive at cmd_i[9:6]. A
+    // rebase that is applied again at the grandchild moves it.
+    for (const char* property :
+         {"p_vta_low", "p_evl_mid", "p_vstart_top", "p_two_members"}) {
+        const auto* deep = find(transports, property, "u_lcq.u_sink");
+        std::string label = std::string(property) + " @ u_lcq.u_sink";
+        check(deep != nullptr && deep->result == TransportResult::Full &&
+                  deep->roundTrips,
+              label + ": the concatenation composes with a whole binding");
+        check(deep != nullptr && deep->depth == 2,
+              label + ": two edges down");
+    }
+}
+
+// The PROPERTY text of a spec file: comment lines dropped, and the
+// `<label>: assume|assert' prefix dropped with them.
+//
+// What the definition bans is a parent's names inside the property -- the
+// child cannot see them, so a property that mentions one is not a property of
+// the child. It does NOT ban them from the file: the witness/notes channel is
+// REQUIRED to carry them (`// from: <top>.<property>' is how an entry is
+// traced back to what was stated at the boundary), so a whole-file substring
+// ban tests the opposite of the definition and trips over the comments alone.
+std::vector<std::string> propertyBodies(const std::string& spec) {
+    std::vector<std::string> bodies;
+    std::istringstream in(spec);
+    std::string line, current;
+    bool inProperty = false;
+    while (std::getline(in, line)) {
+        auto first = line.find_first_not_of(" \t");
+        if (first == std::string::npos)
+            continue;
+        std::string trimmed = line.substr(first);
+        if (trimmed.compare(0, 2, "//") == 0)
+            continue;  // the notes channel, where parent names belong
+        if (!inProperty) {
+            auto colon = trimmed.find(':');
+            if (colon == std::string::npos)
+                continue;
+            std::string rest = trimmed.substr(colon + 1);
+            auto keyword = rest.find_first_not_of(" \t");
+            if (keyword == std::string::npos)
+                continue;
+            rest = rest.substr(keyword);
+            if (rest.compare(0, 7, "assume ") != 0 &&
+                rest.compare(0, 7, "assert ") != 0)
+                continue;
+            // The label went with the colon; the keyword goes here.
+            current = rest.substr(7);
+            inProperty = true;
+        } else {
+            current += " " + trimmed;
+        }
+        if (current.find(");") != std::string::npos) {
+            bodies.push_back(current);
+            current.clear();
+            inProperty = false;
+        }
+    }
+    return bodies;
+}
+
+void testWholeMemberConcatPrints() {
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("concat_cmd_unit.sv"));
+    options.top = "concat_cmd_unit";
+    options.verbosity = 0;
+
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+                                               design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto transports =
+        veval::transport::transportAll(monitors, edges, aliases);
+
+    std::string outDir = "/tmp/veval_modulespec_concat_m1";
+    namespacet ns(design.transitionSystem().symbol_table);
+    auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
+                                                    outDir, options.top);
+    // Seven properties on two modules, all of them Tier-1: nothing here is
+    // partial, and a `partial' count above zero would mean a member was
+    // carried as a monitor the product could not print.
+    check(stats.files == 2 && stats.tier1 == 14 && stats.partial == 0 &&
+              stats.notices == 0 && stats.designStated == 0,
+          "fourteen whole-member landings are written out, none held back");
+
+    // The bits, hand-computed in the corpus header. `[lo_i+a : lo_i+b]'.
+    struct Printed { const char* text; std::size_t times; };
+    const Printed wanted[] = {
+        {"lcmd[19:18] != 2'b11", 2},     // p_vstart_top and p_two_members
+        {"lcmd[19:15] != 5'b11111", 1},  // p_vstart_whole, the member entire
+        {"lcmd[12:10] != 3'b111", 1},    // p_index_mid
+        {"lcmd[9:6] != 4'b1111", 1},     // p_evl_mid, 2 + 4
+        {"lcmd[5:2] != 4'b0000", 1},     // p_two_members, 2 + 0
+        {"!lcmd[1]", 1},                 // p_vma, a one-bit member at 1
+        {"!lcmd[0]", 1},                 // p_vta_low, the LOW end
+    };
+    auto queue = slurp(outDir + "/cmd_queue_spec.sv");
+    for (const auto& one : wanted)
+        check(occurrences(queue, one.text) == one.times,
+              std::string("the product prints ") + one.text + " " +
+                  std::to_string(one.times) + " time(s)");
+    // ALL FIVE members, in the property text and only there: below the
+    // concatenation the members do not exist, so a property that still names
+    // one is not a property of this child. The comment channel is stripped
+    // first because the definition requires the parent's names there.
+    auto bodies = propertyBodies(queue);
+    bool clean = bodies.size() == 7;  // and not clean by being empty
+    for (const auto& body : bodies)
+        for (const char* member : {"uop_vstart", "uop_index_max", "evl",
+                                   "force_vma_agnostic",
+                                   "force_vta_agnostic"})
+            if (body.find(member) != std::string::npos)
+                clean = false;
+    check(clean,
+          "and no member's parent name survives into the child's properties");
+
+    // The grandchild: same bits, the second module's port name.
+    auto sink = slurp(outDir + "/cmd_sink_spec.sv");
+    for (const auto& one : wanted) {
+        std::string deep = one.text;
+        deep.replace(deep.find("lcmd"), 4, "cmd_i");
+        check(occurrences(sink, deep) == one.times,
+              std::string("and through the whole binding below it, ") + deep);
+    }
+}
+
+// PLAN-2c MILESTONE 1, THE OTHER HALF -- what must stay refused.
+//
+// Milestone 1 admits whole members and nothing else. test/tools/
+// concat_refused_unit.sv holds the three shapes it does not admit, each
+// copied off a netlist: members that are slices (coral design.v:339733), a
+// repeated bit (PLENA_full design.v:660085, in a bundle), and constant
+// padding (coral design.v:339726 / 314632).
+//
+// The refusal is of the WHOLE BINDING. `p_evl_in_bundle' is the case that
+// earns this test: `evl' IS a whole member of u_signext's port, and it still
+// must not carry, because it shares that port with a bit that has two homes.
+// Admitting the good members of a bad bundle is milestone 2 done without its
+// per-bit certificates, and it would be invisible in any count.
+void testRefusedConcatShapesStayRefused() {
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("concat_refused_unit.sv"));
+    options.top = "concat_refused_unit";
+    options.verbosity = 0;
+
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+                                               design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto transports =
+        veval::transport::transportAll(monitors, edges, aliases);
+
+    struct Refused {
+        const char* property;
+        const char* instance;
+        const char* signal;
+    };
+    const Refused cases[] = {
+        {"p_inst_top", "u_slicemem", "inst"},
+        {"p_evstart_mid", "u_slicemem", "evstart"},
+        {"p_exp_low", "u_signext", "signed_exp_a"},
+        {"p_evl_in_bundle", "u_signext", "evl"},
+        {"p_csr", "u_pad", "csr_vstart"},
+    };
+
+    for (const auto& one : cases) {
+        const auto* transport = find(transports, one.property, one.instance);
+        std::string label =
+            std::string(one.property) + " @ " + one.instance;
+        check(transport != nullptr &&
+                  transport->result != TransportResult::Full,
+              label + ": the shape is not admitted");
+        if (transport == nullptr) continue;
+        check(transport->claimedRebases.empty(),
+              label + ": and nothing is claimed about its bits");
+
+        bool aggregate = false, witnessed = false;
+        for (const auto& fate : transport->fates) {
+            if (fate.parentSignal.find(one.signal) == std::string::npos)
+                continue;
+            for (auto reason : fate.reasons())
+                if (reason == veval::transport::ReasonCode::
+                                  MultiSignalAggregate)
+                    aggregate = true;
+            witnessed = !fate.witness.empty();
+        }
+        check(aggregate, label + ": refused as MULTI-SIGNAL-AGGREGATE");
+        check(witnessed, label + ": with a witness saying where it stuck");
+    }
+
+    // The sharp one: the blocking member is not the observed signal, so a
+    // witness that merely echoes what was asked about does not pass.
+    const auto* good = find(transports, "p_evl_in_bundle", "u_signext");
+    bool namesTheBlocker = false;
+    if (good != nullptr)
+        for (const auto& fate : good->fates)
+            if (fate.witness.find("signed_exp_a") != std::string::npos)
+                namesTheBlocker = true;
+    check(namesTheBlocker,
+          "a whole member of a bad bundle is refused, and the witness names "
+          "the member that blocked it rather than the one asked about");
+
+    std::string outDir = "/tmp/veval_modulespec_concat_refused";
+    namespacet ns(design.transitionSystem().symbol_table);
+    auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
+                                                    outDir, options.top);
+    check(stats.files == 3 && stats.tier1 == 0 && stats.partial == 0 &&
+              stats.designStated == 0 && stats.notices == 5,
+          "three products, five notices, and not one property asserted");
+    auto signext = slurp(outDir + "/sink16_spec.sv");
+    check(signext.find("MULTI-SIGNAL-AGGREGATE") != std::string::npos,
+          "the notice states the code");
+    check(signext.find("p_evl_in_bundle: assume") == std::string::npos &&
+              signext.find("p_evl_in_bundle: assert") == std::string::npos,
+          "and asserts and assumes nothing");
+
+    // The same sign extension ALONE is a different route and must not have
+    // moved: test/tools/partial_unit.sv's `.exp_a({signed_exp_a[6],
+    // signed_exp_a})' mentions one signal, so it still carries as a monitor
+    // over two runs with the printed form withheld (PLAN-2c 定义 4). If
+    // milestone 1 swept single-signal concatenations into the new path, this
+    // is where it shows.
+    ElaborateOptions single;
+    single.files.push_back(corpusPath("partial_unit.sv"));
+    single.top = "partial_unit";
+    single.verbosity = 0;
+    auto old = ElaboratedDesign::elaborate(single);
+    auto oldMonitors = veval::automaton::monitors(old.transitionSystem(),
+                                                  old.messageHandler());
+    auto oldEdges = veval::transport::connectionMap(old.transitionSystem());
+    auto oldAliases = veval::transport::signalAliases(old.transitionSystem());
+    auto oldTransports =
+        veval::transport::transportAll(oldMonitors, oldEdges, oldAliases);
+    const auto* ext = find(oldTransports, "p_exp", "u_exp");
+    check(ext != nullptr && ext->result == TransportResult::Full &&
+              !ext->rebasePrintable,
+          "the single-signal sign extension still carries with its printed "
+          "form withheld");
+    const auto* runs = ext == nullptr ? nullptr : rebaseOf(*ext, "signed_exp_a");
+    check(runs != nullptr && runs->segments.size() == 2,
+          "and is still two runs of one signal, not a member of a bundle");
+}
+
 }  // namespace
 
 int main() {
@@ -683,6 +1055,9 @@ int main() {
     testDesignStatedContractsInProduct();
     testCertificateIsBounded();
     testBlackboxCriterion();
+    testWholeMemberConcatCarries();
+    testWholeMemberConcatPrints();
+    testRefusedConcatShapesStayRefused();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

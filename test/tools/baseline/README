@@ -1,0 +1,33 @@
+Recorded outputs of the paths PLAN-2c milestone 1 must not touch.
+
+PLAN-2c 定义 4: "非拼接路径的 JSON/产物逐字节不变". These files are what that
+sentence is checked against. Each holds the four outputs of one corpus --
+stdout, the stderr summary, --json, the --out product, the --log
+transport.json -- concatenated with `### <section>' separators, absolute paths
+replaced by <OUT>, <LOG> and <ROOT>/ so a baseline is not machine-specific.
+
+    test/tools/concat_m1_check.py                    # section D compares
+    test/tools/concat_m1_check.py --record-baseline  # rewrites these files
+
+Recorded 2026-08-01 from the HEAD binary, commit 83b75cb, build/veval
+md5 fe98807cbce51c741330fc23a9246dcb (built 2026-08-01 17:57; no src/ change
+lands between that build and 83b75cb). Re-record ONLY against a HEAD build --
+re-recording against the implementation under review turns the guard into a
+tautology, which is exactly the failure mode a stored baseline invites.
+
+Why these three corpora and not the others:
+
+  computed_unit.sv    whole bindings plus a computed one; no concatenation in
+                      the file at all
+  register_shapes.sv  slice bindings; no concatenation in the file at all
+  partial_unit.sv     a slice binding AND `.exp_a({signed_exp_a[6],
+                      signed_exp_a})' -- one signal in two runs, PLENA_full
+                      design.v:660085. The sharpest of the three: milestone 1
+                      is about bindings mentioning SEVERAL signals, and if it
+                      swallowed the single-signal multi-run route this
+                      binding would start printing a select for a bit that
+                      has two homes
+
+test/tools/reason_unit.sv is deliberately absent. Its `u_agg' binding IS a
+concatenation, so milestone 1 is expected to add a witness to its refusal;
+its stability belongs to scripts/reason_check.py's code table, not here.

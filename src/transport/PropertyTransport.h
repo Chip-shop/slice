@@ -288,6 +288,11 @@ ReasonCode primaryReason(const std::vector<ReasonCode>&);
 // partial binding into a datapath module is such a concatenation, so handling
 // only the single-run case carried almost nothing.
 //
+// A run belongs to ONE signal. A port bound to `{s_1, s_0}' therefore has one
+// run per member, each recorded against the member it carries, and the source
+// signal of every run is on the record -- see Transport::ClaimedRebase, which
+// is what the certificate exports.
+//
 // Public because a certificate has to state the arithmetic it claims, so an
 // outside checker can redo it rather than believe it.
 struct Segment {
@@ -389,6 +394,12 @@ struct Transport {
     //
     // Such a landing is recorded as a comment that says which, rather than
     // printed. True when no rebase happened at all.
+    //
+    // A whole-member concatenation is printable and prints: each member is one
+    // run, so `s_1' bound as `port = {s_1, s_0}' prints as the port's own bit
+    // range `port[lo_1 + |s_1| - 1 : lo_1]'. Several members of one property
+    // rebase onto the same port independently, and all of them have to print
+    // for the sentence to be written.
     bool rebasePrintable = true;
 
     // The monitor over the child's ports. Only meaningful when the result is
@@ -422,6 +433,30 @@ struct Transport {
         symbol_exprt name;
         symbol_exprt port;
         std::vector<Segment> segments;
+        // The port carries this signal ENTIRE, as one member of a
+        // concatenation of whole signals (`port = {s_k, ..., s_0}',
+        // PLAN-2c milestone 1). Then a read of the signal AS A WHOLE is a
+        // read of one contiguous field of the port, and that is how it was
+        // rewritten.
+        //
+        // Not something a reader could re-derive from the segments, which is
+        // why it is recorded. A sign extension `{signed_exp_a[6],
+        // signed_exp_a}' also has a run covering all of `signed_exp_a', and a
+        // whole read of THAT must stay refused: bit 6 arrives twice, so which
+        // copy the rewritten property should read is not determined by the
+        // binding. The flag says which of the two licences was used.
+        bool wholeSignal = false;
+        // ... and a read of the signal as a whole was in fact rewritten that
+        // way, rather than every read of it naming bits explicitly.
+        //
+        // The licence above is about the BINDING; this is about what this
+        // property did with it, and undoing the rewrite needs the second, not
+        // the first. `s' and `s[|s|-1:0]' both become the same select of the
+        // port, so which of the two to put back is not recoverable from the
+        // segments: it is recorded. A property that reads the signal BOTH ways
+        // is the one case the record cannot separate, and its round trip
+        // fails rather than being talked round.
+        bool wholeRead = false;
     };
     std::vector<ClaimedRebase> claimedRebases;
 

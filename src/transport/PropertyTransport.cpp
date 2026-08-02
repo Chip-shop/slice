@@ -7,6 +7,7 @@
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/format_expr.h>
+#include <util/mathematical_types.h>
 #include <util/std_expr.h>
 
 #include <algorithm>
@@ -241,7 +242,27 @@ std::string escape(const std::string& s) {
 struct Slice {
     symbol_exprt port;
     std::vector<Segment> segments;
+    // The port carries this signal ENTIRE, as one member of a concatenation
+    // of whole signals (PLAN-2c milestone 1). Then -- and only then -- a read
+    // of the signal AS A WHOLE is a read of one contiguous field of the port
+    // and rewrites as a single select of it.
+    //
+    // Set by the layout that licensed it rather than measured off the
+    // segments afterwards, and the difference is not cosmetic. A sign
+    // extension `{signed_exp_a[6], signed_exp_a}' also has a run covering all
+    // of `signed_exp_a'; a whole read of it must stay refused, because bit 6
+    // arrives twice and the binding does not say which copy the rewritten
+    // property should read.
+    bool wholeSignal = false;
 };
+
+// How many bits a type is, or zero when the answer is not a plain width.
+mp_integer bitWidth(const typet& type) {
+    if (type.id() == ID_bool) return 1;
+    if (can_cast_type<bitvector_typet>(type))
+        return to_bitvector_type(type).get_width();
+    return 0;
+}
 
 struct Inverse {
     // parent signal -> the child port that equals it
@@ -275,6 +296,13 @@ struct Inverse {
     // parent signal -> which side-conditions its refused Partial bindings
     // violate. Populated only for bindings asSlice turned down.
     std::map<irep_idt, std::vector<ReasonCode>> partialShapes;
+    // parent signal -> which MEMBER of a refused concatenation stopped it.
+    //
+    // The codes say what the side-condition was; on a sixteen-member binding
+    // they do not say which member violated it, and re-deriving that from the
+    // printed expression is work the refusal can do once. Populated only for
+    // concatenations of two or more members.
+    std::map<irep_idt, std::string> partialWitness;
     // Parent signals whose only route into this child is a port tied to a
     // literal. Recorded so the refusal can name CONSTANT rather than fall to
     // the "nothing to do with this instance" default -- a tied-off port is a
@@ -352,13 +380,15 @@ std::vector<ReasonCode> whySliceRefused(const PortBinding& binding) {
     return reasons;
 }
 
+// The runs of ONE signal a binding selects, or nothing.
+//
+// Everything this accepts is a view of a single signal: a slice, a
+// concatenation of slices of the same signal, a sign extension. A second
+// signal makes it refuse -- that shape is wholeMemberConcat's, below, and the
+// two are disjoint by construction so that adding the second one changed
+// nothing about the first.
 std::optional<Slice> asSlice(const PortBinding& binding) {
-    auto width_of = [](const typet& type) -> mp_integer {
-        if (type.id() == ID_bool) return 1;
-        if (can_cast_type<bitvector_typet>(type))
-            return to_bitvector_type(type).get_width();
-        return 0;
-    };
+    auto width_of = bitWidth;
 
     // One operand: the run of `sig' it selects, and how wide it is.
     std::function<std::optional<std::pair<mp_integer, mp_integer>>(
@@ -431,12 +461,169 @@ std::optional<Slice> asSlice(const PortBinding& binding) {
     return Slice{binding.port, std::move(segments)};
 }
 
+// `port = {s_k, ..., s_0}', every member a whole signal: which run of the port
+// carries each member. PLAN-2c milestone 1.
+//
+// A concatenation lists its operands most significant first, so the last one
+// sits at the port's bit zero and member i occupies
+// `[lo_i + |s_i| - 1 : lo_i]', with lo_i the widths of everything to its
+// right. An observation reading `s_i[a:b]' therefore reads
+// `port[lo_i + a : lo_i + b]' -- which is exactly what `rebase' computes from
+// the member's segment, so the arithmetic lives in one place for both shapes.
+//
+// EVERY member must be a bare symbol of its own full width, and no symbol may
+// appear twice. A member that is a slice, a constant pad, a repeat (a sign
+// extension is one), a dynamic index or an implicit width change is refused
+// here and stays refused: those bits are traceable too, but not by this
+// arithmetic, and milestone 2 is where per-member sourcing belongs. The
+// refusal names the member -- see blockingMember.
+//
+// Single-signal shapes are left to asSlice: this returns nothing unless at
+// least two DISTINCT signals sit side by side, so nothing that used to carry
+// takes a different route now.
+std::vector<std::pair<irep_idt, Slice>> wholeMemberConcat(
+    const PortBinding& binding) {
+    const exprt* top = &binding.parentExpr;
+    while (top->id() == ID_typecast) top = &to_typecast_expr(*top).op();
+    if (top->id() != ID_concatenation) return {};
+
+    std::vector<std::pair<irep_idt, Slice>> members;
+    std::set<irep_idt> seen;
+    mp_integer portLo = 0;
+
+    const auto& operands = top->operands();
+    for (auto it = operands.rbegin(); it != operands.rend(); ++it) {
+        // The width the member occupies ON THE PORT is the operand's own,
+        // which a cast can make differ from the signal's. When it does, the
+        // port holds bits the signal does not have and which they are is the
+        // cast's business, not the binding's: refuse rather than guess.
+        const auto occupies = bitWidth(it->type());
+
+        const exprt* member = &*it;
+        while (member->id() == ID_typecast)
+            member = &to_typecast_expr(*member).op();
+        if (member->id() != ID_symbol) return {};
+
+        const auto& symbol = to_symbol_expr(*member);
+        const auto width = bitWidth(symbol.type());
+        if (width == 0 || occupies != width) return {};
+        if (!seen.insert(symbol.get_identifier()).second) return {};
+
+        members.emplace_back(
+            symbol.get_identifier(),
+            Slice{binding.port, {Segment{portLo, 0, width}}, true});
+        portLo += width;
+    }
+
+    // One member is a single signal wearing a concatenation, which is
+    // asSlice's business and always was.
+    if (members.size() < 2) return {};
+    return members;
+}
+
+// The printed form of an expression, in the names a reader of the RTL uses.
+std::string shown(const exprt& expr) {
+    std::ostringstream out;
+    out << format(expr);
+    return frontend::displayName(out.str());
+}
+
+// Which member of a concatenation stops it from carrying, and why.
+//
+// Milestone 1 carries `port = {s_k, ..., s_0}' when every member is a whole
+// signal. The shapes it cannot carry stay refused, and a refusal that says
+// only "the admitted fragment does not certify this binding" sends the reader
+// to re-derive, from a binding that can be sixteen members long, which member
+// was the problem. The witness names it: its position counted from bit zero,
+// its printed form, the port bits it occupies, and what it is.
+//
+// Empty for anything that is not a concatenation of at least two members --
+// there is no member to name then -- and empty for a concatenation every
+// member of which is whole, which is not a refusal at all.
+std::string blockingMember(const PortBinding& binding) {
+    const exprt* top = &binding.parentExpr;
+    while (top->id() == ID_typecast) top = &to_typecast_expr(*top).op();
+    if (top->id() != ID_concatenation || top->operands().size() < 2) return {};
+
+    std::map<irep_idt, std::size_t> seen;
+    mp_integer portLo = 0;
+    std::size_t position = 0;
+
+    for (auto it = top->operands().rbegin(); it != top->operands().rend();
+         ++it, ++position) {
+        const auto occupies = bitWidth(it->type());
+
+        const exprt* member = &*it;
+        while (member->id() == ID_typecast)
+            member = &to_typecast_expr(*member).op();
+
+        std::string what;
+        if (member->is_constant()) {
+            what = "a constant pad";
+        } else if (member->id() == ID_extractbits ||
+                   member->id() == ID_extractbit) {
+            const auto& source = member->operands()[0];
+            const bool dynamic =
+                !numeric_cast<mp_integer>(member->operands()[1]).has_value();
+            what = dynamic ? "a dynamically indexed select of `" +
+                                 shown(source) + "'"
+                           : "a slice of `" + shown(source) + "'";
+        } else if (member->id() != ID_symbol) {
+            what = "a term the parent computes";
+        } else {
+            const auto& symbol = to_symbol_expr(*member);
+            const auto width = bitWidth(symbol.type());
+            auto repeat = seen.find(symbol.get_identifier());
+            if (repeat != seen.end())
+                what = "a second copy of `" + shown(symbol) +
+                       "', already carried by member " +
+                       std::to_string(repeat->second);
+            else if (width == 0)
+                what = "a member whose width the frontend does not state";
+            else if (occupies != width)
+                what = "an implicit width change of `" + shown(symbol) + "'";
+            else
+                seen.emplace(symbol.get_identifier(), position);
+        }
+
+        if (!what.empty()) {
+            std::ostringstream out;
+            out << "member " << position << " of the concatenation, `"
+                << shown(*it) << "'";
+            if (occupies > 0)
+                out << ", at port bits [" << (portLo + occupies - 1) << ":"
+                    << portLo << "]";
+            out << ", is " << what
+                << "; a concatenation carries only when every member is a "
+                   "whole signal";
+            return out.str();
+        }
+
+        if (occupies == 0) return {};  // no bit arithmetic past an unknown width
+        portLo += occupies;
+    }
+
+    return {};
+}
+
 // Rewrite every read of `name' into the same read of `port', shifted down by
 // `lo'. Fails -- and leaves `expr' unusable -- when `name' is read outside
-// the run, or read as a whole, because then the property is not about what
-// the child has.
+// the runs, because then the property is not about what the child has.
+//
+// A read of the signal AS A WHOLE fails too, with one exception: when the port
+// carries the whole signal in one run, as a member of a whole-member
+// concatenation (`wholeSignal'). Those bits are then a contiguous field of the
+// port, and the read becomes one select of that field. Outside that shape a
+// whole read has nowhere to go -- through a sign extension the signal's bits
+// are on the port twice, and through a slice they are not all there at all.
+//
+// `wholeRead', when given, is set if such a read was rewritten. Undoing the
+// rewrite needs to know: `s' and `s[|s|-1:0]' are different expressions that
+// rebase onto the SAME select of the port, so which of them to put back is not
+// a function of the segments.
 bool rebase(exprt& expr, const irep_idt& name, const symbol_exprt& port,
-            const std::vector<Segment>& segments) {
+            const std::vector<Segment>& segments, bool wholeSignal,
+            bool* wholeRead = nullptr) {
     auto reads = [&name](const exprt& src) {
         return src.id() == ID_symbol &&
                to_symbol_expr(src).get_identifier() == name;
@@ -485,36 +672,54 @@ bool rebase(exprt& expr, const irep_idt& name, const symbol_exprt& port,
         }
     }
 
-    // A bare use is a use of the whole signal.
-    if (reads(expr)) return false;
+    // A bare use is a use of the whole signal: carried only by a run that
+    // holds the whole signal, and then as a select of the port's own bits.
+    if (reads(expr)) {
+        if (!wholeSignal || segments.size() != 1) return false;
+        const auto& segment = segments.front();
+        const auto width = bitWidth(expr.type());
+        if (width == 0 || segment.sigLo != 0 || width != segment.width)
+            return false;
+
+        // The index type the Verilog frontend itself uses for a part select,
+        // so a rebased read and an elaborated one are the same expression.
+        auto at = from_integer(segment.portLo, integer_typet{});
+        if (expr.type().id() == ID_bool)
+            expr = extractbit_exprt{port, std::move(at)};
+        else
+            expr = extractbits_exprt{port, std::move(at), expr.type()};
+        if (wholeRead != nullptr) *wholeRead = true;
+        return true;
+    }
 
     for (auto& op : expr.operands())
-        if (!rebase(op, name, port, segments)) return false;
+        if (!rebase(op, name, port, segments, wholeSignal, wholeRead))
+            return false;
 
     return true;
 }
 
+// The rebases of one transport, indexed by the port they landed on.
+using RebasesByPort =
+    std::map<irep_idt, std::vector<const Transport::ClaimedRebase*>>;
+
 // Put back what `rebase' took away: a read of `port' at bit k becomes a read
-// of `name' at the bit the run says k came from.
+// of the signal the run says bit k came from.
 //
 // Only the runs are needed, not the direction the transport went, because a
 // segment is an equality between two bit ranges.
-bool unrebase(exprt& expr, const symbol_exprt& port, const symbol_exprt& name,
-              const std::vector<Segment>& segments) {
-    auto reads = [&port](const exprt& src) {
-        return src.id() == ID_symbol &&
-               to_symbol_expr(src).get_identifier() == port.get_identifier();
-    };
-
-    auto source = [&segments](const mp_integer& at, const mp_integer& taken)
-        -> std::optional<mp_integer> {
-        for (const auto& segment : segments)
-            if (at >= segment.portLo &&
-                at + taken <= segment.portLo + segment.width)
-                return segment.sigLo + (at - segment.portLo);
-        return {};
-    };
-
+//
+// ONE pass over ALL the rebases, rather than one pass each. A whole-member
+// concatenation puts SEVERAL signals on the SAME port, and undoing them a
+// signal at a time each pass meets the other members' selects of that port,
+// finds no run of its own that covers them, and reports the round trip failed
+// on a transport that is exactly right.
+//
+// A read of a rebased port that NO run covers is still a failure, as it was:
+// it is a read of bits nothing claims to have carried. Ports that were never
+// rebased are left alone, also as before -- nothing here claims anything about
+// them.
+bool unrebase(exprt& expr, const RebasesByPort& byPort) {
     if (expr.id() == ID_extractbits || expr.id() == ID_extractbit) {
         auto& extract = expr.id() == ID_extractbits
                             ? static_cast<exprt&>(to_extractbits_expr(expr))
@@ -522,7 +727,11 @@ bool unrebase(exprt& expr, const symbol_exprt& port, const symbol_exprt& name,
         auto& src = extract.operands()[0];
         auto& index = extract.operands()[1];
 
-        if (reads(src)) {
+        auto rebases = src.id() == ID_symbol
+                           ? byPort.find(to_symbol_expr(src).get_identifier())
+                           : byPort.end();
+
+        if (rebases != byPort.end()) {
             auto at = numeric_cast<mp_integer>(index);
             if (!at.has_value()) return false;
 
@@ -531,17 +740,34 @@ bool unrebase(exprt& expr, const symbol_exprt& port, const symbol_exprt& name,
                     ? 1
                     : to_bitvector_type(expr.type()).get_width();
 
-            auto back = source(*at, taken);
-            if (!back.has_value()) return false;
+            for (const auto* rebased : rebases->second)
+                for (const auto& segment : rebased->segments) {
+                    if (*at < segment.portLo ||
+                        *at + taken > segment.portLo + segment.width)
+                        continue;
+                    const auto back = segment.sigLo + (*at - segment.portLo);
 
-            src = name;
-            index = from_integer(*back, index.type());
-            return true;
+                    // `rebase' turned a BARE read of the signal into this
+                    // select, so the bare read is what has to come back. A
+                    // full-width select of the signal is a different
+                    // expression, and putting that back instead would fail
+                    // the comparison on a landing that is right.
+                    if (rebased->wholeRead && back == 0 &&
+                        taken == bitWidth(rebased->name.type()))
+                        expr = rebased->name;
+                    else {
+                        src = rebased->name;
+                        index = from_integer(back, index.type());
+                    }
+                    return true;
+                }
+
+            return false;
         }
     }
 
     for (auto& op : expr.operands())
-        if (!unrebase(op, port, name, segments)) return false;
+        if (!unrebase(op, byPort)) return false;
 
     return true;
 }
@@ -760,6 +986,16 @@ bool looksBlackboxed(const InstanceEdge& edge,
 // dynamically records both.
 void attributeSlice(SignalFate& fate, const irep_idt& key,
                     const Inverse& inverse) {
+    // The member that blocked a concatenation, when the binding is one. A
+    // refusal that cannot say where it stopped is a refusal the reader has to
+    // re-derive; naming the member is the difference between "this binding is
+    // not certified" and "member 0 is a constant pad".
+    auto member = inverse.partialWitness.find(key);
+    if (member != inverse.partialWitness.end() && fate.witness.empty()) {
+        fate.witnessKind = "aggregate-member";
+        fate.witness = member->second;
+    }
+
     auto shapes = inverse.partialShapes.find(key);
     if (shapes == inverse.partialShapes.end()) return;
     // Left empty when nothing was recorded: reasons() renders the bare
@@ -952,40 +1188,73 @@ Inverse invert(const InstanceEdge& edge,
                 }
                 break;
 
-            case BindingKind::Partial:
+            case BindingKind::Partial: {
+                // TWO shapes sigma can invert, and they are disjoint by
+                // construction. ONE signal seen through one or more runs -- a
+                // slice, a same-signal concatenation, a sign extension -- is
+                // asSlice's, and it refuses the moment a second signal
+                // appears. SEVERAL signals side by side, each a whole one, is
+                // wholeMemberConcat's, and it requires at least two. So the
+                // second shape cannot reroute anything the first used to
+                // carry.
+                //
+                // The runs are per SIGNAL, not per binding: a port bound to
+                // `{s_1, s_0}' carries s_1 in one run and s_0 in another, and
+                // each member is recorded against itself. Recording the
+                // binding's whole layout against every member -- which is what
+                // asking asSlice once per symbol would have done -- would
+                // claim each member is at every other member's bits.
+                auto single = asSlice(binding);
+                auto members = single.has_value()
+                                   ? std::vector<std::pair<irep_idt, Slice>>{}
+                                   : wholeMemberConcat(binding);
+
                 for (const auto& symbol : symbols) {
-                    // Record the run when the binding is one contiguous
-                    // select of one signal. A property that only reads bits
-                    // inside that run can be rewritten exactly; one that
+                    const auto key = canonical(symbol.get_identifier());
+
+                    // Record the run when the binding carries this signal
+                    // over bits it names. A property that only reads bits
+                    // inside such a run can be rewritten exactly; one that
                     // reads outside it cannot, and saying which is the
                     // difference between carrying a property and guessing.
-                    if (auto slice = asSlice(binding)) {
-                        inverse.slices[canonical(symbol.get_identifier())]
-                            .push_back(*slice);
+                    const Slice* carries = nullptr;
+                    if (single.has_value())
+                        carries = &*single;
+                    else
+                        for (const auto& member : members)
+                            if (member.first == symbol.get_identifier())
+                                carries = &member.second;
+
+                    if (carries != nullptr) {
+                        inverse.slices[key].push_back(*carries);
                         if (binding.isOutput) {
                             inverse.driven.insert(
                                 binding.port.get_identifier());
-                            inverse.drivenKeys.insert(
-                                canonical(symbol.get_identifier()));
+                            inverse.drivenKeys.insert(key);
                         }
                     }
 
                     else {
-                        // asSlice refused it: record WHY, so a refusal can
-                        // name the side-condition instead of the bucket.
-                        auto& shapes =
-                            inverse.partialShapes[canonical(
-                                symbol.get_identifier())];
+                        // The binding was refused: record WHY, so a refusal
+                        // can name the side-condition instead of the bucket,
+                        // and WHERE -- which member of the concatenation it
+                        // stopped at.
+                        auto& shapes = inverse.partialShapes[key];
                         for (auto reason : whySliceRefused(binding))
                             if (std::find(shapes.begin(), shapes.end(),
                                           reason) == shapes.end())
                                 shapes.push_back(reason);
+
+                        auto member = blockingMember(binding);
+                        if (!member.empty())
+                            inverse.partialWitness.emplace(key,
+                                                           std::move(member));
                     }
 
-                    inverse.partial.emplace(canonical(symbol.get_identifier()),
-                                            BindingKind::Partial);
+                    inverse.partial.emplace(key, BindingKind::Partial);
                 }
                 break;
+            }
 
             case BindingKind::Computed:
                 for (const auto& symbol : symbols)
@@ -1230,14 +1499,18 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
             if (runs != inverse.slices.end()) {
                 for (const auto& run : runs->second) {
                     auto attempt = carried.rewritten;
+                    // Whether a read of the whole signal was rewritten, over
+                    // the AUTOMATON only: the round trip checks the automaton,
+                    // and the printed form is rebased separately below.
+                    bool wholeRead = false;
                     if (rebase(attempt.init, identifier, run.port,
-                               run.segments) &&
+                               run.segments, run.wholeSignal, &wholeRead) &&
                         rebase(attempt.trans, identifier, run.port,
-                               run.segments) &&
+                               run.segments, run.wholeSignal, &wholeRead) &&
                         rebase(attempt.errorSignal, identifier, run.port,
-                               run.segments) &&
+                               run.segments, run.wholeSignal, &wholeRead) &&
                         rebase(attempt.livenessSignal, identifier, run.port,
-                               run.segments)) {
+                               run.segments, run.wholeSignal, &wholeRead)) {
                         // The printed form travels the same way, and is
                         // conjoined SEPARATELY on purpose: a printed tree
                         // that will not rebase must cost the landing its
@@ -1249,7 +1522,7 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
                             attempt.sourceProperty.is_not_nil()) {
                             exprt candidate = attempt.sourceProperty;
                             if (rebase(candidate, identifier, run.port,
-                                       run.segments)) {
+                                       run.segments, run.wholeSignal)) {
                                 attempt.sourceProperty = std::move(candidate);
                                 printed = true;
                             }
@@ -1258,7 +1531,9 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
 
                         carried.rewritten = std::move(attempt);
                         carried.rebased.push_back({symbol, run.port,
-                                                   run.segments});
+                                                   run.segments,
+                                                   run.wholeSignal,
+                                                   wholeRead});
                         if (inverse.driven.count(run.port.get_identifier()) ||
                             inverse.drivenKeys.count(key))
                             carried.mentionsDriven = true;
@@ -1397,14 +1672,17 @@ bool roundTripsBack(const automaton::Monitor& arrived,
 
     if (undone) back = automaton::substituteAtoms(back, reverse);
 
-    for (const auto& one : rebased) {
-        if (!undone) break;
-        undone = unrebase(back.init, one.port, one.name, one.segments) &&
-                 unrebase(back.trans, one.port, one.name, one.segments) &&
-                 unrebase(back.errorSignal, one.port, one.name, one.segments) &&
-                 unrebase(back.livenessSignal, one.port, one.name,
-                          one.segments);
-    }
+    // Indexed by port, and undone in one pass: a whole-member concatenation
+    // lands several signals on the same port, and a pass per signal would
+    // meet the others' selects and call a sound transport unrecovered.
+    RebasesByPort byPort;
+    for (const auto& one : rebased)
+        byPort[one.port.get_identifier()].push_back(&one);
+
+    if (undone && !byPort.empty())
+        undone = unrebase(back.init, byPort) && unrebase(back.trans, byPort) &&
+                 unrebase(back.errorSignal, byPort) &&
+                 unrebase(back.livenessSignal, byPort);
 
     return undone && back.errorSignal == arrived.errorSignal &&
            back.trans == arrived.trans && back.init == arrived.init;
