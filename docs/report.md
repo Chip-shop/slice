@@ -201,3 +201,61 @@ computed=0 的真实边界是"σ 只看端口绑定"。
 证明轮全部数字(verdict 列、13 条开奖、两案例);+36 对照跑(若批);
 破坏实验重跑数;tinytpu 21 条语料的重跑表。占位一律写 `\todo{}`,
 冻结日后统一回填,严禁手填预期值。
+
+---
+
+## 八、概念框架速查(现行权威版,2026-08-02;论文方法章的骨架)
+
+### 8.1 Intent 的类型学:12 种 → 16 → **17 类**(演化要在论文里交代)
+
+最初对外说"12 种";逐步细化成 16 class;E4 裁定(2026-08-02)新立
+`configuration-state-legality` 后为 **17 类**。两个正交维度:类型学
+(class)与参照系归属(R1–R8 / I1 / T-*),表在 `benchmark/TAXONOMY.md`。
+
+**能归入行业参照系的(A 侧):** encoding-legality(R1)、
+field-dependency(R1)、issue-exclusivity(R1,译码后形态)、
+illegal-encoding-inertness(R7)、operand-addressability(R3)、
+build-configuration-legality(R2 低贴合:编译期)、
+**configuration-state-legality(R2 高贴合:运行时状态,新立,只 coral 有
+真住户)**、numeric-format(I1:IEEE754 编码约定)。
+
+**ISA 手册天然不含的(T 侧):** reset-behaviour(T-reset)、
+interface-handshake(T-handshake)、payload-stability(T-payload)、
+transaction-legality(T-transaction)、access-well-formedness(T-access)、
+execution-state-sequencing(T-pipeline)、port-conflict-freedom、
+response-causality、writeback-consistency。
+
+### 8.2 Edge 上的绑定形状:σ 视角,**M1 后有一格从"不可搬"翻成"可搬"**
+
+一条端口绑定按右侧表达式形状分,搬运性如下(旧普查口径的六行,更新后):
+
+| 形状 | 例 | 可搬? |
+|---|---|---|
+| 整根 | `.p(sig)` | ✓(改名即等价) |
+| 单一信号切片/同信号多段 | `.p(sig[7:0])`、`{s[6],s}` 同源 | ✓(位段重定基;重复位打印扣住) |
+| **整员多信号拼接** | `.p({a,b,c})` 每员整根 | **✓(M1 新增,`20ab8c4`)** |
+| 碎员拼接 | 成员是切片/重复位跨信号/常量填充 | ✗(诚实拒绝,见证点名卡住的成员;M2 定义域) |
+| 接死常量 | `.p(4'b0101)` | 不搬运,但进产物为 design-stated 合同 |
+| 父计算 | `.p(a & b)` | ✗(不可逆;三芯片实测 intent 遭遇数为零) |
+
+**已知盲区(论文 limitation 素材):** 输出向拼接 σ 不可见
+(PLENA 102/205);体内连续赋值拼装 σ 不读(coral 主干道,=M1.5 候选)。
+
+**逐观察的三轴记录**(每个 (性质,实例,信号) 三元组):①边的种类
+(invar():无/已在本地/整根/切片命中/切片外读/切片拒)②无边时的下落
+(trans():无关/隔拍寄存/跨时钟)③观察角色(语法:普通/abort 守卫)。
+三轴正交、可同时出现——这是拒绝码表的结构基础。
+
+### 8.3 生成的 spec(产物)的几种情况:四种声称强度,永不混加
+
+| 强度 | 语义 | 计数处置 |
+|---|---|---|
+| **equivalent**(Tier-1) | 全信号整搬 + 回代认证:在模块上证它 = 边界性质在此边成立 | 主计数 |
+| **partial** | 只对搬到的位成立(monitor 级认证;单段可打印为 SVA) | 独立列 |
+| **design-stated** | σ 接死常量,按构造为真——设计自述,**不是**广播意图 | 独立分母,永不并入 |
+| **notice**(Tier-2) | 未搬到,零声称,纯指路注释 | 不入任何证明分母 |
+
+**词汇表改名已裁定**(PLAN-2d,待 2c 后实施,语义不变):对外注释回到
+Tier-1/Tier-2;每条 Tier-1 带 `proof: proved / refuted / unknown` 行
+(严格归纳才许 proved);未搬全一律 "Should read spec from <边界 spec>";
+黑话(equivalent/partial/notice/design-stated)退回代码内部。
