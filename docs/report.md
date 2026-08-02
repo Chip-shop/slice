@@ -571,3 +571,19 @@ banner"的那件事,合并后原封不动地活在 subclass 层**,这正是 9.2 
 8. **任何跑动。** 本次没有 transport、没有 make、没有构建;只做静态改写与
    静态核对。合并不改变任何已测得的搬运数字(它们按 kind 分组的表需要在
    下一轮重出时按 9 类重排,那是重跑时的事,不在此处预填)。
+
+---
+
+## 十、证明轮:TinyTPU 试刀(第一张证明表,2026-08-03)
+
+`make run BENCH=tiny-tpu PROVE=1`,3m27s,60s/8GB 默认阀,k-induction 单引擎。
+55 个 Tier-1 落地:**proved 6**(k=10,单条 0.3–1.5s,assume 实喂)/
+refuted 0 / bounded-clean 0(本轮未跑 BMC)/ unknown 49
+(17 撞 8GB 阀——其中 **11 个是整设计顶实例**;32 为 assume 不证)。
+零超时;管线(产物 proof 行、verdicts.json、表)三方对账一致。
+
+**试刀引出的三项裁定(Leiqi 2026-08-03):** ①顶实例义务一律跳过
+(整机证明正是本项目要避免的),记 unknown(整机实例);②战役内存阀
+默认 8→**32GB**(主机 250GB、串行);③归纳 unknown 后自动补 BMC 侦察
+(20 拍、30s)——填 bounded-clean 列、抓浅反例。实现后 TinyTPU 重跑出
+第二版表,再进 coral。
