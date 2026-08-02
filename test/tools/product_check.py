@@ -29,7 +29,11 @@ Six sections.
      refuted / bounded-clean / unknown, each genuinely produced by running an
      engine on test/tools/prove_verdicts_unit.sv, plus both valves firing,
      plus the red line: a clean BOUNDED run is `bounded-clean (k=N)' -- its
-     own status, never `proved' and no longer swept into `unknown'.
+     own status, never `proved' and no longer swept into `unknown'. And the
+     two refinements ruled after the first proving table was read: the
+     landing on the whole design is a stated exclusion rather than an
+     attempt (R1), and an unknown is followed by one bounded scout whose
+     answer, when it has one, replaces it (R3).
   E  ONE-COMMAND REBUILD (D3). The verdicts survive into log/<bench>/
      verdicts.json and come back on a regeneration that does no proving.
   F  A VERDICT IS AN ANSWER TO A QUESTION (Leiqi, the proving round). Edit the
@@ -398,6 +402,36 @@ def proving():
               "the two environment constraints say why no engine was asked "
               "of them, under the `not attempted' reason")
 
+        # R1 (Leiqi, the refinement round). The landing on the wrapper's own
+        # child is the design entire; discharging it is the monolithic proof,
+        # which is the baseline this tool is measured against. It is a stated
+        # exclusion, not a timeout -- and the exclusion is about the INSTANCE:
+        # the same two properties one level further down are attempted and
+        # decided in the same run.
+        wholeDesign = proofLines(open(os.path.join(out,
+                                                   "acc_array_spec.sv")).read())
+        check(sum(1 for line in wholeDesign
+                  if line == "unknown (not attempted: whole-design instance; "
+                             "monolithic proof is out of scope)") == 2,
+              "the two obligations that landed on u_dut -- the whole design --"
+              " are not attempted, and the line says which exclusion it is")
+        check(not any(line.startswith("proved") or
+                      line.startswith("refuted") or
+                      line.startswith("bounded-clean")
+                      for line in wholeDesign),
+              "and no engine was run on the whole design at all")
+        check(any(line.startswith("proved") for line in lines) and
+              any(line.startswith("refuted") for line in lines),
+              "while the same two properties, landed one level below it, are "
+              "decided -- the exclusion is the instance, not the property")
+        skipped = {one["instance"] for one in
+                   json.load(open(os.path.join(log,
+                                               "verdicts.json")))["verdicts"]
+                   if "whole-design instance" in one["detail"]}
+        check(skipped == {TOP + ".u_dut"},
+              "verdicts.json carries the same exclusion, against the "
+              f"whole-design instance and nothing else (found {skipped})")
+
         # THE RED LINE. A clean bounded run is not a proof, and the product
         # is exactly where it would be mistaken for one.
         bounded = tempfile.mkdtemp(prefix="veval_2d_bounded_")
@@ -420,8 +454,11 @@ def proving():
             # prose.
             record = json.load(open(os.path.join(boundedLog,
                                                  "verdicts.json")))
+            # At the leaf. The same two properties also land on u_dut, where
+            # they are the whole design and are not attempted (R1).
             byProperty = {last(one["property"]): one
-                          for one in record["verdicts"]}
+                          for one in record["verdicts"]
+                          if one["instance"].endswith("u_pe")}
             check(byProperty.get("p_clear_zeroes", {}).get("status") ==
                   "bounded-clean",
                   "and verdicts.json carries `bounded-clean' as the status "
@@ -432,36 +469,147 @@ def proving():
 
         # THE VALVES. Both are part of the definition: a run that cannot
         # finish must produce a line, not a hang.
+        #
+        # `--scout-bound 0' on the wall-clock run, because the valve and the
+        # scout are two different measurements: with the scout in the chain
+        # the timeout is no longer the last word on the line, which is the
+        # NEXT check rather than this one.
         valve = tempfile.mkdtemp(prefix="veval_2d_valve_")
         try:
             run(CORPUS, TOP, outDir=valve,
-                extra=["--prove", "--prove-timeout", "0.001"])
+                extra=["--prove", "--prove-timeout", "0.001",
+                       "--scout-bound", "0"])
             lines = proofLines(open(os.path.join(valve,
                                                  "acc_pe_spec.sv")).read())
             check(sum(1 for line in lines
                       if line.startswith("unknown (timeout 0.001")) == 2,
                   "the wall clock fires and both attempts say `unknown "
                   "(timeout Ns)'")
+            check(not any("scout" in line for line in lines),
+                  "and `--scout-bound 0' means exactly that: no second "
+                  "attempt is mentioned on any line")
+
+            # The address-space cap, on blackbox_unit rather than on the
+            # three-level corpus. FIX-6 is why: the cap may only be blamed
+            # when the failure SAYS allocation, and under 5 MB the three-level
+            # corpus's child now dies with something that does not -- so it
+            # demonstrates the other half of FIX-6 (below) and this corpus
+            # demonstrates the valve.
+            run("blackbox_unit.sv", "blackbox_unit", outDir=valve,
+                extra=["--prove", "--prove-memory", "0.005",
+                       "--scout-bound", "0"])
+            capped = [line
+                      for name in sorted(os.listdir(valve))
+                      if name.endswith("_spec.sv")
+                      for line in proofLines(open(os.path.join(valve,
+                                                               name)).read())
+                      if line.startswith("unknown (memory cap 0.005")]
+            check(len(capped) == 1,
+                  "the address-space cap fires and the attempt says `unknown "
+                  f"(memory cap NG)' (found {len(capped)})")
             run(CORPUS, TOP, outDir=valve,
-                extra=["--prove", "--prove-memory", "0.005"])
+                extra=["--prove", "--prove-memory", "0.005",
+                       "--scout-bound", "0"])
             lines = proofLines(open(os.path.join(valve,
                                                  "acc_pe_spec.sv")).read())
             check(sum(1 for line in lines
-                      if line.startswith("unknown (memory cap 0.005")) == 2,
-                  "the address-space cap fires and both attempts say "
-                  "`unknown (memory cap NG)'")
+                      if line.startswith("unknown (error: ")) == 2,
+                  "a death under the cap that does not say `allocation' is "
+                  "written `unknown (error: ...)' and not blamed on the cap "
+                  "(FIX-6)")
         finally:
             shutil.rmtree(valve, ignore_errors=True)
+
+        # R3 (Leiqi, the refinement round). THE BMC SCOUT. An unknown has
+        # established nothing, so one bounded attempt follows it, and its
+        # outcome replaces the unknown when it has one. Both replacements are
+        # produced here from the same run: the induction attempt is given a
+        # millisecond and loses, the scout is given its own thirty seconds and
+        # answers both obligations.
+        scout = tempfile.mkdtemp(prefix="veval_2d_scout_")
+        scoutLog = tempfile.mkdtemp(prefix="veval_2d_scoutlog_")
+        try:
+            run(CORPUS, TOP, outDir=scout, logDir=scoutLog,
+                extra=["--prove", "--prove-timeout", "0.001"])
+            lines = proofLines(open(os.path.join(scout,
+                                                 "acc_pe_spec.sv")).read())
+            clean = [line for line in lines
+                     if line.startswith("bounded-clean (k=20;")]
+            check(len(clean) == 1 and "by the BMC scout" in clean[0],
+                  "an unknown the scout runs clean to its bound becomes "
+                  "`bounded-clean (k=20)', and the line says the scout is "
+                  f"where it came from -- {clean}")
+            refutedByScout = [line for line in lines
+                              if line.startswith("refuted -- ")]
+            check(len(refutedByScout) == 1 and
+                  "by the BMC scout" in refutedByScout[0] and
+                  "counterexample at cycle" in refutedByScout[0] and
+                  "verdicts.json" in refutedByScout[0],
+                  "an unknown the scout refutes becomes `refuted', with the "
+                  "counterexample pointer and the scout's name on it")
+            check(not any(line.startswith("unknown (timeout") for line in
+                          lines),
+                  "and neither obligation is left at the unknown the first "
+                  "attempt returned")
+            # The status travels into the record, as `bounded-clean' did.
+            record = json.load(open(os.path.join(scoutLog, "verdicts.json")))
+            byProperty = {last(one["property"]): one
+                          for one in record["verdicts"]
+                          if one["instance"].endswith("u_pe")}
+            check(byProperty.get("p_clear_zeroes", {}).get("status") ==
+                  "bounded-clean" and
+                  byProperty.get("p_stream_sets", {}).get("status") ==
+                  "refuted",
+                  "verdicts.json carries the scout's two verdicts as the "
+                  "statuses themselves")
+            # FIX-7 applies to a scout verdict like any other: it is stored
+            # against the property text it was decided from, and replays.
+            check(all(one.get("content") for one in record["verdicts"]),
+                  "and every scout verdict records the property text it was "
+                  "decided against, as an induction verdict does")
+            replay = tempfile.mkdtemp(prefix="veval_2d_scoutagain_")
+            try:
+                run(CORPUS, TOP, outDir=replay, logDir=scoutLog)
+                check(open(os.path.join(replay, "acc_pe_spec.sv")).read() ==
+                      open(os.path.join(scout, "acc_pe_spec.sv")).read(),
+                      "and a regeneration with no --prove replays the scout's "
+                      "verdicts byte for byte")
+            finally:
+                shutil.rmtree(replay, ignore_errors=True)
+
+            # WHEN THE SCOUT LOSES TOO. The first attempt keeps the line --
+            # it is the one the run asked for -- and the scout's fate is
+            # appended, so `attempted twice and beaten twice' cannot be read
+            # as `never attempted'.
+            run("blackbox_unit.sv", "blackbox_unit", outDir=scout,
+                extra=["--prove", "--prove-memory", "0.005"])
+            beaten = [line
+                      for name in sorted(os.listdir(scout))
+                      if name.endswith("_spec.sv")
+                      for line in proofLines(open(os.path.join(scout,
+                                                               name)).read())
+                      if line.startswith("unknown (memory cap 0.005")]
+            check(len(beaten) == 1 and
+                  beaten[0].endswith("; BMC scout also failed: memory cap)"),
+                  "a scout that is beaten by the same valve leaves the first "
+                  f"failure primary and appends its own -- {beaten}")
+        finally:
+            shutil.rmtree(scout, ignore_errors=True)
+            shutil.rmtree(scoutLog, ignore_errors=True)
 
         print("\n== E. the verdicts survive a regeneration that proves "
               "nothing")
         record = json.load(open(os.path.join(log, "verdicts.json")))
-        byProperty = {last(one["property"]): one for one in record["verdicts"]}
+        byProperty = {last(one["property"]): one for one in record["verdicts"]
+                      if one["instance"].endswith("u_pe")}
         check(byProperty.get("p_clear_zeroes", {}).get("status") == "proved" and
               byProperty.get("p_stream_sets", {}).get("status") == "refuted",
               "verdicts.json records both verdicts under the property they "
               "belong to")
-        check(len(record["verdicts"]) == 4,
+        # Eight, not four: four landings at the leaf and four on u_dut, which
+        # is the whole design and is recorded as not attempted rather than
+        # left out of the record altogether.
+        check(len(record["verdicts"]) == 8,
               f"and one line per Tier-1 landing (found "
               f"{len(record['verdicts'])})")
 

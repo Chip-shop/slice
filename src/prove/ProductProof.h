@@ -29,6 +29,28 @@
 // was folded into `unknown'). `proved-with-bound' is not a proof -- the
 // oldest red line in this repository -- and the product is exactly where a
 // bounded result would be mistaken for one.
+//
+// And two more, ruled after the first proving table was read (Leiqi, the
+// refinement round):
+//
+// THE WHOLE-DESIGN INSTANCE IS NOT AN OBLIGATION OF THIS TOOL. The landing on
+// the specification wrapper's own child is the design entire; discharging it
+// is the monolithic proof, which is the baseline this tool is measured
+// AGAINST and not work it should spend an hour of wall clock failing at. It
+// is written `unknown (not attempted: whole-design instance; monolithic proof
+// is out of scope)' -- a stated exclusion rather than a timeout that looks
+// like a tool that cannot cope. Which instance that is comes from the
+// structure (see wholeDesignInstance below), never from the name `u_dut': a
+// benchmark is free to call it anything.
+//
+// AN UNKNOWN IS WORTH ONE MORE QUESTION. Induction that runs out of clock or
+// memory has established nothing at all, and a bounded run of the same
+// obligation is cheap and often establishes something: a counterexample is a
+// fact about the module whatever engine found it, and twenty clean cycles are
+// twenty clean cycles. So one BMC attempt follows every unknown -- the SCOUT
+// -- and its outcome replaces the unknown when it has one. When it too fails,
+// the induction failure stays primary and the scout's fate is appended, so
+// the line never claims the second attempt was not made.
 
 #ifndef VEVAL_PROVE_PRODUCTPROOF_H
 #define VEVAL_PROVE_PRODUCTPROOF_H
@@ -61,14 +83,45 @@ struct ProductProofOptions {
     // (0 = no limit) and gigabytes of address space per attempt (0 = no cap).
     // The cap is on by default because an attempt without one answers "how
     // much memory does this need" with "as much as this host had".
+    //
+    // The memory valve was raised from 8 GB to 32 (Leiqi, the refinement
+    // round): at 8 the cap was firing on attempts that a workstation could
+    // have finished, so the budget rather than the module was deciding the
+    // table. 32 is still a stated budget -- the point of the valve is that
+    // the number is on the record, not that it is small.
     double timeoutSeconds = 60;
-    double memoryGb = 8;
+    double memoryGb = 32;
+    // THE BMC SCOUT. After an attempt that ends `unknown', one bounded run of
+    // the same obligation, at this bound and this clock, under the same
+    // memory cap. `scoutBound = 0' turns the chain off, which is how a
+    // measurement of the first attempt alone is taken.
+    std::size_t scoutBound = 20;
+    double scoutTimeoutSeconds = 30;
+    // The instance that IS the whole design, as `top.u_dut' -- landings there
+    // are not attempted. Empty means there is no such instance and every
+    // landing is fair game; see wholeDesignInstance().
+    std::string wholeDesignInstance;
     // Where the verdict record will live, for the counterexample pointer in a
     // `refuted' line. Empty leaves the pointer out rather than inventing one.
     std::string verdictsPath;
     // Where the generated harness files go.
     std::string workDir = "/tmp";
 };
+
+// Which instance is the design entire, read off the connection map.
+//
+// The specification wrapper's shape is what identifies it: a module whose
+// whole body is one instantiation of the design under study, so that the
+// boundary the properties are written at is that design's own boundary. So
+// the whole-design instance is the SOLE instance one level below the top --
+// and when the top instantiates more than one thing it is not a wrapper,
+// none of its children is the design entire, and this returns nothing.
+//
+// Structural, and deliberately so. Every benchmark in this repository happens
+// to name it `u_dut', because one generator wrote every wrapper; a tool that
+// keyed on that name would silently attempt the whole design the first time
+// somebody wrote a wrapper by hand.
+std::string wholeDesignInstance(const std::vector<transport::InstanceEdge>&);
 
 // Decide every Tier-1 landing in `transports'. Progress goes to `progress',
 // one line per attempt, because a hundred attempts with no output is

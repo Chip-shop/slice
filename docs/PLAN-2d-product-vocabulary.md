@@ -214,3 +214,82 @@ PLAN-2d 复审列出的运行期缺陷,在证明轮武装之前逐条修掉。�
   test_monitor_proof 24 → 24,test_free_dont_care 15 → 15。零失败。
   product_check C 段(逐项对账 pre-2d 字节)照常通过,说明把打印属性文本
   抽成 `printedProperty()` 供指纹复用没有改动任何产物字节。
+
+## 精修三条(Fable 5,2026-08-02;读完第一张证明表之后的裁定)
+
+第一张证明表交上去之后,Leiqi 裁定三条精修,只动 `--prove` 这条通路:
+`src/prove/ProductProof.{h,cpp}`、`src/main.cpp`(默认值 + 两个新开关)、
+`Makefile`(仅注释)、`test/tools/{prove_verdicts_unit.sv,product_check.py}`、
+`src/prove/test_monitor_proof.cpp`。没跑任何 benchmark,只跑单元语料。
+
+- [x] **R1 整机 instance 不再尝试**。落在"规范壳的那一个孩子"上的义务
+  就是整机义务——单体证明是本工具的**对照组**,不是本工具该花一小时去失败
+  的活。该条现在写
+  `proof: unknown (not attempted: whole-design instance; monolithic proof is
+  out of scope)`,`verdicts.json` 里同一句。
+  **结构判定,不认名字**:`prove::wholeDesignInstance(edges)` 取"顶层之下
+  唯一的那一个 instance"(层数 = 实例全名里的点数,与
+  `Transport::depth` 同一个算法);顶层挂着两个孩子就不是规范壳,返回空,
+  一条都不跳。仓库里每个 `spec/*.sv` 都把它叫 `u_dut`(同一个
+  `spec_skeleton.py` 生成的),正因为如此才不能按名字判——手写一次壳就漏。
+  实测(`test/tools/prove_verdicts_unit.sv`,已扩成三层):
+  - `acc_array_spec.sv`(u_dut = 整机)两条义务:
+    `// proof: unknown (not attempted: whole-design instance; monolithic
+    proof is out of scope)`,该跑里 u_dut 上一次引擎都没起(stderr 里没有
+    对应的 `prove ...` 行);
+  - 同样两条属性落到 `u_dut.u_pe` 上照常判决(proved / refuted)——**跳的是
+    instance,不是 property**;
+  - `verdicts.json` 里带这句 detail 的 instance 集合 =
+    `{prove_verdicts_unit.u_dut}`,不多不少。
+  C++ 三条(`test_monitor_proof`):壳→dut→leaf 认出
+  `wrapper_spec.u_dut`;里面的 `wrapper_spec.u_dut.u_leaf` 不算整机;顶层
+  挂两个孩子(其中一个照样叫 `u_dut`)时返回空。
+- [x] **R2 内存阀默认 8 → 32 GB**。8 GB 在真跑里砸到了工作站本来能跑完的
+  尝试,于是决定表的是预算而不是模块。`--prove-memory 0` 仍是"不封顶",
+  仍要显式写出来。usage 文本与 Makefile 抬头注释同步。实测
+  `strace -e prlimit64`:每个子进程
+  `prlimit64(0, RLIMIT_AS, {rlim_cur=33554432*1024, ...})`(= 32 GiB);
+  `--prove-memory 0` 时 `RLIMIT_AS` 出现次数 = 0。
+- [x] **R3 BMC 侦察兵(scout)**。归纳跑成 unknown(超时 / 内存 / 报错)时
+  自动补一发 BMC:同一条义务、同一个子进程配方、同一个内存阀,bound 20、
+  30 秒(`--scout-bound` / `--scout-timeout`,`--scout-bound 0` 关掉)。
+  refuted 与 proved 不追问,`not attempted`(assumed / 整机)更不追问。
+  三种归宿实测:
+  - 侦察兵找到反例 → `proof: refuted -- counterexample at cycle 1, from
+    bounded; assuming 2 environment constraint(s); by the BMC scout, after
+    the first attempt returned unknown; recorded in <log>/verdicts.json`
+  - 侦察兵跑干净 → `proof: bounded-clean (k=20; assuming 2 environment
+    constraint(s); by the BMC scout, after the first attempt returned
+    unknown)`
+    (两条都出自同一跑:`--prove --prove-timeout 0.001`,归纳 1 毫秒必输,
+    侦察兵拿自己的 30 秒把两条都答了)
+  - 侦察兵也倒 → 归纳的失败仍是正文,侦察兵的下场缀在后面:
+    `proof: unknown (memory cap 0.005G -- the child did not elaborate:
+    std::bad_alloc; BMC scout also failed: memory cap)`;
+    `unknown (timeout 0.001s; BMC scout also failed: timeout)`
+    (`--prove-timeout 0.001 --scout-timeout 0.001`)。
+  - `--scout-bound 0`:`unknown (timeout 0.001s)`,整份产物里 `scout` 一个
+    字都不出现。
+  FIX-7 对侦察兵判决一视同仁:scout 那跑的 `verdicts.json` 每条都有
+  `content`,不带 `--prove` 重生成后产物与那跑**逐字节相同**。
+- [x] **语料扩成三层**(`test/tools/prove_verdicts_unit.sv`)。R1 之后两层
+  语料自己就是整机,四种 proof 行一条也产不出来,所以按 benchmark 的真实
+  形状补一层:`prove_verdicts_unit`(规范壳,即
+  `scripts/spec_skeleton.py` 那种壳)→ `acc_array u_dut`(整机,形状抄
+  `mx_mini_systolic_array`——`mx_default_pe` 的那个阵列外壳)→ `acc_pe u_pe`
+  (叶子,原样未动)。四种 proof 行照旧全在 `acc_pe_spec.sv` 上产生,与
+  benchmark 里的位置一致;`verdicts.json` 从 4 条变 8 条(叶子 4 + u_dut
+  4,整机那 4 条如实记为 not attempted 而不是从记录里消失)。
+- [x] **内存阀那条检查换了语料**,原因写在测试注释里:三层语料的子进程在
+  5 MB 下死在一个**没说 allocation** 的地方,FIX-6 明令这种不许算到阀门
+  头上,所以它现在验的是 FIX-6 的另一半(`unknown (error: ...)`),而
+  `unknown (memory cap NG)` 改由 `blackbox_unit.sv` 验(它的子进程确实抛
+  `std::bad_alloc`)。两条都在,一条没少。
+- [x] **回归只增不减**(本机实测,前 → 后):reason_check 72 → 72;
+  concat_m1_check 84 → 84;product_check 174 → **187**;C++
+  test_property_transport 155 → 155,test_connection_map 21 → 21,
+  test_monitor_proof 24 → **27**,test_free_dont_care 15 → 15。零失败。
+- [x] **非本次改动路径字节不变**:十个语料的产物、stdout、
+  `log/transport.json` 与改前二进制(HEAD 源码重新编译得到)**逐字节相同**
+  (`diff -r`,67 个文件,只有 stderr 里的绝对路径按目录名不同);
+  concat_m1_check D 段(对 HEAD 录制的基线)照常全过。

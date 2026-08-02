@@ -20,6 +20,7 @@
 #include "../frontend/InstanceHarness.h"
 #include "../transport/PropertyTransport.h"
 #include "MonitorProof.h"
+#include "ProductProof.h"
 
 using veval::frontend::ElaborateOptions;
 using veval::frontend::ElaboratedDesign;
@@ -471,13 +472,91 @@ void testProveFeedsBothAssumeSources() {
           "alone");
 }
 
+// WHICH INSTANCE IS THE DESIGN ENTIRE (Leiqi, the refinement round).
+//
+// A landing on it is not attempted -- that is the monolithic proof, the
+// baseline this tool is measured against -- so getting the answer wrong in
+// either direction is expensive: name the wrong instance and a real module's
+// obligations are silently skipped; name none and the run spends its clock
+// failing at the whole design.
+//
+// Two shapes, and the point of the second is that the rule is STRUCTURAL. The
+// wrapper's child is called `u_dut' in both, because every specification
+// wrapper in this repository calls it that; in the second design the top is
+// not a wrapper -- it has a second child and logic of its own -- and no
+// instance in it is the design entire, whatever it is called.
+const char* wrapperDesign = R"(
+    module leaf(input clk, input logic d, output logic q);
+      always_ff @(posedge clk) q <= d;
+    endmodule
+
+    module dut(input clk, input logic d, output logic q);
+      leaf u_leaf(.clk(clk), .d(d), .q(q));
+    endmodule
+
+    module wrapper_spec(input clk, input logic d, output logic q);
+      dut u_dut(.clk(clk), .d(d), .q(q));
+    endmodule
+  )";
+
+const char* twoChildDesign = R"(
+    module leaf(input clk, input logic d, output logic q);
+      always_ff @(posedge clk) q <= d;
+    endmodule
+
+    module dut(input clk, input logic d, output logic q);
+      leaf u_leaf(.clk(clk), .d(d), .q(q));
+    endmodule
+
+    module wrapper_spec(input clk, input logic d, output logic q);
+      logic mid;
+      dut u_dut(.clk(clk), .d(d), .q(mid));
+      leaf u_dut_too(.clk(clk), .d(mid), .q(q));
+    endmodule
+  )";
+
+std::vector<veval::transport::InstanceEdge> edgesOf(const char* text,
+                                                    const char* name) {
+    ElaborateOptions options;
+    options.files.push_back(writeTemp(name, text));
+    options.top = "wrapper_spec";
+    options.verbosity = 0;
+    auto design = ElaboratedDesign::elaborate(options);
+    return veval::transport::connectionMap(design.transitionSystem());
+}
+
+void testWholeDesignInstanceIsStructural() {
+    auto wrapped = edgesOf(wrapperDesign, "wrapper");
+    check(veval::prove::wholeDesignInstance(wrapped) == "wrapper_spec.u_dut",
+          "the sole instance one level below the top is the design entire");
+
+    // The instance one level further down is a module INSIDE the design, and
+    // it is exactly the kind of obligation the tool exists to take on.
+    bool sawLeaf = false;
+    for (const auto& edge : wrapped)
+        if (edge.instance == "wrapper_spec.u_dut.u_leaf") sawLeaf = true;
+    check(sawLeaf && veval::prove::wholeDesignInstance(wrapped) !=
+                         "wrapper_spec.u_dut.u_leaf",
+          "and a module inside it is not, however few instances there are");
+
+    auto twoChildren = edgesOf(twoChildDesign, "two_child");
+    check(veval::prove::wholeDesignInstance(twoChildren).empty(),
+          "a top with two children is not a specification wrapper, so none "
+          "of its children is the design entire -- not even the one called "
+          "`u_dut'");
+}
+
 }  // namespace
 
 int main() {
+    // Reads the connection map and nothing else, so it needs no monitor and
+    // therefore no Spot.
+    testWholeDesignInstanceIsStructural();
+
     if (!haveSpot()) {
-        std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run these "
-                     "tests\n";
-        return 0;
+        std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run the "
+                     "rest of these tests\n";
+        return failures == 0 ? 0 : 1;
     }
 
     testBounded();

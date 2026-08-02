@@ -9,7 +9,7 @@
 #                                log/<BENCH>/verdicts.json, and a filled-in
 #                                `proof:' line in each product
 #                              PROVE_TIMEOUT=S and PROVE_MEMORY=G override the
-#                                ruled per-attempt budget (60 s, 8 GB), which
+#                                ruled per-attempt budget (60 s, 32 GB), which
 #                                the tool applies on its own when neither is
 #                                given. The engine is not a make variable:
 #                                --prove picks k-induction, and anything else
@@ -33,11 +33,17 @@ VEVAL := build/veval
 # per module where transporting is seconds. The verdicts are merged back on
 # the next plain `make run', so the product stays rebuildable in one command.
 #
-# The two valves are RULED at 60 seconds and 8 GB per attempt and the tool
-# applies both by itself, so neither variable is needed for a ruled run. They
-# exist because a valve that cannot be moved from the entry point gets moved
-# by editing the entry point, and then a run's budget is whatever the file
-# said that day. Set them and the run says what it used.
+# The two valves are RULED at 60 seconds and 32 GB per attempt (the memory
+# valve was 8 GB until the refinement round, where it was firing on attempts a
+# workstation could have finished) and the tool applies both by itself, so
+# neither variable is needed for a ruled run. They exist because a valve that
+# cannot be moved from the entry point gets moved by editing the entry point,
+# and then a run's budget is whatever the file said that day. Set them and the
+# run says what it used.
+#
+# The BMC scout -- one bounded attempt after every unknown, ruled at bound 20
+# and 30 seconds -- is likewise the tool's own default, and is turned off with
+# the tool's `--scout-bound 0' rather than from here.
 PROVE ?=
 PROVE_TIMEOUT ?=
 PROVE_MEMORY ?=

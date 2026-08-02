@@ -97,7 +97,13 @@ void usage() {
            "  --prove-memory G transport: gigabytes of address space per\n"
            "                   attempt; exhaustion is written `unknown (memory\n"
            "                   cap NG)' rather than deciding the run's fate\n"
-           "                   (default 8; 0 = no cap)\n"
+           "                   (default 32; 0 = no cap)\n"
+           "  --scout-bound N  transport: after an attempt that ends unknown,\n"
+           "                   one bounded run of the same obligation at bound\n"
+           "                   N, whose `refuted' or `bounded-clean' replaces\n"
+           "                   the unknown (default 20; 0 = no scout)\n"
+           "  --scout-timeout S  transport: seconds for that bounded run\n"
+           "                   (default 30)\n"
            "  --log DIR        transport: write the machine-readable record\n"
            "                   (transport.json) to DIR; what experiments read\n"
            "  --list PATH      freex: where to write the generated names\n"
@@ -157,12 +163,19 @@ struct Invocation {
     // which belong to `evaluate': one command's budget is not the other's.
     bool prove = false;
     double proveTimeoutSeconds = 60;
-    // Both valves are RULED (Leiqi, the proving round): 60 seconds and 8
-    // gigabytes per attempt. The memory valve defaults to the budget rather
-    // than to no cap -- an uncapped attempt makes the verdict a property of
-    // whichever host it ran on, which is not a verdict. `--prove-memory 0'
-    // still asks for no cap, explicitly and on the record.
-    double proveMemoryGb = 8;
+    // Both valves are RULED (Leiqi, the proving round): 60 seconds and, since
+    // the refinement round, 32 gigabytes per attempt -- raised from 8, where
+    // the cap was firing on attempts a workstation could have finished and so
+    // the budget rather than the module was deciding the table. The memory
+    // valve defaults to a budget rather than to no cap all the same: an
+    // uncapped attempt makes the verdict a property of whichever host it ran
+    // on, which is not a verdict. `--prove-memory 0' still asks for no cap,
+    // explicitly and on the record.
+    double proveMemoryGb = 32;
+    // The BMC scout, ruled in the same round: one bounded attempt after an
+    // unknown, at this bound and this clock. `--scout-bound 0' turns it off.
+    std::size_t scoutBound = 20;
+    double scoutTimeoutSeconds = 30;
     std::size_t minDepth = 1;
     std::string boundary;
     std::string reachTo;
@@ -246,6 +259,10 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.proveTimeoutSeconds = std::stod(next());
         } else if (arg == "--prove-memory") {
             invocation.proveMemoryGb = std::stod(next());
+        } else if (arg == "--scout-bound") {
+            invocation.scoutBound = std::stoul(next());
+        } else if (arg == "--scout-timeout") {
+            invocation.scoutTimeoutSeconds = std::stod(next());
         } else if (arg == "--out") {
             invocation.outPath = next();
         } else if (arg == "--log") {
@@ -622,7 +639,14 @@ int runTransport(const Invocation& invocation) {
         proveOptions.prove.verbosity = invocation.options.verbosity;
         proveOptions.timeoutSeconds = invocation.proveTimeoutSeconds;
         proveOptions.memoryGb = invocation.proveMemoryGb;
+        proveOptions.scoutBound = invocation.scoutBound;
+        proveOptions.scoutTimeoutSeconds = invocation.scoutTimeoutSeconds;
         proveOptions.verdictsPath = verdictsPath;
+        // WHICH INSTANCE IS THE DESIGN ENTIRE, from the connection map this
+        // run already built. Landings there are not attempted: that is the
+        // monolithic proof, which is what this tool is measured against.
+        proveOptions.wholeDesignInstance =
+            veval::prove::wholeDesignInstance(edges);
 
         auto fresh =
             veval::prove::proveProducts(transports, proveOptions, std::cerr);

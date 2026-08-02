@@ -3,6 +3,7 @@
 #include "../evaluate/Isolate.h"
 #include "../frontend/InstanceHarness.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <iomanip>
 #include <ostream>
@@ -28,16 +29,14 @@ bool unbounded(const std::string& engine) {
 // from an isolated attempt is a verdict and one string, and packing four
 // fields into that string to unpack them again in the parent would be the
 // same rendering written twice.
-std::string renderDetail(const ProofResult& result,
-                         const ProductProofOptions& options,
+std::string renderDetail(const ProofResult& result, const ProveOptions& asked,
                          std::size_t assumed) {
     std::ostringstream out;
-    const auto reached =
-        result.bound != 0 ? result.bound : options.prove.bound;
+    const auto reached = result.bound != 0 ? result.bound : asked.bound;
     switch (result.verdict) {
         case Verdict::Proved:
-            if (unbounded(options.prove.engine)) {
-                out << options.prove.engine;
+            if (unbounded(asked.engine)) {
+                out << asked.engine;
                 if (result.bound != 0) out << ", k=" << result.bound;
             } else {
                 // A bounded engine that finds nothing is `bounded-clean', its
@@ -55,9 +54,8 @@ std::string renderDetail(const ProofResult& result,
             out << "counterexample";
             if (result.counterexampleAt >= 0)
                 out << " at cycle " << result.counterexampleAt;
-            out << ", from "
-                << (options.prove.engine.empty() ? "bounded"
-                                                 : options.prove.engine);
+            out << ", from " << (asked.engine.empty() ? "bounded"
+                                                      : asked.engine);
             break;
         case Verdict::Inconclusive:
             out << "the engine could not decide";
@@ -112,7 +110,40 @@ struct HarnessFile {
     }
 };
 
+// How an attempt ended, in as few words as a following clause can carry.
+//
+// This is what goes on the end of somebody else's line -- `unknown (memory
+// cap 32G; BMC scout also failed: memory cap)' -- so it says which valve or
+// which failure and nothing more. The attempt that owns the line keeps its
+// own full detail; two full details on one line is how a reader stops reading
+// them.
+std::string briefFate(const evaluate::IsolatedResult& isolated, bool capped) {
+    if (isolated.timedOut) return "timeout";
+    if (isolated.verdict == Verdict::Error)
+        return capped && allocationFailure(isolated.detail) ? "memory cap"
+                                                            : "error";
+    return "no answer";
+}
+
 }  // namespace
+
+std::string wholeDesignInstance(
+    const std::vector<transport::InstanceEdge>& edges) {
+    std::string only;
+    for (const auto& edge : edges) {
+        // Depth is the number of dots in the hierarchical name: `top.u_dut'
+        // is one level below the top, `top.u_dut.u_pe' two. The same count
+        // transport::Transport::depth is computed from, so the two agree by
+        // construction rather than by both being maintained.
+        if (std::count(edge.instance.begin(), edge.instance.end(), '.') != 1)
+            continue;
+        // A second child, so the top is not a specification wrapper and none
+        // of its children is the design entire.
+        if (!only.empty()) return {};
+        only = edge.instance;
+    }
+    return only;
+}
 
 VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                          const ProductProofOptions& options,
@@ -141,6 +172,19 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             verdicts[key] = {"unknown",
                              "not attempted: assumed here, discharged where "
                              "it is asserted"};
+            continue;
+        }
+
+        // Neither is the design entire an obligation this tool takes on. The
+        // landing on the wrapper's own child asks for the monolithic proof --
+        // the baseline this tool is measured against -- and an hour of wall
+        // clock spent failing at it would be reported as a tool that cannot
+        // cope rather than as a question that was never this tool's.
+        if (!options.wholeDesignInstance.empty() &&
+            transport.instance == options.wholeDesignInstance) {
+            verdicts[key] = {"unknown",
+                             "not attempted: whole-design instance; "
+                             "monolithic proof is out of scope"};
             continue;
         }
 
@@ -173,95 +217,152 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             continue;
         }
 
-        // The child, on its own. This is the claim being tested: that the
-        // property can be discharged without the parent in the picture.
-        auto work = [&]() -> evaluate::Work {
-            evaluate::Work computed;
-            try {
-                auto child =
-                    veval::frontend::ElaboratedDesign::elaborate(built.options);
-                auto childScope = child.top() + '.' + built.instancePath;
+        // ONE ATTEMPT, engine and clock given. The induction attempt and the
+        // BMC scout differ in nothing else -- same child, same assumptions,
+        // same memory cap -- so they are one lambda called twice rather than
+        // two spellings of the same thirty lines that could drift apart.
+        auto attempt = [&](const ProveOptions& asked, double seconds) {
+            // The child, on its own. This is the claim being tested: that the
+            // property can be discharged without the parent in the picture.
+            auto work = [&]() -> evaluate::Work {
+                evaluate::Work computed;
+                try {
+                    auto child = veval::frontend::ElaboratedDesign::elaborate(
+                        built.options);
+                    auto childScope = child.top() + '.' + built.instancePath;
 
-                std::vector<automaton::Monitor> given;
-                for (const auto& other : transports) {
-                    if (other.instance != transport.instance) continue;
-                    if (!veval::transport::usableAsAssumption(other)) continue;
-                    given.push_back(
-                        veval::transport::rerootToChild(other, childScope));
+                    std::vector<automaton::Monitor> given;
+                    for (const auto& other : transports) {
+                        if (other.instance != transport.instance) continue;
+                        if (!veval::transport::usableAsAssumption(other))
+                            continue;
+                        given.push_back(
+                            veval::transport::rerootToChild(other, childScope));
+                    }
+
+                    auto rerooted =
+                        veval::transport::rerootToChild(transport, childScope);
+                    auto result = prove(child, rerooted, asked, given);
+
+                    computed.verdict = result.verdict;
+                    computed.detail = renderDetail(result, asked, given.size());
+                } catch (const std::exception& error) {
+                    computed.verdict = Verdict::Error;
+                    computed.detail =
+                        std::string("the child did not elaborate: ") +
+                        error.what();
                 }
-
-                auto rerooted =
-                    veval::transport::rerootToChild(transport, childScope);
-                auto result =
-                    prove(child, rerooted, options.prove, given);
-
-                computed.verdict = result.verdict;
-                computed.detail = renderDetail(result, options, given.size());
-            } catch (const std::exception& error) {
-                computed.verdict = Verdict::Error;
-                computed.detail =
-                    std::string("the child did not elaborate: ") +
-                    error.what();
-            }
-            return computed;
+                return computed;
+            };
+            return evaluate::isolate(work, seconds, memoryKb);
         };
 
-        auto isolated =
-            evaluate::isolate(work, options.timeoutSeconds, memoryKb);
+        // What one attempt's outcome is called, in the product's four words.
+        // `note' is the provenance of a verdict that did not come from the
+        // engine the run asked for -- the scout's, and nothing else uses it.
+        auto classify = [&](const evaluate::IsolatedResult& isolated,
+                            const ProveOptions& asked, double seconds,
+                            const std::string& note) -> transport::ProofLine {
+            transport::ProofLine line;
+            if (isolated.timedOut) {
+                std::ostringstream detail;
+                detail << "timeout " << seconds << "s";
+                line = {"unknown", detail.str()};
+            } else if (memoryKb > 0 && isolated.verdict == Verdict::Error &&
+                       allocationFailure(isolated.detail)) {
+                // An allocation failed while a cap was in force. The honest
+                // reading is the cap: the answer is a property of the budget,
+                // so the budget is printed with it and the engine's own words
+                // are kept behind it. Only when the failure SAYS allocation --
+                // a generic death under a cap is not evidence about memory,
+                // and used to be filed as one.
+                std::ostringstream detail;
+                detail << "memory cap " << options.memoryGb << "G";
+                if (!isolated.detail.empty())
+                    detail << " -- " << isolated.detail;
+                line = {"unknown", detail.str()};
+            } else if (isolated.verdict == Verdict::Error) {
+                // The attempt failed and nothing here knows why. Print what
+                // the engine or the isolate said, labelled as the error it is,
+                // rather than a cause this code guessed at.
+                line = {"unknown",
+                        "error: " + (isolated.detail.empty()
+                                         ? std::string("the attempt produced "
+                                                       "no answer")
+                                         : isolated.detail)};
+            } else if (isolated.verdict == Verdict::Proved &&
+                       unbounded(asked.engine)) {
+                line = {"proved", isolated.detail};
+            } else if (isolated.verdict == Verdict::ProvedWithBound ||
+                       (isolated.verdict == Verdict::Proved &&
+                        !unbounded(asked.engine))) {
+                // FOUR values, not three (Leiqi, 2026-08-03). A bounded run
+                // that reached its bound with no counterexample established
+                // something -- that no execution of N cycles breaks the
+                // property -- and filing it under `unknown' throws that away.
+                // It is not a proof either, and the status says so in the word
+                // itself, so no reader and no table can promote it by mistake.
+                line = {"bounded-clean", isolated.detail};
+            } else if (isolated.verdict == Verdict::Refuted) {
+                auto detail = isolated.detail;
+                if (!note.empty()) detail += "; " + note;
+                // The record pointer stays last: it is where the reader goes
+                // next, so nothing is appended behind it.
+                if (!options.verdictsPath.empty())
+                    detail += "; recorded in " + options.verdictsPath;
+                return {"refuted", detail};
+            } else {
+                line = {"unknown", isolated.detail.empty()
+                                       ? "the attempt produced no answer"
+                                       : isolated.detail};
+            }
+            if (!note.empty()) line.detail += "; " + note;
+            return line;
+        };
 
-        transport::ProofLine line;
-        if (isolated.timedOut) {
-            std::ostringstream detail;
-            detail << "timeout " << options.timeoutSeconds << "s";
-            line = {"unknown", detail.str()};
-        } else if (memoryKb > 0 && isolated.verdict == Verdict::Error &&
-                   allocationFailure(isolated.detail)) {
-            // An allocation failed while a cap was in force. The honest
-            // reading is the cap: the answer is a property of the budget, so
-            // the budget is printed with it and the engine's own words are
-            // kept behind it. Only when the failure SAYS allocation -- a
-            // generic death under a cap is not evidence about memory, and
-            // used to be filed as one.
-            std::ostringstream detail;
-            detail << "memory cap " << options.memoryGb << "G";
-            if (!isolated.detail.empty()) detail << " -- " << isolated.detail;
-            line = {"unknown", detail.str()};
-        } else if (isolated.verdict == Verdict::Error) {
-            // The attempt failed and nothing here knows why. Print what the
-            // engine or the isolate said, labelled as the error it is, rather
-            // than a cause this code guessed at.
-            line = {"unknown",
-                    "error: " + (isolated.detail.empty()
-                                     ? std::string("the attempt produced no "
-                                                   "answer")
-                                     : isolated.detail)};
-        } else if (isolated.verdict == Verdict::Proved &&
-                   unbounded(options.prove.engine)) {
-            line = {"proved", isolated.detail};
-        } else if (isolated.verdict == Verdict::ProvedWithBound ||
-                   (isolated.verdict == Verdict::Proved &&
-                    !unbounded(options.prove.engine))) {
-            // FOUR values, not three (Leiqi, 2026-08-03). A bounded run that
-            // reached its bound with no counterexample established something
-            // -- that no execution of N cycles breaks the property -- and
-            // filing it under `unknown' throws that away. It is not a proof
-            // either, and the status says so in the word itself, so no reader
-            // and no table can promote it by mistake.
-            line = {"bounded-clean", isolated.detail};
-        } else if (isolated.verdict == Verdict::Refuted) {
-            auto detail = isolated.detail;
-            if (!options.verdictsPath.empty())
-                detail += "; recorded in " + options.verdictsPath;
-            line = {"refuted", detail};
-        } else {
-            line = {"unknown", isolated.detail.empty() ? "the attempt produced "
-                                                         "no answer"
-                                                       : isolated.detail};
+        auto isolated = attempt(options.prove, options.timeoutSeconds);
+        auto line = classify(isolated, options.prove, options.timeoutSeconds,
+                             std::string());
+        double seconds = isolated.seconds;
+
+        // THE BMC SCOUT. An unknown has established nothing; a bounded run of
+        // the same obligation is minutes at most and often establishes
+        // something. Only after an unknown -- a refutation and a proof are
+        // both final, and asking again would only cost time.
+        if (line.status == "unknown" && options.scoutBound != 0) {
+            ProveOptions scoutOptions = options.prove;
+            // The empty name IS bounded model checking; the scout is never
+            // whatever unbounded engine the run asked for and failed with.
+            scoutOptions.engine.clear();
+            scoutOptions.bound = options.scoutBound;
+
+            progress << "unknown -> BMC scout k=" << options.scoutBound << "  ";
+            progress.flush();
+
+            auto scouted = attempt(scoutOptions, options.scoutTimeoutSeconds);
+            auto scoutLine =
+                classify(scouted, scoutOptions, options.scoutTimeoutSeconds,
+                         "by the BMC scout, after the first attempt returned "
+                         "unknown");
+            seconds += scouted.seconds;
+
+            if (scoutLine.status == "refuted" ||
+                scoutLine.status == "bounded-clean") {
+                line = scoutLine;
+            } else {
+                // The scout failed too. The first attempt keeps the line --
+                // it is the one the run asked for -- and the scout's fate is
+                // appended in as many words as it takes to say which valve,
+                // so that a reader can tell "not attempted" from "attempted
+                // twice and beaten twice".
+                line.detail +=
+                    "; BMC scout also failed: " + briefFate(scouted, memoryKb > 0);
+            }
         }
 
         progress << line.status;
         if (!line.detail.empty()) progress << " (" << line.detail << ")";
-        progress << "  " << isolated.seconds << "s\n";
+        progress << "  " << seconds << "s\n";
 
         verdicts[key] = line;
     }
