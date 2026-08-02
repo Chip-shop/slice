@@ -594,3 +594,45 @@ refuted 0 / bounded-clean 0(本轮未跑 BMC)/ unknown 49
 scout k=20 双超时,32GB 下零 bad_alloc)+ assumed 32。内存不再是约束,
 墙钟是;unified_buffer 量级两引擎现行预算均啃不动——中型模块成本画像
 入档。TinyTPU 终表定格,下一站 coral。
+
+
+## 十一、coral 开奖(2026-08-02,`make run BENCH=coral-npu PROVE=1`,17m57s,exit 0)
+
+**运输侧**(spec 已从 56 条基线增长):52 intents → 94 Tier-1 落点(0 partial),
+94/94 round-trip;66152 Tier-2 not carried(coral 体内 assign 链问题的规模写照,
+M1.5 悬案的量化背书)。落点 module:frontend / backend / 整机。
+
+**证明侧四路表**(对 verdicts.json 逐条核对):
+
+| 判决 | 条数 | 备注 |
+|---|---:|---|
+| proved (k-induction, k=10) | 3 | 每次 ~8.8s |
+| refuted | 16 | 全部落在 frontend,每次 ~6.6s |
+| bounded-clean | 0 | |
+| unknown | 75 | 整机跳过 38 + assumed 28 + 诚实超时 9(~90.4s 各,归纳+scout 双超时) |
+
+**预言开奖 —— 预登记 11 条全部命中,无一被结构跳过:**
+- `rvvcore_reset_no_inst_accept`:refuted(cycle 1)——落 frontend,真尝试。
+- `rvvcore_published_vill_zeroes_vtype`:refuted(cycle 0)。
+- vstart 九条家族(int_reduction / widening_reduction / vcpop / vfirst / vmsbf /
+  vmsif / vmsof / viota / vcompress):**九条全 refuted**(均 cycle 1),与
+  "一个根因(RvvFrontEnd.sv:356 唯一 trap 条件)、九条性质"的预登记一致。
+
+**未预登记的 5 条 refuted(待 triage,先不算 design finding):**
+`capacity_within_interface` / `published_vl_within_vlmax` / `published_vlmul_supported`
+/ `published_vsew_defined` / `zve32x_no_sew64_published`,全部 cycle 0。
+cycle-0 反例 + 14 条环境假设在场,高度疑似**初始状态欠约束**(隔离子件自由
+初值)而非真实设计行为——triage 未定前不得写进论文叙事。
+
+**政策事实(需 Leiqi 裁定):**10 条性质唯一落点是整机实例,被"整机跳过"
+规则吞掉,全程零尝试:async_rd_payload_stable、async_rd_request_persists、
+idle_excludes_config_writeback、idle_excludes_lsu_request、idle_excludes_retire、
+lsu_payload_stable_0/1、reset_no_async_writeback、writeback_paths_disjoint、
+zve32x_no_fp_writeback。52 条 intent 里 10 条在现行政策下不可测。
+
+**工具缺口(记录,不阻塞):**16 条 refuted 的反例摘要是同一句模板
+("counterexample at cycle N")——没有区分性 trace。要把 refutation 写成
+design finding,反例细节输出是前置条件。
+
+耗时画像:28 次真尝试合计 946s;墙钟 1076s,差值为运输图构建(94/67766)。
+零 bad_alloc、零崩溃。
