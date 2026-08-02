@@ -9,10 +9,14 @@
 - **TinyTPU 试刀已收官**(v1+v2,三项炼刀裁定落地,`2e498b7`;终表
   report.md §十/§十一前置)。**coral 已开奖**(§十一):预登记 11 条预言
   **全部命中且经 triage 审计判真**;4 条伪反例暴露"自由初值"根因。
-- **两项新裁定(2026-08-02,见 §4d)**:环境自动导出走 **2+3**;
-  整机唯一落点开**窄例外**。执行任务书
-  [PLAN-3a-environment-derivation.md](PLAN-3a-environment-derivation.md),
-  落地并验收后 **coral 判决重推**,再进 PLENA_full(通宵档,届时请批)。
+- **两项新裁定(2026-08-02,见 §4d)已全链落地**:PLAN-3a(环境自动导出
+  2+3 + 整机窄例外)双盲开发、验收 COMMIT-READY、入库 `48f3062`;
+  **重推开奖全兑现**(report.md §十二:4 伪反例→bounded-clean,11 真预言
+  仍驳且反例加深为复位可达轨迹,11 条唯一落点如实尝试超时)。
+- **进行中(Leiqi「能推进就继续推进」授权,2026-08-02)**:
+  ① PLENA_full spec 补 reset-contract 条目(job 在跑);
+  ② 反例 trace 细节输出 + 误标告警(job 在跑);
+  ③ 两者过验收后放 **PLENA_full 证明通宵档**(战役第三站,§四 预言开奖)。
 - 打印器嵌套一元缺陷已修并入库(`97a6210`,vendored 补丁纪律 0024–0026
   一并补档;`make test` 现在全跑四套件)。
 - 一切实验数字只认 [report.md](report.md);讨论在 Papers 仓
