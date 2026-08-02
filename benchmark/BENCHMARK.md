@@ -8,10 +8,10 @@ subjects of "The other subjects":
 
 | | top | intent | 类 |
 |---|---|---|---|
-| `PLENA_full` | the whole chip | 112 | 11 |
+| `PLENA_full` | the whole chip | 203 | 7 |
 | `PLENA_systolic` | the systolic array | 9 | 2 |
 | `PLENA_mcu` | the matrix compute unit | 11 | 5 |
-| `PLENA_fp_sfu` | the scalar special-function unit | 9 | 6 |
+| `PLENA_fp_sfu` | the scalar special-function unit | 9 | 5 |
 
 **They are four cuts of one design and they are nested** — the MCU sits
 inside the chip, the systolic array inside the MCU. Each folder carries its
@@ -27,6 +27,14 @@ banner carries the provenance as `// field: value` comment lines (a line of
 the same shape above one property overrides the section's value there). There
 is no `constraints.tsv` any more and no combined inventory — a table is read
 off the corpus, so it cannot drift from it.
+
+Every count on this page is that reading: `scripts/table.py`'s `kinds()` run
+against the one specification declaring each `config.mk`'s `TOP` (measured
+2026-08-02). They are counts of INTENT, so they exclude the `reset-contract`
+sections: an entry there is an environment fact — what the host promises the
+design about reset — and the script drops it by label, exactly as the tool
+does. `PLENA_full`, `coral-npu` and `tiny-tpu` each carry one such entry, and
+none of the three is counted anywhere on this page.
 
 ## Layout
 
@@ -80,18 +88,18 @@ The distinction matters: a per-code table must say which of the two it is.
 
 | | upstream | top | intent | 类 |
 |---|---|---|---|---|
-| `coral-npu` | public | `RvvCore` (the chip) | 32 | 10 |
-| `tiny-tpu` | public | `tpu` (the chip) | 20 | 6 |
+| `coral-npu` | public | `RvvCore` (the chip) | 52 | 8 |
+| `tiny-tpu` | public | `tpu` (the chip) | 21 | 5 |
 
 coral-npu exists to close the gap PLENA cannot: a rule read out of an
 implementation and then proved against that implementation is close to
-circular, and PLENA shipped no architecture document. tiny-tpu's 20 entries
-were written from zero in the B5 audit and extended twice since; the boundary
-inventory for both is in `docs/benchmark-coverage.md`.
+circular, and PLENA shipped no architecture document. tiny-tpu's 21 entries
+were written from zero in the B5 audit and extended since (6 → 11 → 20 → 21);
+the boundary inventory for both is in `docs/benchmark-coverage.md`.
 
 **coral-npu's chip table is the top boundary and nothing else** (ruled
 2026-08-01). The folder holds a second, NESTED boundary — the arithmetic
-decode unit, `spec/decode_ari_spec.sv`, 21 entries — and `config.mk` explains
+decode unit, `spec/decode_ari_spec.sv`, 210 entries — and `config.mk` explains
 how to point the tool at it. That boundary is a SECONDARY DIAGNOSTIC VIEW, in
 exactly the position the three PLENA submodule benchmarks now occupy: it
 exists because it is where the RVV clauses are checkable one field at a time,

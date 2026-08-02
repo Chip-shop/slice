@@ -721,3 +721,10 @@ intent 计数不动(52/21)。运输侧 coral 79→1179 full 为 reset-contract �
 **队列追加(2026-08-02 快审发现):**benchmark/BENCHMARK.md 的 PLENA_full
 行仍写 112 条/11 类,实测 203 条/7 类(kinds() 逐标签核对);其余行未核,
 整表需一次对账后统一改,改前不得作为论文数字来源。
+
+**队列追加(2026-08-03 凌晨,BENCHMARK.md 对账后)**:①
+docs/benchmark-coverage.md 的类数同样陈旧(:33 PLENA_full "11 类"、
+:820-822 decode/rvvcore/tpu 类数),entry 数全对,择日一并改;②
+BENCHMARK.md 里 1,027,652 vs 519,781 绑定普查轶闻——后者属 2026-08-01
+前作废数字,需重测或改写(待裁);③ §7.2 "语料 464 条"与任何求和
+不吻合(六边界 305,含 decode 515),来源待查。
