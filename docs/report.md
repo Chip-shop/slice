@@ -685,3 +685,35 @@ EBMC 解析失败——产物号称 compilable 实际不可。修复 job 已发�
 3. σ 侧接口事实(如 queue_capacity_i≤8 这类 design-stated 钳位)进假设——
    与复位独立的第二类欠约束。
 **任一方向选定后 coral 判决须重推;现 16 条不可作为单一数字进论文。**
+
+
+## 十二、环境导出后的重推开奖(2026-08-02,PLAN-3a 落地版,tiny-tpu 10m49s + coral 34m07s,双零错误)
+
+**预登记(§十一补/任务书 §验收4)逐条开奖,全部兑现:**
+
+| 预登记 | 开奖 |
+|---|---|
+| 4 条伪反例停止被驳 | **兑现**:四条全部 bounded-clean (k=20, BMC scout)——含悬念条 `published_vlmul_supported`(未因 lmul_orig 继续倒;注意 k=20 有界干净≠证明,lmul_orig 复位缺口是**潜伏未触发**,不是已关闭) |
+| 11 条真预言继续被驳 | **兑现**:11/11 依然 refuted,且**反例周期从 0/1 加深到 4–9**——环境钉住 cycle 0 后,反例成为从确定复位态出发的真实可达轨迹(论文可用的质变) |
+| capacity(悬案) | 仍 refuted,反例移到 cycle 1(复位释放后即刻)——与 §十一补的 4 位减法下溢猜想一致但**未经 trace 确证**,维持 UNDECIDED |
+| coral 10 条整机唯一落点 | 全部真尝试:10×90.5s,归纳+scout 双超时,如实 `unknown (…attempted; timeout…)` |
+| tiny-tpu 整机唯一落点 | 仅 `tpu_empty_weight_cmd_quiet` 一条(其余 10 条整机行皆有别处落点,维持跳过),真尝试后同样诚实超时 |
+
+**终表 coral(94 Tier-1)**:proved 3 / **refuted 12**(11 真 + capacity)/
+**bounded-clean 4** / unknown 75(assumed 28 + 整机跳过 28 + 唯一落点超时 10 +
+frontend/backend 超时 9)。对照组三条 reset 性质依然 proved。
+**终表 tiny-tpu(55 Tier-1)**:proved 6 / unknown 49(assumed 32 + 跳过 10 +
+唯一落点超时 1 + unified_buffer 超时 6——量级依旧啃不动,与 v2 同类)。
+
+**机制面**:环境指纹 149/149 条判决非空;旧判决退休/回放行为与设计一致
+(凡曾尝试的全部因环境变更退休重推:coral 28、tinytpu 12;未尝试类原样
+回放)。汇总行单独标注 reset-contract 落点(coral 1085、tinytpu 22),
+intent 计数不动(52/21)。运输侧 coral 79→1179 full 为 reset-contract 条目
+的落点(环境事实,不入表)。
+
+**遗留(排队,不阻塞)**:① 反例 trace 细节输出(capacity 确证、以及把
+11 条真驳写成 design finding 都等它);② capacity 第二反例 UNDECIDED;
+③ lmul_orig 潜伏缺口(候选 finding,需更深 bound 或专项性质);
+④ reset_contract 前缀误标静默吞条目待加告警。
+
+**下一站**:PLENA_full 证明跑(通宵档),待 Leiqi 点名。
