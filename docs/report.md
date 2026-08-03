@@ -914,3 +914,48 @@ tl_master 7、instr_mem 6、scale_master 12、scale_buffer 2。78%(91/117)
 (b) 照 coral-decode 先例给 PLENA 立 **decoder 次级诊断边界**(译码器
 局部 spec,预计秒级/条,映射预言在那里开奖)——decode 章的第二个
 展品位,工作量=一份小 spec + 一次诊断跑。
+
+
+### §十五补:PLENA 117 条驳倒的 triage 裁定(opus5-high,2026-08-03;
+方法先过校准:vendored EBMC 直驱产物,decoder 19/19、pipeline 25/25、
+tl_master 7/7、instr_mem 6/6 复现,反例逐位一致;23 次单条实验,全在预算内)
+
+**总裁定:GENUINE 69 / ARTIFACT 31 / SPEC-ERROR 3 / UNDECIDED 14。**
+69 条真驳倒收敛为 **8 个根因**(论文引用 8,不引 69):
+
+| # | 根因 | 行数 | 置信 |
+|---|---|---:|---|
+| R1 | decoder.sv:224 时序块**无复位臂**,decode_stage_op 上电任意且任意长复位不清 | 14 | 高(双向实验:钉住 bundle 后 12 条转干净) |
+| R2 | pipeline_control.sv:178-226 复位臂漏五个 OP_BUNDLE 寄存器 | 15 | 高(同法,钉住后 15 条全干净) |
+| R3 | tl_master 从不驱动 host_c_valid/host_e_valid,无驱动网一路穿到**芯片全部五个 TileLink C/E 通道 valid 引脚** | 32 | 高 |
+| R4 | tl_master 从不驱动 host_a.corrupt——每个 A 载荷一位空洞 | 2 | 高 |
+| **R5** | **取指发的是 PutFullData(写)不是 Get(读)**:next_a_opcode 组合默认值在 SEND_RREQ 态被采用(tl_master.sv:149-150/176),复位按住+钉起点下确定性复现,cycle 4 发 opcode=000、地址=0 的写请求 | 2 | 高(实测) |
+| R6 | V_PS_V/V_SHFT_V 无条件译码(单元被 ifdef 掉)——**预登记预言在反事实下重立**:战役 trace 实为 R1 伪证,§十五"预测命中"当时证据不支持,已由"2 拍复位+钉 bundle 仍驳,t6 V_PS_V→t8 v_ele_op=7"补上 | 1 | 高 |
+| R7 | system_stall 晚锁一拍,BREAK 后在途指令仍发射 | 1 | 中高 |
+| R8 | register_slice.sv:87 data_in_ready 无复位项 | 2 | 高 |
+
+**SPEC-ERROR 3 条**(isa_decode_{scalar,vector,vector_red}_alone):RTL
+**带注释地故意**共发 LD_OUT_FP(decoder.sv:301-302/320-321,归约结果落
+标量 FP 寄存器)——"alone"族过度声明。建议:豁免 LD_OUT_FP 伴随而非
+记 finding,**待 Leiqi 裁定**。
+
+**ARTIFACT 31 条的缺失假设清单**(未来裁定的输入,全文见 triage 报告):
+pipeline 10(八条 decode 侧孪生 spec 从未写 + fixed_addr_1/2 范围事实——
+后者是**真正的新接口事实**,标量地址通路零 spec);tl_selector 18(零
+状态 mux,九条边界事实需在 device 侧重述,兄弟 tl_adapter/tl_master
+担保——对照组:同性质在父级 proved、在子级驳,教科书级伪证);
+tl_master/scale_master 3(fetch_data_ready 复位期为低,父 FSM 已担保:
+同条在父级 proved 到 k=12)。
+
+**UNDECIDED 14**:2 条 scale_master 握手(一次 write_en 稳定性 assume
+即决,若仍驳=R9 真 TileLink 违例);12 条 HBM 控制器行(36 次内存爆
+所在地,triage 拒烧 32GB,各一次有界观测 adapter A 载荷即决)。
+
+**initial 块问题:零牵涉**(两个 regfile 上电块无反例经过;第三个是
+综合 ROM 常量)。D1/A1 之辨本轮未被触发。
+
+**顺带两个产物缺陷(工具 bug,(!!rstn) 同类,修复 job 已发):**
+① `(expr >> N)[2:0]` 位选加括号表达式,EBMC 拒收——应打印
+`host_a_o[180:178]`;② `32'hs121` 非法字面量(tl_selector 产物);
+③ 次要:tl_pkg::* 与 $unit:: 引用共存无法单趟解析。decoder 与
+pipeline_control 产物无需修补即可编译。
