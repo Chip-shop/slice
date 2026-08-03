@@ -174,10 +174,128 @@ std::string arrive(std::size_t count) {
     return std::to_string(count) + (count == 1 ? " arrives" : " arrive");
 }
 
-// Is this Blocked row worth a Tier-2 entry? The manifest's rule: something
-// arrived, or a real refusal code fired. A pair where nothing arrived and no
-// premise failed is the ordinary "unrelated" answer and stays out of both
-// files -- it is counted in the notes ledger and not listed.
+// RULING D3 (Leiqi, 2026-08-03; criterion amended the same day) -- WHICH
+// NOT-CARRIED ROWS ARE WRITTEN OUT ONE BY ONE, and how the rest are counted.
+//
+// One row exists per (property, instance) pair, so a boundary with 52
+// properties over a chip with 1,300 instances produces a Cartesian product,
+// and on coral-npu it did: 66,152 Tier-2 not-carried entries across 1,304
+// notes files. Almost all of them say the same thing -- this property is
+// about somewhere else, or it arrives a cycle later -- and saying it 66,152
+// times is not a record, it is what would bury the entries that are about
+// this tool's capability boundary.
+//
+// WHAT IS WRITTEN OUT: SHAPE-LEVEL EVIDENCE, and nothing else. The
+// observation reached this instance's boundary and sigma refused the SHAPE
+// of the binding -- axis 1's two refusing kinds and only those:
+//
+//   SliceOutside     the port carries clean runs and THIS property reads
+//                    outside them. A property over the carried bits would
+//                    transport across the same edge, so the entry can say
+//                    which bits the module does have
+//   SliceRefused     asSlice refused the binding itself: several signals
+//                    tiled, a constant pad, a dynamic index. The shape codes
+//                    on the record say which
+//
+// These are the M1.5 demand list: each one names a binding shape that a
+// wider admitted fragment would carry. Everything else that did not carry is
+// a fact about where the property IS, not about what this tool cannot do.
+//
+// WHAT THIS KEEP SET IS NOT. The ruling names a THIRD class of capability
+// evidence -- an observation broken at a bit-identity assign inside the
+// parent's body, where the parent renames a signal rather than computing
+// anything and the transport still refuses. Sigma cannot see it here: no
+// EdgeFact kind distinguishes a bit-identity assign from any other computed
+// binding, so such a row is indistinguishable from `the parent computes what
+// it drives'. On coral the five rows of that shape sit inside the counted
+// mass and no code below can pick them out. So this is the two shape-
+// refusing kinds SIGMA CAN SEE, not all of the tool's capability boundary,
+// and closing that gap means a new axis-1 kind rather than a new test here.
+//
+// WHY THE WIDER CRITERION WAS DROPPED. The first draft kept anything with a
+// nonzero sigma relation -- a sequential path within the bound, an in-body
+// assign chain, a tied-off port, a partial arrival. Measured on the frozen
+// logs that keeps rows in the hundreds and thousands per chip while adding
+// no shape a reader could act on: REGISTERED means the property is true a
+// cycle later somewhere else, which is a fact about the pipeline, not about
+// the admitted fragment. So the sequential and arrival classes moved into
+// the counted breakdown, where the mechanism is still measurable.
+//
+// HOW THE REST IS COUNTED: PER MODULE AND PER CLASS, never as one
+// undifferentiated number. The class is the row's highest-precedence refusal
+// code -- primaryReason() over every refused observation of the row, the
+// tool's own frozen precedence table, so no taxonomy is invented here -- plus
+// two classes for rows no code fired on at all:
+//
+//   part arrived     some observation of it IS a port of this instance and
+//                    the rest has no port-binding relation. A global clock or
+//                    reset does not count: it reaches every instance in the
+//                    design, so `rstn arrived' is a fact about the clock tree
+//   no port-binding  nothing it observes is bound to a port of this instance
+//   relation         and no path in the transition relation reaches one
+//                    within the disclosed bound. On coral 56,320 of the
+//                    66,152 are exactly that
+//
+// THE LABEL SAYS WHAT SIGMA ESTABLISHED, and no more. `no relation' on its
+// own reads as `structurally unconnected', which is a much stronger claim
+// and a much smaller population: this class only says that no PORT BINDING
+// of this instance mentions the signal and no path in trans() reaches it
+// within the disclosed bound. Two blocks of combinational logic away, the
+// nets may well be connected.
+//
+// NOTHING IS LOST BY COUNTING. Every counted row keeps its full
+// per-observation record -- all three axes, every reason code, the route
+// tags -- in the run's transport.json, which is also what scripts/table.py
+// reads. This decides what a HUMAN READER of one module is shown, and
+// nothing else.
+bool shapeRefused(const SignalFate& fate) {
+    return !fate.reached &&
+           (fate.edge.kind == EdgeFact::Kind::SliceOutside ||
+            fate.edge.kind == EdgeFact::Kind::SliceRefused);
+}
+
+// Does this Blocked row get an entry of its own?
+bool shapeEvidence(const Transport& transport) {
+    for (const auto& fate : transport.fates)
+        if (shapeRefused(fate)) return true;
+    return false;
+}
+
+// Which class this row is counted under, when it is counted.
+//
+// One name per row, so the classes partition the count and a reader can add
+// them up. The refusal codes come from primaryReason() over the union of
+// every refused observation's premises: the precedence table is frozen and
+// published, and reproducing it here would be a second table to keep in step
+// with the first.
+std::string refusalClass(const Transport& transport) {
+    std::vector<ReasonCode> codes;
+    bool arrived = false;
+    for (const auto& fate : transport.fates) {
+        if (fate.reached) {
+            if (!globalClockOrReset(fate.childPort.empty() ? fate.parentSignal
+                                                           : fate.childPort))
+                arrived = true;
+            continue;
+        }
+        for (auto code : fate.reasons()) codes.push_back(code);
+    }
+    if (!codes.empty()) return toString(primaryReason(codes));
+    // Lower case, so the two code-free classes sort after the codes and a
+    // reader can see at a glance which lines are the tool's vocabulary.
+    return arrived ? "part arrived" : "no port-binding relation";
+}
+
+// Did anything at all happen to this Blocked row -- something arrived, or a
+// premise failed?
+//
+// NOT the listing rule any more (`shapeEvidence' is), and kept for one job:
+// which modules get a product at all. A module whose every row is counted
+// rather than written out still receives the breakdown ruling D3 asks for,
+// and it receives it in the file it would have had before the filter -- so
+// the SET of files this writer produces is exactly what it was, and only
+// their contents change. A filter that also made files disappear would be
+// two changes wearing one name.
 bool concerned(const Transport& transport) {
     for (const auto& fate : transport.fates)
         if (fate.reached || !fate.reasons().empty()) return true;
@@ -444,6 +562,25 @@ void writePartialNote(std::ostream& out, const ModuleSpecOptions& options,
         << " -- arrived, but not as a property of this module\n\n"
         << specPointer(options, row.property) << "\n\n";
 
+    // THE ROUND TRIP FAILED. Said first, because it governs everything else
+    // the entry could say: substituting sigma back does not recover the
+    // property that arrived, so the transported monitor is not certified and
+    // nothing about the shape of the binding is worth reporting under it.
+    //
+    // Reachable only since ruling D3 moved such a landing here. Before, a
+    // landing that arrived and did not round-trip fell into the counted
+    // bucket and was described as having no relation to this module, which
+    // was false about it -- see the classification loop in writeModuleSpecs.
+    // test/tools/select_shapes.sv's `p_exp @ u_exp' is the case: the atom is
+    // retyped through a packed-struct cast, which the round trip does not
+    // recover, and the landing is real.
+    if (!row.roundTrips)
+        out << "Stopped by: substituting sigma back into the transported\n"
+               "property does not recover the property it came from. The\n"
+               "landing is not certified, and the round trip is the only\n"
+               "check there is that a transported property still says what it\n"
+               "said at the boundary.\n";
+
     if (row.result == TransportResult::Partial) {
         out << "Stopped by: some of what it observes did not carry, so a\n"
                "property written here would name signals this module does not\n"
@@ -524,6 +661,62 @@ void writeBlockedNote(std::ostream& out, const ModuleSpecOptions& options,
             out << "  [" << fate.witnessKind << " " << fate.witness << "]";
         out << "\n";
     }
+}
+
+// RULING D3's BREAKDOWN: what this file does not write out, counted by what
+// stopped it, and why counting it loses nothing.
+//
+// It is written whether or not anything else is in the file, and it is
+// written LAST, after the entries, so that a reader who has just read three
+// entries is told in the same breath how many were left out. `0' is said out
+// loud too: "nothing was left out" is a measurement, and a line that appears
+// only when the number is interesting cannot be told apart from a line
+// somebody forgot to write.
+//
+// ONE LINE PER CLASS, not one number. Which mechanism turned a property away
+// -- a guard that could not travel, a value that arrives a cycle later,
+// nothing at all -- is the measurement this ruling was asked to preserve;
+// collapsing it to a single total would trade one kind of unreadability for
+// a different kind of silence. The classes come from `refusalClass', which
+// reads the tool's own precedence table, and they partition the total.
+void writeAggregateBreakdown(std::ostream& out,
+                             const std::map<std::string, std::size_t>& byClass,
+                             std::size_t count) {
+    out << "\n## Not written out: " << properties(count)
+        << ", counted by what stopped them\n"
+        << "\n";
+    if (count == 0) {
+        out << "None. Every property of the boundary that did not carry here\n"
+               "has an entry above.\n";
+        return;
+    }
+    out << "An entry of its own is written for a property this instance\n"
+           "turned away in a SHAPE this tool could not carry -- a read\n"
+           "outside the runs a port carries, a binding the admitted fragment\n"
+           "does not certify. Those are its capability boundary, and the list\n"
+           "of what widening it would buy.\n"
+           "\n"
+           "The rest did not carry for reasons that are facts about where the\n"
+           "property is, not about what this tool can do, and they are\n"
+           "counted here instead -- one line per class, in the tool's own\n"
+           "refusal codes.\n"
+           "\n"
+           "`no port-binding relation' is the code-free case: nothing the\n"
+           "property observes is bound to a port of this instance -- a global\n"
+           "clock or reset aside -- and no path in the transition relation\n"
+           "reaches one within the disclosed bound. That is NOT a claim that\n"
+           "the nets are unconnected; two blocks of combinational logic away\n"
+           "they may well be. `part arrived' is the other: some of what it\n"
+           "observes IS a port here, and the rest is not.\n"
+           "\n";
+    for (const auto& [name, howMany] : byClass)
+        out << "  - " << name << ": " << howMany << "\n";
+    out << "\n"
+           "THE RECORD IS NOT AGGREGATED, only this file is. Every one of\n"
+           "them keeps its full per-observation entry -- what sigma had for\n"
+           "each signal, where it fell, what the property made of it, and\n"
+           "every reason code -- in the run's `transport.json', which is also\n"
+           "what the tables are computed from.\n";
 }
 
 }  // namespace
@@ -617,7 +810,14 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         const auto& module = rows.front()->module;
         bool shared = instancesOf.at(module).size() > 1;
         std::vector<const Transport*> carried, partial, blocked;
-        std::size_t unrelated = 0;
+        // What did not carry and is counted rather than written out, by the
+        // class that stopped it (ruling D3). `aggregated' is how many of
+        // those were listed one by one before the ruling -- something
+        // arrived or a premise fired -- and it is counted apart for one
+        // reason: the FILE SET is decided by it, so a module that had a notes
+        // file before this ruling still has one, now holding the breakdown.
+        std::map<std::string, std::size_t> byClass;
+        std::size_t aggregated = 0;
         for (const auto* row : rows) {
             // A reset contract is an environment fact, not a landing: it is
             // never an obligation, never a pointer entry, and never counted
@@ -628,21 +828,39 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                 continue;
             if (tier1(*row))
                 carried.push_back(row);
-            else if (row->result != TransportResult::Blocked && row->roundTrips)
+            else if (row->result != TransportResult::Blocked)
                 // Certified as a monitor, not writable as a sentence about
                 // this module: a Partial landing, a rebase the printed form
                 // could not express, or a temporal shape with no SVA
                 // spelling. Tier-2, and the entry says which.
+                //
+                // A landing whose round trip FAILED is one of these too, and
+                // ruling D3 moved it here from the counted bucket. It
+                // arrived, so "no port-binding relation to this instance"
+                // would be a lie about it, and a substitution that does not
+                // recover the property it came from is the one failure a
+                // reader most needs named.
+                //
+                // A MEASURED CASE, not a hypothetical: test/tools/
+                // select_shapes.sv's `p_exp @ u_exp' is a Full landing whose
+                // atom is retyped through a packed-struct cast that the round
+                // trip does not recover. It gains that corpus a ninth notes
+                // file and moves its `Tier-2 not whole' from 0 to 1, and the
+                // entry now says what stopped it -- see writePartialNote.
+                // The chip logs hold none: 0 of coral's 1,179 non-blocked
+                // rows, so no published count moves.
                 partial.push_back(row);
-            else if (row->result == TransportResult::Blocked && concerned(*row))
+            else if (shapeEvidence(*row))
                 blocked.push_back(row);
-            else
-                unrelated++;
+            else {
+                byClass[refusalClass(*row)]++;
+                if (concerned(*row)) aggregated++;
+            }
         }
         const auto& edge = rows.front()->edge;
         auto contracts = designContracts(edge, ns);
         if (carried.empty() && partial.empty() && blocked.empty() &&
-            contracts.empty())
+            aggregated == 0 && contracts.empty())
             continue;
 
         const auto stem =
@@ -650,11 +868,18 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         const auto wrapper = stem + "_spec";
         const auto notesName = stem + "_notes.md";
         const std::size_t tier2 = partial.size() + blocked.size();
+        // What the breakdown counts: every row that did not carry and is not
+        // written out, whichever class it fell in.
+        std::size_t notListed = 0;
+        for (const auto& [name, howMany] : byClass) {
+            (void)name;
+            notListed += howMany;
+        }
 
         // ------------------------------------------------------------------
         // <module>_notes.md -- every Tier-2 entry, and nothing else.
         // ------------------------------------------------------------------
-        if (tier2 != 0) {
+        if (tier2 != 0 || aggregated != 0) {
             auto notesPath = std::filesystem::path(options.outDir) / notesName;
             std::ofstream notes(notesPath);
             if (!notes)
@@ -684,11 +909,18 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                                 wrapper +
                                 ".sv' holds the design's own constants and "
                                 "nothing carried")
-                  << "; " << tier2 << (tier2 == 1 ? " is" : " are")
-                  << " below; " << unrelated
-                  << (unrelated == 1 ? " has" : " have")
-                  << " no relation to this module and "
-                  << (unrelated == 1 ? "is" : "are") << " not listed.\n"
+                  // THE LEDGER SAYS BOTH NUMBERS (ruling D3). What is written
+                  // out below, and what is only counted -- never one number
+                  // that could be read as "this file lists everything that
+                  // did not carry".
+                  << "; "
+                  << (tier2 == 0 ? std::string("nothing is")
+                                 : std::to_string(tier2) +
+                                       (tier2 == 1 ? " is" : " are"))
+                  << " written out below; " << notListed
+                  << " more did not carry and "
+                  << (notListed == 1 ? "is" : "are")
+                  << " counted by class below, not written out.\n"
                   << "\n"
                   << "NOTHING IN THIS FILE IS ASSERTED OR ASSUMED. Each entry\n"
                      "says what stopped the property here and where to read it\n"
@@ -703,6 +935,9 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                 writeBlockedNote(notes, options, *row);
                 stats.tier2Blocked++;
             }
+            writeAggregateBreakdown(notes, byClass, notListed);
+            stats.tier2Aggregated += aggregated;
+            stats.tier2Counted += notListed;
             written.insert(notesName);
             stats.notes++;
         }
@@ -730,11 +965,18 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             << "// boundary: " << options.boundary;
         if (!options.boundarySpecPath.empty())
             out << " (" << options.boundarySpecPath << ")";
+        // WHERE THE REST OF THE BOUNDARY WENT. A notes file exists whenever
+        // anything did not carry here -- written out entry by entry, or
+        // counted in its one aggregate line (ruling D3) -- so the pointer
+        // follows the FILE and not the entry count. Saying `none traced'
+        // beside a notes file holding a count of four is the exact shape of
+        // "this product lists everything" that the ruling forbids.
+        const bool notesFile = tier2 != 0 || aggregated != 0;
         out << "\n"
             << "//\n"
             << "// ledger: boundary states " << properties(stated) << "; "
             << arrive(carried.size()) << " here; the rest: "
-            << (tier2 == 0 ? "none traced" : "see " + notesName) << "\n"
+            << (notesFile ? "see " + notesName : "none traced") << "\n"
             << "//\n"
             << "// Tier-1 entries: stated at the boundary and carried here\n"
                "// whole, round-trip checked. Proving one of them of this "
@@ -745,9 +987,13 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                "// been asked.\n"
                "// Tier-2 entries are NOT in this file. Nothing is asserted or\n"
                "// assumed about them";
-        out << (tier2 == 0 ? ", and this module has none.\n"
-                           : "; each is one pointer line in " + notesName +
-                                 ".\n");
+        out << (tier2 != 0
+                    ? "; each is one pointer line in " + notesName + ".\n"
+                : notesFile
+                    ? ", and this module has none written out: what did not\n"
+                      "// carry here has no signal relation to it, and " +
+                          notesName + " counts it.\n"
+                    : ", and this module has none.\n");
         if (virtualClock)
             out << "//\n"
                 << "// The module has no clock port; `clk' below is the "

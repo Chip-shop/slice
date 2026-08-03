@@ -799,9 +799,16 @@ bool unrebase(exprt& expr, const RebasesByPort& byPort) {
 // rule is: a sequential path whose register lives in an instance clocked by
 // one net, feeding an instance clocked by another, crosses domains.
 //
-// A clock port is recognised by name, the same disclosed convention isGlobal
-// uses. A design naming its clock something else is misclassified, which is
-// a limitation to state rather than a bug to hide.
+// A clock port is recognised by name, by a convention of its own: a bare
+// port name of `clock', or any name beginning with `clk'. That is
+// deliberately WIDER than globalClockOrReset below, and the two are not
+// interchangeable -- this one has to admit `clk_fast' and `clk_slow', since
+// a design with two clock domains has two clock ports and neither is a
+// single global net, while globalClockOrReset asks whether a signal is THE
+// global clock or reset and answers from a closed list that includes the
+// reset names this one must not admit. A design naming its clock something
+// else is misclassified, which is a limitation to state rather than a bug to
+// hide.
 }  // namespace
 
 std::map<std::string, std::string> clockNets(
@@ -1294,6 +1301,24 @@ std::vector<std::string> Transport::unreachable() const {
     return result;
 }
 
+// Clock and reset arrive at every module and are not what "context" means
+// here. Somebody writing a specification for one module in isolation uses
+// them freely -- they are in its port list and their meaning is not in
+// question -- so a property guarded by reset is still one that could have
+// been written from the module alone.
+//
+// Recognised by name, which is a convention rather than a derivation. A
+// design that calls its reset something else would be misclassified, and the
+// classification is a measurement rather than a check, so that is a
+// limitation to state rather than a bug to fix.
+bool globalClockOrReset(const std::string& shown) {
+    auto last = shown.rfind('.');
+    auto base = last == std::string::npos ? shown : shown.substr(last + 1);
+    return base == "clk" || base == "clock" || base == "clk_i" ||
+           base == "rst" || base == "reset" || base == "rst_n" ||
+           base == "rst_ni" || base == "resetn" || base == "rstn";
+}
+
 // ---------------------------------------------------------------------------
 // transportDown, as five steps with five signatures. TODO.md 2 and 3.
 //
@@ -1376,24 +1401,6 @@ struct Carried {
     bool mentionsArriving = false;
     bool rebasePrintable = true;
 };
-
-// Clock and reset arrive at every module and are not what "context" means
-// here. Somebody writing a specification for one module in isolation uses
-// them freely -- they are in its port list and their meaning is not in
-// question -- so a property guarded by reset is still one that could have
-// been written from the module alone.
-//
-// Recognised by name, which is a convention rather than a derivation. A
-// design that calls its reset something else would be misclassified, and the
-// classification is a measurement rather than a check, so that is a
-// limitation to state rather than a bug to fix.
-bool isGlobal(const std::string& shown) {
-    auto last = shown.rfind('.');
-    auto base = last == std::string::npos ? shown : shown.substr(last + 1);
-    return base == "clk" || base == "clock" || base == "clk_i" ||
-           base == "rst" || base == "reset" || base == "rst_n" ||
-           base == "rst_ni" || base == "resetn" || base == "rstn";
-}
 
 // WHICH OBSERVATIONS CARRY, and the rewriting that carries them.
 //
@@ -1479,7 +1486,7 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
                     to_symbol_expr(whole->second).get_identifier()) ||
                 inverse.drivenKeys.count(key))
                 carried.mentionsDriven = true;
-            else if (!isGlobal(fate.childPort))
+            else if (!globalClockOrReset(fate.childPort))
                 carried.mentionsArriving = true;
 
             carried.substitution.emplace(identifier, replacement);
@@ -1537,7 +1544,8 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
                         if (inverse.driven.count(run.port.get_identifier()) ||
                             inverse.drivenKeys.count(key))
                             carried.mentionsDriven = true;
-                        else if (!isGlobal(display(run.port.get_identifier())))
+                        else if (!globalClockOrReset(
+                                     display(run.port.get_identifier())))
                             carried.mentionsArriving = true;
                         fate.childPort =
                             display(run.port.get_identifier());

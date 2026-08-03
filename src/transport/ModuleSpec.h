@@ -70,7 +70,34 @@ struct ModuleSpecStats {
     std::size_t tier1 = 0;         // properties written out
     std::size_t designStated = 0;  // sigma tie-offs; separate denominator
     std::size_t tier2Partial = 0;  // arrived, but not whole: pointer entries
-    std::size_t tier2Blocked = 0;  // did not arrive: pointer entries
+    std::size_t tier2Blocked = 0;  // did not arrive and WRITTEN OUT: sigma
+                                   // refused the shape of the binding
+    // Did not arrive and counted rather than written out: the refusal is a
+    // fact about where the property is, not about the admitted fragment.
+    // One counted line per (module, class) -- ruling D3.
+    //
+    // Counts what an earlier run would have written out, so that the two
+    // numbers a run prints are comparable with the ones before the filter.
+    // Rows nothing at all happened to were never written out by anybody and
+    // are not counted here, though they do appear in the per-module
+    // breakdown under `no port-binding relation'.
+    //
+    // Reported alongside tier2Blocked and never instead of it. The headline
+    // a run prints stays the RAW number of pairs that did not carry --
+    // tier2Blocked + tier2Aggregated -- because that is what the chip tables
+    // and report.md's 66,152 count, and a filter that quietly shrank the
+    // headline would be a filter that improved a published number.
+    std::size_t tier2Aggregated = 0;
+    // What the class lines in the notes files add up to, over every file.
+    //
+    // A THIRD POPULATION, and it is bigger than the second: the breakdown
+    // counts every pair that did not carry to a module with a product,
+    // including the ones nothing arrived at and no premise fired on, which
+    // no run ever wrote out and which tier2Aggregated therefore excludes. On
+    // coral tier2Blocked + tier2Aggregated is 66,152 and this is 67,766.
+    // Kept apart and printed apart, because one number standing for two
+    // populations is how a ledger starts lying.
+    std::size_t tier2Counted = 0;
     // Files left in the output directory by an EARLIER run that this one did
     // not write, and deleted. A module that used to receive something and no
     // longer does would otherwise keep its stale file, and a stale product is

@@ -279,6 +279,25 @@ struct SignalFate {
 // record. Revising the table relabels; it never moves the record.
 ReasonCode primaryReason(const std::vector<ReasonCode>&);
 
+// Is this signal, as the design shows it, the global clock or reset?
+//
+// A DISCLOSED NAME CONVENTION, not a derivation, and the one place it is
+// spelt: `clk', `clock', `clk_i', `rst', `reset', `rst_n', `rst_ni',
+// `resetn', `rstn'. A design that calls its reset something else is
+// misclassified here, and that is a limitation to state rather than a bug to
+// hide.
+//
+// It has two readers and they want the same thing. Transport asks it to
+// decide whether a landing MENTIONS CONTEXT (Transport::mentionsInput): a
+// property guarded by reset is still one somebody could have written for the
+// module alone, so reset arriving is not context. The product's notes writer
+// asks it to decide whether an observation arriving gives the property any
+// RELATION to this instance: clock and reset arrive at every instance of the
+// design, so "reset arrived" is a fact about the clock tree and says nothing
+// about this property and this module. Exported so the two cannot drift into
+// two conventions.
+bool globalClockOrReset(const std::string& shownName);
+
 // One run of a parent signal that a child port carries:
 // `port[portLo +: width] == sig[sigLo +: width]'. Direction does not matter --
 // it is an equality among the state constraints either way.

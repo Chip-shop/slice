@@ -71,6 +71,17 @@ Six sections.
      cap states what it cut and never cuts the property's own signals; and a
      trace an earlier run left is removed rather than left pointing at a
      verdict that no longer exists.
+  M  WHAT A NOTES FILE WRITES OUT, AND WHAT IT COUNTS (ruling D3, as
+     amended 2026-08-03). One row per (property, instance) is a Cartesian
+     product -- 66,152 not-carried entries over 1,304 files on coral -- and
+     almost none of it is about this tool. An entry of its own is written
+     for shape-level evidence, sigma refusing the shape of a binding; the
+     rest is counted per module and per class, so the mechanism survives
+     without the rows. Checked: a written-out entry is byte-identical to
+     what it was, a zero-relation row is absent and counted, the classes are
+     broken out rather than summed, every ledger states both numbers, and
+     the headline a run prints is still the RAW count scripts/table.py reads
+     off the log.
   L  THE RESERVED PREFIX IS NOT SWALLOWED IN SILENCE. An `assert' whose label
      claims `reset_contract...' is neither an obligation nor a premise. Two
      warnings name it -- the label, and the landings where it fed nothing --
@@ -86,6 +97,7 @@ Both binaries are prerequisites and neither is optional: section B is a
 statement about a file a reader hands to a prover, so it is made with the
 prover. A missing one stops the suite rather than shrinking it.
 """
+import collections
 import json
 import os
 import re
@@ -210,10 +222,23 @@ def vocabulary():
                       if name.endswith("_spec.sv")),
                   f"{top}: every .sv states its tier")
         if any(name.endswith("_notes.md") for name in files):
-            check(all("Should read spec from" in text
+            # Every notes file names the boundary specification in its
+            # header, and every ENTRY in one points back at it by property.
+            # Under ruling D3 a notes file may hold no entry at all -- its
+            # whole content is the count of what has no signal relation to
+            # this instance -- and there is no property for such a file to
+            # point at. The header pointer is what it has, and it is checked
+            # over every file rather than over the ones with entries.
+            check(all(re.search(r"^    boundary: \S", text, re.M)
                       for name, text in files.items()
                       if name.endswith("_notes.md")),
-                  f"{top}: every notes file points back at the specification")
+                  f"{top}: every notes file names the boundary it came from")
+            check(all("Should read spec from" in text
+                      for name, text in files.items()
+                      if name.endswith("_notes.md") and
+                      NEW_HEADING.search(text)),
+                  f"{top}: every notes file with an entry points back at the "
+                  "specification")
             # The ledger is a statement about the directory, so it is checked
             # against the directory. A notes file that says its .sv does not
             # exist while it does -- or the other way round -- is a product
@@ -313,6 +338,12 @@ FROM = re.compile(r"//\s*from:\s*(\S+)")
 OLD_NOTICE = re.compile(r"//\s*NOT carried:\s*(\S+)")
 OLD_PARTIAL = re.compile(r"//\s*claim: partial\s*--\s*(\S+)")
 NEW_HEADING = re.compile(r"^##\s+(\S+)\s+--\s+(.*)$", re.M)
+# Ruling D3's counted breakdown: the heading with its total, and one line per
+# class. Deliberately NOT matched by NEW_HEADING -- it names no property, so
+# it must not be read as a Tier-2 entry by anything that counts them.
+AGGREGATE = re.compile(r"^## Not written out: (\d+) propert\w+, counted by "
+                       r"what stopped them$", re.M)
+CLASS_LINE = re.compile(r"^  - [^:\n]+: (\d+)$", re.M)
 LONE = re.compile(r"^\s*(?://\s+|-\s+)([\w.$\[\]]+)\s*$", re.M)
 
 
@@ -394,10 +425,54 @@ def readSections(text):
     return sections
 
 
+def sanitize(name):
+    """The writer's filename rule (ModuleSpec.cpp): anything else -> `_'."""
+    return "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in name)
+
+
+# EdgeFact SliceOutside / SliceRefused, as writeJson renders them into the
+# route tags. A row with one of these among its REFUSED observations is
+# written out; every other not-carried row is counted.
+SHAPE_TAGS = {"read-outside", "shape-refused"}
+
+
+def countedRows(design, top):
+    """{file stem: {property label}} for the rows the writer only COUNTS.
+
+    Read from the log rather than from the product, so that "the entries that
+    left the file are exactly the ones the breakdown counts" is checked
+    against the record and not against the same file it is a claim about.
+    """
+    log = tempfile.mkdtemp(prefix="veval_d3_counted_")
+    try:
+        run(design, top, logDir=log)
+        data = json.load(open(os.path.join(log, "transport.json")))
+        found = collections.defaultdict(set)
+        for row in data["transports"]:
+            if row["result"] != "blocked":
+                continue
+            if last(row["property"]).startswith("reset_contract"):
+                continue
+            shape = any(tag in SHAPE_TAGS
+                        for signal in row.get("signals", ())
+                        if not signal.get("reached")
+                        for tag in signal.get("path", ()))
+            if shape:
+                continue
+            for stem in (sanitize(row["module"]),
+                         sanitize(row["module"] + "__" + row["instance"])):
+                found[stem].add(last(row["property"]))
+        return found
+    finally:
+        shutil.rmtree(log, ignore_errors=True)
+
+
 def equivalence(record=False):
     print("\n== C. the two files carry what the one file carried")
     for design, top in CORPORA:
         files = products(design, top)
+        if not record:
+            counted = countedRows(design, top)
         if record:
             with open(pre2dPath(top), "w") as handle:
                 for name, text in files.items():
@@ -415,6 +490,49 @@ def equivalence(record=False):
             stem = name[:-len("_spec.sv")]
             now = files.get(stem + "_spec.sv", "") + "\n" + \
                 files.get(stem + "_notes.md", "")
+            notes = files.get(stem + "_notes.md", "")
+
+            # RULING D3. An entry the old file wrote out one by one may now
+            # be inside the counted breakdown instead. That is the one
+            # licensed way for an item to leave this product, and it is
+            # licensed BY LABEL, not by arithmetic: each entry that left has
+            # to be a row the log says is counted at this very instance. A
+            # count alone would pass a file that dropped one entry and
+            # counted a different one.
+            listedNow = {label for label, _ in NEW_HEADING.findall(notes)}
+            listedThen = {last(one) for one in OLD_NOTICE.findall(text)} | \
+                {last(one) for one in OLD_PARTIAL.findall(text)}
+            collapsed = listedThen - listedNow
+            stray = collapsed - counted.get(stem, set())
+            check(not stray,
+                  f"{top}/{stem}: every entry that is no longer written out "
+                  f"is a row the log says is COUNTED here, by label -- "
+                  f"{len(collapsed)} left, unaccounted {sorted(stray)}")
+
+            def collapsedBlock(block):
+                head = re.match(r"\s*//\s*(?:NOT carried:|claim: partial --)"
+                                r"\s*(\S+)", block)
+                return head is not None and last(head.group(1)) in collapsed
+
+            text = "\n\n".join(block for block in text.split("\n\n")
+                               if not collapsedBlock(block))
+            breakdown = AGGREGATE.search(notes)
+            check(not collapsed or
+                  (breakdown is not None and
+                   int(breakdown.group(1)) >= len(collapsed)),
+                  f"{top}/{stem}: and the breakdown's total is at least the "
+                  f"{len(collapsed)} of them "
+                  f"({breakdown.group(1) if breakdown else 'no breakdown'})")
+            # And the breakdown's class lines add up to the number it claims.
+            # A total that does not match its own parts is the one way this
+            # line could be wrong and still look right.
+            if breakdown is not None:
+                parts = sum(int(n) for n in CLASS_LINE.findall(notes))
+                check(parts == int(breakdown.group(1)),
+                      f"{top}/{stem}: the breakdown's class counts add up to "
+                      f"the total it states ({parts} vs "
+                      f"{breakdown.group(1)})")
+
             was = atoms(text)
             # A property body HEAD could not print at all -- the irep dump --
             # cannot be compared as text; what must survive is the entry.
@@ -1326,6 +1444,248 @@ def reservedPrefix():
             shutil.rmtree(path, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# M. RULING D3 -- WHAT A NOTES FILE WRITES OUT, AND WHAT IT COUNTS.
+#
+# 66,152 Tier-2 not-carried entries over 1,304 notes files on coral-npu, and
+# the measured population is that almost none of them is about this tool: on
+# the frozen log 56,320 say `rstn arrived and nothing else did', 9,680 say
+# `the reset guard does not reach here', and NOT ONE is a binding shape sigma
+# refused. So an entry of its own is written for shape-level evidence --
+# EdgeFact SliceOutside or SliceRefused -- and everything else is counted, by
+# class, per module.
+#
+# The known answers are reason_unit's, which has all four cases at once;
+# blackbox_unit's, where the criterion is sharpest (BLACKBOX-INTERFACE is a
+# real refusal code and is still counted rather than written out, because
+# `the target has no body' is a fact about the module, not a binding shape);
+# and select_shapes' `p_exp @ u_exp', the landing that arrived and failed its
+# round trip, which this ruling moved OUT of the counted bucket.
+#
+# FIVE THINGS ARE CHECKED, and the first is the one that makes the rest
+# meaningful: a written-out entry is BYTE-IDENTICAL to what it was before the
+# filter. The ruling changed which entries are in the file and nothing else.
+#
+# The fifth is the arithmetic, and it is about THREE populations rather than
+# two: the headline partitions into written-out plus counted-by-class, and
+# the class lines in the notes files total MORE than either, because they
+# also count the pairs nothing arrived at and no premise fired on. Each
+# number the run prints is checked against the population it names.
+
+# leaf2 receives `p_staged' refused as WIDTH-TYPE/read-outside: the port
+# carries clean runs of `wide' and this property reads outside them, which is
+# exactly the shape-level evidence the ruling keeps. Pinned verbatim.
+KEPT_ENTRY = """## p_staged -- did not arrive
+
+Should read spec from {spec} (p_staged)
+
+Stopped by:
+
+  - reason_unit.wide refused: WIDTH-TYPE/read-outside  \
+[partial-bits carried by reason_unit.u_slice.a]
+"""
+
+
+def notCarriedRaw(design, top):
+    """How many rows scripts/table.py would count in its Tier-2 column.
+
+    Its `concerned' predicate over the blocked rows of the log, which is what
+    the chip tables have always shown and what ruling D3 must not move: the
+    filter decides what a reader of one module is SHOWN, and the tables read
+    the log.
+    """
+    if os.path.join(ROOT, "scripts") not in sys.path:
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import table as chipTable
+
+    log = tempfile.mkdtemp(prefix="veval_d3_log_")
+    try:
+        run(design, top, logDir=log)
+        data = json.load(open(os.path.join(log, "transport.json")))
+        return sum(1 for row in data["transports"]
+                   if row["result"] == "blocked" and chipTable.concerned(row)
+                   and not last(row["property"]).startswith("reset_contract"))
+    finally:
+        shutil.rmtree(log, ignore_errors=True)
+
+
+def filtering():
+    print("\n== M. what a notes file writes out, and what it counts (D3)")
+
+    files = products("reason_unit.sv", "reason_unit")
+
+    # 1. THE KEPT ENTRY IS BYTE-IDENTICAL. Nothing about a notice with
+    #    shape-level evidence changed; only which notices are in the file.
+    expected = KEPT_ENTRY.format(spec=os.path.join(ROOT,
+                                                   "test/tools/reason_unit.sv"))
+    check(expected in files["leaf2_notes.md"],
+          "the WIDTH-TYPE/read-outside entry is written out, byte for byte as "
+          "it was before the filter")
+    aggregate = products("reason_unit.sv", "reason_unit")["leaf__reason_unit"
+                                                          "_u_agg_notes.md"]
+    check("refused: MULTI-SIGNAL-AGGREGATE" in aggregate,
+          "and so is the refused concatenation, the other shape-level class")
+
+    # 2. THE ZERO-RELATION ROWS ARE NOT WRITTEN OUT, AND ARE COUNTED. At
+    #    `u_const' every property of the boundary observes `wide', which no
+    #    binding of that instance mentions; the only thing that arrives is
+    #    `rst'. The old product wrote three entries here saying `rst arrived
+    #    as rst' and nothing else.
+    const = files["leaf__reason_unit_u_const_notes.md"]
+    check(not NEW_HEADING.search(const),
+          "the instance no property of the boundary has a port-binding "
+          "relation to writes out no entry at all")
+    for label in ("p_aggregate", "p_outside", "p_whole"):
+        check(f"## {label} " not in const,
+              f"{label} is not an entry of its own at u_const")
+    check(re.search(r"^  - no port-binding relation: 4$", const, re.M),
+          "and all four are counted under `no port-binding relation' -- the "
+          "label says what sigma established, not that the nets are "
+          "unconnected")
+    check("no relation:" not in const,
+          "and the bare label `no relation', which reads as `structurally "
+          "unconnected', is nowhere in the product")
+
+    # 3. THE CLASSES ARE THE MECHANISM, not one undifferentiated number. At
+    #    `u_staged' the same properties are turned away by two different
+    #    things -- the `disable iff' guard cannot travel, and `wide' reaches
+    #    the instance only across a clock edge -- and the breakdown says so.
+    staged = files["leaf_nr_notes.md"]
+    check(re.search(r"^  - DISABLE-IFF-INCOMPATIBLE: 3$", staged, re.M) and
+          re.search(r"^  - NO-SAME-CYCLE-WITNESS: 1$", staged, re.M),
+          "the counted rows are broken down by the class that stopped them, "
+          "not summed into one number")
+    check(not NEW_HEADING.search(staged),
+          "and none of them is written out one by one")
+
+    # BLACKBOX-INTERFACE is the sharp case: a code fired, and it is still
+    # counted. `other' has no binding into the blackbox at all, so the
+    # property has nothing to do with that module -- what the code says is
+    # that the module has no body, which is not a binding shape.
+    blackbox = products("blackbox_unit.sv", "blackbox_unit")["ram_2p_notes.md"]
+    check("## p_other" not in blackbox and
+          re.search(r"^  - BLACKBOX-INTERFACE: 1$", blackbox, re.M),
+          "a refusal code that is a fact about the TARGET rather than about "
+          "the binding shape is counted, not written out")
+
+    # THE LANDING THAT DID NOT ROUND-TRIP. Ruling D3 moved it out of the
+    # counted bucket, where it was described as having no relation to the
+    # module -- false about a landing that arrived. select_shapes' `p_exp @
+    # u_exp' is the measured case: the atom is retyped through a packed-
+    # struct cast the round trip does not recover. It gains that corpus a
+    # ninth notes file and moves its `Tier-2 not whole' from 0 to 1.
+    shapes = products("select_shapes.sv", "select_shapes")
+    check("exp_pe_notes.md" in shapes,
+          "a landing that arrived and failed its round trip gets a notes "
+          f"file of its own -- {sorted(shapes)}")
+    check(len([name for name in shapes if name.endswith("_notes.md")]) == 9,
+          "nine notes files, the ninth being that one")
+    entry = shapes.get("exp_pe_notes.md", "")
+    check("## p_exp -- arrived, but not as a property of this module" in entry,
+          "and it is written out as an entry, not counted")
+    check("Stopped by: substituting sigma back into the transported\n"
+          "property does not recover the property it came from." in entry,
+          "and the entry says the round trip is what stopped it, rather than "
+          f"leaving `Stopped by' empty -- {entry[-400:][:200]!r}")
+    where = tempfile.mkdtemp(prefix="veval_d3_shapes_")
+    try:
+        _, shapesSummary = run("select_shapes.sv", "select_shapes",
+                               outDir=where)
+    finally:
+        shutil.rmtree(where, ignore_errors=True)
+    check("1 Tier-2 not whole" in shapesSummary,
+          "and the run counts it as Tier-2 not whole, which was 0 before "
+          f"-- {[l for l in shapesSummary.splitlines() if 'Tier-2' in l]}")
+
+    # 4. THE HEADER IS HONEST. Both numbers, separately, in every notes file
+    #    in every corpus -- and a breakdown in every one of them, so no file
+    #    can read as "this is everything that did not carry".
+    for design, top in ALL_CORPORA:
+        made = products(design, top)
+        notes = {name: text for name, text in made.items()
+                 if name.endswith("_notes.md")}
+        if not notes:
+            continue
+        ledgers = []
+        for name, text in notes.items():
+            hit = re.search(r"^Ledger: .*?; (?:nothing is|(\d+) (?:is|are)) "
+                            r"written out below; (\d+) more did not carry and "
+                            r"(?:is|are) counted by class below, not written "
+                            r"out\.$", text, re.M)
+            ledgers.append((name, hit))
+        check(all(hit for _, hit in ledgers),
+              f"{top}: every notes ledger states what it writes out and what "
+              "it only counts, as two numbers -- " +
+              str([name for name, hit in ledgers if not hit]))
+        # The written-out number is the number of entries actually there.
+        wrong = [name for name, hit in ledgers
+                 if hit and len(NEW_HEADING.findall(notes[name])) !=
+                 int(hit.group(1) or 0)]
+        check(not wrong,
+              f"{top}: and the number it claims to write out is the number of "
+              f"entries in the file -- {wrong}")
+        check(all(AGGREGATE.search(text) for text in notes.values()),
+              f"{top}: every notes file carries the breakdown, `0' included, "
+              "so none of them reads as a complete listing")
+
+    # 5. EVERY PRINTED NUMBER IS TRUE, and there are THREE populations, not
+    #    two. They are nested and they are not equal, so each is checked
+    #    against what it actually counts:
+    #
+    #      headline    the pairs that DID NOT CARRY and that an earlier run
+    #                  wrote out -- what scripts/table.py's Tier-2 column
+    #                  counts off the log, and what report.md's 66,152 is.
+    #                  Partitioned exactly by `written out' + `counted by
+    #                  class'
+    #      breakdowns  what the class lines in the notes files add up to,
+    #                  which is LARGER: they also count the pairs nothing
+    #                  arrived at and no premise fired on, which no run has
+    #                  ever written out. Stated on its own line when it
+    #                  differs, with the difference named
+    #
+    #    Reporting one number for both is the failure this check exists for:
+    #    a reader who adds up the breakdowns and gets more than the headline
+    #    must find that difference explained rather than have to guess.
+    for design, top in ALL_CORPORA:
+        out = tempfile.mkdtemp(prefix="veval_d3_out_")
+        try:
+            _, summary = run(design, top, outDir=out)
+            files = {name: open(os.path.join(out, name)).read()
+                     for name in sorted(os.listdir(out))
+                     if name.endswith("_notes.md")}
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+        hit = re.search(r"(\d+) Tier-2 not carried \((\d+) written out, "
+                        r"(\d+) counted by class\)", summary)
+        raw = notCarriedRaw(design, top)
+        check(hit is not None and int(hit.group(1)) == raw,
+              f"{top}: the headline `N Tier-2 not carried' is still the raw "
+              f"count scripts/table.py shows ({hit.group(1) if hit else None} "
+              f"vs {raw})")
+        check(hit is not None and
+              int(hit.group(2)) + int(hit.group(3)) == int(hit.group(1)),
+              f"{top}: and `written out' + `counted by class' PARTITIONS it "
+              f"-- {hit.group(0) if hit else None}")
+
+        # The other population, and the line that discloses it.
+        breakdowns = sum(int(n) for text in files.values()
+                         for n in CLASS_LINE.findall(text))
+        aggregated = int(hit.group(3)) if hit else -1
+        extra = re.search(r"the class lines in those notes files count (\d+) "
+                          r"in all -- (\d+) more pair", summary)
+        if breakdowns == aggregated:
+            check(extra is None,
+                  f"{top}: the breakdowns total the same {breakdowns}, so no "
+                  "second line is printed")
+        else:
+            check(extra is not None and
+                  int(extra.group(1)) == breakdowns and
+                  int(extra.group(2)) == breakdowns - aggregated,
+                  f"{top}: the class lines total {breakdowns}, more than the "
+                  f"{aggregated} of the headline, and the run says so with "
+                  f"both numbers -- {extra.group(0) if extra else 'no line'}")
+
+
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
@@ -1353,6 +1713,7 @@ def main():
     environmentRetirement()
     counterexampleTrace()
     reservedPrefix()
+    filtering()
     print(f"\n{passes} of {passes + len(failures)} checks as expected")
     for what in failures:
         print(f"  FAILED: {what}")

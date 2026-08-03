@@ -790,12 +790,36 @@ int runTransport(const Invocation& invocation) {
 
         auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
                                                         productOptions);
+        // THE HEADLINE STAYS RAW (ruling D3). `Tier-2 not carried' is the
+        // number of (property, instance) pairs that did not carry, which is
+        // what report.md's 66,152 and every chip table count; the filter
+        // decides what a reader of one module is SHOWN, and shrinking the
+        // headline to the listed count would silently improve a published
+        // number. So the raw total leads and the split follows it, and the
+        // split PARTITIONS it: written out plus counted-by-class is exactly
+        // the headline, over the same population an earlier run listed.
+        const auto notCarried = stats.tier2Blocked + stats.tier2Aggregated;
         std::cerr << "wrote " << stats.files << " module spec(s) and "
                   << stats.notes << " notes file(s) to " << invocation.outPath
                   << " -- " << stats.tier1 << " Tier-1, " << stats.designStated
                   << " design constant(s), " << stats.tier2Partial
-                  << " Tier-2 not whole, " << stats.tier2Blocked
-                  << " Tier-2 not carried\n";
+                  << " Tier-2 not whole, " << notCarried
+                  << " Tier-2 not carried (" << stats.tier2Blocked
+                  << " written out, " << stats.tier2Aggregated
+                  << " counted by class)\n";
+        // AND THE THIRD NUMBER, whenever it differs. The class lines in the
+        // notes files count a LARGER population than the headline: they also
+        // count the pairs nothing arrived at and no premise fired on, which
+        // no run has ever written out. A reader who adds up the breakdowns
+        // and gets more than the headline is right, and is owed the reason
+        // here rather than left to work it out.
+        if (stats.tier2Counted != stats.tier2Aggregated)
+            std::cerr << "the class lines in those notes files count "
+                      << stats.tier2Counted << " in all -- "
+                      << (stats.tier2Counted - stats.tier2Aggregated)
+                      << " more pair(s) that nothing arrived at and no "
+                         "premise fired on, which no earlier run listed "
+                         "either\n";
         if (stats.stale != 0)
             std::cerr << "removed " << stats.stale
                       << " file(s) left by an earlier run\n";
