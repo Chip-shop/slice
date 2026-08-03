@@ -1023,3 +1023,42 @@ TinyTPU 10m49s、coral 34m07s、PLENA_full 253m25s(串行,单机);
 每次尝试预算 60s 归纳 + 30s BMC 侦察 + 32GB。证明类均值:decode 9.2s、
 coral 9.1s、PLENA 16.9s;驳倒类更快(6.9–18.0s)。**贵的是查不出来的
 那些**(超时档 90.5s 饱和),而非判得出的那些。
+
+
+### §十六补:14 条 UNDECIDED 全部了结(2026-08-03,21 次 EBMC,≤15s/≤2.6GB,零 OOM)
+
+**结果:GENUINE 12 / ARTIFACT 2**;新增 R9/R10/R11 三个根因,R8 由 2 行
+扩到 6 行,R5 范围更正(不止操作码与地址,**每次写的首拍数据也是 0**),
+另收两个无行缺陷。校准先行:两个 HBM 控制器各 24/24 行复现战役判决。
+
+| # | 新增/变更根因 | 行 |
+|---|---|---:|
+| R9 | tl_master.sv:189 `host_a_valid = write_en`:**已发出的 A 请求在握手前被撤回**(write_en 掉)。生产者(fp_2_mx_* 转换流水)**根本没有反压端口**,控制器的 hbm_write_ready 也从未接回去 | 2 |
+| R10 | `hbm_scale_write_mask` 在两个双精度控制器里**声明后从未赋值** → scale A 通道 mask 字段悬空(单精度版本有赋值) | 2 |
+| R11 | 零状态 tl_selector 被 `recorded_precision_select` **在 A 事务进行中切换**;hbm_sys.sv:141-197 逐指令解码 precision_select,与未完成握手**零联锁** | 2 |
+| R8 | register_slice.sv:87 data_in_ready 无复位项(复位期为高) | 2→**6** |
+| R5 | next_a_opcode/next_addr/**next_wdata** 皆为组合默认值 | 范围更正 |
+
+**判别力示例(为何算真)**:R9 的判定只靠一条假设开关——加
+`write_en && !ready |=> write_en` 即 bounded-clean(双胞胎皆然),不加即
+确定性反例;而该假设**在父 RTL 里无人担保**。R4 的老问题也有了答案:
+**tl_adapter 不修复 corrupt 位**(元素路 upsizer 是 `a_corrupt_q | host_a.corrupt`,
+悬空位照样穿过);pay_* 反例逐位定位到 corrupt(bit16)、mask[1](bit18)、
+data[121]。
+
+**两个无行设计缺陷**:(D-a) 矩阵 HBM 控制器整条写通路
+(hbm_write_en/waddr/write_ready/write_*)在 hbm_sys.sv **完全未连接**
+(netlist 端口表亦无)——实例化了但是死的;(D-b) 双精度控制器的
+hbm_high/low_precision_write_en **无复位臂**(R1 族,潜伏)。
+
+**对 §十五补的更正**:那里把两条 `rst_*_scl_d_rdy` 判为 ARTIFACT(理由:
+父 FSM 担保、父级 proved 到 k=12)。证据不支持——**同一性质在父级(两个
+HBM 控制器)与兄弟 register_slice 上均被驳**,链条终点是 register_slice.sv:87
+无复位。此二行改判 **R8/GENUINE**。第三条 `rst_instr_d_rdy` 的父级是
+60s 超时而非证明,该理由同样需重核(本轮未测)。
+
+**诚实限制**:本轮"干净"皆为**有界**(bound 8/12),非归纳证明(EBMC 对
+该性质形状拒绝 k-induction 且会丢弃假设);反事实复位钉在 0–1 拍;
+a_psel/a_addr_pin 是诊断用强钉,非提议的环境事实;GENUINE 裁定在**模块
+边界**上确定性成立并证明父 RTL 缺该接口事实,**未**证明整芯片可达
+(相应整机落点正是 36 条 32GB 内存爆之列,本轮未碰)。
