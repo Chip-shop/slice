@@ -13,10 +13,16 @@
   2+3 + 整机窄例外)双盲开发、验收 COMMIT-READY、入库 `48f3062`;
   **重推开奖全兑现**(report.md §十二:4 伪反例→bounded-clean,11 真预言
   仍驳且反例加深为复位可达轨迹,11 条唯一落点如实尝试超时)。
-- **进行中(Leiqi「能推进就继续推进」授权,2026-08-02)**:
-  ① PLENA_full spec 补 reset-contract 条目(job 在跑);
-  ② 反例 trace 细节输出 + 误标告警(job 在跑);
-  ③ 两者过验收后放 **PLENA_full 证明通宵档**(战役第三站,§四 预言开奖)。
+- **证明战役已收摊(2026-08-03,report.md §十六)**:四个边界全部跑完并
+  对表零偏差。PLENA_full 15/117/0/438、coral 3/12/4/75、tinytpu 6/0/0/49、
+  decode 202/2/0/6;合计 226 proved / 131 refuted / 4 bounded-clean,
+  unknown 逐格有因。**论文只引 §十六**,旧节为历史。
+- **工具已冻结**(只修 bug 不加功能):M1.5/M2 按卷宗+memo 建议本篇不做,
+  写测量与 future work(§十三/§十三补2)。
+- **待 Leiqi 裁定(均不阻塞)**:M1.5/M2 终拍;时间表(§4e 草案);
+  17 vs 9 类;误标 assert 授予是否硬错误;产物包引用词汇(A 自带 package
+  / B 打印数值);LD_OUT_FP 伴随豁免(3 条 SPEC-ERROR);缺失假设那轮
+  spec 是否写;PLENA decoder 次级边界是否立(11 条映射预言的唯一开奖路)。
 - 打印器嵌套一元缺陷已修并入库(`97a6210`,vendored 补丁纪律 0024–0026
   一并补档;`make test` 现在全跑四套件)。
 - 一切实验数字只认 [report.md](report.md);讨论在 Papers 仓
