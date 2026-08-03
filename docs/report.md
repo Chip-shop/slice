@@ -771,3 +771,38 @@ ConnectionMap/invert/attribution 三处 + 证书声明形状;规模 M 带 L 尾�
 **对 D3 筛选的影响**:原"非零关系全保留"标准会保留 ~3.3 万条时序边行,
 已当场修正为"**逐条保留 σ 形状证据行**(切片越界/拼接被拒/位恒等断点),
 其余按 (模块,类) 聚合计数"——修正令已发给在跑的筛选 job。
+
+
+## 十四、decode 次级边界诊断跑(2026-08-03,E3 口径:不进芯片表、独立归档
+docs/diagnostics/decode-20260803/;31m38s,零错误)
+
+**运输**:210/210 full,210/210 round-trip,零 blocked——decode 是自己的
+边界,无需搬运,这正是"本地 spec"的定义。
+
+**证明表(210 Tier-1)**:**proved 202 / refuted 2** / bounded-clean 0 /
+unknown 6(全部是假设型条目,按口径不尝试)。
+
+**映射族 189/189 全部证明**(k-induction k=10,每条 7.2–9.6s,平均 9.15s,
+合计 31 分钟)——"映射族表 + 证明列"成立:189 条 opcode→译码结果的
+条款级映射,在 decode 本地边界上逐条机器证明,预算(60s/32GB)只用了
+~15%。
+
+**两条 refuted(带 trace,均为组合锥、无时序状态,自由初值伪反例结构性
+排除,判真):**
+1. `coral_vadd_group_alignment_arch`(cycle 0)——**spec 作者预登记的缺口
+   兑现**(decode_ari_spec.sv:2199-2201 注释原文预言):对齐检查用的是
+   设计内部**约减后的有效 LMUL**(inst[5:3]),对**架构 vtype.vlmul**
+   (inst[2:0])的同一条款存在背离反例(架构 LMUL=8 被 vl 约减到 2 时
+   只检查了偶数 vd)。孪生条 `coral_vadd_group_alignment`(按有效 LMUL)
+   proved——一对孪生把"设计检查的"和"标准要求的"分开了。
+2. `coral_vill_rejects_arithmetic`(cycle 0)——decode 本地不拒 vill 下的
+   算术指令。**语境注记(写作时必须带)**:系统级该承诺可能由 frontend
+   的 vill trap 条件(RvvFrontEnd.sv:356)承接——"本地驳倒 + 承诺在别处
+   discharge"本身就是本地边界验证揭示承诺归属的例子,不得直接写成 bug。
+
+**环境**:decode 无 reset-contract(premises: 0),六条假设型条目作环境
+约束——两条 refuted 都在这 6 条假设在场下成立。
+
+**对论文该章的供词**:210 条本地 spec,只有本地写得出(66 万级词表在顶层
+不存在);本地边界 + 导出环境使其以秒级/条独立可证;两条真发现其一为
+预登记兑现。分母独立,永不并入芯片表。
