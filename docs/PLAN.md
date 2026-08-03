@@ -310,3 +310,30 @@ report.md §九,Leiqi 读审待回。
 行为不变。问题:是否升级为**硬错误**?理由:该前缀没有任何合法的 assert
 用法,而 stderr 在芯片跑里是弱通道;反对理由:硬错误会让一个拼写失误
 中断整场战役。
+
+**新增待裁(2026-08-03,PLENA triage 打印修复后暴露):**产物里的**带作用域
+常量名**(`tl_pkg::Get` 等 5 个、`$unit::C_BREAK` / `$unit::INVALID_OPCODE`)
+使 8 份 PLENA_full 产物无法单独过 `ebmc <product> <netlist> --top ...`:
+包名不在编译单元里,`tl_pkg::` 连**语法**都过不去(需 `TOK_PACKAGE_IDENTIFIER`),
+`$unit::X` 语法可过、类型检查报 `identifier X not found in package $unit`。
+两条路都已在 vendored ebmc 上验通(scratch 实测):
+
+- **路 A(产物自带声明)**:产物开头补一段"边界点名的常量,按已细化值
+  重述,使本文件可独立读入"——包名一个 `package tl_pkg; localparam ...
+  endpackage`,`$unit::` 名一条编译单元级 `localparam`。风险:若有人把
+  产物和设计真正的 `tl_pkg.sv` 一起喂给 ebmc,包重复声明会报错。
+- **路 B(印数值)**:`expr2verilog` 的 enum 分支改为印数值(可带
+  `/* tl_pkg::Get */` 注释)。改的是 vendored 打印器,ebmc 自己的
+  `--show-properties` 可读性一并降级。
+
+两条都改变**产物词汇/格式**(PLAN-2d D1/D2 管辖),按 Agent.md 不擅自改,
+留裁定。现状:三个印刷缺陷(patch 0027)已修,这 8 份产物的下一个报错
+就是 `::`;其余 207 份 PLENA_full 产物不受影响。
+
+**已实测的旁证(2026-08-03,scratch,未改产物)**:把打印修复后的产物
+与 `netlist/tl_pkg.sv` + 一段三行 `$unit::` localparam 一起喂给 vendored
+ebmc,`tl_master_..._spec` **整芯片网表下 7 秒内 parse+typecheck+synthesis
+全过**,性质印回来正是
+`host_a_o[180:178] == tl_pkg::Get` / `host_d_i[5:0] <= $unit::C_BREAK`。
+注意**文件顺序**:包文件必须排在用它的文件之前,否则 `tl_pkg::` 仍是语法
+错误。也就是说路 A 只差产物自己写出那几行声明。

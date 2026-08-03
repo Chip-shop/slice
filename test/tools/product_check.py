@@ -21,7 +21,12 @@ Six sections.
      irep dump and 232 more used `||' between properties, so the file a reader
      was told to hand a prover did not parse at all -- and after PLAN-2d three
      coral products still did not, on a `!!rstn' the elaborating check could
-     have caught but no corpus produced.
+     have caught but no corpus produced. Two printed forms the grammar has no
+     production for are named as well -- a select on a bracketed expression
+     and a signedness marker after the base letter -- because a parse stops
+     at the first bad token and says nothing about the second: eight
+     PLENA_full products carried both, and the `32'hs121' on line 220 hid the
+     `$past(...)[0]' on line 400 until it was fixed.
   C  THE SPLIT LOSES NOTHING (D2). Against the bytes the PRE-PLAN-2d binary
      wrote -- test/tools/baseline/<top>.pre2d.txt, recorded from HEAD -- every
      item of information in the old single file is found again in the new
@@ -146,6 +151,7 @@ CORPORA = [
 # product parses is a property of the product, not of any comparison.
 POST2D_CORPORA = [
     ("unary_print_unit.sv", "unary_print_unit"),
+    ("select_print_unit.sv", "select_print_unit"),
     ("reset_contract_unit.sv", "reset_contract_unit"),
     ("reset_contract_unit.sv", "reset_contract_free_unit"),
     ("reset_contract_unit.sv", "reset_contract_high_unit"),
@@ -276,6 +282,103 @@ ENTRY = re.compile(r"^\s*(\w+):\s*(assert|assume)\s+property", re.M)
 # nobody has built ebmc) is exactly the run that silently stopped making it.
 EBMC = os.path.join(ROOT, "third_party/hw-cbmc/src/ebmc/ebmc")
 
+# Two shapes the grammar has no production for, checked over every product of
+# every corpus rather than only where a corpus happens to produce one. Both
+# were live in Result/PLENA_fullSpec on 2026-08-03 and both came out of the
+# printer, not out of anything anyone wrote.
+#
+#   A SELECT ON SOMETHING THAT IS NOT AN IDENTIFIER. 1800-2017 A.8.4 hangs
+#   `[msb:lsb]' and `[i]' off a hierarchical identifier and off nothing else,
+#   so `(host_a_o >> 178)[2:0]', `$past(x, 1)[0]' and `{a, b}[3:0]' are all
+#   unreadable however they are bracketed. The regexes look for a select
+#   suffix on a closing bracket or brace.
+#
+#   A SIGNEDNESS MARKER AFTER THE BASE LETTER. 5.7.1 spells a signed sized
+#   literal `32'sh121'; written `32'hs121' the lexer takes `32'h' and reads
+#   the rest as an identifier.
+#
+# Neither is a matter of taste: a Tier-1 product is a compilable obligation
+# and the ebmc parse below is the acceptance criterion. These two say WHICH
+# defect it is when it fires, which a parse error at the first bad token
+# cannot -- the `32'hs121' on line 220 hid a `)[' on line 400 for a day.
+#   AN UNSIZED LITERAL INSIDE A CONCATENATION. 11.4.12 forbids it, because
+#   the width of an unsized number is context-determined and a concatenation
+#   provides no context. The printer can reach it: convert_constant prints a
+#   value below 256 in a type wider than 7 bits as a plain decimal, and the
+#   zero-padding lower() puts round an out-of-range part select is exactly
+#   that -- `from_integer(0, unsignedbv[k])' for a k above 7 prints `0', and
+#   it is a concatenation operand. No product carries one today; this is the
+#   guard, not a report of a defect.
+ILLEGAL_FORMS = [
+    (re.compile(r"[)}]\s*\["), "a select on a bracketed expression"),
+    (re.compile(r"\d+'[hH][sS]"), "a signedness marker after the base letter"),
+    (re.compile(r"[{,]\s*\d+\s*[,}]"), "an unsized literal in a concatenation"),
+]
+
+
+def illegalForms(text):
+    """[(line, what)] for every grammar-illegal form in a product."""
+    found = []
+    for line in text.splitlines():
+        body = line.split("//", 1)[0]
+        for pattern, what in ILLEGAL_FORMS:
+            if pattern.search(body):
+                found.append((body.strip()[:70], what))
+    return found
+
+
+# The known answers for test/tools/select_print_unit.sv, each the printed
+# form of one shape that corpus copies off PLENA. Substrings, because the
+# property they sit in is checked by the ebmc parse rather than by eye.
+#
+# The fifth is not about spelling. `tag' is declared `[30:8]', so the
+# boundary writes `tag[12 -: 3]' and the product must name the same three
+# bits over a port it declares `[22:0]' -- which is `tag_o[4:2]', zero-based,
+# because lower() has already subtracted the operand's offset. `tag_o[12:10]'
+# is equally legal Verilog and a different property; offsetSelect() below
+# settles it with an engine rather than with this substring.
+SELECT_PRINT_ANSWERS = [
+    # (1) the index folds and the base is a port: a direct part select, and
+    # the bounds are the ones the specification wrote -- 289-1 down 3.
+    "host_a_o[288:286]",
+    # (2) the index does not fold: the general form, which the grammar has a
+    # production for.
+    "3'(host_a_o >> lane_sel_i * 3",
+    # (3) the bit select `$rose' leaves on a function call.
+    "1'($past(system_break_o, 1))",
+    # (4) the signed literal, above the 256 where the printer goes to hex.
+    "32'sh121",
+    # (5) the non-zero-based bus, printed in the product's own numbering.
+    "tag_o[4:2]",
+]
+
+
+def offsetSelect():
+    """The non-zero-based select, decided by an engine rather than by eye.
+
+    A select the printer moved names a different part of the same signal and
+    is legal Verilog either way, so no parse and no substring can catch it.
+    This one can be decided: the bus is tied to a constant at the boundary,
+    the boundary property holds of it, and the transported property must
+    still hold -- printed one place up it reads 0, 0, 0 instead of 1, 0, 1
+    and an engine refutes it. Measured both ways on 2026-08-03: PROVED as
+    printed, REFUTED with the offset added back.
+    """
+    out = tempfile.mkdtemp(prefix="veval_2d_offset_")
+    log = tempfile.mkdtemp(prefix="veval_2d_offset_log_")
+    try:
+        run("select_print_unit.sv", "select_print_unit",
+            outDir=out, logDir=log, extra=("--prove",))
+        product = os.path.join(out, "tl_a_port_spec.sv")
+        proofs = entryProofs(open(product).read())
+        verdict = proofs.get("p_tag_field", "<absent>")
+        check(verdict.startswith("proved"),
+              "select_print_unit/tl_a_port_spec.sv: the select over a bus "
+              f"declared [30:8] is still proved of the child -- {verdict[:60]}")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.rmtree(log, ignore_errors=True)
+
 
 def compiles():
     print("\n== B. every <module>_spec.sv parses and elaborates")
@@ -314,6 +417,24 @@ def compiles():
                       f"{top}/{name}: the vendored ebmc parses it"
                       + ("" if quiet else
                          f" -- {seen.stderr.strip().splitlines()[:1]}"))
+                # And the two forms the grammar has no production for, named
+                # rather than left to be a parse error at the first of them.
+                body = open(path).read()
+                bad = illegalForms(body)
+                check(not bad,
+                      f"{top}/{name}: no grammar-illegal printed form"
+                      + ("" if not bad else " -- " + "; ".join(
+                          f"{what}: {line}" for line, what in bad)))
+                # The known answers for the shapes select_print_unit.sv
+                # copies off PLENA: that the file parses says the printer is
+                # legal, not that it printed the right select.
+                if top == "select_print_unit":
+                    missing = [answer for answer in SELECT_PRINT_ANSWERS
+                               if answer not in body]
+                    check(not missing,
+                          f"{top}/{name}: prints all five select shapes"
+                          + ("" if not missing else f" -- missing {missing}"))
+                    offsetSelect()
         finally:
             shutil.rmtree(out, ignore_errors=True)
 
