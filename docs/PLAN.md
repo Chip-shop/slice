@@ -19,10 +19,14 @@
   unknown 逐格有因。**论文只引 §十六**,旧节为历史。
 - **工具已冻结**(只修 bug 不加功能):M1.5/M2 按卷宗+memo 建议本篇不做,
   写测量与 future work(§十三/§十三补2)。
-- **待 Leiqi 裁定(均不阻塞)**:M1.5/M2 终拍;时间表(§4e 草案);
-  17 vs 9 类;误标 assert 授予是否硬错误;产物包引用词汇(A 自带 package
-  / B 打印数值);LD_OUT_FP 伴随豁免(3 条 SPEC-ERROR);缺失假设那轮
-  spec 是否写;PLENA decoder 次级边界是否立(11 条映射预言的唯一开奖路)。
+- **2026-08-04 裁定四连(Leiqi)**:①时间表归 Leiqi 本人管,撤出本席
+  清单;②**M1.5/M2 终拍:不做**(工具正式冻结,论文写 §十三 测量 +
+  future work);③**decoder 类边界立为支撑性 benchmark**(论文主叙事仍
+  是四颗芯片)——PLENA decoder 边界立项 job 已发;④17vs9 上本周组会,
+  slides 由 Leiqi 做,mailbox 已通知 laptop-agent(PD2-20260804-001)。
+- **仍待 Leiqi(将逐条细聊)**:⑤缺失假设那轮 spec 是否写;⑥产物包引用
+  词汇(A 自带 package / B 打印数值);⑦LD_OUT_FP 伴随豁免;⑧误标
+  assert 授予是否硬错误;另有 519,781 旧轶闻处置(小)。
 - 打印器嵌套一元缺陷已修并入库(`97a6210`,vendored 补丁纪律 0024–0026
   一并补档;`make test` 现在全跑四套件)。
 - 一切实验数字只认 [report.md](report.md);讨论在 Papers 仓
