@@ -1122,3 +1122,14 @@ decode_spec.sv + config.mk(注释段,非注释字节不变)未提交,待审。
 **论文写法(§七 红线追加)**:decoder 边界表照实给 52/52 refuted,配
 上述四条读法;禁止"11/11 预言命中"式表述;"9 秒/条 vs 顶层 92 秒
 超时"的可行性对照不受本裁定影响,照常引用。
+
+
+### 裁定 ⑦(Leiqi 2026-08-04):LD_OUT_FP 八条 = 保留 + 增孪生,立为 case study
+
+8 条过严原文**一字不动保留**(refuted 判决留档),**另增 8 条改准孪生**
+(豁免 LD_OUT_FP 法定伴随,预期 proved)。论文以成对形式立 case study:
+**工具作为 spec 调试器**——驳倒过严 spec → 循反例波形查 RTL → 发现带
+注释的设计意图 → 改准后证过。与 coral 的 vadd_group_alignment 孪生对
+(架构 vs 有效 LMUL)构成同型的第二例。实施排在 ⑤ 缺失假设轮落地之后
+(同文件,避免并发编辑);孪生的出处块引 decoder.sv:301-302/320-321
+的设计注释,semantic_subclass 与原条目同,restatement 注记。
