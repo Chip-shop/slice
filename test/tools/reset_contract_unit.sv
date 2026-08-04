@@ -270,7 +270,15 @@ endmodule
 // environment fact. An entry that begins with it and is an `assert' is
 // therefore an obligation nobody will ever discharge -- reset contracts are
 // excluded from the product and from --prove -- and, before the warning this
-// corpus pins, it left no trace anywhere at all.
+// corpus pinned, it left no trace anywhere at all.
+//
+// RULING 8 (Leiqi, 2026-08-04) MADE IT A HARD ERROR, and this boundary is now
+// a known answer for a REFUSAL: the tool names the label and exits non-zero
+// before it transports anything. What the corpus pins therefore changed shape
+// -- there is no product to compare counts against any more, because there is
+// no product -- and the two directions below are both pinned, which the
+// warning era could not do (see the second boundary at the foot of this
+// group).
 //
 // SHAPE PROVENANCE, per Agent.md rule 5. The shape copied here is not RTL but
 // a SPEC-SIDE shape, and it was measured rather than invented: the review of
@@ -286,16 +294,19 @@ endmodule
 // obligation -- which is what makes the swallow worth a warning rather than a
 // note.
 //
-// TWO DIRECTIONS, both measured on this file, and only the first is pinned
-// here because the second cannot be pinned without changing the counts it is
-// supposed to leave alone: an entry over signals the instance DRIVES (this
-// one) disappears entirely, while one over signals it only RECEIVES is fed to
-// the engine as an initial-state premise -- an assertion granted instead of
-// discharged. The label warning fires for both.
+// TWO DIRECTIONS, both measured on this file, and BOTH are now pinned -- one
+// boundary each. An entry over signals the instance DRIVES (this one) used to
+// disappear entirely; one over signals it only RECEIVES
+// (`reset_contract_granted_unit' below) used to be fed to the engine as an
+// initial-state premise, an assertion GRANTED instead of discharged. The
+// second is the direction that can make a proof succeed, and it is the reason
+// ruling 8 chose the hardest gate available. Under that ruling neither
+// direction produces anything at all: the run stops with a named error, so
+// the second direction no longer disturbs any count by being pinned -- there
+// is nothing left to count.
 //
-// Everything else in this boundary is `reset_contract_unit' verbatim, so a
-// check has a known answer to compare against: the same entries, the same
-// verdicts, the same ledger, the same premise counts.
+// Everything else in this boundary is `reset_contract_unit' verbatim, so what
+// the tool refuses differs from what it accepts by exactly one entry.
 module reset_contract_mislabel_unit(input  logic       clk,
                                     input  logic       rstn,
                                     input  logic       cfg_we,
@@ -335,6 +346,191 @@ module reset_contract_mislabel_unit(input  logic       clk,
     // boundary above.
     reset_contractual_silence: assert property (@(posedge clk)
         !rstn |-> !cfg_valid_o);
+
+    // =====================================================================
+    // configuration-state-legality
+    //
+    // semantic_class:        configuration-state-legality
+    // semantic_domain:       interface
+    // evidence_origin:       rtl-inferred
+    // evidence_locator:      no document supplied
+    // evidence_independence: false
+    // reference_type:        T-config
+    // =====================================================================
+
+    a_cfg_legal: assume property (@(posedge clk) cfg_i != 2'b11);
+
+    p_published_cfg_defined: assert property (@(posedge clk)
+        cfg_valid_o |-> cfg_o != 2'b11);
+
+    // =====================================================================
+    // reset-behaviour
+    //
+    // semantic_class:        reset-behaviour
+    // semantic_domain:       interface
+    // evidence_origin:       rtl-inferred
+    // evidence_locator:      no document supplied
+    // evidence_independence: false
+    // reference_type:        T-reset
+    // =====================================================================
+
+    p_reset_no_accept: assert property (@(posedge clk) !rstn |=> !ready_o);
+
+endmodule
+
+// THE SECOND DIRECTION: THE RESERVED PREFIX OVER SIGNALS THE MODULE ONLY
+// RECEIVES -- the one that can make a proof succeed.
+//
+// Same accident as the boundary above, one word different in the body: this
+// entry names `rstn' and `req_i', both INPUTS of `cfg_route'. Arrival
+// direction, not the keyword, decides what an entry becomes at a landing
+// (ModuleSpec.h), so an `assert' over inputs alone is an environment
+// constraint here -- and under the reserved prefix it is read as a
+// reset-contract fact and GRANTED to the engine as an initial-state premise.
+// A sentence the boundary wrote as an obligation is then something the engine
+// may stand on while proving everything else. That is the error class ruling
+// 8 names: not a lost property, a fabricated premise.
+//
+// SHAPE PROVENANCE, per Agent.md rule 5, and the same measured origin as the
+// boundary above: `reset_contractual' is the label the PLAN-3a review wrote by
+// accident (docs/report.md, section 12, leftover 4), and the collision is
+// spelt exactly as it was met. The BODY is the acceptance line's own reset
+// question read as an environment fact -- "while the host holds reset, it
+// makes no request" -- which is a sentence a boundary would plausibly write
+// about `req_i' (RvvFrontEnd.sv:107-110 is the line that makes the question
+// interesting, and it is where `ready_o' comes from above).
+//
+// Both boundaries have the same known answer under ruling 8: named on stderr,
+// non-zero exit, nothing written.
+module reset_contract_granted_unit(input  logic       clk,
+                                   input  logic       rstn,
+                                   input  logic       cfg_we,
+                                   input  logic [1:0] cfg_i,
+                                   input  logic       req_i,
+                                   output logic       cfg_valid_o,
+                                   output logic [1:0] cfg_o,
+                                   output logic       ready_o);
+
+    cfg_design u_dut(.clk(clk),
+                     .rstn(rstn),
+                     .cfg_we(cfg_we),
+                     .cfg_i(cfg_i),
+                     .req_i(req_i),
+                     .cfg_valid_o(cfg_valid_o),
+                     .cfg_o(cfg_o),
+                     .ready_o(ready_o));
+
+    // =====================================================================
+    // reset-contract
+    //
+    // entry_class:           environment-fact
+    // environment_fact:      reset-contract
+    // reset_port:            rstn
+    // reset_polarity:        active-low
+    // reset_style:           asynchronous
+    // evidence_origin:       design-declaration
+    // evidence_locator:      cfg_route.rstn, after RvvFrontEnd.sv:326-347
+    // evidence_independence: false
+    // =====================================================================
+
+    reset_contract_power_on: assume property (@(posedge clk) !rstn);
+
+    // THE MISLABEL, OVER INPUTS ALONE. Both signals are received, so this
+    // would become a premise rather than a lost entry.
+    reset_contractual_quiet_request: assert property (@(posedge clk)
+        !rstn |-> !req_i);
+
+    // =====================================================================
+    // configuration-state-legality
+    //
+    // semantic_class:        configuration-state-legality
+    // semantic_domain:       interface
+    // evidence_origin:       rtl-inferred
+    // evidence_locator:      no document supplied
+    // evidence_independence: false
+    // reference_type:        T-config
+    // =====================================================================
+
+    a_cfg_legal: assume property (@(posedge clk) cfg_i != 2'b11);
+
+    p_published_cfg_defined: assert property (@(posedge clk)
+        cfg_valid_o |-> cfg_o != 2'b11);
+
+    // =====================================================================
+    // reset-behaviour
+    //
+    // semantic_class:        reset-behaviour
+    // semantic_domain:       interface
+    // evidence_origin:       rtl-inferred
+    // evidence_locator:      no document supplied
+    // evidence_independence: false
+    // reference_type:        T-reset
+    // =====================================================================
+
+    p_reset_no_accept: assert property (@(posedge clk) !rstn |=> !ready_o);
+
+endmodule
+
+// THE DIRECTION THAT IS STILL A WARNING (ruling 8, second half).
+//
+// Ruling 8 hardens ONE thing: the reserved prefix on an `assert'. The other
+// direction it names -- a correctly written reset-contract ASSUME that feeds
+// no initial premise at some landing -- stays a warning, and this boundary is
+// what says so, because a check that only pins the refusal cannot tell a
+// hardened tool from a tool that refuses everything with the prefix on it.
+//
+// The entry below is spelt exactly as a reset contract must be spelt: it is
+// an `assume', it carries the reserved prefix legitimately, and its body is a
+// state predicate. What it cannot be is a fact about the LEAF's environment,
+// because `cfg_valid_o' is a signal the leaf DRIVES -- a promise about an
+// output is not something a module may be handed. So the entry is real, the
+// run goes on, and the tool says which landings it fed nothing at.
+//
+// SHAPE PROVENANCE, per Agent.md rule 5. Not invented: this is the case
+// prove/Environment.cpp already carries a dedicated sentence for ("it names a
+// signal this instance DRIVES, so it is not a fact about this instance's
+// environment"), written when the reset contract was built and never pinned
+// by a corpus. The body is `cfg_route''s own routing block held in reset
+// (vpu.sv:200-243, as `cfg_route' copies it above), read as though it were a
+// promise the host makes -- which is the mistake a boundary author makes when
+// the signal is published rather than received.
+module reset_contract_driven_unit(input  logic       clk,
+                                  input  logic       rstn,
+                                  input  logic       cfg_we,
+                                  input  logic [1:0] cfg_i,
+                                  input  logic       req_i,
+                                  output logic       cfg_valid_o,
+                                  output logic [1:0] cfg_o,
+                                  output logic       ready_o);
+
+    cfg_design u_dut(.clk(clk),
+                     .rstn(rstn),
+                     .cfg_we(cfg_we),
+                     .cfg_i(cfg_i),
+                     .req_i(req_i),
+                     .cfg_valid_o(cfg_valid_o),
+                     .cfg_o(cfg_o),
+                     .ready_o(ready_o));
+
+    // =====================================================================
+    // reset-contract
+    //
+    // entry_class:           environment-fact
+    // environment_fact:      reset-contract
+    // reset_port:            rstn
+    // reset_polarity:        active-low
+    // reset_style:           asynchronous
+    // evidence_origin:       design-declaration
+    // evidence_locator:      cfg_route.rstn, after RvvFrontEnd.sv:326-347
+    // evidence_independence: false
+    // =====================================================================
+
+    reset_contract_power_on: assume property (@(posedge clk) !rstn);
+
+    // Correctly an `assume', and still not a fact about the leaf: the signal
+    // is published by it, not handed to it. A warning, and the run goes on.
+    reset_contract_published_quiet: assume property (@(posedge clk)
+        !cfg_valid_o);
 
     // =====================================================================
     // configuration-state-legality

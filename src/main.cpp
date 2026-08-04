@@ -523,12 +523,12 @@ void reportRefusals(const veval::automaton::MonitorSet& set) {
                   << refused.reason << "\n";
 }
 
-// Say which entries claimed the reserved prefix and are not reset contracts.
+// Refuse to run when an entry claimed the reserved prefix and is an ASSERT.
 //
 // `reset_contract...' is a label convention, and a convention has no compiler
-// behind it. An entry that begins with it and is an ASSERT is swallowed with
-// no diagnostic anywhere, and swallowed in one of two ways depending on which
-// signals it names -- both measured on a corpus, both silent until now:
+// behind it. An entry that begins with it and is an ASSERT is swallowed in one
+// of two ways depending on which signals it names -- both measured on a
+// corpus, both once silent:
 //
 //   over an output   it is not an obligation (reset contracts are excluded
 //                    from the product and from --prove) and not a premise
@@ -539,21 +539,45 @@ void reportRefusals(const veval::automaton::MonitorSet& set) {
 //                    engine instead of being discharged, which is the one
 //                    direction that can make a proof succeed.
 //
-// Nothing here changes what the run does -- the ruling defines the prefix,
-// and the label is what carries it across elaboration. What changes is that
-// the author is told, by the label, that this entry is not what they think.
-void reportReservedLabels(const veval::automaton::MonitorSet& set) {
+// RULING 8 (Leiqi, 2026-08-04): this is a HARD ERROR and not a warning. The
+// prefix has no legal `assert' use at all, so the false-positive surface is
+// zero; the second direction above is the error class that puts a proof
+// nobody discharged into a published table; and stderr is a weak channel in a
+// run that prints for minutes. The counter-argument on file -- that one
+// misspelling then stops a whole campaign -- is answered by where the check
+// sits: it runs on the elaborated monitor set, before a single edge is
+// transported and before any engine is started, so the run costs an
+// elaboration rather than an evening.
+//
+// The other direction stays a warning and is deliberately not moved here: a
+// genuine `assume'-labelled reset contract that feeds no premise at some
+// landing (prove/Environment.cpp) is a fact about where it landed, not a
+// mislabel, and it has legitimate shapes.
+//
+// Returns how many offenders were named. The caller stops on non-zero.
+std::size_t reportReservedLabels(const veval::automaton::MonitorSet& set) {
+    std::size_t offenders = 0;
     for (const auto& monitor : set.monitors) {
         if (!monitor.isResetContract || monitor.isAssumption) continue;
+        offenders++;
         std::cerr
-            << "reserved label -- " << monitor.property
+            << "error: reserved label -- " << monitor.property
             << ": `reset_contract...' is reserved for a reset-contract "
                "environment fact, which must be written `assume property'. "
                "This entry is an `assert', so it is not an obligation of any "
                "module (reset contracts are never proved) and it carries no "
-               "semantic class. Rename it, or write it as an assumption if a "
-               "reset contract is what was meant.\n";
+               "semantic class; over inputs alone it would instead be GRANTED "
+               "to the engine as an initial-state premise. Rename it, or "
+               "write it as an assumption if a reset contract is what was "
+               "meant.\n";
     }
+    if (offenders != 0)
+        std::cerr << "error: " << offenders << " entr"
+                  << (offenders == 1 ? "y claims" : "ies claim")
+                  << " the reserved `reset_contract' prefix on an `assert'. "
+                     "Nothing was transported and nothing was proved (ruling "
+                     "8, 2026-08-04).\n";
+    return offenders;
 }
 
 // Rewrite a netlist's don't-cares into free values.
@@ -635,7 +659,9 @@ int runTransport(const Invocation& invocation) {
                                    design.messageHandler()),
         invocation.propertyFilters);
     reportRefusals(set);
-    reportReservedLabels(set);
+    // Ruling 8: before a single edge is walked, so a mislabelled entry costs
+    // one elaboration and never reaches a product, a log or an engine.
+    if (reportReservedLabels(set) != 0) return 2;
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
     // Attribution only: see DelayedDrives. `--blind' withholds it, which is
@@ -787,6 +813,13 @@ int runTransport(const Invocation& invocation) {
         productOptions.proofs = verdicts;
         productOptions.environmentFingerprint = environmentFingerprint;
         productOptions.environmentShown = environmentShown;
+        // RULING 6: the run's own inputs, so a product that prints a
+        // package-qualified or `$unit::' name can name the file that declares
+        // it. Passed as the invocation gave them -- the derivation is a
+        // statement about THIS run, and a path in a product header that came
+        // from anywhere else would be a guess.
+        productOptions.inputFiles = invocation.options.files;
+        productOptions.includePaths = invocation.options.includePaths;
 
         auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
                                                         productOptions);
@@ -820,6 +853,14 @@ int runTransport(const Invocation& invocation) {
                       << " more pair(s) that nothing arrived at and no "
                          "premise fired on, which no earlier run listed "
                          "either\n";
+        // RULING 6, said out loud rather than left in eight headers: a product
+        // that names another compilation unit is not a file a reader can hand
+        // to a prover on its own, and the run that wrote it is where that is
+        // cheapest to learn.
+        if (stats.prerequisite != 0)
+            std::cerr << stats.prerequisite << " of those module spec(s) name "
+                      << "another compilation unit and carry a PREREQUISITE "
+                         "block: their header names the file to read first\n";
         if (stats.stale != 0)
             std::cerr << "removed " << stats.stale
                       << " file(s) left by an earlier run\n";
@@ -875,7 +916,8 @@ int runProve(const Invocation& invocation) {
                                    design.messageHandler()),
         invocation.propertyFilters);
     reportRefusals(monitors);
-    reportReservedLabels(monitors);
+    // Ruling 8, the same gate on the same set: nothing is proved either.
+    if (reportReservedLabels(monitors) != 0) return 2;
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
     auto transports = veval::transport::transportAll(

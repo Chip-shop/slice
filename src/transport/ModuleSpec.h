@@ -98,6 +98,10 @@ struct ModuleSpecStats {
     // Kept apart and printed apart, because one number standing for two
     // populations is how a ledger starts lying.
     std::size_t tier2Counted = 0;
+    // Products that print a name from another compilation unit and therefore
+    // carry a prerequisite block (ruling 6). Reported so a run says out loud
+    // how many of its files a reader cannot hand to a prover on their own.
+    std::size_t prerequisite = 0;
     // Files left in the output directory by an EARLIER run that this one did
     // not write, and deleted. A module that used to receive something and no
     // longer does would otherwise keep its stale file, and a stale product is
@@ -222,6 +226,21 @@ struct ModuleSpecOptions {
     // computations agreeing.
     std::map<std::string, std::string> environmentFingerprint;
     std::map<std::string, std::vector<std::string>> environmentShown;
+    // THE RUN'S OWN INPUTS: the files handed to the frontend, in the order
+    // the invocation gave them, and the `-I' directories it searched.
+    //
+    // Read for ONE purpose (ruling 6, 2026-08-04). A boundary may state a
+    // property over a name that belongs to another compilation unit -- a
+    // package member, `tl_pkg::Get', or a compilation-unit-scope name,
+    // `$unit::C_BREAK' -- and the product then prints that name, because
+    // printing the number instead would be a different sentence. Such a file
+    // is NOT self-contained, and ruling 6 does not ask it to be: it asks it
+    // to SAY SO, and to name the file that must be read before it. That name
+    // is derived here, by looking for the declaration among these inputs, so
+    // the annotation is a statement about the run that produced the file and
+    // never a path compiled into the tool.
+    std::vector<std::string> inputFiles;
+    std::vector<std::string> includePaths;
 };
 
 // Write `<module>_spec.sv' and `<module>_notes.md' for every module that

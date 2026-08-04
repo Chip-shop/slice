@@ -8,15 +8,20 @@ PLAN-2d promises are only visible from outside: that the .sv file a prover is
 handed actually parses, and that regenerating the product does not lose a
 verdict an engine established.
 
-Six sections.
+One section per question, lettered in the order they were added.
 
   A  VOCABULARY (D1). The retired words -- claim:, equivalent, notice,
      design-stated -- appear nowhere in any product file, over every corpus
      that produces one. A grep, and it is the acceptance criterion verbatim.
-  B  THE TIER-1 FILE PARSES (D1/D2). Each <module>_spec.sv is fed back to the
-     tool's own frontend together with the design, and must elaborate with
-     exactly the properties it declares; and the file ALONE is parsed by the
-     vendored ebmc, which is what handing it to a prover means. This is not a
+  B  THE TIER-1 FILE PARSES (D1/D2; the bar amended by ruling 6). Each
+     <module>_spec.sv is fed back to the tool's own frontend together with the
+     design, and must elaborate with exactly the properties it declares; and
+     the file is parsed by the vendored ebmc, which is what handing it to a
+     prover means -- ALONE when it names nothing outside itself, and with the
+     prerequisites its own header declares, in the order it declares them,
+     when it does. Which half a product gets is decided by the product: the
+     block must be there exactly when the file names another compilation
+     unit. None of this is a
      formality: before PLAN-2d, 379 entries in the frozen products were an
      irep dump and 232 more used `||' between properties, so the file a reader
      was told to hand a prover did not parse at all -- and after PLAN-2d three
@@ -87,11 +92,23 @@ Six sections.
      broken out rather than summed, every ledger states both numbers, and
      the headline a run prints is still the RAW count scripts/table.py reads
      off the log.
-  L  THE RESERVED PREFIX IS NOT SWALLOWED IN SILENCE. An `assert' whose label
-     claims `reset_contract...' is neither an obligation nor a premise. Two
-     warnings name it -- the label, and the landings where it fed nothing --
-     and NOT ONE COUNT MOVES: the same corpus with and without the mislabel
-     produces the same entries, the same verdicts and the same ledger.
+  L  THE RESERVED PREFIX ON AN `assert' STOPS THE RUN (ruling 8, 2026-08-04).
+     An `assert' whose label claims `reset_contract...' is neither an
+     obligation nor -- in the direction that matters -- something the tool may
+     grant the engine as a premise. Both directions are refused by name, with
+     a non-zero exit and nothing written; an ordinary boundary is untouched;
+     and the OTHER thing the prefix can go wrong at, a correctly written
+     reset-contract `assume' that feeds no premise, is still a warning that
+     lets the run finish.
+  N  A PRODUCT THAT NAMES ANOTHER COMPILATION UNIT SAYS SO (ruling 6,
+     2026-08-04). Package-qualified and `$unit::' names are printed as the
+     boundary wrote them, so the file is not self-contained -- and its header
+     names, in order, the files a prover must read first. Measured five ways:
+     the declared order parses, the file alone does not, the file before its
+     prerequisites does not, withholding the `$unit' one fails to typecheck by
+     name, and the whole set elaborates with the qualified names intact. Plus
+     the derivation itself: the paths come from the run's own inputs, so
+     moving an input moves the path.
 
     test/tools/product_check.py                 # expects ./build/veval and
                                                 # third_party/.../ebmc/ebmc
@@ -149,6 +166,12 @@ CORPORA = [
 # binary wrote, and no such binary exists to record a baseline from any more,
 # so C does not run on these. A and B do, and B is the point: whether the
 # product parses is a property of the product, not of any comparison.
+#
+# `reset_contract_mislabel_unit' is NOT here any more. Under ruling 8 it
+# produces no product at all -- the run stops with a named error before a
+# single edge is walked -- so a list of "every corpus that produces a product"
+# is exactly the list it has left. Section L is where its known answer lives
+# now, and it is a refusal rather than a product.
 POST2D_CORPORA = [
     ("unary_print_unit.sv", "unary_print_unit"),
     ("select_print_unit.sv", "select_print_unit"),
@@ -156,17 +179,34 @@ POST2D_CORPORA = [
     ("reset_contract_unit.sv", "reset_contract_free_unit"),
     ("reset_contract_unit.sv", "reset_contract_high_unit"),
     ("reset_contract_unit.sv", "reset_contract_high_free_unit"),
-    ("reset_contract_unit.sv", "reset_contract_mislabel_unit"),
+    ("reset_contract_unit.sv", "reset_contract_driven_unit"),
     ("derived_premise_unit.sv", "derived_premise_unit"),
     ("whole_design_sole_unit.sv", "whole_design_sole_unit"),
+    ("package_ref_unit.sv", "package_ref_unit"),
 ]
 
 ALL_CORPORA = CORPORA + POST2D_CORPORA
 
+# Corpora elaborated from MORE THAN ONE FILE, prerequisites first.
+#
+# The tool takes its inputs positionally, and for a package the order is part
+# of the input rather than a preference (ruling 6) -- which is why
+# `benchmark/PLENA_full/config.mk' puts its PRELUDE before its SPEC and why
+# this map is a list rather than a set. Everything else in this directory is
+# one self-contained file and is not mentioned here.
+PRELUDE = {
+    "package_ref_unit.sv": ["package_ref_pkg.sv", "package_ref_opcodes.sv"],
+}
+
+
+def sources(design):
+    """Every file this corpus elaborates from, prerequisites first."""
+    return [os.path.join(ROOT, "test/tools", name)
+            for name in PRELUDE.get(design, []) + [design]]
+
 
 def run(design, top, outDir=None, logDir=None, extra=()):
-    argv = [VEVAL, "transport", os.path.join(ROOT, "test/tools", design),
-            "--top", top]
+    argv = [VEVAL, "transport"] + sources(design) + ["--top", top]
     if outDir:
         argv += ["--out", outDir]
     if logDir:
@@ -315,6 +355,48 @@ ILLEGAL_FORMS = [
     (re.compile(r"[{,]\s*\d+\s*[,}]"), "an unsized literal in a concatenation"),
 ]
 
+# RULING 6 (Leiqi, 2026-08-04). A product may print a name that belongs to
+# another compilation unit -- `tl_pkg::Get', `$unit::C_BREAK' -- because
+# printing the number instead would be a different sentence. Such a file is
+# not self-contained and is not asked to be; it is asked to SAY what must be
+# read before it. So the bar in section B splits in two, and which half a
+# product gets is decided by the product itself:
+#
+#   names no other unit   the file ALONE, exactly as before. Every corpus in
+#                         this directory but one.
+#   names another unit    the file WITH the prerequisites its own header
+#                         declares, fed in the order it declares them. A
+#                         product whose block is missing, or names a file that
+#                         does not make it parse, fails here.
+SCOPED = re.compile(r"(?:\$unit|[A-Za-z_]\w*)::[A-Za-z_]\w*")
+BLOCK = re.compile(r"^// PREREQUISITES -- THIS FILE IS NOT SELF-CONTAINED\.",
+                   re.M)
+# Only the FEEDABLE half. The block distinguishes a source file, which goes on
+# the prover's command line before the product, from a header, which is
+# `include'd because hw-cbmc reads a `.svh' given on the command line in
+# another mode (VEVAL-20260731-001) -- so a header is named as `declared in:'
+# and is deliberately not matched here.
+PREREQUISITE = re.compile(r"^//\s+prerequisite:\s+(\S.*?)\s*$", re.M)
+
+
+def scopedNames(text):
+    """{`tl_pkg::Get', ...} -- the qualified names this file's CODE prints.
+
+    Comments are stripped first, and not out of tidiness: the prerequisite
+    block itself is a comment, and so is a `proof:' line that says
+    `std::bad_alloc' after a memory cap fires. Reading raw lines would find a
+    C++ namespace and a header that quotes itself.
+    """
+    found = set()
+    for line in text.splitlines():
+        found.update(SCOPED.findall(line.split("//", 1)[0]))
+    return found
+
+
+def declaredPrerequisites(text):
+    """[path, ...] in the order the product's own header declares them."""
+    return PREREQUISITE.findall(text)
+
 
 def illegalForms(text):
     """[(line, what)] for every grammar-illegal form in a product."""
@@ -394,9 +476,8 @@ def compiles():
                 # The tool's own frontend is the parser a prover would use:
                 # `automaton' elaborates and converts every property it finds.
                 done = subprocess.run(
-                    [VEVAL, "automaton",
-                     os.path.join(ROOT, "test/tools", design), path,
-                     "--top", wrapper],
+                    [VEVAL, "automaton"] + sources(design) +
+                    [path, "--top", wrapper],
                     capture_output=True, text=True, timeout=900)
                 declared = len(ENTRY.findall(open(path).read()))
                 converted = len(re.findall(r"^%s\.\w+:" % re.escape(wrapper),
@@ -406,20 +487,36 @@ def compiles():
                       f"{top}/{name}: elaborates with all {declared} of its "
                       f"properties (converted {converted}, exit "
                       f"{done.returncode})")
-                # And the file on its own, through the prover binary a reader
-                # is told to hand it to. A syntax error is written to stderr
-                # and does not always set the exit code, so both are read.
+                # And the file through the prover binary a reader is told to
+                # hand it to -- ALONE, unless its own header says otherwise
+                # (ruling 6). A syntax error is written to stderr and does not
+                # always set the exit code, so both are read.
+                body = open(path).read()
+                needs = declaredPrerequisites(body)
+                named = scopedNames(body)
+                # THE BLOCK IS PRESENT EXACTLY WHEN IT IS NEEDED. A missing
+                # block on a file that names another unit is the defect the
+                # ruling is about; a block on a file that names none would be
+                # an instruction to read a file for no reason, and both are
+                # failures of the same statement.
+                check(bool(BLOCK.search(body)) == bool(named),
+                      f"{top}/{name}: a prerequisite block exactly when the "
+                      f"file names another compilation unit -- names "
+                      f"{sorted(named) if named else 'none'}, block "
+                      f"{'present' if BLOCK.search(body) else 'absent'}")
                 seen = subprocess.run(
-                    [EBMC, path, "--show-modules"],
+                    [EBMC] + needs + [path, "--show-modules"],
                     capture_output=True, text=True, timeout=120)
                 quiet = seen.returncode == 0 and not seen.stderr.strip()
                 check(quiet,
                       f"{top}/{name}: the vendored ebmc parses it"
+                      + (" with the "
+                         f"{len(needs)} prerequisite(s) its header declares"
+                         if needs else " on its own")
                       + ("" if quiet else
                          f" -- {seen.stderr.strip().splitlines()[:1]}"))
                 # And the two forms the grammar has no production for, named
                 # rather than left to be a parse error at the first of them.
-                body = open(path).read()
                 bad = illegalForms(body)
                 check(not bad,
                       f"{top}/{name}: no grammar-illegal printed form"
@@ -1490,78 +1587,162 @@ def counterexampleTrace():
 
 
 # ---------------------------------------------------------------------------
-# L. THE RESERVED PREFIX IS NOT SWALLOWED IN SILENCE.
+# L. THE RESERVED PREFIX ON AN `assert' IS A HARD ERROR (ruling 8, 2026-08-04).
 #
 # `reset_contract...' is read as a reset-contract environment fact, and an
-# `assert' that claims it is therefore neither an obligation (reset contracts
-# are never proved) nor a premise (its signals are ones the instance drives).
-# It used to vanish with no diagnostic anywhere -- measured on this corpus,
-# report.md section 12, leftover 4.
+# `assert' that claims it is neither an obligation (reset contracts are never
+# proved) nor -- when its signals are ones the instance drives -- a premise.
+# It used to vanish with no diagnostic anywhere (report.md, section 12,
+# leftover 4); then it was a loud warning; ruling 8 makes it a REFUSAL.
 #
-# The fix is a WARNING AND NOTHING ELSE, so this section is a pair: the two
-# warnings fire, and the same corpus with and without the mislabelled entry
-# produces the same everything.
+# The reason the gate is the hardest one available is the OTHER direction of
+# the same accident: an `assert' over signals the instance only RECEIVES
+# becomes an initial-state premise, so a sentence written as an obligation is
+# GRANTED to the engine instead of discharged. That is the error class that
+# can put an undischarged proof into a published table, and the prefix has no
+# legal `assert' use at all, so the gate costs nothing in false positives.
+#
+# FOUR KNOWN ANSWERS, and the last two are what stop this from being a check
+# that a tool which refuses everything would also pass:
+#
+#   the driven direction    `reset_contract_mislabel_unit' -- refused, named,
+#                           non-zero exit, nothing written.
+#   the granted direction   `reset_contract_granted_unit' -- the same, and it
+#                           is the direction the ruling is really about.
+#   an ordinary boundary    `reset_contract_unit' -- unchanged: exit zero, no
+#                           error, the same three properties as ever.
+#   the surviving warning   `reset_contract_driven_unit' -- a correctly
+#                           written reset-contract ASSUME that can feed no
+#                           premise is still a warning and the run still
+#                           finishes, which is the half of the old behaviour
+#                           ruling 8 deliberately did not touch.
+#
+# The last two are checked AGAINST EACH OTHER as well as on their own: the
+# quiet boundary must warn about nothing (so "the warning fired" means
+# something), and the two must produce the same counts, the same ledger and
+# the same verdicts (so the warning means only that -- a warning).
+
+MISLABELLED = [
+    ("reset_contract_mislabel_unit", "reset_contractual_silence",
+     "over a signal the instance drives"),
+    ("reset_contract_granted_unit", "reset_contractual_quiet_request",
+     "over signals the instance only receives"),
+]
+
 
 def reservedPrefix():
-    print("\n== L. a mislabelled entry is announced, and changes nothing")
+    print("\n== L. the reserved prefix on an `assert' stops the run")
+    for top, label, direction in MISLABELLED:
+        out = tempfile.mkdtemp(prefix="veval_prefix_out_")
+        log = tempfile.mkdtemp(prefix="veval_prefix_log_")
+        try:
+            # NOT `run()': that helper raises on a non-zero exit, and a
+            # non-zero exit is the answer being checked.
+            done = subprocess.run(
+                [VEVAL, "transport",
+                 os.path.join(ROOT, "test/tools", "reset_contract_unit.sv"),
+                 "--top", top, "--out", out, "--log", log, "--prove"],
+                capture_output=True, text=True, timeout=1800)
+            check(done.returncode != 0,
+                  f"{top}: the run exits non-zero ({direction}) -- exit "
+                  f"{done.returncode}")
+            check(f"error: reserved label -- {top}.{label}:" in done.stderr,
+                  "and the offending label is named, as an error")
+            check("must be written `assume property'" in done.stderr,
+                  "and the message says what to do about it")
+            check("Nothing was transported and nothing was proved" in
+                  done.stderr and "ruling 8" in done.stderr,
+                  "and the summary line says nothing was done, citing the "
+                  "ruling")
+            # BEFORE ANY WORK. The refusal is worth nothing if a product, a
+            # log or a verdict was already written when it fired.
+            left = sorted(os.listdir(out)) + sorted(os.listdir(log))
+            check(not left,
+                  f"{top}: neither a product nor a log was written -- {left}")
+            check("wrote " not in done.stderr,
+                  "and the run announced writing nothing")
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+            shutil.rmtree(log, ignore_errors=True)
+
+    # AND THE BOUNDARY THAT IS NOT MISLABELLED IS UNTOUCHED. Same file, one
+    # entry different.
     plain = tempfile.mkdtemp(prefix="veval_prefix_plain_")
     plainLog = tempfile.mkdtemp(prefix="veval_prefixlog_plain_")
-    mislabel = tempfile.mkdtemp(prefix="veval_prefix_mis_")
-    mislabelLog = tempfile.mkdtemp(prefix="veval_prefixlog_mis_")
+    driven = tempfile.mkdtemp(prefix="veval_prefix_driven_")
+    drivenLog = tempfile.mkdtemp(prefix="veval_prefixlog_driven_")
     try:
         _, quiet = run("reset_contract_unit.sv", "reset_contract_unit",
                        outDir=plain, logDir=plainLog, extra=["--prove"])
-        _, loud = run("reset_contract_unit.sv", "reset_contract_mislabel_unit",
-                      outDir=mislabel, logDir=mislabelLog, extra=["--prove"])
+        check("reserved label" not in quiet,
+              "the same boundary without the mislabel is not refused and "
+              "warns about no label")
+        # AND WARNS ABOUT NOTHING ELSE EITHER. The negative control for the
+        # surviving warning below: a boundary whose reset contract does feed
+        # its premise must say nothing at all, or "the warning fired" stops
+        # being evidence that anything in particular happened.
+        check("fed no initial premise" not in quiet,
+              "nor about a premise, since its reset contract feeds one")
+        stated = {re.search(r"ledger: boundary states (\d+) propert",
+                            open(os.path.join(plain, name)).read()).group(1)
+                  for name in sorted(os.listdir(plain))
+                  if name.endswith("_spec.sv")}
+        check(stated == {"3"},
+              f"and its ledger still counts three properties (found {stated})")
 
-        label = ("reserved label -- "
-                 "reset_contract_mislabel_unit.reset_contractual_silence:")
-        check(label in loud and "must be written `assume property'" in loud,
-              "the entry that claims the reserved prefix and is an `assert' "
-              "is named on stderr, with what to do about it")
+        # THE OTHER DIRECTION, STILL A WARNING (ruling 8's second half). A
+        # reset contract written correctly as an `assume' that cannot feed a
+        # premise -- its signal is one the instance drives -- is announced and
+        # the run finishes with its product intact.
+        _, loud = run("reset_contract_unit.sv", "reset_contract_driven_unit",
+                      outDir=driven, logDir=drivenLog, extra=["--prove"])
         check("fed no initial premise at 2 landing(s)" in loud and
-              "reset_contract_mislabel_unit.reset_contractual_silence" in
-              loud.split("fed no initial premise")[0].splitlines()[-1],
-              "and the landings where it fed nothing are named too, "
-              "aggregated rather than one line per instance")
-        check("reserved label" not in quiet and
-              "fed no initial premise" not in quiet,
-              "while the same boundary without the mislabel warns about "
-              "nothing")
+              "reset_contract_driven_unit.reset_contract_published_quiet" in
+              loud,
+              "a reset-contract `assume' that feeds no premise is still a "
+              "warning, naming the entry and the landings")
+        check("error: reserved label" not in loud,
+              "and it is NOT refused -- the prefix is legal on an `assume'")
 
-        # NOT ONE COUNT MOVES. The tool's own summary lines, and then the
-        # verdicts themselves.
+        # NOT ONE COUNT MOVES, over the two boundaries that still produce a
+        # product. The warning is a warning: it says something happened, it
+        # does not make anything happen. The tool's own summary lines first --
+        # the paths in them name each run's own directories, so the
+        # comparison is of the counts and not of the sentences.
         def counts(stderr):
             return [line.split(" -- ")[1] for line in stderr.splitlines()
                     if line.startswith("wrote ") and " -- " in line] + \
                    [line.split(" to ")[0] for line in stderr.splitlines()
                     if line.startswith("wrote ") and "verdict(s)" in line]
         check(counts(quiet) == counts(loud) and counts(quiet),
-              f"the product's counts are unchanged -- {counts(loud)}")
+              f"and the product's counts are unchanged -- {counts(loud)}")
+        drivenStated = {re.search(r"ledger: boundary states (\d+) propert",
+                                  open(os.path.join(driven, name)).read())
+                        .group(1)
+                        for name in sorted(os.listdir(driven))
+                        if name.endswith("_spec.sv")}
+        # THREE ON BOTH SIDES, and the second reset-contract entry is why
+        # this is worth its line: an environment fact is never counted as
+        # intent, whether or not it managed to feed a premise.
+        check(drivenStated == {"3"},
+              "and its ledger counts the same three properties -- the extra "
+              "reset-contract entry is an environment fact either way (found "
+              f"{drivenStated})")
 
-        def decided(outDir):
-            entries = entryProofs(open(os.path.join(outDir,
+        def decided(where):
+            entries = entryProofs(open(os.path.join(where,
                                                     "cfg_route_spec.sv")).read())
-            # The paths in a refuted line name the run's own directories, so
-            # the comparison stops where the counts stop.
             return {label: line.split("; recorded in")[0]
                     for label, line in entries.items()}
-        check(decided(plain) == decided(mislabel) and decided(plain),
-              "and so is every entry, every verdict and every premise count "
-              f"-- {decided(mislabel)}")
+        check(decided(plain) == decided(driven) and decided(plain),
+              "and every entry, verdict and premise count is the boundary's "
+              f"own -- {decided(driven)}")
         check(not any(label.startswith("reset_contract")
-                      for label in decided(mislabel)),
-              "the mislabelled entry is still not written out as a property "
-              "anywhere -- the warning is a warning, not a behaviour change")
-        stated = {re.search(r"ledger: boundary states (\d+) propert",
-                            open(os.path.join(where, name)).read()).group(1)
-                  for where in (plain, mislabel)
-                  for name in sorted(os.listdir(where))
-                  if name.endswith("_spec.sv")}
-        check(stated == {"3"},
-              f"and the ledger counts three properties in both (found {stated})")
+                      for label in decided(driven)),
+              "with the reset-contract entries still not written out as "
+              "properties anywhere")
     finally:
-        for path in (plain, plainLog, mislabel, mislabelLog):
+        for path in (plain, plainLog, driven, drivenLog):
             shutil.rmtree(path, ignore_errors=True)
 
 
@@ -1807,6 +1988,149 @@ def filtering():
                   f"both numbers -- {extra.group(0) if extra else 'no line'}")
 
 
+# ---------------------------------------------------------------------------
+# N. THE PREREQUISITE BLOCK IS A PARSE INSTRUCTION (ruling 6, 2026-08-04).
+#
+# Section B checks that every product parses, each against its own bar. This
+# section checks that the bar is not being met vacuously: that the block says
+# something a reader could not have guessed, that it is load-bearing in both
+# of the ways it claims to be, and that the paths in it came from the run
+# rather than from the tool's source.
+#
+# The corpus is test/tools/package_ref_unit.sv, which copies PLENA_full's two
+# shapes: a package-qualified opcode (`plena_spec.sv:390-392', `tl_pkg::Get')
+# and two compilation-unit-scope opcodes (`plena_spec.sv:575-582',
+# `$unit::C_BREAK' / `$unit::INVALID_OPCODE'). Those are the shapes that made
+# eight of PLENA_full's products unreadable on their own.
+
+def prerequisiteBlock():
+    print("\n== N. a product that names another compilation unit says so")
+    out = tempfile.mkdtemp(prefix="veval_prereq_")
+    moved = tempfile.mkdtemp(prefix="veval_prereq_moved_")
+    try:
+        run("package_ref_unit.sv", "package_ref_unit", outDir=out)
+        product = os.path.join(out, "tl_ref_master_spec.sv")
+        body = open(product).read()
+
+        # WHAT THE PRODUCT PRINTS is the boundary's own vocabulary, not a
+        # number. If this ever stops holding, the ruling has no subject.
+        check(scopedNames(body) ==
+              {"tl_ref_pkg::Get", "$unit::C_BREAK", "$unit::INVALID_OPCODE"},
+              "the product prints the qualified names the boundary wrote -- "
+              f"{sorted(scopedNames(body))}")
+
+        needs = declaredPrerequisites(body)
+        pkg = os.path.join(ROOT, "test/tools/package_ref_pkg.sv")
+        unit = os.path.join(ROOT, "test/tools/package_ref_opcodes.sv")
+        # THE PACKAGE COMES FIRST, and that is the requirement rather than an
+        # ordering of convenience: a file that names a package must be read
+        # after it.
+        check(needs == [pkg, unit],
+              f"its header declares the package file first -- {needs}")
+        check("$unit -- $unit::C_BREAK, $unit::INVALID_OPCODE" in body and
+              "tl_ref_pkg -- tl_ref_pkg::Get" in body,
+              "and says which names each prerequisite answers for")
+        # The design file is an input of the run and declares neither, so it
+        # must not be listed: a prerequisite list that names every input is a
+        # list that says nothing.
+        check(os.path.join(ROOT, "test/tools/package_ref_unit.sv")
+              not in needs,
+              "and does NOT list the run's other input, which declares "
+              "neither")
+
+        def ebmc(argv):
+            done = subprocess.run([EBMC] + argv, capture_output=True,
+                                  text=True, timeout=300)
+            return done.returncode, done.stdout, done.stderr
+
+        # 1. THE DECLARED ORDER PARSES. Section B makes this check too; it is
+        #    repeated here because the four negatives below mean nothing
+        #    without it.
+        code, _, why = ebmc(needs + [product, "--show-modules"])
+        check(code == 0 and not why.strip(),
+              f"the declared order parses -- exit {code} {why.strip()[:60]}")
+
+        # 2. THE FILE ALONE DOES NOT. The block is not decoration.
+        code, _, why = ebmc([product, "--show-modules"])
+        check(code != 0 and "syntax error" in why,
+              "and the file alone is a syntax error, which is why the block "
+              f"exists -- {why.strip().splitlines()[:1]}")
+
+        # 3. THE ORDER IS LOAD-BEARING. Same files, product first.
+        code, _, why = ebmc([product] + needs + ["--show-modules"])
+        check(code != 0 and "syntax error" in why,
+              "and the same files with the product FIRST are a syntax error, "
+              "so `read these first' is the instruction it says it is")
+
+        # 4. THE `$unit' HALF IS LOAD-BEARING TOO, and it is invisible to a
+        #    parse: a qualified name in the compilation unit parses and then
+        #    fails to typecheck. Withheld, the failure names the scope.
+        code, _, why = ebmc([pkg,
+                             os.path.join(ROOT,
+                                          "test/tools/package_ref_unit.sv"),
+                             product, "--top", "tl_ref_master_spec",
+                             "--show-properties"])
+        check(code != 0 and "not found in package $unit" in why,
+              "withholding the compilation-unit prerequisite fails to "
+              f"typecheck, by name -- {why.strip().splitlines()[:1]}")
+
+        # 5. AND WITH EVERYTHING, IT ELABORATES -- the properties come back
+        #    with their qualified names intact, which is the sentence the
+        #    boundary wrote and the reason none of this was solved by printing
+        #    numbers.
+        code, said, why = ebmc(needs +
+                               [os.path.join(ROOT,
+                                             "test/tools/package_ref_unit.sv"),
+                                product, "--top", "tl_ref_master_spec",
+                                "--show-properties"])
+        check(code == 0 and "tl_ref_pkg::Get" in said and
+              "$unit::C_BREAK" in said,
+              "and with every prerequisite it typechecks and synthesises, "
+              f"the qualified names intact -- exit {code}")
+
+        # THE PATHS ARE DERIVED FROM THE RUN, not compiled into the tool.
+        # Move the two declarations somewhere else, point the run at the
+        # copies, and the header must follow them.
+        for name in ("package_ref_pkg.sv", "package_ref_opcodes.sv"):
+            shutil.copy(os.path.join(ROOT, "test/tools", name),
+                        os.path.join(moved, name))
+        elsewhere = tempfile.mkdtemp(prefix="veval_prereq_out_")
+        try:
+            argv = [VEVAL, "transport",
+                    os.path.join(moved, "package_ref_pkg.sv"),
+                    os.path.join(moved, "package_ref_opcodes.sv"),
+                    os.path.join(ROOT, "test/tools/package_ref_unit.sv"),
+                    "--top", "package_ref_unit", "--out", elsewhere]
+            done = subprocess.run(argv, capture_output=True, text=True,
+                                  timeout=1800)
+            if done.returncode != 0:
+                raise SystemExit(done.stderr[-2000:])
+            declared = declaredPrerequisites(
+                open(os.path.join(elsewhere,
+                                  "tl_ref_master_spec.sv")).read())
+            check(declared == [os.path.join(moved, "package_ref_pkg.sv"),
+                               os.path.join(moved, "package_ref_opcodes.sv")],
+                  "the paths follow the run's own inputs rather than being "
+                  f"constants -- {declared}")
+        finally:
+            shutil.rmtree(elsewhere, ignore_errors=True)
+
+        # AND THE RUN SAYS HOW MANY of its products a reader cannot hand to a
+        # prover on their own, rather than leaving it in the headers.
+        announced = tempfile.mkdtemp(prefix="veval_prereq_say_")
+        try:
+            _, said = run("package_ref_unit.sv", "package_ref_unit",
+                          outDir=announced)
+            check("2 of those module spec(s) name another compilation unit" in
+                  said,
+                  "and the run announces both of them")
+        finally:
+            shutil.rmtree(announced, ignore_errors=True)
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.rmtree(moved, ignore_errors=True)
+
+
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
@@ -1835,6 +2159,7 @@ def main():
     counterexampleTrace()
     reservedPrefix()
     filtering()
+    prerequisiteBlock()
     print(f"\n{passes} of {passes + len(failures)} checks as expected")
     for what in failures:
         print(f"  FAILED: {what}")

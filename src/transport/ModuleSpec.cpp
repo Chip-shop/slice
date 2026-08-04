@@ -15,6 +15,7 @@
 #include <iomanip>
 #include <map>
 #include <optional>
+#include <regex>
 #include <set>
 #include <sstream>
 
@@ -172,6 +173,283 @@ std::string properties(std::size_t count) {
 
 std::string arrive(std::size_t count) {
     return std::to_string(count) + (count == 1 ? " arrives" : " arrive");
+}
+
+// ---------------------------------------------------------------------------
+// RULING 6 (Leiqi, 2026-08-04) -- THE PREREQUISITE BLOCK.
+//
+// Eight PLENA_full products print `tl_pkg::Get' or `$unit::C_BREAK', because
+// that is what the boundary states and printing the number instead would be a
+// different sentence. Neither reads on its own: `tl_pkg::' is not even a
+// TOKEN until the package has been read (1800-2017 26.3, and hw-cbmc's lexer
+// needs TOK_PACKAGE_IDENTIFIER), and `$unit::C_BREAK' parses but fails to
+// typecheck with `identifier C_BREAK not found in package $unit'.
+//
+// The ruling is NOT that the product must become self-contained -- restating
+// somebody's package inside a generated file is a second declaration of the
+// same thing, and it collides the moment a reader feeds the real one. The
+// ruling is that the product must ANNOTATE what it needs: which file, and
+// that it comes FIRST. The 2026-08-03 measurement is the whole design of this
+// block -- fed `netlist/tl_pkg.sv' and then the product, the vendored ebmc
+// parsed, typechecked and synthesised a chip-scale product in seven seconds;
+// fed in the other order it was still a syntax error.
+//
+// Everything printed here is DERIVED from the run's own inputs. A path is
+// printed only when a file among them was opened and found to declare the
+// name; when nothing does, the block says that instead of inventing one.
+
+// The part of a line that is not a `//' comment.
+//
+// Necessary, not tidy: the product's own header, its `from:' lines and its
+// `proof:' lines are comments, and one of them says `std::bad_alloc' after a
+// memory cap fires. Scanning raw lines would make the tool announce a
+// prerequisite for a C++ namespace.
+std::string codeOf(const std::string& line) {
+    auto at = line.find("//");
+    return at == std::string::npos ? line : line.substr(0, at);
+}
+
+// Every scope-qualified name in a printed body, as scope -> the names under
+// it. `$unit' is a scope like any other here; what differs is where its
+// declaration is looked for.
+std::map<std::string, std::set<std::string>> scopedNames(
+    const std::string& text) {
+    static const std::regex kScoped(
+        R"((\$unit|[A-Za-z_][A-Za-z_0-9]*)::([A-Za-z_][A-Za-z_0-9]*))");
+    std::map<std::string, std::set<std::string>> found;
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        const auto code = codeOf(line);
+        for (auto it = std::sregex_iterator(code.begin(), code.end(), kScoped);
+             it != std::sregex_iterator(); ++it)
+            found[(*it)[1].str()].insert((*it)[2].str());
+    }
+    return found;
+}
+
+// The files this run could have read a declaration out of, in the order a
+// reader would look: the files it was given, then whatever the `-I'
+// directories hold. Directories are read one level deep, which is how the
+// preprocessor reads them.
+std::vector<std::string> searchPath(const ModuleSpecOptions& options) {
+    std::vector<std::string> paths = options.inputFiles;
+    for (const auto& directory : options.includePaths) {
+        std::error_code failed;
+        std::filesystem::directory_iterator entries(directory, failed);
+        if (failed) continue;
+        std::vector<std::string> here;
+        for (const auto& entry : entries) {
+            if (!entry.is_regular_file()) continue;
+            const auto extension = entry.path().extension().string();
+            if (extension != ".sv" && extension != ".svh" &&
+                extension != ".v" && extension != ".vh")
+                continue;
+            here.push_back(entry.path().string());
+        }
+        // Directory order is a filesystem accident; a product's header is not
+        // allowed to depend on one.
+        std::sort(here.begin(), here.end());
+        paths.insert(paths.end(), here.begin(), here.end());
+    }
+    return paths;
+}
+
+// Does this file DECLARE the thing asked for, rather than mention it?
+//
+// Two questions, one scan. A package is `package NAME;'. A name at
+// compilation-unit scope is an enumeration member or a parameter, so it is
+// the left-hand side of a declaration's `=': either alone on its line, which
+// is how every enumeration in this design's headers is written, or after
+// `localparam'/`parameter'/`const'. A USE -- `x == C_BREAK', or the name in
+// prose -- matches neither, which is the point: the boundary specification
+// mentions `C_BREAK' a dozen times and declares it nowhere.
+bool declares(const std::string& path, const std::string& what, bool package) {
+    const std::regex wanted(
+        package ? R"(^\s*package\s+)" + what + R"(\s*;)"
+                : R"((^\s*|\b(?:localparam|parameter|const)\b[^;=]*\s))" +
+                      what + R"(\s*=(?!=))");
+    std::ifstream in(path);
+    if (!in) return false;
+    std::string line;
+    while (std::getline(in, line))
+        if (std::regex_search(codeOf(line), wanted)) return true;
+    return false;
+}
+
+// What a product needs read before it, and where it was found.
+struct Prerequisite {
+    std::string scope;             // `tl_pkg', or `$unit'
+    std::set<std::string> names;   // the names the product prints under it
+    std::string path;              // the declaring file, empty when not found
+};
+
+// Is this declaration in a HEADER rather than in a source file?
+//
+// The distinction is not cosmetic and it is not ours: hw-cbmc reads a `.svh'
+// GIVEN ON THE COMMAND LINE in a different mode from an `.sv', and the file
+// then does not parse (VEVAL-20260731-001 -- which is why
+// benchmark/PLENA_full/config.mk copies `tl_pkg.svh' to `tl_pkg.sv' beside
+// the netlist before handing it over). A header is `include'd, not fed. So a
+// header is named as WHERE THE DECLARATION IS and kept out of the command
+// line the block prints, and a source file is named as a prerequisite to feed.
+bool headerFile(const std::string& path) {
+    auto dot = path.rfind('.');
+    if (dot == std::string::npos) return false;
+    auto extension = path.substr(dot);
+    return extension == ".svh" || extension == ".vh";
+}
+
+// Resolve every scope a product's body names.
+//
+// `cache' is the run's, not this file's: a chip run writes hundreds of
+// products off one 32 MB netlist, and asking the same question once per
+// product would read it hundreds of times (Agent.md rule 9). One answer per
+// question per run.
+std::vector<Prerequisite> prerequisites(
+    const std::string& body, const ModuleSpecOptions& options,
+    std::map<std::string, std::string>& cache) {
+    // One question, asked once per run: which file declares `what'?
+    auto resolve = [&](const std::string& what, bool package) {
+        const auto question = (package ? "package:" : "name:") + what;
+        auto known = cache.find(question);
+        if (known != cache.end()) return known->second;
+        std::string answer;
+        for (const auto& path : searchPath(options))
+            if (declares(path, what, package)) {
+                answer = path;
+                break;
+            }
+        return cache.emplace(question, answer).first->second;
+    };
+
+    std::vector<Prerequisite> found;
+    for (const auto& [scope, names] : scopedNames(body)) {
+        if (scope != "$unit") {
+            // A package is ONE declaration, so one question settles the whole
+            // scope however many of its members are printed.
+            found.push_back({scope, names, resolve(scope, true)});
+            continue;
+        }
+        // `$unit' is not one declaration: the compilation unit is whatever
+        // was compiled together, and two names in it may come from two
+        // headers. So each name is asked for separately and the entries are
+        // grouped BY DECLARING FILE -- one prerequisite line per file that
+        // has to be read, which is what a reader needs. Names nothing
+        // declares group under the empty path and are reported as not found
+        // rather than dropped.
+        std::map<std::string, std::set<std::string>> byPath;
+        for (const auto& name : names)
+            byPath[resolve(name, false)].insert(name);
+        for (const auto& [path, group] : byPath)
+            found.push_back({scope, group, path});
+    }
+    // PACKAGES FIRST, and this is the requirement rather than a tidy-up. The
+    // file that declares a `$unit' name is very often the boundary
+    // specification itself, and a boundary that names a package USES that
+    // package: listed the other way round the printed command line is a
+    // syntax error in the prerequisite rather than in the product, which is a
+    // worse error message for the same mistake. Within each group the map's
+    // order is kept, which is the scope name's -- a filesystem or hash order
+    // would make a product's header depend on the machine that wrote it.
+    std::stable_partition(found.begin(), found.end(),
+                          [](const Prerequisite& need) {
+                              return need.scope != "$unit";
+                          });
+    return found;
+}
+
+// The block itself. Empty when the product names no other compilation unit,
+// which is every product in the repository except PLENA_full's eight.
+std::string prerequisiteBlock(const std::vector<Prerequisite>& needs,
+                              const std::string& wrapper) {
+    if (needs.empty()) return {};
+    bool anyHeader = false, anySource = false, anyMissing = false;
+    for (const auto& need : needs) {
+        if (need.path.empty()) anyMissing = true;
+        else if (headerFile(need.path)) anyHeader = true;
+        else anySource = true;
+    }
+
+    std::ostringstream out;
+    out << "//\n"
+        << "// PREREQUISITES -- THIS FILE IS NOT SELF-CONTAINED. The "
+           "properties below\n"
+        << "// name identifiers that belong to another compilation unit. "
+           "Where the\n"
+        << "// declaration is a SOURCE FILE it is fed to the prover BEFORE "
+           "this file;\n"
+        << "// where it is a HEADER it is `include'd, because hw-cbmc reads a "
+           "`.svh'\n"
+        << "// given on the command line in another mode "
+           "(VEVAL-20260731-001).\n"
+        << "//\n";
+    for (const auto& need : needs) {
+        const bool header = !need.path.empty() && headerFile(need.path);
+        out << (need.path.empty()  ? "//   not found:    "
+                : header           ? "//   declared in:  "
+                                   : "//   prerequisite: ")
+            << (need.path.empty() ? "<no file this run was given declares it>"
+                                  : need.path)
+            << "\n"
+            << "//     declares: " << need.scope << " -- ";
+        bool first = true;
+        for (const auto& name : need.names) {
+            out << (first ? "" : ", ") << need.scope << "::" << name;
+            first = false;
+        }
+        out << "\n";
+        if (need.path.empty())
+            out << "//     Nothing this run was given declares it, so this "
+                   "file cannot be\n"
+                << "//     read as it stands. Fix the invocation; this header "
+                   "is generated.\n";
+    }
+    out << "//\n"
+        << "// so:  ebmc";
+    // One file, one mention: two scopes may be declared in the same file, and
+    // handing it twice is a redeclaration.
+    std::set<std::string> already;
+    for (const auto& need : needs)
+        if (!need.path.empty() && !headerFile(need.path) &&
+            already.insert(need.path).second)
+            out << " " << need.path;
+    out << " <this file> --top " << wrapper << "\n"
+        << "//\n";
+    if (anySource)
+        out << "// THE ORDER IS THE REQUIREMENT and not a preference: a "
+               "package-qualified\n"
+            << "// name is not a token until the package has been read "
+               "(1800-2017 26.3), so\n"
+            << "// this file AFTER the files above parses and this file "
+               "before them is a\n"
+            << "// syntax error.\n";
+    if (anyHeader)
+        out << "// THE HEADER IS NOT ON THAT COMMAND LINE, and the command "
+               "line is still\n"
+            << "// short of what a TYPE CHECK needs: a `$unit' name parses "
+               "without its\n"
+            << "// declaration and then fails to typecheck (`identifier X not "
+               "found in\n"
+            << "// package $unit'). To get past that, `include the header "
+               "with the run's\n"
+            << "// own `-I' paths, or copy it to a `.sv' and feed it -- which "
+               "is what\n"
+            << "// this benchmark's own config.mk does for its package.\n";
+    if (anyMissing)
+        out << "// AND ONE SCOPE WAS NOT RESOLVED AT ALL: see the line above "
+               "that says\n"
+            << "// so. This file does not read as it stands and the run that "
+               "wrote it\n"
+            << "// could not say what would make it read.\n";
+    out << "//\n"
+        << "// The names are NOT restated in this file. Printing a package's "
+           "members\n"
+        << "// again would declare them a second time and collide with the "
+           "real\n"
+        << "// package the moment a reader feeds both (ruling 6, "
+           "2026-08-04).\n";
+    return out.str();
 }
 
 // RULING D3 (Leiqi, 2026-08-03; criterion amended the same day) -- WHICH
@@ -769,6 +1047,12 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                                  const ModuleSpecOptions& options) {
     ModuleSpecStats stats;
 
+    // One answer per question per RUN (ruling 6). Resolving a prerequisite
+    // means opening the run's inputs, and a chip run writes hundreds of
+    // products off a 32 MB netlist: asking once per product would read it
+    // hundreds of times, which is the shape Agent.md rule 9 names.
+    std::map<std::string, std::string> declarationCache;
+
     // One bucket per INSTANCE, because an obligation belongs to an instance:
     // an environment constraint carried to `u_a' is guaranteed by u_a's
     // context and says nothing about u_b's. On a fully specialised netlist a
@@ -954,8 +1238,11 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         if (virtualClock) clock = "clk";
 
         auto path = std::filesystem::path(options.outDir) / (wrapper + ".sv");
-        std::ofstream out(path);
-        if (!out) throw std::runtime_error("cannot write " + path.string());
+        // BUILT IN MEMORY, and only then written. The prerequisite block
+        // belongs in the header, and what it names is not known until the last
+        // property has been printed: it is derived from the text this file
+        // actually carries, never from what the boundary might have said.
+        std::ostringstream out;
 
         out << "// " << wrapper << ".sv -- GENERATED by veval transport."
             << " Do not edit; regenerate.\n"
@@ -1000,6 +1287,9 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                    "wrapper's own\n"
                 << "// sampling clock, the usual convention for a "
                    "combinational DUT.\n";
+        // Where the prerequisite block goes when there is one: the last line
+        // of the header comment, before the blank line that opens the module.
+        const auto headerEnd = static_cast<std::size_t>(out.tellp());
         out << "\n" << "module " << wrapper << "(\n";
 
         auto ports = declaredPorts(edge, ns);
@@ -1116,6 +1406,19 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         }
 
         out << "\nendmodule\n";
+
+        // RULING 6. What the file needs read before it, derived from the file
+        // itself -- the module body only, so that the header's own prose (and
+        // a `proof:' line that says `std::bad_alloc') cannot be mistaken for a
+        // scope reference.
+        const auto text = out.str();
+        const auto block = prerequisiteBlock(
+            prerequisites(text.substr(headerEnd), options, declarationCache),
+            wrapper);
+        std::ofstream file(path);
+        if (!file) throw std::runtime_error("cannot write " + path.string());
+        file << text.substr(0, headerEnd) << block << text.substr(headerEnd);
+        if (!block.empty()) stats.prerequisite++;
         written.insert(wrapper + ".sv");
         stats.files++;
     }
