@@ -1183,3 +1183,48 @@ tl_adapter 因 rst_ni 极性 DISABLE-IFF 全拒,元素 tl_master 零到达;
   188/214 条),"兄弟担保"无据;② hs_m_ele_a 在选择器落的是它**驱动**
   的输出,义务不可转前提;③ "父级 proved 到 k=12"实为 60s 超时。
   待 triage_r2 出对应改判后,GENUINE/ARTIFACT 总量正式重算。
+
+
+## 十九、triage_r2:三问全决(2026-08-04;20 次 EBMC,BMC 逐条交叉验证,
+校准先行,快照留档 scratchpad/triage_r2/)
+
+**问1 —— 10 条 pipeline 改判确认:GENUINE/R2。**单一反事实(五个无复位
+OP_BUNDLE 寄存器钉安静包)使十条**全部**转 bounded-clean(bound 12 逐条,
+bound 20 联合基例干净);非空性探针确认钉住的环境仍在跑真指令。
+**R2 行数 15→25**,覆盖 pipeline_control 全部驳倒。**双重归因披露**
+(引用 R2 改判时必须携带):其环境中 28 条假设有 10 条在各自实例被驳
+(8→R13/R14、2→R12),故这十条在边界上归 R2、在芯片层还叠加上游缺陷;
+isa_addr1/2_in_range 双重归因(边界 R2、上游 R12)。
+
+**问2 —— 8 条 decode 孪生:非 R1,两个新根因。**R1 修复反事实
+(rst 及次拍钉安静)下八条**全部仍驳**:
+- **R13(4 行)**:decoder.sv:252-259 在指令类型守卫**之外**解码
+  v_broadcast_en/m_transposed_read/gp_* 选择子,INVALID_TYPE 臂
+  (:520-534)只清六个 op 字段从不清它们——陈旧/不可归类的字仍发出
+  广播旗、转置旗、目的寄存器。注:C_SET_V_MASK_REG/C_LOOP_START/
+  C_LOOP_END 三个已声明 opcode 未列入类型 case,构造性落入 INVALID_TYPE。
+- **R14(4 行)**:第三操作数停顿包停掉全部 op 字段却把
+  update_m/v_waddr 放行(:243-244)——全停包携带写回请求;m 侧另有
+  :190-196 不完整 always_comb 推断出的**无复位锁存器**(trace 出现
+  任何显式赋值都给不出的值;netlist 级确认待一次 grep,中高置信)。
+- **⑦ 重叠清单:空**——八条孪生无一搭 LD_OUT_FP 便车(逐谓词核对),
+  case study 维持原 8 条。
+- 方法披露:首轮反事实因 EBMC 对 `|=>` 假设报 UNSUPPORTED **静默丢弃**
+  而作废重做(§十六补 隐患复现);**工具侧待办**:UNSUPPORTED 假设应
+  中止而非继续(对驳倒方向是能造假反例的坑);连带核查我们监视器
+  合取路径无同类丢弃。
+**問3 —— 标量地址:GENUINE/R12 确认,高置信。**决定性反事实禁掉唯一
+自由内存路径(LD_INT),从全零复位态出发,LUI/ADD/SUB/ADDI 纯算术
+搭出 0x800 与 0xFF02F3E8,PASS_ADDR_2 直接交付流水线——地址算术与
+声明的 1024 深度之间**零钳位**;下游按截位消费(scalar_machine.sv:
+121-122 取低位),即地址混叠。"程序保证地址在界内"是软件/编译器
+契约、无设计声明,按铁律不写——驳倒作为设计发现成立。如实披露:
+同端口还馈 512 深 FP SRAM 与 32 深 INT SRAM,1024 是诸界中最松者,
+条目取最弱必要条件,保守无误。
+
+**根因表 11→14(R12/R13/R14 新增,R2 扩容);总量重算(分母 127):
+GENUINE 103 / ARTIFACT 21 / SPEC-ERROR 3 / UNDECIDED 0。**
+**发表前置(队列)**:①根因行合计 99 vs GENUINE 103 的 4 行缺口
+(继承自 §十六补 家族级记账),一次对账关闭前**两数不得并排发表**;
+②rst_instr_d_rdy 一条(现挂 ARTIFACT,证据倾向 GENUINE/R8)欠一次
+反事实;③R14 锁存器的 netlist 级确认(一次 grep)。
