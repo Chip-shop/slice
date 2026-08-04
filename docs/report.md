@@ -1142,3 +1142,31 @@ decode_spec.sv + config.mk(注释段,非注释字节不变)未提交,待审。
 响亮警告升级为 error + 非零退出;单元语料补两向已知答案(误标拒跑、
 正常 assume 照常)。实施与 ⑥(包引用头注)、⑦(八条孪生)并批,排在
 ⑤ 落地后。
+
+
+## 十八、缺失假设轮(裁定 ⑤ 执行,2026-08-04;spec +10 条,PLENA 重推
+255m18s,零错误;基线已存档后对比)
+
+**写了什么**:8 条 decode 孪生(各承袭其 exe 级兄弟的承诺与出处,重述
+注记 + 预登记"decoder 处被驳是关于硬件的回答");2 条标量地址范围
+(出处 = configuration.svh:23/25 声明的 SRAM 深度 1024;生产者与消费者
+同一网,**一网一条**,避免 brk_sticky 式重复)。**没写什么(机制发现
+替代)**:tl_selector 的 18 条——记录不支持"兄弟断言可搬"前提(六个
+tl_adapter 因 rst_ni 极性 DISABLE-IFF 全拒,元素 tl_master 零到达;
+选择器输出是寄存 mux,真逻辑,归 M2 锥吸收议题);fetch_data_ready——
+其"父级已证"依据在记录里站不住(instr_mem 处实为 60s 超时),且分类
+本身正确(tl_master 无门控直驱,R8 同形)。
+
+**重推开奖:**
+- **31 条旧"伪证"零换类**;其中 **10 条 pipeline_control 在 28 条假设
+  (缺失事实全部到位)下依然被驳**,反例后移(cycle 1→8 等)但不消失
+  ——**§十五补 对这十条的 ARTIFACT 裁定不成立**,残余真凶 = R2(五个
+  OP_BUNDLE 寄存器无复位臂)。待 triage 正式改判。
+- **10 条新驳,全部来自新条目**:8 条 decode 孪生(cycle 1,R1 族,
+  预登记内);**2 条标量地址(cycle 4/9,25 条环境约束在场)——
+  scalar_machine 首次被驳,新候选根因:标量地址通路对声明的 1024 深度
+  零执行**。待 triage。
+- 表:PLENA **213 intents / 600 Tier-1 / 15 proved / 127 refuted /
+  458 unknown**(coral/tinytpu 未重跑不变);127 traces 1:1。
+- 诚实限制:与 decoder 诊断同机并发,255m18s 非独占计时;campaign 基线
+  已先存档(assume_round/baseline/)后对比。
