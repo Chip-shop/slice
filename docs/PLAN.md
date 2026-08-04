@@ -24,9 +24,14 @@
   future work);③**decoder 类边界立为支撑性 benchmark**(论文主叙事仍
   是四颗芯片)——PLENA decoder 边界立项 job 已发;④17vs9 上本周组会,
   slides 由 Leiqi 做,mailbox 已通知 laptop-agent(PD2-20260804-001)。
-- **仍待 Leiqi(将逐条细聊)**:⑤缺失假设那轮 spec 是否写;⑥产物包引用
-  词汇(A 自带 package / B 打印数值);⑦LD_OUT_FP 伴随豁免;⑧误标
-  assert 授予是否硬错误;另有 519,781 旧轶闻处置(小)。
+- **⑤–⑨ 已全部裁定(2026-08-04,详见 report.md 各裁定条)**:
+  ⑤缺失假设轮:写,但不为凑证明发明约束,证不动留 unknown(job 在跑,
+  含 PLENA 重推);⑥包引用:不强求单文件,产物头注声明前置文件;
+  ⑦LD_OUT_FP:8 原文保留 + 8 改准孪生 = 16 条,立 spec-调试器 case
+  study;⑧误标 assert:硬错误;⑨decoder 边界 52/52 refuted:可能性
+  清单入账,论文诚实陈述,禁"11/11 命中"。
+  **实施批次**:⑥⑦⑧ 合一个 job,排在 ⑤ 工作树落地提交之后;
+  另有 519,781 旧轶闻处置(建议删,待顺手拍)。
 - 打印器嵌套一元缺陷已修并入库(`97a6210`,vendored 补丁纪律 0024–0026
   一并补档;`make test` 现在全跑四套件)。
 - 一切实验数字只认 [report.md](report.md);讨论在 Papers 仓
