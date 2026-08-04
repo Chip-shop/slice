@@ -1228,3 +1228,28 @@ GENUINE 103 / ARTIFACT 21 / SPEC-ERROR 3 / UNDECIDED 0。**
 (继承自 §十六补 家族级记账),一次对账关闭前**两数不得并排发表**;
 ②rst_instr_d_rdy 一条(现挂 ARTIFACT,证据倾向 GENUINE/R8)欠一次
 反事实;③R14 锁存器的 netlist 级确认(一次 grep)。
+
+
+### §十九补:三件清账(triage_r3,2026-08-04;6 次 EBMC,最长 42s)
+
+**① 4 行缺口关闭**:§十六补 家族级 12 行逐行归因完成(A 通道字段图从
+端口宽度解出,首败位判主因):R4 2→**3**、R9 2→**4**、R11 2→**3**;
+根因行合计 = GENUINE = **103**,127 分母程序化验证为精确划分。R13/R14
+的 4+4 划分由位图导出(bit1/bit0 = update_m/v_waddr)非推测。
+**② rst_instr_d_rdy:维持 ARTIFACT,论据更换**——tl_master 边界上该
+义务落在自由输入端口,模块内无物可兑现,反事实退化(如实披露);
+决定性的是父级:instr_mem 状态机复位归 IDLE、fetch_data_ready 默认 0
+仅 FETCH_WAIT 拉高,**自由复位下 bound 8 有界干净(42s)**——"父级
+proved 到 k=12"一说全账本作废,以此代之。副产品:campaign 该行的
+60s 超时属预算假象,朴素 BMC bound 8 即决。
+**同一检验翻出对面两行**:矩阵控制器的 rst_m_ele/scl_d_rdy 两行,链条
+端点(prefetch_scale_buffer 即 register_slice)在钉死复位下**确定性
+被驳**(data_in_ready 复位期为 1)——同一根网在端点与兄弟处 GENUINE、
+中间却挂 ARTIFACT,不自洽。**待 Leiqi 拍**:两行改判 GENUINE/R8
+(R8→8,总量变 105/19/3);拍前账本维持 103/21/3。
+**③ R14 措辞修正(netlist 已证)**:非 $dlatch——yosys 把 RTL 锁存器
+渲染成**自馈组合 mux**(`x = cond ? x : 0` 的 wire 环),保持窗内值仅由
+x=x 方程"固定",这正是 trace 出现任何显式赋值都给不出的值的原因。
+**④ 图示纪律**:14 份存档 trace 有 6 份 rst 在后果拍升高(产物的
+disable iff 编码按前件拍采样,严格 SVA 会中止之)——论文配图从其余
+8 份里选;所有裁定不依赖这 6 帧。
