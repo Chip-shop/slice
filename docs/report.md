@@ -1153,13 +1153,12 @@ decode_spec.sv + config.mk(注释段,非注释字节不变)未提交,待审。
 同一网,**一网一条**,避免 brk_sticky 式重复)。**没写什么(机制发现
 替代)**:tl_selector 的 18 条——记录不支持"兄弟断言可搬"前提(六个
 tl_adapter 因 rst_ni 极性 DISABLE-IFF 全拒,元素 tl_master 零到达;
-选择器输出是寄存 mux,真逻辑,归 M2 锥吸收议题);fetch_data_ready——
-其"父级已证"依据在记录里站不住(instr_mem 处实为 60s 超时),且分类
+选择器输出是寄存 mux,真逻辑,归 M2 锥吸收议题);rst_instr_d_rdy(即 fetch_data_ready 一案)——其"父级已证"依据在记录里站不住(instr_mem 处实为 60s 超时),且分类
 本身正确(tl_master 无门控直驱,R8 同形)。
 
 **重推开奖:**
 - **31 条旧"伪证"零换类**;其中 **10 条 pipeline_control 在 28 条假设
-  (缺失事实全部到位)下依然被驳**,反例后移(cycle 1→8 等)但不消失
+  (缺失事实全部到位)下依然被驳**,反例位置变动但不消失(5 后移、4 不动、1 前移;实测)
   ——**§十五补 对这十条的 ARTIFACT 裁定不成立**,残余真凶 = R2(五个
   OP_BUNDLE 寄存器无复位臂)。待 triage 正式改判。
 - **10 条新驳,全部来自新条目**:8 条 decode 孪生(cycle 1,R1 族,
@@ -1170,3 +1169,17 @@ tl_adapter 因 rst_ni 极性 DISABLE-IFF 全拒,元素 tl_master 零到达;
   458 unknown**(coral/tinytpu 未重跑不变);127 traces 1:1。
 - 诚实限制:与 decoder 诊断同机并发,255m18s 非独占计时;campaign 基线
   已先存档(assume_round/baseline/)后对比。
+
+
+### §十八补:验收确认(2026-08-04)
+
+- A(假设轮 10 条)COMMIT-READY:插入唯一、8 条孪生逐字节精确重述、
+  1024 声明属实、"一网一条"论证被 plena.sv:218-219 坐实;基线对比
+  **比声称更强**:570 条共享行**零换类零改动**,+30 行全部新增。
+  一处如实缺口:两条标量地址条目未带预登记注记——而它们恰是产出新
+  嫌疑的两条(§四 纪律上不完美,§十八 未作反向声称,记录在案)。
+- **§十五补 的 ARTIFACT-31 三条腿全部被记录否定**(验收独立复核):
+  ① tl_adapter 六实例 1284 行全 blocked(rst_ni 极性致 DISABLE-IFF,
+  188/214 条),"兄弟担保"无据;② hs_m_ele_a 在选择器落的是它**驱动**
+  的输出,义务不可转前提;③ "父级 proved 到 k=12"实为 60s 超时。
+  待 triage_r2 出对应改判后,GENUINE/ARTIFACT 总量正式重算。
