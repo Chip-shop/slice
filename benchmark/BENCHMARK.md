@@ -18,8 +18,9 @@ inside the chip, the systolic array inside the MCU. Each folder carries its
 own identical copy of the borrowed PLENA source under `rtl/src` (the shared
 `PLENA/design/` was retired 2026-08-01), but the results are still four
 views of one design, not four independent designs, and their per-benchmark
-numbers must never be summed as if they were. Adding across nested views is
-how a binding census once came out at 1,027,652 when the design has 519,781.
+numbers must never be summed as if they were. Adding across nested views
+once inflated a binding census to roughly double the design's true count
+(the figures themselves predate 2026-08-01 and are void; the lesson is not).
 
 Each keeps its own inventory, and the inventory IS the specification: the
 properties are grouped by kind, one section per kind, and each section's

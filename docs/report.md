@@ -1272,3 +1272,19 @@ disable iff 编码按前件拍采样,严格 SVA 会中止之)——论文配图�
   **GENUINE 103 / ARTIFACT 21 / SPEC-ERROR 3 / UNDECIDED 0**,根因 14;
   下次战役跑(数字冻结跑)将吸收:16 条对的开奖、127→? 的孪生效应、
   d_rdy 改判(若批)。
+
+
+### 终拍三件(Leiqi 2026-08-04)
+
+1. **d_rdy 两行改判获批**:rst_m_ele_d_rdy / rst_m_scl_d_rdy @
+   matrix_hbm_controller_init → **GENUINE/R8**(链条端点与兄弟一致)。
+   **R8:6→8;PLENA 总账定格 GENUINE 105 / ARTIFACT 19 / SPEC-ERROR 3
+   / UNDECIDED 0(分母 127);根因 14。**§十九/§十九补 的 103/21/3
+   自本条起被本表取代。剩余 ARTIFACT 19 = tl_selector 18 +
+   rst_instr_d_rdy 1。
+2. **519,781 轶闻删除**:BENCHMARK.md 改写为不引作废数字的教训句。
+3. **17vs9 移出实验侧**:纯论文措辞问题,不影响任何实验数字;归
+   Leiqi 与导师,本账本不再跟踪。
+
+**至此实验侧决定清单清零。**下一次动数字 = 数字冻结跑(吸收 16 条对
+开奖、d_rdy 改判入判决库、若干口径修正)。
