@@ -484,8 +484,9 @@ void testRebasePrintsTheRightBits() {
 
     // THE SPLIT (PLAN-2d D2). The multi-run landing is Tier-2: it moves to
     // the notes file whole, and the module -- which has nothing else -- gets
-    // no .sv at all rather than a wrapper stating nothing.
-    auto exponent = slurp(outDir + "/exp_add_notes.md");
+    // no .sv at all rather than a wrapper stating nothing. The notes file is
+    // one level down, in `Tier2/', where every notes file goes.
+    auto exponent = slurp(outDir + "/Tier2/exp_add_notes.md");
     check(exponent.find("Should read spec from") != std::string::npos &&
               exponent.find("partial_unit.sv (p_exp)") != std::string::npos,
           "the Tier-2 entry points at the boundary specification and the "
@@ -1046,7 +1047,7 @@ void testRefusedConcatShapesStayRefused() {
               stats.tier2Partial == 0 && stats.designStated == 0 &&
               stats.tier2Blocked == 5,
           "three notes files, five Tier-2 entries, and not one .sv written");
-    auto signext = slurp(outDir + "/sink16_notes.md");
+    auto signext = slurp(outDir + "/Tier2/sink16_notes.md");
     check(signext.find("MULTI-SIGNAL-AGGREGATE") != std::string::npos,
           "the Tier-2 entry states the code");
     check(signext.find("Should read spec from") != std::string::npos &&
@@ -1060,7 +1061,7 @@ void testRefusedConcatShapesStayRefused() {
     // The same sign extension ALONE is a different route and must not have
     // moved: test/tools/partial_unit.sv's `.exp_a({signed_exp_a[6],
     // signed_exp_a})' mentions one signal, so it still carries as a monitor
-    // over two runs with the printed form withheld (PLAN-2c 定义 4). If
+    // over two runs with the printed form withheld (PLAN-2c definition 4). If
     // milestone 1 swept single-signal concatenations into the new path, this
     // is where it shows.
     ElaborateOptions single;

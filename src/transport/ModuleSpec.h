@@ -24,6 +24,22 @@
 //                       the boundary specification. Nothing here is asserted
 //                       or assumed, so nothing here belongs in a .sv file.
 //
+// TWO READERS, TWO DIRECTORIES (ruling, Leiqi, 2026-08-05). The split above
+// is a split of files; this is the same split on disk, because the notes were
+// burying the specifications in their own directory -- PLENA_full's product is
+// 215 `_spec.sv' among 3,940 `_notes.md'.
+//
+//   <outDir>/<module>_spec.sv          the root holds the Tier-1 files, and
+//                                      nothing else
+//   <outDir>/Tier2/<module>_notes.md   every notes file, one level down
+//
+// `Tier2/' is the only subdirectory the writer makes. Each file names the
+// other by the path FROM ITSELF -- a specification points at
+// `Tier2/<module>_notes.md', a notes file at `../<module>_spec.sv' -- so a
+// pointer is followable from where it is read. Nothing else moves: the file
+// set, the entries in each file and every count a run prints are what they
+// were.
+//
 // Together they carry exactly what the single file used to: the split moves
 // entries between files, it never drops one. test/tools/product_check.py
 // reconciles the two against the pre-split bytes, entry by entry.
@@ -66,7 +82,7 @@ namespace transport {
 
 struct ModuleSpecStats {
     std::size_t files = 0;         // <module>_spec.sv written
-    std::size_t notes = 0;         // <module>_notes.md written
+    std::size_t notes = 0;         // Tier2/<module>_notes.md written
     std::size_t tier1 = 0;         // properties written out
     std::size_t designStated = 0;  // sigma tie-offs; separate denominator
     std::size_t tier2Partial = 0;  // arrived, but not whole: pointer entries
@@ -205,7 +221,9 @@ std::vector<ConstantBinding> constantInputBindings(const InstanceEdge&,
 std::string fingerprintOf(const std::string& text);
 
 struct ModuleSpecOptions {
-    // Where the two files go, created if absent.
+    // Where the product goes, created if absent: the `_spec.sv' files here,
+    // the `_notes.md' files in the `Tier2/' subdirectory this writer makes
+    // under it.
     std::string outDir;
     // The boundary the obligations were stated at: its top module, and the
     // file that declares it when the invocation makes that discoverable.
@@ -243,8 +261,9 @@ struct ModuleSpecOptions {
     std::vector<std::string> includePaths;
 };
 
-// Write `<module>_spec.sv' and `<module>_notes.md' for every module that
-// received anything. Returns what was written; failures to open a file throw.
+// Write `<module>_spec.sv' and `Tier2/<module>_notes.md' for every module
+// that received anything. Returns what was written; failures to open a file
+// throw.
 ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                                  const std::map<irep_idt, irep_idt>& aliases,
                                  const namespacet& ns,

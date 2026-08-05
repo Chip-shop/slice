@@ -3,7 +3,8 @@
 #   make build                 build the tool (into build/)
 #   make run BENCH=PLENA_mcu   run the tool on one benchmark:
 #                                product -> Result/<BENCH>Spec/*_spec.sv
-#                                           + *_notes.md
+#                                           (Tier-1, the root) and
+#                                           Result/<BENCH>Spec/Tier2/*_notes.md
 #                                log     -> log/<BENCH>/transport.json
 #   make run BENCH=X PROVE=1   the same, and decide every Tier-1 entry:
 #                                log/<BENCH>/verdicts.json, and a filled-in

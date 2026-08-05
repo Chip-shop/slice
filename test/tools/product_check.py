@@ -109,6 +109,14 @@ One section per question, lettered in the order they were added.
      name, and the whole set elaborates with the qualified names intact. Plus
      the derivation itself: the paths come from the run's own inputs, so
      moving an input moves the path.
+  O  THE PRODUCT'S TWO DIRECTORIES (ruling, Leiqi, 2026-08-05). The root
+     holds the Tier-1 files and nothing else; every notes file is one level
+     down, under `Tier2/'. Checked as a layout -- what is in each directory,
+     and that the pointer each file prints at the other resolves from where
+     it is read -- plus the sweep that now owns both: a product directory an
+     older veval wrote MIGRATES ITSELF, its root-level notes counted as the
+     leftovers they are, and a run over its own output writes the same bytes
+     and removes nothing.
 
     test/tools/product_check.py                 # expects ./build/veval and
                                                 # third_party/.../ebmc/ebmc
@@ -219,13 +227,42 @@ def run(design, top, outDir=None, logDir=None, extra=()):
     return done.stdout, done.stderr
 
 
+# THE PRODUCT'S TWO DIRECTORIES (ruling, Leiqi, 2026-08-05). The Tier-1 files
+# stay where they were; every notes file is one level down, in `Tier2/', so
+# that a directory of 215 specifications is not read as a directory of 4,155
+# files. The names did not change and neither did the pairing, which is why
+# everything below still reads the product as one {name: text} map -- the
+# layout itself is checked, once and on its own, in section O.
+TIER2 = "Tier2"
+
+
+def readProduct(out):
+    """{filename: text} for a product directory, both tiers, keyed by name.
+
+    The two tiers cannot collide: one directory holds `_spec.sv' and the other
+    `_notes.md', which section O checks rather than assumes.
+    """
+    files = {name: open(os.path.join(out, name)).read()
+             for name in sorted(os.listdir(out))
+             if os.path.isfile(os.path.join(out, name))}
+    tier2 = os.path.join(out, TIER2)
+    if os.path.isdir(tier2):
+        files.update({name: open(os.path.join(tier2, name)).read()
+                      for name in sorted(os.listdir(tier2))})
+    return files
+
+
+def notesPath(out, name):
+    """Where a notes file lives now: one level down, under `Tier2/'."""
+    return os.path.join(out, TIER2, name)
+
+
 def products(design, top, extra=()):
     """{filename: text} for one corpus, in a directory of its own."""
     out = tempfile.mkdtemp(prefix="veval_2d_")
     try:
         run(design, top, outDir=out, extra=extra)
-        return {name: open(os.path.join(out, name)).read()
-                for name in sorted(os.listdir(out))}
+        return readProduct(out)
     finally:
         shutil.rmtree(out, ignore_errors=True)
 
@@ -293,8 +330,11 @@ def vocabulary():
             for name, text in files.items():
                 if not name.endswith("_notes.md"):
                     continue
+                # The .sv is named from where the notes file now sits: one
+                # level up. A ledger that said `leaf_spec.sv' would be naming
+                # a file inside `Tier2/', where there is none.
                 sibling = name[:-len("_notes.md")] + "_spec.sv"
-                claimsNone = f"there is no `{sibling}'" in text
+                claimsNone = f"there is no `../{sibling}'" in text
                 if claimsNone == (sibling in files):
                     wrong.append(name)
             check(not wrong,
@@ -1119,7 +1159,9 @@ def proving():
 # an engine's name is never attached to a sentence no engine read.
 #
 # And --out is swept, so it has to be a directory the tool owns: a hand-
-# written .sv in it stops the run before anything is written or removed.
+# written .sv in it stops the run before anything is written or removed. That
+# now covers `Tier2/' as well, which is swept too -- plus any OTHER
+# subdirectory, since the writer makes exactly one.
 
 def retirement():
     print("\n== F. an edited property does not inherit the old verdict")
@@ -1183,6 +1225,33 @@ def retirement():
               "generate")
         check(os.listdir(theirs) == ["boundary_spec.sv"],
               "and nothing was written into it or removed from it")
+
+        # AND THE SAME GUARD ON `Tier2/'. The subdirectory is written into and
+        # swept like the root, so it is owned like the root: any file in it
+        # that veval did not generate stops the run. It is checked whatever
+        # the file is called, because the writer makes that directory and
+        # nothing else has business putting a file in it.
+        def refuses(work, what):
+            done = subprocess.run(
+                [VEVAL, "transport", source, "--top", TOP, "--out", work],
+                capture_output=True, text=True, timeout=1800)
+            said = done.stderr.strip().splitlines()
+            check(done.returncode != 0 and "refusing to write products" in
+                  done.stderr,
+                  f"--out refuses {what} -- exit {done.returncode}, "
+                  f"{said[-1][:80] if said else 'no message'}")
+
+        intruder = os.path.join(work, "intruder")
+        os.makedirs(os.path.join(intruder, TIER2))
+        open(os.path.join(intruder, TIER2, "notes.md"), "w").write(
+            "# somebody's notes\n")
+        refuses(intruder, f"a file veval did not generate inside `{TIER2}/'")
+        check(os.path.exists(os.path.join(intruder, TIER2, "notes.md")),
+              f"and the file in `{TIER2}/' is still there")
+
+        stranger = os.path.join(work, "stranger")
+        os.makedirs(os.path.join(stranger, "Tier3"))
+        refuses(stranger, "a subdirectory it does not write")
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -1952,8 +2021,7 @@ def filtering():
         out = tempfile.mkdtemp(prefix="veval_d3_out_")
         try:
             _, summary = run(design, top, outDir=out)
-            files = {name: open(os.path.join(out, name)).read()
-                     for name in sorted(os.listdir(out))
+            files = {name: text for name, text in readProduct(out).items()
                      if name.endswith("_notes.md")}
         finally:
             shutil.rmtree(out, ignore_errors=True)
@@ -2131,6 +2199,164 @@ def prerequisiteBlock():
         shutil.rmtree(moved, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# O. THE PRODUCT'S TWO DIRECTORIES (ruling, Leiqi, 2026-08-05).
+#
+# The split of the product into two files gave it two readers; on a real
+# benchmark it also gave the first reader a directory he cannot read. The
+# product of PLENA_full is 215 `_spec.sv' among 3,940 `_notes.md': the files
+# the tool exists to produce are 5% of their own directory. So the notes go one
+# level down, into `Tier2/', and the root holds the Tier-1 files alone.
+#
+# It is a LAYOUT change and nothing else -- the same files, the same entries,
+# the same counts -- so what this section checks is the layout itself, and the
+# one thing a move can silently break: a pointer from one file to the other
+# that no longer resolves from where it is read.
+#
+# Plus the two operational consequences. The sweep now owns two directories,
+# which is what MIGRATES a product directory an older veval wrote: its
+# root-level notes files are stale by the fact of where they sit, and the next
+# run deletes them as it writes the new ones below. And the whole thing has to
+# be idempotent, because a product directory is regenerated over itself.
+
+SPEC_IN_NOTES = re.compile(r"[\w./]*\w_spec\.sv")
+NOTES_IN_SPEC = re.compile(r"[\w./]*\w_notes\.md")
+
+
+def layout():
+    print("\n== O. the Tier-1 root and the Tier2/ subdirectory")
+    pairs = orphans = 0
+    for design, top in ALL_CORPORA:
+        out = tempfile.mkdtemp(prefix="veval_layout_")
+        try:
+            run(design, top, outDir=out)
+            entries = sorted(os.listdir(out))
+            rootFiles = [name for name in entries
+                         if os.path.isfile(os.path.join(out, name))]
+            subdirs = [name for name in entries
+                       if not os.path.isfile(os.path.join(out, name))]
+            # THE ROOT IS THE TIER-1 DIRECTORY. Nothing else is in it, which
+            # is the whole point: `ls' answers "what can I hand a prover".
+            stray = [name for name in rootFiles
+                     if not name.endswith("_spec.sv")]
+            check(not stray,
+                  f"{top}: the product root holds Tier-1 files only -- "
+                  f"{len(rootFiles)} file(s)" +
+                  ("" if not stray else f", strays {stray}"))
+            check(subdirs in ([], [TIER2]),
+                  f"{top}: and one subdirectory at most, `{TIER2}/' -- "
+                  f"{subdirs}")
+
+            tier2 = os.path.join(out, TIER2)
+            notes = sorted(os.listdir(tier2)) if os.path.isdir(tier2) else []
+            stray = [name for name in notes
+                     if not name.endswith("_notes.md") or
+                     not os.path.isfile(os.path.join(tier2, name))]
+            check(not stray,
+                  f"{top}: `{TIER2}/' holds Tier-2 notes only -- "
+                  f"{len(notes)} file(s)" +
+                  ("" if not stray else f", strays {stray}"))
+
+            # EVERY POINTER RESOLVES FROM WHERE IT IS READ. A file naming its
+            # counterpart by the bare name would have been right yesterday and
+            # is an instruction to open a file that is not there today, so the
+            # names are checked by opening them, relative to the file that
+            # prints the name.
+            #
+            # The one name that is NOT a pointer: a notes ledger saying `there
+            # is no `../X_spec.sv'' is telling the reader the file does not
+            # exist, and is checked as such in section A.
+            broken = []
+            for name in rootFiles:
+                text = open(os.path.join(out, name)).read()
+                for named in set(NOTES_IN_SPEC.findall(text)):
+                    if not os.path.isfile(os.path.join(out, named)):
+                        broken.append(f"{name} -> {named}")
+            for name in notes:
+                text = open(os.path.join(tier2, name)).read()
+                for named in set(SPEC_IN_NOTES.findall(text)):
+                    if f"there is no `{named}'" in text:
+                        continue
+                    if not os.path.isfile(os.path.join(tier2, named)):
+                        broken.append(f"{TIER2}/{name} -> {named}")
+            check(not broken,
+                  f"{top}: every pointer between the two tiers resolves from "
+                  f"the file that prints it -- {broken[:3]}")
+
+            # And the two shapes the ruling is about, counted over the suite
+            # rather than asserted of one corpus.
+            for name in notes:
+                stem = name[:-len("_notes.md")]
+                spec = stem + "_spec.sv"
+                text = open(os.path.join(tier2, name)).read()
+                if spec in rootFiles:
+                    pairs += 1
+                    check(f"see {TIER2}/{name}" in
+                          open(os.path.join(out, spec)).read() and
+                          f"`../{spec}'" in text,
+                          f"{top}/{stem}: both tiers -- the .sv at the root "
+                          f"points at `{TIER2}/{name}', the notes back at "
+                          f"`../{spec}'")
+                else:
+                    orphans += 1
+                    check(f"there is no `../{spec}'" in text or
+                          f"`../{spec}' holds the design's own constants"
+                          in text,
+                          f"{top}/{stem}: Tier-2 only -- the notes file is "
+                          f"under `{TIER2}/', nothing of it is at the root, "
+                          "and its ledger says why")
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+    check(pairs > 0 and orphans > 0,
+          f"the corpora exercise both shapes -- {pairs} module(s) with both "
+          f"tiers, {orphans} with Tier-2 alone")
+
+    # THE SELF-MIGRATION. A product directory an older veval wrote has its
+    # notes at the root; the sweep deletes them there, counts them, and the
+    # run says so. Both cases: a module this run no longer writes at all, and
+    # -- the sharp one -- a module it writes now under `Tier2/', where the
+    # name is in the run's own written set and only the DIRECTORY says the
+    # root copy is a leftover.
+    work = tempfile.mkdtemp(prefix="veval_migrate_")
+    try:
+        out = os.path.join(work, "out")
+        run("reason_unit.sv", "reason_unit", outDir=out)
+        before = readProduct(out)
+        # The pre-split layout, built out of this run's own bytes: the same
+        # notes file at the root, where an older veval put it, under a name
+        # this run writes and under one it does not.
+        current = before["leaf2_notes.md"]
+        open(os.path.join(out, "leaf2_notes.md"), "w").write(current)
+        open(os.path.join(out, "gone_notes.md"), "w").write(current)
+        _, summary = run("reason_unit.sv", "reason_unit", outDir=out)
+        check("removed 2 file(s) left by an earlier run" in summary,
+              "a pre-split product directory migrates itself: both root-level "
+              "notes files are counted as stale -- " +
+              str([line for line in summary.splitlines()
+                   if "left by an earlier run" in line]))
+        left = [name for name in sorted(os.listdir(out))
+                if name.endswith("_notes.md")]
+        check(not left,
+              f"and neither is at the root any more -- {left}")
+        check(os.path.isfile(notesPath(out, "leaf2_notes.md")),
+              "while the notes file this run wrote, one level down, is "
+              "untouched")
+
+        # IDEMPOTENCE. The migrated directory is byte for byte the one a
+        # clean run wrote, and a further run over it changes and sweeps
+        # nothing.
+        after = readProduct(out)
+        check(after == before,
+              "and what is left is byte for byte what a clean run wrote")
+        _, again = run("reason_unit.sv", "reason_unit", outDir=out)
+        check("left by an earlier run" not in again,
+              "and a run over its own output removes nothing -- stale is 0")
+        check(readProduct(out) == after,
+              "and writes the same bytes a third time")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
@@ -2160,6 +2386,7 @@ def main():
     reservedPrefix()
     filtering()
     prerequisiteBlock()
+    layout()
     print(f"\n{passes} of {passes + len(failures)} checks as expected")
     for what in failures:
         print(f"  FAILED: {what}")

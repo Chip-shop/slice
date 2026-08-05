@@ -20,8 +20,9 @@ Four sections, and the fourth is the one nobody thinks to write:
      the ones with no relation at all.  reason_check.py's table cannot tell
      `carried' from `not carried, no code' -- both read as `None' there --
      so the direction is pinned here instead.
-  D  the non-concatenation paths are byte-identical to HEAD.  PLAN-2c 定义 4:
-     "非拼接路径的 JSON/产物逐字节不变".  Three corpora, four outputs each,
+  D  the non-concatenation paths are byte-identical to HEAD.  PLAN-2c
+     definition 4: "the JSON and the product of the non-concatenation paths
+     are unchanged byte for byte".  Three corpora, four outputs each,
      against baselines recorded from the HEAD binary (its md5 is in
      test/tools/baseline/README).  A feature that quietly reformats a product
      is a feature that invalidates every stored result in the repository.
@@ -266,7 +267,9 @@ def negative():
         # `5 Tier-2 not carried' was `5 notice(s)'.
         check("0 Tier-1" in summary and "5 Tier-2 not carried" in summary,
               "five Tier-2 entries and not one certified entry")
-        product = slurp(os.path.join(out, "sink16_notes.md"))
+        # Every notes file lives one level down, under `Tier2/' (ruling,
+        # Leiqi, 2026-08-05); the Tier-1 root holds the `_spec.sv' files.
+        product = slurp(os.path.join(out, "Tier2", "sink16_notes.md"))
         for line in product.splitlines():
             if "refused: MULTI-SIGNAL-AGGREGATE" not in line:
                 continue
@@ -318,8 +321,18 @@ def capture(design, top):
         pieces = ["### text\n" + clean(text),
                   "### summary\n" + clean(summary),
                   "### json\n" + run(design, top, asJson=True)[0]]
+        # The product is two directories now: `_spec.sv' at the root and
+        # `Tier2/_notes.md' one level down (ruling, Leiqi, 2026-08-05). Each
+        # file is captured under the path a reader would give it, so a file
+        # that changed tier or moved shows up as a section that moved.
         for name in sorted(os.listdir(out)):
-            pieces.append(f"### product {name}\n" + clean(slurp(os.path.join(out, name))))
+            path = os.path.join(out, name)
+            if os.path.isdir(path):
+                for note in sorted(os.listdir(path)):
+                    pieces.append(f"### product {name}/{note}\n" +
+                                  clean(slurp(os.path.join(path, note))))
+                continue
+            pieces.append(f"### product {name}\n" + clean(slurp(path)))
         pieces.append("### log transport.json\n" +
                       clean(slurp(os.path.join(log, "transport.json"))))
         return "\n".join(pieces)

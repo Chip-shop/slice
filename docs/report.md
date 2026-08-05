@@ -1293,3 +1293,18 @@ disable iff 编码按前件拍采样,严格 SVA 会中止之)——论文配图�
 refuted 无 trace 文件(判决早于 trace 功能,FIX-7 回放不重试故永不补)。
 补法二选一:一次 coral 强制重判(~35 min,新 --log)或工具加"驳倒判决
 缺 trace 即重试"规则。列冻结跑同批;案例①的唯一缺口。
+
+## 二十一、产物目录分层(2026-08-05)
+
+裁定(Leiqi):Tier-1 与 Tier-2 不再混放——`Result/<bench>Spec/` 根目录只放
+`*_spec.sv`,全部 `*_notes.md` 移入 `Tier2/` 子目录(实测混放时 PLENA_full
+215 个 spec 淹在 3940 个 notes 里)。纯布局改动:三类 tier2 计数、headline
+口径逐字节不变(验收员用 HEAD 与新二进制在 20 个单元语料上对账,62/62 产物
+除约定指针改写外零差异)。陈旧清扫扫两层且根目录残留旧 notes 计入 stale 自动
+迁移;二次运行逐字节一致且 stale=0;对抗检查(外来文件入 Tier2/、外来子目录、
+模块名恰为 Tier2)全部拒绝或无冲突。现有六个 Result 目录已机械搬移
+(coral 1304 / PLENA_full 3940 / tiny-tpu 89,逐一核数)。开发与验收背对背
+(dev + 独立验收 COMMIT-READY);验收顺手把 concat_m1_check.py:23-25 与
+test_property_transport.cpp:1064 的历史中文注释按"触碰即转英文"转换。
+非阻塞遗留:根目录若有恰名为 `Tier2` 的普通文件,守卫容忍后在 create_directories
+处以原始 filesystem 错误退出(非零退出、无静默错产物)——记队列待加一行拒绝文案。

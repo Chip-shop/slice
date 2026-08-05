@@ -293,3 +293,13 @@ PLAN-2d 复审列出的运行期缺陷,在证明轮武装之前逐条修掉。�
   `log/transport.json` 与改前二进制(HEAD 源码重新编译得到)**逐字节相同**
   (`diff -r`,67 个文件,只有 stderr 里的绝对路径按目录名不同);
   concat_m1_check D 段(对 HEAD 录制的基线)照常全过。
+
+## 布局修订(2026-08-05,裁定:Leiqi)
+
+本文正文描述的平铺布局(`Result/<bench>Spec/` 下 spec.sv 与 notes.md 混放)
+已修订:notes 文件全部改写到 `Result/<bench>Spec/Tier2/` 子目录,根目录只放
+`*_spec.sv`。指针相应改写(spec.sv 头部指 `Tier2/<stem>_notes.md`,notes 指
+`../<stem>_spec.sv`);陈旧清扫扫两层,根目录残留的旧 notes 当 stale 删除
+(老产物目录下次 run 自我迁移);refuseUnlessOurs 认识且只认识 Tier2/ 子目录。
+计数口径零变化(与 HEAD 二进制在全部 20 个单元语料上逐字节对账,62/62 产物
+仅指针差异)。正文行(28/96/177 一带)不改写,以本节为准。
