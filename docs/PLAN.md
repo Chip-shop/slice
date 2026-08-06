@@ -385,3 +385,10 @@ ebmc,`tl_master_..._spec` **整芯片网表下 7 秒内 parse+typecheck+synthesi
 5. **case study 与后续工作**:Local_P case study 具体形态待 Leiqi 定义
    (留洞,勿按博后2号 2026-08-06 的猜测施工);引理反哺整机归此。
 6. **冻结跑:再看**。
+
+## 压轴项标记(2026-08-06,导师要求)
+
+**不一致深挖 = 前置全部完成后的论文极重要部分**。依赖链:工具修好 →
+coral 重判(新二进制一趟出 trace+discharge+产物)→ coral 12 条按 PLENA
+规格裁定 → 全部根因写成调查级档案(现象→波形→定位→波及圈→修复建议)→
+外部确认文本(coral 上游 issue 草稿先备,提报时机 Leiqi 定;PLENA 内部渠道)。
