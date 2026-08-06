@@ -369,3 +369,7 @@ ebmc,`tl_master_..._spec` **整芯片网表下 7 秒内 parse+typecheck+synthesi
    ②每个模块判决分三档——无条件成立(所用担保全部 proved)/条件于被驳担保
    (即 R2 类波及圈)/条件于未决担保。纯 verdicts.json 后处理,不涉证明引擎;
    实现前可先用脚本按需出数。
+
+4. **作者 assume 内部驱动守卫**:作者写的 assume 若其信号在芯片内部有驱动者,
+   现状是各落点静默保持 assume 且可作前提(自我担保陷阱,ModuleSpec.cpp:1432)。
+   语料 18 条均只读芯片输入,未受影响。待裁定:警告 or 在驱动者处翻 assert。
