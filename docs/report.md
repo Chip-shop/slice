@@ -1409,3 +1409,24 @@ derived_premise_netlist_unit.sv 抄真网表出身,旧二进制必失败。
 的 ARTIFACT 预期升格为 GENUINE/C5(下溢),分割变 12/0/0/0,报 Leiqi
 终裁。**本日 tpu 重试用的是修复前二进制,其前提集差异按指纹规则在该轮
 重判中自然清算。
+
+### §二十三补·开奖(2026-08-06 夜)
+
+600s 重试:6 条模块超时**无一转化**(60s→600s 十倍预算,全部仍超时;
+预登记可能性③),整机唯一落点同样超时。状态与归档 55 落地逐条零差,
+0 refuted、0 新 trace。新机制看点:6 份 proved 副本中 3 份
+premise_tier=conditional-undecided(所赖担保的讨账方自身超时未决)——
+tpu 证明成色弱于 coral(彼处 19/19 unconditional),旧账不可见,如实入账。
+另 driven_elsewhere=5:tpu 亦有耦合核心状态的作者 assume,同 coral 情形。
+结论:tpu 的墙不是预算问题,是模块规模问题(ub_inst 等大件);候补路径
+为 spec-gaps.md 的 T 系新条目(更小落点)而非继续加时。
+
+### §二十五预登记:coral 全轮重判(修复后二进制 4cf4fd3,写于开跑之前)
+
+目的:W2b 修复后的正式重判,capacity 假警报按 §二十四 诊断预期升格。
+预期:①frontend 各判决新增钳位前提("2 fed at this instance"),环境
+指纹变化属预期(全新 --log 从零判);②capacity refuted 且反例
+queue_capacity_i 全程 ≤8、机制为 4 位减法下溢(→提案改判 GENUINE/C5,
+分割 12/0/0/0,待 Leiqi 终裁);③其余 11 条 refuted 结论不变;3 proved
+/4 bounded-clean 结论不变;④12/12 trace、discharge.json、premise_tier
+齐备。偏差如实入账。
