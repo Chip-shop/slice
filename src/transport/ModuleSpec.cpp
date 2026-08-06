@@ -1,5 +1,7 @@
 #include "ModuleSpec.h"
 
+#include "Discharge.h"
+
 #include "../frontend/ElaboratedDesign.h"
 
 #include <util/bitvector_types.h>
@@ -844,6 +846,18 @@ std::string proofBody(const ModuleSpecOptions& options,
                       const Transport& transport, bool assumedHere,
                       const std::string& content,
                       const std::string& environment) {
+    // AN ASSUMED ENTRY HAS NO VERDICT OF ITS OWN, and the discharge report is
+    // what it has instead: which instances were asked the same sentence as an
+    // obligation, and what they answered. Asked BEFORE the stored record,
+    // because the two can disagree -- a landing asserted yesterday and
+    // assumed today has a verdict in the file that was decided about a
+    // different role, and printing it here would tell a reader an engine
+    // proved something of this module that this module was never asked.
+    if (assumedHere && options.discharge != nullptr) {
+        const auto* record = options.discharge->at(transport.instance,
+                                                   transport.property);
+        if (record != nullptr) return dischargeSentence(*record);
+    }
     auto found = options.proofs.find(
         proofKey(transport.instance, transport.property));
     if (found != options.proofs.end()) {
@@ -869,6 +883,55 @@ std::string proofBody(const ModuleSpecOptions& options,
                "asserted)";
     return "unknown (not attempted: no engine has been asked; run with "
            "--prove)";
+}
+
+// The `proof:' comment, at the file's column limit.
+//
+// WRAPPED ONLY FOR THE DISCHARGE SENTENCE, and the exception is the point.
+// That sentence names an INSTANCE PATH, which on a chip is most of a line
+// before a word of prose is written; every other `proof:' line is a status
+// and a detail whose bytes are pinned by a recorded baseline, and rewrapping
+// them would change files that no ruling asked to change. A refutation's
+// detail also carries a path to its counterexample, and a path a reader has
+// to reassemble from two lines before pasting it is worse than a long line.
+//
+// A single word longer than the room left is written whole and overflows: an
+// instance path broken across two lines is not an instance path.
+void writeProofComment(std::ostream& out, const std::string& body, bool wrap) {
+    static const std::string kFirst = "  // proof: ";
+    static const std::string kMore = "  //   ";
+    const std::size_t kColumns = 79;
+
+    if (!wrap || kFirst.size() + body.size() <= kColumns) {
+        out << kFirst << body << "\n";
+        return;
+    }
+
+    std::istringstream words(body);
+    std::string word, line = kFirst;
+    bool empty = true;
+    while (words >> word) {
+        // A PARENTHESISED ASIDE IS ONE WORD. `(+2 more sites)' broken across
+        // the wrap reads as two half-sentences, and the aside is the part a
+        // reader skims for; the sentence is short enough that keeping it
+        // whole never costs a third line.
+        if (word.front() == '(' && word.back() != ')') {
+            std::string rest;
+            while (words >> rest) {
+                word += ' ' + rest;
+                if (rest.back() == ')') break;
+            }
+        }
+        if (!empty && line.size() + 1 + word.size() > kColumns) {
+            out << line << "\n";
+            line = kMore;
+            empty = true;
+        }
+        if (!empty) line += " ";
+        line += word;
+        empty = false;
+    }
+    out << line << "\n";
 }
 
 // The Tier-2 entry for a landing that arrived but not whole, or whose printed
@@ -1443,14 +1506,14 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             auto text = printedProperty(*row, ns);
             auto environmentAt =
                 options.environmentFingerprint.find(row->instance);
-            out << "  // proof: "
-                << proofBody(options, *row, assume,
-                             text ? fingerprint(*text) : std::string(),
-                             environmentAt ==
-                                     options.environmentFingerprint.end()
-                                 ? std::string()
-                                 : environmentAt->second)
-                << "\n";
+            writeProofComment(
+                out,
+                proofBody(options, *row, assume,
+                          text ? fingerprint(*text) : std::string(),
+                          environmentAt == options.environmentFingerprint.end()
+                              ? std::string()
+                              : environmentAt->second),
+                assume && options.discharge != nullptr);
             // tier1() asked the same question before this landing was put in
             // this bucket, so a failure here means the two have drifted --
             // and the file must not be written half-formed either way.

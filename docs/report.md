@@ -1308,3 +1308,23 @@ refuted 无 trace 文件(判决早于 trace 功能,FIX-7 回放不重试故永�
 test_property_transport.cpp:1064 的历史中文注释按"触碰即转英文"转换。
 非阻塞遗留:根目录若有恰名为 `Tier2` 的普通文件,守卫容忍后在 create_directories
 处以原始 filesystem 错误退出(非零退出、无静默错产物)——记队列待加一行拒绝文案。
+
+## 二十二、讨账机制落地(2026-08-06)
+
+施工单 1 号完工。三件:①`log/<BENCH>/discharge.json`——每条被用作前提的
+assume 副本一条记录(消费实例、同名 assert 落点及判决、四分类
+host-promise/proved/refuted/undecided,优先级 refuted>proved>undecided,
+bounded-clean 不升格);②产物 assume 行回填四种句式(trusted host promise /
+trusted author's assumption / undecided at X / discharged at X: proved|REFUTED
+(+N more sites));③判决新增 additive 字段 premise_tier 三档
+(unconditional / conditional-refuted / conditional-undecided),指纹与退休
+零接触。守卫:内部驱动的作者 assume 响亮披露(裁定 2026-08-06:工具完全
+信任用户 spec——不报错不翻转,仅把信任对象写对)。
+
+验收(独立,盲测对抗):COMMIT-READY 零阻塞。要点:与 HEAD 二进制在
+29 语料×两模式全 diff,唯一变化=新文件+additive 字段+88 行 assume 句式;
+伪造判决重生成跟随 verdicts.json 无缓存;多消费者同担保三处齐印 REFUTED
+(blackbox_unit 现成例:被驳担保正被三实例享用——机制第一天即见效);
+套件 4/4、72/72、823/823(+83)、84/84。非阻塞已知项:plain 重生成后
+verdicts.json 内 premise_tier 可能陈旧于 discharge.json(discharge.json
+恒新鲜,--prove 时二者一致)——文档事项,记此为准。

@@ -246,6 +246,16 @@ struct SignalFate {
     FallFact fall = FallFact::NotAsked;
     RoleFact role = RoleFact::Observation;
 
+    // Does this instance DRIVE the signal, rather than receive it?
+    //
+    // The same fact Transport::isAssumptionHere is the conjunction of -- set
+    // at the three places carry() concludes it, and set there so that a
+    // reader who has been told a property is an obligation of this module can
+    // be told WHICH signal makes it one. Nothing decides anything by it: it
+    // is the per-signal record behind a per-property flag that already
+    // existed.
+    bool driven = false;
+
     // What can be shown to somebody reading a notice: the computed term, the
     // hop list of a sequential path, or which bits the port does carry.
     std::string witness;
@@ -740,6 +750,58 @@ Transport transportDown(const automaton::Monitor&, const InstanceEdge&,
 // everything else treats as a report is a gate here.
 bool usableAsAssumption(const Transport&);
 
+// AN AUTHORED `assume' OVER A NET THE DESIGN ITSELF DRIVES.
+//
+// The two sources of an assumption are not equal. A landing that is an
+// assumption BY DIRECTION cannot be anything else: the module receives every
+// signal the property names, so it cannot violate it, and nothing inside owes
+// it. A landing that is an assumption only because the boundary author wrote
+// the keyword is different -- if the same sentence had been written `assert'
+// it would have become an obligation of the instance that drives it, and an
+// engine would have been asked. Written `assume', it is granted at every
+// landing, including at that driver, and nobody is ever asked.
+//
+// RULED (Leiqi, 2026-08-06): the tool trusts the user's specification. This
+// is not an error, nothing is flipped, and the landing stays an assumption
+// everywhere it reaches, in this run and in every run. The entry may be a
+// deliberate environment model that the design happens to satisfy internally,
+// and only its author can say. So this REPORTS, and reports as pure
+// information -- what it must not do is stay invisible, because an assumption
+// nobody was asked to discharge does not show up in a proof table at all.
+//
+// The direction machinery decides it and no new analysis is invented: an
+// authored assume whose `isAssumptionHere' is false at some landing names a
+// signal that landing's instance drives, which is exactly the condition
+// `would have been an obligation there if it were an assert'.
+struct AuthoredAssumeOverDriven {
+    std::string property;
+    // The instance that drives it -- the owner the tool is not asking.
+    std::string instance;
+    std::string module;
+    // One signal the property names that this instance drives, as the design
+    // shows it. The first, when several do; empty if the per-signal record
+    // cannot name one.
+    std::string signal;
+};
+
+// Every (authored assume, driving instance) pair in a run, sorted by property
+// and then by instance so a run's report and its manifest read the same.
+std::vector<AuthoredAssumeOverDriven> authoredAssumesOverDriven(
+    const std::vector<Transport>&);
+
+// The warning, one block per pair. Prominent by construction: every line is
+// prefixed `warning:' so it survives being interleaved with an engine's own
+// output, and it says outright that nothing changed, so nobody reads it as a
+// verdict.
+//
+// `recorded' is whether this run writes a manifest at all. A run given no
+// `--log', no `--json' and no `--json-out' writes none, and the block then
+// leaves out the line pointing at it rather than sending a reader to a file
+// that was never created.
+void warnAuthoredAssumesOverDriven(
+    const std::vector<AuthoredAssumeOverDriven>&, std::ostream&,
+    bool recorded = true);
+
 // Re-root a transported monitor onto a standalone elaboration of the child.
 //
 // Transport leaves the monitor's atoms named the way the PARENT's elaboration
@@ -784,8 +846,14 @@ void writeText(const std::vector<Transport>&, std::ostream&);
 // accounting entirely. That is the exact shape of silent shrinkage the
 // manifest exists to make impossible: the universe would quietly get smaller
 // and every ratio computed against it would quietly get better.
+// `driven' is the guard's ledger: the authored assumptions this run found
+// over nets the design drives. Written into the manifest ONLY when it is
+// non-empty -- an absent key is the ordinary case and means none was found,
+// and every manifest a run wrote before the guard existed stays byte for byte
+// what it was.
 void writeJson(const std::vector<Transport>&, std::ostream&,
-               const std::vector<automaton::UnsupportedProperty>& refused = {});
+               const std::vector<automaton::UnsupportedProperty>& refused = {},
+               const std::vector<AuthoredAssumeOverDriven>& driven = {});
 
 }  // namespace transport
 }  // namespace veval

@@ -1456,6 +1456,7 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
             // destination
 
             carried.mentionsDriven = true;
+            fate.driven = true;
             fate.edge.kind = EdgeFact::Kind::AlreadyLocal;
             fate.childPort = fate.parentSignal;
             fate.through = BindingKind::Whole;
@@ -1484,9 +1485,10 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
 
             if (inverse.driven.count(
                     to_symbol_expr(whole->second).get_identifier()) ||
-                inverse.drivenKeys.count(key))
+                inverse.drivenKeys.count(key)) {
                 carried.mentionsDriven = true;
-            else if (!globalClockOrReset(fate.childPort))
+                fate.driven = true;
+            } else if (!globalClockOrReset(fate.childPort))
                 carried.mentionsArriving = true;
 
             carried.substitution.emplace(identifier, replacement);
@@ -1542,9 +1544,10 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
                                                    run.wholeSignal,
                                                    wholeRead});
                         if (inverse.driven.count(run.port.get_identifier()) ||
-                            inverse.drivenKeys.count(key))
+                            inverse.drivenKeys.count(key)) {
                             carried.mentionsDriven = true;
-                        else if (!globalClockOrReset(
+                            fate.driven = true;
+                        } else if (!globalClockOrReset(
                                      display(run.port.get_identifier())))
                             carried.mentionsArriving = true;
                         fate.childPort =
@@ -1801,6 +1804,90 @@ bool usableAsAssumption(const Transport& transport) {
     // header: a wrong assumption is the one error that makes proofs pass.
     if (!transport.roundTrips) return false;
     return transport.isAssumption || transport.isAssumptionHere;
+}
+
+std::vector<AuthoredAssumeOverDriven> authoredAssumesOverDriven(
+    const std::vector<Transport>& transports) {
+    std::vector<AuthoredAssumeOverDriven> found;
+    for (const auto& transport : transports) {
+        // The author's keyword is the whole reason this landing is an
+        // assumption. A reset contract is excluded because it is not an
+        // always-assumption at all -- it is an initial-instant premise, and
+        // it is STATED at a boundary about signals the design drives as a
+        // matter of course.
+        if (!transport.isAssumption || transport.isResetContract) continue;
+        if (transport.result == TransportResult::Blocked) continue;
+        // The same gate usableAsAssumption applies: a landing whose round
+        // trip failed is not certified, so what it does or does not name is
+        // not a fact worth warning about.
+        if (!transport.roundTrips) continue;
+        // ... and this is the direction fact, unchanged: every signal
+        // arriving through an input means nothing here drives it.
+        if (transport.isAssumptionHere) continue;
+
+        AuthoredAssumeOverDriven pair;
+        pair.property = transport.property;
+        pair.instance = transport.instance;
+        pair.module = transport.module;
+        for (const auto& fate : transport.fates)
+            if (fate.driven) {
+                pair.signal = fate.childPort.empty() ? fate.parentSignal
+                                                     : fate.childPort;
+                break;
+            }
+        found.push_back(std::move(pair));
+    }
+    std::sort(found.begin(), found.end(),
+              [](const AuthoredAssumeOverDriven& a,
+                 const AuthoredAssumeOverDriven& b) {
+                  return a.property == b.property ? a.instance < b.instance
+                                                  : a.property < b.property;
+              });
+    return found;
+}
+
+void warnAuthoredAssumesOverDriven(
+    const std::vector<AuthoredAssumeOverDriven>& driven, std::ostream& out,
+    bool recorded) {
+    for (const auto& pair : driven) {
+        // One fact per line, and the two long names on lines of their own: a
+        // chip's property and instance paths are most of a terminal width by
+        // themselves, and a warning nobody can read is a warning nobody acts
+        // on.
+        out << "warning: AUTHORED ASSUME OVER A NET THIS DESIGN DRIVES\n"
+            << "warning:   property: " << pair.property << "\n"
+            << "warning:   driver:   " << pair.instance << " : "
+            << pair.module << "\n"
+            << "warning:   drives:   "
+            << (pair.signal.empty() ? "a signal this property names"
+                                    : pair.signal)
+            << "\n"
+            << "warning:   An `assert' of the same sentence would have been "
+               "an obligation\n"
+            << "warning:   there and an engine would have been asked. "
+               "Written `assume' it\n"
+            << "warning:   is granted instead -- at that driver, and "
+               "everywhere else it\n"
+            << "warning:   lands.\n"
+            // INFORMATION, NOT A DEFECT (ruling, Leiqi, 2026-08-06). The
+            // tool takes the specification as its author wrote it: this is
+            // not an error, nothing is flipped, and no run behaves
+            // differently for having been told. It is said because an
+            // assumption nobody was asked to discharge is otherwise
+            // invisible to a reader of a proof table.
+            << "warning:   NOTHING CHANGED, HERE OR ANYWHERE. The tool takes "
+               "the boundary\n"
+            << "warning:   specification as written; this is information "
+               "about what is\n"
+            << "warning:   trusted, not a defect and not a refusal.\n";
+        if (recorded)
+            out << "warning:   The pair is in the manifest under "
+                   "`authored_assume_over_driven'.\n";
+    }
+    if (!driven.empty())
+        out << "warning: " << driven.size() << " authored assumption landing"
+            << (driven.size() == 1 ? "" : "s")
+            << " over nets the design drives.\n";
 }
 
 automaton::Monitor rerootToChild(const Transport& transport,
@@ -2321,13 +2408,28 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
 }
 
 void writeJson(const std::vector<Transport>& transports, std::ostream& out,
-               const std::vector<automaton::UnsupportedProperty>& refused) {
+               const std::vector<automaton::UnsupportedProperty>& refused,
+               const std::vector<AuthoredAssumeOverDriven>& driven) {
     out << "{\n \"excluded\": [";
     for (std::size_t i = 0; i < refused.size(); i++)
         out << (i ? ",\n  " : "\n  ")
             << "{\"property\": \"" << escape(refused[i].property)
             << "\", \"reason\": \"" << escape(refused[i].reason) << "\"}";
     out << (refused.empty() ? "" : "\n ") << "],\n";
+    // THE GUARD'S LEDGER, and only when it has something in it. A run that
+    // found none writes the manifest it always wrote, which is what keeps
+    // every recorded baseline in test/tools/ a statement about transport
+    // rather than about this key.
+    if (!driven.empty()) {
+        out << " \"authored_assume_over_driven\": [\n";
+        for (std::size_t i = 0; i < driven.size(); i++)
+            out << "  {\"property\": \"" << escape(driven[i].property)
+                << "\", \"instance\": \"" << escape(driven[i].instance)
+                << "\", \"module\": \"" << escape(driven[i].module)
+                << "\", \"signal\": \"" << escape(driven[i].signal) << "\"}"
+                << (i + 1 == driven.size() ? "\n" : ",\n");
+        out << " ],\n";
+    }
     out << " \"transports\": [\n";
     for (std::size_t i = 0; i < transports.size(); i++) {
         const auto& transport = transports[i];

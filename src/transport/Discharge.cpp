@@ -1,0 +1,374 @@
+#include "Discharge.h"
+
+#include <util/namespace.h>
+
+#include <algorithm>
+#include <ostream>
+#include <set>
+
+namespace veval {
+namespace transport {
+
+namespace {
+
+// The same escape every JSON writer in this directory uses: quotes and
+// backslashes escaped, newlines spelt, control characters dropped. Local
+// rather than shared because a writer that cannot escape its own strings
+// should not compile, and one copy per file is cheaper than a header.
+std::string escape(const std::string& text) {
+    std::string result;
+    result.reserve(text.size() + 8);
+    for (char ch : text) {
+        if (ch == '"' || ch == '\\')
+            result += '\\', result += ch;
+        else if (ch == '\n')
+            result += "\\n";
+        else if (static_cast<unsigned char>(ch) >= 0x20)
+            result += ch;
+    }
+    return result;
+}
+
+// The four classifications and the three tiers, spelt once. Every reader of
+// this report -- the product's `proof:' line, discharge.json, the run's own
+// summary and test/tools/product_check.py -- reads these exact words.
+const char* const kProved = "proved";
+const char* const kRefuted = "refuted";
+const char* const kUndecided = "undecided";
+const char* const kHostPromise = "host-promise";
+
+const char* const kUnconditional = "unconditional";
+const char* const kConditionalRefuted = "conditional-refuted";
+const char* const kConditionalUndecided = "conditional-undecided";
+
+// Does this landing carry an obligation an engine can be asked about?
+//
+// Exactly prove/ProductProof.cpp's own filter, and it has to stay exactly it:
+// a site listed here that the prover never visits would be a debt nobody owes,
+// and a landing the prover decides that is missing here would be a discharge
+// nobody is told about.
+bool assertCopy(const Transport& transport) {
+    return !transport.isResetContract && isTier1(transport) &&
+           !usableAsAssumption(transport);
+}
+
+// Does this landing name a signal the instance DRIVES?
+//
+// The direction machinery and nothing else: `isAssumptionHere' is false
+// exactly when some observation the property makes did not arrive through an
+// input of this instance, which is to say the instance drives it.
+bool namesDriven(const Transport& transport) {
+    return transport.result != TransportResult::Blocked &&
+           !transport.isResetContract && transport.roundTrips &&
+           !transport.isAssumptionHere;
+}
+
+// Plural that reads: `+1 more site', `+2 more sites'.
+std::string moreSites(std::size_t others) {
+    if (others == 0) return {};
+    return " (+" + std::to_string(others) +
+           (others == 1 ? " more site)" : " more sites)");
+}
+
+std::string plural(std::size_t count, const std::string& one,
+                   const std::string& many) {
+    return std::to_string(count) + " " + (count == 1 ? one : many);
+}
+
+}  // namespace
+
+const DischargeRecord* DischargeReport::at(const std::string& instance,
+                                           const std::string& property) const {
+    auto found = records.find(proofKey(instance, property));
+    return found == records.end() ? nullptr : &found->second;
+}
+
+DischargeReport dischargeReport(
+    const std::vector<Transport>& transports,
+    const std::map<std::string, ProofLine>& verdicts,
+    const std::map<std::string, std::string>& environmentFingerprint,
+    const namespacet& ns) {
+    DischargeReport report;
+
+    // THE REPLAY GATE, and it is the product's gate rather than a second one.
+    // A stored verdict speaks for a landing only when the sentence it was
+    // decided against and the environment it was decided in are still the
+    // ones this run computes; otherwise the landing is undecided, which is
+    // what the `proof:' line says too. Two implementations of this rule would
+    // eventually put `proved' in one file and `retired' in the other about
+    // the same landing.
+    auto settle = [&](const Transport& transport) {
+        DischargeSite site{transport.instance, "unknown",
+                           "not attempted: no engine has been asked; run "
+                           "with --prove"};
+        auto found =
+            verdicts.find(proofKey(transport.instance, transport.property));
+        if (found == verdicts.end()) return site;
+        if (found->second.content != propertyFingerprint(transport, ns)) {
+            site.detail =
+                "not attempted: property text changed since last verdict";
+            return site;
+        }
+        auto environment = environmentFingerprint.find(transport.instance);
+        const auto& here = environment == environmentFingerprint.end()
+                               ? std::string()
+                               : environment->second;
+        if (found->second.environment != here) {
+            site.detail =
+                "not attempted: the environment it was proved in changed "
+                "since last verdict";
+            return site;
+        }
+        site.status = found->second.status;
+        site.detail = found->second.detail;
+        return site;
+    };
+
+    // PASS 1 -- every asserted copy, by property; and every instance that
+    // drives what a property names and was never asked to assert it there.
+    std::map<std::string, std::map<std::string, DischargeSite>> byProperty;
+    std::map<std::string, std::set<std::string>> drivenNoAssert;
+    std::map<std::string, DischargeSite> settled;
+    for (const auto& transport : transports) {
+        if (assertCopy(transport)) {
+            auto site = settle(transport);
+            settled.emplace(proofKey(transport.instance, transport.property),
+                            site);
+            // Keyed by instance, so a property that reaches one instance by
+            // two routes is one site rather than two: the verdict record is
+            // keyed the same way, and one landing cannot owe its own debt
+            // twice.
+            byProperty[transport.property].emplace(transport.instance,
+                                                   std::move(site));
+        } else if (namesDriven(transport)) {
+            // An owner exists here and was not asked: the boundary author
+            // wrote `assume', or the landing has no spelling as a property of
+            // this module. Advisory -- see DischargeRecord::internallyDriven.
+            drivenNoAssert[transport.property].insert(transport.instance);
+        }
+    }
+
+    // PASS 2 -- one record per assumed copy. The set is usableAsAssumption(),
+    // which is the set an attempt is actually fed, so every premise the
+    // prover grants has a record here and none is invented.
+    for (const auto& transport : transports) {
+        if (transport.isResetContract) continue;
+        if (!usableAsAssumption(transport)) continue;
+
+        DischargeRecord record;
+        record.property = transport.property;
+        record.instance = transport.instance;
+
+        auto found = byProperty.find(transport.property);
+        if (found != byProperty.end())
+            for (const auto& [instance, site] : found->second)
+                record.discharge.push_back(site);
+
+        bool anyRefuted = false, anyProved = false;
+        for (const auto& site : record.discharge) {
+            if (site.status == kRefuted) anyRefuted = true;
+            // `bounded-clean' is not a proof and never becomes one here. A
+            // property whose only decided copy is bounded-clean is undecided,
+            // which is what a reader standing on it needs to be told.
+            if (site.status == kProved) anyProved = true;
+        }
+        record.classification = record.discharge.empty() ? kHostPromise
+                                : anyRefuted             ? kRefuted
+                                : anyProved              ? kProved
+                                                         : kUndecided;
+
+        auto driven = drivenNoAssert.find(transport.property);
+        if (driven != drivenNoAssert.end())
+            record.internallyDriven.assign(driven->second.begin(),
+                                           driven->second.end());
+
+        // COUNTED ONLY WHEN IT IS A NEW LANDING. A property can reach one
+        // instance by two routes and transportAll keeps both rows; they are
+        // one landing, they share one verdict and one key, and counting the
+        // second would make the run's summary disagree with the file it is a
+        // summary of.
+        const auto classification = record.classification;
+        const bool drivenElsewhere = !record.internallyDriven.empty();
+        if (!report.records
+                 .emplace(proofKey(transport.instance, transport.property),
+                          std::move(record))
+                 .second)
+            continue;
+
+        if (classification == kProved) report.proved++;
+        else if (classification == kRefuted) report.refuted++;
+        else if (classification == kUndecided) report.undecided++;
+        else report.hostPromise++;
+        if (drivenElsewhere) report.drivenElsewhere++;
+    }
+
+    // PASS 3 -- what each decided verdict stood on.
+    //
+    // The premises of an attempt at an instance are every landing THERE that
+    // is usable as an assumption (prove/ProductProof.cpp), which is every
+    // record built above with that instance. The tier is the worst of their
+    // classifications, and a host promise is not a defect: it is trust the
+    // record discloses, so it never degrades a tier.
+    std::map<std::string, std::vector<const DischargeRecord*>> premisesAt;
+    for (const auto& [key, record] : report.records)
+        premisesAt[record.instance].push_back(&record);
+
+    for (const auto& transport : transports) {
+        if (!assertCopy(transport)) continue;
+        const auto key = proofKey(transport.instance, transport.property);
+        auto site = settled.find(key);
+        // Undecided verdicts get no tier. A tier is a statement about what a
+        // RESULT stood on, and `unknown' is not a result: writing
+        // `unconditional' on a landing no engine ever reached would put the
+        // word in a table under a row that established nothing.
+        if (site == settled.end() || site->second.status == "unknown") continue;
+        if (report.premiseTier.count(key) != 0) continue;
+
+        bool anyRefuted = false, anyUndecided = false;
+        auto premises = premisesAt.find(transport.instance);
+        if (premises != premisesAt.end())
+            for (const auto* premise : premises->second) {
+                if (premise->classification == kRefuted) anyRefuted = true;
+                else if (premise->classification == kUndecided)
+                    anyUndecided = true;
+            }
+
+        const std::string tier = anyRefuted     ? kConditionalRefuted
+                                 : anyUndecided ? kConditionalUndecided
+                                                : kUnconditional;
+        report.premiseTier.emplace(key, tier);
+        if (tier == kUnconditional) report.unconditional++;
+        else if (tier == kConditionalRefuted) report.conditionalRefuted++;
+        else report.conditionalUndecided++;
+    }
+
+    return report;
+}
+
+std::string dischargeSentence(const DischargeRecord& record) {
+    // No site is what MAKES a host promise, so the two tests are one test.
+    // Written as one so that a record built by hand -- a test, a future
+    // caller -- cannot ask this function to name a site that is not there.
+    if (record.classification == kHostPromise || record.discharge.empty()) {
+        // TRUSTED EITHER WAY, AND THE FILE MUST SAY WHICH (ruling, Leiqi,
+        // 2026-08-06). Both are trust and neither is a defect -- the tool
+        // takes the specification as written -- but `no internal owner' is a
+        // claim about the design, and it is false when something inside
+        // drives what the property names. Such an entry is trusted because
+        // its AUTHOR wrote `assume', which is a different reason, and a
+        // reader deciding whether to believe it wants the real one.
+        if (!record.internallyDriven.empty())
+            return "assumed here; trusted (author's assumption)";
+        return "assumed here; trusted (host promise, no internal owner)";
+    }
+
+    // WHICH SITE THE LINE NAMES: the one that decided the classification. A
+    // refutation wins over a proof of the same property elsewhere -- a reader
+    // standing on this assumption is standing on a counterexample, and the
+    // line has to say where it is rather than name the module that happened
+    // to sort first.
+    const DischargeSite* decisive = &record.discharge.front();
+    for (const auto& site : record.discharge)
+        if ((record.classification == kRefuted && site.status == kRefuted) ||
+            (record.classification == kProved && site.status == kProved)) {
+            decisive = &site;
+            break;
+        }
+
+    const auto others = moreSites(record.discharge.size() - 1);
+    if (record.classification == kRefuted)
+        return "assumed here; discharged at " + decisive->instance +
+               ": REFUTED" + others;
+    if (record.classification == kProved)
+        return "assumed here; discharged at " + decisive->instance +
+               ": proved" + others;
+    return "assumed here; undecided at " + decisive->instance + others;
+}
+
+void writeJson(const DischargeReport& report, std::ostream& out) {
+    // Sorted by property and then by instance -- the order a reader chasing
+    // one boundary property wants, and a fixed one, so two regenerations of
+    // the same run write the same bytes.
+    std::vector<const DischargeRecord*> ordered;
+    ordered.reserve(report.records.size());
+    for (const auto& [key, record] : report.records) ordered.push_back(&record);
+    std::sort(ordered.begin(), ordered.end(),
+              [](const DischargeRecord* a, const DischargeRecord* b) {
+                  return a->property == b->property
+                             ? a->instance < b->instance
+                             : a->property < b->property;
+              });
+
+    out << "{\n \"discharge\": [\n";
+    for (std::size_t i = 0; i < ordered.size(); i++) {
+        const auto& record = *ordered[i];
+        out << "  {\"property\": \"" << escape(record.property)
+            << "\", \"instance\": \"" << escape(record.instance)
+            << "\", \"classification\": \"" << escape(record.classification)
+            << "\", \"discharge\": [";
+        for (std::size_t s = 0; s < record.discharge.size(); s++)
+            out << (s ? ", " : "") << "{\"instance\": \""
+                << escape(record.discharge[s].instance) << "\", \"status\": \""
+                << escape(record.discharge[s].status) << "\", \"detail\": \""
+                << escape(record.discharge[s].detail) << "\"}";
+        out << "], \"internally_driven\": [";
+        for (std::size_t d = 0; d < record.internallyDriven.size(); d++)
+            out << (d ? ", " : "") << "\"" << escape(record.internallyDriven[d])
+                << "\"";
+        out << "]}" << (i + 1 == ordered.size() ? "\n" : ",\n");
+    }
+    out << " ],\n \"premise_tiers\": [\n";
+    std::size_t written = 0;
+    for (const auto& [key, tier] : report.premiseTier) {
+        auto tab = key.find('\t');
+        out << "  {\"instance\": \"" << escape(key.substr(0, tab))
+            << "\", \"property\": \""
+            << escape(tab == std::string::npos ? std::string()
+                                               : key.substr(tab + 1))
+            << "\", \"tier\": \"" << escape(tier) << "\"}"
+            << (++written == report.premiseTier.size() ? "\n" : ",\n");
+    }
+    out << " ],\n \"summary\": {\"proved\": " << report.proved
+        << ", \"refuted\": " << report.refuted << ", \"undecided\": "
+        << report.undecided << ", \"host_promise\": " << report.hostPromise
+        << ", \"driven_elsewhere\": " << report.drivenElsewhere
+        << ", \"unconditional\": " << report.unconditional
+        << ", \"conditional_refuted\": " << report.conditionalRefuted
+        << ", \"conditional_undecided\": " << report.conditionalUndecided
+        << "}\n}\n";
+}
+
+void writeText(const DischargeReport& report, std::ostream& out,
+               bool recorded) {
+    if (report.records.empty() && report.premiseTier.empty()) return;
+
+    out << "discharge: " << plural(report.records.size(), "assumed landing",
+                                   "assumed landings")
+        << " -- " << report.proved << " proved, " << report.refuted
+        << " REFUTED, " << report.undecided << " undecided, "
+        << report.hostPromise << " host promise"
+        << (report.hostPromise == 1 ? "" : "s") << "\n";
+    // The one number a reader must not have to derive. `host promise' says
+    // there is no internal owner, and that sentence is false for a landing
+    // whose property something inside the design drives -- an authored
+    // `assume' over a driven net, or a landing with no spelling of its own.
+    // Those are the ones the product calls the author's assumptions instead.
+    if (report.drivenElsewhere != 0) {
+        out << "discharge: " << report.drivenElsewhere
+            << " of those name a net an instance inside the design drives "
+               "and was never asked to assert -- trusted as the author's "
+               "assumption";
+        out << (recorded ? ", listed under `internally_driven' in "
+                           "discharge.json\n"
+                         : "\n");
+    }
+    out << "premise tiers: "
+        << plural(report.premiseTier.size(), "decided verdict",
+                  "decided verdicts")
+        << " -- " << report.unconditional << " unconditional, "
+        << report.conditionalRefuted << " conditional-refuted, "
+        << report.conditionalUndecided << " conditional-undecided\n";
+}
+
+}  // namespace transport
+}  // namespace veval

@@ -623,7 +623,13 @@ void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
             // a file it points at was rewritten byte-identically, which is a
             // fact about the filesystem and not about the question or the
             // environment.
-            << "\", \"trace\": \"" << escape(line.trace) << "\"}";
+            << "\", \"trace\": \"" << escape(line.trace)
+            // WHAT IT STOOD ON. Additive, always written -- a table that
+            // reads this record must be able to ask every row the question
+            // and get an answer, and the empty string is the answer for a
+            // row that has no verdict to qualify. Not fingerprinted and not
+            // compared: it retires nothing (see ProofLine::premiseTier).
+            << "\", \"premise_tier\": \"" << escape(line.premiseTier) << "\"}";
         first = false;
     }
     out << "\n  ]\n}\n";
@@ -647,7 +653,7 @@ VerdictMap readVerdicts(std::istream& in) {
         at = end + 1;
 
         std::string instance, property, status, detail, content, environment,
-            trace;
+            trace, premiseTier;
         if (!field(object, "instance", instance)) continue;
         if (!field(object, "property", property)) continue;
         if (!field(object, "status", status)) continue;
@@ -666,8 +672,13 @@ VerdictMap readVerdicts(std::istream& in) {
         // is not compared, not fingerprinted and not required -- so a record
         // written before the field existed reads exactly as it always did.
         field(object, "trace", trace);
+        // Read back so a regeneration that writes no new record keeps the
+        // word the deciding run wrote. Every run that computes the discharge
+        // report overwrites it anyway; this is what a run that does not
+        // preserves.
+        field(object, "premise_tier", premiseTier);
         verdicts[veval::transport::proofKey(instance, property)] = {
-            status, detail, content, environment, trace};
+            status, detail, content, environment, trace, premiseTier};
     }
     return verdicts;
 }

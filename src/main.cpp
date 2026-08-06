@@ -14,6 +14,7 @@
 #include "frontend/InstanceHarness.h"
 #include "transport/Certificate.h"
 #include "transport/ConnectionMap.h"
+#include "transport/Discharge.h"
 #include "transport/ModuleSpec.h"
 #include "prove/Environment.h"
 #include "prove/MonitorProof.h"
@@ -113,7 +114,11 @@ void usage() {
            "                   premises name come first, and what the cap cut\n"
            "                   is stated in the file (default 200; 0 = no cap)\n"
            "  --log DIR        transport: write the machine-readable record\n"
-           "                   (transport.json) to DIR; what experiments read\n"
+           "                   to DIR -- transport.json, the verdicts\n"
+           "                   `--prove' decided, and discharge.json: which\n"
+           "                   instance owes each assumption the product\n"
+           "                   grants, and what became of it. What\n"
+           "                   experiments read\n"
            "  --list PATH      freex: where to write the generated names\n"
            "  --memory G       evaluate: cap each attempt at G gigabytes of\n"
            "                   address space; exhaustion is a recorded verdict\n"
@@ -681,8 +686,26 @@ int runTransport(const Invocation& invocation) {
     auto transports = veval::transport::transportAll(set, edges, aliases,
                                                      attribution, blackboxes);
 
+    // THE GUARD, at transport time and before anything is written: an
+    // authored `assume' over a net the design itself drives. It changes
+    // nothing -- the landing stays an assumption everywhere -- and it is said
+    // out loud here, and recorded in the manifest below, because an
+    // assumption nobody can be asked to discharge is exactly what a reader of
+    // a proof table cannot see.
+    auto authoredOverDriven =
+        veval::transport::authoredAssumesOverDriven(transports);
+    // Whether this run writes a manifest at all: without one there is no file
+    // for the block to point at, and a pointer to a file nobody wrote is
+    // worse than no pointer.
+    const bool manifestWritten = !invocation.logDir.empty() ||
+                                 invocation.json ||
+                                 !invocation.jsonOut.empty();
+    veval::transport::warnAuthoredAssumesOverDriven(
+        authoredOverDriven, std::cerr, manifestWritten);
+
     if (invocation.json)
-        veval::transport::writeJson(transports, std::cout, set.unsupported);
+        veval::transport::writeJson(transports, std::cout, set.unsupported,
+                                    authoredOverDriven);
     else
         veval::transport::writeText(transports, std::cout);
 
@@ -784,15 +807,38 @@ int runTransport(const Invocation& invocation) {
         }
 
         for (const auto& [key, line] : fresh) verdicts[key] = line;
-
-        if (!verdictsPath.empty()) {
-            std::filesystem::create_directories(invocation.logDir);
-            std::ofstream file(verdictsPath);
-            veval::prove::writeVerdicts(verdicts, file);
-            std::cerr << "wrote " << verdicts.size() << " verdict(s) to "
-                      << verdictsPath << "\n";
-        }
     }
+
+    // THE DISCHARGE REPORT: which instance owes each assumption this run
+    // grants, and what became of it. Computed once, from the verdicts as they
+    // now stand -- this run's, or the ones a regeneration read back -- and
+    // read by three places, exactly as the environment above is: the
+    // product's `proof:' line on every assumed entry, the run's own summary,
+    // and log/<bench>/discharge.json. One computation, so the three can never
+    // pair the same property differently.
+    namespacet dischargeNs(design.transitionSystem().symbol_table);
+    auto discharge = veval::transport::dischargeReport(
+        transports, verdicts, environmentFingerprint, dischargeNs);
+
+    // WHAT EACH DECIDED VERDICT STOOD ON, written into the record beside it.
+    // Additive: only the landings this run has a tier for are touched, so an
+    // entry from an earlier run with a different property filter keeps the
+    // word that run wrote rather than being blanked by this one.
+    for (const auto& [key, tier] : discharge.premiseTier) {
+        auto found = verdicts.find(key);
+        if (found != verdicts.end()) found->second.premiseTier = tier;
+    }
+
+    if (invocation.prove && !verdictsPath.empty()) {
+        std::filesystem::create_directories(invocation.logDir);
+        std::ofstream file(verdictsPath);
+        veval::prove::writeVerdicts(verdicts, file);
+        std::cerr << "wrote " << verdicts.size() << " verdict(s) to "
+                  << verdictsPath << "\n";
+    }
+
+    veval::transport::writeText(discharge, std::cerr,
+                                !invocation.logDir.empty());
 
     // The PRODUCT: two files per module that received anything -- the Tier-1
     // specification and the Tier-2 notes beside it.
@@ -814,6 +860,7 @@ int runTransport(const Invocation& invocation) {
         productOptions.proofs = verdicts;
         productOptions.environmentFingerprint = environmentFingerprint;
         productOptions.environmentShown = environmentShown;
+        productOptions.discharge = &discharge;
         // RULING 6: the run's own inputs, so a product that prints a
         // package-qualified or `$unit::' name can name the file that declares
         // it. Passed as the invocation gave them -- the derivation is a
@@ -875,8 +922,21 @@ int runTransport(const Invocation& invocation) {
         auto path =
             std::filesystem::path(invocation.logDir) / "transport.json";
         std::ofstream file(path);
-        veval::transport::writeJson(transports, file, set.unsupported);
+        veval::transport::writeJson(transports, file, set.unsupported,
+                                    authoredOverDriven);
         std::cerr << "wrote log to " << path.string() << "\n";
+
+        // AND THE PAIRING, beside it. Written on every run that keeps a log,
+        // proving or regenerating: the assumptions a product grants are the
+        // same assumptions whether or not an engine ran this time, and a
+        // rebuild that dropped the record of who owes them would leave the
+        // product's `proof:' lines pointing at a file that is not there.
+        auto dischargePath =
+            std::filesystem::path(invocation.logDir) / "discharge.json";
+        std::ofstream dischargeFile(dischargePath);
+        veval::transport::writeJson(discharge, dischargeFile);
+        std::cerr << "wrote discharge report to " << dischargePath.string()
+                  << "\n";
     }
 
     // Both forms from one elaboration.
@@ -889,7 +949,8 @@ int runTransport(const Invocation& invocation) {
     // different execution from the one a human checked.
     if (!invocation.jsonOut.empty()) {
         std::ofstream file(invocation.jsonOut);
-        veval::transport::writeJson(transports, file, set.unsupported);
+        veval::transport::writeJson(transports, file, set.unsupported,
+                                    authoredOverDriven);
         std::cerr << "wrote JSON report to " << invocation.jsonOut << "\n";
     }
 
@@ -924,6 +985,15 @@ int runProve(const Invocation& invocation) {
     auto transports = veval::transport::transportAll(
         monitors, edges, aliases, {},
         veval::transport::blackboxInstances(design.transitionSystem(), edges));
+
+    // The same guard `transport' prints, on the same transports. This command
+    // grants the same assumptions to every attempt it makes below, so it owes
+    // a reader the same disclosure.
+    // `prove' writes no manifest at all, so the block leaves out the line
+    // that points at one.
+    veval::transport::warnAuthoredAssumesOverDriven(
+        veval::transport::authoredAssumesOverDriven(transports), std::cerr,
+        false);
 
     namespacet environmentNs(design.transitionSystem().symbol_table);
     auto environment = veval::prove::environment(

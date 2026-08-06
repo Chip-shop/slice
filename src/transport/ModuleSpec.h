@@ -80,6 +80,8 @@ class namespacet;
 namespace veval {
 namespace transport {
 
+struct DischargeReport;
+
 struct ModuleSpecStats {
     std::size_t files = 0;         // <module>_spec.sv written
     std::size_t notes = 0;         // Tier2/<module>_notes.md written
@@ -174,6 +176,19 @@ struct ProofLine {
     // run that decides the property, and it is deliberately NOT part of
     // either fingerprint above -- see writeVerdicts.
     std::string trace;
+    // WHAT THIS VERDICT STOOD ON, in one word: `unconditional',
+    // `conditional-refuted' or `conditional-undecided'. Empty on a landing
+    // that has no verdict to qualify -- an assumption, or an attempt nobody
+    // made.
+    //
+    // Derived rather than decided: it is recomputed from the run's own
+    // discharge report every time (see transport/Discharge.h), so it is a
+    // statement about the premises as they stand now and not a value that
+    // can go stale in the record. It is NOT part of either fingerprint above
+    // and it retires nothing: a proof does not stop being a proof of what it
+    // proved because a premise elsewhere was refuted -- it stops being
+    // unconditional, which is what this word says.
+    std::string premiseTier;
 };
 
 // Key for the verdict map: one landing is one (instance, property) pair.
@@ -244,6 +259,18 @@ struct ModuleSpecOptions {
     // computations agreeing.
     std::map<std::string, std::string> environmentFingerprint;
     std::map<std::string, std::vector<std::string>> environmentShown;
+    // WHAT BECAME OF EVERY ASSUMPTION THIS PRODUCT STATES (transport/
+    // Discharge.h). An assumed entry is never proved here -- it is proved
+    // where it is asserted -- and this is how its `proof:' line says where
+    // that was and what happened there.
+    //
+    // Computed once for the run and pointed at rather than copied, so the
+    // file, log/<bench>/discharge.json and the run's own summary are three
+    // readings of one computation. Null is legal and means nobody computed
+    // one: the assumed entries then print the sentence the product printed
+    // before the report existed, which names no site because none was
+    // established. Every path through `veval transport' supplies one.
+    const DischargeReport* discharge = nullptr;
     // THE RUN'S OWN INPUTS: the files handed to the frontend, in the order
     // the invocation gave them, and the `-I' directories it searched.
     //

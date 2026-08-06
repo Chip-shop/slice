@@ -109,6 +109,17 @@ One section per question, lettered in the order they were added.
      name, and the whole set elaborates with the qualified names intact. Plus
      the derivation itself: the paths come from the run's own inputs, so
      moving an input moves the path.
+  P  WHO OWES THE ASSUMPTIONS (the discharge round). An assumption granted at
+     one instance is sound only because the same property is discharged as an
+     obligation where its signals are driven, and until now no file said
+     where, or whether it was. Checked: the four classifications (proved,
+     refuted, undecided, host-promise) each genuinely produced, refuted
+     taking precedence over undecided, the four sentences the product prints
+     verbatim and inside the column limit, the three premise tiers in
+     discharge.json and in verdicts.json, both directions of the
+     authored-assume guard with the manifest entry it writes, and the two
+     paths that must agree -- a proving run and a regeneration that proves
+     nothing, twice, byte for byte.
   O  THE PRODUCT'S TWO DIRECTORIES (ruling, Leiqi, 2026-08-05). The root
      holds the Tier-1 files and nothing else; every notes file is one level
      down, under `Tier2/'. Checked as a layout -- what is in each directory,
@@ -191,6 +202,7 @@ POST2D_CORPORA = [
     ("derived_premise_unit.sv", "derived_premise_unit"),
     ("whole_design_sole_unit.sv", "whole_design_sole_unit"),
     ("package_ref_unit.sv", "package_ref_unit"),
+    ("discharge_unit.sv", "discharge_unit"),
 ]
 
 ALL_CORPORA = CORPORA + POST2D_CORPORA
@@ -825,9 +837,50 @@ TOP = "prove_verdicts_unit"
 
 
 def proofLines(text):
-    return [line.strip()[len("// proof: "):]
-            for line in text.splitlines()
-            if line.strip().startswith("// proof: ")]
+    """Every `proof:' body, with a wrapped one joined back into a sentence.
+
+    The discharge sentence on an assumed entry is wrapped to the file's column
+    limit (PART 2), and only that one is -- the continuation is a `//   ' line
+    following a `// proof: ' line, so the two are joined here and nothing else
+    in the file can be mistaken for one.
+    """
+    bodies = []
+    inProof = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("// proof: "):
+            bodies.append(stripped[len("// proof: "):])
+            inProof = True
+        elif inProof and stripped.startswith("//   "):
+            bodies[-1] += " " + stripped[len("//   "):]
+        else:
+            inProof = False
+    return bodies
+
+
+def proofEntries(text):
+    """{label: proof body} for one `_spec.sv', wrapped sentences joined.
+
+    proofLines() answers `what does this file say'; this answers `about
+    which entry', which is what a check on one sentence of one property
+    needs. The statement follows its own `proof:' comment immediately, so
+    the pairing is the file's own layout rather than an index into it.
+    """
+    entries = {}
+    body = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("// proof: "):
+            body = stripped[len("// proof: "):]
+            continue
+        if body is not None and stripped.startswith("//   "):
+            body += " " + stripped[len("//   "):]
+            continue
+        declaration = re.match(r"^  (\w+): ass(?:ert|ume) property", line)
+        if declaration and body is not None:
+            entries[declaration.group(1)] = body
+        body = None
+    return entries
 
 
 def proving():
@@ -855,11 +908,21 @@ def proving():
               "counterexample")
         check(refuted and "verdicts.json" in refuted[0],
               "and at the record the counterexample was written to")
+        # THE TWO ENVIRONMENT CONSTRAINTS, and what became of them (PART 2).
+        # Neither is ever attempted here -- one is the author's `assume', the
+        # other an `assert' that is a constraint at this leaf by direction --
+        # and both name signals that arrive from OUTSIDE the chip, so no
+        # instance in this design drives either and no asserted copy of
+        # either exists anywhere. That is a host promise, and the line now
+        # says so instead of pointing at a discharge that never happens.
         check(sum(1 for line in lines
-                  if line.startswith("unknown (not attempted: assumed here"))
-              == 2,
-              "the two environment constraints say why no engine was asked "
-              "of them, under the `not attempted' reason")
+                  if line == "assumed here; trusted (host promise, no "
+                             "internal owner)") == 2,
+              "the two environment constraints are host promises: nothing "
+              "inside the design owes either, and the line says so")
+        check(not any(line.startswith("unknown (not attempted: assumed here")
+                      for line in lines),
+              "and the old sentence, which named no site, is gone")
 
         # R1 (Leiqi, the refinement round). The landing on the wrapper's own
         # child is the design entire; discharging it is the monolithic proof,
@@ -2357,6 +2420,373 @@ def layout():
         shutil.rmtree(work, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# P. THE DISCHARGE REPORT, THE PREMISE TIERS AND THE AUTHORED-ASSUME GUARD.
+#
+# An assumption granted at one instance is sound only because the same
+# property is discharged as an obligation at the instance that drives its
+# signals. The tool always performed that pairing and never wrote it down: a
+# product said `assumed here, discharged where it is asserted' about a
+# property that may have been REFUTED at its driver, and nothing anywhere
+# said which.
+#
+# Every number below is hand-computed in test/tools/discharge_unit.sv's own
+# header, from the task book, before the tool was run over it -- the corpus is
+# the statement of the known answers and this section is the comparison.
+#
+#   the four classifications   proved / refuted / undecided / host-promise,
+#                              one of each of the first three and seven host
+#                              promises, over ten assumed landings
+#   precedence                 the refuted record also has an undecided site
+#                              and is still `refuted': one instance failing
+#                              to establish a property is not made good by
+#                              another instance not being asked
+#   the three tiers            unconditional (the premises are host
+#                              promises), conditional-refuted (u_rcv is fed a
+#                              premise refuted at its driver) and
+#                              conditional-undecided (u_snk is fed one nobody
+#                              decided)
+#   the guard, both ways       it fires on the authored `assume' over `gnt_o',
+#                              which u_drv drives, and does NOT fire on the
+#                              authored `assume' over `rst', a chip input --
+#                              nor on an `assert' that is an assumption at a
+#                              leaf by direction, which is not an authoring
+#                              question at all
+#   and no behaviour change    the flagged entry is still `assume' in every
+#                              file it lands in, still fed to every attempt
+#                              at those instances, and the run still exits 0
+
+DISCHARGE = "discharge_unit.sv"
+DISCHARGE_TOP = "discharge_unit"
+DUT = "discharge_unit.u_dut"
+
+
+def dischargeReport():
+    print("\n== P. the discharge report, the premise tiers and the guard")
+    out = tempfile.mkdtemp(prefix="veval_discharge_out_")
+    log = tempfile.mkdtemp(prefix="veval_discharge_log_")
+    plainOut = tempfile.mkdtemp(prefix="veval_discharge_plain_")
+    plainLog = tempfile.mkdtemp(prefix="veval_dischargeplain_log_")
+    try:
+        _, said = run(DISCHARGE, DISCHARGE_TOP, outDir=out, logDir=log,
+                      extra=["--prove"])
+        report = json.load(open(os.path.join(log, "discharge.json")))
+        byKey = {(r["property"], r["instance"]): r
+                 for r in report["discharge"]}
+
+        # --- the shape ---------------------------------------------------
+        check(len(report["discharge"]) == 10,
+              "one record per assumed landing -- ten of them "
+              f"(found {len(report['discharge'])})")
+        check(all(set(r) == {"property", "instance", "classification",
+                             "discharge", "internally_driven"}
+                  for r in report["discharge"]),
+              "every record names the property, the consumer, its "
+              "classification and its discharge sites")
+        check(all(r["classification"] in
+                  ("proved", "refuted", "undecided", "host-promise")
+                  for r in report["discharge"]),
+              "and no fifth classification exists")
+        check(all(set(s) == {"instance", "status", "detail"}
+                  for r in report["discharge"] for s in r["discharge"]),
+              "every site names the driver instance and what an engine said "
+              "about it")
+
+        # --- the four known answers --------------------------------------
+        summary = report["summary"]
+        check((summary["proved"], summary["refuted"], summary["undecided"],
+               summary["host_promise"]) == (1, 1, 1, 7),
+              "the four classifications, hand-computed in the corpus: 1 "
+              f"proved, 1 refuted, 1 undecided, 7 host promises -- {summary}")
+
+        proved = byKey[(f"{DISCHARGE_TOP}.p_gnt_needs_req", f"{DUT}.u_rcv")]
+        check(proved["classification"] == "proved" and
+              any(s["instance"] == f"{DUT}.u_drv" and s["status"] == "proved"
+                  for s in proved["discharge"]),
+              "the assumption u_rcv stands on is DISCHARGED-PROVED, at the "
+              "instance that drives the signal")
+
+        refuted = byKey[(f"{DISCHARGE_TOP}.p_gnt_holds", f"{DUT}.u_rcv")]
+        check(refuted["classification"] == "refuted" and
+              any(s["instance"] == f"{DUT}.u_drv" and s["status"] == "refuted"
+                  for s in refuted["discharge"]),
+              "the one whose driver broke it is DISCHARGED-REFUTED")
+        # PRECEDENCE, and it is the reason the word is `refuted' and not
+        # `undecided': the same property also lands on the whole design,
+        # which is never attempted.
+        check(sorted(s["status"] for s in refuted["discharge"]) ==
+              ["refuted", "unknown"],
+              "and it keeps that word although a second site was never "
+              "decided -- refuted wins over undecided")
+
+        undecided = byKey[(f"{DISCHARGE_TOP}.p_tick_needs_req",
+                           f"{DUT}.u_snk")]
+        check(undecided["classification"] == "undecided" and
+              [s["instance"] for s in undecided["discharge"]] == [DUT],
+              "the one whose only asserted copy is the whole design is "
+              "UNDECIDED, and the record says where that copy is")
+
+        promises = {(p, i) for (p, i), r in byKey.items()
+                    if r["classification"] == "host-promise"}
+        check(all(r["discharge"] == [] for r in report["discharge"]
+                  if r["classification"] == "host-promise"),
+              "a HOST PROMISE has no discharge site at all -- that is what "
+              "makes it one")
+        check({p for p, _ in promises} ==
+              {f"{DISCHARGE_TOP}.a_no_reset",
+               f"{DISCHARGE_TOP}.a_gnt_quiet"},
+              f"and the two host promises are the two authored assumes -- "
+              f"{sorted({p for p, _ in promises})}")
+
+        # THE ONE THING A HOST PROMISE MUST NOT HIDE. `no internal owner' is
+        # false for an authored assume over a net the design drives, so the
+        # record carries the instances that drive it and never asserted it,
+        # and the product prints a different sentence for it (see below).
+        check(byKey[(f"{DISCHARGE_TOP}.a_gnt_quiet", f"{DUT}.u_rcv")]
+              ["internally_driven"] == [DUT, f"{DUT}.u_drv"],
+              "and the host promise over a driven net names the instances "
+              "that drive it and were never asked to assert it")
+        check(byKey[(f"{DISCHARGE_TOP}.a_no_reset", f"{DUT}.u_rcv")]
+              ["internally_driven"] == [],
+              "while the one over a chip input names none, which is what "
+              "`no internal owner' means")
+
+        # --- the product's four sentences, verbatim -----------------------
+        lines = {name: proofLines(open(os.path.join(out, name)).read())
+                 for name in sorted(os.listdir(out))
+                 if name.endswith("_spec.sv")}
+        rcv = lines["rcv_spec.sv"]
+        check("assumed here; discharged at "
+              f"{DUT}.u_drv: proved (+1 more site)" in rcv,
+              "the product says WHERE a discharged-proved assumption was "
+              "discharged, and how many other sites there are")
+        check("assumed here; discharged at "
+              f"{DUT}.u_drv: REFUTED (+1 more site)" in rcv,
+              "a REFUTED discharge is shouted, on the file of the module "
+              "that was allowed to stand on it")
+        check(f"assumed here; undecided at {DUT}" in
+              lines["snk_spec.sv"],
+              "an undecided one says so, and names the site nobody decided")
+        check("assumed here; trusted (host promise, no internal owner)" in
+              rcv,
+              "and a host promise is written as the trust it is")
+        check(not any(line.startswith("unknown (not attempted: assumed here")
+                      for file in lines.values() for line in file),
+              "the sentence that named no site appears nowhere")
+
+        # TWO TRUSTED SENTENCES, ONE CLASSIFICATION (ruling, Leiqi,
+        # 2026-08-06). The tool trusts the specification as written and
+        # neither of these is a defect -- but `no internal owner' is a claim
+        # about the DESIGN, and it is false for an authored assume over a net
+        # the design drives. That one is trusted because its author wrote
+        # `assume', which is a different reason, and the file says so.
+        check("assumed here; trusted (author's assumption)" in rcv,
+              "an authored assume over a driven net is trusted as the "
+              "AUTHOR'S assumption, not as a host promise")
+        drivenSentence = [name for name, file in lines.items()
+                          if "assumed here; trusted (author's assumption)"
+                          in file]
+        check(sorted(drivenSentence) ==
+              ["chain_spec.sv", "drv_spec.sv", "rcv_spec.sv"],
+              "in all three files it reaches, the driver's included -- "
+              f"{drivenSentence}")
+        # AND THE CLAIM IT REPLACED IS NEVER MADE OVER A DRIVEN NET. Every
+        # entry still printing `no internal owner' is one whose record shows
+        # none, which is the whole content of the ruling.
+        owners = {r["property"]: r["internally_driven"]
+                  for r in report["discharge"]}
+        stillPromised = {label
+                         for name in lines
+                         for label, body in proofEntries(
+                             open(os.path.join(out, name)).read()).items()
+                         if body == ("assumed here; trusted (host promise, "
+                                     "no internal owner)")}
+        check(stillPromised == {"a_no_reset"} and
+              all(owners[f"{DISCHARGE_TOP}.{label}"] == []
+                  for label in stillPromised),
+              "`no internal owner' is printed only where the record shows "
+              f"none -- {sorted(stillPromised)}")
+        # BOTH ARE STILL ONE CLASSIFICATION, so no count a table reads moves:
+        # seven host promises, three of them the author's.
+        check(summary["host_promise"] == 7 and
+              summary["driven_elsewhere"] == 3,
+              "the two sentences are one classification -- seven host "
+              f"promises, three of them the author's -- {summary}")
+
+        # THE COLUMN LIMIT (PART 2). Only the discharge sentence is wrapped,
+        # and it is wrapped rather than truncated: joining the continuation
+        # back gives the sentence above, which is what proofLines() did.
+        wide = [line for name in lines
+                for line in open(os.path.join(out, name)).read().splitlines()
+                if len(line) > 79 and
+                ("assumed here" in line or line.strip().startswith("//   "))]
+        check(not wide, f"no discharge line passes column 79 -- {wide[:1]}")
+
+        # --- the premise tiers -------------------------------------------
+        tiers = {(t["instance"], t["property"]): t["tier"]
+                 for t in report["premise_tiers"]}
+        check(tiers == {
+                  (f"{DUT}.u_drv", f"{DISCHARGE_TOP}.p_gnt_needs_req"):
+                      "unconditional",
+                  (f"{DUT}.u_drv", f"{DISCHARGE_TOP}.p_gnt_holds"):
+                      "unconditional",
+                  (f"{DUT}.u_rcv", f"{DISCHARGE_TOP}.p_done_needs_gnt"):
+                      "conditional-refuted",
+                  (f"{DUT}.u_snk", f"{DISCHARGE_TOP}.p_hold_needs_tick"):
+                      "conditional-undecided"},
+              f"every decided verdict carries the tier the corpus computes "
+              f"by hand -- {sorted(tiers.values())}")
+        # HOST PROMISES ARE DISCLOSED TRUST, NEVER AN UNFINISHED PROOF: both
+        # premises at u_drv are host promises and its verdicts are still
+        # unconditional.
+        check(tiers[(f"{DUT}.u_drv", f"{DISCHARGE_TOP}.p_gnt_needs_req")] ==
+              "unconditional",
+              "a proof standing only on host promises is UNCONDITIONAL -- "
+              "disclosed trust does not make a result conditional")
+
+        record = {(r["instance"], r["property"]): r
+                  for r in json.load(open(os.path.join(log, "verdicts.json")))
+                  ["verdicts"]}
+        check(all(record[key]["premise_tier"] == tier
+                  for key, tier in tiers.items()),
+              "verdicts.json carries the same word on the same verdict, so a "
+              "table reading the record can print the column")
+        check(record[(f"{DUT}", f"{DISCHARGE_TOP}.p_tick_needs_req")]
+              ["premise_tier"] == "",
+              "and a landing nobody decided carries no tier: the word "
+              "qualifies a result, and there is none")
+
+        # --- the run says all of it out loud ------------------------------
+        check("discharge: 10 assumed landings -- 1 proved, 1 REFUTED, "
+              "1 undecided, 7 host promises" in said,
+              "the run's own summary counts the classifications")
+        check("premise tiers: 4 decided verdicts -- 2 unconditional, "
+              "1 conditional-refuted, 1 conditional-undecided" in said,
+              "and the tiers")
+
+        # --- the guard, both directions -----------------------------------
+        check(said.count("AUTHORED ASSUME OVER A NET THIS DESIGN DRIVES")
+              == 2,
+              "the guard fires exactly twice -- once per landing of the "
+              "authored assume at an instance that drives what it names")
+        check(f"warning:   property: {DISCHARGE_TOP}.a_gnt_quiet" in said and
+              f"warning:   driver:   {DUT}.u_drv : drv" in said,
+              "and it names the property and the internal driver")
+        warned = "\n".join(line for line in said.splitlines()
+                           if line.startswith("warning:"))
+        check("a_no_reset" not in warned,
+              "it does NOT fire on the authored assume over a chip input: "
+              "nothing inside drives `rst'")
+        check("p_gnt_needs_req" not in warned,
+              "nor on an `assert' that is an assumption by DIRECTION -- the "
+              "guard is about what the author wrote, not about where it "
+              "landed")
+
+        manifest = json.load(open(os.path.join(log, "transport.json")))
+        flagged = manifest.get("authored_assume_over_driven", [])
+        check([(f["property"], f["instance"]) for f in flagged] ==
+              [(f"{DISCHARGE_TOP}.a_gnt_quiet", DUT),
+               (f"{DISCHARGE_TOP}.a_gnt_quiet", f"{DUT}.u_drv")],
+              f"and the manifest records the same two pairs -- {flagged}")
+        check(all(f["signal"] for f in flagged),
+              "each naming a signal that instance drives")
+
+        # AND NO POINTER TO A FILE NOBODY WROTE. Without `--log' there is no
+        # discharge.json and no manifest, so neither the warning nor the
+        # summary may send a reader to one.
+        _, unlogged = run(DISCHARGE, DISCHARGE_TOP)
+        check("authored_assume_over_driven" not in unlogged and
+              "discharge.json" not in unlogged,
+              "a run that writes no log points at no file: the warning and "
+              "the summary state their facts and stop")
+        check("AUTHORED ASSUME OVER A NET THIS DESIGN DRIVES" in unlogged and
+              "discharge: 10 assumed landings" in unlogged,
+              "while saying everything else it said before")
+
+        # NO BEHAVIOUR CHANGE. The flagged entry is still an assumption at
+        # every landing, still fed to every attempt at those instances, and
+        # the run still succeeds. The flip awaits a ruling; the warning is
+        # the whole of what this change does.
+        stillAssumed = [name for name in lines
+                        if re.search(r"^  a_gnt_quiet: assume property",
+                                     open(os.path.join(out, name)).read(),
+                                     re.M)]
+        check(sorted(stillAssumed) ==
+              ["chain_spec.sv", "drv_spec.sv", "rcv_spec.sv"],
+              "the flagged entry is still written `assume' in all three "
+              f"files it reaches, the driver's included -- {stillAssumed}")
+        check("assuming 2 environment constraint(s)" in said,
+              "and is still fed to the attempts at the instance that drives "
+              "it -- two premises at u_drv, as before")
+
+        # AND NO KEY WHERE THERE IS NOTHING TO RECORD. A manifest from a
+        # boundary with no such entry is the manifest it always was.
+        _, quiet = run(CORPUS, TOP, outDir=plainOut, logDir=plainLog,
+                       extra=["--prove"])
+        plain = json.load(open(os.path.join(plainLog, "transport.json")))
+        check("authored_assume_over_driven" not in plain,
+              "a run that found none writes no such key at all")
+        check("AUTHORED ASSUME" not in quiet,
+              "and says nothing about it")
+
+        # --- the regeneration path ----------------------------------------
+        # PART 2 must work on both paths, and the report is the product's
+        # source for the sentence, so the report has to be recomputed on a
+        # run that proves nothing and reads its verdicts back.
+        again = tempfile.mkdtemp(prefix="veval_discharge_again_")
+        third = tempfile.mkdtemp(prefix="veval_discharge_third_")
+        try:
+            run(DISCHARGE, DISCHARGE_TOP, outDir=again, logDir=log)
+            first = json.load(open(os.path.join(log, "discharge.json")))
+            regenerated = readProduct(again)
+            check(first == report,
+                  "a regeneration that proves nothing pairs the assumptions "
+                  "exactly as the proving run did")
+            check(regenerated == readProduct(out),
+                  "and rebuilds the same product, discharge sentences and "
+                  "all")
+            bytesFirst = open(os.path.join(log, "discharge.json")).read()
+            run(DISCHARGE, DISCHARGE_TOP, outDir=third, logDir=log)
+            check(open(os.path.join(log, "discharge.json")).read() ==
+                  bytesFirst,
+                  "and a second regeneration writes discharge.json byte for "
+                  "byte again")
+            check(readProduct(third) == regenerated,
+                  "and the same product bytes again")
+        finally:
+            shutil.rmtree(again, ignore_errors=True)
+            shutil.rmtree(third, ignore_errors=True)
+
+        # --- and with no verdict at all ------------------------------------
+        # A host promise is a statement about the DESIGN and does not need an
+        # engine; everything else is undecided until one runs. This is the
+        # state every product is in before anybody proves anything, and it
+        # must not read as though the assumptions had been discharged.
+        bare = tempfile.mkdtemp(prefix="veval_discharge_bare_")
+        bareLog = tempfile.mkdtemp(prefix="veval_dischargebare_log_")
+        try:
+            _, unproved = run(DISCHARGE, DISCHARGE_TOP, outDir=bare,
+                              logDir=bareLog)
+            none = json.load(open(os.path.join(bareLog, "discharge.json")))
+            check((none["summary"]["proved"], none["summary"]["refuted"],
+                   none["summary"]["undecided"],
+                   none["summary"]["host_promise"]) == (0, 0, 3, 7),
+                  "with no engine ever asked, the seven host promises stand "
+                  "and the other three are undecided -- "
+                  f"{none['summary']}")
+            check(none["premise_tiers"] == [],
+                  "and not one tier is written: no verdict, nothing to "
+                  "qualify")
+            check("premise tiers: 0 decided verdicts" in unproved,
+                  "which the run says out loud")
+        finally:
+            shutil.rmtree(bare, ignore_errors=True)
+            shutil.rmtree(bareLog, ignore_errors=True)
+    finally:
+        for path in (out, log, plainOut, plainLog):
+            shutil.rmtree(path, ignore_errors=True)
+
+
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
@@ -2387,6 +2817,7 @@ def main():
     filtering()
     prerequisiteBlock()
     layout()
+    dischargeReport()
     print(f"\n{passes} of {passes + len(failures)} checks as expected")
     for what in failures:
         print(f"  FAILED: {what}")
