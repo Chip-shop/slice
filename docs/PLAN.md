@@ -373,3 +373,15 @@ ebmc,`tl_master_..._spec` **整芯片网表下 7 秒内 parse+typecheck+synthesi
 4. **作者 assume 内部驱动守卫**:作者写的 assume 若其信号在芯片内部有驱动者,
    现状是各落点静默保持 assume 且可作前提(自我担保陷阱,ModuleSpec.cpp:1432)。
    语料 18 条均只读芯片输入,未受影响。待裁定:警告 or 在驱动者处翻 assert。
+
+## 施工单定形(2026-08-06 晚,Leiqi 裁定)
+
+1. **工具修好(独立,先行)**:讨账两件套(run 级 discharge report + 产物
+   assume 行回填 discharged at <driver>: proved/REFUTED/trusted)、判决三档
+   分类入汇总、作者 assume 内部驱动响亮警告(翻 assert 与否另行裁定)。
+2/3/4 → **实验做 solid(一件事)**:finish coral(12 条裁定+trace 补采)与
+   tiny-tpu(超时重试/补 spec)、顶层性质下落卷积表、可查证 Appendix
+   (盘点→rationale 裁定→补注→装配脚本)。
+5. **case study 与后续工作**:Local_P case study 具体形态待 Leiqi 定义
+   (留洞,勿按博后2号 2026-08-06 的猜测施工);引理反哺整机归此。
+6. **冻结跑:再看**。
