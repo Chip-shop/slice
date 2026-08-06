@@ -200,6 +200,7 @@ POST2D_CORPORA = [
     ("reset_contract_unit.sv", "reset_contract_high_free_unit"),
     ("reset_contract_unit.sv", "reset_contract_driven_unit"),
     ("derived_premise_unit.sv", "derived_premise_unit"),
+    ("derived_premise_netlist_unit.sv", "derived_premise_netlist_unit"),
     ("whole_design_sole_unit.sv", "whole_design_sole_unit"),
     ("package_ref_unit.sv", "package_ref_unit"),
     ("discharge_unit.sv", "discharge_unit"),
@@ -1437,6 +1438,36 @@ def derivedPremises():
     check(line("u_free", "p_loose_capacity").startswith("refuted"),
           "while the same property at the instance with no clamp in front of "
           "it is refuted -- " + line("u_free", "p_loose_capacity"))
+
+    # W2b again, with the netlist's PROVENANCE for the compared signal and not
+    # only its spelling of the clamp: the signal arrives through a sibling
+    # instance's output port and is a bit-select inside it, which is what
+    # coral has and what the corpus above does not. The recogniser used to
+    # read the clamp's two sides at two different depths of that chain and
+    # refuse a clamp it had in front of it -- so on the real netlist this fed
+    # nothing at all while the corpus above passed.
+    netlist = {name: entryProofs(text)
+               for name, text in products("derived_premise_netlist_unit.sv",
+                                          "derived_premise_netlist_unit",
+                                          extra=["--prove"]).items()}
+
+    def netlistLine(instance, label):
+        for name, entries in netlist.items():
+            if instance in name and label in entries:
+                return entries[label]
+        return ""
+
+    check(netlistLine("u_netlist", "p_netlist_capacity").startswith("proved ("),
+          "the clamp is recognised when the signal it compares comes through "
+          "a sibling instance's output port, as coral's does -- "
+          + netlistLine("u_netlist", "p_netlist_capacity"))
+    check("1 derived premise(s)" in netlistLine("u_netlist",
+                                                "p_netlist_capacity"),
+          "and it is the clamp fact that was fed, counted apart from the "
+          "carried assumptions")
+    check(netlistLine("u_free", "p_loose_capacity").startswith("refuted"),
+          "while the control with a free input in front of it is refuted -- "
+          + netlistLine("u_free", "p_loose_capacity"))
 
 
 def soleLanding():

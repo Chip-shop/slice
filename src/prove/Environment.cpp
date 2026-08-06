@@ -220,14 +220,30 @@ bool sameSignal(const exprt& a, const exprt& b, const Definitions& defined) {
 // the whole soundness argument, and it is why the two sides must be the same
 // signal and the two constants the same number -- a clamp whose arms disagree
 // would need a reachability argument, and this file does not make those.
+//
+// THE TWO ARMS ARE READ AT DIFFERENT DEPTHS, and that is deliberate. The
+// constant arm is followed through renames until something that is not a
+// name, because a constant can sit behind one (`assign _12_ = 4'h8'). The
+// SIGNAL arm is not: it is handed to canonicalSignal exactly as the ternary
+// wrote it, and canonicalSignal stops at the LAST NAME on the chain, which is
+// the same place it stops for the comparison's operand. Resolving the signal
+// arm first is what broke this on the real netlist -- coral's compared signal
+// is a sibling instance's output port and is a bit-select inside that
+// instance, so the arm resolved all the way to `extractbits(backend._059_, 0)'
+// while the comparison's operand stopped at the name `remaining_count_cq2rvs',
+// and one net read at two depths is not equal to itself
+// (test/tools/derived_premise_netlist_unit.sv is that shape, and fails
+// without this). Comparing at the same depth is not a weakening: an arm that
+// is not the compared net still canonicalises to something else and is still
+// refused.
 std::optional<mp_integer> clampBound(const exprt& driver,
                                      const Definitions& defined) {
     const auto expr = resolved(driver, defined, 8);
     if (expr.id() != ID_if || expr.operands().size() != 3) return std::nullopt;
 
     const auto& condition = resolved(expr.operands()[0], defined, 8);
-    const auto& whenTrue = resolved(expr.operands()[1], defined, 8);
-    const auto& whenFalse = resolved(expr.operands()[2], defined, 8);
+    const auto& whenTrue = expr.operands()[1];
+    const auto& whenFalse = expr.operands()[2];
 
     if (condition.operands().size() != 2) return std::nullopt;
     auto relation = condition.id();
@@ -259,7 +275,8 @@ std::optional<mp_integer> clampBound(const exprt& driver,
         return std::nullopt;
     }
 
-    const auto arm = numeric_cast<mp_integer>(widened(*constantArm));
+    const auto arm =
+        numeric_cast<mp_integer>(widened(resolved(*constantArm, defined, 8)));
     if (!arm.has_value() || *arm != *bound) return std::nullopt;
     if (!sameSignal(*signalArm, signalSide, defined)) return std::nullopt;
 
