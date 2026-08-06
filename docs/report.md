@@ -1337,3 +1337,17 @@ discharge.json/premise_tier。方法:旧 log 与产物整目录归档,全新 --l
 (3 proved / 4 bounded-clean / 12 refuted / 75 unknown);②12 条 refuted
 全部带 trace 文件;③discharge.json 与 premise_tier 首次生成;
 ④耗时 ~35 分钟量级。任何偏差如实入账,不得迁就预期。
+
+### §二十二补·开奖(2026-08-06 17:4x,run 后即记)
+
+预登记 4/4 全中:94 落地与归档逐条零差(3/4/12/75);**12/12 refuted 带
+trace——coral trace 缺口关闭**;discharge.json/premise_tier 首次产出,
+19 条已决全部 unconditional。耗时约 35 分钟,DONE-EXIT=0。
+
+**守卫首日发现**:coral 4 条作者 assume(offer_persists / payload_stable /
+vadd_group_alignment_arch / scalar_operand_supplied,各 2 落点共 8 记录)
+被标 internally_driven——它们是以核心可见状态为条件的主机承诺(ready、
+vlmul 等核心驱动信号入了读集)。合法惯用形态、信任不变、产物句式已按裁定
+印 trusted (author's assumption);但"作者 assume 只读芯片输入"的旧说法
+不成立,以本记录为准。PLENA 侧同类核查待其下次重跑(其 discharge.json
+尚未生成)。
