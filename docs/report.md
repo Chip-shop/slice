@@ -1351,3 +1351,32 @@ vlmul 等核心驱动信号入了读集)。合法惯用形态、信任不变、�
 印 trusted (author's assumption);但"作者 assume 只读芯片输入"的旧说法
 不成立,以本记录为准。PLENA 侧同类核查待其下次重跑(其 discharge.json
 尚未生成)。
+
+## 二十三、coral 12 条裁定提案(2026-08-06,triage_coral_r1,待 Leiqi 终裁)
+
+分割:**GENUINE 11 / ARTIFACT 1 / SPEC-ERROR 0 / UNDECIDED 0**(=12,
+预登记 11 条全数确认)。根因四个(C 系列,与 PLENA R 系列独立):
+- **C1** trap 只看 vill 不看 vstart(RvvFrontEnd.sv:356-357;vstart 全文件
+  仅 :144 一处读、不门控任何东西;后端 trap 输入接 0,RvvCore.sv:231-235
+  堵死"以后再 trap"读法)→ 9 条 vstart 家族;
+- **C2** vill 路径只清 vl(RvvFrontEnd.sv:240-242),vtype 其余字段保留
+  被拒编码 → vill_zeroes_vtype(与 C3 双重归因,已披露);
+- **C3** lmul_orig 无复位臂(RvvFrontEnd.sv:326-347;网表 design.v:3687
+  仅 if(rstn) 无 else)——未复位触发器直达芯片输出;CF-3 钉初值后仍驳,
+  证 C2 独立成立;
+- **C4** inst_ready_o 纯组合无 rstn 项(RvvFrontEnd.sv:107-111,直连
+  RvvCore.sv:116)而 valid_inst_q 有复位 → 复位期指令被丢弃非延迟
+  → reset_no_inst_accept。
+反事实 8 个全部先预登记后开跑,全中;**CF-1 把 §十一补 的 4 位下溢猜想
+trace 级坐实**(queue_capacity_i=0 时 valid_inst_count_q=4 → 
+queue_capacity_o=12;§十二悬案可关)。
+
+**两件待办**:①reset_no_inst_accept 的归档 trace 是弱证据(复位在后件拍
+已释放,即 §十九补④ 在 PLENA 图表中排除的形态);判 GENUINE 依据的是
+CF-2(两拍 rstn=0 的实测反例)。|=> 后件越过 held-in-reset 一拍的措辞
+问题提请 Leiqi 按 E5 口径定夺,论文引用暂用 CF-2 证据。
+②**W2b 本次 run 未向任何 coral 实例喂钳位前提**(trace 头/run log/产物
+三方确认),而 RvvCore.sv:136-142 的钳位在网表中呈已识别形状、单元语料
+同形状通过——capacity 之为 ARTIFACT 全系于此。工具侧疑点,列队调查
+(真实网表上的 W2b 识别为何未触发);注意归档旧 run 状态与本次零差,
+故旧 run 同样未喂——非本次二进制的回归。
