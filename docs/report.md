@@ -1430,3 +1430,22 @@ queue_capacity_i 全程 ≤8、机制为 4 位减法下溢(→提案改判 GENUI
 分割 12/0/0/0,待 Leiqi 终裁);③其余 11 条 refuted 结论不变;3 proved
 /4 bounded-clean 结论不变;④12/12 trace、discharge.json、premise_tier
 齐备。偏差如实入账。
+
+### §二十五开奖(2026-08-06 深夜,~35 分钟,DONE-EXIT=0)
+
+预登记 4/4 全中:①94 落地状态与修复前逐条零差(3/4/12/75);
+②capacity 的判决记录 "2 derived premise(s)",trace 头列明钳位前提
+`queue_capacity_i <= 4'b1000`,反例中 queue_capacity_i 逐拍 0/8/4/2/6
+全程在钳位内,输出下溢——机制与 §二十四 诊断一致(本轮 k-induction 反例
+深度 cycle 7,诊断轮为 cycle 4,同类不同深,属正常);③其余 11 refuted
+/3 proved/4 bounded-clean 结论不变;④12/12 trace、discharge.json、
+premise_tier 19/19 unconditional 齐备。
+
+**裁定提案更新(待 Leiqi 终裁)**:capacity_within_interface 由 ARTIFACT
+改判提案 **GENUINE / 根因 C5**——无守卫的 4 位减法下溢
+(RvvFrontEnd.sv:101-103,queue_capacity_o = queue_capacity_i −
+valid_inst_count_q 无借位保护)。coral 分割提案:**12 GENUINE / 0 / 0 / 0,
+根因 C1-C5 共五个**。原 §二十三 的 ARTIFACT 判定及其"工具未喂前提"
+归因保留为历史记录(其病根即 §二十四,已修)。芯片可达性一问(后端能否
+真把 valid_inst_count_q 抬过 queue_capacity_i)维持 §1.1 的诚实边界:
+整机边界 bounded-clean 至深度 8,bounded 非 proved,写论文照此措辞。
