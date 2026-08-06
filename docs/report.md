@@ -1328,3 +1328,12 @@ trusted author's assumption / undecided at X / discharged at X: proved|REFUTED
 套件 4/4、72/72、823/823(+83)、84/84。非阻塞已知项:plain 重生成后
 verdicts.json 内 premise_tier 可能陈旧于 discharge.json(discharge.json
 恒新鲜,--prove 时二者一致)——文档事项,记此为准。
+
+### §二十二补:coral 重判预登记(2026-08-06,写于开跑之前)
+
+目的:补采 12 条 refuted 的 trace(冻结清单项)+ 首次产出 coral 的
+discharge.json/premise_tier。方法:旧 log 与产物整目录归档,全新 --log
+从零重判(新二进制 48d3005)。预期:①94 落地逐条状态与归档战役零差
+(3 proved / 4 bounded-clean / 12 refuted / 75 unknown);②12 条 refuted
+全部带 trace 文件;③discharge.json 与 premise_tier 首次生成;
+④耗时 ~35 分钟量级。任何偏差如实入账,不得迁就预期。
