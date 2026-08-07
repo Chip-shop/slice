@@ -173,6 +173,27 @@ bool resetContractLabel(const std::string& name) {
     return label.compare(0, prefix.size(), prefix) == 0;
 }
 
+bool engineDropsAsAssumption(const exprt& normalized) {
+    // A nil expression is not a sentence the engine could keep, but it is not
+    // one it could drop either -- nothing is printed for it. Saying "dropped"
+    // here would put a warning on every landing whose property text this tool
+    // never built, which is the opposite of loud.
+    if (normalized.is_nil()) return false;
+
+    // k_inductiont::supported(), transcribed: it accepts `sva_always', `AG'
+    // and `G' alike. The BDD engine's test (bdd_engine.cpp:813-818) is
+    // NARROWER -- `sva_always' only -- so an `AG'- or `G'-shaped assumption
+    // that BDD would decline passes this predicate and gets no warning. That
+    // gap is not reachable through the SVA frontend the product is written
+    // from, which spells every assumption `sva_always', but it is a gap and
+    // this says so rather than claiming the predicate covers both engines.
+    if (normalized.id() != ID_sva_always && normalized.id() != ID_AG &&
+        normalized.id() != ID_G)
+        return true;
+    if (normalized.operands().size() != 1) return true;
+    return has_temporal_operator(to_unary_expr(normalized).op());
+}
+
 MonitorSet monitors(const transition_systemt& transitionSystem,
                     message_handlert& messageHandler) {
     MonitorSet result;

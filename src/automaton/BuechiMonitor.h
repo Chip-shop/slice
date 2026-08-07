@@ -157,6 +157,41 @@ struct MonitorSet {
 // and scripts/table.py stops on it.
 bool resetContractLabel(const std::string& name);
 
+// Would the vendored engine THROW THIS ASSUMPTION AWAY if it were handed the
+// SVA sentence rather than the automaton?
+//
+// This project never finds out the hard way: prove/MonitorProof.cpp splices
+// every assumption in as a monitor automaton whose error line is constrained,
+// so what the engine receives is a transition-system invariant and not an
+// `sva_assume' property it could decline. The predicate exists for the OTHER
+// end of the tool -- the generated `<module>_spec.sv', which prints the same
+// assumptions as SVA text and whose header tells a reader to run
+// `ebmc <prereqs> <this file> --top <wrapper>'. On that route the engine does
+// decline, and declines QUIETLY:
+//
+//   k-induction  third_party/hw-cbmc/src/ebmc/k_induction.cpp:196-201 marks
+//                the assumption UNSUPPORTED and carries on without it. Since
+//                6.0 it also demotes any refutation to INCONCLUSIVE
+//                (k_induction.cpp:223-230), so the damage is a wasted budget
+//                rather than a false counterexample -- but only for THIS
+//                engine.
+//   BDD          third_party/hw-cbmc/src/ebmc/bdd_engine.cpp:809-831 uses an
+//                assumption only when it is `sva_always' over a state
+//                predicate, and says NOTHING about the ones it skips: they
+//                are still printed `ASSUMED' in the results table while the
+//                assertion beside them is refuted without them. That is a
+//                false counterexample presented as if the premise held.
+//   IC3          declines the whole run ("no support for assumptions").
+//
+// The shape both engines accept is the same one k_inductiont::supported()
+// tests for, so this mirrors it: `always p' (or AG/G) with no temporal
+// operator left inside p. `a |=> b' is not that shape; `a |-> b' folds into
+// it and is.
+//
+// Takes the NORMALISED expression -- Monitor::sourceProperty -- because that
+// is what the engine's own test is applied to.
+bool engineDropsAsAssumption(const exprt& normalized);
+
 // Convert every property of the design into a monitor.
 MonitorSet monitors(const transition_systemt&, message_handlert&);
 

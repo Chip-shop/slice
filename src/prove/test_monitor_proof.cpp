@@ -472,6 +472,203 @@ void testProveFeedsBothAssumeSources() {
           "alone");
 }
 
+// --- THE DROPPED-PREMISE GUARD ----------------------------------------------
+//
+// The engine can lose a premise. A proof that lost one stands; a REFUTATION
+// that lost one is a trace the premise forbids, presented in the same words
+// as a real counterexample -- which invalidated the 2026-08-04 decoder
+// counterfactual round and had it redone. src/prove/MonitorProof.cpp refuses
+// to record such an answer; this is what says the refusal happens, and, just
+// as importantly, that it does NOT happen to anything else.
+//
+// The corpus is test/tools/dropped_assumption_unit.sv, which carries the
+// shape that bit us (`a |=> b') and, as a control, the same guarantee in a
+// shape the engine keeps. Its header states each known answer and where it
+// came from.
+
+const char* corpusPath(const char* name) {
+    // __FILE__ is absolute -- cmake hands the compiler
+    // ${CMAKE_CURRENT_SOURCE_DIR}/src/prove/test_monitor_proof.cpp -- so the
+    // repository root is three components up, and the corpus is found
+    // whatever directory ctest happens to run in.
+    static std::string root = [] {
+        std::string here = __FILE__;
+        for (int up = 0; up < 3; up++) {
+            auto slash = here.rfind('/');
+            if (slash == std::string::npos) break;
+            here.resize(slash);
+        }
+        return here;
+    }();
+    static std::string path;
+    path = root + "/test/tools/" + name;
+    return path.c_str();
+}
+
+// One landing of the dropped-assumption corpus, decided on the child alone.
+//
+// `withAssumption' is what makes the difference measurable: the same
+// obligation, the same child, the same engine, and only the premise withheld.
+// `inject' asks prove() to splice the assumption and then leave out the
+// invariant conjunct that forbids its error line -- a premise LOST rather
+// than withheld, which is the condition the witness audit exists for and
+// which no engine this project links produces on its own.
+veval::prove::ProofResult decideDroppedCorpus(const char* top,
+                                              const char* obligationName,
+                                              const std::string& engine,
+                                              bool withAssumption,
+                                              bool inject) {
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("dropped_assumption_unit.sv"));
+    options.top = top;
+    options.verbosity = 0;
+
+    auto parent = ElaboratedDesign::elaborate(options);
+    auto monitors =
+        veval::automaton::monitors(parent.transitionSystem(),
+                                   parent.messageHandler());
+    auto edges = veval::transport::connectionMap(parent.transitionSystem());
+    auto aliases = veval::transport::signalAliases(parent.transitionSystem());
+    auto transports = veval::transport::transportAll(monitors, edges, aliases);
+
+    const veval::transport::Transport* obligation = nullptr;
+    for (const auto& candidate : transports)
+        if (candidate.property.find(obligationName) != std::string::npos)
+            obligation = &candidate;
+    if (obligation == nullptr) return {};
+
+    auto childOptions = options;
+    childOptions.top = obligation->module;
+    auto child = ElaboratedDesign::elaborate(childOptions);
+    auto scope = child.topInstance();
+
+    std::vector<veval::automaton::Monitor> given;
+    if (withAssumption)
+        for (const auto& other : transports) {
+            if (other.instance != obligation->instance) continue;
+            if (!veval::transport::usableAsAssumption(other)) continue;
+            given.push_back(veval::transport::rerootToChild(other, scope));
+        }
+
+    veval::prove::ProveOptions proveOptions;
+    proveOptions.bound = 6;
+    proveOptions.engine = engine;
+    proveOptions.verbosity = 0;
+
+    auto rerooted = veval::transport::rerootToChild(*obligation, scope);
+    if (inject) setenv("VEVAL_INJECT_DROPPED_PREMISE", "1", 1);
+    auto result = veval::prove::prove(child, rerooted, proveOptions, given);
+    if (inject) unsetenv("VEVAL_INJECT_DROPPED_PREMISE");
+    return result;
+}
+
+bool saysDroppedPremise(const veval::prove::ProofResult& result) {
+    return result.detail.find("DROPPED PREMISE") != std::string::npos;
+}
+
+void testDroppedPremiseGuard() {
+    // --- 1. the shape test, against the engine's own answer -----------------
+    //
+    // Checked here rather than only in the corpus header, because it is the
+    // premise of everything below: the warning the product route prints is
+    // only worth printing if this predicate agrees with what the engine
+    // actually does with the two sentences. The engine's answers are in the
+    // corpus header, produced by the vendored ebmc on this very file.
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("dropped_assumption_unit.sv"));
+    options.verbosity = 0;
+
+    auto shapeOf = [&](const char* top, const char* label) {
+        auto local = options;
+        local.top = top;
+        auto design = ElaboratedDesign::elaborate(local);
+        auto set = veval::automaton::monitors(design.transitionSystem(),
+                                              design.messageHandler());
+        for (const auto& monitor : set.monitors)
+            if (monitor.property.find(label) != std::string::npos)
+                return veval::automaton::engineDropsAsAssumption(
+                    monitor.sourceProperty);
+        check(false, std::string("the corpus states `") + label + "'");
+        return false;
+    };
+
+    check(shapeOf("dropped_assumption_unit", "asm_next"),
+          "`a |=> b' is recognised as a shape the vendored engine drops -- "
+          "which is what it does with it: UNSUPPORTED under k-induction");
+    check(!shapeOf("supported_assumption_unit", "asm_now"),
+          "`a |-> b' is not, and is not warned about -- the engine says "
+          "ASSUMED and uses it");
+
+    // --- 2. the adversarial half: supported paths are untouched -------------
+    //
+    // FIRST, and deliberately so. A guard that fires on everything is not a
+    // guard, and the whole value of splicing assumptions as automata is that
+    // these three engines keep a premise the SVA route would throw away.
+    // Every one of these verdicts must survive the guard unchanged.
+    for (const char* engine : {"k-induction", "bdd", "new-ic3"}) {
+        auto kept = decideDroppedCorpus("dropped_assumption_unit",
+                                        "p_lockstep", engine, true, false);
+        check((kept.verdict == Verdict::Proved ||
+               kept.verdict == Verdict::ProvedWithBound) &&
+                  !saysDroppedPremise(kept),
+              std::string("the dropped SHAPE is still proved through veval's "
+                          "own path under ") +
+                  engine + ", and the guard says nothing");
+
+        auto control = decideDroppedCorpus("supported_assumption_unit",
+                                           "p_passthrough", engine, true,
+                                           false);
+        check((control.verdict == Verdict::Proved ||
+               control.verdict == Verdict::ProvedWithBound) &&
+                  !saysDroppedPremise(control),
+              std::string("the control shape is proved under ") + engine +
+                  " and the guard says nothing about it either");
+    }
+
+    // A REFUTATION THAT IS REAL stays a refutation. Nothing was granted, so
+    // nothing could have been dropped, and a guard that quietly turned this
+    // into `unknown' would erase the tool's own findings.
+    auto bare = decideDroppedCorpus("dropped_assumption_unit", "p_lockstep",
+                                    "k-induction", false, false);
+    check(bare.verdict == Verdict::Refuted && !saysDroppedPremise(bare),
+          "with no premise granted the same obligation is refuted, and the "
+          "guard leaves a genuine counterexample alone");
+
+    // --- 3. the guard fires when a premise is actually lost -----------------
+    //
+    // THE WITNESS AUDIT. The premise is granted and counted, and only the
+    // invariant conjunct is withheld, so the engine produces a real
+    // counterexample that the premise forbids -- exactly what a dropped
+    // assumption produces. It must not be recorded as a refutation, and the
+    // reason must NAME the assumption: `unknown' with no name is what sent
+    // the decoder round back to be redone.
+    auto lost = decideDroppedCorpus("dropped_assumption_unit", "p_lockstep",
+                                    "k-induction", true, true);
+    check(lost.verdict != Verdict::Refuted,
+          "a counterexample that violates a granted premise is NOT recorded "
+          "as a refutation");
+    check(lost.verdict == Verdict::Inconclusive && saysDroppedPremise(lost),
+          "it is recorded `unknown', under a reason that says DROPPED "
+          "PREMISE");
+    check(lost.detail.find("asm_next") != std::string::npos,
+          "and the reason names the assumption that was lost, not merely "
+          "that one was");
+    check(lost.counterexampleAt < 0,
+          "and the withdrawn counterexample is not left behind as evidence");
+
+    // THE WITNESS-FREE REFUTATION. `--ic3' refutes this same question -- the
+    // one the other three engines prove -- and hands back no trace, so the
+    // audit above has nothing to check it against. An answer that cannot be
+    // checked is not recorded either.
+    auto blind = decideDroppedCorpus("dropped_assumption_unit", "p_lockstep",
+                                     "ic3", true, false);
+    check(blind.verdict != Verdict::Refuted,
+          "a refutation with no counterexample trace, on an attempt holding "
+          "premises, is not recorded as a refutation");
+    check(blind.verdict == Verdict::Inconclusive && saysDroppedPremise(blind),
+          "it is recorded `unknown' under the same DROPPED PREMISE reason");
+}
+
 // WHICH INSTANCE IS THE DESIGN ENTIRE (Leiqi, the refinement round).
 //
 // A landing on it is not attempted -- that is the monolithic proof, the
@@ -564,6 +761,7 @@ int main() {
     testRerootingIsChecked();
     testAnAssumptionChangesTheVerdict();
     testProveFeedsBothAssumeSources();
+    testDroppedPremiseGuard();
     testChildKeepsTheInstancesParameters();
     testDefaultParametersAreRefused();
 

@@ -6,6 +6,7 @@
 #include <util/format_expr.h>
 #include <util/namespace.h>
 #include <util/replace_expr.h>
+#include <util/simplify_expr.h>
 #include <util/std_expr.h>
 #include <util/symbol.h>
 #include <util/ui_message.h>
@@ -25,6 +26,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <vector>
@@ -302,6 +304,115 @@ void writeTrace(const trans_tracet& trace, const namespacet& ns,
     }
 }
 
+// --- THE DROPPED-PREMISE GUARD ----------------------------------------------
+//
+// WHAT GOES WRONG WITHOUT IT. An engine that quietly declines a premise can
+// still answer, and the answer is only half safe: a proof that lost a premise
+// had a harder job and stands, but a REFUTATION that lost one is a trace the
+// premise forbids -- a counterexample of a question nobody asked, printed in
+// the same words as a real one. That is not hypothetical. The vendored
+// engine's k-induction says UNSUPPORTED and carries on
+// (third_party/hw-cbmc/src/ebmc/k_induction.cpp:196-201); its BDD engine
+// keeps only `sva_always' assumptions and says nothing at all about the rest
+// (bdd_engine.cpp:809-831); its `--ic3' prints the constraint literal it
+// built and then refutes as though it had not (reproduced on
+// test/tools/dropped_assumption_unit.sv). It has already cost this project a
+// round: the 2026-08-04 decoder counterfactual was invalidated and redone
+// because a `|=>' assumption was dropped under k-induction.
+//
+// WHY THIS IS AN AUDIT AND NOT A PARSE. We do not read the engine's
+// diagnostics for a word, because two of the three ways to lose a premise
+// print no word to read. What is checked instead is the ONE thing every drop
+// has in common: the witness. A counterexample is a concrete trace, the
+// premises are expressions over the same signals, so the premises can be
+// EVALUATED on it. If a premise is false somewhere in the prefix that
+// constitutes the counterexample, the engine was not standing on it, whatever
+// it printed. That test does not care which engine, which option, or which
+// release, and it needs no agreement with the engine about vocabulary.
+//
+// ONE-SIDED, DELIBERATELY. A premise is reported violated only when the
+// substituted expression SIMPLIFIES TO FALSE. A trace leaves signals free
+// (`?'), the substitution is then partial and the expression stays symbolic,
+// and a symbolic result claims nothing. So the guard cannot manufacture an
+// `unknown' out of an incomplete trace; it can only miss a drop the trace
+// does not exhibit, which is the direction a guard is allowed to fail in.
+
+// One thing the attempt was allowed to stand on, and what to call it when it
+// turns out the engine did not.
+struct Granted {
+    // The assumption's own name where there is one, empty for a derived
+    // premise (which has no name of its own -- it is printed instead).
+    std::string label;
+    // Must hold in every audited timeframe: `!error' for an assumption
+    // automaton, the premise itself for a derived premise.
+    exprt constraint = nil_exprt{};
+    // init() rather than invar(): said about the initial instant and about no
+    // other, so auditing it past cycle 0 would be reading it as a claim it
+    // does not make. See ruling D1 in prove/Environment.h.
+    bool initialOnly = false;
+};
+
+// The values one timeframe assigns, as a substitution. Only constants: a
+// signal the solver left free has a nil right-hand side, and putting a
+// non-constant in the map would substitute one open term for another.
+replace_mapt substitutionOf(const trans_tracet::statet& state) {
+    replace_mapt map;
+    for (const auto& assignment : state.assignments) {
+        if (assignment.lhs.id() != ID_symbol) continue;
+        if (assignment.rhs.is_nil()) continue;
+        if (!assignment.rhs.is_constant()) continue;
+        map.insert({assignment.lhs, assignment.rhs});
+    }
+    return map;
+}
+
+struct Violation {
+    const Granted* premise = nullptr;
+    std::size_t timeframe = 0;
+};
+
+// The first premise this trace breaks, if it breaks one.
+//
+// Linear in (timeframes x premises) and each timeframe's substitution is
+// built ONCE for all of them, rather than once per premise: a chip's trace is
+// thousands of assignments and the premise list is short, so the map is the
+// expensive half (Agent.md rule 9).
+std::optional<Violation> premiseViolatedBy(const trans_tracet& trace,
+                                           const std::vector<Granted>& granted,
+                                           const namespacet& ns,
+                                           std::size_t upTo) {
+    for (std::size_t t = 0; t < trace.states.size() && t <= upTo; t++) {
+        const auto map = substitutionOf(trace.states[t]);
+        for (const auto& premise : granted) {
+            if (premise.initialOnly && t != 0) continue;
+            if (premise.constraint.is_nil()) continue;
+            auto copy = premise.constraint;
+            replace_expr(map, copy);
+            exprt value;
+            try {
+                value = simplify_expr(std::move(copy), ns);
+            } catch (...) {
+                // A premise this simplifier cannot fold is a premise this
+                // guard has no opinion about. Never a violation.
+                continue;
+            }
+            if (value.is_false()) return Violation{&premise, t};
+        }
+    }
+    return {};
+}
+
+// What to call the premise on the line that withdraws the verdict.
+std::string nameOf(const Granted& premise) {
+    if (!premise.label.empty()) return "assumption `" + premise.label + "'";
+    // A derived premise has no name of its own -- nobody wrote it -- so it is
+    // printed instead, in the same words the product's environment block
+    // spells it.
+    std::ostringstream text;
+    text << format(premise.constraint);
+    return "derived premise `" + frontend::displayName(text.str()) + "'";
+}
+
 }  // namespace
 
 ProofResult prove(frontend::ElaboratedDesign& design,
@@ -400,6 +511,32 @@ ProofResult prove(frontend::ElaboratedDesign& design,
         system.trans_expr.trans() =
             and_exprt{system.trans_expr.trans(), renamed.trans};
 
+        // Everything the engine is about to be handed as a premise, kept so
+        // that a counterexample can be checked against it afterwards. See the
+        // dropped-premise guard above.
+        std::vector<Granted> granted;
+        granted.reserve(assumptions.size() + environment.size());
+
+        // FAULT INJECTION, and the only reason this switch exists.
+        //
+        // A detector nobody has ever seen fire is not a detector. No engine
+        // this project links drops a transition-system invariant AND returns a
+        // witness -- `--ic3' drops one but returns no trace at all, which is
+        // caught by its own rule below -- so the witness audit cannot be
+        // exercised by choosing an engine. This drops one on purpose: the
+        // assumption is spliced and COUNTED as granted exactly as always, and
+        // only the `invar()' conjunct that forbids its error line is left out.
+        // The engine then legitimately produces a counterexample the
+        // assumption forbids, which is the condition the audit is for.
+        //
+        // Off unless the variable is set, read once, and used by
+        // test/tools/dropped_assumption_unit.sv through
+        // src/prove/test_monitor_proof.cpp. It is deliberately NOT a command
+        // line option: nothing a run can ask for should be able to unsound a
+        // verdict.
+        const bool injectDrop =
+            getenv("VEVAL_INJECT_DROPPED_PREMISE") != nullptr;
+
         // Each assumption joins the design the same way, and is then
         // CONSTRAINED never to fail. That is what "assume" means here: the
         // engine may take it as given, because another module is asked to
@@ -436,9 +573,14 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                 and_exprt{system.trans_expr.trans(), copy.trans};
             // The automaton was built for the NEGATION, so its error signal
             // firing means the assumed property failed. Rule that out.
-            system.trans_expr.invar() =
-                and_exprt{system.trans_expr.invar(),
-                          not_exprt{copy.errorSignal}};
+            if (!injectDrop)
+                system.trans_expr.invar() =
+                    and_exprt{system.trans_expr.invar(),
+                              not_exprt{copy.errorSignal}};
+
+            granted.push_back(
+                Granted{frontend::displayName(assumption.property),
+                        not_exprt{copy.errorSignal}, false});
         }
 
         // THE DERIVED ENVIRONMENT (PLAN-3a, ruling D1). Two conjunctions, and
@@ -458,12 +600,16 @@ ProofResult prove(frontend::ElaboratedDesign& design,
         // property refuted AT CYCLE 0 by a free register stays refuted, and
         // that is the truthful answer rather than a hole plugged with an
         // invented register-zero assumption.
-        for (const auto& always : environment.always)
+        for (const auto& always : environment.always) {
             system.trans_expr.invar() =
                 and_exprt{system.trans_expr.invar(), always};
-        for (const auto& initial : environment.initial)
+            granted.push_back(Granted{std::string(), always, false});
+        }
+        for (const auto& initial : environment.initial) {
             system.trans_expr.init() =
                 and_exprt{system.trans_expr.init(), initial};
+            granted.push_back(Granted{std::string(), initial, true});
+        }
 
         // Reaching the error signal is the property failing: the automaton
         // was built for its negation.
@@ -492,11 +638,69 @@ ProofResult prove(frontend::ElaboratedDesign& design,
             const auto& decided = checked.properties.front();
             result.verdict = verdictOf(decided);
             result.bound = decided.bound;
+
+            // THE PASS-THROUGH TRIPWIRE. Nothing in this project hands the
+            // engine an `sva_assume' property -- the list built above holds
+            // exactly one AG obligation, and every premise went into the
+            // transition system -- so the engine has nothing of ours to
+            // decline as UNSUPPORTED. That is a fact about this function and
+            // not a law, and the day somebody adds a second producer of this
+            // list it stops being true silently. This says so instead: an
+            // assumption came back from the engine, and the only way to read
+            // its status is with the engine's own vocabulary, which this
+            // function does not otherwise speak.
+            std::string passedThrough;
+            for (const auto& returned : checked.properties) {
+                if (!returned.is_assumption()) continue;
+                if (!returned.is_unsupported() && !returned.is_failure() &&
+                    !returned.is_disabled())
+                    continue;
+                passedThrough =
+                    frontend::displayName(id2string(returned.identifier));
+                break;
+            }
+
+            // THE WITNESS AUDIT. Set when the counterexample the engine
+            // returned breaks something the engine was given, or when there
+            // is no counterexample to check it against. One sentence, which
+            // both the record and the warning below say; the verdict is
+            // withdrawn once the engine's own words have been read off the
+            // property, so that nothing overwrites the reason.
+            std::string withdrawn;
             if (decided.has_witness_trace()) {
                 auto failing =
                     decided.witness_trace->get_min_failing_timeframe();
                 if (failing.has_value())
                     result.counterexampleAt = static_cast<long>(*failing);
+
+                if (result.verdict == Verdict::Refuted && !granted.empty()) {
+                    namespacet auditNs(system.symbol_table);
+                    // The prefix that CONSTITUTES the counterexample, and no
+                    // further: the timeframes past the failure are whatever
+                    // satisfied the unrolling and are not offered as evidence
+                    // of anything -- writeTrace stops at the same place.
+                    const auto upTo =
+                        failing.has_value()
+                            ? *failing
+                            : (decided.witness_trace->states.empty()
+                                   ? 0
+                                   : decided.witness_trace->states.size() - 1);
+                    auto violation = premiseViolatedBy(
+                        *decided.witness_trace, granted, auditNs, upTo);
+                    if (violation.has_value()) {
+                        withdrawn =
+                            "the engine's counterexample violates " +
+                            nameOf(*violation->premise) +
+                            ", which is false at cycle " +
+                            std::to_string(violation->timeframe) +
+                            " of that very trace -- a trace the premise "
+                            "forbids is not a counterexample of this property";
+                        // Before the trace is written, so no file is left
+                        // pointing at a refutation that no longer exists.
+                        result.verdict = Verdict::Inconclusive;
+                        result.counterexampleAt = -1;
+                    }
+                }
 
                 // THE WITNESS, WRITTEN OUT. Only for a refutation, and only
                 // when a caller asked for a file: everything else has no
@@ -535,9 +739,92 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                                   << " -- the refutation stands\n";
                     }
                 }
+            } else if (result.verdict == Verdict::Refuted && !granted.empty()) {
+                // A REFUTATION WITH NO WITNESS, on an attempt that was given
+                // premises: nothing here can check it, so nothing here may
+                // record it.
+                //
+                // This is not a hypothetical shape. `--ic3' takes this branch
+                // on every refutation: it prints the constraint literal it
+                // built from `invar()' and then refutes as though it had not
+                // (`constraint literal N' / `adding 1 unit constraints' /
+                // `property FAILED', with `constr_flag = 0'), and it hands
+                // back no trace, so the one check that could tell a real
+                // counterexample from a premise-breaking one is unavailable.
+                // Reproduced on test/tools/dropped_assumption_unit.sv, where
+                // k-induction, BDD and new-ic3 all PROVE what `--ic3' refutes.
+                //
+                // Narrow on purpose: with no premises granted there is nothing
+                // to drop and a witness-free refutation is recorded as it
+                // always was.
+                withdrawn =
+                    "the engine refuted while holding " +
+                    std::to_string(granted.size()) +
+                    " granted premise(s) and returned NO counterexample "
+                    "trace, so nothing here can check whether it stood on "
+                    "them";
             }
             if (decided.failure_reason.has_value())
                 result.detail = *decided.failure_reason;
+
+            // --- the guard speaks, last, so nothing overwrites it ----------
+            //
+            // LAST because `failure_reason' above is the engine's own word
+            // for the same field, and the engine's word is exactly what is
+            // being refused here. Nothing is recorded but `unknown', under a
+            // reason that NAMES what was lost: an unexplained `unknown' is
+            // what sent the decoder round back to be redone.
+            //
+            // A PROOF IS NEVER TOUCHED. Both branches require a refutation,
+            // because losing a premise only ever makes a proof harder -- the
+            // answer stands whatever the engine did with the premise, and
+            // withdrawing it would throw away a result that is sound.
+            if (!withdrawn.empty()) {
+                result.verdict = Verdict::Inconclusive;
+                result.detail = "DROPPED PREMISE -- " + withdrawn +
+                                ". The refutation is withdrawn";
+                std::cerr
+                    << "\n"
+                    << "*** DROPPED PREMISE ***********************************"
+                       "*********************\n"
+                    << "property: " << monitor.property << "\n"
+                    << "engine:   "
+                    << (options.engine.empty() ? "bounded model checking"
+                                               : options.engine)
+                    << ", bound " << options.bound << "\n"
+                    << withdrawn << ".\n"
+                    << "The refutation is WITHDRAWN and this attempt is "
+                       "recorded `unknown'. Re-run this\n"
+                    << "landing on another engine before reading anything "
+                       "into it.\n"
+                    << "*******************************************************"
+                       "*********************\n\n";
+            } else if (result.verdict == Verdict::Refuted &&
+                       !passedThrough.empty()) {
+                result.verdict = Verdict::Inconclusive;
+                result.detail =
+                    "DROPPED PREMISE -- the engine declined the assumption `" +
+                    passedThrough +
+                    "' and answered without it. Assumptions are supposed to "
+                    "reach this engine as transition-system constraints, "
+                    "which it cannot decline; this one did not, so the answer "
+                    "is not about the question that was asked";
+                std::cerr
+                    << "\n"
+                    << "*** DROPPED PREMISE ***********************************"
+                       "*********************\n"
+                    << "property: " << monitor.property << "\n"
+                    << "the engine declined the assumption `" << passedThrough
+                    << "' and carried on without\n"
+                    << "it. An assumption reached the engine as an SVA "
+                       "property rather than as a\n"
+                    << "spliced monitor automaton -- see the pass-through "
+                       "tripwire in\n"
+                    << "src/prove/MonitorProof.cpp. This attempt is recorded "
+                       "`unknown'.\n"
+                    << "*******************************************************"
+                       "*********************\n\n";
+            }
         }
     } catch (const std::exception& error) {
         result.verdict = Verdict::Error;

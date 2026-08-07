@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <map>
 #include <optional>
 #include <regex>
@@ -1525,6 +1526,38 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                 << " property (@(posedge " << clock << ")\n      " << *text
                 << ");\n";
             stats.tier1++;
+
+            // THE DROPPED-ASSUMPTION WARNING (the product route).
+            //
+            // Everything this tool decides for itself is decided on a MONITOR
+            // AUTOMATON spliced into the transition system, which no engine
+            // can decline -- see the guard in src/prove/MonitorProof.cpp. This
+            // line is the other route: the header a few lines above tells a
+            // reader to run `ebmc <prereqs> <this file> --top <wrapper>', and
+            // on THAT route the assumption is an SVA sentence the engine is
+            // free to throw away. It does, and quietly: k-induction marks it
+            // UNSUPPORTED and carries on, the BDD engine prints `ASSUMED'
+            // beside an assumption it never used. The assertion below is then
+            // decided without the premise -- which can refute it for a reason
+            // the boundary specification forbids.
+            //
+            // A warning and not a line in the file: the product is a byte
+            // stream other things fingerprint, and this is a fact about the
+            // engine a reader might use, not about the specification. Said
+            // once per assumption, on stderr, naming it.
+            if (assume && veval::automaton::engineDropsAsAssumption(
+                              monitor.sourceProperty))
+                std::cerr
+                    << "WARNING: " << wrapper << ".sv writes `" << label
+                    << "' as an assumption whose SVA shape the vendored ebmc "
+                       "DROPS: k-induction reports it UNSUPPORTED and proves "
+                       "without it, the BDD engine ignores it silently. "
+                       "veval's own verdict on this file did NOT go that "
+                       "route -- it spliced the assumption in as an automaton "
+                       "-- so a direct `ebmc " << wrapper
+                    << ".sv' run can disagree with the `proof:' line above, "
+                       "and where it refutes it may be refuting without the "
+                       "premise. From " << row->property << ".\n";
         }
 
         out << "\nendmodule\n";
