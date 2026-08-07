@@ -392,3 +392,13 @@ ebmc,`tl_master_..._spec` **整芯片网表下 7 秒内 parse+typecheck+synthesi
 coral 重判(新二进制一趟出 trace+discharge+产物)→ coral 12 条按 PLENA
 规格裁定 → 全部根因写成调查级档案(现象→波形→定位→波及圈→修复建议)→
 外部确认文本(coral 上游 issue 草稿先备,提报时机 Leiqi 定;PLENA 内部渠道)。
+
+## 状态更新(2026-08-07 晨)
+
+施工单 1 号(工具修好)✅ 完成并提交:讨账两件套+premise_tier+守卫(48d3005)、
+W2b 深度错配修复(4cf4fd3)。2/3/4 号(实验 solid)进行中:coral 重判×2 ✅
+(trace 缺口关闭→修复后重判,提案 12 GENUINE/C1-C5)、tpu 600s 重试 ✅
+(零转化,如实入账)、五份 spec 目录 ✅、spec-gaps.md ✅(补种范围待裁)。
+待 Leiqi:coral 终裁、C4 措辞、补种范围、motivation example。
+待排期:PLENA 新二进制重跑(并入冻结)、EBMC |=> 假设静默丢弃守卫、
+mailbox(按 2026-08-06 指示押后)。
