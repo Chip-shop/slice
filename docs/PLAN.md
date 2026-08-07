@@ -402,3 +402,10 @@ W2b 深度错配修复(4cf4fd3)。2/3/4 号(实验 solid)进行中:coral 重判�
 待 Leiqi:coral 终裁、C4 措辞、补种范围、motivation example。
 待排期:PLENA 新二进制重跑(并入冻结)、EBMC |=> 假设静默丢弃守卫、
 mailbox(按 2026-08-06 指示押后)。
+
+## 裁定(2026-08-07 晨,Leiqi)
+
+mailbox 项从清单删除(需要时 Leiqi 主动叫)。PLENA/全家重跑:**等全部
+benchmark 补种完工后总跑一次**(实验总时长不大,不分批烧)。EBMC |=>
+假设静默丢弃守卫:批准,即刻施工。spec 补种(coral+10/tpu+11):**即刻
+起草,当日下午 Leiqi 审整份清单**——写入 spec 文件但不提交,审后落地。
