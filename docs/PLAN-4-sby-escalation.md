@@ -89,3 +89,17 @@ part of the final freeze batch, serial, after the spec batch lands.
 Post-deadline follow-up (separate): single-encoding multi-engine —
 export the spliced transition system (monitor + premises + invar) as
 btor2/AIGER so every engine answers the byte-identical formula.
+
+## Amendment (Leiqi, 2026-08-07 night): the batch baseline
+
+Per-property front-end tax is NOT inherent to the monolithic flow —
+batching asserts amortizes it. So PLAN-4 gains one mandatory cell: a
+BATCH baseline on coral — all chip-top properties in ONE sby wrapper,
+one run; measure end-to-end wall, peak RSS, and the failure-peeling
+count (each refuted property must be removed and the batch rerun until
+induction/bmc closes; count the rounds — with our 12 known refutations
+this is the honest cost of batch mode). PLENA batch expected blocked at
+model build (record). The paper's efficiency claim is restated on:
+scale-feasibility, failure-peeling, and artifact value (per-module
+specs/environments/local counterexamples), NOT a naive per-property tax
+multiplication.
