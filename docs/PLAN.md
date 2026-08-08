@@ -436,3 +436,10 @@ reset_no_async_writeback;地板价~110s 是整机 timeout 真因。引擎工程�
   ③ $past 门控参数被吞→拒绝。④ until_with 归一化改名漏洞(产物不编译
   却过回译)→修替换键。⑤ L5 白名单漏 s_always。⑥ 时钟事件丢弃/负沿
   改正沿:论文披露(语料单时钟不受影响)。
+
+## 裁定(2026-08-08 午后,Leiqi):sby 内嵌工具本体,冻结前交付
+
+外挂脚本升格为正式引擎适配器:--escalate sby(unknown 自动升级)/引擎标
+签入 verdicts.json(additive)/前提对齐与反例审计与活性拒证全套规矩随行/
+无旗标时逐字节不变。开发 job 已派,背对背+验收后由 lead 提交。单一编码
+btor2 导出仍归投稿后。
