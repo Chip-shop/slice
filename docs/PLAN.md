@@ -426,3 +426,13 @@ sby 升级通道:整机唯一落点+模块超时名单的外挂引擎重试(前�
 escalation.md 自足。证据:sby 在整机上 20s 证掉我们表中 unknown 的
 reset_no_async_writeback;地板价~110s 是整机 timeout 真因。引擎工程项
 (同实例摊销模型构建)与单一编码多引擎归投稿后。
+
+## SVA 支持矩阵后续(2026-08-08,来源 sva-support.md,冻结前必修①)
+
+① **活性空真断层(CRITICAL)**:纯活性监视器 error 恒假→AG(true) 空证。
+  PLENA fetch_progress 的 proved 判决作废待撤(全语料唯一活性条目)。
+  修法:isSafetyOnly 为假的性质拒绝出 proved(记 unsupported-liveness),
+  最终跑前落地并重判该条。② cover 被倒置为反向 assume→改为拒绝。
+  ③ $past 门控参数被吞→拒绝。④ until_with 归一化改名漏洞(产物不编译
+  却过回译)→修替换键。⑤ L5 白名单漏 s_always。⑥ 时钟事件丢弃/负沿
+  改正沿:论文披露(语料单时钟不受影响)。
