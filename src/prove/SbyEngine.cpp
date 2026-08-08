@@ -1,0 +1,612 @@
+#include "SbyEngine.h"
+
+#include <poll.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cerrno>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <ostream>
+#include <sstream>
+#include <system_error>
+#include <vector>
+
+namespace veval {
+namespace prove {
+
+namespace {
+
+// --- small text helpers ------------------------------------------------------
+
+// A path component every filesystem accepts, from a name the design chose.
+// The same rule ProductProof.cpp applies to a counterexample file name, for
+// the same reason and with the same result: a reader looking for
+// `p_reset_no_accept' finds it spelt the way the specification spells it.
+std::string sanitized(const std::string& name) {
+    std::string out;
+    out.reserve(name.size());
+    for (char ch : name) {
+        const bool plain = (ch >= 'a' && ch <= 'z') ||
+                           (ch >= 'A' && ch <= 'Z') ||
+                           (ch >= '0' && ch <= '9') || ch == '.' ||
+                           ch == '_' || ch == '-';
+        out += plain ? ch : '_';
+    }
+    return out;
+}
+
+std::string jsonEscape(const std::string& text) {
+    std::string out;
+    for (char ch : text) {
+        switch (ch) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\t': out += "\\t"; break;
+            case '\r': out += "\\r"; break;
+            default: out += ch;
+        }
+    }
+    return out;
+}
+
+std::string jsonString(const std::string& text) {
+    return "\"" + jsonEscape(text) + "\"";
+}
+
+std::string jsonArray(const std::vector<std::string>& items) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < items.size(); i++) {
+        if (i != 0) out += ", ";
+        out += jsonString(items[i]);
+    }
+    return out + "]";
+}
+
+bool startsWith(const std::string& text, const std::string& prefix) {
+    return text.size() >= prefix.size() &&
+           text.compare(0, prefix.size(), prefix) == 0;
+}
+
+// --- eligibility -------------------------------------------------------------
+
+// WHY THIS ROW IS UNKNOWN, or nothing when it is out of the escalation's
+// scope. The same partition the external pass used, and it is a partition of
+// intent rather than of text: escalation answers what an engine GAVE UP ON.
+//
+// A row that reads `not attempted' was never asked -- the property is assumed
+// at this instance and discharged where it is asserted, or the landing is the
+// whole design and a monolithic proof is out of scope. Escalating those would
+// change the pass from "answer what we could not" into "answer more than we
+// asked", and the whole-design exclusion in particular is a stated scope
+// boundary of the tool, not a budget that a bigger engine may overrule.
+//
+// A row whose attempt ERRORED is likewise left alone: nothing here knows why
+// it failed, and an escalation that silently repaired a broken harness would
+// hide the breakage.
+std::string escalationReason(const std::string& detail) {
+    std::string low;
+    low.reserve(detail.size());
+    for (char ch : detail)
+        low += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (startsWith(low, "not attempted")) return {};
+    // The narrow exception's own prefix: the whole design WAS attempted here
+    // because it is the property's only landing, so an engine did give up.
+    if (low.find("only landing") != std::string::npos)
+        return "sole-landing-attempted";
+    if (low.find("memory cap") != std::string::npos) return "memory";
+    if (low.find("timeout") != std::string::npos) return "timeout";
+    return {};
+}
+
+// --- the adapter call --------------------------------------------------------
+
+struct AdapterResult {
+    bool ran = false;              // the adapter started and exited
+    int exitStatus = -1;
+    bool timedOut = false;
+    std::map<std::string, std::string> fields;
+    std::string failure;           // why `ran' is false, or the exit was not 0
+};
+
+std::string unescapeField(const std::string& text) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); i++) {
+        if (text[i] == '\\' && i + 1 < text.size()) {
+            char next = text[++i];
+            out += next == 'n' ? '\n' : next;
+            continue;
+        }
+        out += text[i];
+    }
+    return out;
+}
+
+// Run the adapter, collect its stdout, and stop waiting after `deadline'.
+//
+// Its own process group, so a deadline kills the whole tree -- sby forks
+// yosys which forks the solver, and killing only the interpreter would leave
+// a boolector holding eight gigabytes. The adapter caps each sby stage by
+// itself; this deadline exists so that a hung ADAPTER cannot hang the run,
+// and is therefore generous rather than tight.
+AdapterResult runAdapter(const std::vector<std::string>& argv,
+                         double deadlineSeconds) {
+    AdapterResult result;
+
+    int pipeFds[2];
+    if (pipe(pipeFds) != 0) {
+        result.failure = "cannot create a pipe to the sby adapter";
+        return result;
+    }
+
+    std::vector<char*> raw;
+    raw.reserve(argv.size() + 1);
+    for (const auto& argument : argv)
+        raw.push_back(const_cast<char*>(argument.c_str()));
+    raw.push_back(nullptr);
+
+    pid_t child = fork();
+    if (child < 0) {
+        close(pipeFds[0]);
+        close(pipeFds[1]);
+        result.failure = "cannot fork for the sby adapter";
+        return result;
+    }
+    if (child == 0) {
+        setsid();
+        dup2(pipeFds[1], STDOUT_FILENO);
+        close(pipeFds[0]);
+        close(pipeFds[1]);
+        execvp(raw[0], raw.data());
+        _exit(127);
+    }
+    close(pipeFds[1]);
+
+    std::string output;
+    const auto started = std::chrono::steady_clock::now();
+    for (;;) {
+        struct pollfd waiting;
+        waiting.fd = pipeFds[0];
+        waiting.events = POLLIN;
+        const auto spent = std::chrono::duration<double>(
+                               std::chrono::steady_clock::now() - started)
+                               .count();
+        if (spent >= deadlineSeconds) {
+            result.timedOut = true;
+            killpg(child, SIGTERM);
+            break;
+        }
+        int ready = poll(&waiting, 1, 500);
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (ready == 0) continue;
+        char buffer[4096];
+        ssize_t got = read(pipeFds[0], buffer, sizeof(buffer));
+        if (got <= 0) break;
+        output.append(buffer, static_cast<std::size_t>(got));
+    }
+    close(pipeFds[0]);
+
+    int status = 0;
+    if (result.timedOut) {
+        // One grace period, then the hammer. The group is already signalled.
+        for (int tick = 0; tick < 30; tick++) {
+            if (waitpid(child, &status, WNOHANG) == child) break;
+            usleep(500 * 1000);
+        }
+        killpg(child, SIGKILL);
+        waitpid(child, &status, 0);
+    } else {
+        waitpid(child, &status, 0);
+    }
+
+    result.ran = true;
+    result.exitStatus = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+
+    std::istringstream lines(output);
+    std::string line;
+    while (std::getline(lines, line)) {
+        auto tab = line.find('\t');
+        if (tab == std::string::npos) continue;
+        result.fields[line.substr(0, tab)] = unescapeField(line.substr(tab + 1));
+    }
+
+    if (result.timedOut)
+        result.failure = "the sby adapter did not return within its deadline";
+    else if (result.exitStatus != 0)
+        result.failure = "the sby adapter exited " +
+                         std::to_string(result.exitStatus);
+    else if (result.fields.find("sby_verdict") == result.fields.end())
+        result.failure = "the sby adapter answered nothing";
+    return result;
+}
+
+}  // namespace
+
+std::vector<SbyStage> defaultSbyLadder() {
+    // prove d5 -> prove d10 -> bmc d25, ruled 2026-08-08. The two induction
+    // rungs are ordered cheapest first because a shallow induction that closes
+    // costs seconds and a deep one that does not costs the whole cap; the bmc
+    // rung exists so that a cell which proves nothing still establishes a
+    // bound rather than returning the same `unknown' it was handed.
+    return {{"prove_d5", "prove", 5},
+            {"prove_d10", "prove", 10},
+            {"bmc_d25", "bmc", 25}};
+}
+
+std::string resolveSbyAdapter(const std::string& argv0) {
+    if (const char* fromEnvironment = std::getenv("VEVAL_SBY_ADAPTER")) {
+        std::error_code ignored;
+        if (std::filesystem::is_regular_file(fromEnvironment, ignored))
+            return fromEnvironment;
+        return {};
+    }
+    std::error_code ignored;
+    auto binary = std::filesystem::weakly_canonical(argv0, ignored);
+    if (binary.empty()) binary = argv0;
+    auto candidate =
+        binary.parent_path().parent_path() / "scripts" / "sby_engine.py";
+    if (std::filesystem::is_regular_file(candidate, ignored))
+        return candidate.string();
+    return {};
+}
+
+SbyStats escalate(const std::vector<transport::Transport>& transports,
+                  const std::map<irep_idt, irep_idt>& aliases,
+                  const namespacet& ns,
+                  const transport::ModuleSpecOptions& productTemplate,
+                  const SbyOptions& options, VerdictMap& verdicts,
+                  std::ostream& progress) {
+    SbyStats stats;
+    if (!options.enabled) return stats;
+
+    // WHAT LANDS WHERE, computed ONCE. The loop below needs, per escalated
+    // row, the transport it belongs to and every transport at its instance;
+    // finding either by scanning `transports' per row is a loop over
+    // transports inside a loop over verdicts, which on a chip boundary is the
+    // quadratic habit Agent.md rule 9 names and has cost four runs.
+    std::map<std::string, const transport::Transport*> byKey;
+    std::map<std::string, std::vector<const transport::Transport*>> byInstance;
+    for (const auto& transport : transports) {
+        if (transport.isResetContract) continue;
+        byInstance[transport.instance].push_back(&transport);
+        if (!veval::transport::isTier1(transport)) continue;
+        byKey[veval::transport::proofKey(transport.instance,
+                                         transport.property)] = &transport;
+    }
+
+    // One rendered product per distinct instance, reused by every landing on
+    // it. The map holds the path, or an empty string for an instance whose
+    // product could not be rendered -- so a failure is diagnosed once.
+    std::map<std::string, std::string> productByInstance;
+
+    std::ostringstream ladder;
+    for (std::size_t i = 0; i < options.stages.size(); i++)
+        ladder << (i == 0 ? "" : " -> ") << options.stages[i].mode << " d"
+               << options.stages[i].depth;
+
+    for (auto& [key, line] : verdicts) {
+        // RULE 1. Only an unknown is ever looked at, so nothing this engine
+        // does can downgrade anything.
+        if (line.status != "unknown") continue;
+        const auto reason = escalationReason(line.detail);
+        if (reason.empty()) continue;
+
+        auto found = byKey.find(key);
+        if (found == byKey.end()) continue;
+        const auto& transport = *found->second;
+
+        stats.considered++;
+        const auto tab = key.find('\t');
+        const auto instance = key.substr(0, tab);
+        const auto property =
+            tab == std::string::npos ? std::string() : key.substr(tab + 1);
+        // The label the product prints, which is the leaf of the dotted name
+        // the boundary gave it -- the same rule the product's own label
+        // follows, so the adapter can find the statement in the file.
+        const auto label = property.substr(property.rfind('.') + 1);
+
+        progress << "escalate " << property << " -> " << instance << " : "
+                 << transport.module << "  [" << reason << "]  ";
+        progress.flush();
+
+        // RULE 4, before a single file is written: a liveness property has no
+        // safety encoding, and the adapter's encoding is a safety encoding.
+        // Proving it there would be proving something the encoding never
+        // expressed.
+        if (!transport.monitor.isSafetyOnly()) {
+            stats.refusedLiveness++;
+            line.detail +=
+                "; sby escalation REFUSED: this property has a liveness part "
+                "(isSafetyOnly false) and the sby adapter encodes safety only "
+                "-- proving it there would be vacuous";
+            progress << "refused (liveness)\n";
+            continue;
+        }
+
+        // The product for this instance, rendered into scratch. NOT the run's
+        // own product: that one is written later, from the verdicts this pass
+        // is still deciding. Same writer, same sentences, separate directory,
+        // so what sby is asked is what the product prints.
+        // `-' is the sentinel for "this instance's product could not be
+        // written", so a failure is diagnosed once rather than retried for
+        // every landing on the same instance.
+        auto& productPath = productByInstance[instance];
+        if (productPath == "-") {
+            line.detail += "; sby escalation blocked: the one-instance product "
+                           "for this instance could not be written (reported "
+                           "above)";
+            stats.adapterFailed++;
+            progress << "blocked (product)\n";
+            continue;
+        }
+        if (productPath.empty()) {
+            std::vector<transport::Transport> here;
+            for (const auto* one : byInstance[instance]) here.push_back(*one);
+            auto directory = std::filesystem::path(options.productDir) /
+                             sanitized(instance);
+            auto perInstance = productTemplate;
+            perInstance.outDir = directory.string();
+            // The discharge report does not exist yet -- it is computed from
+            // the verdicts this pass is deciding -- and a null one is legal:
+            // the assumed entries then print the sentence that names no
+            // discharge site. Nothing the translator reads depends on it.
+            perInstance.discharge = nullptr;
+            try {
+                std::filesystem::create_directories(directory);
+                veval::transport::writeModuleSpecs(here, aliases, ns,
+                                                   perInstance);
+            } catch (const std::exception& error) {
+                progress << "blocked (product: " << error.what() << ")\n";
+                line.detail += "; sby escalation blocked: the one-instance "
+                               "product could not be written: " +
+                               std::string(error.what());
+                stats.adapterFailed++;
+                productPath = "-";
+                continue;
+            }
+            productPath =
+                (directory / (transport.module + "_spec.sv")).string();
+        }
+        std::error_code ignored;
+        if (!std::filesystem::is_regular_file(productPath, ignored)) {
+            progress << "blocked (no product for this instance)\n";
+            line.detail +=
+                "; sby escalation blocked: no product was written for this "
+                "instance";
+            stats.adapterFailed++;
+            continue;
+        }
+
+        auto cellDir = std::filesystem::path(options.workDir) /
+                       sanitized(instance) / sanitized(label);
+        std::filesystem::create_directories(cellDir, ignored);
+
+        // The request. Flat, and written to a file rather than an argument
+        // list, so the cell directory holds everything needed to reproduce
+        // the run by hand.
+        std::ostringstream request;
+        request << "{\n"
+                << "  \"product\": " << jsonString(productPath) << ",\n"
+                << "  \"instance\": " << jsonString(instance) << ",\n"
+                << "  \"property\": " << jsonString(property) << ",\n"
+                << "  \"label\": " << jsonString(label) << ",\n"
+                << "  \"module\": " << jsonString(transport.module) << ",\n"
+                << "  \"work_dir\": " << jsonString(cellDir.string()) << ",\n"
+                << "  \"design_files\": " << jsonArray(options.designFiles)
+                << ",\n"
+                << "  \"include_paths\": " << jsonArray(options.includePaths)
+                << ",\n"
+                << "  \"defines\": " << jsonArray(options.defines) << ",\n"
+                << "  \"systemverilog\": "
+                << (options.systemVerilog ? "true" : "false") << ",\n"
+                << "  \"wall_limit_s\": "
+                << static_cast<long>(options.wallLimitSeconds) << ",\n"
+                << "  \"address_space_bytes\": "
+                << static_cast<long long>(options.memoryGb * 1024.0 * 1024.0 *
+                                          1024.0)
+                << ",\n"
+                << "  \"oss_cad_bin\": " << jsonString(options.ossCadBin)
+                << ",\n"
+                << "  \"in_process_status\": " << jsonString(line.status)
+                << ",\n"
+                << "  \"in_process_detail\": " << jsonString(line.detail)
+                << ",\n"
+                << "  \"selection_reason\": " << jsonString(reason) << ",\n"
+                << "  \"stages\": [";
+        for (std::size_t i = 0; i < options.stages.size(); i++)
+            request << (i == 0 ? "" : ", ") << "["
+                    << jsonString(options.stages[i].name) << ", "
+                    << jsonString(options.stages[i].mode) << ", "
+                    << options.stages[i].depth << "]";
+        request << "]\n}\n";
+
+        const auto requestPath = (cellDir / "request.json").string();
+        {
+            std::ofstream file(requestPath);
+            file << request.str();
+        }
+
+        const double deadline =
+            static_cast<double>(options.stages.size()) *
+                (options.wallLimitSeconds + 60.0) +
+            300.0;
+        auto answer = runAdapter(
+            {options.python, options.adapter, "cell", "--request", requestPath},
+            deadline);
+
+        if (!answer.failure.empty()) {
+            stats.adapterFailed++;
+            line.detail += "; sby escalation failed: " + answer.failure;
+            progress << "adapter failed (" << answer.failure << ")\n";
+            continue;
+        }
+
+        const auto verdict = answer.fields["sby_verdict"];
+        const auto detail = answer.fields["sby_detail"];
+        const auto record = answer.fields["record"];
+        const auto trace = answer.fields["trace"];
+        const auto audit = answer.fields["audit"];
+
+        // AND THE ADAPTER DOES NOT GET TO CERTIFY ITS OWN REFUTATION EITHER.
+        //
+        // The audit is reported as a SEPARATE field from the verdict, and this
+        // tool accepts the word `refuted' only when that field says the
+        // premises held on the trace. `refuted' with no audit field at all --
+        // an older adapter, a stub, a crash between the FAIL and the
+        // read-back, a future edit that forgets to emit it -- reads exactly
+        // like `refuted-unaudited', because "nobody told me" and "nobody
+        // checked" are the same evidence. Absence is the untrusted case by
+        // construction: there is no spelling of this field that is missing AND
+        // certifying.
+        const bool auditCertifies = audit == "all-premises-hold";
+        const bool untrustedRefutation =
+            verdict == "DROPPED-PREMISE" || verdict == "refuted-unaudited" ||
+            (verdict == "refuted" && !auditCertifies);
+
+        // WHAT THE ADAPTER'S WORD IS WORTH, in this tool's four. The mapping
+        // is here and not in the adapter on purpose: it is the soundness
+        // surface, and the thing being driven does not get to decide what its
+        // own answer is worth.
+        std::string status;
+        std::string mapped;
+        if (verdict == "proved-by-induction") {
+            // Temporal induction is unbounded, which is the only reason this
+            // may say `proved' at all. Every other rung of the ladder ends in
+            // a bounded word or in no word.
+            status = "proved";
+            mapped = detail;
+            stats.proved++;
+        } else if (startsWith(verdict, "bounded-clean-to-K=")) {
+            status = "bounded-clean";
+            mapped = "k=" + verdict.substr(std::strlen("bounded-clean-to-K=")) +
+                     "; " + detail;
+            stats.boundedClean++;
+        } else if (verdict == "refuted" && auditCertifies) {
+            // RULES 2 and 3, and the audit that discharges them is CHECKED
+            // just above rather than assumed: the word arrives here only when
+            // the adapter also reported that every premise witness was 1 in
+            // every timeframe. The outcome is carried onto the line so the
+            // claim is readable rather than trusted.
+            status = "refuted";
+            mapped = "counterexample, from sby-smtbmc-boolector; " + detail;
+            stats.refuted++;
+        } else if (untrustedRefutation) {
+            // A refutation this tool will not report. It stays `unknown', and
+            // the reason names which guard fired -- including the case where
+            // the adapter claimed a refutation and said nothing about the
+            // premises, which is the one a reader would otherwise never learn
+            // about.
+            stats.withheld++;
+            line.detail += "; sby escalation found a counterexample and it was "
+                           "NOT TRUSTED (" + verdict + ": " + detail +
+                           "; premise audit: " +
+                           (audit.empty()
+                                ? std::string("ABSENT -- the adapter reported "
+                                              "none, which is read as "
+                                              "unaudited")
+                                : audit) +
+                           ")";
+            if (!record.empty()) line.detail += "; record: " + record;
+            progress << "withheld (" << verdict
+                     << (audit.empty() ? ", no audit" : "") << ")\n";
+            continue;
+        } else if (verdict == "refused-by-translator") {
+            // The cell never reached an engine: the product used a shape
+            // outside the checked grammar. Counted apart from an undecided,
+            // because a refusal is a statement about this adapter and an
+            // undecided is a statement about the question.
+            stats.refusedTranslator++;
+            line.detail += "; sby escalation REFUSED: " + detail;
+            if (!record.empty()) line.detail += "; record: " + record;
+            progress << "refused (translator)\n";
+            continue;
+        } else {
+            stats.undecided++;
+            line.detail += "; sby escalation also failed: " + verdict +
+                           (detail.empty() ? std::string() : " (" + detail + ")");
+            if (!record.empty()) line.detail += "; record: " + record;
+            progress << verdict << "\n";
+            continue;
+        }
+
+        // The row is rewritten, and everything that identifies the QUESTION is
+        // carried over untouched: `content' and `environment' are the
+        // fingerprints this run already computed, and an escalation asks the
+        // same question of the same premises. Retirement therefore behaves
+        // exactly as it does for an in-process verdict -- which is the whole
+        // requirement.
+        const auto previous = line.status;
+        const auto previousDetail = line.detail;
+        line.status = status;
+        line.detail = "sby-smtbmc-boolector: " + mapped +
+                      "; escalated from " + previous + " (" + previousDetail +
+                      ")";
+        if (!audit.empty()) line.detail += "; premise audit: " + audit;
+        if (!record.empty()) line.detail += "; record: " + record;
+        if (status == "refuted" && !trace.empty()) {
+            line.trace = trace;
+            line.detail += "; trace: " + trace;
+        }
+        line.engine = "sby-smtbmc-boolector";
+        line.escalatedFrom = previous;
+
+        progress << line.status << " (" << verdict << ")\n";
+    }
+
+    return stats;
+}
+
+void writeEngineSplit(const VerdictMap& verdicts, const SbyStats& stats,
+                      std::ostream& out) {
+    std::size_t inProcess = 0, escalated = 0;
+    std::map<std::string, std::size_t> byEngineStatus;
+    for (const auto& [key, line] : verdicts) {
+        (void)key;
+        if (line.status == "unknown") continue;
+        if (line.engine.empty())
+            inProcess++;
+        else
+            escalated++;
+        byEngineStatus[(line.engine.empty() ? std::string("in-process")
+                                            : line.engine) +
+                       " " + line.status]++;
+    }
+
+    // TWO DENOMINATORS, NEVER ONE. The two engines answer different encodings
+    // of the same obligation -- three-axis disclosure: encoding, algorithm,
+    // solver -- so a single "N decided" would be a number with no meaning.
+    out << "engine split: " << inProcess
+        << " decided in-process, " << escalated
+        << " decided by sby-smtbmc-boolector after escalation";
+    if (!byEngineStatus.empty()) {
+        out << " --";
+        bool first = true;
+        for (const auto& [what, count] : byEngineStatus) {
+            out << (first ? " " : ", ") << count << " " << what;
+            first = false;
+        }
+    }
+    out << "\n";
+    out << "sby escalation: " << stats.considered << " landing(s) considered -- "
+        << stats.proved << " proved, " << stats.refuted << " refuted, "
+        << stats.boundedClean << " bounded-clean, " << stats.withheld
+        << " refutation(s) WITHHELD by the premise audit, "
+        << stats.refusedLiveness << " refused as liveness, "
+        << stats.refusedTranslator << " refused by the translator, "
+        << stats.undecided << " still undecided, " << stats.adapterFailed
+        << " adapter failure(s)\n";
+}
+
+}  // namespace prove
+}  // namespace veval

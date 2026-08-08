@@ -19,6 +19,7 @@
 #include "prove/Environment.h"
 #include "prove/MonitorProof.h"
 #include "prove/ProductProof.h"
+#include "prove/SbyEngine.h"
 #include "evaluate/Evaluation.h"
 #include "transport/PropertyTransport.h"
 #include "transport/Reach.h"
@@ -107,6 +108,35 @@ void usage() {
            "                   the unknown (default 20; 0 = no scout)\n"
            "  --scout-timeout S  transport: seconds for that bounded run\n"
            "                   (default 30)\n"
+           "  --escalate NAME  transport --prove: after the in-process\n"
+           "                   attempt AND the BMC scout have both left a\n"
+           "                   landing `unknown', hand that landing to an\n"
+           "                   outside engine and record its answer on the\n"
+           "                   same row, with the engine named. `sby' is the\n"
+           "                   only name: stock SymbiYosys + boolector, over\n"
+           "                   the same instance, the same property and the\n"
+           "                   same premise set. Off by default, and a run\n"
+           "                   without it is byte-identical to one before the\n"
+           "                   flag existed. Liveness properties are REFUSED\n"
+           "                   rather than encoded, a refutation is reported\n"
+           "                   only after its counterexample is audited\n"
+           "                   against the premises, and nothing already\n"
+           "                   decided is ever revisited\n"
+           "  --escalate-timeout S  seconds per ladder stage (default 600)\n"
+           "  --escalate-memory G  gigabytes of address space per stage\n"
+           "                   (default 32; 0 = no cap)\n"
+           "  --escalate-ladder L  the stages, `mode:depth' comma-separated\n"
+           "                   (default `prove:5,prove:10,bmc:25')\n"
+           "  --escalate-work DIR  where the cells go -- one directory per\n"
+           "                   landing, holding the wrapper, the solver's own\n"
+           "                   output and the counterexample. Defaults to\n"
+           "                   <log>/sby/, and one of the two is required:\n"
+           "                   evidence a verdict points at has to be written\n"
+           "                   somewhere a reader can find it\n"
+           "  --escalate-adapter F  scripts/sby_engine.py, when it is not\n"
+           "                   beside the binary (or $VEVAL_SBY_ADAPTER)\n"
+           "  --escalate-oss-cad DIR  the OSS CAD Suite's bin directory\n"
+           "                   (default ~/.local/oss-cad-suite/bin)\n"
            "  --trace-signals N  transport: signals per timeframe in a\n"
            "                   refutation's counterexample trace\n"
            "                   (<log>/cex/*.txt, written only for a refuted\n"
@@ -147,6 +177,7 @@ void usage() {
 
 struct Invocation {
     std::string command;
+    std::string program;
     veval::frontend::ElaborateOptions options;
     bool json = false;
     std::string engine;
@@ -196,6 +227,18 @@ struct Invocation {
     // reader chasing one signal down a wide module should be able to raise it
     // without editing the tool. `0' asks for no cap, explicitly.
     std::size_t traceSignals = 200;
+    // `--escalate NAME': the outside engine a landing is handed to after the
+    // in-process attempt and the BMC scout have both left it unknown. Empty
+    // is the default and the whole of the default behaviour -- with no name
+    // here, not one line of prove/SbyEngine.cpp is reached and the run writes
+    // the files it wrote before the flag existed.
+    std::string escalate;
+    double escalateTimeoutSeconds = 600;
+    double escalateMemoryGb = 32;
+    std::string escalateLadder = "prove:5,prove:10,bmc:25";
+    std::string escalateWork;
+    std::string escalateAdapter;
+    std::string escalateOssCad;
     std::size_t minDepth = 1;
     std::string boundary;
     std::string reachTo;
@@ -212,6 +255,11 @@ Invocation parseArgs(int argc, char** argv) {
     if (argc < 2) throw std::runtime_error("expected a command");
 
     invocation.command = argv[1];
+    // How this binary was invoked, kept for one purpose: finding
+    // scripts/sby_engine.py beside it when `--escalate sby' asks for it and
+    // no path was given. A tool that guessed a compiled-in path would be
+    // right on one checkout and quietly wrong on the next.
+    invocation.program = argv[0];
 
     for (int i = 2; i < argc; i++) {
         std::string arg = argv[i];
@@ -231,6 +279,23 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.options.defines.push_back(next());
         } else if (arg == "--engine") {
             invocation.engine = next();
+            // `--engine sby' IS REFUSED, and the refusal is the design.
+            //
+            // `--engine' names the engine of the in-process attempt, and its
+            // value is handed to the vendored solver as a mode. sby is not
+            // one of those: it is a different encoding, a different algorithm
+            // and a different solver, reached by a different code path, and
+            // it can only answer AFTER an in-process attempt has left the row
+            // unknown -- there is nothing for it to be the first answer to.
+            // Accepting the name here would let a run ask for sby and get the
+            // bounded engine, which is the kind of silent substitution the
+            // proof table cannot survive.
+            if (invocation.engine == "sby")
+                throw std::runtime_error(
+                    "--engine names the in-process engine (k-induction, bdd, "
+                    "ic3, bounded); sby is an escalation engine and is asked "
+                    "for with `--escalate sby', which runs it only on a "
+                    "landing the in-process attempt left unknown");
             // The bounded engine is the empty name internally, and `bounded'
             // is what every message in this tool calls it. Without this there
             // is no way to ASK for it -- only to omit the option -- and
@@ -283,6 +348,20 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.scoutBound = std::stoul(next());
         } else if (arg == "--scout-timeout") {
             invocation.scoutTimeoutSeconds = std::stod(next());
+        } else if (arg == "--escalate") {
+            invocation.escalate = next();
+        } else if (arg == "--escalate-timeout") {
+            invocation.escalateTimeoutSeconds = std::stod(next());
+        } else if (arg == "--escalate-memory") {
+            invocation.escalateMemoryGb = std::stod(next());
+        } else if (arg == "--escalate-ladder") {
+            invocation.escalateLadder = next();
+        } else if (arg == "--escalate-work") {
+            invocation.escalateWork = next();
+        } else if (arg == "--escalate-adapter") {
+            invocation.escalateAdapter = next();
+        } else if (arg == "--escalate-oss-cad") {
+            invocation.escalateOssCad = next();
         } else if (arg == "--trace-signals") {
             invocation.traceSignals = std::stoul(next());
         } else if (arg == "--out") {
@@ -657,7 +736,138 @@ std::string boundarySpecPath(const veval::frontend::ElaborateOptions& options) {
     return {};
 }
 
+// `--escalate-ladder prove:5,prove:10,bmc:25' as stages.
+//
+// On the command line rather than compiled in, for exactly the reason the two
+// prove valves are: a ladder that cannot be moved from the entry point gets
+// moved by editing the tool, and then a run's ladder is whatever the file
+// said that day. The stage NAME is derived from the rung so that the cell
+// directory a reader opens is labelled with what ran in it.
+std::vector<veval::prove::SbyStage> parseLadder(const std::string& text) {
+    std::vector<veval::prove::SbyStage> stages;
+    std::size_t at = 0;
+    while (at <= text.size()) {
+        auto comma = text.find(',', at);
+        auto rung = text.substr(at, comma == std::string::npos
+                                        ? std::string::npos
+                                        : comma - at);
+        at = comma == std::string::npos ? text.size() + 1 : comma + 1;
+        if (rung.empty()) continue;
+        auto colon = rung.find(':');
+        if (colon == std::string::npos)
+            throw std::runtime_error("--escalate-ladder: `" + rung +
+                                     "' is not `mode:depth'");
+        auto mode = rung.substr(0, colon);
+        if (mode != "prove" && mode != "bmc")
+            throw std::runtime_error("--escalate-ladder: mode must be `prove' "
+                                     "or `bmc', not `" + mode + "'");
+        std::size_t depth = 0;
+        try {
+            depth = std::stoul(rung.substr(colon + 1));
+        } catch (const std::exception&) {
+            // Named, because `stoul' throws `invalid argument' and a run that
+            // stops on those two words leaves a reader guessing which of the
+            // rungs on the line was the bad one.
+            throw std::runtime_error("--escalate-ladder: rung `" + rung +
+                                     "' has no depth -- `" +
+                                     rung.substr(colon + 1) +
+                                     "' is not a number");
+        }
+        stages.push_back({mode + "_d" + std::to_string(depth), mode, depth});
+    }
+    if (stages.empty())
+        throw std::runtime_error("--escalate-ladder: no stages");
+    return stages;
+}
+
+// Everything `--escalate sby' needs, assembled and CHECKED BEFORE the run
+// proves anything.
+//
+// Every failure here is a failure of the invocation, not of a landing, so it
+// stops the run: discovering after fifty minutes of proving that the adapter
+// was never on disk would waste the fifty minutes and, worse, produce a
+// verdict file whose unknown rows read as "sby could not decide them".
+veval::prove::SbyOptions sbyOptions(const Invocation& invocation) {
+    veval::prove::SbyOptions options;
+    if (invocation.escalate.empty()) return options;
+    if (invocation.escalate != "sby")
+        throw std::runtime_error("--escalate: the only engine is `sby', not `" +
+                                 invocation.escalate + "'");
+    if (!invocation.prove)
+        throw std::runtime_error(
+            "--escalate sby escalates what `--prove' left unknown, so it needs "
+            "--prove; on its own there is nothing for it to escalate");
+
+    options.enabled = true;
+    options.adapter = invocation.escalateAdapter.empty()
+                          ? veval::prove::resolveSbyAdapter(invocation.program)
+                          : invocation.escalateAdapter;
+    if (options.adapter.empty())
+        throw std::runtime_error(
+            "--escalate sby: scripts/sby_engine.py was not found beside the "
+            "binary; give it with --escalate-adapter or $VEVAL_SBY_ADAPTER");
+    {
+        std::ifstream probe(options.adapter);
+        if (!probe)
+            throw std::runtime_error("--escalate sby: cannot read the adapter " +
+                                     options.adapter);
+    }
+
+    // WHERE THE EVIDENCE GOES. A refuted row points at a counterexample and a
+    // proved row at the solver's own transcript; both have to be written
+    // somewhere a reader can find them, and inventing a directory under
+    // whatever the working directory happened to be is how a run litters.
+    options.workDir = invocation.escalateWork;
+    if (options.workDir.empty()) {
+        if (invocation.logDir.empty())
+            throw std::runtime_error(
+                "--escalate sby needs somewhere to put the cells: give --log "
+                "DIR (they go in <log>/sby/) or --escalate-work DIR");
+        options.workDir =
+            (std::filesystem::path(invocation.logDir) / "sby").string();
+    }
+    options.productDir =
+        (std::filesystem::path(options.workDir) / "products").string();
+
+    // THE DESIGN, as stock yosys must read it: this run's own inputs with the
+    // boundary specification removed. The boundary file is where the SVA the
+    // OSS front end cannot parse lives, and it is not part of the design --
+    // the product's own wrapper takes its place.
+    // ABSOLUTE, and this is not tidiness. sby copies the wrapper into its own
+    // work directory and runs yosys from there, so a design path relative to
+    // the directory veval was launched from resolves to nothing and the cell
+    // dies with `File not found' -- which the ladder would report as `sby or
+    // yosys reported an error', a diagnosis about the solver for a fact about
+    // a path. Resolved here, where the run's own working directory is still
+    // the right frame of reference.
+    const auto boundaryFile = boundarySpecPath(invocation.options);
+    for (const auto& file : invocation.options.files)
+        if (file != boundaryFile)
+            options.designFiles.push_back(
+                std::filesystem::absolute(file).string());
+    if (options.designFiles.empty())
+        throw std::runtime_error(
+            "--escalate sby: every input file is the boundary specification, "
+            "so there is no design for yosys to read; the design and the "
+            "boundary must be separate files");
+    for (const auto& path : invocation.options.includePaths)
+        options.includePaths.push_back(
+            std::filesystem::absolute(path).string());
+    options.defines = invocation.options.defines;
+    options.systemVerilog = invocation.options.systemVerilog;
+    options.wallLimitSeconds = invocation.escalateTimeoutSeconds;
+    options.memoryGb = invocation.escalateMemoryGb;
+    options.ossCadBin = invocation.escalateOssCad;
+    options.stages = parseLadder(invocation.escalateLadder);
+    return options;
+}
+
 int runTransport(const Invocation& invocation) {
+    // Checked before a single edge is walked, for the same reason ruling 8's
+    // gate is: a bad escalation invocation should cost an elaboration, not an
+    // evening.
+    auto sby = sbyOptions(invocation);
+
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
     auto set = veval::automaton::filter(
@@ -809,6 +1019,53 @@ int runTransport(const Invocation& invocation) {
         for (const auto& [key, line] : fresh) verdicts[key] = line;
     }
 
+    // THE ESCALATION, and its position in the file is the design.
+    //
+    // AFTER the in-process pass, so that only what an engine gave up on is
+    // handed on and nothing already decided is revisited. BEFORE the
+    // discharge report and before the product, so that a landing sby proves
+    // licenses the assumptions discharged against it and prints its own
+    // `proof:' line -- an escalated verdict is a verdict, and everything
+    // downstream reads the status word without knowing which engine wrote it.
+    veval::prove::SbyStats sbyStats;
+    if (invocation.prove && sby.enabled) {
+        namespacet productNs(design.transitionSystem().symbol_table);
+        // The same product options the run's own product below is written
+        // with, minus the two things that do not exist yet: the discharge
+        // report (computed from these verdicts) and the output directory
+        // (SbyEngine renders one instance at a time, into scratch). Same
+        // writer, so the sentence sby is asked is the sentence the product
+        // prints -- if the two could drift, the escalation would be
+        // answering a different question than the one the file states.
+        veval::transport::ModuleSpecOptions escalationProduct;
+        escalationProduct.boundary = invocation.options.top;
+        escalationProduct.boundarySpecPath = boundarySpecPath(invocation.options);
+        std::size_t statedHere = 0;
+        for (const auto& monitor : set.monitors)
+            if (!monitor.isResetContract) statedHere++;
+        escalationProduct.boundaryProperties = statedHere;
+        escalationProduct.proofs = verdicts;
+        escalationProduct.environmentFingerprint = environmentFingerprint;
+        escalationProduct.environmentShown = environmentShown;
+        escalationProduct.discharge = nullptr;
+        escalationProduct.inputFiles = invocation.options.files;
+        escalationProduct.includePaths = invocation.options.includePaths;
+
+        std::filesystem::create_directories(sby.workDir);
+        std::filesystem::create_directories(sby.productDir);
+        std::cerr << "escalating unknown landings to " << invocation.escalate
+                  << " -- adapter " << sby.adapter << ", cells in "
+                  << sby.workDir << ", ladder";
+        for (const auto& stage : sby.stages)
+            std::cerr << " " << stage.mode << ":" << stage.depth;
+        std::cerr << ", caps " << sby.wallLimitSeconds << "s / "
+                  << sby.memoryGb << "G per stage\n";
+
+        sbyStats = veval::prove::escalate(transports, aliases, productNs,
+                                          escalationProduct, sby, verdicts,
+                                          std::cerr);
+    }
+
     // THE DISCHARGE REPORT: which instance owes each assumption this run
     // grants, and what became of it. Computed once, from the verdicts as they
     // now stand -- this run's, or the ones a regeneration read back -- and
@@ -836,6 +1093,12 @@ int runTransport(const Invocation& invocation) {
         std::cerr << "wrote " << verdicts.size() << " verdict(s) to "
                   << verdictsPath << "\n";
     }
+
+    // THE PER-ENGINE SPLIT, printed only by a run that had two engines. A run
+    // with one engine has nothing to split, and printing a line about the
+    // absent one would change what every existing run prints to say nothing.
+    if (invocation.prove && sby.enabled)
+        veval::prove::writeEngineSplit(verdicts, sbyStats, std::cerr);
 
     veval::transport::writeText(discharge, std::cerr,
                                 !invocation.logDir.empty());
@@ -1156,6 +1419,16 @@ int main(int argc, char** argv) {
 
     try {
         auto invocation = parseArgs(argc, argv);
+
+        // `--escalate' belongs to `transport --prove' and to nothing else.
+        // The separate `prove' command writes no record and no product, so an
+        // escalated verdict there would have nowhere to land -- and a flag
+        // that is silently ignored is a flag a reader believes took effect.
+        if (!invocation.escalate.empty() && invocation.command != "transport")
+            throw std::runtime_error(
+                "--escalate belongs to `transport --prove', which is where the "
+                "verdict record and the product it writes into are; `" +
+                invocation.command + "' has neither");
 
         if (invocation.command == "freex") return runFreeX(invocation);
         if (invocation.command == "sigma") return runSigma(invocation);

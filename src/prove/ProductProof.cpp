@@ -629,7 +629,22 @@ void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
             // and get an answer, and the empty string is the answer for a
             // row that has no verdict to qualify. Not fingerprinted and not
             // compared: it retires nothing (see ProofLine::premiseTier).
-            << "\", \"premise_tier\": \"" << escape(line.premiseTier) << "\"}";
+            << "\", \"premise_tier\": \"" << escape(line.premiseTier) << "\"";
+        // THE TWO ESCALATION FIELDS, WRITTEN ONLY WHEN THEY SAY SOMETHING.
+        //
+        // Additive in the strict sense: a run that escalated nothing writes
+        // the record it has always written, byte for byte, so the stability
+        // sweep against an older binary compares files rather than schemas.
+        // A reader that does not know the fields is unaffected; a reader that
+        // does treats an absent field exactly as it treats an absent
+        // `content' -- as "this record predates the question", which for the
+        // engine is the same answer as "the in-process engine".
+        if (!line.engine.empty())
+            out << ", \"engine\": \"" << escape(line.engine) << "\"";
+        if (!line.escalatedFrom.empty())
+            out << ", \"escalated_from\": \"" << escape(line.escalatedFrom)
+                << "\"";
+        out << "}";
         first = false;
     }
     out << "\n  ]\n}\n";
@@ -644,16 +659,42 @@ VerdictMap readVerdicts(std::istream& in) {
     // the brace before it and the brace after it. Keyed on the field rather
     // than on the layout, so hand-editing the file to re-run one verdict does
     // not silently drop the rest.
+    // WHERE THE OBJECT ENDS: the first brace that is not inside a string.
+    //
+    // It used to be the first brace at all, which was true for as long as
+    // every `detail' this tool wrote was prose. An escalation quotes what an
+    // outside engine said, and the first thing that carried a brace truncated
+    // the object before `content' -- so the verdict read back with no
+    // fingerprint, matched no property text, and was silently retired on the
+    // next regeneration. The values are still flat; only the scan is now
+    // aware that a brace can be spelt inside one.
+    auto objectEnd = [&](std::size_t from) -> std::size_t {
+        bool inString = false;
+        for (std::size_t i = from; i < text.size(); i++) {
+            if (inString) {
+                if (text[i] == '\\') {
+                    i++;
+                    continue;
+                }
+                if (text[i] == '"') inString = false;
+                continue;
+            }
+            if (text[i] == '"') inString = true;
+            else if (text[i] == '}') return i;
+        }
+        return std::string::npos;
+    };
+
     std::size_t at = 0;
     while ((at = text.find("\"instance\"", at)) != std::string::npos) {
         auto open = text.rfind('{', at);
-        auto end = text.find('}', at);
+        auto end = objectEnd(at);
         if (open == std::string::npos || end == std::string::npos) break;
         auto object = text.substr(open, end - open + 1);
         at = end + 1;
 
         std::string instance, property, status, detail, content, environment,
-            trace, premiseTier;
+            trace, premiseTier, engine, escalatedFrom;
         if (!field(object, "instance", instance)) continue;
         if (!field(object, "property", property)) continue;
         if (!field(object, "status", status)) continue;
@@ -677,8 +718,15 @@ VerdictMap readVerdicts(std::istream& in) {
         // report overwrites it anyway; this is what a run that does not
         // preserves.
         field(object, "premise_tier", premiseTier);
+        // Absent on every record written by a run that escalated nothing,
+        // which is what an empty value means here as well: the in-process
+        // engine answered, and nothing was escalated.
+        field(object, "engine", engine);
+        field(object, "escalated_from", escalatedFrom);
         verdicts[veval::transport::proofKey(instance, property)] = {
-            status, detail, content, environment, trace, premiseTier};
+            status,        detail, content, environment,
+            trace,         premiseTier,
+            engine,        escalatedFrom};
     }
     return verdicts;
 }

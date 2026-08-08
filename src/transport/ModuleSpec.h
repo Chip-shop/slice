@@ -189,6 +189,32 @@ struct ProofLine {
     // proved because a premise elsewhere was refuted -- it stops being
     // unconditional, which is what this word says.
     std::string premiseTier;
+    // WHICH ENGINE ANSWERED, when it was not this tool's own.
+    //
+    // Empty is the default and means the in-process engine the run asked for
+    // -- k-induction, or the BMC scout behind it -- which is what every
+    // verdict written before `--escalate' existed came from. A non-empty
+    // value names an engine outside this process, currently only
+    // `sby-smtbmc-boolector'.
+    //
+    // ADDITIVE IN EVERY SENSE. It is not part of either fingerprint above and
+    // it retires nothing: which engine answered is a fact about how the
+    // question was decided, not about the question or its environment. It is
+    // written into the record only when it is non-empty, so a run with no
+    // escalation writes the file it has always written, byte for byte.
+    //
+    // It exists because a table that merges two engines into one count is a
+    // table that cannot be read: the encodings differ (three-axis disclosure
+    // -- encoding / algorithm / solver), and the split has to survive from
+    // the verdict all the way to the paper.
+    std::string engine;
+    // WHAT THIS VERDICT REPLACED, for a verdict an escalation decided:
+    // `unknown'. Empty on every verdict the first engine asked decided.
+    //
+    // Kept beside `engine' rather than folded into `detail' because a reader
+    // of the record must be able to select the escalated rows without parsing
+    // prose. Not fingerprinted, retires nothing, written only when non-empty.
+    std::string escalatedFrom;
 };
 
 // Key for the verdict map: one landing is one (instance, property) pair.

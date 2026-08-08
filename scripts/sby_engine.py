@@ -1,0 +1,1197 @@
+#!/usr/bin/env python3
+"""The sby engine adapter veval calls when its own attempt returns `unknown'.
+
+This is the ENGINE SIDE of `veval transport --prove --escalate sby'.  The tool
+decides WHICH landings are escalated, what they may stand on, and what each
+answer is worth; this file does the one thing the tool cannot do in-process --
+translate a product property into the subset stock yosys accepts, drive
+SymbiYosys, and read the counterexample back.
+
+FACTORED, NOT REWRITTEN.  The translator, the wrapper builder, the sby ladder,
+the VCD reader and the premise audit below are copied from
+`scripts/sby_escalate.py' (sha256
+7baa7d472fa61efef0d12fc983460196ea9506d8bc897bf37760035cac091fd2), the
+external pass ruled in PLAN-4, which had already decided two whole-chip
+properties stock.  Copied rather than imported because that script is a
+separate, live deliverable and must not move under a running pass; copied
+rather than reimplemented in C++ because a second translator is a second thing
+that can be wrong about the same grammar, and this one has known answers.
+`--self-test' below carries those known answers with the code.
+
+WHY A SUBPROCESS AND NOT A C++ ENGINE.  Three reasons, on the record:
+  * sby is itself a process; an in-process engine would still fork.  The
+    boundary buys nothing to remove and costs one exec per escalated landing,
+    against 600 s of solver time.
+  * veval links no JSON parser (see prove/ProductProof.cpp) and no Verilog
+    pretty-printer that emits the yosys subset.  Both exist here already.
+  * the translator's refusals are the soundness surface, and they are already
+    pinned by known answers here.  Re-deriving them in C++ would retire that
+    evidence.
+
+The soundness rules the tool owns and this file does NOT decide: a liveness
+property is refused before it ever gets here (prove/SbyEngine.cpp), a verdict
+is never applied over anything but `unknown', and the mapping from the sby
+vocabulary below into veval's four words is the tool's.  This file reports
+what happened; it does not promote it.
+
+PROTOCOL.  `sby_engine.py cell --request FILE' reads a JSON request, runs one
+(instance, property) cell, writes the full record to <work_dir>/cell.json and
+prints a flat `key<TAB>value' block on stdout -- one line per field, no
+nesting, so the caller needs no JSON parser:
+
+    sby_verdict   the script's own vocabulary: `refused-by-translator' when
+                  the cell never reached an engine, otherwise map_verdict's
+    sby_detail    one sentence
+    trace         path to the counterexample VCD, or absent
+    record        path to the full JSON record
+    wall_s        seconds spent in sby, summed over the ladder
+    audit         the premise audit outcome, when a refutation was seen
+
+Any other line, and any non-zero exit, is a failure of the adapter itself and
+the caller records it as such rather than as a verdict.
+
+ENCODING (the disclosed deviation, carried over from PLAN-4's script).  The
+OSS CAD Suite ships yosys without Verific; its own Verilog front end rejects
+`assert property (@(posedge clk) ...)' outright.  So each product property is
+translated into the immediate-assertion subset yosys does accept.  The
+translation is a total function on a SMALL CHECKED GRAMMAR -- the vocabulary
+veval's products actually print: `always', `always [k:k]', `or', `and',
+`implies', `not', `$past(x, k)' -- and anything outside it is REFUSED with the
+offending text, never approximated.  The same rule covers the DERIVED premise
+lines (see derived_premises): the two shapes prove/Environment.cpp renders are
+turned into assumes and witnesses, and a third shape refuses the cell rather
+than standing on a premise set weaker than the in-process attempt's.
+
+The task's design note named a different whitelist (`|->', `|=>', `##1',
+`$stable', `disable iff').  Those are the SOURCE spellings a boundary author
+writes; they do not survive into the product, which prints the automaton's own
+rendering (`|=>' arrives here as `always [1:1]', `|->' as `implies').  This
+translator therefore whitelists the printed vocabulary, which is what it is
+actually handed, and FORBIDDEN_IN_LEAF refuses the source spellings loudly if
+a product ever prints one.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import resource
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+DEFAULT_OSS_CAD_BIN = Path.home() / ".local/oss-cad-suite/bin"
+
+# Reset ports, most specific name first.  The polarity decides the shape of the
+# power-on premise: active-low `rstn' gives `veval_started || !rstn', the
+# active-high `rst' of tiny-tpu gives `veval_started || rst'.
+RESET_PORTS = [
+    ("rstn", "active-low"),
+    ("rst_n", "active-low"),
+    ("resetn", "active-low"),
+    ("reset_n", "active-low"),
+    ("rst", "active-high"),
+    ("reset", "active-high"),
+]
+
+RESET_PREMISE_MARK = "reset asserted at the initial instant"
+
+SVA_KEYWORDS = ("implies", "or", "and", "not", "always")
+
+# Temporal and sequence vocabulary this translator does NOT implement.  A leaf
+# is only handed to yosys as Verilog once it is clear of all of these; without
+# the check, `s_eventually ack' would sail through as an identifier followed by
+# an identifier and turn into something the encoding never meant.
+#
+# ONE DIVERGENCE from the script this was factored from, and it is a widening
+# of the refusal, never a narrowing.  There, the system-function names sat
+# inside the leading `\b' group, and `\b' before a `$' never matches at the
+# start of a term -- so `$stable(ack)' as a whole leaf slipped the check and
+# reached yosys as Verilog, where it died as a parse error rather than as a
+# stated refusal.  The `$'-prefixed names are their own alternative here, and
+# the known answers below pin it.  `$past' is deliberately NOT in this list:
+# it is the one system function the encoder implements, as a k-deep register.
+FORBIDDEN_IN_LEAF = re.compile(
+    r"\b(s_eventually|eventually|s_until(_with)?|until(_with)?|nexttime|s_nexttime"
+    r"|throughout|within|intersect|first_match|iff|disable)\b"
+    r"|\$(stable|rose|fell|changed|onehot0?|countones)\b"
+    r"|##|\|->|\|=>|\[\*|\[->|\[="
+)
+
+
+class Unsupported(Exception):
+    """The product used a construct outside the checked grammar."""
+
+
+# ---------------------------------------------------------------------------
+# small helpers
+# ---------------------------------------------------------------------------
+
+
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def atomic_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n")
+    os.replace(tmp, path)
+
+
+def balanced_end(text: str, start: int) -> int:
+    """Index of the ')' closing the '(' at `start'."""
+    depth = 0
+    i = start
+    while i < len(text):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    raise Unsupported("unbalanced parentheses")
+
+
+# ---------------------------------------------------------------------------
+# product parsing
+# ---------------------------------------------------------------------------
+
+PROP_RE = re.compile(r"^  ([A-Za-z_]\w*)\s*:\s*(assert|assume)\s+property\s*\(", re.M)
+
+
+def parse_product(path: Path) -> dict:
+    text = path.read_text()
+    m = re.search(r"^// instance:\s*(\S+)", text, re.M)
+    instance = m.group(1) if m else None
+    m = re.search(r"^module\s+([A-Za-z_]\w*)\s*\(", text, re.M)
+    if not m:
+        raise Unsupported("%s: no module header" % path)
+    module = m.group(1)
+
+    ports = {}
+    header_end = balanced_end(text, m.end() - 1)
+    for line in text[m.end() - 1 : header_end].splitlines():
+        line = line.split("//")[0].strip().rstrip(",")
+        pm = re.match(
+            r"(input|output|inout)\s+(?:logic|wire|reg)?\s*(?:\[(\d+):(\d+)\])?\s*(\w+)$",
+            line,
+        )
+        if pm:
+            width = 1 if pm.group(2) is None else int(pm.group(2)) - int(pm.group(3)) + 1
+            ports[pm.group(4)] = width
+
+    blocks = []
+    first = None
+    for pm in PROP_RE.finditer(text):
+        if first is None:
+            first = pm.start()
+        open_paren = pm.end() - 1
+        close = balanced_end(text, open_paren)
+        body = " ".join(text[open_paren + 1 : close].split())
+        blocks.append({"label": pm.group(1), "kind": pm.group(2), "body": body})
+
+    premises = [
+        line.split("premise:", 1)[1].strip()
+        for line in text.splitlines()
+        if "premise:" in line
+    ]
+    prelude = text[: first if first is not None else text.rindex("endmodule")]
+    # Drop the trailing comment banner that introduces the property section.
+    prelude = re.sub(r"(\n\s*//[^\n]*)+\s*$", "\n", prelude)
+    return {
+        "path": path,
+        "instance": instance,
+        "module": module,
+        "ports": ports,
+        "blocks": blocks,
+        "premises": premises,
+        "prelude": prelude,
+        "sha256": sha256(path),
+    }
+
+
+# ---------------------------------------------------------------------------
+# the property encoder
+# ---------------------------------------------------------------------------
+
+
+def top_level_keyword_spans(s: str):
+    """Every SVA keyword occurring at parenthesis depth 0 of `s'."""
+    spans = []
+    depth = 0
+    for m in re.finditer(r"[()]|\b(?:%s)\b" % "|".join(SVA_KEYWORDS), s):
+        tok = m.group(0)
+        if tok == "(":
+            depth += 1
+        elif tok == ")":
+            depth -= 1
+        elif depth == 0:
+            spans.append((m.start(), m.end(), tok))
+    return spans
+
+
+def strip_outer_parens(s: str) -> str:
+    s = s.strip()
+    while s.startswith("(") and balanced_end(s, 0) == len(s) - 1:
+        s = s[1:-1].strip()
+    return s
+
+
+def split_on(s: str, spans: list, keyword: str):
+    parts, last = [], 0
+    for i, j, tok in spans:
+        if tok == keyword:
+            parts.append(s[last:i])
+            last = j
+    parts.append(s[last:])
+    return [p.strip() for p in parts]
+
+
+def to_verilog(s: str) -> str:
+    """SVA Boolean layer -> Verilog.  Raises Unsupported on temporal operators."""
+    s = strip_outer_parens(s)
+    spans = top_level_keyword_spans(s)
+    if not spans:
+        bad = FORBIDDEN_IN_LEAF.search(s)
+        if bad:
+            raise Unsupported("unimplemented SVA construct %r in %r" % (bad.group(0), s))
+        return s
+    kinds = [tok for _, _, tok in spans]
+    if "always" in kinds:
+        raise Unsupported("temporal operator inside a Boolean term: %r" % s)
+    # precedence, lowest first: implies, or, and, not
+    if "implies" in kinds:
+        i, j, _ = next(sp for sp in spans if sp[2] == "implies")
+        return "(!(%s)) || (%s)" % (to_verilog(s[:i]), to_verilog(s[j:]))
+    if "or" in kinds:
+        return " || ".join("(%s)" % to_verilog(part) for part in split_on(s, spans, "or"))
+    if "and" in kinds:
+        return " && ".join("(%s)" % to_verilog(part) for part in split_on(s, spans, "and"))
+    if kinds == ["not"] and spans[0][0] == 0:
+        return "!(%s)" % to_verilog(s[spans[0][1] :])
+    raise Unsupported("unparsed SVA term: %r" % s)
+
+
+def flatten_disjuncts(s: str):
+    """('plain', 0, expr) / ('next', k, expr) terms of an `or'-tree."""
+    s = strip_outer_parens(s)
+    spans = top_level_keyword_spans(s)
+    if any(tok == "or" for _, _, tok in spans):
+        out = []
+        for part in split_on(s, spans, "or"):
+            out += flatten_disjuncts(part)
+        return out
+    m = re.match(r"^always\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*(.*)$", s, re.S)
+    if m:
+        lo, hi = int(m.group(1)), int(m.group(2))
+        if lo != hi:
+            raise Unsupported("non-point always window [%d:%d]" % (lo, hi))
+        inner = strip_outer_parens(m.group(3))
+        if any(tok == "always" for _, _, tok in top_level_keyword_spans(inner)):
+            raise Unsupported("nested always window")
+        return [("next", lo, inner)]
+    if any(tok == "always" for _, _, tok in spans):
+        raise Unsupported("unhandled temporal shape: %r" % s)
+    return [("plain", 0, s)]
+
+
+class Encoder:
+    """Turns product properties into yosys-parsable immediate assertions."""
+
+    def __init__(self, ports):
+        self.ports = ports
+        self.decls = []
+        self.past = {}
+        self.delays = 0
+        self.used_past = False
+
+    def width_of(self, expr: str) -> int:
+        expr = expr.strip()
+        m = re.match(r"^(\w+)\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]$", expr)
+        if m and m.group(1) in self.ports:
+            return int(m.group(2)) - int(m.group(3)) + 1
+        m = re.match(r"^(\w+)\s*\[\s*\d+\s*\]$", expr)
+        if m and m.group(1) in self.ports:
+            return 1
+        if expr in self.ports:
+            return self.ports[expr]
+        raise Unsupported("cannot size $past argument %r" % expr)
+
+    def past_reg(self, expr: str, k: int) -> str:
+        key = (expr, k)
+        self.used_past = True
+        if key in self.past:
+            return self.past[key]
+        width = self.width_of(expr)
+        rng = "" if width == 1 else "[%d:0] " % (width - 1)
+        prev = expr
+        name = ""
+        for step in range(k):
+            name = "veval_past_%d_%d" % (len(self.past), step)
+            self.decls.append("  reg %s%s; initial %s = %d'b0;" % (rng, name, name, width))
+            self.decls.append("  always @(posedge clk) %s <= %s;" % (name, prev))
+            prev = name
+        self.past[key] = name
+        return name
+
+    def expand_past(self, expr: str) -> str:
+        """Replace every $past(x, k) by a k-deep register of x."""
+        while True:
+            m = re.search(r"\$past\s*\(", expr)
+            if not m:
+                return expr
+            close = balanced_end(expr, m.end() - 1)
+            args = expr[m.end() : close]
+            spans = []
+            depth = 0
+            for i, ch in enumerate(args):
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                elif ch == "," and depth == 0:
+                    spans.append(i)
+            if len(spans) > 1:
+                raise Unsupported("$past with more than two arguments")
+            target = args[: spans[0]].strip() if spans else args.strip()
+            k = int(args[spans[0] + 1 :].strip()) if spans else 1
+            expr = expr[: m.start()] + self.past_reg(target, k) + expr[close + 1 :]
+
+    def delay_reg(self, expr: str, k: int) -> str:
+        prev = expr
+        name = ""
+        for _ in range(k):
+            self.delays += 1
+            name = "veval_d%d" % self.delays
+            self.decls.append("  reg %s; initial %s = 1'b0;" % (name, name))
+            self.decls.append("  always @(posedge clk) %s <= %s;" % (name, prev))
+            prev = name
+        return name
+
+    def encode(self, body: str) -> dict:
+        """body is the text inside `property (...)'."""
+        body = body.strip()
+        self.used_past = False
+        if not body.startswith("@(posedge clk)"):
+            raise Unsupported("unexpected clocking event in %r" % body[:40])
+        rest = body[len("@(posedge clk)") :].strip()
+        rest = strip_outer_parens(rest)
+        # `always P' and a bare Boolean P mean the same obligation here -- a
+        # clocked property with no temporal operator holds at every edge.  The
+        # products write the first for carried intent and the second for the
+        # design's own tie-off constants (`sigma_tie_*').
+        if re.match(r"^always\b(?!\s*\[)", rest):
+            rest = rest[len("always") :].strip()
+
+        terms = flatten_disjuncts(rest)
+        plain = [self.expand_past(to_verilog(e)) for kind, _, e in terms if kind == "plain"]
+        nexted = [(k, self.expand_past(to_verilog(e))) for kind, k, e in terms if kind == "next"]
+        depths = {k for k, _ in nexted}
+        if len(depths) > 1:
+            raise Unsupported("disjuncts at differing depths %s" % sorted(depths))
+
+        uses_past = self.used_past
+        if not nexted:
+            expr = " || ".join("(%s)" % p for p in plain)
+            guard = "veval_started" if uses_past else "1'b1"
+            return {"guard": guard, "expr": expr, "delay": 0}
+
+        k = depths.pop()
+        nxt = " || ".join("(%s)" % e for _, e in nexted)
+        if plain:
+            held = self.delay_reg("(%s)" % " || ".join("(%s)" % p for p in plain), k)
+            expr = "(%s) || (%s)" % (held, nxt)
+        else:
+            expr = nxt
+        return {"guard": "veval_started", "expr": expr, "delay": k}
+
+
+# ---------------------------------------------------------------------------
+# wrapper construction
+# ---------------------------------------------------------------------------
+
+
+# A DERIVED PREMISE, as prove/Environment.cpp renders it for a reader.
+#
+#   queue_capacity_i <= 4'b1000 (the parent drives it through a clamp)
+#   stall == 1'h0 (the design's own tie-off)
+#
+# The clamp form is REAL and live: coral's own product carries the first line
+# verbatim.  It reaches the product as a COMMENT and nowhere else -- unlike a
+# tie-off, which the product also writes out as a `sigma_tie_*' assume
+# statement the encoder already sees -- so a wrapper built from the property
+# statements alone stands on a WEAKER premise set than the in-process attempt
+# did.  A proof under weaker premises is still a proof; a REFUTATION under
+# weaker premises is a counterexample that may violate the missing premise,
+# and the premise audit cannot catch what was never made a witness.  So the
+# line is parsed into an assume and a witness, and anything that does not match
+# this shape refuses the cell (M-09: the premise set must equal the in-process
+# run's, or the cell answers a different question).
+DERIVED_PREMISE_RE = re.compile(
+    r"^(\w+)\s*(==|<=|>=|<|>)\s*(\S+)\s*\(the (?:design's own tie-off|parent "
+    r"drives it through a clamp)\)$"
+)
+
+
+def derived_premises(product: dict):
+    """The product's `premise:' lines as (label, verilog) assume terms.
+
+    The reset contract is NOT here: it is an INITIAL-instant fact and becomes
+    the veval_started gadget, not an always-assume.  Everything else must match
+    the shape above or the cell is refused by name.
+    """
+    out = []
+    for index, line in enumerate(product["premises"]):
+        if RESET_PREMISE_MARK in line:
+            continue
+        m = DERIVED_PREMISE_RE.match(line.strip())
+        if not m:
+            raise Unsupported(
+                "derived premise %r is not in the checked shape; encoding the "
+                "cell without it would answer a weaker question" % line
+            )
+        port, op, value = m.group(1), m.group(2), m.group(3)
+        if port not in product["ports"]:
+            raise Unsupported(
+                "derived premise %r names %r, which is not a port of the "
+                "product's header" % (line, port)
+            )
+        out.append(("derived_premise_%d" % index, "%s %s %s" % (port, op, value)))
+    return out
+
+
+def detect_reset(product: dict):
+    if not any(RESET_PREMISE_MARK in p for p in product["premises"]):
+        return None
+    for name, polarity in RESET_PORTS:
+        if name in product["ports"] and product["ports"][name] == 1:
+            held = "!%s" % name if polarity == "active-low" else name
+            return {"port": name, "polarity": polarity, "assume": "veval_started || %s" % held}
+    raise Unsupported("reset premise stated but no reset port found in the product header")
+
+
+def build_wrapper(product: dict, targets) -> dict:
+    """One wrapper: the product's instantiation, its assumes, the given asserts."""
+    enc = Encoder(product["ports"])
+    reset = detect_reset(product)
+    derived = derived_premises(product)
+    stmts, premise_wires, kept, dropped = [], [], [], []
+
+    if reset:
+        premise_wires.append(("reset_contract_power_on", reset["assume"]))
+    for label, term in derived:
+        stmts.append("  // %s (derived premise)\n  always @* assume (%s);"
+                     % (label, term))
+        premise_wires.append((label, term))
+
+    for block in product["blocks"]:
+        label, kind = block["label"], block["kind"]
+        if kind == "assert" and label not in targets:
+            continue
+        try:
+            code = enc.encode(block["body"])
+        except Unsupported as exc:
+            if kind == "assume":
+                # An assume we cannot encode would silently weaken the premise
+                # set; that is exactly the M-09 failure, so refuse the cell.
+                raise Unsupported("assume %s not encodable: %s" % (label, exc))
+            dropped.append({"label": label, "reason": str(exc)})
+            continue
+        op = "assert" if kind == "assert" else "assume"
+        stmts.append(
+            "  // %s (%s)\n  always @* if (%s) %s (%s);"
+            % (label, kind, code["guard"], op, code["expr"])
+        )
+        kept.append({"label": label, "kind": kind, "delay": code["delay"]})
+        if kind == "assume":
+            premise_wires.append((label, "!(%s) || (%s)" % (code["guard"], code["expr"])))
+
+    lines = [product["prelude"].rstrip(), ""]
+    if reset:
+        lines += [
+            "  // reset contract, carried by the product as a `premise:' line only",
+            "  reg veval_started; initial veval_started = 1'b0;",
+            "  always @(posedge clk) veval_started <= 1'b1;",
+            "  always @* assume (%s);" % reset["assume"],
+            "",
+        ]
+    lines += enc.decls
+    lines.append("")
+    lines += stmts
+    lines.append("")
+    lines.append("  // premise witnesses: each must be 1 in every timeframe of any")
+    lines.append("  // counterexample, or the engine answered a weaker question.")
+    for i, (label, expr) in enumerate(premise_wires):
+        lines.append("  (* keep *) wire veval_prem_%d = %s;  // %s" % (i, expr, label))
+    lines.append("endmodule")
+    return {
+        "text": "\n".join(lines) + "\n",
+        "asserts": [k["label"] for k in kept if k["kind"] == "assert"],
+        "assumes": [k["label"] for k in kept if k["kind"] == "assume"],
+        "dropped_asserts": dropped,
+        "derived_premises": [{"label": label, "term": term} for label, term in derived],
+        "premise_witnesses": [
+            {"index": i, "label": label} for i, (label, _) in enumerate(premise_wires)
+        ],
+        "reset": reset,
+    }
+
+
+# ---------------------------------------------------------------------------
+# running one sby stage
+# ---------------------------------------------------------------------------
+
+
+def read_command(design_files, systemverilog: bool, include_paths, defines) -> str:
+    """The yosys `read_verilog' line for the design under the product.
+
+    `-sv' mirrors the veval run's own front-end setting rather than being fixed
+    here: a benchmark run passes `--verilog' and its netlist is Verilog-2005,
+    and asking yosys for SystemVerilog on it would be answering about a
+    different parse than the one the in-process attempt made.
+    """
+    flags = ["-sv"] if systemverilog else []
+    for path in include_paths:
+        flags.append("-I%s" % path)
+    for define in defines:
+        flags.append("-D%s" % define)
+    return "\n".join(
+        "read_verilog %s" % " ".join(flags + [f]) if flags else "read_verilog %s" % f
+        for f in design_files
+    )
+
+
+def write_sby(cell_dir: Path, module: str, read_design: str, stage, wall_limit_s: int) -> Path:
+    name, mode, depth = stage
+    path = cell_dir / (name + ".sby")
+    path.write_text(
+        "[options]\n"
+        "mode %s\n"
+        "depth %d\n"
+        "timeout %d\n\n"
+        "[engines]\n"
+        "smtbmc boolector\n\n"
+        "[script]\n"
+        "read_verilog -sv -formal top.v\n"
+        "%s\n"
+        "prep -top %s\n\n"
+        "[files]\n"
+        "%s\n" % (mode, depth, wall_limit_s, read_design, module, cell_dir / "top.v")
+    )
+    return path
+
+
+def child_limits_factory(address_space_bytes: int):
+    def child_limits() -> None:
+        os.setsid()
+        if address_space_bytes > 0:
+            resource.setrlimit(resource.RLIMIT_AS, (address_space_bytes,) * 2)
+
+    return child_limits
+
+
+def parse_time_file(path: Path) -> dict:
+    out = {"peak_rss_kb": None, "gnu_time_wall": None, "gnu_time_exit_status": None}
+    if not path.exists():
+        return out
+    for line in path.read_text(errors="replace").splitlines():
+        if "Maximum resident set size (kbytes):" in line:
+            out["peak_rss_kb"] = int(line.rsplit(":", 1)[1].strip())
+        elif "Elapsed (wall clock) time" in line:
+            out["gnu_time_wall"] = line.rsplit(": ", 1)[1].strip()
+        elif "Exit status:" in line:
+            out["gnu_time_exit_status"] = int(line.rsplit(":", 1)[1].strip())
+    return out
+
+
+def engine_detail(output: str, mode: str, depth: int) -> dict:
+    detail = {"mode": mode, "depth": depth, "engine": "smtbmc boolector"}
+    tries = [int(v) for v in re.findall(r"Trying induction in step (\d+)", output)]
+    if "Temporal induction successful" in output:
+        detail["induction"] = "successful"
+        detail["induction_k"] = min(tries) if tries else None
+        detail["induction_last_step"] = tries[-1] if tries else None
+    m = re.search(r"Assert failed in \S+: (\S+)", output)
+    if m:
+        detail["failed_assert"] = m.group(1)
+    m = re.search(r"failed assertion (\S+) at (\S+) in step (\d+)", output)
+    if m:
+        detail["failed_assert"] = m.group(1)
+        detail["failed_at"] = m.group(2)
+        detail["failed_step"] = int(m.group(3))
+    for phase in ("basecase", "induction"):
+        m = re.search(r"engine_0 \(([^)]*)\) returned (\S+) for %s" % phase, output)
+        if m:
+            detail[phase] = m.group(2)
+            detail["engine"] = m.group(1)
+    if re.search(r"BMC failed!", output):
+        detail["bmc"] = "failed"
+    m = re.search(r"Reached bound (\d+)", output)
+    if m:
+        detail["reached_bound"] = int(m.group(1))
+    steps = re.findall(r"Checking assertions in step (\d+)", output)
+    if steps:
+        detail["last_checked_step"] = int(steps[-1])
+    m = re.search(r"solver: (\S+)", output)
+    if m:
+        detail["solver"] = m.group(1)
+    return detail
+
+
+def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dict) -> dict:
+    name, mode, depth = stage
+    wall = int(request["wall_limit_s"])
+    config = write_sby(cell_dir, module, read_design, stage, wall)
+    work = cell_dir / (name + ".work")
+    stdout_path = cell_dir / (name + ".stdout")
+    time_path = cell_dir / (name + ".time")
+    env = os.environ.copy()
+    oss_bin = request.get("oss_cad_bin") or str(DEFAULT_OSS_CAD_BIN)
+    env["PATH"] = "%s:%s" % (oss_bin, env["PATH"])
+    cmd = ["/usr/bin/time", "-v", "-o", str(time_path), "sby", "-f", "-d", str(work), str(config)]
+    started = now_iso()
+    t0 = time.monotonic()
+    external_timeout = False
+    with stdout_path.open("w") as fh:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(cell_dir),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=fh,
+            stderr=subprocess.STDOUT,
+            preexec_fn=child_limits_factory(int(request["address_space_bytes"])),
+        )
+        try:
+            rc = proc.wait(timeout=wall + 30)
+        except subprocess.TimeoutExpired:
+            external_timeout = True
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                rc = proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                rc = proc.wait(timeout=15)
+    elapsed = round(time.monotonic() - t0, 3)
+    status_file = work / "status"
+    raw = status_file.read_text(errors="replace").strip() if status_file.exists() else ""
+    output = stdout_path.read_text(errors="replace")
+    if external_timeout:
+        status = "TIMEOUT"
+    elif raw:
+        status = raw.split()[0]
+    elif "TIMEOUT" in output:
+        status = "TIMEOUT"
+    else:
+        status = "ERROR"
+    record = {
+        "stage": name,
+        "mode": mode,
+        "depth": depth,
+        "started_at": started,
+        "finished_at": now_iso(),
+        "status": status,
+        "sby_status_raw": raw or None,
+        "returncode": rc,
+        "external_timeout": external_timeout,
+        "wall_s": elapsed,
+        "engine_detail": engine_detail(output, mode, depth),
+        "config": str(config),
+        "stdout": str(stdout_path),
+        "work_dir": str(work),
+        "traces": sorted(str(p) for p in work.rglob("*.vcd")),
+    }
+    record.update(parse_time_file(time_path))
+    return record
+
+
+# ---------------------------------------------------------------------------
+# premise audit on a counterexample
+# ---------------------------------------------------------------------------
+
+
+def read_vcd_bits(path: Path, prefix: str):
+    """Value of every 1-bit signal whose name starts with `prefix', per timeframe."""
+    ids, series, order = {}, {}, []
+    time_seen = False
+    with path.open(errors="replace") as fh:
+        for line in fh:
+            line = line.strip()
+            if line.startswith("$var"):
+                parts = line.split()
+                # $var wire 1 <id> <name> $end
+                if len(parts) >= 6 and parts[1] in ("wire", "reg") and parts[2] == "1":
+                    name = parts[4]
+                    if name.startswith(prefix):
+                        ids[parts[3]] = name
+                        series.setdefault(name, [])
+            elif line.startswith("#"):
+                time_seen = True
+                for name in series:
+                    series[name].append(series[name][-1] if series[name] else "x")
+                order.append(line)
+            elif time_seen and line:
+                # yosys-smtbmc writes every value as a vector, `b1 <id>', even
+                # for a one-bit wire; the scalar form `1<id>' is accepted too.
+                if line[0] in "bB":
+                    parts = line.split()
+                    if len(parts) == 2 and parts[1] in ids:
+                        series[ids[parts[1]]][-1] = parts[0][1:].lstrip("0") or "0"
+                elif line[0] in "01xz" and len(line) >= 2:
+                    value, ident = line[0], line[1:]
+                    if ident in ids:
+                        series[ids[ident]][-1] = value
+    return series
+
+
+def audit_premises(record: dict, witnesses) -> dict:
+    """Every premise witness must be 1 in every timeframe of the trace."""
+    traces = [Path(t) for t in record.get("traces", [])]
+    if not traces:
+        return {"outcome": "no-trace", "checked": 0, "violations": []}
+    violations, checked = [], 0
+    for trace in traces:
+        series = read_vcd_bits(trace, "veval_prem_")
+        by_index = {w["index"]: w["label"] for w in witnesses}
+        for name, values in series.items():
+            m = re.match(r"veval_prem_(\d+)$", name.split(".")[-1])
+            if not m:
+                continue
+            checked += 1
+            for frame, value in enumerate(values):
+                if value != "1":
+                    violations.append(
+                        {
+                            "trace": str(trace),
+                            "premise": by_index.get(int(m.group(1)), name),
+                            "frame": frame,
+                            "value": value,
+                        }
+                    )
+                    break
+    if not checked:
+        return {"outcome": "witnesses-absent-from-trace", "checked": 0, "violations": []}
+    if violations:
+        return {"outcome": "premise-false-on-trace", "checked": checked, "violations": violations}
+    return {"outcome": "all-premises-hold", "checked": checked, "violations": []}
+
+
+# ---------------------------------------------------------------------------
+# verdict mapping (this file's own vocabulary; the tool maps it to its four)
+# ---------------------------------------------------------------------------
+
+
+def map_verdict(stages, audit, wall_limit_s: int):
+    if not stages:
+        return "not-run", ""
+    last = stages[-1]
+    if last["status"] == "FAIL":
+        if audit and audit["outcome"] == "premise-false-on-trace":
+            return "DROPPED-PREMISE", "counterexample violates a premise; verdict withheld"
+        if audit and audit["outcome"] in ("no-trace", "witnesses-absent-from-trace"):
+            return "refuted-unaudited", "premise audit inconclusive: %s" % audit["outcome"]
+        return "refuted", "counterexample honours every premise"
+    for stage in stages:
+        if stage["mode"] == "prove" and stage["status"] == "PASS":
+            k = stage["engine_detail"].get("induction_k")
+            return "proved-by-induction", "temporal induction at depth %d" % stage["depth"] + (
+                ", k=%d" % k if k is not None else ""
+            )
+    if last["mode"] == "bmc" and last["status"] == "PASS":
+        return (
+            "bounded-clean-to-K=%d" % last["depth"],
+            "bmc exhausted the bound with no counterexample",
+        )
+    # `mode prove' whose basecase passed has already exhausted its depth with no
+    # counterexample -- that is a bounded-clean result even though the induction
+    # half proved nothing, and reporting it as plain `unknown' throws away a
+    # decided half of the run.
+    clean = [s["depth"] for s in stages if s["engine_detail"].get("basecase") == "pass"]
+    if clean:
+        return (
+            "bounded-clean-to-K=%d" % max(clean),
+            "prove basecase exhausted the bound; induction inconclusive",
+        )
+    if any(s["status"] == "ERROR" for s in stages):
+        return "blocked", "sby or yosys reported an error; see stdout"
+    if all(s["status"] == "TIMEOUT" for s in stages):
+        return "timeout", "every stage hit the %ss cap" % wall_limit_s
+    return "unknown-after-escalation", "no stage decided within the caps"
+
+
+# ---------------------------------------------------------------------------
+# the adapter entry point
+# ---------------------------------------------------------------------------
+
+
+def emit(fields) -> None:
+    """The flat key<TAB>value block the tool reads back.  No nesting, ever."""
+    for key, value in fields:
+        if value is None:
+            continue
+        text = str(value).replace("\\", "\\\\").replace("\t", " ").replace("\n", "\\n")
+        sys.stdout.write("%s\t%s\n" % (key, text))
+    sys.stdout.flush()
+
+
+def tool_versions(oss_bin: str) -> dict:
+    env = os.environ.copy()
+    env["PATH"] = "%s:%s" % (oss_bin, env["PATH"])
+    out = {}
+    for name, cmd in (
+        ("sby", ["sby", "--version"]),
+        ("yosys", ["yosys", "-V"]),
+        ("boolector", ["boolector", "--version"]),
+    ):
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60)
+            out[name] = (proc.stdout + proc.stderr).strip().splitlines()[0]
+        except Exception as exc:  # pragma: no cover - diagnostic only
+            out[name] = "unavailable: %s" % exc
+    return out
+
+
+def cell(args) -> int:
+    request = json.loads(Path(args.request).read_text())
+    cell_dir = Path(request["work_dir"])
+    cell_dir.mkdir(parents=True, exist_ok=True)
+    record_path = cell_dir / "cell.json"
+    label = request["label"]
+    stages_wanted = [tuple(s) for s in request["stages"]]
+
+    record = {
+        "schema_version": 1,
+        "request": request,
+        "started_at": now_iso(),
+        "adapter": {
+            "path": str(Path(__file__).resolve()),
+            "sha256": sha256(Path(__file__).resolve()),
+        },
+    }
+
+    try:
+        product = parse_product(Path(request["product"]))
+    except Exception as exc:
+        record.update(
+            {"sby_verdict": "refused-by-translator", "sby_detail": "product unreadable: %s" % exc}
+        )
+        atomic_json(record_path, record)
+        emit(
+            [
+                ("sby_verdict", "refused-by-translator"),
+                ("sby_detail", "product unreadable: %s" % exc),
+                ("record", record_path),
+            ]
+        )
+        return 0
+
+    record["product"] = {
+        "path": str(product["path"]),
+        "sha256": product["sha256"],
+        "module": product["module"],
+        "instance": product["instance"],
+        "premise_lines": product["premises"],
+    }
+
+    try:
+        wrapper = build_wrapper(product, [label])
+    except Unsupported as exc:
+        detail = "unencodable: %s" % exc
+        record.update({"sby_verdict": "refused-by-translator", "sby_detail": detail})
+        atomic_json(record_path, record)
+        emit(
+            [
+                ("sby_verdict", "refused-by-translator"),
+                ("sby_detail", detail),
+                ("record", record_path),
+            ]
+        )
+        return 0
+
+    if wrapper["asserts"] != [label]:
+        # Rendered as a sentence, never as a Python repr.  The caller writes
+        # this into a `detail' field of log/<bench>/verdicts.json, whose reader
+        # takes the first unquoted brace as the end of the record -- a repr
+        # carrying `{...}' truncated the row and silently retired the verdict
+        # after it.  A refusal must be readable by a person in any case.
+        detail = "target assert not encodable: " + (
+            "; ".join(
+                "%s: %s" % (drop["label"], drop["reason"])
+                for drop in wrapper["dropped_asserts"]
+            )
+            or "absent from the product"
+        )
+        record.update({"sby_verdict": "refused-by-translator", "sby_detail": detail})
+        atomic_json(record_path, record)
+        emit(
+            [
+                ("sby_verdict", "refused-by-translator"),
+                ("sby_detail", detail),
+                ("record", record_path),
+            ]
+        )
+        return 0
+
+    (cell_dir / "top.v").write_text(wrapper["text"])
+    record["wrapper"] = {
+        "path": str(cell_dir / "top.v"),
+        "sha256": sha256(cell_dir / "top.v"),
+        "asserts": wrapper["asserts"],
+        "assumes": wrapper["assumes"],
+        "assume_count": len(wrapper["assumes"]),
+        "reset_contract": wrapper["reset"],
+        "derived_premises": wrapper["derived_premises"],
+        "premise_witnesses": wrapper["premise_witnesses"],
+        # The product's own `premise:' lines, copied verbatim beside what was
+        # made of them, so a reader can check the two against each other rather
+        # than trust that they match.
+        "product_premise_lines": product["premises"],
+    }
+    atomic_json(record_path, record)
+
+    if request.get("prepare_only"):
+        emit(
+            [
+                ("sby_verdict", "prepared"),
+                ("sby_detail", "wrapper written; no engine was run"),
+                ("record", record_path),
+            ]
+        )
+        return 0
+
+    oss_bin = request.get("oss_cad_bin") or str(DEFAULT_OSS_CAD_BIN)
+    # SAID ONCE, IN THE VERDICT. Without this the first stage dies inside
+    # subprocess with a FileNotFoundError, the adapter exits non-zero, and the
+    # row records `the sby adapter exited 1' -- a fact about a process where
+    # the fact is about an installation. The row's detail is where a reader
+    # looks, so that is where it goes.
+    if not shutil.which("sby", path=oss_bin + os.pathsep + os.environ.get("PATH", "")):
+        detail = (
+            "OSS CAD Suite not found: `sby' is neither in %s nor on PATH, so no "
+            "engine was run" % oss_bin
+        )
+        record.update({"sby_verdict": "blocked", "sby_detail": detail})
+        atomic_json(record_path, record)
+        emit(
+            [
+                ("sby_verdict", "blocked"),
+                ("sby_detail", detail),
+                ("record", record_path),
+            ]
+        )
+        return 0
+    record["tools"] = tool_versions(oss_bin)
+    read_design = read_command(
+        request["design_files"],
+        bool(request.get("systemverilog", True)),
+        request.get("include_paths", []),
+        request.get("defines", []),
+    )
+    record["read_design"] = read_design
+
+    record["stages"] = []
+    audit = None
+    for stage in stages_wanted:
+        stage_record = run_stage(cell_dir, product["module"], read_design, stage, request)
+        record["stages"].append(stage_record)
+        atomic_json(record_path, record)
+        if stage_record["status"] == "FAIL":
+            audit = audit_premises(stage_record, wrapper["premise_witnesses"])
+            record["premise_audit"] = audit
+            break
+        if stage_record["status"] in ("PASS", "ERROR"):
+            break
+
+    verdict, detail = map_verdict(record["stages"], audit, int(request["wall_limit_s"]))
+    record["sby_verdict"] = verdict
+    record["sby_detail"] = detail
+    record["finished_at"] = now_iso()
+    record["wall_total_s"] = round(sum(s["wall_s"] for s in record["stages"]), 3)
+    atomic_json(record_path, record)
+
+    trace = None
+    if record["stages"] and record["stages"][-1]["status"] == "FAIL":
+        traces = record["stages"][-1].get("traces") or []
+        trace = traces[0] if traces else None
+
+    emit(
+        [
+            ("sby_verdict", verdict),
+            ("sby_detail", detail),
+            ("audit", audit["outcome"] if audit else None),
+            ("trace", trace),
+            ("record", record_path),
+            ("wall_s", record["wall_total_s"]),
+            ("stage_count", len(record["stages"])),
+        ]
+    )
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# known answers for the translator
+# ---------------------------------------------------------------------------
+
+# Carried over verbatim from scripts/sby_escalate.py: these are the shapes the
+# products actually print, read off coral-npu's own product files.
+SELF_TESTS = [
+    # (product body, ports, expected guard, expected expression)
+    (
+        "@(posedge clk) always ((!(!rstn)) or (always [1:1] inst_ready == 4'b0000))",
+        {"rstn": 1, "inst_ready": 4},
+        "veval_started",
+        "(veval_d1) || ((inst_ready == 4'b0000))",
+    ),
+    (
+        "@(posedge clk) always ((!rstn) or ((rvv_idle) implies (rd_valid_rob2rt_o == 4'b0000)))",
+        {"rstn": 1, "rvv_idle": 1, "rd_valid_rob2rt_o": 4},
+        "1'b1",
+        "(!rstn) || ((!(rvv_idle)) || (rd_valid_rob2rt_o == 4'b0000))",
+    ),
+    (
+        "@(posedge clk) always !rstn || queue_capacity <= 4'b1000",
+        {"rstn": 1, "queue_capacity": 4},
+        "1'b1",
+        "(!rstn || queue_capacity <= 4'b1000)",
+    ),
+    (
+        "@(posedge clk) trap_valid_rvs2rvv == 1'b0",
+        {"trap_valid_rvs2rvv": 1},
+        "1'b1",
+        "(trap_valid_rvs2rvv == 1'b0)",
+    ),
+    (
+        "@(posedge clk) always ((!rstn) or ((!(vcsr_valid && !vcsr_ready)) or "
+        "(always [1:1] vector_csr == $past(vector_csr, 1))))",
+        {"rstn": 1, "vcsr_valid": 1, "vcsr_ready": 1, "vector_csr": 30},
+        "veval_started",
+        "(veval_d1) || ((vector_csr == veval_past_0_0))",
+    ),
+]
+
+SELF_TEST_REFUSALS = [
+    "@(posedge clk) always (s_eventually ack)",
+    "@(posedge clk) always (always [1:3] ack)",
+    "@(negedge clk) always ack",
+    # The source spellings the design note named: if a product ever prints one,
+    # it must stop the cell rather than be read as an identifier salad.
+    "@(posedge clk) always (ack |-> ready)",
+    "@(posedge clk) always (ack ##1 ready)",
+    "@(posedge clk) always ($stable(ack))",
+    "@(posedge clk) disable iff (!ack) always ready",
+]
+
+
+# Derived `premise:' lines: the two shapes prove/Environment.cpp renders, and
+# what must happen to anything else.  The first is copied verbatim from
+# coral-npu's own product (`queue_capacity_i <= 4'b1000'), which is the only
+# clamp any benchmark has produced so far.
+DERIVED_PREMISE_TESTS = [
+    (
+        ["queue_capacity_i <= 4'b1000 (the parent drives it through a clamp)"],
+        {"queue_capacity_i": 4},
+        [("derived_premise_0", "queue_capacity_i <= 4'b1000")],
+    ),
+    (
+        ["stall == 1'h0 (the design's own tie-off)"],
+        {"stall": 1},
+        [("derived_premise_0", "stall == 1'h0")],
+    ),
+    # The reset contract is an INITIAL-instant fact and becomes the gadget, not
+    # an always-assume; it must not appear here.
+    (
+        ["reset asserted at the initial instant, from `tpu_spec.reset_contract_power_on'"],
+        {"rst": 1},
+        [],
+    ),
+]
+
+DERIVED_PREMISE_REFUSALS = [
+    # A shape nobody has taught this file to read. Refused rather than dropped:
+    # a dropped premise makes a refutation a counterexample to a weaker
+    # question, and the audit cannot catch what was never made a witness.
+    (["the parent holds it steady while busy"], {"busy": 1}),
+    # Named a signal the product's header does not carry: the assume would not
+    # compile, and guessing which signal was meant is not this file's business.
+    (["queue_capacity_i <= 4'b1000 (the parent drives it through a clamp)"], {}),
+]
+
+
+def self_test() -> int:
+    """Known answers for the translator: the shapes the products actually use."""
+    failures = []
+    for premises, ports, expected in DERIVED_PREMISE_TESTS:
+        product = {"premises": premises, "ports": ports}
+        try:
+            got = derived_premises(product)
+        except Unsupported as exc:
+            failures.append("%s: refused (%s)" % (premises, exc))
+            continue
+        if got != expected:
+            failures.append("%s\n  expected %s\n  got      %s" % (premises, expected, got))
+    for premises, ports in DERIVED_PREMISE_REFUSALS:
+        try:
+            derived_premises({"premises": premises, "ports": ports})
+        except Unsupported:
+            continue
+        failures.append("%s: accepted, but must be refused" % premises)
+    for body, ports, guard, expr in SELF_TESTS:
+        enc = Encoder(ports)
+        try:
+            got = enc.encode(body)
+        except Unsupported as exc:
+            failures.append("%s: refused (%s)" % (body, exc))
+            continue
+        if (got["guard"], got["expr"]) != (guard, expr):
+            failures.append(
+                "%s\n  expected %s / %s\n  got      %s / %s"
+                % (body, guard, expr, got["guard"], got["expr"])
+            )
+    for body in SELF_TEST_REFUSALS:
+        try:
+            Encoder({"ack": 1, "ready": 1}).encode(body)
+        except Unsupported:
+            continue
+        failures.append("%s: accepted, but must be refused" % body)
+    for line in failures:
+        print("FAIL " + line)
+    total = (len(SELF_TESTS) + len(SELF_TEST_REFUSALS) +
+             len(DERIVED_PREMISE_TESTS) + len(DERIVED_PREMISE_REFUSALS))
+    print("sby_engine self-test: %d/%d passed" % (total - len(failures), total))
+    return 1 if failures else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--self-test", action="store_true", help="run the translator known answers")
+    sub = parser.add_subparsers(dest="command")
+    one = sub.add_parser("cell", help="run one (instance, property) cell")
+    one.add_argument("--request", required=True, help="the request JSON veval wrote")
+    args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+    if args.command == "cell":
+        return cell(args)
+    parser.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1480,3 +1480,61 @@ coral 全部性质单次 sby 批测,整机顶层:**214/327 无法编码**(yosys 
 前提编码下的 refuted——按 PLAN-4 冲突协议待审计,不自动采信。对照:我们
 34 分钟全覆盖收敛、驳倒带模块本地反例。摊销效应承认(112 条共享一次建模),
 被剥离与覆盖上限抵消。论文效率论点照 PLAN-4 修正案措辞落笔。
+
+## 二十八预登记:coral 顶层单性质 sby 归纳(2026-08-08,写于开跑之前)
+
+**授权与目的:**Leiqi 点名要求把表中本组 reset 性质与**全部
+`interface-handshake` 类**放到 coral 整机顶层,每条单独做 sby
+k-induction,测量联合归纳是否掩盖了可单独收敛的性质。本轮是诊断性
+精选跑,不改 `verdicts.json`,不并入 in-process 四值计数。
+
+**固定输入:**netlist SHA-256
+`00fb5a8133f0e217f053191826bdecf0160750ba6ac94294ae3ce637e27b03b0`;
+当前待审 coral spec SHA-256
+`b4e84611a73c23931468c4111a06550b65c346eb603f6f64369b5e2886d47e3e`;
+SBY `v0.53-1-gb47d282`,Yosys `0.53+81`,Boolector `3.2.4`。包装器保留
+当前 spec 中全部可编码的同实例 assume,只摘除其他 assert;整机无
+父侧 clamp/tie-off 前提。复位初值合同显式恢复为已验证的
+`veval_started || !rstn` gadget。每格串行,`smtbmc boolector`,
+600s/32GiB 硬顶;`mode prove depth 5`先行,未收敛才依次升到 prove
+depth 10/25 与 BMC depth 25。
+
+**新跑目标(9 条 assert):**`reset_no_lsu_request`,
+`reset_no_vcsr_update`,`reset_no_retire`,`reset_no_vxsat_write`;
+`vcsr_request_persists`,`async_rd_request_persists`,
+`lsu_request_persists_0`,`lsu_request_persists_1`,
+`capacity_within_interface`。`reset_no_trap` 已有 2026-08-07 的单条档案:
+prove-d5 PASS,temporal induction,wall 130.45s,peak RSS 3,820,428 KiB;
+其当时未带 host assumes,因此是对本轮有前提问题的更强证明,不重烧。
+`inst_offer_persists` 是 host-side assume,`discharge.json` 无设计内 assert
+担保方;它在本轮作前提,但不翻成 assert 制造“证明”,表中应记
+N/A/used-as-assume。
+
+**跑前预期:**九条在同一批包装中均已 base-case clean to K=5,因此
+预期单条 d5 基例仍干净;若 K≤5 驳倒,视为编码/前提冲突并立即停查。
+个体归纳能否收敛**unknown in advance**:既不因 frontend/module 上的
+proved 猜 top 也 proved,也不因联合归纳失败猜个体失败。capacity 在
+frontend 的 refuted 与 top 这一格是不同实例,不互相覆盖;顶层若仍只有
+bounded-clean/unknown,便如实保留。任何驳倒必须先审计全部 assume 在 VCD
+上未被丢弃,再采信。
+
+**开跑后范围修订(同日 13:43 BST):**在前五条 d5 已归纳闭合、
+`async_rd_request_persists` 的 d5 basecase clean to K=5 但归纳达到 600s
+上限之后,Leiqi 明确说明“不一定要证明,浅尝辄止”。因此立即终止刚启动且
+尚无判决的 async-RD d10 cell;该部分只记 `CANCELLED-BY-USER-SCOPE-CHANGE`,
+不产生 verdict。余下目标各只做一次 prove-d5,不再升级 d10/d25/BMC。
+这是授权范围的收缩,最终报告按实际执行口径开奖,不按原预登记梯子补跑。
+
+## 二十八、sby 内嵌引擎(2026-08-08,裁定当日交付)
+
+--escalate sby:unknown 落点自动升级到 SymbiYosys 阶梯(prove d5/d10 +
+bmc d25,可配),判决带 additive engine/escalated_from 字段回写,指纹退休
+不动,讨账/premise_tier 对 sby 证明一视同仁。soundness 全套:仅 unknown
+可升、证明不可降、活性预先拒证(不空真)、驳倒必须携带"前提审计全过"凭证
+否则扣发(缺 audit 字段=不可信,验收后加固)、无波形驳倒不采信、前提/assume
+编码不了则整格拒跑(绝无弱前提偷跑)。副产捕获两个真 bug:外挂通道静默丢
+导出钳位前提(在跑的 coral 通道受影响,收官 reaudit 补);readVerdicts 遇
+值内花括号截断致判决静默退休(已修+回归)。无旗标时 194 对语料逐字节等同
+HEAD。套件 4/4、72/72、847/847、84/84、sby_check 83/83。背对背+独立
+对抗验收 COMMIT-READY;三条观察项(适配器凭证、阶梯报错措辞、缺装提示)
+均已落。

@@ -102,6 +102,10 @@ add_library(veval_prove STATIC
     ${VEVAL_SRC}/prove/MonitorProof.cpp
     ${VEVAL_SRC}/prove/CompletionCone.cpp
     ${VEVAL_SRC}/prove/ProductProof.cpp
+    # The sby engine adapter. It drives an OUTSIDE process, so it links
+    # nothing new; it lives beside ProductProof because it answers the same
+    # question about the same landings, one budget later.
+    ${VEVAL_SRC}/prove/SbyEngine.cpp
     ${VEVAL_SRC}/evaluate/Isolate.cpp)
 target_link_libraries(veval_prove PUBLIC veval_frontend veval_automaton
                                          veval_transport)
