@@ -443,3 +443,10 @@ reset_no_async_writeback;地板价~110s 是整机 timeout 真因。引擎工程�
 签入 verdicts.json(additive)/前提对齐与反例审计与活性拒证全套规矩随行/
 无旗标时逐字节不变。开发 job 已派,背对背+验收后由 lead 提交。单一编码
 btor2 导出仍归投稿后。
+
+## 队列(2026-08-09):--prove 增量(跳过已判)选项
+
+现状:--prove 无条件全量重判(记录在案,ModuleSpec.cpp:841),故"只补升级"
+无法只跑 unknown,补跑=全量重烧。PLENA 跑前值得加:环境指纹未变的已判
+行从账本回放、仅 unknown 行重试+升级。soundness:回放前校环境指纹(变了
+必重判);--property 过滤不可代替(会削同实例 sibling 前提,已验)。
