@@ -8,7 +8,7 @@ subjects of "The other subjects":
 
 | | top | intent | 类 |
 |---|---|---|---|
-| `PLENA_full` | the whole chip | 203 | 7 |
+| `PLENA_full` | the whole chip | 239 | 8 |
 | `PLENA_systolic` | the systolic array | 9 | 2 |
 | `PLENA_mcu` | the matrix compute unit | 11 | 5 |
 | `PLENA_fp_sfu` | the scalar special-function unit | 9 | 5 |
@@ -89,13 +89,13 @@ The distinction matters: a per-code table must say which of the two it is.
 
 | | upstream | top | intent | 类 |
 |---|---|---|---|---|
-| `coral-npu` | public | `RvvCore` (the chip) | 52 | 8 |
-| `tiny-tpu` | public | `tpu` (the chip) | 21 | 5 |
+| `coral-npu` | public | `RvvCore` (the chip) | 326 | 8 |
+| `tiny-tpu` | public | `tpu` (the chip) | 33 | 8 |
 
 coral-npu exists to close the gap PLENA cannot: a rule read out of an
 implementation and then proved against that implementation is close to
-circular, and PLENA shipped no architecture document. tiny-tpu's 21 entries
-were written from zero in the B5 audit and extended since (6 → 11 → 20 → 21);
+circular, and PLENA shipped no architecture document. tiny-tpu's 33 entries
+were written from zero in the B5 audit and extended in successive batches;
 the boundary inventory for both is in `docs/benchmark-coverage.md`.
 
 **coral-npu's chip table is the top boundary and nothing else** (ruled
