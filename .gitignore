@@ -62,3 +62,4 @@ benchmark/*/netlist/*.sv
 # Regenerated, never hand-edited, so never tracked.
 Result/
 log/
+/*.out
