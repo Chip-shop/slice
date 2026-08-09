@@ -8,7 +8,7 @@ subjects of "The other subjects":
 
 | | top | intent | 类 |
 |---|---|---|---|
-| `PLENA_full` | the whole chip | 239 | 8 |
+| `PLENA_full` | the whole chip | 226 | 8 |
 | `PLENA_systolic` | the systolic array | 9 | 2 |
 | `PLENA_mcu` | the matrix compute unit | 11 | 5 |
 | `PLENA_fp_sfu` | the scalar special-function unit | 9 | 5 |

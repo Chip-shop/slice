@@ -229,6 +229,28 @@ module tpu_spec(
       inv_batch_size_times_two_in != 16'd0 &&
       inv_batch_size_times_two_in <= 16'd512);
 
+  // Added 2026-08-06 (spec-gaps 2.3). THE PATHWAY FIELD IS AN ENCODING TOO,
+  // and until this entry it was the one port of this boundary carrying no
+  // property of any kind. `vpu_data_pathway' is four bits routing the VPU's
+  // four stages, and the design's own header block enumerates the legal
+  // words in the architect's own writing -- 0000, 1100, 1111, 0001, four of
+  // sixteen. The other twelve are representable and are wired: every stage's
+  // `else' arm is a bypass rather than a refusal, so an undeclared word such
+  // as 0010 quietly assembles a pipeline the architect never described. That
+  // is the same reason `tpu_ptr_select_defined' above is worth stating, and
+  // it is a stronger locator than most of this file's entries have: not
+  // inferred from a case statement, written down as prose by the designer.
+  //
+  // An assumption -- the field is this design's input, and nothing in the
+  // design refuses a word. This entry keeps the section's `ISA' domain
+  // rather than taking the `configuration' override the two scalar constants
+  // above carry: those two are hyper-parameters read as numbers, this one is
+  // a routing opcode presented with the work it routes.
+  // evidence_origin:       design-declaration
+  // evidence_locator:      rtl/src/src/vpu.sv:10-17 (the four declared pathway encodings, in the design's own header comment); :200-365 (every stage's else arm is a bypass, not a refusal)
+  tpu_pathway_is_declared: assume property (@(posedge clk) disable iff (rst)
+      vpu_data_pathway inside {4'b0000, 4'b1100, 4'b1111, 4'b0001});
+
   // =====================================================================
   // operand-addressability
   //
@@ -402,6 +424,21 @@ module tpu_spec(
       u_dut.systolic_inst.pe11.pe_enabled && !u_dut.ub_rd_weight_valid_out_0
           |=> $stable(u_dut.systolic_inst.pe11.weight_reg_inactive));
 
+  // Added 2026-08-06 (spec-gaps 2.3, the one optional sibling). This is NOT
+  // the first entry restated on a copy of the same PE, which is what the k10
+  // convention forbids. pe11 is the only PE whose switch input is the chip's
+  // own port; pe12's switch does not arrive from the boundary at all -- it
+  // arrives one cycle late, as pe11's REGISTERED `pe_switch_out'
+  // (systolic.sv:67,87; pe.sv:76). So the antecedent here is pe11's output
+  // rather than `sys_switch_in', and what the entry tests is the array's
+  // switch-PROPAGATION discipline, which the two pe11 properties structurally
+  // cannot see. Predicted to prove, by the same argument as its pe11 sibling:
+  // outside the switch arm the active register is simply not assigned.
+  // evidence_locator:      rtl/src/src/pe.sv:76,79-81; rtl/src/src/systolic.sv:67,87 (pe12's switch input is pe11's registered switch output)
+  tpu_pe12_weight_stable_without_propagated_switch: assert property (@(posedge clk) disable iff (rst)
+      u_dut.systolic_inst.pe12.pe_enabled && !u_dut.systolic_inst.pe11.pe_switch_out
+          |=> $stable(u_dut.systolic_inst.pe12.weight_reg_active));
+
   // `grad_descent_valid_in' is the cycle in which an update is applied and
   // an accumulation is a run of them, so holding the rate across each such
   // cycle holds it across the whole accumulation. It holds it for one cycle
@@ -476,5 +513,372 @@ module tpu_spec(
        ub_rd_row_size != 16'd0 && ub_rd_col_size != 16'd0) ##1 !ub_rd_start_in
           |-> ##1 (u_dut.ub_rd_weight_valid_out_0 ||
                    u_dut.ub_rd_weight_valid_out_1));
+
+  // ---------------------------------------------------------------------
+  // The seven sections below were added on 2026-08-06 from the gap analysis
+  // `2027_ASPLOS/spec-gaps.md' §2.2. Everything above this line is unchanged.
+  // Each section is a subclass this boundary had no entry of; the reasons the
+  // remaining four (build-configuration-legality, transaction-legality,
+  // issue-exclusivity, numeric-format) stay empty are recorded in that note
+  // and in docs/benchmark-coverage.md, not here, because "inapplicable" is
+  // not a property and this file states only properties.
+  // ---------------------------------------------------------------------
+
+  // =====================================================================
+  // configuration-state-legality
+  //
+  // This design has exactly one value that behaves like configuration in the
+  // RVV sense the class was introduced for (ruling E4): a state the machine
+  // HOLDS between commands and RE-USES every cycle, as opposed to a command
+  // field it samples once and forgets. That value is the array's column-enable
+  // register `pe_enabled': written only when a weight command's launch pulse
+  // arrives, held across every intervening cycle, and read by all four PEs on
+  // every edge (systolic.sv:60,81,102,123; pe.sv:64). The two entries are the
+  // two halves the class always has -- what the held state may be, and that a
+  // command puts it into the state the command names.
+  //
+  // NOT `build-configuration-legality'. `SYSTOLIC_ARRAY_WIDTH' and
+  // `UNIFIED_BUFFER_WIDTH' are the build knobs, and their consequences are
+  // already stated in operand-addressability; nothing here is about what this
+  // build compiled in.
+  //
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `configuration-legality'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        configuration-legality
+  // semantic_subclass:     configuration-state-legality
+  // semantic_domain:       configuration
+  // evidence_origin:       rtl-inferred
+  // evidence_locator:      rtl/src/src/systolic.sv:55,141-153 (pe_enabled: declaration, reset value, and the only arms that write it)
+  // evidence_independence: false
+  // reference_type:        R2
+  // =====================================================================
+
+  // The register is two bits wide and all four values are representable, but
+  // only three are meanings: reset leaves 11, and the decode has arms 1 -> 01
+  // and 2 -> 11 with a default of 00. 10 is the hole -- an array that data
+  // flows through left to right cannot have its FIRST column dark and its
+  // second lit, because the second column's operands are the first column's
+  // outputs (systolic.sv:90,132).
+  //
+  // AUDIT-SENSITIVE, and stated with that on the record: read one way this
+  // enumerates the case arms, which is the shape the R3 audit removed
+  // elsewhere. It is written because the excluded value is not a
+  // width tautology -- it is representable in the register AND meaningless in
+  // the structure, which is exactly the argument `tpu_ptr_select_defined'
+  // makes for the 505 undecoded pointer selectors.
+  tpu_column_enable_is_a_prefix: assert property (@(posedge clk) disable iff (rst)
+      u_dut.systolic_inst.pe_enabled != 2'b10);
+
+  // The positive twin of `tpu_empty_weight_cmd_quiet': that entry says a
+  // command naming no column leaves the array dark, this one says a command
+  // naming both columns lights both. Without it the design could satisfy
+  // every other statement in this file by never enabling anything. Two
+  // cycles, for the reason the illegal-encoding-inertness section gives: the
+  // buffer registers pulse and payload at the first edge, the array registers
+  // its enables at the second. No "not superseded" guard is needed here and
+  // none is written -- a command arriving in the next cycle changes
+  // `pe_enabled' one cycle later than the one this entry checks.
+  //
+  // ONE THING THIS ENTRY DOES NOT SAY, recorded rather than quietly relied
+  // on: the array decodes `ub_rd_col_size_in[1:0]', the LOW TWO BITS only
+  // (systolic.sv:146), so a spatial dimension of 6 would also light both
+  // columns. Six is outside the range `tpu_systolic_shape_fits' assumes, so
+  // no entry here is refuted by it; it is a question for the architect, not a
+  // promise this file can make either way.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:181-188 (pulse and its spatial payload); rtl/src/src/systolic.sv:141-153 (payload -> pe_enabled)
+  tpu_full_weight_cmd_enables_both_columns: assert property (@(posedge clk) disable iff (rst)
+      ub_rd_start_in && ub_ptr_select == 9'd1 &&
+      ((ub_rd_transpose && ub_rd_row_size == 16'd2) ||
+       (!ub_rd_transpose && ub_rd_col_size == 16'd2))
+          |-> ##2 u_dut.systolic_inst.pe_enabled == 2'b11);
+
+  // =====================================================================
+  // field-dependency
+  //
+  // One bit of `vpu_data_pathway' is only meaningful together with another.
+  // The loss stage caches the "last H matrix" it will need in the backward
+  // pass, and the cache is fed from the LEAKY-RELU stage's output
+  // (`last_H_data_*_in = lr_data_*_out', vpu.sv:313-317). Enable the loss
+  // stage with the activation stage bypassed and the cache is loaded with
+  // whatever the bypass carried, which is not an activation of anything. The
+  // design's own enumeration agrees: of the four declared pathways, exactly
+  // one sets the loss bit, and it sets the activation bit too.
+  //
+  // ENTAILED BY `tpu_pathway_is_declared', AND KEPT ANYWAY -- disclosed here
+  // rather than left for a reader to notice. The two are not the same
+  // statement about the design: the encoding entry says "this word is not in
+  // the architect's list", which is an appeal to authority, while this one
+  // says WHY one particular pair cannot be split, and names the wire that
+  // makes it so. The precedent is coral, where `rvvcore_inst_carry_requires_mask'
+  // sits in this class beside six encoding-legality entries over the same
+  // instruction word. If a later audit takes only one of the two, the
+  // encoding entry is the stronger and this is the one to drop.
+  //
+  // An assumption: `vpu_data_pathway' is an input, and no arm of the VPU's
+  // routing refuses an undeclared combination.
+  //
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `instruction-legality'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        instruction-legality
+  // semantic_subclass:     field-dependency
+  // semantic_domain:       ISA
+  // evidence_origin:       design-declaration
+  // evidence_locator:      rtl/src/src/vpu.sv:10-17 (only the 1111 pathway sets the loss bit); :313-317 (the loss stage's H cache is fed from the leaky-relu output)
+  // evidence_independence: false
+  // reference_type:        R1
+  // =====================================================================
+
+  tpu_loss_needs_activation: assume property (@(posedge clk) disable iff (rst)
+      vpu_data_pathway[1] |-> vpu_data_pathway[2]);
+
+  // =====================================================================
+  // execution-state-sequencing
+  //
+  // The array's columns can be switched off, and a column that is off is not
+  // merely idle: the PE's synchronous disable arm actively clears its
+  // announcement and its partial sum, alongside the reset arm and with the
+  // same constants (pe.sv:64-73). So "disabled" is a state of the pipeline
+  // with a promise attached, and the promise is the one this class always
+  // makes -- while the machine is in this state it is not driving work at its
+  // own edge.
+  //
+  // STATED ON pe11, and that is a representative rather than a family of one:
+  // pe11 is the PE the payload-stability section already uses, for the reason
+  // given there, and its `pe_enabled' is `pe_enabled[0]', the bit the column
+  // decode drives directly. The other three PEs read the same two bits
+  // through the same arm.
+  //
+  // semantic_class:        execution-state-sequencing
+  // semantic_domain:       interface
+  // evidence_origin:       rtl-inferred
+  // evidence_locator:      rtl/src/src/pe.sv:64-73 (the synchronous disable arm, split out of the reset condition by rtl/0001-pe-async-reset-condition.patch)
+  // evidence_independence: false
+  // reference_type:        T-pipeline
+  // =====================================================================
+
+  tpu_disabled_column_is_quiet: assert property (@(posedge clk) disable iff (rst)
+      !u_dut.systolic_inst.pe11.pe_enabled
+          |=> !u_dut.systolic_inst.pe11.pe_valid_out &&
+              u_dut.systolic_inst.pe11.pe_psum_out == 16'd0);
+
+  // =====================================================================
+  // port-conflict-freedom
+  //
+  // The unified buffer has TWO write loops into ONE memory, inside one
+  // `always_ff' and with nothing between them: the host/VPU lane loop writing
+  // at `wr_ptr' (unified_buffer.sv:270-280) and the gradient write-back loop
+  // writing at `grad_descent_ptr' (:283-298). No arbiter, no priority signal,
+  // no shared occupancy check -- if both name the same word in one cycle the
+  // later non-blocking assignment silently wins and the earlier write is lost
+  // without any interface saying so. Where nothing arbitrates, the contract
+  // is disjointness; that is the argument coral's
+  // `rvvcore_writeback_paths_disjoint' makes about its two register-file
+  // paths, and it is the same argument here.
+  //
+  // PRE-REGISTERED AS A PREDICTED REFUTATION. `grad_descent_ptr' is loaded
+  // straight from the command's base address on ptr-select 5 and 6
+  // (:540,548), while `wr_ptr' free-runs from reset and is advanced by every
+  // accepted lane, and NOTHING relates the two. So a host that programs a
+  // gradient base at the word the write pointer has reached produces the
+  // collision, and no assumption in this file forbids it. THE ASSUMPTION IS
+  // NOT ADDED: `grad_descent_ptr != wr_ptr' is not a promise any host could
+  // keep -- it cannot see `wr_ptr' -- and inventing it would only hide the
+  // finding. The refutation is the result.
+  //
+  // SCOPE, stated rather than assumed away. Each path may write up to two
+  // consecutive words in one cycle (two lanes, pointer incremented between
+  // them), so full window disjointness would be a stronger sentence than this
+  // one. This entry claims only that the two BASE words differ -- the same
+  // narrowing, and for the same reason, that the operand-addressability
+  // banner makes about a read's base address.
+  //
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `storage-discipline'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        storage-discipline
+  // semantic_subclass:     port-conflict-freedom
+  // semantic_domain:       interface
+  // evidence_origin:       rtl-inferred
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:59 (one ub_memory), :270-280 and :283-298 (two write loops into it, one always_ff, no arbitration)
+  // evidence_independence: false
+  // reference_type:        T-portconflict
+  // =====================================================================
+
+  tpu_buffer_write_paths_disjoint: assert property (@(posedge clk) disable iff (rst)
+      (ub_wr_host_valid_in != 2'b00 ||
+       u_dut.vpu_valid_out_1 || u_dut.vpu_valid_out_2) &&
+      u_dut.ub_inst.grad_descent_done_out != 2'b00
+          |-> u_dut.ub_inst.wr_ptr != u_dut.ub_inst.grad_descent_ptr);
+
+  // =====================================================================
+  // response-causality
+  //
+  // No spontaneous results. The array announces a product at its bottom edge
+  // only because an operand was announced into that row one cycle earlier:
+  // `sys_start_2' IS `ub_rd_input_valid_out_1' (tpu.sv:138), pe21 registers
+  // it into `pe_valid_out' (systolic.sv:104-105; pe.sv:75), and
+  // `sys_valid_out_21' is that port. In the two arms where the PE is in reset
+  // or disabled the output is driven to zero instead (pe.sv:59,69), so the
+  // announcement is either last cycle's operand or nothing -- never
+  // something the boundary was not told about.
+  //
+  // WHY THIS ONE AND NOT THE OBVIOUS ONE. The launch-pulse version of the
+  // same idea -- `ub_rd_col_size_valid_out |-> $past(start && ptr == 1)' --
+  // is NOT written, and deliberately: `unified_buffer.sv:185' is literally
+  // that assignment, so the property would restate one line of RTL, which is
+  // the ground on which PLENA_systolic's `v_out_fp == m_out_fp[95:0]' was
+  // refused. This entry instead crosses two module boundaries -- unified
+  // buffer to systolic to PE -- and holds only because of how the PE's three
+  // arms are written, which no single assign states.
+  //
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `interface-protocol'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        interface-protocol
+  // semantic_subclass:     response-causality
+  // semantic_domain:       interface
+  // evidence_origin:       rtl-inferred
+  // evidence_locator:      rtl/src/src/tpu.sv:138 (sys_start_2 = ub_rd_input_valid_out_1); rtl/src/src/systolic.sv:104-105; rtl/src/src/pe.sv:59,69,75
+  // evidence_independence: false
+  // reference_type:        T-causality
+  // =====================================================================
+
+  tpu_array_result_needs_operand: assert property (@(posedge clk) disable iff (rst)
+      u_dut.sys_valid_out_21 |-> $past(u_dut.ub_rd_input_valid_out_1));
+
+  // =====================================================================
+  // access-well-formedness
+  //
+  // THIS SECTION IS THE CLAIM THE operand-addressability BANNER DISCLAIMS.
+  // That banner bounds the command's base address and says so: "that a
+  // row_size-by-col_size read stays in range from that base is a stronger
+  // claim this file does not make." It is made here, on the two derived read
+  // pointers themselves -- the addresses the buffer actually presents to a
+  // 128-entry memory, as opposed to the address the host asked for.
+  //
+  // WHAT THE NETLIST SHOWS AND THE RTL DOES NOT. `rd_weight_ptr' is declared
+  // `logic signed [15:0]' (unified_buffer.sv:79); synthesis drops signedness,
+  // so in the transported netlist it is a plain 16-bit register and `< 128'
+  // below is an unsigned comparison. That is the right form for the promise
+  // rather than a compromise with the tool: a pointer that has gone negative
+  // appears as a large unsigned value and indexes an equally wrong word, and
+  // both escapes are excluded by the one sentence.
+  //
+  // BOTH ENTRIES ARE PRE-REGISTERED AS PREDICTED REFUTATIONS, and neither
+  // gets the assumption that would rescue it. The mechanism is named per
+  // entry below. The missing host promise would be `ub_rd_addr_in +
+  // row_size*col_size <= 128', and NOTHING IN THE DESIGN ENFORCES OR CHECKS
+  // IT -- there is no bound register, no clamp, no error output. Writing it
+  // as an assumption would manufacture a proof of a sentence the hardware
+  // does not keep, which is the one thing this file is not allowed to do
+  // (PLENA's `isa_scalar_addr1_in_range' is the precedent: refuted, kept,
+  // reported as case R12).
+  //
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `storage-discipline'; the pre-merge name is kept as `semantic_subclass'.
+  // The `configuration' domain is inherited from operand-addressability on
+  // purpose: this is that section's own disclaimed sentence, about addresses
+  // a configuration command derives.
+  // semantic_class:        storage-discipline
+  // semantic_subclass:     access-well-formedness
+  // semantic_domain:       configuration
+  // evidence_origin:       design-header-constant
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:4 (UNIFIED_BUFFER_WIDTH=128), :59 (ub_memory [0:127])
+  // evidence_independence: false
+  // reference_type:        T-access
+  // =====================================================================
+
+  // PREDICTED REFUTED, two independent ways, both reachable under everything
+  // this file already assumes. (1) The command loads
+  // `rd_weight_ptr <= ub_rd_addr_in + ub_rd_row_size*ub_rd_col_size -
+  // ub_rd_col_size' (:511). `tpu_rd_addr_in_range' bounds the base and
+  // `tpu_systolic_shape_fits' bounds only the SPATIAL dimension to two -- the
+  // time dimension is unbounded by design ("commands feeding the 2-wide array
+  // may be arbitrarily long in the time dimension"), so row_size = 1000 puts
+  // the pointer two thousand words past a 128-word memory. (2) The transposed
+  // arm loads `ub_rd_addr_in + ub_rd_col_size - 1' (:507), which is -1 at
+  // base 0 with col_size 0, and the streaming arm then subtracts
+  // `rd_weight_skip_size' per lane (:363) -- both underflow the signed
+  // register the RTL declares.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:79 (declared signed), :507-513 (the two loads and the skip), :350,363 (per-lane stride)
+  tpu_weight_read_pointer_in_range: assert property (@(posedge clk) disable iff (rst)
+      u_dut.ub_inst.rd_weight_ptr < 16'd128);
+
+  // The same sentence on the input channel -- a different channel is a new
+  // entry, not a rewording, by the same precedent the two
+  // illegal-encoding-inertness entries above stand on. This pointer is the
+  // simpler of the two: it is loaded with the base address itself (:492), so
+  // `tpu_rd_addr_in_range' makes it well-formed at the command, and it only
+  // ever increments, one word per announcing lane (:309,321). PREDICTED
+  // REFUTED for that reason alone: with the time dimension unbounded the
+  // stream runs `row_size + col_size' cycles and walks straight off the end
+  // of the memory, with no wrap and no stop.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:72 (declaration), :492 (load), :301-329 (increment per announcing lane)
+  tpu_input_read_pointer_in_range: assert property (@(posedge clk) disable iff (rst)
+      u_dut.ub_inst.rd_input_ptr < 16'd128);
+
+  // =====================================================================
+  // writeback-consistency
+  //
+  // A write pointer is a promise about writes, and the promise both of this
+  // design's pointers make is the same one: THEY MOVE ONLY WHEN SOMETHING IS
+  // WRITTEN. The class's whole content is that a machine may not quietly
+  // consume storage it did not use -- a pointer that drifted would leave a
+  // hole in the buffer that no reader can distinguish from data, and the
+  // operand-addressability entry `tpu_host_write_in_range' would still hold
+  // while it happened, because that entry bounds the pointer and never says
+  // it may not move.
+  //
+  // Both are stated in the negative direction -- nothing written, so the
+  // pointer stands still -- and the converse is deliberately not claimed.
+  // For `grad_descent_ptr' the converse is in fact FALSE and would be a
+  // mis-statement rather than a strengthening: the pointer advances only in
+  // the `grad_bias_or_weight' arm (:284-290), and in the bias arm a completed
+  // gradient is written at `grad_descent_ptr + i' with the pointer held
+  // (:291-297). Writing "advances whenever a gradient completes" would refute
+  // on correct behaviour.
+  //
+  // THE TERM `T-writeback' IS A LABEL, NOT A CITATION. TAXONOMY.md's B table
+  // records this class's locator code as unfixed ("T-side; locator code not
+  // fixed in this snapshot"); the name below follows the shape its two
+  // storage-discipline siblings use (`T-portconflict', `T-access') so the
+  // column is machine-readable, and it should be renamed without argument if
+  // the table later fixes something else.
+  //
+  // MERGED 2026-08-02 (17 -> 9): this section's class is now `storage-discipline'; the pre-merge name is kept as `semantic_subclass'.
+  // semantic_class:        storage-discipline
+  // semantic_subclass:     writeback-consistency
+  // semantic_domain:       interface
+  // evidence_origin:       rtl-inferred
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:69,123 (the two pointers), :270-280,:283-298 (the only arms that advance them)
+  // evidence_independence: false
+  // reference_type:        T-writeback
+  // =====================================================================
+
+  // The four lanes that can advance `wr_ptr' are the two VPU write-backs and
+  // the two host writes, and the loop takes the VPU one first where both are
+  // offered on a lane (:271-278) -- but for THIS statement the priority does
+  // not matter, only that no lane is offered at all, so the entry needs
+  // neither the flattening order the interface-handshake section had to
+  // establish nor a per-lane case. Nothing else in the design writes this
+  // register: there is no command arm that reloads it, which is what makes
+  // the antecedent complete.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:270-280 (the only arm that writes wr_ptr, outside reset)
+  tpu_write_pointer_moves_only_on_write: assert property (@(posedge clk) disable iff (rst)
+      ub_wr_host_valid_in == 2'b00 &&
+      !u_dut.vpu_valid_out_1 && !u_dut.vpu_valid_out_2
+          |=> $stable(u_dut.ub_inst.wr_ptr));
+
+  // `grad_descent_ptr' DOES have a second writer, and the antecedent names it
+  // exactly rather than coarsely: ptr-select 5 and 6 reload it from the
+  // command's base address (:540,548), which is a legitimate move and not a
+  // drift. The two accepted stream entries above use the blunter
+  // `!ub_rd_start_in' guard and say why -- it needs no state -- but here the
+  // exact condition needs no state either, because the two superseding arms
+  // are two literal selector values on ports this boundary already carries.
+  // So the precise form is written and the entry is that much stronger.
+  //
+  // `grad_descent_done_out' is the pair of completion flags the two gradient
+  // units raise (gradient_descent.sv:72), flattened to two bits in the
+  // netlist exactly as `grad_descent_valid_in' is in the payload-stability
+  // section above.
+  // evidence_locator:      rtl/src/src/unified_buffer.sv:283-298 (the advance), :534-549 (the two command arms that reload it); rtl/src/src/gradient_descent.sv:66-72 (grad_descent_done_out)
+  tpu_grad_pointer_moves_only_on_done: assert property (@(posedge clk) disable iff (rst)
+      u_dut.ub_inst.grad_descent_done_out == 2'b00 &&
+      !(ub_rd_start_in && (ub_ptr_select == 9'd5 || ub_ptr_select == 9'd6))
+          |=> $stable(u_dut.ub_inst.grad_descent_ptr));
 
 endmodule
