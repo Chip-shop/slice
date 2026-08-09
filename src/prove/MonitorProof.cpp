@@ -54,6 +54,17 @@ std::string toString(Verdict verdict) {
     return "?";
 }
 
+std::string livenessRefusalDetail() {
+    // One sentence, spelled once, for every site that refuses. The terms are
+    // the monitor's own (`isSafetyOnly false') so a reader can go from the
+    // record to `veval automaton' output and find the same words.
+    return "liveness: no finite-trace violation; safety fragment only -- the "
+           "negated property's Buechi automaton is not co-safety "
+           "(isSafetyOnly false), so the monitor's error line never fires "
+           "for the liveness part and an engine would prove AG(true) "
+           "vacuously; refused before any engine ran";
+}
+
 namespace {
 
 // The engine reads its own options off a command line, so build one rather
@@ -422,6 +433,35 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                   const Environment& environment) {
     ProofResult result;
     auto started = std::chrono::steady_clock::now();
+
+    // FAIL CLOSED ON LIVENESS (PLAN.md `SVA support matrix' item 1,
+    // 2026-08-08). The monitor was built for the NEGATION of the property,
+    // and the obligation handed to the engine below is `AG(!error)'. That
+    // encoding is complete only when the negation is co-safety -- when every
+    // accepting state of its Buechi automaton is a trap with an unconditional
+    // self-loop, so that acceptance is reachability of the error line
+    // (ltl_to_buechi's is_safety_only, carried here as isSafetyOnly()). When
+    // it is not, a violating trace must visit the acceptance condition
+    // INFINITELY OFTEN, no finite prefix exhibits it, and for a pure liveness
+    // property the error line is literally `false': the obligation collapses
+    // to AG(true) and every engine "proves" it whatever the design does --
+    // which is how PLENA's fetch_progress was recorded `proved'. So the
+    // property is refused, before any engine is asked, with a verdict of its
+    // own; a liveness-to-safety transformation is out of scope by ruling.
+    //
+    // SEMANTIC, NOT SYNTACTIC, deliberately: the test is the acceptance
+    // structure of the automaton Spot built, so `s_eventually', `s_until',
+    // `s_until_with' and any future spelling whose negation is not co-safety
+    // are all caught by the one predicate, while a weak `until' with no
+    // eventuality -- a safety property -- passes untouched.
+    if (!monitor.isSafetyOnly()) {
+        result.verdict = Verdict::Unsupported;
+        result.detail = livenessRefusalDetail();
+        result.seconds = std::chrono::duration<double>(
+                             std::chrono::steady_clock::now() - started)
+                             .count();
+        return result;
+    }
 
     auto& system = design.transitionSystem();
 

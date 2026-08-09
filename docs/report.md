@@ -1563,3 +1563,20 @@ proved(k=4,132.5s),与 PLAN-4 独立地面真值吻合,引擎分列打印实锤�
 127→95、GENUINE 105→73、根因 14→13**。撤自己的发现以保 spec 纯度,
 数字缩水照登——这就是 GENUINE 不掺水的证明方式。coral 对照条目
 (reset_no_inst_accept 等)不受影响:它们护真实语义、有明确受害方。
+
+## 三十一、活性空真断层修复(2026-08-09,fail-closed)
+
+prove() 把否定式监视自动机的 AG(!error) 交给引擎;否定式非 co-safety 时
+error 恒假,引擎"证明"AG(true)。修复:在 prove() 顶部与 proveProducts()
+预派发处双重拒收,判据为语义级(Spot 自动机类别:否定式 Büchi 每个接受态
+均为无条件自环陷阱 ⇔ 有限迹可见证违例;ltl_to_buechi 的 is_safety_only,
+经 transport 替换保持,由 test_property_transport 钉住)。拒收记为独立
+status "unsupported"(非 unknown,escalation 规则1不可见)。算子清扫:
+s_eventually/s_until/s_until_with 拒;弱 until/until_with/nexttime/有界
+s_always·s_eventually 均为安全片段照常裁决(关键词过滤会误伤后三者,
+语义判据不会)。全语料唯一活性条目 = plena_spec.fetch_progress:重跑时
+两处假 proved(instr_mem_inst 及其 tl_master_inst)翻为 unsupported,
+PLENA proved 15→13 + 2 unsupported(新可引用类别);coral/tpu 零活性
+形状,PLENA 新 rc_* 弱 until 族验证不受影响。测试:ctest 4/4、
+product_check 847/847、新 liveness_check 21 项、sby_check 124/124。
+E3(PLENA final run)前置条件就此解除。

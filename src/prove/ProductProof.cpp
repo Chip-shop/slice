@@ -202,6 +202,11 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                          std::ostream& progress) {
     VerdictMap verdicts;
 
+    // How many landings the liveness fail-closed check refused, for the run
+    // summary at the bottom: a refusal that appears only on its own progress
+    // line is a refusal a reader of the tail of the log never learns about.
+    std::size_t livenessRefusals = 0;
+
     const long memoryKb =
         options.memoryGb > 0
             ? static_cast<long>(options.memoryGb * 1024 * 1024)
@@ -303,6 +308,28 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
         const bool soleWholeDesign =
             !options.wholeDesignInstance.empty() &&
             transport.instance == options.wholeDesignInstance;
+
+        // FAIL CLOSED ON LIVENESS, before a harness is written or a child is
+        // forked. prove() itself refuses the same monitor (see the block at
+        // the top of it, and why), but the verdict word matters HERE: the
+        // refusal is recorded `unsupported' -- a status of its own, never
+        // `unknown' -- so the sby escalation's rule 1 (only an unknown is
+        // ever looked at) can never hand the property to an outside engine,
+        // no scout re-asks it, and a table reading verdicts.json can cite the
+        // refusal rather than fold it into the undecided. Checked on
+        // transport.monitor: the acceptance kind is preserved by
+        // substitution, which test_property_transport.cpp pins.
+        if (!transport.monitor.isSafetyOnly()) {
+            transport::ProofLine refused = {"unsupported",
+                                            livenessRefusalDetail()};
+            progress << "prove " << transport.property << " -> "
+                     << transport.instance << " : " << transport.module
+                     << "  " << refused.status << " (" << refused.detail
+                     << ")\n";
+            verdicts[key] = refused;
+            livenessRefusals++;
+            continue;
+        }
 
         progress << "prove " << transport.property << " -> "
                  << transport.instance << " : " << transport.module << "  ";
@@ -548,6 +575,15 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
 
         verdicts[key] = line;
     }
+
+    // THE RUN SUMMARY LINE for the refusals, printed only when there were
+    // any: a corpus with no liveness prints what it always printed, byte for
+    // byte, and a corpus with one gets a line a table can cite.
+    if (livenessRefusals != 0)
+        progress << "liveness fail-closed: " << livenessRefusals
+                 << " landing(s) refused `unsupported' -- no finite-trace "
+                    "violation; safety fragment only. Never attempted, never "
+                    "escalated\n";
 
     return verdicts;
 }

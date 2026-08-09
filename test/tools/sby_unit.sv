@@ -16,11 +16,13 @@
 // hard design. The value is below the poll interval of the isolate's own wait
 // loop (evaluate/Isolate.cpp: `wait4' with WNOHANG, then the clock, then a
 // 2 ms sleep), so the FIRST check already finds the budget spent and every
-// in-process attempt ends `unknown (timeout 1e-09s)' -- measured deterministic
-// over repeated runs, where 0.001 s was not: a liveness landing is proved
-// vacuously in well under a millisecond and would win the race. `--scout-bound
-// 0' turns the BMC scout off, because a scout that answers first leaves
-// nothing for an escalation to look at.
+// in-process attempt on a DECIDABLE landing ends `unknown (timeout 1e-09s)'
+// -- measured deterministic over repeated runs, where 0.001 s was not: a
+// safety landing this small is decided in well under a millisecond and would
+// win the race. (The liveness landing is refused `unsupported' before any
+// attempt, timeout or no timeout -- see p_stream_eventually below.)
+// `--scout-bound 0' turns the BMC scout off, because a scout that answers
+// first leaves nothing for an escalation to look at.
 //
 // SIX KNOWN ANSWERS. Five are landings at `sby_unit.u_dut.u_pe' -- the module
 // strictly inside the design, which is the only kind of obligation this tool
@@ -61,15 +63,20 @@
 //                        encoded.
 //
 //   p_stream_eventually  LIVENESS REFUSAL. `s_eventually' has no safety
-//                        encoding at all, and the adapter's encoding is a
-//                        safety encoding: it checks one obligation at one
-//                        bounded offset. The TOOL refuses it (prove/
-//                        SbyEngine.cpp, rule 4) before the adapter is started,
-//                        so no wrapper is written and no solver runs. A
-//                        liveness property handed to a safety encoding comes
-//                        back `proved' vacuously, which is the pending
-//                        in-process defect (docs/PLAN.md) this must not
-//                        reproduce.
+//                        encoding at all: its monitor's error line is
+//                        constant false, so any safety engine "proves" it
+//                        vacuously. Since the in-process fail-closed fix
+//                        (docs/PLAN.md `SVA support matrix' item 1) the
+//                        proving pass refuses it FIRST -- the row is recorded
+//                        `unsupported' (never `unknown', never `proved')
+//                        before any engine runs -- and the escalation's rule
+//                        1 (only an unknown is looked at) then never sees it,
+//                        so no wrapper is written and no solver runs.
+//                        SbyEngine.cpp's rule 4 remains as the second lock on
+//                        the same door, for any future caller that hands the
+//                        escalation an unknown liveness row directly. The
+//                        full in-process known answers live in
+//                        test/tools/liveness_unit.sv.
 //
 //   the premise set      Both decided cells stand on the SAME premises the
 //                        in-process attempt stood on, or the cell is refused
@@ -145,10 +152,10 @@
 //                                spelling for it and must say so.
 //   p_stream_eventually          the weakest liveness property statable over
 //                                these ports. Written as liveness ON PURPOSE
-//                                and no run may report a verdict for it; it is
-//                                here to be refused, and it is the one entry
-//                                in this file that is not a claim about the
-//                                design.
+//                                and no run may DECIDE it (`unsupported' is
+//                                its only lawful word); it is here to be
+//                                refused, and it is the one entry in this
+//                                file that is not a claim about the design.
 //
 // WHY A NEW CORPUS AND NOT prove_verdicts_unit.sv. That file's obligations are
 // decided in-process in milliseconds, so nothing in it is ever `unknown' for
@@ -200,7 +207,8 @@ module sby_unit(input  clk,
     p_hold_two: assert property (@(posedge clk)
         clear_accumulator |=> (!acc_out or (##1 !acc_out)));
 
-    // LIVENESS REFUSAL: refused by the tool before the adapter is started.
+    // LIVENESS REFUSAL: recorded `unsupported' by the proving pass before
+    // any engine runs; the escalation never sees it.
     p_stream_eventually: assert property (@(posedge clk)
         system_top_valid && system_left_valid |-> s_eventually acc_out);
 

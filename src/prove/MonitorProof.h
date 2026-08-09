@@ -43,6 +43,13 @@ enum class Verdict {
 
 std::string toString(Verdict);
 
+// THE LIVENESS REFUSAL SENTENCE, spelled once for every site that refuses to
+// decide a property whose monitor is not safety-only (prove() itself, and
+// ProductProof's pre-attempt check that writes it into verdicts.json). One
+// spelling, so the record, the product's `proof:' line and the run summary
+// can never drift apart. See the fail-closed block at the top of prove().
+std::string livenessRefusalDetail();
+
 // WHERE A COUNTEREXAMPLE IS WRITTEN, and what the file has to say about
 // itself.
 //

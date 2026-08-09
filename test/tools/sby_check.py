@@ -284,9 +284,10 @@ def escalation(out, log):
     # measuring something other than the escalation.
     considered = re.search(
         r"sby escalation: (\d+) landing\(s\) considered", done.stderr)
-    check(bool(considered) and considered.group(1) == "4",
-          "four landings were escalated -- the instrument put every in-process "
-          "attempt in the one state escalation looks at")
+    check(bool(considered) and considered.group(1) == "3",
+          "three landings were escalated -- the instrument put every DECIDABLE "
+          "in-process attempt in the one state escalation looks at, and the "
+          "liveness landing is `unsupported' upstream, out of its reach")
 
     # -- escalated PROVED ---------------------------------------------------
     row = rows[(PE, "sby_unit.p_clear_zeroes")]
@@ -369,17 +370,26 @@ def escalation(out, log):
           "product")
 
     # -- LIVENESS refusal -----------------------------------------------------
+    # Since the in-process fail-closed fix (docs/PLAN.md `SVA support matrix'
+    # item 1) the refusal happens UPSTREAM of the escalation: the proving pass
+    # records the landing `unsupported' before any engine runs, and rule 1
+    # (only an `unknown' is ever escalated) then keeps it out of the
+    # escalation entirely. SbyEngine's own rule 4 remains as the second lock,
+    # unreachable from here; what this section pins is that the property is
+    # never decided AND never reaches the adapter.
     row = rows[(PE, "sby_unit.p_stream_eventually")]
-    check(row["status"] == "unknown",
-          "p_stream_eventually @ u_pe: a liveness property is REFUSED, not "
-          "vacuously proved")
+    check(row["status"] == "unsupported",
+          "p_stream_eventually @ u_pe: a liveness property is REFUSED "
+          "(`unsupported', its own word), not vacuously proved")
     check("isSafetyOnly false" in row["detail"],
           "and the reason is stated in the terms the monitor states it in")
     check("vacuous" in row["detail"],
           "and says what the refusal is protecting against")
+    check("engine" not in row and "escalated_from" not in row,
+          "and no engine is claimed for a property no engine was asked")
     check(not os.path.exists(os.path.join(log, "sby", PE, "p_stream_eventually")),
-          "and NO cell was written at all -- the tool refuses before the "
-          "adapter is started, so no solver ever sees the property")
+          "and NO cell was written at all -- the row is refused before the "
+          "escalation looks, so no solver ever sees the property")
 
     # -- the split, printed ---------------------------------------------------
     split = re.search(r"^engine split: (.*)$", done.stderr, re.M)
@@ -390,10 +400,15 @@ def escalation(out, log):
           "number: %s" % (split.group(1)[:90] if split else ""))
     summary = re.search(r"^sby escalation: (.*)$", done.stderr, re.M)
     check(bool(summary) and "1 proved" in summary.group(1) and
-          "1 refused as liveness" in summary.group(1) and
+          "0 refused as liveness" in summary.group(1) and
           "1 refused by the translator" in summary.group(1),
-          "and the refusals are counted apart from the undecideds -- a refusal "
-          "is a fact about the adapter, an undecided a fact about the question")
+          "and the refusals are counted apart from the undecideds -- with the "
+          "liveness landing refused UPSTREAM (`unsupported'), the escalation "
+          "never even considers it")
+    fclosed = re.search(r"^liveness fail-closed: (.*)$", done.stderr, re.M)
+    check(bool(fclosed) and "1 landing(s) refused" in fclosed.group(1),
+          "the in-process pass is where the liveness refusal is counted now: "
+          + (fclosed.group(1)[:70] if fclosed else "(no line)"))
 
     print("\n== C. what an escalated verdict is worth downstream")
     discharge = json.load(open(os.path.join(log, "discharge.json")))
