@@ -321,6 +321,10 @@ class Encoder:
         self.past = {}
         self.delays = 0
         self.used_past = False
+        # Every name this encoder DECLARES in the wrapper. Read by
+        # undeclared_name() below: a term may only stand on the product's own
+        # ports, the reset gadget, and these.
+        self.generated = set()
 
     def width_of(self, expr: str) -> int:
         expr = expr.strip()
@@ -345,6 +349,7 @@ class Encoder:
         name = ""
         for step in range(k):
             name = "veval_past_%d_%d" % (len(self.past), step)
+            self.generated.add(name)
             self.decls.append("  reg %s%s; initial %s = %d'b0;" % (rng, name, name, width))
             self.decls.append("  always @(posedge clk) %s <= %s;" % (name, prev))
             prev = name
@@ -380,6 +385,7 @@ class Encoder:
         for _ in range(k):
             self.delays += 1
             name = "veval_d%d" % self.delays
+            self.generated.add(name)
             self.decls.append("  reg %s; initial %s = 1'b0;" % (name, name))
             self.decls.append("  always @(posedge clk) %s <= %s;" % (name, prev))
             prev = name
@@ -426,6 +432,73 @@ class Encoder:
 # ---------------------------------------------------------------------------
 # wrapper construction
 # ---------------------------------------------------------------------------
+
+# Sized literals first (`2'b10', `6'b010000', `1'h0'), then bare numbers, so
+# that what is left is names.
+LITERAL_RE = re.compile(r"\d*'[sS]?[bodhBODH][0-9a-fA-FxXzZ?_]+")
+NUMBER_RE = re.compile(r"\b\d[\d_]*\b")
+NAME_RE = re.compile(r"[A-Za-z_][A-Za-z_0-9$]*")
+
+
+# A DOTTED NAME, with its bit-selects: `rst.elem',
+# `u_decode_de1.DECODE_UNIT[0].u_decode_unit.u_ari_decode.lcmd_valid'.
+DOTTED_NAME_RE = re.compile(
+    r"[A-Za-z_][A-Za-z_0-9$]*(?:\s*\[[^\]]*\])*"
+    r"(?:\s*\.\s*[A-Za-z_][A-Za-z_0-9$]*(?:\s*\[[^\]]*\])*)+"
+)
+
+
+def dotted_name(expr: str):
+    """The first hierarchical name in `expr', or None.
+
+    CHECKED BEFORE undeclared_name AND SEPARATELY FROM IT, because the two
+    catch different things and the token scan alone has a hole: it splits
+    `rst.elem' into `rst' and `elem', and on a product whose header declares
+    both as ports every token is found and the name sails through.  Yosys does
+    not split it -- it reads one identifier, implicitly declares it as a free
+    wire, and the cell comes back `refuted' about a signal that does not
+    exist.  Reproduced by review on `always (rst.elem)'.
+
+    So the shape is refused on sight rather than by lookup.  A hierarchical
+    reference into a submodule is outside what this adapter can carry AT ALL:
+    yosys does not resolve one before flattening, and there is no set of
+    declarations that would make it safe.  Nothing is gained by asking whether
+    its parts happen to be declared.
+    """
+    text = LITERAL_RE.sub(" ", expr)
+    match = DOTTED_NAME_RE.search(text)
+    return match.group(0) if match else None
+
+
+def undeclared_name(expr: str, declared):
+    """The first name in `expr' the wrapper does not declare, or None.
+
+    THE HOLE THIS CLOSES, found on coral's own backend product.  A transported
+    property may be stated over signals INSIDE the instance:
+
+        u_decode_de1.DECODE_UNIT[0].u_decode_unit.u_ari_decode.lcmd_valid
+
+    The product prints that name relative to the DUT, and the wrapper's ports
+    do not carry it.  Handed to yosys, it is not an error: yosys IMPLICITLY
+    DECLARES it -- `Warning: Identifier ... is implicitly declared' -- as a
+    free one-bit wire nothing drives.  The assertion is then about that free
+    wire and not about the design at all, and the cell comes back `proved' or
+    `refuted' with equal authority and equal meaninglessness.  A warning in a
+    solver log is not a verdict qualifier; the cell has to stop.
+
+    Refused rather than repaired.  Prefixing the instance (`u_dut.<name>')
+    would be a hierarchical reference into a submodule, which yosys does not
+    resolve before flattening and which would silently change what is being
+    asked.  Stating the limit is the honest move: this adapter can only carry
+    a property written over the product's own boundary.
+    """
+    text = LITERAL_RE.sub(" ", expr)
+    text = NUMBER_RE.sub(" ", text)
+    for match in NAME_RE.finditer(text):
+        if match.group(0) not in declared:
+            return match.group(0)
+    return None
+
 
 
 # A DERIVED PREMISE, as prove/Environment.cpp renders it for a reader.
@@ -501,12 +574,35 @@ def build_wrapper(product: dict, targets) -> dict:
                      % (label, term))
         premise_wires.append((label, term))
 
+    # WHAT THE WRAPPER ACTUALLY DECLARES. A term may stand on the product's own
+    # ports, on the reset gadget, and on the registers the encoder itself
+    # declares -- nothing else. See undeclared_name().
+    declared = set(product["ports"]) | {"veval_started"}
+
     for block in product["blocks"]:
         label, kind = block["label"], block["kind"]
         if kind == "assert" and label not in targets:
             continue
         try:
             code = enc.encode(block["body"])
+            hierarchical = dotted_name(code["expr"])
+            if hierarchical is not None:
+                raise Unsupported(
+                    "the property is stated over the hierarchical name %r, "
+                    "which reaches inside the instance -- yosys reads it as "
+                    "ONE implicitly declared free wire (its components being "
+                    "declared ports changes nothing), so the cell would "
+                    "answer about that wire instead of about the design"
+                    % hierarchical
+                )
+            offender = undeclared_name(code["expr"], declared | enc.generated)
+            if offender is not None:
+                raise Unsupported(
+                    "the property is stated over %r, which the product's "
+                    "wrapper does not declare -- yosys would implicitly "
+                    "declare it as a free wire and the cell would answer "
+                    "about that instead of about the design" % offender
+                )
         except Unsupported as exc:
             if kind == "assume":
                 # An assume we cannot encode would silently weaken the premise
@@ -761,11 +857,55 @@ def read_vcd_bits(path: Path, prefix: str):
     return series
 
 
+def counterexample_traces(record: dict):
+    """The traces that ARE the counterexample, and the ones that are not.
+
+    `mode prove' runs two halves and sby writes a VCD for each -- it labels
+    them itself, `counterexample trace [basecase]' and
+    `counterexample trace [induction]'.  Only the first is a counterexample.
+    The induction trace is the induction half's failure to CLOSE: its initial
+    state is free by construction, which is why its premise witnesses read
+    `x' rather than 1.
+
+    Auditing it withheld a perfectly good refutation on
+    test/tools/sby_paths_unit.sv -- basecase FAIL, base-case trace with every
+    witness high in every frame, and the verdict thrown away because a
+    non-counterexample beside it had an `x'.  Withholding is the safe
+    direction, so nothing unsound was ever reported; but at coral's scale it
+    would quietly lose real refutations, which is its own kind of wrong.  So
+    the audit is scoped to the artefact the verdict is actually about.
+    """
+    keep, skipped = [], []
+    for path in record.get("traces", []):
+        (skipped if "induct" in Path(path).name else keep).append(path)
+    return keep, skipped
+
+
 def audit_premises(record: dict, witnesses) -> dict:
     """Every premise witness must be 1 in every timeframe of the trace."""
-    traces = [Path(t) for t in record.get("traces", [])]
+    # WHICH HALF FAILED. `mode prove' reports FAIL for a BASE-CASE failure;
+    # an induction half that does not close reports UNKNOWN. If a FAIL ever
+    # arrives with a basecase that did not fail, this file does not know what
+    # it is looking at and says so rather than certifying it. `mode bmc' has
+    # no basecase phase and records nothing here, which is not the same as
+    # recording a pass.
+    audited, skipped = counterexample_traces(record)
+    basecase = record.get("engine_detail", {}).get("basecase")
+    if basecase is not None and basecase != "FAIL":
+        return {
+            "outcome": "not-a-basecase-failure",
+            "checked": 0,
+            "violations": [],
+            "basecase": basecase,
+            # The scope keys are on EVERY outcome, so a reader of cell.json
+            # never has to ask which shape of record it is holding.
+            "traces_audited": [],
+            "traces_skipped": audited + skipped,
+        }
+    traces = [Path(t) for t in audited]
     if not traces:
-        return {"outcome": "no-trace", "checked": 0, "violations": []}
+        return {"outcome": "no-trace", "checked": 0, "violations": [],
+                "traces_audited": [], "traces_skipped": skipped}
     violations, checked = [], 0
     for trace in traces:
         series = read_vcd_bits(trace, "veval_prem_")
@@ -786,11 +926,18 @@ def audit_premises(record: dict, witnesses) -> dict:
                         }
                     )
                     break
+    # WHAT WAS READ AND WHAT WAS SET ASIDE, on every outcome. The audit is the
+    # thing standing between a solver's FAIL and a published refutation, so a
+    # reader must be able to see its scope without rerunning it.
+    scope = {"traces_audited": audited, "traces_skipped": skipped}
     if not checked:
-        return {"outcome": "witnesses-absent-from-trace", "checked": 0, "violations": []}
+        return dict(outcome="witnesses-absent-from-trace", checked=0,
+                    violations=[], **scope)
     if violations:
-        return {"outcome": "premise-false-on-trace", "checked": checked, "violations": violations}
-    return {"outcome": "all-premises-hold", "checked": checked, "violations": []}
+        return dict(outcome="premise-false-on-trace", checked=checked,
+                    violations=violations, **scope)
+    return dict(outcome="all-premises-hold", checked=checked, violations=[],
+                **scope)
 
 
 # ---------------------------------------------------------------------------
@@ -805,7 +952,8 @@ def map_verdict(stages, audit, wall_limit_s: int):
     if last["status"] == "FAIL":
         if audit and audit["outcome"] == "premise-false-on-trace":
             return "DROPPED-PREMISE", "counterexample violates a premise; verdict withheld"
-        if audit and audit["outcome"] in ("no-trace", "witnesses-absent-from-trace"):
+        if audit and audit["outcome"] in ("no-trace", "witnesses-absent-from-trace",
+                                         "not-a-basecase-failure"):
             return "refuted-unaudited", "premise audit inconclusive: %s" % audit["outcome"]
         return "refuted", "counterexample honours every premise"
     for stage in stages:
@@ -870,8 +1018,21 @@ def tool_versions(oss_bin: str) -> dict:
 
 def cell(args) -> int:
     request = json.loads(Path(args.request).read_text())
-    cell_dir = Path(request["work_dir"])
+    # ABSOLUTE BEFORE ANYTHING ELSE IS DERIVED FROM IT.
+    #
+    # run_stage launches sby with `cwd=cell_dir', and every path it hands the
+    # command line is built from this one.  Left relative, each is resolved a
+    # SECOND time underneath the cell directory: on coral every whole-chip
+    # stage died as `/usr/bin/time: <path>: No such file or directory', exit
+    # 125, in three milliseconds, before yosys was ever started -- 19 cells
+    # that read as "the engine could not decide" and were nothing of the kind.
+    # Resolved here rather than only in the caller because the caller is not
+    # the thing that changes directory: whatever this file is handed, it is
+    # this file that has to be right about it.
+    cell_dir = Path(request["work_dir"]).resolve()
     cell_dir.mkdir(parents=True, exist_ok=True)
+    request["work_dir"] = str(cell_dir)
+    request["product"] = str(Path(request["product"]).resolve())
     record_path = cell_dir / "cell.json"
     label = request["label"]
     stages_wanted = [tuple(s) for s in request["stages"]]
@@ -1086,6 +1247,36 @@ SELF_TESTS = [
     ),
 ]
 
+# Names a term may stand on, and the one shape that must stop the cell. The
+# offending name is coral's own, read off the backend product that
+# review/bug002.md's run produced.
+UNDECLARED_TESTS = [
+    ("(inst_ready == 4'b0000) || (!rstn)", {"inst_ready", "rstn"}, None),
+    ("(veval_d1) || ((vector_csr == veval_past_0_0))",
+     {"vector_csr", "veval_d1", "veval_past_0_0"}, None),
+    ("(queue_capacity <= 4'b1000)", {"queue_capacity"}, None),
+    # The 229-row shape: a signal INSIDE the instance, which the wrapper has no
+    # port for and yosys would implicitly declare as a free wire.
+    ("(!u_decode_de1.DECODE_UNIT[0].u_decode_unit.u_ari_decode.lcmd_valid)",
+     {"rstn"}, "u_decode_de1"),
+    # A system function the grammar never admitted: refused here too rather
+    # than read as a call on an undeclared name.
+    ("($signed(x) == 2'sb01)", {"x"}, "signed"),
+]
+
+# Hierarchical names, refused on SIGHT rather than by lookup. The second is
+# review's reproducer: both components are declared ports of the product, so
+# the token scan finds nothing wrong -- and yosys still reads one free wire.
+DOTTED_TESTS = [
+    ("(!u_decode_de1.DECODE_UNIT[0].u_decode_unit.u_ari_decode.lcmd_valid)",
+     "u_decode_de1.DECODE_UNIT[0].u_decode_unit.u_ari_decode.lcmd_valid"),
+    ("(rst.elem)", "rst.elem"),
+    # Not dotted, and must not be mistaken for it.
+    ("(inst_ready == 4'b0000) || (!rstn)", None),
+    ("(veval_d1) || ((vector_csr == veval_past_0_0))", None),
+    ("(inst[88:87] == 2'b10 && inst[69:67] == 3'b000)", None),
+]
+
 SELF_TEST_REFUSALS = [
     "@(posedge clk) always (s_eventually ack)",
     "@(posedge clk) always (always [1:3] ack)",
@@ -1137,6 +1328,16 @@ DERIVED_PREMISE_REFUSALS = [
 def self_test() -> int:
     """Known answers for the translator: the shapes the products actually use."""
     failures = []
+    for expr, expected in DOTTED_TESTS:
+        got = dotted_name(expr)
+        if got != expected:
+            failures.append("%r\n  expected dotted %r\n  got      %r"
+                            % (expr, expected, got))
+    for expr, declared, expected in UNDECLARED_TESTS:
+        got = undeclared_name(expr, declared)
+        if got != expected:
+            failures.append("%r\n  expected offender %r\n  got      %r"
+                            % (expr, expected, got))
     for premises, ports, expected in DERIVED_PREMISE_TESTS:
         product = {"premises": premises, "ports": ports}
         try:
@@ -1173,7 +1374,8 @@ def self_test() -> int:
     for line in failures:
         print("FAIL " + line)
     total = (len(SELF_TESTS) + len(SELF_TEST_REFUSALS) +
-             len(DERIVED_PREMISE_TESTS) + len(DERIVED_PREMISE_REFUSALS))
+             len(DERIVED_PREMISE_TESTS) + len(DERIVED_PREMISE_REFUSALS) +
+             len(UNDECLARED_TESTS) + len(DOTTED_TESTS))
     print("sby_engine self-test: %d/%d passed" % (total - len(failures), total))
     return 1 if failures else 0
 

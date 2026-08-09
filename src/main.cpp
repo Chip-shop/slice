@@ -826,6 +826,14 @@ veval::prove::SbyOptions sbyOptions(const Invocation& invocation) {
         options.workDir =
             (std::filesystem::path(invocation.logDir) / "sby").string();
     }
+    // ABSOLUTE FROM HERE ON. The adapter changes directory to run sby, and a
+    // relative cell path handed across that boundary is interpreted a second
+    // time underneath the cell -- on coral every one of the 19 whole-chip
+    // stages died with `/usr/bin/time: <path>: No such file or directory' and
+    // exit 125 before yosys started. The adapter resolves what it is given as
+    // well; both, because the paths also travel into verdicts.json as
+    // pointers a reader follows from wherever they happen to be standing.
+    options.workDir = std::filesystem::absolute(options.workDir).string();
     options.productDir =
         (std::filesystem::path(options.workDir) / "products").string();
 

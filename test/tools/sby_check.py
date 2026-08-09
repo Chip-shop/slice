@@ -38,6 +38,20 @@ is only visible from outside, which is what this suite checks:
      And `--engine sby' is REFUSED with a message naming `--escalate sby',
      rather than silently selecting the bounded engine.
 
+  I  THE ADAPTER RESOLVES ITS OWN PATHS, asked directly with a relative
+     work_dir and product.  The tool absolutises both before writing the
+     request, so the tool's fix masks the adapter's; delete the adapter's
+     `.resolve()' and every other section stays green.  This drives it without
+     veval in front.
+
+  H  THE PATH SHAPES, on test/tools/sby_paths_unit.sv, launched from a foreign
+     working directory with a RELATIVE `--log' -- the way `make run' launches
+     it, and the way every earlier section does NOT.  Two instances of one
+     module whose name needs sanitising, given opposite answers so that a
+     lookup reaching into the wrong directory would report the wrong verdict
+     rather than merely look untidy.  Both defects of review/bug002.md, which
+     every suite above was green through.
+
   G  THE ADAPTER DOES NOT CERTIFY ITS OWN REFUTATION.  Driven by a stub that
      claims `refuted' and reports no premise audit at all -- an older adapter,
      a crash between the FAIL and the read-back, a future edit that forgets the
@@ -173,6 +187,53 @@ def translator():
     check(len(sby_engine.DERIVED_PREMISE_TESTS) == 3 and
           len(sby_engine.DERIVED_PREMISE_REFUSALS) == 2,
           "and the derived `premise:' lines carry their own five known answers")
+
+    # A NAME THE WRAPPER DOES NOT DECLARE. coral's backend product states its
+    # obligations over signals INSIDE the instance; yosys does not reject such
+    # a name, it IMPLICITLY DECLARES it as a free wire, and the cell would then
+    # answer about that wire with a straight face.
+    inside = ("(!u_decode_de1.DECODE_UNIT[0].u_decode_unit.u_ari_decode"
+              ".lcmd_valid)")
+    check(sby_engine.undeclared_name(inside, {"rstn", "clk"}) == "u_decode_de1",
+          "a property stated over a signal inside the instance is caught by "
+          "name before yosys can invent a wire for it")
+    check(sby_engine.undeclared_name(
+              "(veval_d1) || ((vector_csr == veval_past_0_0))",
+              {"vector_csr", "veval_d1", "veval_past_0_0"}) is None,
+          "while the encoder's own registers and the product's ports pass")
+    check(sby_engine.undeclared_name("(inst_ready == 4'b0000)",
+                                     {"inst_ready"}) is None,
+          "and a sized literal is not mistaken for a name")
+
+    # THE HOLE THE TOKEN SCAN HAS. `rst.elem' splits into two tokens that a
+    # product declaring both as ports would pass; yosys reads ONE free wire.
+    # Refused on sight, and wired through build_wrapper rather than only
+    # checked as a regex -- the guard has to be in the path the cell takes.
+    check(sby_engine.dotted_name("(rst.elem)") == "rst.elem",
+          "a dotted name whose components are BOTH declared ports is still "
+          "refused -- the token scan cannot see it")
+    check(sby_engine.undeclared_name("(rst.elem)", {"rst", "elem"}) is None,
+          "and the token scan indeed passes it, which is why the dotted check "
+          "exists and runs first")
+    fake = {"ports": {"clk": 1, "rst": 1, "elem": 1}, "premises": [],
+            "blocks": [{"label": "p_dotted", "kind": "assert",
+                        "body": "@(posedge clk) always (rst.elem)"}],
+            "prelude": "module m(input clk);", "path": "-", "sha256": "-",
+            "instance": "-", "module": "m"}
+    built = sby_engine.build_wrapper(fake, ["p_dotted"])
+    dropped = built["dropped_asserts"]
+    check(built["asserts"] == [] and bool(dropped),
+          "so the cell drops the target and is refused rather than built")
+    # Indexed only after the check above, so a regression that BUILDS the cell
+    # reports a failure rather than ending the suite in a traceback -- a suite
+    # that crashes on a regression is a suite that reports nothing about the
+    # rest of the file.
+    reason = dropped[0]["reason"] if dropped else "(the target was not dropped)"
+    check("hierarchical name" in reason,
+          "with its OWN message, not the undeclared-token one -- %s"
+          % reason[:70])
+    check(len(sby_engine.DOTTED_TESTS) == 5,
+          "and the dotted shapes carry their own five known answers")
     # `$past' is the one system function the encoder implements. If it ever
     # joined the forbidden list every product using it would be refused, and
     # the suite would still be green without this line.
@@ -275,12 +336,15 @@ def escalation(out, log):
           "the same-instance assumption is carried into the wrapper as an "
           "assume, not dropped -- a dropped premise answers a weaker question")
     record = json.load(open(os.path.join(cell, "cell.json")))
-    traces = record["stages"][-1]["traces"]
-    check(record["premise_audit"]["outcome"] == "all-premises-hold" and
-          record["premise_audit"]["checked"] == 2 * len(traces) and traces,
-          "and BOTH witnesses were read back out of EVERY trace sby left and "
-          "found high in every timeframe -- %d witness reading(s) over %d "
-          "trace(s)" % (record["premise_audit"]["checked"], len(traces)))
+    audit = record["premise_audit"]
+    check(audit["outcome"] == "all-premises-hold" and
+          audit["traces_audited"] and
+          audit["checked"] == 2 * len(audit["traces_audited"]),
+          "and BOTH witnesses were read back out of every COUNTEREXAMPLE trace "
+          "and found high in every timeframe -- %d witness reading(s) over %d "
+          "audited trace(s), %d set aside as induction halves"
+          % (audit["checked"], len(audit["traces_audited"]),
+             len(audit["traces_skipped"])))
     check(record["wrapper"]["derived_premises"] == [] and
           all("reset asserted at the initial instant" in line
               for line in record["wrapper"]["product_premise_lines"]),
@@ -452,6 +516,25 @@ def guards():
               "and is `refuted-unaudited' -- a witness-free refutation is "
               "never trusted")
 
+        check(sby_engine.audit_premises(
+                  {"traces": ["/nonexistent/trace.vcd"],
+                   "engine_detail": {"basecase": "pass"}},
+                  witnesses)["outcome"] == "not-a-basecase-failure",
+              "a `mode prove' FAIL whose BASE CASE did not fail is not a "
+              "shape this reader understands, and is not certified")
+        check(sby_engine.map_verdict(
+                  [{"mode": "prove", "depth": 5, "status": "FAIL",
+                    "engine_detail": {"basecase": "pass"}}],
+                  {"outcome": "not-a-basecase-failure", "checked": 0,
+                   "violations": []}, 600)[0] == "refuted-unaudited",
+              "and is reported unaudited rather than as a refutation")
+        kept, set_aside = sby_engine.counterexample_traces(
+            {"traces": ["/w/engine_0/trace.vcd", "/w/engine_0/trace_induct.vcd"]})
+        check(kept == ["/w/engine_0/trace.vcd"] and
+              set_aside == ["/w/engine_0/trace_induct.vcd"],
+              "and the induction half's trace is set aside from the audit, "
+              "because it is not a counterexample")
+
         empty = audit(TRACE_HEAD.replace("veval_prem_0", "something_else")
                                 .replace("veval_prem_1", "something_else_2"))
         check(empty["outcome"] == "witnesses-absent-from-trace",
@@ -471,6 +554,205 @@ def guards():
               "the prefix, not on the scope")
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# I. the adapter resolves its own paths, asked directly
+# ---------------------------------------------------------------------------
+
+
+def relative_adapter():
+    print("\n== I. the adapter, invoked directly with RELATIVE paths")
+    # THE ADAPTER ON ITS OWN, with no veval in front of it.
+    #
+    # main.cpp absolutises `work_dir' and `product' before writing the request,
+    # so every path the adapter sees through the tool is already absolute --
+    # which means the tool's fix MASKS the adapter's. If sby_engine.py's own
+    # `.resolve()' were deleted tomorrow, every section above would stay green
+    # and the exit-125 shape would come back the first time anything else drove
+    # the adapter. So this hands it the request the tool no longer writes.
+    work = tempfile.mkdtemp(prefix="veval_sby_relreq_")
+    try:
+        products = os.path.join(work, "products")
+        subprocess.run(
+            [VEVAL, "transport", CORPUS, DESIGN, "--top", TOP, "--out", products],
+            capture_output=True, text=True, timeout=3600, cwd=ROOT, check=True)
+        product = os.path.join(products, "sby_acc_pe_spec.sv")
+        check(os.path.exists(product), "a product to build the cell from")
+
+        # RELATIVE, both of them, resolved against the cwd the adapter is run
+        # in -- exactly what a caller that had not thought about it would pass.
+        request = {
+            "product": "products/sby_acc_pe_spec.sv",
+            "instance": PE,
+            "property": "sby_unit.p_clear_zeroes",
+            "label": "p_clear_zeroes",
+            "module": "sby_acc_pe",
+            "work_dir": "cell",
+            "design_files": [DESIGN],
+            "include_paths": [],
+            "defines": [],
+            "systemverilog": True,
+            "wall_limit_s": 600,
+            "address_space_bytes": 32 * 1024 ** 3,
+            "oss_cad_bin": OSS_CAD_BIN,
+            "stages": [["prove_d5", "prove", 5]],
+        }
+        with open(os.path.join(work, "request.json"), "w") as handle:
+            json.dump(request, handle)
+
+        done = subprocess.run(
+            [sys.executable, ADAPTER, "cell", "--request", "request.json"],
+            capture_output=True, text=True, timeout=3600, cwd=work)
+        check(done.returncode == 0,
+              "the adapter exits 0 when handed relative paths -- %s"
+              % done.stderr[-200:])
+        fields = dict(line.split("\t", 1)
+                      for line in done.stdout.splitlines() if "\t" in line)
+        check(fields.get("sby_verdict") == "proved-by-induction",
+              "and reaches a real verdict: %s" % fields.get("sby_verdict"))
+
+        record = json.load(open(os.path.join(work, "cell", "cell.json")))
+        check(os.path.isabs(record["request"]["work_dir"]),
+              "it RESOLVED the relative work_dir before deriving anything from "
+              "it -- %s" % record["request"]["work_dir"])
+        check(os.path.isabs(record["request"]["product"]),
+              "and the relative product path too -- %s"
+              % record["request"]["product"])
+        stage = record["stages"][0]
+        check(stage["returncode"] != 125,
+              "so /usr/bin/time is given a path that exists and the stage does "
+              "not exit 125 before yosys starts")
+        check(stage["status"] == "PASS" and os.path.isdir(stage["work_dir"]),
+              "and sby ran to a real status with a real work tree")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# H. the path shapes -- the two defects the coral precommit run found
+# ---------------------------------------------------------------------------
+
+PATHS_CORPUS = os.path.join(ROOT, "test/tools/sby_paths_unit.sv")
+PATHS_DESIGN = os.path.join(ROOT, "test/tools/sby_paths_design.v")
+PE_A = "sby_paths_unit.u_dut.u_pe_a"
+PE_B = "sby_paths_unit.u_dut.u_pe_b"
+
+
+def paths():
+    print("\n== H. the path shapes: a name that must be asked for, and a "
+          "relative launch")
+    # THE RUN IS THE TEST. Launched from a directory that is NOT the repo, with
+    # a RELATIVE --log, exactly as `make run BENCH=coral-npu' launches it
+    # (`--log log/coral-npu'). Every earlier section passes an absolute
+    # tempdir, which is why every earlier section was green while the real run
+    # decided nothing.
+    where = tempfile.mkdtemp(prefix="veval_sby_relcwd_")
+    try:
+        cmd = [VEVAL, "transport", PATHS_CORPUS, PATHS_DESIGN,
+               "--top", "sby_paths_unit", "--out", "relout", "--log", "rellog",
+               "--prove", "--prove-timeout", "0.000000001", "--scout-bound", "0",
+               "--escalate", "sby"]
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=3600,
+                              cwd=where)
+        check(done.returncode == 0,
+              "the run completes from a foreign working directory with a "
+              "relative --log")
+        log = os.path.join(where, "rellog")
+        rows = {(r["instance"], r["property"]): r
+                for r in json.load(open(os.path.join(log, "verdicts.json")))["verdicts"]}
+
+        # -- defect 1: the filename is asked of the writer -------------------
+        products = os.path.join(log, "sby", "products")
+        written = sorted(
+            os.path.join(d, f)
+            for d, _, names in os.walk(products) for f in names
+            if f.endswith("_spec.sv"))
+        check(len(written) == 2,
+              "one product per escalated instance -- two instances of ONE "
+              "module, so two renders in two directories (%d)" % len(written))
+        names = {os.path.basename(p) for p in written}
+        check(names == {"acc_SbyPaths_leaf_spec.sv"},
+              "and the writer SANITISED the specialised module name into the "
+              "filename -- %s" % sorted(names))
+        # The exact reconstruction that failed on coral, spelt out: a caller
+        # that rebuilds `<module>_spec.sv' looks for this and finds nothing.
+        rebuilt = "acc$SbyPaths.leaf_spec.sv"
+        check(rebuilt not in names,
+              "so rebuilding the name as `<module>_spec.sv' would look for "
+              "`%s', which does not exist -- the 229-row coral failure" % rebuilt)
+        check(len({os.path.dirname(p) for p in written}) == 2,
+              "and the two instances render into two SEPARATE directories, so "
+              "one cell can never be built from the other's product")
+        for row in rows.values():
+            check("no product was written" not in row["detail"],
+                  "no row reports `no product was written for this instance'"
+                  if row is next(iter(rows.values())) else
+                  "  ... and nor does %s @ %s"
+                  % (row["property"].rsplit(".", 1)[-1], row["instance"].rsplit(".", 1)[-1]))
+
+        # -- the answers, which are what tells the two instances apart -------
+        a = rows[(PE_A, "sby_paths_unit.p_clear_zeroes_a")]
+        check(a["status"] == "proved" and a.get("engine") == "sby-smtbmc-boolector",
+              "p_clear_zeroes_a @ u_pe_a: escalated PROVED")
+        b = rows[(PE_B, "sby_paths_unit.p_stream_sets_b")]
+        check(b["status"] == "refuted" and b.get("engine") == "sby-smtbmc-boolector",
+              "p_stream_sets_b @ u_pe_b: escalated REFUTED -- the OPPOSITE "
+              "answer, from the other instance of the same module")
+        check("premise audit: all-premises-hold" in b["detail"],
+              "and its counterexample was audited, so a refutation still costs "
+              "a premise check even here")
+
+        # -- defect 2: the stages actually started ---------------------------
+        cell = os.path.join(log, "sby", PE_A, "p_clear_zeroes_a")
+        record = json.load(open(os.path.join(cell, "cell.json")))
+        stages = record["stages"]
+        check(all(s["returncode"] != 125 for s in stages),
+              "not one stage exits 125 -- the shape every whole-chip coral "
+              "cell had, /usr/bin/time dying on a path resolved twice")
+        check(all(s["status"] in ("PASS", "FAIL", "UNKNOWN", "TIMEOUT")
+                  for s in stages),
+              "every stage returns a real sby status: %s"
+              % [s["status"] for s in stages])
+        check(all(os.path.isdir(s["work_dir"]) for s in stages),
+              "and leaves a real sby work tree behind, so yosys was reached")
+        check(all(s["wall_s"] > 0.05 for s in stages),
+              "and took solver time rather than milliseconds: %ss"
+              % [s["wall_s"] for s in stages])
+        check(os.path.isabs(record["request"]["work_dir"]) and
+              os.path.isabs(record["request"]["product"]),
+              "the adapter resolved the cell and the product to ABSOLUTE paths "
+              "before deriving anything from them")
+        check(all(os.path.isabs(f) for f in record["request"]["design_files"]),
+              "and the tool handed it absolute design files")
+
+        # -- the audit reads the counterexample, not the induction half ------
+        failing = json.load(open(os.path.join(
+            log, "sby", PE_B, "p_stream_sets_b", "cell.json")))
+        audit = failing["premise_audit"]
+        check(audit["outcome"] == "all-premises-hold",
+              "the refutation's audit passes")
+        # THE INVARIANT, not the artefact count. Whether sby's induction half
+        # gets far enough to dump its own VCD before the base case fails and
+        # terminates it is a race -- this cell has produced both one trace and
+        # two on the same machine. What is not a race is the SCOPE: whatever
+        # sby leaves behind, an induction trace is never audited and a
+        # counterexample trace always is. The rule itself is pinned on fixed
+        # paths in section D.
+        check(audit["traces_audited"] and
+              all("induct" not in os.path.basename(f)
+                  for f in audit["traces_audited"]),
+              "and audited the base-case trace, which is what the verdict is "
+              "about -- %d audited" % len(audit["traces_audited"]))
+        check(all("induct" in os.path.basename(f)
+                  for f in audit["traces_skipped"]),
+              "and SET ASIDE nothing but induction traces (%d this run) -- sby "
+              "labels that one `counterexample trace [induction]', but an "
+              "induction half that did not close is not a counterexample and "
+              "its initial state is free, so its witnesses read `x'"
+              % len(audit["traces_skipped"]))
+    finally:
+        shutil.rmtree(where, ignore_errors=True)
 
 
 # ---------------------------------------------------------------------------
@@ -608,6 +890,8 @@ def main():
     guards()
     default()
     unaudited()
+    paths()
+    relative_adapter()
     out = tempfile.mkdtemp(prefix="veval_sby_out_")
     log = tempfile.mkdtemp(prefix="veval_sby_log_")
     try:

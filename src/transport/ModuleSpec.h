@@ -125,6 +125,23 @@ struct ModuleSpecStats {
     // longer does would otherwise keep its stale file, and a stale product is
     // worse than a missing one: it reads exactly like a current one.
     std::size_t stale = 0;
+    // THE SPECIFICATION FILES THIS CALL WROTE, in the order it wrote them,
+    // spelt as `outDir' was given.
+    //
+    // A caller that needs to open one cannot rebuild the name: the stem is
+    // `sanitize(module)', or `sanitize(module + "__" + instanceKey)' when a
+    // module has more than one instance among the transports handed in -- and
+    // sanitize() is what turns a specialised netlist name
+    // (`rvv_backend$RvvCore.backend') into a filename. A second copy of that
+    // rule is a second thing that can be wrong: prove/SbyEngine.cpp carried
+    // one, reconstructed `module + "_spec.sv"' with neither step, and blocked
+    // 229 of coral's 248 escalation candidates with `no product was written
+    // for this instance' while the file sat there under its real name. So the
+    // writer says what it wrote, and nobody guesses.
+    //
+    // Additive: nothing else reads it, no count changes, and a caller that
+    // ignores it sees the struct it always saw.
+    std::vector<std::string> specFiles;
 };
 
 // One engine answer about one landing, in the words the product prints.

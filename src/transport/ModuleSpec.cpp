@@ -1575,6 +1575,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         file << text.substr(0, headerEnd) << block << text.substr(headerEnd);
         if (!block.empty()) stats.prerequisite++;
         writtenSpecs.insert(wrapper + ".sv");
+        stats.specFiles.push_back(path.string());
         stats.files++;
     }
 

@@ -362,10 +362,11 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             // the assumed entries then print the sentence that names no
             // discharge site. Nothing the translator reads depends on it.
             perInstance.discharge = nullptr;
+            transport::ModuleSpecStats written;
             try {
                 std::filesystem::create_directories(directory);
-                veval::transport::writeModuleSpecs(here, aliases, ns,
-                                                   perInstance);
+                written = veval::transport::writeModuleSpecs(here, aliases, ns,
+                                                             perInstance);
             } catch (const std::exception& error) {
                 progress << "blocked (product: " << error.what() << ")\n";
                 line.detail += "; sby escalation blocked: the one-instance "
@@ -375,16 +376,43 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                 productPath = "-";
                 continue;
             }
-            productPath =
-                (directory / (transport.module + "_spec.sv")).string();
+            // THE NAME THE WRITER USED, asked of the writer.
+            //
+            // This line used to rebuild it as `module + "_spec.sv"', which is
+            // the stem only for a module name that needs no sanitising and
+            // has one instance. A specialised netlist name
+            // (`rvv_backend$RvvCore.backend') is sanitised to
+            // `rvv_backend_RvvCore_backend', and a module with several
+            // instances gains a `__<instance>' component -- so on coral the
+            // check below failed for a file that was sitting right there, and
+            // 229 of 248 candidates were blocked by a filename. One instance
+            // is one module here, so there is exactly one file; anything else
+            // is a fact worth printing rather than a name worth guessing.
+            if (written.specFiles.size() != 1) {
+                progress << "blocked (" << written.specFiles.size()
+                         << " product file(s) for this instance)\n";
+                line.detail +=
+                    "; sby escalation blocked: the writer produced " +
+                    std::to_string(written.specFiles.size()) +
+                    " specification file(s) for this instance, not one" +
+                    (written.specFiles.empty()
+                         ? " -- nothing carried here that a prover could be "
+                           "handed"
+                         : "");
+                stats.adapterFailed++;
+                productPath = "-";
+                continue;
+            }
+            productPath = written.specFiles.front();
         }
         std::error_code ignored;
         if (!std::filesystem::is_regular_file(productPath, ignored)) {
-            progress << "blocked (no product for this instance)\n";
+            progress << "blocked (product vanished: " << productPath << ")\n";
             line.detail +=
-                "; sby escalation blocked: no product was written for this "
-                "instance";
+                "; sby escalation blocked: the product the writer reported, " +
+                productPath + ", is not on disk";
             stats.adapterFailed++;
+            productPath = "-";
             continue;
         }
 
