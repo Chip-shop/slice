@@ -97,6 +97,10 @@ OSS_CAD_BIN = os.environ.get(
 CORPUS = os.path.join(ROOT, "test/tools/sby_unit.sv")
 DESIGN = os.path.join(ROOT, "test/tools/sby_unit_design.v")
 TOP = "sby_unit"
+# The specification wrapper's sole child IS the design entire. Since the ruling
+# of 2026-08-10 its landings are escalation candidates too, so the corpus's
+# four obligations on it are four more known answers -- see section B.
+DUT = "sby_unit.u_dut"
 PE = "sby_unit.u_dut.u_pe"
 SINK = "sby_unit.u_dut.u_sink"
 
@@ -284,10 +288,11 @@ def escalation(out, log):
     # measuring something other than the escalation.
     considered = re.search(
         r"sby escalation: (\d+) landing\(s\) considered", done.stderr)
-    check(bool(considered) and considered.group(1) == "3",
-          "three landings were escalated -- the instrument put every DECIDABLE "
-          "in-process attempt in the one state escalation looks at, and the "
-          "liveness landing is `unsupported' upstream, out of its reach")
+    check(bool(considered) and considered.group(1) == "7",
+          "seven landings were escalated -- the instrument put every DECIDABLE "
+          "in-process attempt at the leaf in the one state escalation looks at "
+          "(3), and the ruling of 2026-08-10 adds the four landings on the "
+          "whole design that the in-process pass declines to attempt")
 
     # -- escalated PROVED ---------------------------------------------------
     row = rows[(PE, "sby_unit.p_clear_zeroes")]
@@ -391,6 +396,85 @@ def escalation(out, log):
           "and NO cell was written at all -- the row is refused before the "
           "escalation looks, so no solver ever sees the property")
 
+    # -- THE WHOLE-DESIGN LANDINGS (ruling, Leiqi, 2026-08-10) ----------------
+    #
+    # `u_dut' is the design entire, and the in-process pass does not attempt a
+    # monolithic proof there -- that exclusion is unchanged and is checked in
+    # test/tools/obligation_check.py. What the ruling changed is that the
+    # chip-level landing is now HANDED TO STOCK SBY, because a monolithic
+    # engine is exactly the comparison that landing is interesting for and the
+    # deeper landing of the same property is decided by us in the same run.
+    #
+    # The four landings on `u_dut' are one of each outcome, which is why the
+    # corpus needed nothing added to it: a proof, an audited refutation, a
+    # shape the translator will not encode, and a shape no safety engine may
+    # be handed at all. Every one of them ends in a NAMED reason -- which is
+    # the honest statement the ruling asks for: for the properties an external
+    # engine cannot encode or cannot finish, we say so plainly.
+    row = rows[(DUT, "sby_unit.p_clear_zeroes")]
+    check(row["status"] == "proved" and row.get("engine") == "sby-smtbmc-boolector",
+          "p_clear_zeroes @ u_dut -- the WHOLE DESIGN -- is escalated and "
+          "PROVED by stock sby, while our own engine proved the same property "
+          "one level down: that pair is the comparison")
+    check("whole-design instance" in row["detail"],
+          "and the row still carries the in-process line it replaced, so a "
+          "reader can see the landing was never attempted here")
+    check(rows[(PE, "sby_unit.p_clear_zeroes")]["status"] == "proved",
+          "and the leaf's own verdict is untouched by the chip-level one")
+
+    row = rows[(DUT, "sby_unit.p_stream_sets")]
+    check(row["status"] == "refuted" and
+          "premise audit: all-premises-hold" in row["detail"],
+          "p_stream_sets @ u_dut is escalated REFUTED -- and the premise audit "
+          "is demanded of a whole-design cell exactly as of a leaf cell")
+    wholeCell = os.path.join(log, "sby", DUT, "p_stream_sets")
+    wrapper = open(os.path.join(wholeCell, "top.v")).read()
+    check("always @* assume (veval_started || rst);" in wrapper,
+          "its wrapper carries the reset gadget, at this benchmark's polarity")
+    check(wrapper.count("(* keep *) wire veval_prem_") == 2,
+          "and both premise witnesses -- the premise set of a whole-design "
+          "cell is the one the in-process attempt would have stood on, or the "
+          "cell is refused")
+
+    row = rows[(DUT, "sby_unit.p_hold_two")]
+    check(row["status"] == "unknown" and "sby escalation REFUSED" in row["detail"]
+          and "'##'" in row["detail"],
+          "p_hold_two @ u_dut is REFUSED-UNENCODABLE, by name: the whole-design "
+          "candidate does not loosen the translator whitelist")
+
+    row = rows[(DUT, "sby_unit.p_stream_eventually")]
+    check(row["status"] == "unknown" and "liveness" in row["detail"] and
+          "sby escalation REFUSED" in row["detail"],
+          "and the liveness landing on the whole design is refused by rule 4 "
+          "with its reason on the line -- offered, refused, said out loud")
+    check(not os.path.exists(os.path.join(log, "sby", DUT,
+                                          "p_stream_eventually")),
+          "with no cell written for it: nothing was handed to an encoding "
+          "that would have `proved' it vacuously")
+
+    # AND THE ASSUMPTION THAT LANDS ON THE SAME INSTANCE IS STILL NOT A
+    # CANDIDATE. `p_clear_not_streaming' is an assumption at `u_dut', so it is
+    # `assume-only' and out of the escalation's reach -- being the design
+    # entire does not turn a granted premise into an obligation.
+    row = rows[(DUT, "sby_unit.p_clear_not_streaming")]
+    check(row["status"] == "assume-only" and "sby escalation" not in row["detail"],
+          "while the ASSUMPTION landing on that same whole-design instance is "
+          "`assume-only' and was never escalated -- the two rulings meet here "
+          "and the assumption one wins")
+
+    whole = re.search(r"^sby escalation, whole-design landings.*?: (.*)$",
+                      done.stderr, re.M)
+    check(bool(whole) and whole.group(1).startswith("4 landing(s) considered"),
+          "the run counts the whole-design cells apart from the rest, so the "
+          "paper can quote them verbatim: "
+          + (whole.group(1)[:60] if whole else "(no line)"))
+    check(bool(whole) and "1 proved" in whole.group(1) and
+          "1 refuted" in whole.group(1) and
+          "1 refused as liveness" in whole.group(1) and
+          "1 refused by the translator" in whole.group(1),
+          "one of each outcome, each with its reason -- %s"
+          % (whole.group(1)[:120] if whole else "(no line)"))
+
     # -- the split, printed ---------------------------------------------------
     split = re.search(r"^engine split: (.*)$", done.stderr, re.M)
     check(bool(split), "the run prints a per-engine split")
@@ -399,12 +483,18 @@ def escalation(out, log):
           "with both engines named and counted apart -- never one merged "
           "number: %s" % (split.group(1)[:90] if split else ""))
     summary = re.search(r"^sby escalation: (.*)$", done.stderr, re.M)
-    check(bool(summary) and "1 proved" in summary.group(1) and
-          "0 refused as liveness" in summary.group(1) and
-          "1 refused by the translator" in summary.group(1),
-          "and the refusals are counted apart from the undecideds -- with the "
-          "liveness landing refused UPSTREAM (`unsupported'), the escalation "
-          "never even considers it")
+    check(bool(summary) and "2 proved" in summary.group(1) and
+          "2 refuted" in summary.group(1) and
+          "1 refused as liveness" in summary.group(1) and
+          "2 refused by the translator" in summary.group(1),
+          "and the refusals are counted apart from the undecideds -- one "
+          "proof and one refutation at the leaf, one of each on the whole "
+          "design, and the two shapes no engine may be handed refused by "
+          "name: %s" % (summary.group(1)[:70] if summary else "(no line)"))
+    check(bool(summary) and "0 adapter failure(s)" in summary.group(1) and
+          "0 still undecided" in summary.group(1),
+          "and every considered landing ends in a named outcome -- nothing is "
+          "silently absent from the count")
     fclosed = re.search(r"^liveness fail-closed: (.*)$", done.stderr, re.M)
     check(bool(fclosed) and "1 landing(s) refused" in fclosed.group(1),
           "the in-process pass is where the liveness refusal is counted now: "
@@ -683,11 +773,13 @@ def paths():
             os.path.join(d, f)
             for d, _, names in os.walk(products) for f in names
             if f.endswith("_spec.sv"))
-        check(len(written) == 2,
+        check(len(written) == 3,
               "one product per escalated instance -- two instances of ONE "
-              "module, so two renders in two directories (%d)" % len(written))
+              "module, so two renders in two directories, plus the "
+              "whole-design instance the 2026-08-10 ruling added (%d)"
+              % len(written))
         names = {os.path.basename(p) for p in written}
-        check(names == {"acc_SbyPaths_leaf_spec.sv"},
+        check(names == {"acc_SbyPaths_leaf_spec.sv", "sby_paths_array_spec.sv"},
               "and the writer SANITISED the specialised module name into the "
               "filename -- %s" % sorted(names))
         # The exact reconstruction that failed on coral, spelt out: a caller
@@ -696,9 +788,14 @@ def paths():
         check(rebuilt not in names,
               "so rebuilding the name as `<module>_spec.sv' would look for "
               "`%s', which does not exist -- the 229-row coral failure" % rebuilt)
-        check(len({os.path.dirname(p) for p in written}) == 2,
-              "and the two instances render into two SEPARATE directories, so "
-              "one cell can never be built from the other's product")
+        check(len({os.path.dirname(p) for p in written}) == 3,
+              "and every instance renders into its OWN directory, so one cell "
+              "can never be built from another instance's product")
+        leafDirs = {os.path.dirname(p) for p in written
+                    if os.path.basename(p) == "acc_SbyPaths_leaf_spec.sv"}
+        check(len(leafDirs) == 2,
+              "the two instances of the shared module in particular -- one "
+              "name, two directories (%d)" % len(leafDirs))
         for row in rows.values():
             check("no product was written" not in row["detail"],
                   "no row reports `no product was written for this instance'"
@@ -807,11 +904,20 @@ def unaudited():
                    outDir=out, logDir=log)
         rows = verdicts(log)
 
-        for label in ("p_clear_zeroes", "p_stream_sets", "p_hold_two"):
-            row = rows[(PE, "sby_unit." + label)]
+        # Every cell the stub is handed, at BOTH instances: the leaf's three,
+        # and the three whole-design landings the ruling of 2026-08-10 added.
+        # A whole-design cell gets no easier treatment than a leaf cell -- an
+        # unaudited claim about the design entire is the one a table would be
+        # most tempted to print, and it is refused identically.
+        for instance, label in [(PE, name) for name in
+                                ("p_clear_zeroes", "p_stream_sets", "p_hold_two")] + \
+                               [(DUT, name) for name in
+                                ("p_clear_zeroes", "p_stream_sets", "p_hold_two")]:
+            row = rows[(instance, "sby_unit." + label)]
             check(row["status"] == "unknown",
-                  "%s: the tool refuses a `refuted' the adapter did not audit "
-                  "-- the row stays unknown" % label)
+                  "%s @ %s: the tool refuses a `refuted' the adapter did not "
+                  "audit -- the row stays unknown"
+                  % (label, instance.rsplit(".", 1)[-1]))
             check("NOT TRUSTED" in row["detail"],
                   "  and says so on the line rather than dropping it silently")
             check("premise audit: ABSENT" in row["detail"],
@@ -820,9 +926,14 @@ def unaudited():
                   "  and claims no engine for an answer it did not take")
 
         summary = re.search(r"^sby escalation: (.*)$", done.stderr, re.M)
-        check(bool(summary) and "3 refutation(s) WITHHELD" in summary.group(1),
-              "and all three are counted as WITHHELD, not as refutations: %s"
+        check(bool(summary) and "6 refutation(s) WITHHELD" in summary.group(1),
+              "and all six are counted as WITHHELD, not as refutations: %s"
               % (summary.group(1)[:120] if summary else ""))
+        whole = re.search(r"^sby escalation, whole-design landings.*?: (.*)$",
+                          done.stderr, re.M)
+        check(bool(whole) and "3 refutation(s) WITHHELD" in whole.group(1),
+              "three of them on the whole design, counted apart: %s"
+              % (whole.group(1)[:110] if whole else "(no line)"))
         check(bool(summary) and "0 refuted" in summary.group(1),
               "with the refuted count at zero -- an unaudited claim never "
               "reaches it")
@@ -860,7 +971,7 @@ def default():
               "was, byte for byte")
         check("engine split" not in done.stderr,
               "and prints no per-engine split: one engine has nothing to split")
-        check("escalating unknown landings" not in done.stderr,
+        check("escalating" not in done.stderr,
               "and says nothing about an escalation that did not happen")
         check(not os.path.exists(os.path.join(log, "sby")),
               "and writes no cell directory")

@@ -22,6 +22,11 @@
 //      whose status is `unknown', and the row is written only if it still is.
 //      A proof cannot become a refutation here, or a bounded-clean an
 //      unknown, because the code never looks at a row that is not unknown.
+//      The two NON-VERDICT words are out of reach for the same reason and
+//      with no rule of their own: `unsupported' (liveness, refused before any
+//      engine) and `assume-only' (the property is assumed at that instance,
+//      so it was never an obligation) are not `unknown', so this pass never
+//      reads them.
 //   2. A REFUTATION IS ONLY A REFUTATION IF THE PREMISES HELD ON THE TRACE.
 //      Every premise is emitted as a kept 1-bit witness wire and the
 //      counterexample VCD is read back; a premise false anywhere on the trace
@@ -133,22 +138,38 @@ struct SbyOptions {
 // Every landing considered ends in exactly one of these, and they sum to
 // `considered': no outcome is silently absent from the count.
 struct SbyStats {
-    std::size_t considered = 0;
-    std::size_t proved = 0;
-    std::size_t refuted = 0;
-    std::size_t boundedClean = 0;
-    // Refused before an engine ran: a liveness property, or a translator that
-    // will not encode the shape. Kept apart from `undecided' because a
-    // refusal is a statement about this adapter and an undecided is a
-    // statement about the question.
-    std::size_t refusedLiveness = 0;
-    std::size_t refusedTranslator = 0;
-    // A refutation the premise audit would not certify, and therefore not a
-    // refutation. Counted on its own so it can never hide inside `undecided'.
-    std::size_t withheld = 0;
-    std::size_t undecided = 0;
-    // The adapter itself failed -- missing, crashed, or answered nothing.
-    std::size_t adapterFailed = 0;
+    // What became of one population of cells. Spelt once and used twice --
+    // for every landing the pass considered, and for the whole-design
+    // landings alone -- so the two can never fall out of step, which two
+    // hand-maintained copies of nine counters eventually would.
+    struct Outcomes {
+        std::size_t considered = 0;
+        std::size_t proved = 0;
+        std::size_t refuted = 0;
+        std::size_t boundedClean = 0;
+        // Refused before an engine ran: a liveness property, or a translator
+        // that will not encode the shape. Kept apart from `undecided' because
+        // a refusal is a statement about this adapter and an undecided is a
+        // statement about the question.
+        std::size_t refusedLiveness = 0;
+        std::size_t refusedTranslator = 0;
+        // A refutation the premise audit would not certify, and therefore not
+        // a refutation. Counted on its own so it can never hide inside
+        // `undecided'.
+        std::size_t withheld = 0;
+        std::size_t undecided = 0;
+        // The adapter itself failed -- missing, crashed, or answered nothing.
+        std::size_t adapterFailed = 0;
+    };
+    // EVERY LANDING THE PASS CONSIDERED, whole-design ones included.
+    Outcomes all;
+    // THE WHOLE-DESIGN LANDINGS, COUNTED APART. The in-process pass does not
+    // attempt these -- a monolithic proof is not this tool's obligation --
+    // and since the ruling of 2026-08-10 they are offered to the outside
+    // engine anyway, because that is the comparison the paper is about. A
+    // SUBSET of `all' and never a second population: whatever the paper says
+    // about the chip-level cells, the totals already contain it.
+    Outcomes wholeDesign;
 };
 
 // Where scripts/sby_engine.py is, given how veval was invoked.
@@ -158,12 +179,19 @@ struct SbyStats {
 // then refuses the run rather than failing one landing at a time.
 std::string resolveSbyAdapter(const std::string& argv0);
 
-// Escalate every landing this run left `unknown' and that an engine actually
-// gave up on.
+// Escalate every landing this run left `unknown' that an engine gave up on --
+// and every whole-design landing it declined to attempt.
 //
-// `verdicts' is updated in place. Rows that are not unknown are not read;
-// rows that were never attempted (`not attempted: ...') are not escalated,
-// because answering more than was asked would change what the pass measures.
+// `verdicts' is updated in place. Rows that are not unknown are not read.
+// Rows that were never attempted are escalated in ONE case and one only, the
+// ruling of 2026-08-10: the landing on the whole-design instance, whose
+// in-process line reads `not attempted: whole-design instance; monolithic
+// proof is out of scope'. That exclusion is about what THIS tool proves, and
+// the chip-level obligation is precisely where stock sby is the comparison
+// the paper is measuring; the deeper landings of the same property are
+// decided by us in the same run. Every other `not attempted' row stays out of
+// scope, because answering more than was asked would change what the pass
+// measures.
 //
 // The one-instance products the cells are built from are rendered here, from
 // `transports' and the same ModuleSpecOptions the run's own product uses, so

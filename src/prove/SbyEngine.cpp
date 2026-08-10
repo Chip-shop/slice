@@ -78,16 +78,40 @@ bool startsWith(const std::string& text, const std::string& prefix) {
 
 // --- eligibility -------------------------------------------------------------
 
-// WHY THIS ROW IS UNKNOWN, or nothing when it is out of the escalation's
+// The selection reason for a whole-design landing the in-process pass declined
+// to attempt. Named once: it is written into the cell's request.json, printed
+// on the progress line, and is what the whole-design split below counts.
+const char* const kWholeDesignReason = "whole-design-not-attempted";
+
+// WHY THIS ROW IS A CANDIDATE, or nothing when it is out of the escalation's
 // scope. The same partition the external pass used, and it is a partition of
-// intent rather than of text: escalation answers what an engine GAVE UP ON.
+// intent rather than of text.
 //
-// A row that reads `not attempted' was never asked -- the property is assumed
-// at this instance and discharged where it is asserted, or the landing is the
-// whole design and a monolithic proof is out of scope. Escalating those would
-// change the pass from "answer what we could not" into "answer more than we
-// asked", and the whole-design exclusion in particular is a stated scope
-// boundary of the tool, not a budget that a bigger engine may overrule.
+// TWO KINDS OF CANDIDATE, and the second was added by ruling on 2026-08-10:
+//
+//   1. WHAT AN ENGINE GAVE UP ON -- a valve fired (timeout, memory cap),
+//      including on the narrow whole-design exception where the property's
+//      only landing IS the design entire and one ordinary attempt was made.
+//   2. THE WHOLE-DESIGN LANDING THIS TOOL DOES NOT ATTEMPT. `not attempted:
+//      whole-design instance; monolithic proof is out of scope' is a scope
+//      boundary of THIS tool's in-process proving, and it stays one -- see
+//      prove/ProductProof.h, which still never forks a child for it. But the
+//      question it declines is precisely the one an external monolithic
+//      engine exists to answer, and the deep landings that answer it
+//      compositionally are ours: handing the chip-level obligation to stock
+//      sby is the comparison the paper is about, and refusing to offer it was
+//      leaving the interesting cell blank. Whatever comes back -- decided,
+//      unencodable, out of time, out of memory -- is recorded with its
+//      reason, which is the honest statement: for the properties an external
+//      engine cannot encode or cannot finish, we say so plainly.
+//
+// AND WHAT IS STILL OUT OF SCOPE. A row that reads `not attempted' for any
+// OTHER reason was never a question an engine could be handed: an assumed
+// landing is discharged where it is asserted (since 2026-08-10 such a row is
+// not even `unknown' -- it is `assume-only', and rule 1 below never reads it;
+// this test is the second lock on the same door, for a record written by an
+// older binary), and a verdict retired by the replay gate is an answer to a
+// question this run has not re-asked.
 //
 // A row whose attempt ERRORED is likewise left alone: nothing here knows why
 // it failed, and an escalation that silently repaired a broken harness would
@@ -97,7 +121,15 @@ std::string escalationReason(const std::string& detail) {
     low.reserve(detail.size());
     for (char ch : detail)
         low += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    if (startsWith(low, "not attempted")) return {};
+    if (startsWith(low, "not attempted")) {
+        // Keyed on the sentence prove::proveProducts writes, and on that
+        // sentence only: an unrecognised `not attempted' stays out of scope,
+        // so a reason added upstream is offered to the escalation when
+        // somebody decides it should be, not by default.
+        if (low.find("whole-design instance") != std::string::npos)
+            return kWholeDesignReason;
+        return {};
+    }
     // The narrow exception's own prefix: the whole design WAS attempted here
     // because it is the property's only landing, so an engine did give up.
     if (low.find("only landing") != std::string::npos)
@@ -306,7 +338,18 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
         if (found == byKey.end()) continue;
         const auto& transport = *found->second;
 
-        stats.considered++;
+        // Which populations this cell is counted in. `all' always; the
+        // whole-design split as well when this is one of the chip-level
+        // landings the in-process pass declines -- a SUBSET, never a second
+        // population, so every outcome below bumps both through this one
+        // helper rather than through two statements that could drift apart.
+        const bool wholeDesignCell = reason == kWholeDesignReason;
+        auto tally = [&](std::size_t SbyStats::Outcomes::*outcome) {
+            stats.all.*outcome += 1;
+            if (wholeDesignCell) stats.wholeDesign.*outcome += 1;
+        };
+
+        tally(&SbyStats::Outcomes::considered);
         const auto tab = key.find('\t');
         const auto instance = key.substr(0, tab);
         const auto property =
@@ -325,7 +368,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
         // Proving it there would be proving something the encoding never
         // expressed.
         if (!transport.monitor.isSafetyOnly()) {
-            stats.refusedLiveness++;
+            tally(&SbyStats::Outcomes::refusedLiveness);
             line.detail +=
                 "; sby escalation REFUSED: this property has a liveness part "
                 "(isSafetyOnly false) and the sby adapter encodes safety only "
@@ -346,7 +389,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             line.detail += "; sby escalation blocked: the one-instance product "
                            "for this instance could not be written (reported "
                            "above)";
-            stats.adapterFailed++;
+            tally(&SbyStats::Outcomes::adapterFailed);
             progress << "blocked (product)\n";
             continue;
         }
@@ -372,7 +415,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                 line.detail += "; sby escalation blocked: the one-instance "
                                "product could not be written: " +
                                std::string(error.what());
-                stats.adapterFailed++;
+                tally(&SbyStats::Outcomes::adapterFailed);
                 productPath = "-";
                 continue;
             }
@@ -399,7 +442,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                          ? " -- nothing carried here that a prover could be "
                            "handed"
                          : "");
-                stats.adapterFailed++;
+                tally(&SbyStats::Outcomes::adapterFailed);
                 productPath = "-";
                 continue;
             }
@@ -411,7 +454,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             line.detail +=
                 "; sby escalation blocked: the product the writer reported, " +
                 productPath + ", is not on disk";
-            stats.adapterFailed++;
+            tally(&SbyStats::Outcomes::adapterFailed);
             productPath = "-";
             continue;
         }
@@ -474,7 +517,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             deadline);
 
         if (!answer.failure.empty()) {
-            stats.adapterFailed++;
+            tally(&SbyStats::Outcomes::adapterFailed);
             line.detail += "; sby escalation failed: " + answer.failure;
             progress << "adapter failed (" << answer.failure << ")\n";
             continue;
@@ -514,12 +557,12 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             // a bounded word or in no word.
             status = "proved";
             mapped = detail;
-            stats.proved++;
+            tally(&SbyStats::Outcomes::proved);
         } else if (startsWith(verdict, "bounded-clean-to-K=")) {
             status = "bounded-clean";
             mapped = "k=" + verdict.substr(std::strlen("bounded-clean-to-K=")) +
                      "; " + detail;
-            stats.boundedClean++;
+            tally(&SbyStats::Outcomes::boundedClean);
         } else if (verdict == "refuted" && auditCertifies) {
             // RULES 2 and 3, and the audit that discharges them is CHECKED
             // just above rather than assumed: the word arrives here only when
@@ -528,14 +571,14 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             // claim is readable rather than trusted.
             status = "refuted";
             mapped = "counterexample, from sby-smtbmc-boolector; " + detail;
-            stats.refuted++;
+            tally(&SbyStats::Outcomes::refuted);
         } else if (untrustedRefutation) {
             // A refutation this tool will not report. It stays `unknown', and
             // the reason names which guard fired -- including the case where
             // the adapter claimed a refutation and said nothing about the
             // premises, which is the one a reader would otherwise never learn
             // about.
-            stats.withheld++;
+            tally(&SbyStats::Outcomes::withheld);
             line.detail += "; sby escalation found a counterexample and it was "
                            "NOT TRUSTED (" + verdict + ": " + detail +
                            "; premise audit: " +
@@ -554,13 +597,13 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             // outside the checked grammar. Counted apart from an undecided,
             // because a refusal is a statement about this adapter and an
             // undecided is a statement about the question.
-            stats.refusedTranslator++;
+            tally(&SbyStats::Outcomes::refusedTranslator);
             line.detail += "; sby escalation REFUSED: " + detail;
             if (!record.empty()) line.detail += "; record: " + record;
             progress << "refused (translator)\n";
             continue;
         } else {
-            stats.undecided++;
+            tally(&SbyStats::Outcomes::undecided);
             line.detail += "; sby escalation also failed: " + verdict +
                            (detail.empty() ? std::string() : " (" + detail + ")");
             if (!record.empty()) line.detail += "; record: " + record;
@@ -602,6 +645,12 @@ void writeEngineSplit(const VerdictMap& verdicts, const SbyStats& stats,
     for (const auto& [key, line] : verdicts) {
         (void)key;
         if (line.status == "unknown") continue;
+        // AND `assume-only' IS NOT A DECISION EITHER. It is the word for a
+        // landing that was never a proof obligation (prove/ProductProof.cpp),
+        // so counting it here would move the pollution the word was created
+        // to remove out of the undecided column and into "decided
+        // in-process". Its own bucket is printed by the proving pass.
+        if (line.status == "assume-only") continue;
         if (line.engine.empty())
             inProcess++;
         else
@@ -626,14 +675,37 @@ void writeEngineSplit(const VerdictMap& verdicts, const SbyStats& stats,
         }
     }
     out << "\n";
-    out << "sby escalation: " << stats.considered << " landing(s) considered -- "
-        << stats.proved << " proved, " << stats.refuted << " refuted, "
-        << stats.boundedClean << " bounded-clean, " << stats.withheld
-        << " refutation(s) WITHHELD by the premise audit, "
-        << stats.refusedLiveness << " refused as liveness, "
-        << stats.refusedTranslator << " refused by the translator, "
-        << stats.undecided << " still undecided, " << stats.adapterFailed
-        << " adapter failure(s)\n";
+    // The outcome split for one population, in the words the paper quotes.
+    // Written once and called twice, so the whole-design line and the total
+    // line can never come to mean different things by one of them being
+    // edited.
+    auto outcomes = [&out](const SbyStats::Outcomes& counted) {
+        out << counted.considered << " landing(s) considered -- "
+            << counted.proved << " proved, " << counted.refuted << " refuted, "
+            << counted.boundedClean << " bounded-clean, " << counted.withheld
+            << " refutation(s) WITHHELD by the premise audit, "
+            << counted.refusedLiveness << " refused as liveness, "
+            << counted.refusedTranslator << " refused by the translator, "
+            << counted.undecided << " still undecided, "
+            << counted.adapterFailed << " adapter failure(s)\n";
+    };
+
+    out << "sby escalation: ";
+    outcomes(stats.all);
+    // THE CHIP-LEVEL CELLS, ON THEIR OWN LINE (ruling, Leiqi, 2026-08-10).
+    // These are the landings the in-process pass declines as out of scope and
+    // the escalation now offers anyway, which is the comparison the paper
+    // reports; they are already inside the totals above, and the line says so
+    // rather than leaving a reader to add or subtract. Printed only when
+    // there are any, so a run with none prints byte for byte what it printed
+    // before the ruling.
+    if (stats.wholeDesign.considered != 0) {
+        out << "sby escalation, whole-design landings (a subset of the above; "
+               "not attempted in-process -- a monolithic proof is not this "
+               "tool's obligation, and is exactly what an external engine is "
+               "the comparison for): ";
+        outcomes(stats.wholeDesign);
+    }
 }
 
 }  // namespace prove

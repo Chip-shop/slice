@@ -1580,3 +1580,28 @@ PLENA proved 15→13 + 2 unsupported(新可引用类别);coral/tpu 零活性
 形状,PLENA 新 rc_* 弱 until 族验证不受影响。测试:ctest 4/4、
 product_check 847/847、新 liveness_check 21 项、sby_check 124/124。
 E3(PLENA final run)前置条件就此解除。
+
+## 三十二、两条记账裁定(2026-08-10,Leiqi)
+
+**裁定一:assume 落点不算 unknown。** 因假设而存在的落点(detail "assumed
+here, discharged where it is asserted")从来不是证明义务,记为独立状态
+`assume-only`(沿用三张表 fate 列已有的家规词),自成摘要一档,escalation
+规则1 不可见。副作用清查抓到一处真隐患:writeEngineSplit 原会把它计入
+"decided in-process",等于把污染搬家而非清除,已修。discharge 站点从不
+含 assume-only,无重复计数(新测试钉住)。**账面影响**:undecided 列不再
+被非义务条目稀释(coral 569→472、tpu 64→29、PLENA 471→264 量级)。
+
+**裁定二:整芯片落点也要送 sby。** 属性在深层有落点时,顶层那份原记
+"monolithic proof out of scope"且永不升级;现纳入候选(reason
+`whole-design-not-attempted`),因为深层由我们证成、芯片层正是外部整机
+引擎该上场之处——这是更好的对照实验。进程内行为逐字节不变(仍不做整机
+证明),仅 escalation 增加候选;白名单 fail-closed、前提集一致、复位
+gadget、反例需 all-premises-hold、点名拒收、活性拒收全部保持。摘要新增
+"whole-design 子集"一行单独计数。两裁定交互:整芯片上的 assume 落点由
+裁定一优先(usableAsAssumption 先判),故为 assume-only 且不被升级;整芯片
+上的活性落点现在会被提交然后按规则4 明确拒收(旧行为是静默跳过)。
+
+论文口径(Leiqi):对外部引擎编不出来/跑不完的属性,如实说编不出来、
+跑不完,不美化。测试:ctest 4/4、reason 72/72、product 847/847、
+concat 84/84、liveness 19、**新 obligation_check 36/36**、sby 151/151
+(原 124)。E4 三 benchmark 重跑待 Leiqi 收工后发车。

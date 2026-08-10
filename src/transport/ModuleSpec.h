@@ -150,7 +150,7 @@ struct ModuleSpecStats {
 // regeneration); empty when nobody has asked, which is the default and prints
 // as `unknown'.
 struct ProofLine {
-    // FOUR values (Leiqi, 2026-08-03), never three and never two:
+    // FOUR VERDICT values (Leiqi, 2026-08-03), never three and never two:
     //
     //   proved         an UNBOUNDED engine decided it for all executions.
     //                  k-induction only; `proved (k-induction, k=N)'.
@@ -162,6 +162,24 @@ struct ProofLine {
     //   unknown        nobody decided it, and the detail says why: a valve
     //                  fired (timeout Ns, memory cap NG), or it was never
     //                  attempted.
+    //
+    // ... and TWO NON-VERDICTS, each with a word of its own so that neither
+    // can be counted as an undecided obligation. A row carrying one of these
+    // is a row no engine was ever asked, for a reason that is a property of
+    // the question rather than of the budget:
+    //
+    //   unsupported    the property is not safety-only, so no finite trace
+    //                  witnesses a violation and every safety encoding
+    //                  "proves" it vacuously. Refused before any engine runs
+    //                  (2026-08-08 liveness fail-closed).
+    //   assume-only    the property is ASSUMED at this instance and
+    //                  discharged where it is asserted -- never a proof
+    //                  obligation here (2026-08-10). The same word the
+    //                  paper's specification tables print in their fate cell.
+    //
+    // BOTH ARE INVISIBLE TO THE SBY ESCALATION, and by construction rather
+    // than by a second rule: that pass reads rows whose status is `unknown'
+    // and reads no others (prove/SbyEngine.cpp rule 1).
     std::string status = "unknown";
     // What to put in the parentheses, or after `refuted -- ': the engine, the
     // bound, the valve that fired, the pointer to the counterexample.

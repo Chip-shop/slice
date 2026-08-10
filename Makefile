@@ -24,7 +24,7 @@
 #   make table                 tables from every log/<bench>/, via
 #                                scripts/table.py
 #   make test                  the tool's own regression corpora, all of them:
-#                                ctest (the C++ unit tests) then the five
+#                                ctest (the C++ unit tests) then the six
 #                                known-answer suites driven through the CLI --
 #                                scripts/reason_check.py (attribution codes),
 #                                test/tools/product_check.py (the product's
@@ -33,7 +33,11 @@
 #                                test/tools/concat_m1_check.py (whole-
 #                                member concatenation),
 #                                test/tools/liveness_check.py (the liveness
-#                                fail-closed refusal) and
+#                                fail-closed refusal),
+#                                test/tools/obligation_check.py (which
+#                                landings are obligations: the `assume-only'
+#                                status, and the whole-design landings the
+#                                escalation is offered) and
 #                                test/tools/sby_check.py (the sby escalation
 #                                engine). Unit corpora only -- no benchmark is
 #                                transported here.
@@ -123,4 +127,5 @@ test: build
 	python3 test/tools/product_check.py
 	python3 test/tools/concat_m1_check.py
 	python3 test/tools/liveness_check.py
+	python3 test/tools/obligation_check.py
 	python3 test/tools/sby_check.py

@@ -879,9 +879,15 @@ std::string proofBody(const ModuleSpecOptions& options,
         if (proof.detail.empty()) return proof.status;
         return proof.status + " (" + proof.detail + ")";
     }
+    // NO RECORD AND NO DISCHARGE REPORT, on a landing that is an assumption
+    // here. `assume-only' rather than `unknown' (Leiqi, 2026-08-10), and the
+    // word matches what prove::proveProducts writes into verdicts.json for
+    // the same landing: a reader who greps the product for undecided rows and
+    // a reader who counts statuses in the record must not get different
+    // answers about the same line.
     if (assumedHere)
-        return "unknown (not attempted: assumed here, discharged where it is "
-               "asserted)";
+        return "assume-only (not attempted: assumed here, discharged where it "
+               "is asserted)";
     return "unknown (not attempted: no engine has been asked; run with "
            "--prove)";
 }

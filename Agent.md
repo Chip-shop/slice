@@ -57,7 +57,11 @@ cmake --build build -j8     build; after editing third_party/hw-cbmc/src/**,
    out 16-bit against the chip's 12).
 7. **Claims never mix.** The product speaks Tier-1 (compilable obligations,
    each carrying a `proof:` line — proved / refuted / bounded-clean /
-   unknown, and only unbounded induction may say proved) and Tier-2
+   unknown, and only unbounded induction may say proved; plus two
+   NON-VERDICTS that are never counted as undecided obligations —
+   `unsupported` for a property no safety encoding can carry, and
+   `assume-only` for a landing that is assumed there and discharged where it
+   is asserted) and Tier-2
    (pointer notes that assert nothing), plus the design's own tied-off
    constants as a non-tier fact; numbers with different denominators are
    never summed or compared bare. The four PLENA

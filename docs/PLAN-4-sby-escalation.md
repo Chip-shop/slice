@@ -19,6 +19,25 @@ baseline returns a proof.
 
 ## Scope (fixed list, nothing else)
 
+> **AMENDED 2026-08-10 (Leiqi), and the amendment lives in the tool.** The
+> scope below excluded a landing on the whole-design instance when the same
+> property also lands deeper — the in-process pass records those `unknown (not
+> attempted: whole-design instance; monolithic proof is out of scope)`. They
+> are now candidates too: the deep landings are proved by us, and the
+> chip-level one is exactly where an external monolithic engine is the
+> interesting comparison. In-process behaviour is unchanged — no monolithic
+> proof is ever attempted there — and every safety property of the escalation
+> path is unchanged as well (translator whitelist fail-closed, identical
+> premise set, reset gadget, `all-premises-hold` audit before the word
+> `refuted`, dotted-name refusal, liveness refusal). The outcome of each such
+> cell is recorded with its reason and counted apart in the run summary
+> (`sby escalation, whole-design landings: …`).
+>
+> The same ruling gave an ASSUMED landing its own status word, `assume-only`
+> (it used to be `unknown`), which keeps it out of the undecided column and,
+> for free, out of this pass: eligibility rule 1 reads `unknown` and nothing
+> else.
+
 The properties whose ONLY assert landing is the whole-design instance,
 plus the module-level timeout club: coral ~10 sole-landing + backend 9
 timeouts; PLENA 92 sole-landing + hbm 36 memcap + instr_mem 4; tiny-tpu

@@ -110,7 +110,10 @@ void usage() {
            "                   (default 30)\n"
            "  --escalate NAME  transport --prove: after the in-process\n"
            "                   attempt AND the BMC scout have both left a\n"
-           "                   landing `unknown', hand that landing to an\n"
+           "                   landing `unknown' -- and on the whole-design\n"
+           "                   landings this tool declines to attempt, where\n"
+           "                   an outside monolithic engine is the whole\n"
+           "                   comparison -- hand that landing to an\n"
            "                   outside engine and record its answer on the\n"
            "                   same row, with the engine named. `sby' is the\n"
            "                   only name: stock SymbiYosys + boolector, over\n"
@@ -1061,7 +1064,8 @@ int runTransport(const Invocation& invocation) {
 
         std::filesystem::create_directories(sby.workDir);
         std::filesystem::create_directories(sby.productDir);
-        std::cerr << "escalating unknown landings to " << invocation.escalate
+        std::cerr << "escalating unknown and whole-design landings to "
+                  << invocation.escalate
                   << " -- adapter " << sby.adapter << ", cells in "
                   << sby.workDir << ", ladder";
         for (const auto& stage : sby.stages)

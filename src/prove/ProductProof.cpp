@@ -207,6 +207,13 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
     // line is a refusal a reader of the tail of the log never learns about.
     std::size_t livenessRefusals = 0;
 
+    // And how many landings were assumptions rather than obligations, for the
+    // same reason and in its own bucket: folding them into the undecided
+    // count is what the `assume-only' status exists to stop, and a summary
+    // that fixed the record but kept the old headline would have moved the
+    // error rather than removed it.
+    std::size_t assumeOnly = 0;
+
     const long memoryKb =
         options.memoryGb > 0
             ? static_cast<long>(options.memoryGb * 1024 * 1024)
@@ -275,10 +282,25 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
         // file, so proving it here would be proving what has just been
         // granted. The product says so on the line rather than leaving a
         // reader to wonder why no engine ran.
+        // ITS OWN STATUS WORD, `assume-only' (Leiqi, 2026-08-10). It used to
+        // be recorded `unknown', which put a landing that was NEVER A PROOF
+        // OBLIGATION into the undecided column of every table that counts
+        // statuses -- the one column that is supposed to mean "we tried and
+        // could not". The word is the paper's own: the fate cell of the three
+        // specification tables already reads `assume-only' for exactly these
+        // rows, so the record and the table now spell the same fact the same
+        // way. Two further properties come with the word rather than with a
+        // rule someone has to remember: the sby escalation looks at `unknown'
+        // and only at `unknown' (SbyEngine.cpp rule 1), so an assumed landing
+        // is out of its reach by construction; and discharge.json is
+        // unaffected, because the discharge report's sites are the ASSERTED
+        // copies (Discharge.cpp assertCopy) and these landings were never
+        // among them -- there is nothing here to double-count.
         if (veval::transport::usableAsAssumption(transport)) {
-            verdicts[key] = {"unknown",
+            verdicts[key] = {"assume-only",
                              "not attempted: assumed here, discharged where "
                              "it is asserted"};
+            assumeOnly++;
             continue;
         }
 
@@ -584,6 +606,18 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                  << " landing(s) refused `unsupported' -- no finite-trace "
                     "violation; safety fragment only. Never attempted, never "
                     "escalated\n";
+
+    // THE ASSUMPTIONS, IN THEIR OWN BUCKET. Same rule, same shape: printed
+    // only when there were any, so a corpus with none prints what it always
+    // printed. A reader of the tail of the log is told how many rows of the
+    // record are not obligations at all, which is the number that must NOT be
+    // read as "undecided".
+    if (assumeOnly != 0)
+        progress << "assume-only: " << assumeOnly
+                 << " landing(s) recorded `assume-only' (not obligations) -- "
+                    "the property is assumed at that instance and discharged "
+                    "where it is asserted. Never attempted, never escalated, "
+                    "never part of the unknown count\n";
 
     return verdicts;
 }

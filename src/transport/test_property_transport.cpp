@@ -499,12 +499,20 @@ void testRebasePrintsTheRightBits() {
     check(slurp(outDir + "/exp_add_spec.sv").empty(),
           "a module with only Tier-2 entries gets no .sv: an empty wrapper "
           "would be a specification stating nothing");
+    // `assume-only', not `unknown' (Leiqi, 2026-08-10). The landing was never
+    // a proof obligation, so it must not read as one nobody got to: the same
+    // word prove::proveProducts writes into verdicts.json for it, so a reader
+    // of the product and a reader of the record count the same rows.
     check(occurrences(lane, "// proof: ") == 2 &&
-              lane.find("proof: unknown (not attempted: assumed here, "
+              lane.find("proof: assume-only (not attempted: assumed here, "
                         "discharged where it is asserted)") !=
                   std::string::npos,
           "every Tier-1 entry carries a proof line, and an entry assumed "
-          "here says why no engine was asked");
+          "here says `assume-only' and why no engine was asked");
+    check(lane.find("proof: unknown (not attempted: assumed here") ==
+              std::string::npos,
+          "and never `unknown', which would put a non-obligation in the "
+          "undecided column");
     check(lane.find("claim:") == std::string::npos &&
               lane.find("equivalent") == std::string::npos &&
               lane.find("notice") == std::string::npos,

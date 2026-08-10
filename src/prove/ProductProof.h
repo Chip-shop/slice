@@ -33,6 +33,17 @@
 // And two more, ruled after the first proving table was read (Leiqi, the
 // refinement round):
 //
+// AN ASSUMED LANDING IS NOT AN OBLIGATION EITHER, AND HAS ITS OWN WORD.
+// Where the property is usable as an assumption, the landing exists so the
+// instance can STAND ON the property, not so it can establish it -- proving
+// it there would be proving what has just been granted. Recorded
+// `assume-only (not attempted: assumed here, discharged where it is
+// asserted)' since 2026-08-10; before that it was `unknown', which put a
+// non-obligation into the one column that means "we tried and could not".
+// `assume-only' is the word the paper's specification tables already use in
+// their fate cell, and it is invisible to the sby escalation for free, since
+// that pass reads `unknown' and nothing else.
+//
 // THE WHOLE-DESIGN INSTANCE IS NOT AN OBLIGATION OF THIS TOOL. The landing on
 // the specification wrapper's own child is the design entire; discharging it
 // is the monolithic proof, which is the baseline this tool is measured
@@ -42,6 +53,14 @@
 // like a tool that cannot cope. Which instance that is comes from the
 // structure (see wholeDesignInstance below), never from the name `u_dut': a
 // benchmark is free to call it anything.
+//
+// IN-PROCESS. The exclusion above is this tool's, and it stays this tool's:
+// no monolithic proof is ever attempted here. What changed on 2026-08-10 is
+// downstream of it -- `--escalate sby' now OFFERS these landings to the
+// outside engine, because a chip-level obligation is exactly where a
+// monolithic engine is the interesting comparison, and the deep landings it
+// would be compared against are ours. The word this pass writes is unchanged,
+// which is what keeps the two passes separable; see prove/SbyEngine.h.
 //
 // AN UNKNOWN IS WORTH ONE MORE QUESTION. Induction that runs out of clock or
 // memory has established nothing at all, and a bounded run of the same
