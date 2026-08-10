@@ -40,6 +40,12 @@ const char* const kHostPromise = "host-promise";
 const char* const kUnconditional = "unconditional";
 const char* const kConditionalRefuted = "conditional-refuted";
 const char* const kConditionalUndecided = "conditional-undecided";
+// FIX B, 2026-08-10. The verdict stood on a premise the checked instance
+// itself drives: nobody outside owes it, and the engine was handed it anyway.
+// Its own word rather than one of the two above, because a reader chasing a
+// refuted premise and a reader chasing an ungiven obligation are looking for
+// different things -- and because a table that merges them cannot be read.
+const char* const kConditionalGranted = "conditional-granted";
 
 // Does this landing carry an obligation an engine can be asked about?
 //
@@ -73,6 +79,42 @@ std::string moreSites(std::size_t others) {
 std::string plural(std::size_t count, const std::string& one,
                    const std::string& many) {
     return std::to_string(count) + " " + (count == 1 ? one : many);
+}
+
+// FIX A -- THE KEY THE PAIRING IS MADE ON: one per property LABEL, and two
+// labels whose boundary sentences are the same string get the same key.
+//
+// Built once for the run rather than per landing, because the sentence is a
+// property of the boundary entry and reading it costs a print of the author's
+// expression; and built from the routeDepth-0 landings only, which are the
+// ones carrying the author's own monitor (see boundaryPropertyText).
+//
+// FAIL-CLOSED IN BOTH DIRECTIONS. A label whose sentence cannot be printed
+// keys by ITSELF -- it merges with nothing, which is the behaviour that
+// shipped, rather than merging with every other unprintable one. And the key
+// is prefixed so that it can never collide with a property name: a `content:'
+// key and a label are different namespaces on purpose.
+std::map<std::string, std::string> obligationKeys(
+    const std::vector<Transport>& transports, const namespacet& ns) {
+    std::map<std::string, std::string> sentence;
+    for (const auto& transport : transports) {
+        if (transport.isResetContract) continue;
+        if (sentence.count(transport.property) != 0) continue;
+        auto text = boundaryPropertyText(transport, ns);
+        if (text.empty()) continue;
+        sentence.emplace(transport.property, std::move(text));
+    }
+
+    std::map<std::string, std::string> keys;
+    for (const auto& transport : transports) {
+        if (keys.count(transport.property) != 0) continue;
+        auto found = sentence.find(transport.property);
+        keys.emplace(transport.property,
+                     found == sentence.end()
+                         ? transport.property
+                         : "content:" + fingerprintOf(found->second));
+    }
+    return keys;
 }
 
 }  // namespace
@@ -124,12 +166,36 @@ DischargeReport dischargeReport(
         return site;
     };
 
-    // PASS 1 -- every asserted copy, by property; and every instance that
-    // drives what a property names and was never asked to assert it there.
+    // THE OBLIGATION KEYS (fix A). Everything below that used to say
+    // `transport.property' as a key now says keyOf(transport), so a relabelled
+    // copy of a sentence is the same obligation as the sentence. The RECORD
+    // keys are untouched -- a record is still one landing, still
+    // proofKey(instance, property) -- because a reader looks a landing up by
+    // the label their spec file shows them.
+    const auto keys = obligationKeys(transports, ns);
+    auto keyOf = [&keys](const Transport& transport) {
+        auto found = keys.find(transport.property);
+        return found == keys.end() ? transport.property : found->second;
+    };
+
+    // PASS 1 -- every asserted copy, by obligation; every instance that drives
+    // what an obligation names and was never asked to assert it there; and
+    // every assumed landing GRANTED AT ITS OWN DRIVER (fix B).
     std::map<std::string, std::map<std::string, DischargeSite>> byProperty;
     std::map<std::string, std::set<std::string>> drivenNoAssert;
     std::map<std::string, DischargeSite> settled;
+    std::set<std::string> grantedOverDriven;
     for (const auto& transport : transports) {
+        // FIX B's fact, read per landing rather than per property: this
+        // landing is usable as a premise HERE, and this instance drives a
+        // signal it names. `usableAsAssumption' is asked first because it is
+        // the set an attempt is actually fed -- a landing no engine stands on
+        // cannot make a verdict conditional on anything.
+        if (!transport.isResetContract && usableAsAssumption(transport) &&
+            namesDriven(transport))
+            grantedOverDriven.insert(
+                proofKey(transport.instance, transport.property));
+
         if (assertCopy(transport)) {
             auto site = settle(transport);
             settled.emplace(proofKey(transport.instance, transport.property),
@@ -138,13 +204,13 @@ DischargeReport dischargeReport(
             // two routes is one site rather than two: the verdict record is
             // keyed the same way, and one landing cannot owe its own debt
             // twice.
-            byProperty[transport.property].emplace(transport.instance,
-                                                   std::move(site));
+            byProperty[keyOf(transport)].emplace(transport.instance,
+                                                 std::move(site));
         } else if (namesDriven(transport)) {
             // An owner exists here and was not asked: the boundary author
             // wrote `assume', or the landing has no spelling as a property of
             // this module. Advisory -- see DischargeRecord::internallyDriven.
-            drivenNoAssert[transport.property].insert(transport.instance);
+            drivenNoAssert[keyOf(transport)].insert(transport.instance);
         }
     }
 
@@ -159,7 +225,11 @@ DischargeReport dischargeReport(
         record.property = transport.property;
         record.instance = transport.instance;
 
-        auto found = byProperty.find(transport.property);
+        record.grantedOverDriven =
+            grantedOverDriven.count(
+                proofKey(transport.instance, transport.property)) != 0;
+
+        auto found = byProperty.find(keyOf(transport));
         if (found != byProperty.end())
             for (const auto& [instance, site] : found->second)
                 record.discharge.push_back(site);
@@ -177,7 +247,7 @@ DischargeReport dischargeReport(
                                 : anyProved              ? kProved
                                                          : kUndecided;
 
-        auto driven = drivenNoAssert.find(transport.property);
+        auto driven = drivenNoAssert.find(keyOf(transport));
         if (driven != drivenNoAssert.end())
             record.internallyDriven.assign(driven->second.begin(),
                                            driven->second.end());
@@ -189,6 +259,7 @@ DischargeReport dischargeReport(
         // summary of.
         const auto classification = record.classification;
         const bool drivenElsewhere = !record.internallyDriven.empty();
+        const bool grantedHere = record.grantedOverDriven;
         if (!report.records
                  .emplace(proofKey(transport.instance, transport.property),
                           std::move(record))
@@ -200,6 +271,7 @@ DischargeReport dischargeReport(
         else if (classification == kUndecided) report.undecided++;
         else report.hostPromise++;
         if (drivenElsewhere) report.drivenElsewhere++;
+        if (grantedHere) report.grantedHere++;
     }
 
     // PASS 3 -- what each decided verdict stood on.
@@ -224,21 +296,35 @@ DischargeReport dischargeReport(
         if (site == settled.end() || site->second.status == "unknown") continue;
         if (report.premiseTier.count(key) != 0) continue;
 
-        bool anyRefuted = false, anyUndecided = false;
+        bool anyRefuted = false, anyUndecided = false, anyGranted = false;
         auto premises = premisesAt.find(transport.instance);
         if (premises != premisesAt.end())
             for (const auto* premise : premises->second) {
                 if (premise->classification == kRefuted) anyRefuted = true;
                 else if (premise->classification == kUndecided)
                     anyUndecided = true;
+                // FIX B. Independent of the classification above and asked
+                // separately: this is the case the four classifications have
+                // no word for. Such a premise is almost always `host-promise'
+                // -- there is no asserted copy, because the author wrote
+                // `assume' where an `assert' would have made one -- and a
+                // host promise is disclosed trust that never degrades a tier.
+                // It is not disclosed trust when the promise is about a net
+                // this very instance drives.
+                if (premise->grantedOverDriven) anyGranted = true;
             }
 
+        // LOWEST PRECEDENCE, DISPLACING `unconditional' AND NOTHING ELSE --
+        // see the header. Fail-closed is the direction that matters: a
+        // verdict may move out of `unconditional' and may never move into it.
         const std::string tier = anyRefuted     ? kConditionalRefuted
                                  : anyUndecided ? kConditionalUndecided
+                                 : anyGranted   ? kConditionalGranted
                                                 : kUnconditional;
         report.premiseTier.emplace(key, tier);
         if (tier == kUnconditional) report.unconditional++;
         else if (tier == kConditionalRefuted) report.conditionalRefuted++;
+        else if (tier == kConditionalGranted) report.conditionalGranted++;
         else report.conditionalUndecided++;
     }
 
@@ -257,6 +343,21 @@ std::string dischargeSentence(const DischargeRecord& record) {
         // drives what the property names. Such an entry is trusted because
         // its AUTHOR wrote `assume', which is a different reason, and a
         // reader deciding whether to believe it wants the real one.
+        // AND THE THIRD SENTENCE (fix B). `author's assumption' is true of a
+        // consumer that receives the signal through an input, where the
+        // premise carries real information; it is an understatement at the
+        // DRIVER, where the same sentence would have been this module's own
+        // obligation. A reader deciding whether to believe a proof needs to
+        // be told which of those they are standing on, on the line itself and
+        // not by cross-referencing a warning that scrolled past.
+        //
+        // KEPT INSIDE ONE PAIR OF PARENTHESES AND UNDER THE COLUMN LIMIT.
+        // writeProofComment treats a parenthesised aside as one word and
+        // overflows rather than break it, so an aside longer than 72
+        // characters would push the generated file past column 79.
+        if (record.grantedOverDriven)
+            return "assumed here; trusted (author's assumption over a net "
+                   "this instance drives)";
         if (!record.internallyDriven.empty())
             return "assumed here; trusted (author's assumption)";
         return "assumed here; trusted (host promise, no internal owner)";
@@ -275,14 +376,30 @@ std::string dischargeSentence(const DischargeRecord& record) {
             break;
         }
 
+    // AND, WHATEVER BECAME OF THE DEBT, WHETHER IT WAS GRANTED TO ITS OWN
+    // OWNER (fix B). A paired record is the good case and this clause is
+    // rarely on it -- but it is on exactly the entry the relabelling hazard
+    // produces, where the pairing finds a `proved' site that is proved BECAUSE
+    // this premise was granted there. Without the clause that line reads like
+    // an earned discharge.
+    //
+    // ITS OWN PARENTHESISED ASIDE, for the same reason `(+2 more sites)' is
+    // one: writeProofComment keeps an aside whole, so this one wraps onto a
+    // line of its own instead of running past the column limit.
+    const auto granted =
+        record.grantedOverDriven
+            ? std::string(" (granted at a driver of what it names)")
+            : std::string();
+
     const auto others = moreSites(record.discharge.size() - 1);
     if (record.classification == kRefuted)
         return "assumed here; discharged at " + decisive->instance +
-               ": REFUTED" + others;
+               ": REFUTED" + others + granted;
     if (record.classification == kProved)
         return "assumed here; discharged at " + decisive->instance +
-               ": proved" + others;
-    return "assumed here; undecided at " + decisive->instance + others;
+               ": proved" + others + granted;
+    return "assumed here; undecided at " + decisive->instance + others +
+           granted;
 }
 
 void writeJson(const DischargeReport& report, std::ostream& out) {
@@ -315,7 +432,9 @@ void writeJson(const DischargeReport& report, std::ostream& out) {
         for (std::size_t d = 0; d < record.internallyDriven.size(); d++)
             out << (d ? ", " : "") << "\"" << escape(record.internallyDriven[d])
                 << "\"";
-        out << "]}" << (i + 1 == ordered.size() ? "\n" : ",\n");
+        out << "], \"granted_over_driven\": "
+            << (record.grantedOverDriven ? "true" : "false");
+        out << "}" << (i + 1 == ordered.size() ? "\n" : ",\n");
     }
     out << " ],\n \"premise_tiers\": [\n";
     std::size_t written = 0;
@@ -332,9 +451,11 @@ void writeJson(const DischargeReport& report, std::ostream& out) {
         << ", \"refuted\": " << report.refuted << ", \"undecided\": "
         << report.undecided << ", \"host_promise\": " << report.hostPromise
         << ", \"driven_elsewhere\": " << report.drivenElsewhere
+        << ", \"granted_over_driven\": " << report.grantedHere
         << ", \"unconditional\": " << report.unconditional
         << ", \"conditional_refuted\": " << report.conditionalRefuted
         << ", \"conditional_undecided\": " << report.conditionalUndecided
+        << ", \"conditional_granted\": " << report.conditionalGranted
         << "}\n}\n";
 }
 
@@ -362,12 +483,25 @@ void writeText(const DischargeReport& report, std::ostream& out,
                            "discharge.json\n"
                          : "\n");
     }
+    // THE SUBSET THAT COSTS A TIER (fix B). The line above is about the
+    // property -- something inside drives it; this one is about the landing --
+    // the instance the engine was asked about drives it, and was handed the
+    // sentence anyway. Said separately because they are different facts and
+    // the second is the one that moves a column.
+    if (report.grantedHere != 0)
+        out << "discharge: " << report.grantedHere
+            << " of those are granted AT A DRIVER of what they name -- no "
+               "verdict at those instances is unconditional"
+            << (recorded ? ", flagged `granted_over_driven' in "
+                           "discharge.json\n"
+                         : "\n");
     out << "premise tiers: "
         << plural(report.premiseTier.size(), "decided verdict",
                   "decided verdicts")
         << " -- " << report.unconditional << " unconditional, "
         << report.conditionalRefuted << " conditional-refuted, "
-        << report.conditionalUndecided << " conditional-undecided\n";
+        << report.conditionalUndecided << " conditional-undecided, "
+        << report.conditionalGranted << " conditional-granted\n";
 }
 
 }  // namespace transport

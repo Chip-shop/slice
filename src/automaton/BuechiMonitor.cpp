@@ -12,8 +12,10 @@
 #include <ebmc/ebmc_properties.h>
 #include <ebmc/transition_system.h>
 #include <temporal-logic/ltl_to_buechi.h>
+#include <temporal-logic/normalize_property.h>
 #include <trans-word-level/next_symbol.h>
 #include <temporal-logic/temporal_logic.h>
+#include <verilog/sva_expr.h>
 
 #include <algorithm>
 #include <ostream>
@@ -164,6 +166,116 @@ void collectAbortAtoms(const exprt& expr, std::vector<symbol_exprt>& into) {
     for (const auto& op : expr.operands()) collectAbortAtoms(op, into);
 }
 
+// Is there an abort anywhere under here?
+bool hasDisableIff(const exprt& expr) {
+    if (expr.id() == ID_sva_disable_iff ||
+        expr.id() == ID_sva_sequence_disable_iff)
+        return true;
+    for (const auto& op : expr.operands())
+        if (hasDisableIff(op)) return true;
+    return false;
+}
+
+// THE ABORT, TAKEN BACK OFF THE VENDORED NORMALISATION.
+//
+// `disable iff (C) BODY' must kill an evaluation attempt if C holds at ANY
+// cycle the attempt occupies (1800-2017 16.12.1). The vendored normaliser
+// does not do that: rewrite_disable_iff (third_party/hw-cbmc/src/
+// temporal-logic/normalize_property.cpp:112-146) turns the node into
+// `C ∨ BODY', which -- under the implicit `always' that is wrapped round it
+// afterwards -- reads C at the attempt's FIRST cycle and at no other. The
+// compiled sentence is `G(C(t) ∨ BODY(t))', so an attempt that opened while C
+// was false is still required to complete even if C arrives in the middle of
+// its window.
+//
+// DIRECTION OF THE ERROR, which is why the fix matters on both kinds of
+// entry. `Φ_sva' demands BODY only for windows C never touches; `Φ_rewrite'
+// demands it for every window whose first cycle is C-free. The second set of
+// obligations strictly contains the first, so
+//
+//     Φ_rewrite  ⇒  Φ_sva     (the rewrite is STRONGER: under-disabling)
+//
+// On an ASSERT that makes proofs safe and REFUTATIONS suspect: the
+// counterexample may violate only an obligation the rewrite invented. On an
+// ASSUME it is the other way round -- the environment is over-constrained, so
+// refutations carry and PROOFS may rest on traces the real assumption admits.
+// One correction repairs both, because it weakens both by the same disjunct.
+//
+// So the abort is taken back off the normalised form and re-applied where it
+// belongs, at the automaton (see monitors() below). This function does the
+// first half: it hands back C and the property WITHOUT the abort, ready to be
+// normalised on its own.
+//
+// THE SHAPE IT ACCEPTS, and nothing else. SVA hangs `disable iff' off the
+// head of a property_spec and nowhere else (1800-2017 A.2.10), and the
+// implicit `always' of a concurrent assertion is wrapped round the result
+// afterwards (verilog_synthesis.cpp:2551-2566), so what arrives here is
+// exactly
+//
+//     [sva_assume] sva_always( sva_disable_iff(C, BODY) )
+//
+// Anything else -- an abort nested under a temporal operator, two aborts, an
+// abort whose condition is itself temporal -- is REFUSED as unsupported
+// rather than approximated. A shape this function has not been taught is a
+// shape whose per-attempt window it cannot compute, and the only encoding it
+// could fall back on is the stronger one this whole comment is about.
+enum class AbortShape { None, Split, Refused };
+
+AbortShape splitAbort(const exprt& original, exprt& condition,
+                      exprt& bodyProperty, std::string& refusal) {
+    if (!hasDisableIff(original)) return AbortShape::None;
+
+    exprt outer = original;
+    if (outer.id() == ID_sva_assume && outer.operands().size() == 1)
+        outer = to_unary_expr(outer).op();
+
+    bool underAlways = false;
+    exprt inner = outer;
+    if (inner.id() == ID_sva_always && inner.operands().size() == 1) {
+        underAlways = true;
+        inner = to_unary_expr(inner).op();
+    }
+
+    if (inner.id() != ID_sva_disable_iff || inner.operands().size() != 2) {
+        refusal =
+            "DISABLE-IFF-SHAPE: the abort is not at the head of the property, "
+            "where SVA puts it. Its per-attempt window cannot be computed "
+            "from this shape, and the only fallback is the vendored rewrite "
+            "`C or BODY', which is STRICTLY STRONGER than what was written";
+        return AbortShape::Refused;
+    }
+
+    const auto& abort = to_sva_abort_expr(inner);
+    condition = abort.condition();
+    const auto& body = abort.property();
+
+    if (hasDisableIff(condition) || hasDisableIff(body)) {
+        refusal =
+            "DISABLE-IFF-SHAPE: more than one `disable iff' in one property; "
+            "which attempt each aborts is not decided by this tool";
+        return AbortShape::Refused;
+    }
+    if (has_temporal_operator(condition)) {
+        refusal =
+            "DISABLE-IFF-SHAPE: the abort condition is temporal. `disable "
+            "iff' takes an expression that is evaluated at each cycle of the "
+            "attempt (1800-2017 16.6), and a temporal condition has no such "
+            "reading here";
+        return AbortShape::Refused;
+    }
+    if (condition.type().id() != ID_bool) {
+        refusal =
+            "DISABLE-IFF-SHAPE: the abort condition did not arrive as a "
+            "boolean, so it cannot be conjoined to the monitor's error line "
+            "as written";
+        return AbortShape::Refused;
+    }
+
+    bodyProperty = underAlways ? static_cast<exprt>(sva_always_exprt{body})
+                               : body;
+    return AbortShape::Split;
+}
+
 }  // namespace
 
 bool resetContractLabel(const std::string& name) {
@@ -223,18 +335,120 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             continue;
         }
 
+        // THE ABORT, SEPARATED FROM THE BODY. `normalized_expr' has already
+        // had `disable iff' folded into a plain disjunct by the vendored
+        // normaliser, and that fold is wrong (see splitAbort). So when the
+        // ORIGINAL expression still carries the abort, the body is
+        // re-normalised on its own and the condition is applied to the
+        // automaton below. When it does not, nothing here changes: the
+        // vendored form is used exactly as before.
+        exprt abortCondition = nil_exprt{};
+        exprt carried = property.normalized_expr;
+        {
+            exprt bodyProperty;
+            std::string refusal;
+            auto shape = splitAbort(property.original_expr, abortCondition,
+                                    bodyProperty, refusal);
+            if (shape == AbortShape::Refused) {
+                result.unsupported.push_back({name, refusal});
+                continue;
+            }
+            if (shape == AbortShape::Split) {
+                try {
+                    carried = normalize_property(bodyProperty);
+                } catch (const std::exception& error) {
+                    result.unsupported.push_back(
+                        {name, std::string("the body under `disable iff' does "
+                                           "not normalise: ") +
+                                   error.what()});
+                    continue;
+                }
+            }
+        }
+
         try {
             // The automaton is built for the negation, so it accepts exactly
             // the violating traces.
-            auto buechi = ltl_to_buechi(not_exprt{property.normalized_expr},
-                                        messageHandler);
+            auto buechi = ltl_to_buechi(not_exprt{carried}, messageHandler);
+
+            // THE ABORT, RE-APPLIED WHERE IT BELONGS. Two lines, and each
+            // says one half of what `disable iff' means for an attempt:
+            //
+            //   errorSignal &&= !C   an attempt may not FAIL on a cycle at
+            //                        which C holds -- this is the last cycle
+            //                        of the window, the one ltl_to_buechi's
+            //                        error line reports.
+            //   trans := C ? (the automaton's next state is an initial
+            //                 state) : trans
+            //                        an attempt in flight is KILLED, not
+            //                        merely excused: at a cycle where C holds
+            //                        the monitor restarts from `always's own
+            //                        beginning, so no run can carry progress
+            //                        made before C across it. This is the
+            //                        half the vendored rewrite has no way to
+            //                        express, and it is what makes the
+            //                        condition read at EVERY cycle of the
+            //                        window rather than only the first.
+            //
+            // Together: the error line is reachable at cycle F exactly when
+            // some attempt [t0, F] violates the body with C false throughout
+            // [t0, F] -- which is the SVA sentence. Being in an initial state
+            // is never a loss (the initial state of a `not always ...'
+            // automaton carries no obligation), so an attempt that legitimately
+            // STARTS after C is unaffected.
+            //
+            // Sound on both kinds of entry, for the same reason: the reset
+            // removes runs, an assertion is `error is unreachable' and an
+            // assumption is spliced as `invar: !error'
+            // (prove/MonitorProof.cpp), so fewer runs weaken both alike --
+            // which is the direction splitAbort's comment says the correction
+            // has to go.
+            //
+            // LIVENESS. The equivalence above is stated for finite windows,
+            // i.e. for a safety body. All three paths that can produce a
+            // verdict refuse a monitor whose negation is not co-safety BEFORE
+            // any engine is asked -- prove::prove (MonitorProof.cpp),
+            // prove::proveProducts (ProductProof.cpp) and the sby escalation
+            // (SbyEngine.cpp rule 4), all reading isSafetyOnly(), all
+            // answering `unsupported' (c5a35dd) -- so no verdict is ever
+            // derived from the liveness case. Nor does the split move the
+            // classification: `C or BODY' and `BODY' have the same acceptance
+            // class, since a state predicate disjoined onto a formula cannot
+            // add or remove an eventuality. The abort
+            // is still applied there -- an aborted attempt discharges a
+            // pending eventuality, which is what the reset does -- so what
+            // the product PRINTS for such an entry is the property that was
+            // written rather than the stronger rewrite.
+            if (abortCondition.is_not_nil()) {
+                exprt nextInitial = buechi.init;
+                replace_mapt toNext;
+                toNext.insert(
+                    {buechi.state_symbol,
+                     next_symbol_exprt{buechi.state_symbol.get_identifier(),
+                                       buechi.state_symbol.type()}});
+                replace_expr(toNext, nextInitial);
+
+                buechi.error_signal =
+                    and_exprt{buechi.error_signal, not_exprt{abortCondition}};
+                buechi.trans = if_exprt{abortCondition, nextInitial,
+                                        buechi.trans};
+            }
 
             Monitor monitor;
             monitor.property = name;
             monitor.isAssumption = property.is_assumption();
             monitor.isResetContract = resetContractLabel(name);
-            monitor.sourceExpr = asString(property.normalized_expr);
-            monitor.sourceProperty = property.normalized_expr;
+            // WHAT THE PRODUCT PRINTS keeps the abort as the author wrote it.
+            // The automaton is what is transported and proved; this is what is
+            // WRITTEN OUT, and it must be the same sentence -- a product that
+            // printed `always (C or BODY)' would hand a reader, and the sby
+            // exporter, the stronger property this fix exists to stop using.
+            monitor.sourceProperty =
+                abortCondition.is_nil()
+                    ? carried
+                    : static_cast<exprt>(
+                          sva_disable_iff_exprt{abortCondition, carried});
+            monitor.sourceExpr = asString(monitor.sourceProperty);
             monitor.stateSymbol = buechi.state_symbol;
             monitor.init = buechi.init;
             monitor.trans = buechi.trans;

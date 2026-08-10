@@ -37,7 +37,15 @@
 #                                test/tools/obligation_check.py (which
 #                                landings are obligations: the `assume-only'
 #                                status, and the whole-design landings the
-#                                escalation is offered) and
+#                                escalation is offered),
+#                                test/tools/relabel_check.py (the
+#                                relabelled-guarantee hazard: pairing by the
+#                                property's sentence, and the tier a premise
+#                                granted at its own driver costs),
+#                                test/tools/abort_check.py (`disable iff'
+#                                aborts an attempt at EVERY cycle of its
+#                                window, on the assert side and the assume
+#                                side alike, and W=0 shapes do not move) and
 #                                test/tools/sby_check.py (the sby escalation
 #                                engine). Unit corpora only -- no benchmark is
 #                                transported here.
@@ -128,4 +136,6 @@ test: build
 	python3 test/tools/concat_m1_check.py
 	python3 test/tools/liveness_check.py
 	python3 test/tools/obligation_check.py
+	python3 test/tools/relabel_check.py
+	python3 test/tools/abort_check.py
 	python3 test/tools/sby_check.py

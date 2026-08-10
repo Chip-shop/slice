@@ -622,6 +622,46 @@ def last(name):
     return name.split(".")[-1]
 
 
+def unabort(body):
+    """`disable iff (C) (always X)' -> `always C || X', the vendored fold.
+
+    THE SECOND LICENSED REWRITING, and the reason it is licensed. Until
+    2026-08-11 a `disable iff (C) BODY' entry was printed as the vendored
+    normalisation of itself, `always (C or BODY)' -- which reads the guard at
+    the attempt's FIRST cycle only and is strictly stronger than the sentence
+    the author wrote. The printer now keeps the abort where SVA puts it, at
+    the head of the property, and the automaton applies it at every cycle of
+    the window (src/automaton/BuechiMonitor.cpp).
+
+    That changes the product's BYTES for every guarded entry, and the pre-2d
+    baseline holds the old bytes. What section C asks is whether the
+    INFORMATION survived, so this folds the new form back onto the old one:
+    the guard and the body are both still there, and after the fold the atom
+    is character-for-character what it was. Note the direction -- new folded
+    onto old, never the reverse. Folding old onto new would claim the old file
+    said something it did not, which is exactly backwards for a guard that
+    used to be read once and is now read every cycle.
+    """
+    head = re.match(r"\s*disable\s+iff\s*\(", body)
+    if not head:
+        return body
+    depth, index = 0, head.end() - 1
+    while index < len(body):
+        if body[index] == "(":
+            depth += 1
+        elif body[index] == ")":
+            depth -= 1
+            if depth == 0:
+                break
+        index += 1
+    condition, rest = body[head.end():index], body[index + 1:].strip()
+    if rest.startswith("(") and rest.endswith(")"):
+        rest = rest[1:-1].strip()
+    if re.match(r"^always\b(?!\s*\[)", rest):
+        return "always %s || %s" % (condition, rest[len("always"):].strip())
+    return "%s || %s" % (condition, rest)
+
+
 def canonical(body):
     """A property body as a token sequence, insensitive to the SVA spelling.
 
@@ -633,7 +673,11 @@ def canonical(body):
     grouping is dropped; what is compared is which signals, constants and
     operators the property is made of, which is what a silent drop would
     change.
+
+    `disable iff' gets the same treatment for the same reason, one layer up --
+    see unabort().
     """
+    body = unabort(body)
     for keyword, symbol in ((" implies ", "=>"), (" or ", "||"),
                             (" and ", "&&")):
         body = body.replace(keyword, symbol)
@@ -2510,10 +2554,12 @@ def dischargeReport():
               "one record per assumed landing -- ten of them "
               f"(found {len(report['discharge'])})")
         check(all(set(r) == {"property", "instance", "classification",
-                             "discharge", "internally_driven"}
+                             "discharge", "internally_driven",
+                             "granted_over_driven"}
                   for r in report["discharge"]),
               "every record names the property, the consumer, its "
-              "classification and its discharge sites")
+              "classification, its discharge sites and whether it was granted "
+              "at a driver of what it names")
         check(all(r["classification"] in
                   ("proved", "refuted", "undecided", "host-promise")
                   for r in report["discharge"]),
@@ -2614,13 +2660,25 @@ def dischargeReport():
         check("assumed here; trusted (author's assumption)" in rcv,
               "an authored assume over a driven net is trusted as the "
               "AUTHOR'S assumption, not as a host promise")
+        # AND A THIRD SENTENCE WHERE IT IS GRANTED AT THE DRIVER ITSELF (fix
+        # B, 2026-08-10). `author's assumption' is the right words at u_rcv,
+        # which RECEIVES `gnt_o' and cannot violate the sentence; at u_dut and
+        # u_drv, which drive it, the same words understate what happened -- the
+        # engine was handed a sentence the module would otherwise have owed --
+        # and the tier there is `conditional-granted' because of it.
         drivenSentence = [name for name, file in lines.items()
                           if "assumed here; trusted (author's assumption)"
                           in file]
-        check(sorted(drivenSentence) ==
-              ["chain_spec.sv", "drv_spec.sv", "rcv_spec.sv"],
-              "in all three files it reaches, the driver's included -- "
-              f"{drivenSentence}")
+        check(sorted(drivenSentence) == ["rcv_spec.sv"],
+              "and only at the CONSUMER, where the signal arrives through an "
+              f"input -- {drivenSentence}")
+        grantedSentence = [name for name, file in lines.items()
+                           if "assumed here; trusted (author's assumption "
+                              "over a net this instance drives)" in file]
+        check(sorted(grantedSentence) == ["chain_spec.sv", "drv_spec.sv"],
+              "while the two files whose module DRIVES it say that instead, "
+              f"which is the sentence their tier is computed from -- "
+              f"{grantedSentence}")
         # AND THE CLAIM IT REPLACED IS NEVER MADE OVER A DRIVEN NET. Every
         # entry still printing `no internal owner' is one whose record shows
         # none, which is the whole content of the ruling.
@@ -2658,22 +2716,38 @@ def dischargeReport():
                  for t in report["premise_tiers"]}
         check(tiers == {
                   (f"{DUT}.u_drv", f"{DISCHARGE_TOP}.p_gnt_needs_req"):
-                      "unconditional",
+                      "conditional-granted",
                   (f"{DUT}.u_drv", f"{DISCHARGE_TOP}.p_gnt_holds"):
-                      "unconditional",
+                      "conditional-granted",
                   (f"{DUT}.u_rcv", f"{DISCHARGE_TOP}.p_done_needs_gnt"):
                       "conditional-refuted",
                   (f"{DUT}.u_snk", f"{DISCHARGE_TOP}.p_hold_needs_tick"):
                       "conditional-undecided"},
               f"every decided verdict carries the tier the corpus computes "
               f"by hand -- {sorted(tiers.values())}")
-        # HOST PROMISES ARE DISCLOSED TRUST, NEVER AN UNFINISHED PROOF: both
-        # premises at u_drv are host promises and its verdicts are still
-        # unconditional.
+        # A HOST PROMISE IS STILL DISCLOSED TRUST AND STILL DEGRADES NOTHING;
+        # WHAT DEGRADES IS BEING GRANTED AT THE DRIVER (fix B, 2026-08-10).
+        # u_drv's two premises are `a_no_reset', over a chip input, and
+        # `a_gnt_quiet', over `gnt_o' -- which u_drv drives. The first is trust
+        # in the host and costs nothing; the second is a sentence u_drv would
+        # have owed had its author written `assert', so no verdict here is
+        # unconditional. Both verdicts at u_drv read `unconditional' until
+        # today, which is the shipped answer this corpus deliberately changes.
         check(tiers[(f"{DUT}.u_drv", f"{DISCHARGE_TOP}.p_gnt_needs_req")] ==
-              "unconditional",
-              "a proof standing only on host promises is UNCONDITIONAL -- "
-              "disclosed trust does not make a result conditional")
+              "conditional-granted",
+              "a proof standing on a premise over a net the checked instance "
+              "DRIVES is never unconditional, whatever its classification")
+        check(byKey[(f"{DISCHARGE_TOP}.a_no_reset", f"{DUT}.u_drv")]
+              ["granted_over_driven"] is False and
+              byKey[(f"{DISCHARGE_TOP}.a_gnt_quiet", f"{DUT}.u_drv")]
+              ["granted_over_driven"] is True,
+              "and the flag says which of the two premises did it: the one "
+              "over `gnt_o', not the one over the chip's `rst'")
+        check(byKey[(f"{DISCHARGE_TOP}.a_gnt_quiet", f"{DUT}.u_rcv")]
+              ["granted_over_driven"] is False,
+              "the SAME assumption at the consumer is not flagged, so "
+              "ordinary assume-guarantee costs no tier -- the test is about "
+              "the landing, not about the property")
 
         record = {(r["instance"], r["property"]): r
                   for r in json.load(open(os.path.join(log, "verdicts.json")))
@@ -2691,9 +2765,14 @@ def dischargeReport():
         check("discharge: 10 assumed landings -- 1 proved, 1 REFUTED, "
               "1 undecided, 7 host promises" in said,
               "the run's own summary counts the classifications")
-        check("premise tiers: 4 decided verdicts -- 2 unconditional, "
-              "1 conditional-refuted, 1 conditional-undecided" in said,
+        check("premise tiers: 4 decided verdicts -- 0 unconditional, "
+              "1 conditional-refuted, 1 conditional-undecided, "
+              "2 conditional-granted" in said,
               "and the tiers")
+        check("discharge: 2 of those are granted AT A DRIVER of what they "
+              "name -- no verdict at those instances is unconditional" in said,
+              "and the run says how many premises cost a tier, beside the "
+              "line that says how many name a net something inside drives")
 
         # --- the guard, both directions -----------------------------------
         check(said.count("AUTHORED ASSUME OVER A NET THIS DESIGN DRIVES")

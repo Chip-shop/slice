@@ -658,6 +658,13 @@ bool temporal(const exprt& expr) {
 // Would expr2verilog already print this subtree as valid SVA?
 bool printsDirectly(const exprt& expr) {
     if (expr.id() == ID_implies) return false;  // no case: dumps the irep
+    // expr2verilog DOES print `disable iff', and correctly. It is routed
+    // through propertyText's own case anyway so that every abort in every
+    // product is spelt the one way -- `disable iff (C) (BODY)' -- whatever
+    // the body happens to be. Two spellings of one construct in one corpus
+    // is a difference a reader (and the sby translator) has to be taught
+    // for no gain.
+    if (expr.id() == ID_sva_disable_iff) return false;
     if (expr.id() == ID_or || expr.id() == ID_and || expr.id() == ID_not ||
         expr.id() == ID_xor || expr.id() == ID_xnor)
         for (const auto& op : expr.operands())
@@ -709,6 +716,22 @@ std::optional<std::string> propertyText(const exprt& expr,
         auto piece = sub(to_unary_expr(expr).op());
         if (!piece) return std::nullopt;
         return "always (" + *piece + ")";
+    }
+    if (id == ID_sva_disable_iff && expr.operands().size() == 2) {
+        // The abort, printed as the author wrote it. It is at the head of the
+        // property and nowhere else -- which is where the grammar puts it
+        // (1800-2017 A.2.10, `property_spec ::= [clocking_event]
+        // [disable iff (expression_or_dist)] property_expr'), so the text
+        // below drops straight in after the `@(posedge clk)' the writer
+        // prints. The CONDITION is a plain expression and never a property,
+        // so it goes through expr2verilog directly.
+        const auto& binary = to_binary_expr(expr);
+        if (!printsDirectly(binary.lhs())) return std::nullopt;
+        auto rhs = sub(binary.rhs());
+        if (!rhs) return std::nullopt;
+        return "disable iff (" +
+               (ns ? expr2verilog(binary.lhs(), *ns) : std::string("<boolean>")) +
+               ") (" + *rhs + ")";
     }
     if (id == ID_sva_s_eventually) {
         auto piece = sub(to_unary_expr(expr).op());
@@ -1149,6 +1172,22 @@ std::string propertyFingerprint(const Transport& transport,
                                 const namespacet& ns) {
     auto text = printedProperty(transport, ns);
     return text ? fingerprint(*text) : std::string();
+}
+
+std::string boundaryPropertyText(const Transport& transport,
+                                 const namespacet& ns) {
+    // ONLY THE FIRST HOP CARRIES THE AUTHOR'S MONITOR. `Transport::source' is
+    // the monitor as it ARRIVED at this edge, so at routeDepth 0 it is the
+    // boundary entry itself and deeper it is somebody's rewrite of it. Every
+    // property that lands anywhere has a routeDepth-0 landing -- that is how
+    // it left the top -- so nothing is lost by reading only those.
+    if (transport.routeDepth != 0) return {};
+    if (transport.source.sourceProperty.is_nil()) return {};
+    // `&ns' and never nullptr: with no namespace propertyText answers only
+    // WHETHER the shape can be written and spells every atom `<boolean>',
+    // which would make two different sentences look like one string.
+    auto text = propertyText(transport.source.sourceProperty, &ns);
+    return text ? *text : std::string();
 }
 
 ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,

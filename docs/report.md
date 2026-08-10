@@ -1605,3 +1605,54 @@ gadget、反例需 all-premises-hold、点名拒收、活性拒收全部保持�
 跑不完,不美化。测试:ctest 4/4、reason 72/72、product 847/847、
 concat 84/84、liveness 19、**新 obligation_check 36/36**、sby 151/151
 (原 124)。E4 三 benchmark 重跑待 Leiqi 收工后发车。
+
+## 三十三、两个自查 bug 及修复(2026-08-10)
+
+### (1) disable iff 多周期语义:假反例/假证明
+
+vendored hw-cbmc(normalize_property.cpp:112-146)把 `disable iff (C) BODY`
+改写成 `C || BODY`,**只在尝试的第一拍采样 C**;正确 SVA 要求 C 在尝试的
+任一拍成立即中止。改写严格更强(Φ_rewrite ⇒ Φ_sva),故 assert 侧证明可信、
+**驳倒可能为假**;assume 侧环境被过约束,**证明可能为假**。
+
+实测暴露面(三份冻结账本,逐条读 trace):coral 44 条驳倒中 8 条、PLENA 116
+条中 3 条;proved 落点前提集含暴露形状 assume 者上限 coral 6 / tpu 2 /
+PLENA 18。已裁 12 条 GENUINE 中 4 条(vstart 族 int_reduction/vcpop/vfirst/
+vmsif)**展品受损但结论不受损**(机理论证从不依赖 trace,各自在某账本有干净
+帧)。**C4 反而澄清**:改 `|->` 后无 disable iff,r1/r2 的"弱帧"警告作废。
+
+**我们自己的探针为何没抓到**:63 项探针中 `prp_disable_iff` 用单周期 body
+(`a |-> q`),恰是改写精确的情形。教训写入 threats to validity:探针套件的
+强度取决于最宽的那个探针。Papers `sva-support.md` 已加勘误(`bacc65f`)。
+
+修复在**我们自己前端**(original_expr 仍保有 disable_iff 节点):body 单独建
+监视器,再 `errorSignal &&= !C` 且 `trans := C ? (state'=init) : trans`——
+仅遮蔽错误线不够,ltl_to_buechi 的错误线只在窗口末拍触发,重置才覆盖窗口
+内部。sby 导出器同步:C 按窗口逐拍 OR,depth-0 逐字符不变;非头部 abort 仍
+拒收。形状 fail-closed(嵌套/多重/时序条件一律拒)。执行者另纠正了影响模型:
+纯同步叶模块不会中招,守卫须触及后件拍——这正解释了为何暴露族集中在
+handshake/payload。
+
+### (2) discharge 按标签配对:假保证洗白
+
+复用传输产物文本但换标签,discharge 认不出是同一义务(Discharge.cpp:159 按
+property 名配对),归为 host-promise 并计 unconditional。实测:注入一条在驱动
+处**被驳倒**的保证,可把 coral 真发现 `decode_map_vcpop_mvv` 从"cycle 0
+驳倒"翻成"proved / unconditional"。修法 A(按内容配对)实测**无效**——同一
+次运行内换标签的副本同样落在驱动处并被 granted,配对时那份 assert 已是
+proved;A 只修正措辞,保留作卫生。修法 B 有效:**在自身驱动处被 granted 的
+前提永不产出 unconditional**,新分档 `conditional-granted`(最低优先级,
+仅顶替 unconditional),采"承认并披露"而非拒收(拒收会丢前提改判决,违背
+"工具照单全收 spec"裁定)。**不改任何判决,只改分层**。
+
+账面代价(据冻结账本推算):coral 705 uncond → 657 + 48;tpu 15 → 13 + 2;
+PLENA 91 → 2 + 89。根因已核实**非误报**:如 coral
+`rvvcore_inst_extension_source_supported` 同时引用 `inst_data`(输入)与
+`config_state`(**输出**,RvvCore.sv:85-86)——ISA 合法性约束天然依赖芯片
+发布的架构状态,故不可能是纯主机承诺。**传递闭包**未实现(做了 tpu 15→0,
+会抹掉 case study 两条组合证明的头条),留待 Leiqi 裁定。
+
+测试:ctest 4/4、reason 72/72、product 851/851、concat 84/84、liveness 全绿、
+obligation 36/36、**relabel 37/37(新)**、**abort 40/40(新)**、sby 151/151。
+两处 known answer 变更均有解释,且 product_check 基线折叠方向为"新→旧",
+不倒过来。E4 已停(跑在缺陷引擎上),三 benchmark 待修复后重跑。

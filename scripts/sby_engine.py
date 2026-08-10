@@ -64,11 +64,22 @@ than standing on a premise set weaker than the in-process attempt's.
 
 The task's design note named a different whitelist (`|->', `|=>', `##1',
 `$stable', `disable iff').  Those are the SOURCE spellings a boundary author
-writes; they do not survive into the product, which prints the automaton's own
-rendering (`|=>' arrives here as `always [1:1]', `|->' as `implies').  This
-translator therefore whitelists the printed vocabulary, which is what it is
-actually handed, and FORBIDDEN_IN_LEAF refuses the source spellings loudly if
-a product ever prints one.
+writes; all but the last do not survive into the product, which prints the
+automaton's own rendering (`|=>' arrives here as `always [1:1]', `|->' as
+`implies').  This translator therefore whitelists the printed vocabulary,
+which is what it is actually handed, and FORBIDDEN_IN_LEAF refuses the source
+spellings loudly if a product ever prints one.
+
+`disable iff' IS THE EXCEPTION, since 2026-08-11.  It used to be folded away
+before the product was written -- into `always (C or BODY)', which reads C at
+the attempt's first cycle only and is strictly stronger than the sentence the
+author wrote.  The products now print the abort where SVA puts it, at the head
+of the property, and `Encoder.encode' implements it there: C is OR-ed in at
+every cycle of the evaluation window rather than latched once.  It is
+implemented in that one position and nowhere else -- a `disable' anywhere
+inside a leaf still refuses the cell through FORBIDDEN_IN_LEAF, because the
+window of an abort buried under a temporal operator is not something this
+translator can count.
 """
 
 from __future__ import annotations
@@ -379,9 +390,10 @@ class Encoder:
             k = int(args[spans[0] + 1 :].strip()) if spans else 1
             expr = expr[: m.start()] + self.past_reg(target, k) + expr[close + 1 :]
 
-    def delay_reg(self, expr: str, k: int) -> str:
+    def delay_chain(self, expr: str, k: int):
+        """The 1-, 2-, ... k-cycle delayed copies of `expr', shallowest first."""
         prev = expr
-        name = ""
+        names = []
         for _ in range(k):
             self.delays += 1
             name = "veval_d%d" % self.delays
@@ -389,7 +401,12 @@ class Encoder:
             self.decls.append("  reg %s; initial %s = 1'b0;" % (name, name))
             self.decls.append("  always @(posedge clk) %s <= %s;" % (name, prev))
             prev = name
-        return name
+            names.append(name)
+        return names
+
+    def delay_reg(self, expr: str, k: int) -> str:
+        names = self.delay_chain(expr, k)
+        return names[-1] if names else ""
 
     def encode(self, body: str) -> dict:
         """body is the text inside `property (...)'."""
@@ -398,6 +415,49 @@ class Encoder:
         if not body.startswith("@(posedge clk)"):
             raise Unsupported("unexpected clocking event in %r" % body[:40])
         rest = body[len("@(posedge clk)") :].strip()
+
+        # THE ABORT, AND WHY IT IS NOT JUST ANOTHER DISJUNCT.
+        #
+        # `disable iff (C) BODY' kills an evaluation attempt if C holds at ANY
+        # cycle the attempt occupies (1800-2017 16.12.1) -- not only at the
+        # cycle it opened.  Until 2026-08-11 the products printed the vendored
+        # normalisation of that, `always (C or BODY)', and this encoder
+        # therefore latched C once, into the same delay register as the
+        # antecedent:
+        #
+        #     reg veval_d3;
+        #     always @(posedge clk) veval_d3 <= ((!rstn) || !antecedent);
+        #     always @* if (veval_started) assert ((veval_d3) || (consequent));
+        #
+        # -- a reset arriving at the CONSEQUENT cycle could not excuse the
+        # check, so the wrapper asked something strictly stronger than the SVA
+        # sentence, and refutations it produced could be about the extra
+        # obligation rather than about the design.  The products now print the
+        # abort as it was written and this reads it: C is OR-ed in at every
+        # cycle of the window -- the current one, plus one delayed copy per
+        # cycle of depth.  For a window of depth 0 that is the single term the
+        # old encoding already had, so those wrappers come out byte-identical.
+        #
+        # THE WINDOW IS KNOWN EXACTLY, which is what makes this faithful
+        # rather than approximate: `delay' below is the whole of it.  This
+        # translator implements one point-delay depth per property (`always
+        # [k:k]', disjuncts at differing depths are refused) and refuses every
+        # unbounded operator in FORBIDDEN_IN_LEAF, so an encodable property
+        # occupies exactly the cycles [t-k, t] and `k' is in hand.  A shape
+        # whose window it could not count would be refused before reaching
+        # here, never approximated.
+        abort = None
+        head = re.match(r"^disable\s+iff\s*\(", rest)
+        if head:
+            close = balanced_end(rest, head.end() - 1)
+            abort = self.expand_past(to_verilog(rest[head.end() : close]))
+            rest = rest[close + 1 :].strip()
+            if re.search(r"\bdisable\b", rest):
+                raise Unsupported(
+                    "a second `disable iff' inside the property body: which "
+                    "attempt each aborts is not decided here"
+                )
+
         rest = strip_outer_parens(rest)
         # `always P' and a bare Boolean P mean the same obligation here -- a
         # clocked property with no temporal operator holds at every edge.  The
@@ -415,7 +475,12 @@ class Encoder:
 
         uses_past = self.used_past
         if not nexted:
-            expr = " || ".join("(%s)" % p for p in plain)
+            # Depth 0: the attempt is one cycle, so "C at the first cycle" and
+            # "C at any cycle" are the same term. Written FIRST so that this
+            # case is byte-for-byte what the folded `always (C or BODY)' form
+            # used to produce -- the fold is exact here and nothing may move.
+            terms = ([abort] if abort is not None else []) + plain
+            expr = " || ".join("(%s)" % p for p in terms)
             guard = "veval_started" if uses_past else "1'b1"
             return {"guard": guard, "expr": expr, "delay": 0}
 
@@ -426,6 +491,13 @@ class Encoder:
             expr = "(%s) || (%s)" % (held, nxt)
         else:
             expr = nxt
+        if abort is not None:
+            # C at the last cycle of the window is `abort' as written; C at
+            # each earlier cycle is a delayed copy of it. The chain is built
+            # after `held' so the antecedent keeps the register number it has
+            # always had.
+            terms = [abort] + self.delay_chain("(%s)" % abort, k)
+            expr = " || ".join(["(%s)" % t for t in terms] + ["(%s)" % expr])
         return {"guard": "veval_started", "expr": expr, "delay": k}
 
 
@@ -1245,6 +1317,66 @@ SELF_TESTS = [
         "veval_started",
         "(veval_d1) || ((vector_csr == veval_past_0_0))",
     ),
+    # `disable iff', AT THE HEAD OF THE PROPERTY -- the four rows below are
+    # the whole of the 2026-08-11 abort fix as this file sees it.  The first
+    # two are the same coral properties as above, printed the way the product
+    # prints them now, and they say what did and did not move.
+    #
+    # DEPTH 0: BYTE-IDENTICAL.  The attempt is one cycle, so the old fold was
+    # exact, and the expected string here is character-for-character the one
+    # the `always ((!rstn) or ...)' row two entries up produces.  This is the
+    # immunity regression: a verdict on a depth-0 abort must not move.
+    (
+        "@(posedge clk) disable iff (!rstn) (always ((rvv_idle) implies "
+        "(rd_valid_rob2rt_o == 4'b0000)))",
+        {"rstn": 1, "rvv_idle": 1, "rd_valid_rob2rt_o": 4},
+        "1'b1",
+        "(!rstn) || ((!(rvv_idle)) || (rd_valid_rob2rt_o == 4'b0000))",
+    ),
+    # DEPTH 1: THE DEFECT, AND THE FIX, IN ONE LINE.  This is
+    # `rvvcore_vcsr_payload_stable' -- one of the 28 exposed-shape coral
+    # labels.  The old encoding produced `(veval_d1) || ((vector_csr ==
+    # veval_past_0_0))', with `!rstn' latched INSIDE veval_d1 at the
+    # antecedent cycle: a reset arriving at the consequent cycle could not
+    # excuse the check.  Now `!rstn' appears twice more -- once for the
+    # consequent cycle (bare) and once for the antecedent cycle (veval_d2) --
+    # so the abort is read at both cycles of the window.
+    (
+        "@(posedge clk) disable iff (!rstn) (always ((!(vcsr_valid && "
+        "!vcsr_ready)) or (always [1:1] vector_csr == $past(vector_csr, 1))))",
+        {"rstn": 1, "vcsr_valid": 1, "vcsr_ready": 1, "vector_csr": 30},
+        "veval_started",
+        "(!rstn) || (veval_d2) || ((veval_d1) || ((vector_csr == "
+        "veval_past_0_0)))",
+    ),
+    # DEPTH 3: the chain, at a depth no product reaches TODAY.  Stated
+    # plainly, because a known answer that pretends otherwise is worse than
+    # none: every corpus shape wider than one cycle -- coral's `|=> ##1',
+    # PLENA's 88-label `|-> ##[1:3]' family -- prints a `##', which
+    # FORBIDDEN_IN_LEAF refuses, so the widest window this translator has ever
+    # actually encoded is 1.  What this row pins is the ENCODER's own
+    # generality: `delay' is a parameter of the `always [k:k]' branch, the
+    # abort chain has to be a parameter of the same k, and if the `##'
+    # refusal is ever lifted the four-cycle window is where the defect bit
+    # hardest.  Body shape copied from the depth-1 row above with the depth
+    # changed, and nothing else.
+    (
+        "@(posedge clk) disable iff (rst) (always ((!op_valid) or "
+        "(always [3:3] issue_valid)))",
+        {"rst": 1, "op_valid": 1, "issue_valid": 1},
+        "veval_started",
+        "(rst) || (veval_d4) || (veval_d5) || (veval_d6) || ((veval_d3) || "
+        "((issue_valid)))",
+    ),
+    # AN ABORT WITH NOTHING ELSE AT DEPTH 0: the bare-boolean shape (coral's
+    # `rvvcore_capacity_within_interface', PLENA's `wf_*'), which must still
+    # come out as the single disjunct it always was.
+    (
+        "@(posedge clk) disable iff (rst) (always queue_capacity <= 4'b1000)",
+        {"rst": 1, "queue_capacity": 4},
+        "1'b1",
+        "(rst) || (queue_capacity <= 4'b1000)",
+    ),
 ]
 
 # Names a term may stand on, and the one shape that must stop the cell. The
@@ -1286,7 +1418,17 @@ SELF_TEST_REFUSALS = [
     "@(posedge clk) always (ack |-> ready)",
     "@(posedge clk) always (ack ##1 ready)",
     "@(posedge clk) always ($stable(ack))",
-    "@(posedge clk) disable iff (!ack) always ready",
+    # `disable iff' is implemented AT THE HEAD of the property (see
+    # Encoder.encode) and refused everywhere else.  Buried under `always' its
+    # window cannot be counted, and the only fallback -- reading it as one
+    # more disjunct -- is the stronger encoding the 2026-08-11 fix removed.
+    #
+    # NOTE what left this list on that date: `@(posedge clk) disable iff
+    # (!ack) always ready', which used to be refused HERE and is now a known
+    # answer in SELF_TESTS.  Products never printed the construct before the
+    # fix, so nothing that ever ran is affected by the move.
+    "@(posedge clk) always (disable iff (!ack) ready)",
+    "@(posedge clk) always ((disable iff (rst) a) or b)",
 ]
 
 

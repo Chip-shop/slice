@@ -68,17 +68,39 @@
 //   because the author wrote `assume'. Both stay `host-promise' in
 //   discharge.json, and `internally_driven' is what tells them apart.
 //
+//   AND A THIRD SENTENCE SINCE 2026-08-10, on the landings where the module
+//   the engine is asked about is itself the driver: `a_gnt_quiet' at `u_dut'
+//   and at `u_dut.u_drv' read `trusted (author's assumption over a net this
+//   instance drives)'. At `u_dut.u_rcv' it still reads `(author's
+//   assumption)', because `gnt_o' arrives there through an input and the
+//   sentence carries real information. `granted_over_driven' in
+//   discharge.json is that distinction as a flag, and it is what the premise
+//   tier is computed from.
+//
 // The four premise tiers (the decided verdicts, and only those):
 //
-//   unconditional          p_gnt_needs_req @ u_drv, p_gnt_holds @ u_drv
-//                            -- the premises there are the two host
-//                               promises, which are disclosed trust
+//   conditional-granted    p_gnt_needs_req @ u_drv, p_gnt_holds @ u_drv
+//                            -- u_drv's premises are `a_no_reset', over a
+//                               chip input, which costs nothing; and
+//                               `a_gnt_quiet', over `gnt_o', WHICH U_DRV
+//                               DRIVES. The second would have been u_drv's
+//                               own obligation had its author written
+//                               `assert'; written `assume' it is a gift, and
+//                               a verdict standing on a gift is not
+//                               unconditional
 //   conditional-refuted    p_done_needs_gnt @ u_rcv
 //                            -- u_rcv is fed p_gnt_holds, which is REFUTED
 //                               at its driver
 //   conditional-undecided  p_hold_needs_tick @ u_snk
 //                            -- u_snk is fed p_tick_needs_req, undecided,
 //                               and nothing refuted
+//
+//   THESE TWO READ `unconditional' UNTIL 2026-08-10, and the change is
+//   deliberate: see test/tools/relabel_unit.sv, where the same shape --
+//   an authored `assume' over a net the checked instance drives -- erases a
+//   refutation instead of restating a truth, and nothing in the record said
+//   so. The tier is the disclosure; the classifications, the verdicts and the
+//   premises fed to every attempt are all unchanged.
 //
 // THE GUARD fires exactly twice, on `a_gnt_quiet' at `u_dut' and at
 // `u_dut.u_drv' -- the two landings where a signal it names is driven inside
@@ -88,7 +110,10 @@
 // the author's keyword. Nothing about the run changes: `a_gnt_quiet' stays an
 // assumption at all three of its landings, and both leaves are still fed it.
 // It is INFORMATION and not a defect (ruling, Leiqi, 2026-08-06) -- the tool
-// trusts the specification as written -- and the run still exits 0.
+// trusts the specification as written -- and the run still exits 0. The two
+// landings it fires on are exactly the two the discharge report now flags
+// `granted_over_driven', which is the same fact read per landing instead of
+// per warning: one of them decides a tier, the warning decides nothing.
 //
 // WITHOUT `--prove' (or on a regeneration with no verdict for these
 // landings): the seven host promises are unchanged -- a host promise is a

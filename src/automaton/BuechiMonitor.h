@@ -99,8 +99,19 @@ struct Monitor {
     // The automaton's own state. Not a design signal, and never substituted.
     symbol_exprt stateSymbol{irep_idt{}, typet{}};
     // Constraints over stateSymbol and the design's signals.
+    //
+    // `trans' CARRIES THE ABORT for a property written `disable iff (C)':
+    // it reads `C ? (the next state is an initial state) : <the automaton>',
+    // so every cycle at which C holds kills whatever attempt was in flight.
+    // The condition is read at every cycle of the window that way, which is
+    // what SVA means and what the vendored normalisation does not do. See
+    // monitors() in the .cpp.
     exprt init, trans;
     // True on a trace that violates the property.
+    //
+    // The other half of the abort lives here: for a `disable iff (C)'
+    // property this line carries `&& !C', so an attempt may not be reported
+    // as failing on a cycle at which C holds.
     exprt errorSignal;
     // Non-false when the property has a liveness part.
     exprt livenessSignal;
@@ -123,8 +134,13 @@ struct Monitor {
     // `disable iff (rst)' has nowhere to land, while the observation itself
     // carries perfectly.
     //
-    // Read from the ORIGINAL expression, before normalisation folds the
-    // abort into ordinary boolean structure and the distinction is gone.
+    // Read from the ORIGINAL expression, which is where the abort survives
+    // as an abort: the vendored normalisation folds it into ordinary boolean
+    // structure and the distinction is gone in `normalized_expr'. monitors()
+    // reads the same original to take the condition back off that fold and
+    // re-apply it to `trans' and `errorSignal' above; this list is the
+    // TRANSPORT's separate interest in it -- which signals have to be carried
+    // for the guard to still mean what it says.
     std::vector<symbol_exprt> abortAtoms;
 
     // Design signals the atomic propositions mention, in a stable order.
@@ -190,6 +206,14 @@ bool resetContractLabel(const std::string& name);
 //
 // Takes the NORMALISED expression -- Monitor::sourceProperty -- because that
 // is what the engine's own test is applied to.
+//
+// A property that keeps its `disable iff' head is not `sva_always' and so is
+// reported here as dropped, which is the truth twice over: the vendored
+// k-induction declines it as an assumption, AND the vendored normalisation it
+// would go through first re-introduces the `C or BODY' fold this tool exists
+// to stop using. The product's `run ebmc on this file yourself' route
+// therefore does not inherit veval's own abort semantics, and the warning is
+// where that is said.
 bool engineDropsAsAssumption(const exprt& normalized);
 
 // Convert every property of the design into a monitor.

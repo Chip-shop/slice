@@ -362,6 +362,15 @@ std::map<std::string, InstanceEnvironment> environment(
             continue;
         }
 
+        // A `disable iff' entry lands here too, and lands in the branch
+        // below. That is deliberate: since 2026-08-11 `sourceProperty' keeps
+        // the abort at the head of the property instead of folding it into a
+        // disjunct, so a reset contract written `disable iff (C) <reset is
+        // asserted>' is no longer a state predicate and is DROPPED, by name,
+        // with its reason. It should be: a sentence that aborts on a
+        // condition is not a statement about the initial instant, and the old
+        // fold quietly turned it into one. No spec in the corpus writes such
+        // a contract -- all four are bare booleans -- so nothing moves today.
         auto predicate = resetPredicate(row.monitor.sourceProperty);
         if (!predicate.has_value()) {
             drop(row.property,

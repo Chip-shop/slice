@@ -272,6 +272,24 @@ bool isTier1(const Transport&);
 // function, so the two can never compute it differently.
 std::string propertyFingerprint(const Transport&, const namespacet& ns);
 
+// THE BOUNDARY SENTENCE THIS LANDING IS A COPY OF, in the top's own naming.
+//
+// propertyFingerprint above is per-LANDING: it hashes the sentence as it
+// reads over one instance's ports, which is what a verdict was decided
+// against and therefore what the replay gate must compare. This is the other
+// end of the same rope -- the sentence the specification AUTHOR wrote, before
+// any transport touched it -- and it is the same string for every copy of one
+// boundary entry, whatever module the copy landed on and whatever the ports
+// there are called.
+//
+// It exists so that the identity of an obligation can be its SENTENCE rather
+// than its label; see transport/Discharge.cpp. Empty when this landing did
+// not come straight from the boundary (`routeDepth' above 0 carries an
+// intermediate monitor, not the author's), when the landing carries no source
+// monitor at all, or when the shape has no SVA spelling -- and an empty
+// answer must never be read as "the same as another empty answer".
+std::string boundaryPropertyText(const Transport&, const namespacet& ns);
+
 // One input port of one instance that the design itself ties to a constant.
 struct ConstantBinding {
     // Hierarchical, as the parent's elaboration names it: `top.u_c0.stall'.

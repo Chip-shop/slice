@@ -183,11 +183,13 @@ def translator():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import sby_engine
 
-    check(len(sby_engine.SELF_TESTS) == 5,
-          "five accepted shapes, taken off coral's own products")
-    check(len(sby_engine.SELF_TEST_REFUSALS) == 7,
-          "seven refused shapes, including the four SOURCE spellings a product "
-          "must never print (|->, ##1, $stable, disable iff)")
+    check(len(sby_engine.SELF_TESTS) == 9,
+          "nine accepted shapes -- five taken off coral's own products, plus "
+          "the four `disable iff' rows of the 2026-08-11 abort fix")
+    check(len(sby_engine.SELF_TEST_REFUSALS) == 8,
+          "eight refused shapes, including the three SOURCE spellings a "
+          "product must never print (|->, ##1, $stable) and `disable iff' "
+          "anywhere but the head of the property, where it IS implemented")
     check(len(sby_engine.DERIVED_PREMISE_TESTS) == 3 and
           len(sby_engine.DERIVED_PREMISE_REFUSALS) == 2,
           "and the derived `premise:' lines carry their own five known answers")
