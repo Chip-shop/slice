@@ -450,3 +450,14 @@ btor2 导出仍归投稿后。
 无法只跑 unknown,补跑=全量重烧。PLENA 跑前值得加:环境指纹未变的已判
 行从账本回放、仅 unknown 行重试+升级。soundness:回放前校环境指纹(变了
 必重判);--property 过滤不可代替(会削同实例 sibling 前提,已验)。
+
+## 队列(2026-08-12):产物独立 elaborate 缺陷
+
+发现于 motivation 表格补测:generated product 中引用 generate 块内部信号的
+属性(如 `DECODE_UNIT[0].u_decode_unit...`)缺实例前缀(`u_dut.`),单独
+elaborate 报 unknown identifier ——产物在 campaign 内可证(campaign 用的是
+整机 elaboration,不走产物文件),但**作为独立工件交给工程师就编不过**。
+这打脸"可复用工件"主张,必须修:产物打印层次引用时统一加实例前缀(叶子
+模块产物无此类引用故正常,d4 验证通过;补丁 sed 验证前缀修法有效,d2/d3
+补丁后待验)。同根源:sby 白名单拒收的 dotted-name 形状。修复后产物应
+全部通过独立 elaborate 冒烟(新增单测:每个产物 slang-parse 一遍)。
