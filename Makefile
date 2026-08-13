@@ -45,7 +45,18 @@
 #                                test/tools/abort_check.py (`disable iff'
 #                                aborts an attempt at EVERY cycle of its
 #                                window, on the assert side and the assume
-#                                side alike, and W=0 shapes do not move) and
+#                                side alike, and W=0 shapes do not move),
+#                                test/tools/premise_validation_check.py (the
+#                                --validate-premises pass: every planted
+#                                premise's formal obligation -- a healthy
+#                                assume chain proves, a derived clamp/tie-off
+#                                proves in the model it was read from, a host
+#                                promise is disclosed trust, liveness is
+#                                unconstructible; the hand-broken transport
+#                                that must REFUTE is the premise_validation
+#                                ctest, built at the validation layer's input
+#                                format because the transport machinery
+#                                refuses to create it) and
 #                                test/tools/sby_check.py (the sby escalation
 #                                engine). Unit corpora only -- no benchmark is
 #                                transported here.
@@ -138,4 +149,5 @@ test: build
 	python3 test/tools/obligation_check.py
 	python3 test/tools/relabel_check.py
 	python3 test/tools/abort_check.py
+	python3 test/tools/premise_validation_check.py
 	python3 test/tools/sby_check.py

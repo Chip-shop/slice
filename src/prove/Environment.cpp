@@ -65,14 +65,17 @@ bool statePredicate(const exprt& expr) {
     return true;
 }
 
+}  // namespace
+
 // The state predicate inside a reset-contract entry's body, or nothing.
 //
 // The entry is written `assume property (@(posedge clk) <predicate>)', which
 // the frontend normalises to `sva_always(<predicate>)'. The `always' is an
 // artefact of the only SVA spelling available -- there is none for "at time
 // zero" -- and the kind is what carries the meaning. So the always is peeled
-// off and its operand is the premise.
-std::optional<exprt> resetPredicate(const exprt& body) {
+// off and its operand is the premise. Exported (declared in Environment.h)
+// so the premise-validation pass reads the entry with the same eyes.
+std::optional<exprt> resetContractStatePredicate(const exprt& body) {
     exprt inner = body;
     if (inner.id() == ID_sva_always || inner.id() == ID_G ||
         inner.id() == ID_AG) {
@@ -82,6 +85,8 @@ std::optional<exprt> resetPredicate(const exprt& body) {
     if (!statePredicate(inner)) return std::nullopt;
     return inner;
 }
+
+namespace {
 
 // --- structural clamps (W2b) ------------------------------------------------
 
@@ -371,7 +376,7 @@ std::map<std::string, InstanceEnvironment> environment(
         // condition is not a statement about the initial instant, and the old
         // fold quietly turned it into one. No spec in the corpus writes such
         // a contract -- all four are bare booleans -- so nothing moves today.
-        auto predicate = resetPredicate(row.monitor.sourceProperty);
+        auto predicate = resetContractStatePredicate(row.monitor.sourceProperty);
         if (!predicate.has_value()) {
             drop(row.property,
                  "its body is not a state predicate, so it has no reading at "

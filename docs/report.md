@@ -1656,3 +1656,15 @@ PLENA 91 → 2 + 89。根因已核实**非误报**:如 coral
 obligation 36/36、**relabel 37/37(新)**、**abort 40/40(新)**、sby 151/151。
 两处 known answer 变更均有解释,且 product_check 基线折叠方向为"新→旧",
 不倒过来。E4 已停(跑在缺陷引擎上),三 benchmark 待修复后重跑。
+
+## 三十四、前提忠实性验证(实验二)收官(2026-08-13)
+
+裁定落实("我们只接受 formal method proof"):每条种下的前提配一个 formal
+义务——assume→assume 副本在其父语境 assert 证明、派生前提在读出处证明、
+顶层 host promise 记披露信任、活性形状 fail-closed 记不可构造。批跑架构
+(按语境分组摊平 elaboration;初版逐义务逐进程需三周,重构后各家分钟-小时
+级)。终账:tpu 66(32/0/34)、coral 1187(1020/0/167,50 披露)、PLENA
+2001(1549/0/433,19 不可构造,24 披露)——**合计 3254 义务、2601 证明、
+零失败**。追加账本 premise_validation.json,冻结判决未触碰(mtime 验证)。
+措辞纪律(Leiqi):此层证**传输忠实**非**前提为真**;真伪归 discharge。
+论文体量:trust-base 一句话。ctest 5/5、全套件绿后入库。

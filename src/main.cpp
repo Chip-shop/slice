@@ -18,6 +18,7 @@
 #include "transport/ModuleSpec.h"
 #include "prove/Environment.h"
 #include "prove/MonitorProof.h"
+#include "prove/PremiseValidation.h"
 #include "prove/ProductProof.h"
 #include "prove/SbyEngine.h"
 #include "evaluate/Evaluation.h"
@@ -140,6 +141,23 @@ void usage() {
            "                   beside the binary (or $VEVAL_SBY_ADAPTER)\n"
            "  --escalate-oss-cad DIR  the OSS CAD Suite's bin directory\n"
            "                   (default ~/.local/oss-cad-suite/bin)\n"
+           "  --validate-premises  transport: decide a FORMAL proof\n"
+           "                   obligation for every assumption the run\n"
+           "                   plants -- transported assume copies, derived\n"
+           "                   tie-off/clamp premises, reset-contract\n"
+           "                   copies -- each asserted in the context that\n"
+           "                   justifies it, under that context's own full\n"
+           "                   premise set and the same budgets as --prove.\n"
+           "                   Works with or without --prove and touches no\n"
+           "                   existing record: the result goes to\n"
+           "                   <log>/premise_validation.json (so --log is\n"
+           "                   required), refutation traces to\n"
+           "                   <log>/premise_cex/. Authored assumptions at\n"
+           "                   the top boundary are recorded as disclosed\n"
+           "                   trust -- the environment is not ours to\n"
+           "                   prove. Any refutation is printed loudly: a\n"
+           "                   premise the tool planted does not follow in\n"
+           "                   the context that was supposed to justify it\n"
            "  --trace-signals N  transport: signals per timeframe in a\n"
            "                   refutation's counterexample trace\n"
            "                   (<log>/cex/*.txt, written only for a refuted\n"
@@ -206,6 +224,12 @@ struct Invocation {
     std::string jsonOut;
     double timeoutSeconds = 0;
     double memoryLimitGb = 0;
+    // `--validate-premises': the pass that owes every planted assumption a
+    // formal proof obligation in its justifying context. Independent of
+    // `--prove' -- the obligations are about the transport and the premise
+    // derivation, not about the campaign's verdicts -- and additive: it
+    // writes premise_validation.json and nothing else.
+    bool validatePremises = false;
     // transport --prove and its two valves. Separate from --timeout/--memory,
     // which belong to `evaluate': one command's budget is not the other's.
     bool prove = false;
@@ -343,6 +367,8 @@ Invocation parseArgs(int argc, char** argv) {
             veval::transport::sequentialHops = std::stoul(next());
         } else if (arg == "--prove") {
             invocation.prove = true;
+        } else if (arg == "--validate-premises") {
+            invocation.validatePremises = true;
         } else if (arg == "--prove-timeout") {
             invocation.proveTimeoutSeconds = std::stod(next());
         } else if (arg == "--prove-memory") {
@@ -878,6 +904,13 @@ int runTransport(const Invocation& invocation) {
     // gate is: a bad escalation invocation should cost an elaboration, not an
     // evening.
     auto sby = sbyOptions(invocation);
+    // The premise-validation record needs a home before anything runs, for
+    // the same reason the sby cells do: evidence a verdict points at has to
+    // be written somewhere a reader can find it.
+    if (invocation.validatePremises && invocation.logDir.empty())
+        throw std::runtime_error(
+            "--validate-premises writes premise_validation.json into the "
+            "run's log directory; give --log DIR");
 
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
@@ -1214,6 +1247,43 @@ int runTransport(const Invocation& invocation) {
                   << "\n";
     }
 
+    // THE PREMISE VALIDATION (ruling, Leiqi, 2026-08-12): a formal proof
+    // obligation for every assumption this run plants, each decided in the
+    // context that justifies it. AFTER the record and the product, because it
+    // changes neither: verdicts.json, discharge.json and the module specs are
+    // byte for byte what they were, and premise_validation.json is laid down
+    // beside them. See prove/PremiseValidation.h for the obligations and the
+    // soundness argument.
+    if (invocation.validatePremises) {
+        veval::prove::PremiseValidationOptions validation;
+        validation.design = invocation.options;
+        validation.prove.bound = invocation.bound;
+        // The same engine rule as --prove: only an unbounded engine can
+        // write `proved', which is the one word this ledger exists for.
+        validation.prove.engine =
+            invocation.engineChosen ? invocation.engine : "k-induction";
+        validation.prove.verbosity = invocation.options.verbosity;
+        validation.prove.trace.signalsPerTimeframe = invocation.traceSignals;
+        validation.timeoutSeconds = invocation.proveTimeoutSeconds;
+        validation.memoryGb = invocation.proveMemoryGb;
+        validation.traceDir =
+            (std::filesystem::path(invocation.logDir) / "premise_cex")
+                .string();
+        std::filesystem::create_directories(validation.traceDir);
+        validation.wholeDesignInstance =
+            veval::prove::wholeDesignInstance(edges);
+
+        auto validated = veval::prove::validatePremises(
+            design, transports, set, edges, environment, validation,
+            std::cerr);
+
+        auto path = std::filesystem::path(invocation.logDir) /
+                    "premise_validation.json";
+        std::ofstream file(path);
+        veval::prove::writeJson(validated, file);
+        veval::prove::writeSummary(validated, std::cerr, path.string());
+    }
+
     // Both forms from one elaboration.
     //
     // The two are for different readers -- text for a person, JSON for the
@@ -1441,6 +1511,16 @@ int main(int argc, char** argv) {
                 "--escalate belongs to `transport --prove', which is where the "
                 "verdict record and the product it writes into are; `" +
                 invocation.command + "' has neither");
+
+        // The same rule for the premise validation: it enumerates the pairs
+        // from the transport machinery and writes beside the transport's own
+        // record, and a flag silently ignored is a flag a reader believes
+        // took effect.
+        if (invocation.validatePremises && invocation.command != "transport")
+            throw std::runtime_error(
+                "--validate-premises belongs to `transport', whose landings "
+                "and derived premises are what it validates; `" +
+                invocation.command + "' has none");
 
         if (invocation.command == "freex") return runFreeX(invocation);
         if (invocation.command == "sigma") return runSigma(invocation);

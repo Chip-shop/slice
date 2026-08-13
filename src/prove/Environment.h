@@ -56,6 +56,7 @@
 #include "../transport/PropertyTransport.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -103,6 +104,18 @@ struct InstanceEnvironment {
     // property text has changed.
     std::string digest;
 };
+
+// The state predicate inside a reset-contract entry's body, or nothing.
+//
+// The entry is written `assume property (@(posedge clk) <predicate>)', which
+// the frontend normalises to `sva_always(<predicate>)'; the `always' is an
+// artefact of the only SVA spelling available and the kind carries the
+// meaning, so the always is peeled off and its operand is the premise. A body
+// with anything temporal left inside has no reading at one instant and gets
+// nothing. Exported because the premise-validation pass needs the same
+// predicate the environment feeds -- two readings of the same entry could
+// justify different premises.
+std::optional<exprt> resetContractStatePredicate(const exprt& body);
 
 // The premises for every instance that has any, keyed by instance path.
 //

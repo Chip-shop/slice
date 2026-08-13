@@ -102,6 +102,7 @@ add_library(veval_prove STATIC
     ${VEVAL_SRC}/prove/MonitorProof.cpp
     ${VEVAL_SRC}/prove/CompletionCone.cpp
     ${VEVAL_SRC}/prove/ProductProof.cpp
+    ${VEVAL_SRC}/prove/PremiseValidation.cpp
     # The sby engine adapter. It drives an OUTSIDE process, so it links
     # nothing new; it lives beside ProductProof because it answers the same
     # question about the same landings, one budget later.
@@ -142,3 +143,13 @@ add_test(NAME free_dont_care COMMAND test_free_dont_care)
 add_executable(test_monitor_proof ${VEVAL_SRC}/prove/test_monitor_proof.cpp)
 target_link_libraries(test_monitor_proof PRIVATE veval_transport veval_prove)
 add_test(NAME monitor_proof COMMAND test_monitor_proof)
+
+# The broken-transport fixture for the premise validation: hand-built at the
+# validation layer's input format (the transports vector), because the
+# transport machinery refuses to create a copy whose claim does not follow --
+# see the file's own header.
+add_executable(test_premise_validation
+    ${VEVAL_SRC}/prove/test_premise_validation.cpp)
+target_link_libraries(test_premise_validation PRIVATE veval_transport
+                                                      veval_prove)
+add_test(NAME premise_validation COMMAND test_premise_validation)
