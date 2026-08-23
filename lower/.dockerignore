@@ -1,0 +1,12 @@
+.git
+.gitignore
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+*.log
+result/
+presentation/
+prompt/
+Agent/
+.lib

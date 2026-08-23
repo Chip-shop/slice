@@ -86,6 +86,7 @@ add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/Certificate.cpp
     ${VEVAL_SRC}/transport/ConnectionMap.cpp
     ${VEVAL_SRC}/transport/Discharge.cpp
+    ${VEVAL_SRC}/transport/Lowering.cpp
     ${VEVAL_SRC}/transport/ModuleSpec.cpp
     ${VEVAL_SRC}/transport/PropertyTransport.cpp
     ${VEVAL_SRC}/transport/Reach.cpp)
@@ -102,7 +103,9 @@ add_library(veval_prove STATIC
     ${VEVAL_SRC}/prove/MonitorProof.cpp
     ${VEVAL_SRC}/prove/CompletionCone.cpp
     ${VEVAL_SRC}/prove/ProductProof.cpp
+    ${VEVAL_SRC}/prove/ResultWriter.cpp
     ${VEVAL_SRC}/prove/PremiseValidation.cpp
+    ${VEVAL_SRC}/prove/Redemption.cpp
     # The sby engine adapter. It drives an OUTSIDE process, so it links
     # nothing new; it lives beside ProductProof because it answers the same
     # question about the same landings, one budget later.
@@ -143,6 +146,9 @@ add_test(NAME free_dont_care COMMAND test_free_dont_care)
 add_executable(test_monitor_proof ${VEVAL_SRC}/prove/test_monitor_proof.cpp)
 target_link_libraries(test_monitor_proof PRIVATE veval_transport veval_prove)
 add_test(NAME monitor_proof COMMAND test_monitor_proof)
+
+add_executable(test_result_writer ${VEVAL_SRC}/prove/test_result_writer.cpp)
+target_link_libraries(test_result_writer PRIVATE veval_prove veval_transport)
 
 # The broken-transport fixture for the premise validation: hand-built at the
 # validation layer's input format (the transports vector), because the

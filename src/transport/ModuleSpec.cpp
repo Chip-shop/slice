@@ -1234,7 +1234,15 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
 
     std::filesystem::create_directories(options.outDir);
     refuseUnlessOurs(options.outDir);
-    const auto tier2Dir = std::filesystem::path(options.outDir) / kTier2Dir;
+    const auto tier2Dir = options.tier2Dir.empty()
+                              ? std::filesystem::path(options.outDir) / kTier2Dir
+                              : std::filesystem::path(options.tier2Dir);
+    const auto tier2Reference = options.tier2Reference.empty()
+                                    ? std::string(kTier2Dir)
+                                    : options.tier2Reference;
+    const auto productReference = options.productReferenceFromTier2.empty()
+                                      ? std::string("..")
+                                      : options.productReferenceFromTier2;
 
     // Every file this run writes, so the ones an earlier run left can be
     // swept afterwards. Only this writer's own two suffixes are ever touched,
@@ -1308,8 +1316,8 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         // HOW EACH FILE NAMES THE OTHER. The two live one directory apart
         // now, so neither can be named by its bare name any more: a pointer
         // is only useful relative to the file it is printed in.
-        const auto notesRef = std::string(kTier2Dir) + "/" + notesName;
-        const auto specRef = "../" + wrapper + ".sv";
+        const auto notesRef = tier2Reference + "/" + notesName;
+        const auto specRef = productReference + "/" + wrapper + ".sv";
         const std::size_t tier2 = partial.size() + blocked.size();
         // What the breakdown counts: every row that did not carry and is not
         // written out, whichever class it fell in.

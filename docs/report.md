@@ -1289,6 +1289,43 @@ disable iff 编码按前件拍采样,严格 SVA 会中止之)——论文配图�
 **至此实验侧决定清单清零。**下一次动数字 = 数字冻结跑(吸收 16 条对
 开奖、d_rdy 改判入判决库、若干口径修正)。
 
+## Thirty-six. Unified result writer and fused lowering (2026-08-23)
+
+The transport command now writes the unified Result/<bench>/ layout when
+given --result-layout: products/, tier2/, native by-verdict/, README.md, and
+a consflow-result/1 manifest. On a clean target, the legacy
+Result/<bench>Spec path is a one-release symlink to products/; an existing
+frozen legacy directory is preserved under the read-only rule. The by-verdict writer receives the
+in-memory verdict map; a run without --prove renders unattempted rather than
+unknown. The A3 test loads the reference source at commit `3d6d5ce` directly
+from Git, materializes it only under `build/`, and passes `diff -r` against
+the native view for all three frozen ledgers without changing their watched
+products or verdict records.
+
+Semantic lowering is fused as an opt-in transport edge. With --lower, a
+blocked downstream route can be resumed only through a supported
+combinational identity cone after the vendored ConsFlow Python driver obtains
+the relation from ConsFlow's symbolic evaluator and records a cvc5-proved
+consflow-lowering/2 obligation. The C++ seam captures driver stderr under
+`log/<bench>/.lowering-work/` and includes its first line in a refused
+route's reason. The generated property remains
+subject to ordinary ownership, premise, round-trip, and proof rules. Failed,
+partial, sequential, over-cap, unchecked, and refuted lowerings remain
+blocked. The seam evidence is log/<bench>/lowering.json plus lowered edge
+records in transport.json; verdict records and rendered views carry route
+and evidence-origin provenance. The public ConsFlow demo is available as
+veval lower; `veval lower --top MODULE DECODER.sv` checks a standalone direct
+decoder cone and emits the same null-instance record. `veval explain
+<property>` prints its lowering chain.
+
+The vendored upstream unit suite retains its missing-fixture baseline (20
+failed, 75 passed, 18 skipped, 58 errors); lower-test prints and pins that
+baseline separately before the seam checks. The negative control injects a
+false emitted target rather than a false source predicate: under the stated
+implication, a false source antecedent would be vacuous and cannot refute the
+obligation. No frozen benchmark campaign was run for B3/B4: the campaign
+byte-comparison and recovery measurement remain lead-scheduled under L4.
+
 **冻结窗清单追加(2026-08-04,四案证据链核对时发现)**:coral 12 条
 refuted 无 trace 文件(判决早于 trace 功能,FIX-7 回放不重试故永不补)。
 补法二选一:一次 coral 强制重判(~35 min,新 --log)或工具加"驳倒判决

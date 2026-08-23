@@ -1,5 +1,7 @@
 #include "PropertyTransport.h"
 
+#include "Lowering.h"
+
 #include "../frontend/ElaboratedDesign.h"
 
 #include <ebmc/transition_system.h>
@@ -2359,6 +2361,8 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
                 s << format(transport.monitor.errorSignal);
                 return frontend::displayName(s.str());
             }() << '\n';
+        if (!transport.flowEdges.empty())
+            out << "    route  " << loweringRoute(transport) << '\n';
 
         out << '\n';
 
@@ -2482,7 +2486,22 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
                     << "\", \"witness\": \"" << escape(fate.witness) << "\"";
             out << "}";
         }
-        out << "]}" << (i + 1 == transports.size() ? "\n" : ",\n");
+        out << "]";
+        if (!transport.flowEdges.empty()) {
+            out << ", \"edges\": [{\"kind\": \"binding\"}";
+            for (const auto& flow : transport.flowEdges) {
+                out << ", {\"kind\": \"" << escape(flow.kind) << "\"";
+                if (!flow.record.empty())
+                    out << ", \"record\": \"" << escape(flow.record) << "\"";
+                if (!flow.detail.empty())
+                    out << ", \"instance\": \"" << escape(flow.detail) << "\"";
+                out << "}";
+            }
+            out << ", {\"kind\": \"binding\"}]";
+            out << ", \"evidence_origin\": \""
+                << escape(transport.evidenceOrigin) << "\"";
+        }
+        out << "}" << (i + 1 == transports.size() ? "\n" : ",\n");
     }
     out << " ]\n}\n";
 }

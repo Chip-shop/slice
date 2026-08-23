@@ -2,9 +2,9 @@
 #
 #   make build                 build the tool (into build/)
 #   make run BENCH=PLENA_mcu   run the tool on one benchmark:
-#                                product -> Result/<BENCH>Spec/*_spec.sv
-#                                           (Tier-1, the root) and
-#                                           Result/<BENCH>Spec/Tier2/*_notes.md
+#                                product -> Result/<BENCH>/products/*_spec.sv
+#                                           (Tier-1) and
+#                                           Result/<BENCH>/tier2/*_notes.md
 #                                log     -> log/<BENCH>/transport.json
 #   make run BENCH=X PROVE=1   the same, and decide every Tier-1 entry:
 #                                log/<BENCH>/verdicts.json, and a filled-in
@@ -58,8 +58,12 @@
 #                                format because the transport machinery
 #                                refuses to create it) and
 #                                test/tools/sby_check.py (the sby escalation
-#                                engine). Unit corpora only -- no benchmark is
-#                                transported here.
+#                                engine), native_result_check.py (the retained
+#                                by-verdict oracle over frozen read-only
+#                                ledgers), and lowering_check.py (the public
+#                                ConsFlow demo plus fused unit corpus). Unit
+#                                corpora only -- no benchmark is transported
+#                                here.
 #
 #                              sby_check.py needs the OSS CAD Suite (sby,
 #                                yosys, boolector) in ~/.local/oss-cad-suite/
@@ -108,7 +112,7 @@ PROVE_FLAGS += --prove-memory $(PROVE_MEMORY)
 endif
 endif
 
-.PHONY: build run table by-verdict test
+.PHONY: build run table by-verdict lower-setup lower-test native-result-check test
 
 build:
 	cmake --build build -j$(shell nproc)
@@ -124,7 +128,7 @@ $(NETLIST):
 run: build $(NETLIST) $(PRELUDE)
 	$(VEVAL) transport $(PRELUDE) $(SPEC) $(NETLIST) --top $(TOP) \
 	    --verilog $(INCLUDES) \
-	    --out Result/$(BENCH)Spec --log log/$(BENCH) $(PROVE_FLAGS)
+	    --out Result/$(BENCH) --result-layout --log log/$(BENCH) $(PROVE_FLAGS)
 else
 run:
 	@echo "usage: make run BENCH=<benchmark>   (a folder under benchmark/)" >&2
@@ -134,22 +138,31 @@ endif
 table:
 	python3 scripts/table.py
 
-# make by-verdict BENCH=X    the same log/X/verdicts.json + Result/XSpec/
-#                              products, filed by verdict instead of by
-#                              module: an ADDITIVE view under
-#                              Result/XSpec/by-verdict/{proved,refuted,
-#                              bounded-clean,unknown,assume-only,unsupported}/,
-#                              one file per (property, instance) landing,
-#                              plus by-verdict/INDEX.md. Never touches log/
-#                              or the existing per-module products.
+# make by-verdict BENCH=X    show the native view created by `make run'.
+#                              It is written during transport from the
+#                              in-memory verdict map, never by reparsing a
+#                              frozen ledger after the run.
 ifneq ($(BENCH),)
 by-verdict:
-	python3 scripts/by_verdict_view.py $(BENCH)
+	@test -d Result/$(BENCH)/by-verdict || \
+	  (echo "run make run BENCH=$(BENCH) first" >&2; exit 2)
+	@echo Result/$(BENCH)/by-verdict
 else
 by-verdict:
-	@echo "usage: make by-verdict BENCH=<benchmark>   (must already have a log/<BENCH>/verdicts.json)" >&2
+	@echo "usage: make by-verdict BENCH=<benchmark>" >&2
 	@exit 2
 endif
+
+lower-setup:
+	python3 -m venv --system-site-packages lower/.venv
+	lower/.venv/bin/python -c "import pyslang; print('pyslang: ready')"
+	cvc5 --version
+
+lower-test: build
+	python3 test/tools/lowering_check.py
+
+native-result-check: build
+	python3 test/tools/native_result_check.py
 
 # Every known-answer suite in the repository, in the order that fails fastest.
 # `test' ran reason_check.py alone until 2026-08-02, which meant the other
@@ -168,3 +181,5 @@ test: build
 	python3 test/tools/abort_check.py
 	python3 test/tools/premise_validation_check.py
 	python3 test/tools/sby_check.py
+	python3 test/tools/native_result_check.py
+	python3 test/tools/lowering_check.py

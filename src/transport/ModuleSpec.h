@@ -250,6 +250,11 @@ struct ProofLine {
     // of the record must be able to select the escalated rows without parsing
     // prose. Not fingerprinted, retires nothing, written only when non-empty.
     std::string escalatedFrom;
+    // Provenance for a landing that used a ConsFlow through-logic edge.
+    // Empty means the existing binding-only route.
+    std::string route;
+    std::string loweringRecord;
+    std::string evidenceOrigin;
 };
 
 // Key for the verdict map: one landing is one (instance, property) pair.
@@ -319,6 +324,15 @@ struct ModuleSpecOptions {
     // the `_notes.md' files in the `Tier2/' subdirectory this writer makes
     // under it.
     std::string outDir;
+    // The normal product keeps Tier-2 beside the Tier-1 files, under
+    // `outDir/Tier2'. The unified result layout keeps it as a sibling
+    // `tier2/' directory instead. Empty preserves the established layout.
+    std::string tier2Dir;
+    // Paths written into the two kinds of product. These are relative to the
+    // file that carries them, not necessarily to `outDir'. Empty preserves
+    // `Tier2/' from a spec and `../' from a note.
+    std::string tier2Reference;
+    std::string productReferenceFromTier2;
     // The boundary the obligations were stated at: its top module, and the
     // file that declares it when the invocation makes that discoverable.
     // The Tier-2 pointer lines name the file, because "go and read it" is

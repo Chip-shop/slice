@@ -15,22 +15,32 @@
 #include "transport/Certificate.h"
 #include "transport/ConnectionMap.h"
 #include "transport/Discharge.h"
+#include "transport/Lowering.h"
 #include "transport/ModuleSpec.h"
 #include "prove/Environment.h"
 #include "prove/MonitorProof.h"
 #include "prove/PremiseValidation.h"
 #include "prove/ProductProof.h"
+#include "prove/Redemption.h"
+#include "prove/ResultWriter.h"
 #include "prove/SbyEngine.h"
 #include "evaluate/Evaluation.h"
 #include "transport/PropertyTransport.h"
 #include "transport/Reach.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
-#include <set>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
+#include <map>
+#include <regex>
+#include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -50,6 +60,8 @@ void usage() {
            "                   model a PROVED verdict must come from\n"
            "  automaton        print each property as a monitor automaton\n"
            "  transport        push each property down each instantiation edge\n"
+           "  lower            run the standalone ConsFlow lowering driver\n"
+           "  explain          show the checked lowering chain for one property\n"
            "  contracts        emit the environment contracts sigma already\n"
            "                   states -- tied-off inputs. Not broadcast intent\n"
            "                   and never counted with it\n"
@@ -90,6 +102,16 @@ void usage() {
            "                   Tier2/<module>_notes.md (Tier-2 pointers) per\n"
            "                   module that received anything. freex: the\n"
            "                   rewritten netlist\n"
+           "  --result-layout  transport: write the unified Result layout\n"
+           "                   (products/, tier2/, by-verdict/, README.md and\n"
+           "                   manifest.json) below --out\n"
+           "  --lower          transport: enable checked through-logic lowering\n"
+           "  --no-lower       transport: keep binding-only transport (default)\n"
+           "  --lower-cone-cap N  maximum combinational cone cells (default 2000)\n"
+           "  --lower-timeout S  seconds for one lowering obligation (default 60)\n"
+           "                   `lower --top MODULE DECODER.sv' checks one\n"
+           "                   standalone direct decoder cone; no file runs\n"
+           "                   the vendored public demo\n"
            "  --prove          transport: decide each Tier-1 entry against the\n"
            "                   child alone, in the same run, and write the\n"
            "                   verdict into its `proof:' line and into\n"
@@ -215,6 +237,11 @@ struct Invocation {
     // specification files; for freex, the rewritten netlist. Everything else
     // any command prints is a log.
     std::string outPath;
+    bool unifiedResultLayout = false;
+    bool lower = false;
+    std::size_t lowerConeCap = 2000;
+    double lowerTimeoutSeconds = 60;
+    std::string explainProperty;
     // `--log': where transport writes its machine-readable record. The
     // experiment reads this; the tool's product never depends on it.
     std::string logDir;
@@ -259,6 +286,14 @@ struct Invocation {
     // is the default and the whole of the default behaviour -- with no name
     // here, not one line of prove/SbyEngine.cpp is reached and the run writes
     // the files it wrote before the flag existed.
+    // `--redeem FILE': the redemption pass (Leiqi, 2026-08-13). Decide ONLY
+    // the landings the file names -- the frozen ledgers' unknowns -- at the
+    // big budget, batched per instance context, whole-design landings
+    // attempted in-process. See prove/Redemption.h. Uncommitted measurement
+    // driver; the production pass is untouched when the flag is absent.
+    std::string redeemTargets;
+    double redeemSharedMemoryGb = 0;
+    double redeemDeadlineEpoch = 0;
     std::string escalate;
     double escalateTimeoutSeconds = 600;
     double escalateMemoryGb = 32;
@@ -373,6 +408,12 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.proveTimeoutSeconds = std::stod(next());
         } else if (arg == "--prove-memory") {
             invocation.proveMemoryGb = std::stod(next());
+        } else if (arg == "--redeem") {
+            invocation.redeemTargets = next();
+        } else if (arg == "--redeem-shared-memory") {
+            invocation.redeemSharedMemoryGb = std::stod(next());
+        } else if (arg == "--redeem-deadline") {
+            invocation.redeemDeadlineEpoch = std::stod(next());
         } else if (arg == "--scout-bound") {
             invocation.scoutBound = std::stoul(next());
         } else if (arg == "--scout-timeout") {
@@ -395,6 +436,16 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.traceSignals = std::stoul(next());
         } else if (arg == "--out") {
             invocation.outPath = next();
+        } else if (arg == "--result-layout") {
+            invocation.unifiedResultLayout = true;
+        } else if (arg == "--lower") {
+            invocation.lower = true;
+        } else if (arg == "--no-lower") {
+            invocation.lower = false;
+        } else if (arg == "--lower-cone-cap") {
+            invocation.lowerConeCap = std::stoul(next());
+        } else if (arg == "--lower-timeout") {
+            invocation.lowerTimeoutSeconds = std::stod(next());
         } else if (arg == "--log") {
             invocation.logDir = next();
         } else if (arg == "--blind") {
@@ -418,6 +469,9 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.options.defines.push_back(arg.substr(2));
         } else if (!arg.empty() && arg[0] == '-') {
             throw std::runtime_error("unknown option " + arg);
+        } else if (invocation.command == "explain" &&
+                   invocation.explainProperty.empty()) {
+            invocation.explainProperty = arg;
         } else {
             invocation.options.files.push_back(arg);
         }
@@ -765,6 +819,170 @@ std::string boundarySpecPath(const veval::frontend::ElaborateOptions& options) {
     return {};
 }
 
+std::string jsonEscape(const std::string& text) {
+    std::string escaped;
+    for (char ch : text) {
+        if (ch == '\\' || ch == '"') escaped += '\\';
+        if (ch == '\n') escaped += "\\n";
+        else escaped += ch;
+    }
+    return escaped;
+}
+
+std::string shellQuote(const std::string& text) {
+    std::string quoted = "'";
+    for (char ch : text)
+        quoted += ch == '\'' ? "'\\''" : std::string(1, ch);
+    return quoted + "'";
+}
+
+std::string commandOutput(const std::string& command) {
+    std::string output;
+    auto* pipe = popen(command.c_str(), "r");
+    if (pipe == nullptr) return output;
+    char buffer[256];
+    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) output += buffer;
+    pclose(pipe);
+    while (!output.empty() && (output.back() == '\n' || output.back() == '\r'))
+        output.pop_back();
+    return output;
+}
+
+std::string readText(const std::filesystem::path& path) {
+    std::ifstream file(path);
+    if (!file) return {};
+    return {std::istreambuf_iterator<char>(file),
+            std::istreambuf_iterator<char>()};
+}
+
+std::string sha256(const std::string& path) {
+    if (path.empty()) return {};
+    const auto output = commandOutput("sha256sum -- " + shellQuote(path));
+    const auto space = output.find(' ');
+    return space == std::string::npos ? output : output.substr(0, space);
+}
+
+std::string utcTimestamp() {
+    const auto now = std::chrono::system_clock::to_time_t(
+        std::chrono::system_clock::now());
+    std::tm value{};
+    gmtime_r(&now, &value);
+    std::ostringstream out;
+    out << std::put_time(&value, "%Y-%m-%dT%H:%M:%SZ");
+    return out.str();
+}
+
+void writeUnifiedResultMetadata(
+    const Invocation& invocation, const std::string& boundaryFile,
+    const std::map<std::string, std::size_t>& counts) {
+    const auto root = std::filesystem::path(invocation.outPath);
+    const auto bench = root.filename().string();
+    std::filesystem::create_directories(root);
+
+    std::ofstream readme(root / "README.md");
+    readme << "# " << bench << " result\n\n"
+           << "- `products/` contains the Tier-1 module products.\n"
+           << "- `tier2/` contains the unchanged Tier-2 notes.\n"
+           << "- `by-verdict/` contains one rendered file per landing.\n"
+           << "- `manifest.json` records this run's inputs and budgets.\n\n"
+           << "The machine-readable ledger is under `log/" << bench
+           << "/`.\n";
+
+    const auto netlist = invocation.options.files.empty()
+                             ? std::string()
+                             : invocation.options.files.back();
+    const auto revision = commandOutput("git rev-parse HEAD 2>/dev/null");
+    std::ofstream manifest(root / "manifest.json");
+    manifest << "{\n"
+             << "  \"schema\": \"consflow-result/1\",\n"
+             << "  \"binary_revision\": \"" << jsonEscape(revision)
+             << "\",\n"
+             << "  \"timestamp\": \"" << utcTimestamp() << "\",\n"
+             << "  \"inputs\": {\"spec\": \"" << jsonEscape(boundaryFile)
+             << "\", \"spec_sha256\": \"" << sha256(boundaryFile)
+             << "\", \"netlist\": \"" << jsonEscape(netlist)
+             << "\", \"netlist_sha256\": \"" << sha256(netlist)
+             << "\"},\n"
+             << "  \"budgets\": {\"prove_timeout_s\": "
+             << invocation.proveTimeoutSeconds << ", \"prove_memory_gb\": "
+             << invocation.proveMemoryGb << ", \"scout_bound\": "
+             << invocation.scoutBound << ", \"lower_cone_cap\": "
+             << invocation.lowerConeCap << ", \"lower_timeout_s\": "
+             << invocation.lowerTimeoutSeconds << "},\n"
+             << "  \"flags\": {\"prove\": "
+             << (invocation.prove ? "true" : "false")
+             << ", \"escalate\": \"" << jsonEscape(invocation.escalate)
+             << "\", \"validate_premises\": "
+             << (invocation.validatePremises ? "true" : "false")
+             << ", \"lower\": " << (invocation.lower ? "true" : "false")
+             << "},\n"
+             << "  \"counts\": {";
+    bool first = true;
+    for (const auto& [verdict, count] : counts) {
+        if (!first) manifest << ", ";
+        manifest << "\"" << jsonEscape(verdict) << "\": " << count;
+        first = false;
+    }
+    manifest << "}\n}\n";
+
+    const auto legacy = root.parent_path() / (bench + "Spec");
+    std::error_code error;
+    if (std::filesystem::is_symlink(legacy, error))
+        std::filesystem::remove(legacy, error);
+    if (!std::filesystem::exists(legacy, error)) {
+        const auto target = std::filesystem::relative(root / "products",
+                                                       legacy.parent_path(), error);
+        std::filesystem::create_directory_symlink(
+            error ? root / "products" : target, legacy, error);
+    }
+}
+
+std::filesystem::path loweringDriver(const Invocation& invocation) {
+    const auto local = std::filesystem::current_path() /
+                       "lower/bin/consflow-lower";
+    if (std::filesystem::exists(local)) return local;
+    const auto executable = std::filesystem::absolute(invocation.program);
+    const auto besideBuild = executable.parent_path().parent_path() /
+                             "lower/bin/consflow-lower";
+    if (std::filesystem::exists(besideBuild)) return besideBuild;
+    throw std::runtime_error(
+        "cannot find lower/bin/consflow-lower; run veval from its checkout");
+}
+
+void attachLoweringProvenance(
+    const std::vector<veval::transport::Transport>& transports,
+    veval::prove::VerdictMap& verdicts) {
+    for (const auto& transport : transports) {
+        if (transport.flowEdges.empty()) continue;
+        const auto key = veval::transport::proofKey(
+            transport.instance, transport.property);
+        auto found = verdicts.find(key);
+        if (found == verdicts.end()) continue;
+        found->second.route = veval::transport::loweringRoute(transport);
+        found->second.evidenceOrigin = transport.evidenceOrigin;
+        for (auto edge = transport.flowEdges.rbegin();
+             edge != transport.flowEdges.rend(); ++edge)
+            if (edge->kind == "lowered") {
+                found->second.loweringRecord = edge->record;
+                break;
+            }
+    }
+}
+
+void attachLoweringProvenance(
+    const veval::transport::Transport& transport,
+    veval::transport::ProofLine& line) {
+    if (transport.flowEdges.empty()) return;
+    line.route = veval::transport::loweringRoute(transport);
+    line.evidenceOrigin = transport.evidenceOrigin;
+    for (auto edge = transport.flowEdges.rbegin();
+         edge != transport.flowEdges.rend(); ++edge)
+        if (edge->kind == "lowered") {
+            line.loweringRecord = edge->record;
+            break;
+        }
+}
+
 // `--escalate-ladder prove:5,prove:10,bmc:25' as stages.
 //
 // On the command line rather than compiled in, for exactly the reason the two
@@ -899,6 +1117,118 @@ veval::prove::SbyOptions sbyOptions(const Invocation& invocation) {
     return options;
 }
 
+int runLower(const Invocation& invocation) {
+    const auto output = invocation.outPath.empty()
+                            ? std::filesystem::path("lowering.json")
+                            : std::filesystem::path(invocation.outPath);
+    auto command = shellQuote(loweringDriver(invocation).string());
+    if (invocation.options.files.empty()) {
+        command += " --demo";
+    } else {
+        if (invocation.options.files.size() != 1 || invocation.options.top.empty())
+            throw std::runtime_error(
+                "veval lower with a decoder needs exactly one file and --top MODULE");
+        command += " --cone " + shellQuote(invocation.options.files.front()) +
+                   " --module " + shellQuote(invocation.options.top);
+    }
+    command += " --out " + shellQuote(output.string()) + " --cone-cap " +
+               std::to_string(invocation.lowerConeCap) + " --timeout " +
+               std::to_string(invocation.lowerTimeoutSeconds);
+    return std::system(command.c_str()) == 0 ? 0 : 1;
+}
+
+int runExplain(const Invocation& invocation) {
+    if (invocation.logDir.empty())
+        throw std::runtime_error("veval explain needs --log DIR");
+    if (invocation.explainProperty.empty())
+        throw std::runtime_error("veval explain needs a property name");
+
+    const auto log = std::filesystem::path(invocation.logDir);
+    const auto records = readText(log / "lowering.json");
+    std::cout << "source: " << invocation.explainProperty << "\n";
+    if (records.empty()) {
+        std::cout << "no lowering records under " << log.string() << "\n";
+        return 0;
+    }
+
+    const auto quoted = jsonEscape(invocation.explainProperty);
+    const auto needle = "\"source_property\": \"" + quoted + "\"";
+    const auto field = [](const std::string& object, const std::string& name) {
+        const std::regex expression("\\\"" + name +
+                                    "\\\": \\\"([^\\\"]*)\\\"");
+        std::smatch match;
+        return std::regex_search(object, match, expression)
+                   ? match[1].str()
+                   : std::string();
+    };
+    std::size_t at = 0;
+    std::size_t found = 0;
+    while ((at = records.find(needle, at)) != std::string::npos) {
+        auto begin = records.rfind("\n  {", at);
+        if (begin != std::string::npos) begin++;
+        else begin = records.rfind("{", at);
+        const auto end = records.find("\n  }", at);
+        const auto object = records.substr(
+            begin, end == std::string::npos ? std::string::npos : end - begin);
+        const auto id = field(object, "id");
+        const auto module = field(object, "module");
+        const auto instance = field(object, "instance");
+        const std::regex obligation(
+            "\\\"obligation\\\": \\{[\\s\\S]*?\\\"status\\\": \\\"([^\\\"]*)\\\",\\s*\\\"time_s\\\": ([0-9.]+)");
+        std::smatch obligationStatus;
+        std::regex_search(object, obligationStatus, obligation);
+        std::cout << "  binding -> lowered(" << id << " @ " << instance
+                  << " : " << module << ", cvc5 "
+                  << (obligationStatus.empty() ? "unchecked"
+                                               : obligationStatus[1].str());
+        if (!obligationStatus.empty())
+            std::cout << " " << obligationStatus[2].str() << " s";
+        std::cout << ") -> binding\n";
+        at += needle.size();
+        found++;
+    }
+    if (found == 0) std::cout << "no checked lowered edge for this source\n";
+
+    const auto recordNeedle = "\"evidence_origin\": \"" + quoted + "\"";
+    std::ifstream transportRows(log / "transport.json");
+    std::string row;
+    std::size_t landings = 0;
+    while (std::getline(transportRows, row)) {
+        if (row.find(recordNeedle) == std::string::npos) continue;
+        const auto property = field(row, "property");
+        const auto instance = field(row, "instance");
+        const auto module = field(row, "module");
+        std::cout << "  landing: " << property << " @ " << instance
+                  << " : " << module << " (role: "
+                  << (row.find("\"assume_here\": true") == std::string::npos
+                          ? "assert"
+                          : "assume")
+                  << ")\n";
+        landings++;
+    }
+    if (landings == 0)
+        std::cout << "  landing: no recovered transport record\n";
+
+    std::ifstream verdictRows(log / "verdicts.json");
+    std::size_t verdictCount = 0;
+    while (std::getline(verdictRows, row)) {
+        if (row.find(recordNeedle) == std::string::npos) continue;
+        const auto property = field(row, "property");
+        const auto instance = field(row, "instance");
+        std::cout << "  verdict: " << property << " @ " << instance
+                  << " = " << field(row, "status") << "\n"
+                  << "    premises: " << field(row, "premise_tier") << "\n"
+                  << "    detail: " << field(row, "detail") << "\n";
+        const auto trace = field(row, "trace");
+        std::cout << "    trace: "
+                  << (trace.empty() ? "none recorded" : trace) << "\n";
+        verdictCount++;
+    }
+    if (verdictCount == 0)
+        std::cout << "  verdict: no matching proof record\n";
+    return 0;
+}
+
 int runTransport(const Invocation& invocation) {
     // Checked before a single edge is walked, for the same reason ruling 8's
     // gate is: a bad escalation invocation should cost an elaboration, not an
@@ -911,6 +1241,11 @@ int runTransport(const Invocation& invocation) {
         throw std::runtime_error(
             "--validate-premises writes premise_validation.json into the "
             "run's log directory; give --log DIR");
+    if (invocation.lower && invocation.logDir.empty())
+        throw std::runtime_error(
+            "--lower writes lowering.json beside transport.json; give --log DIR");
+    if (invocation.unifiedResultLayout && invocation.outPath.empty())
+        throw std::runtime_error("--result-layout needs --out Result/<bench>");
 
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
@@ -939,6 +1274,52 @@ int runTransport(const Invocation& invocation) {
         design.transitionSystem(), edges);
     auto transports = veval::transport::transportAll(set, edges, aliases,
                                                      attribution, blackboxes);
+    veval::transport::LoweringSummary lowering;
+    if (invocation.lower) {
+        veval::transport::LoweringOptions loweringOptions;
+        loweringOptions.enabled = true;
+        loweringOptions.coneCap = invocation.lowerConeCap;
+        loweringOptions.timeoutSeconds = invocation.lowerTimeoutSeconds;
+        loweringOptions.driverPath = loweringDriver(invocation).string();
+        loweringOptions.inputFiles = invocation.options.files;
+        const auto loweringRoot = invocation.logDir.empty()
+                                      ? std::filesystem::temp_directory_path()
+                                      : std::filesystem::path(invocation.logDir);
+        loweringOptions.recordPath =
+            std::filesystem::absolute(loweringRoot / "lowering.json").string();
+        lowering = veval::transport::fuseLowering(
+            set, transports, edges, aliases, attribution, blackboxes,
+            loweringOptions);
+        std::cerr << "lowering: " << lowering.candidates
+                  << " candidate edges (blocked-by-logic) -- "
+                  << lowering.full << " full (obligations proved), "
+                  << lowering.partial << " partial, " << lowering.failed
+                  << " failed";
+        if (!lowering.reasons.empty()) {
+            std::vector<std::pair<std::size_t, std::string>> reasons;
+            for (const auto& [reason, count] : lowering.reasons)
+                reasons.emplace_back(count, reason);
+            std::sort(reasons.begin(), reasons.end(),
+                      [](const auto& left, const auto& right) {
+                          return left.first != right.first
+                                     ? left.first > right.first
+                                     : left.second < right.second;
+                      });
+            std::cerr << " (top reasons: ";
+            for (std::size_t i = 0; i < reasons.size() && i != 3; i++)
+                std::cerr << (i == 0 ? "" : ", ") << reasons[i].second
+                          << " (" << reasons[i].first << ")";
+            std::cerr << ")";
+        }
+        std::cerr << "; " << lowering.recovered
+                  << " landing(s) now reachable\n";
+        if (!invocation.logDir.empty()) {
+            std::filesystem::create_directories(invocation.logDir);
+            std::ofstream record(
+                std::filesystem::path(invocation.logDir) / "lowering.json");
+            record << lowering.recordsJson;
+        }
+    }
 
     // THE GUARD, at transport time and before anything is written: an
     // authored `assume' over a net the design itself drives. It changes
@@ -1034,8 +1415,28 @@ int runTransport(const Invocation& invocation) {
             veval::prove::wholeDesignInstance(edges);
         proveOptions.environment = environment;
 
-        auto fresh =
-            veval::prove::proveProducts(transports, proveOptions, std::cerr);
+        veval::prove::VerdictMap fresh;
+        if (!invocation.redeemTargets.empty()) {
+            // THE REDEMPTION PASS. Only the named landings are decided;
+            // everything else in the record (read back above from the log
+            // directory this run was pointed at) survives untouched, so the
+            // written verdicts.json is frozen-union-redeemed by construction.
+            veval::prove::RedemptionOptions redemption;
+            redemption.base = proveOptions;
+            redemption.targetsPath = invocation.redeemTargets;
+            redemption.sharedMemoryGb = invocation.redeemSharedMemoryGb;
+            redemption.deadlineEpoch = invocation.redeemDeadlineEpoch;
+            if (!invocation.logDir.empty())
+                redemption.ledgerPath =
+                    (std::filesystem::path(invocation.logDir) /
+                     "redemption.jsonl")
+                        .string();
+            fresh = veval::prove::redeemProducts(transports, redemption,
+                                                 std::cerr);
+        } else {
+            fresh =
+                veval::prove::proveProducts(transports, proveOptions, std::cerr);
+        }
 
         // WHAT THE ENGINE WAS ASKED, stored with what it answered. The
         // fingerprint of the property text as the product prints it: on a
@@ -1130,6 +1531,7 @@ int runTransport(const Invocation& invocation) {
         auto found = verdicts.find(key);
         if (found != verdicts.end()) found->second.premiseTier = tier;
     }
+    attachLoweringProvenance(transports, verdicts);
 
     if (invocation.prove && !verdictsPath.empty()) {
         std::filesystem::create_directories(invocation.logDir);
@@ -1153,7 +1555,16 @@ int runTransport(const Invocation& invocation) {
     if (!invocation.outPath.empty()) {
         namespacet ns(design.transitionSystem().symbol_table);
         veval::transport::ModuleSpecOptions productOptions;
-        productOptions.outDir = invocation.outPath;
+        const auto resultRoot = std::filesystem::path(invocation.outPath);
+        const auto productsDir = invocation.unifiedResultLayout
+                                     ? resultRoot / "products"
+                                     : resultRoot;
+        productOptions.outDir = productsDir.string();
+        if (invocation.unifiedResultLayout) {
+            productOptions.tier2Dir = (resultRoot / "tier2").string();
+            productOptions.tier2Reference = "../tier2";
+            productOptions.productReferenceFromTier2 = "../products";
+        }
         productOptions.boundary = invocation.options.top;
         productOptions.boundarySpecPath = boundarySpecPath(invocation.options);
         // How many properties the boundary states -- reset contracts NOT
@@ -1220,6 +1631,37 @@ int runTransport(const Invocation& invocation) {
         if (stats.stale != 0)
             std::cerr << "removed " << stats.stale
                       << " file(s) left by an earlier run\n";
+
+        if (invocation.unifiedResultLayout) {
+            veval::prove::VerdictMap viewVerdicts;
+            for (const auto& transport : transports) {
+                if (!veval::transport::isTier1(transport)) continue;
+                const auto key = veval::transport::proofKey(
+                    transport.instance, transport.property);
+                if (invocation.prove) {
+                    const auto found = verdicts.find(key);
+                    viewVerdicts[key] = found == verdicts.end()
+                                            ? veval::transport::ProofLine{
+                                                  "unknown", "not attempted: no verdict record"}
+                                            : found->second;
+                } else {
+                    viewVerdicts[key] = {"unattempted",
+                                         "not attempted: --prove was not requested"};
+                }
+                attachLoweringProvenance(transport, viewVerdicts[key]);
+            }
+            veval::prove::ResultWriterOptions view;
+            view.resultDir = resultRoot.string();
+            view.productsDir = productsDir.string();
+            view.repositoryRoot = std::filesystem::current_path().string();
+            view.benchmark = resultRoot.filename().string();
+            view.legacyLayout = false;
+            const auto counts = veval::prove::writeByVerdict(viewVerdicts, view);
+            writeUnifiedResultMetadata(invocation,
+                                       productOptions.boundarySpecPath, counts);
+            std::cerr << "wrote native by-verdict view to "
+                      << (resultRoot / "by-verdict").string() << "\n";
+        }
     }
 
     // The LOG: the machine-readable record the experiment reads. The same
@@ -1522,10 +1964,22 @@ int main(int argc, char** argv) {
                 "and derived premises are what it validates; `" +
                 invocation.command + "' has none");
 
+        if (invocation.lower && invocation.command != "transport")
+            throw std::runtime_error(
+                "--lower belongs to `transport'; use `veval lower' for the "
+                "standalone ConsFlow demo");
+        if (invocation.unifiedResultLayout &&
+            invocation.command != "transport")
+            throw std::runtime_error(
+                "--result-layout belongs to `transport', which writes the "
+                "result tree");
+
         if (invocation.command == "freex") return runFreeX(invocation);
         if (invocation.command == "sigma") return runSigma(invocation);
         if (invocation.command == "contracts") return runContracts(invocation);
         if (invocation.command == "automaton") return runAutomaton(invocation);
+        if (invocation.command == "lower") return runLower(invocation);
+        if (invocation.command == "explain") return runExplain(invocation);
         if (invocation.command == "transport") return runTransport(invocation);
         if (invocation.command == "reach") return runReach(invocation);
         if (invocation.command == "prove") return runProve(invocation);

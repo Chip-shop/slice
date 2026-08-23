@@ -1,0 +1,117 @@
+# ConsFlow
+
+Automated constraint flow for ISA-to-SIMD instruction decoding verification using formal methods.
+
+## What It Does
+
+ConsFlow takes SystemVerilog decode and validity functions from ISA2SV and:
+1. **Symbolically evaluates** decode functions → extracts ISA→SIMD bit mappings
+2. **Extracts constraints** from validity functions → atomic boolean constraints
+3. **Translates constraints** from ISA domain to SIMD domain using the mapping
+4. **Generates VCF proofs** (VC Formal) to formally verify correctness
+
+## Quick Start
+
+```bash
+# Run on default benchmark (op83dve)
+python3 main.py
+
+# Run on specific opcode
+python3 main.py op83dve         # Full pipeline (decode + validity + proofs)
+python3 main.py op48dve --map   # Mapping only (skip validity/constraints)
+
+# Query constraints for a specific SIMD field
+python3 main.py op83dve --query num_partitions
+python3 main.py op83dve --query all    # Query all SIMD fields
+
+# Run all benchmarks
+python3 main.py all
+
+# Using Makefile
+make run                    # Run all benchmarks
+make run op83dve            # Run single benchmark
+make clean                  # Remove results and log files
+make test                   # Run unit tests
+
+# Run VCF proofs (requires synopsys/vc_static)
+module load synopsys/vc_static
+cd result/op83dve/proof/map && make run
+```
+
+## Pipeline
+
+```
+SV decode function  → Symbolic Eval → Forward Map → Reverse Map → VCF Map Proof
+SV validity function → Symbolic Eval → Constraint Split → Translation → VCF Constraint Proof
+```
+
+### Four Proof Categories
+- **proof/map/**: Forward mapping — `assert instr_simd[H:L] == f(instr_isa)`
+- **proof/reverse_map/**: Reverse mapping — `assert source == dest` + ternary implications
+- **proof/constraints/**: Constraint translation — `assume ISA constraints, assert SIMD constraints`
+- **proof/field_map/**: Field-level mapping — per-field translation assertions
+
+## Directory Structure
+
+```
+ConsFlow/
+├── main.py                  # Entry point — run with pipeline_id
+├── Makefile                 # Build targets: run, clean, test, help
+├── TODO                     # Status overview
+├── Readme                   # This file
+├── benchmark/
+│   ├── benchmark.md         # Proof status for all opcodes
+│   └── mariana/op{N}{eng}/  # Decoder + validity files per opcode
+├── lib/                     # Shared SV packages (tpb_pkg, tpb_isa_pkg, isa2sv)
+├── src/
+│   ├── Simulator.py         # Symbolic evaluator
+│   ├── Context.py           # Global context entry point
+│   ├── Analyzer.py          # Analysis entry point
+│   ├── util.py              # Logging and utilities
+│   ├── expr/                # Expression system (variable, operand, literal, etc.)
+│   ├── context/             # SV compilation context (types, variables, assignments)
+│   ├── analyzer/            # Mapping, constraints, translation
+│   ├── generator/           # VCF proof generation (SVA + TCL + Makefile)
+├── result/{pipeline_id}/    # Per-benchmark outputs (gitignored)
+│   ├── symbolic_eval.txt
+│   ├── mapping.txt
+│   ├── isa_constraints.txt
+│   ├── simd_constraints.txt
+│   ├── summary.txt
+│   ├── query_*.txt          # Per-field query results
+│   └── proof/{map,reverse_map,constraints,field_map}/
+├── test/                    # Unit tests
+├── tasks/                   # Project management
+│   ├── Task.md              # Current work + known limitations
+│   ├── Bugs/Bug-{N}.md     # Individual bug reports
+│   ├── History.md           # Development log
+│   └── Project.md           # Architecture docs
+├── material/                # Reference materials
+└── prompt/                  # AI assistant context (gitignored)
+```
+
+## Dependencies
+
+- **Python 3.11**: `/tools/python/python/3.11.3/bin/python3.11`
+- **pyslang**: Python bindings for slang SV parser
+- **VC Formal (Synopsys)**: `module load synopsys/vc_static`
+
+## Known Limitations
+
+These SV constructs cause false assertions in generated proofs:
+
+1. **Ternary-dependent mapping (Bug-4)** — Ternary decoder logic → unconditional SIMD assertions → falsifiable. Needs SVA implication. Affects: op2pe, op48dve.
+2. **Partially translated constraints (Bug-8)** — Unmapped ISA fields leak into SIMD assertions. Affects: op119act/dve, op120act/dve.
+3. **Union overlay disambiguation** — Overlapping union branches → wrong reverse-map entry. Affects: op2pe, op131dve, op132dve.
+
+## Benchmark Status
+
+See `benchmark/benchmark.md` for full proof results across 76 benchmarks (PE, ACT, DVE engines).
+
+## Tests
+
+```bash
+make test                          # Run all tests via Makefile
+cd test && make                    # Run all tests directly
+python3 -m pytest test/ -v         # Or with pytest
+```

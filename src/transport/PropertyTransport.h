@@ -331,6 +331,12 @@ struct Segment {
 };
 
 struct Transport {
+    struct FlowEdge {
+        std::string kind;
+        std::string record;
+        std::string detail;
+    };
+
     std::string property;
     // Carried from the monitor: what the specification author wrote.
     bool isAssumption = false;
@@ -507,6 +513,12 @@ struct Transport {
     // elaborationMismatch: without that check a proof can be about a
     // differently-parameterised copy and say so nowhere.
     InstanceEdge edge;
+
+    // The binding-only path predates this field and leaves it empty. A
+    // through-logic landing carries the checked lowering record(s) that
+    // changed its sentence before ordinary ownership transport resumed.
+    std::vector<FlowEdge> flowEdges;
+    std::string evidenceOrigin;
 
     // The signals that stopped the transport, for a one-line explanation.
     std::vector<std::string> unreachable() const;

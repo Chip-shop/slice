@@ -714,6 +714,14 @@ void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
         if (!line.escalatedFrom.empty())
             out << ", \"escalated_from\": \"" << escape(line.escalatedFrom)
                 << "\"";
+        if (!line.route.empty())
+            out << ", \"route\": \"" << escape(line.route) << "\"";
+        if (!line.loweringRecord.empty())
+            out << ", \"lowered\": true, \"lowering_record\": \""
+                << escape(line.loweringRecord) << "\"";
+        if (!line.evidenceOrigin.empty())
+            out << ", \"evidence_origin\": \""
+                << escape(line.evidenceOrigin) << "\"";
         out << "}";
         first = false;
     }
@@ -764,7 +772,8 @@ VerdictMap readVerdicts(std::istream& in) {
         at = end + 1;
 
         std::string instance, property, status, detail, content, environment,
-            trace, premiseTier, engine, escalatedFrom;
+            trace, premiseTier, engine, escalatedFrom, route, loweringRecord,
+            evidenceOrigin;
         if (!field(object, "instance", instance)) continue;
         if (!field(object, "property", property)) continue;
         if (!field(object, "status", status)) continue;
@@ -793,10 +802,15 @@ VerdictMap readVerdicts(std::istream& in) {
         // engine answered, and nothing was escalated.
         field(object, "engine", engine);
         field(object, "escalated_from", escalatedFrom);
+        field(object, "route", route);
+        field(object, "lowering_record", loweringRecord);
+        field(object, "evidence_origin", evidenceOrigin);
         verdicts[veval::transport::proofKey(instance, property)] = {
             status,        detail, content, environment,
             trace,         premiseTier,
-            engine,        escalatedFrom};
+            engine,        escalatedFrom,
+            route,         loweringRecord,
+            evidenceOrigin};
     }
     return verdicts;
 }
