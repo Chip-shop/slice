@@ -172,6 +172,9 @@ struct PremiseObligation {
     double seconds = 0;
     // The counterexample trace, written only for a refuted obligation.
     std::string trace;
+    // This planted premise belongs to a landing reached through a checked
+    // symbolic-evaluation edge.
+    bool belowSymEval = false;
 };
 
 struct PremiseValidationReport {
@@ -190,6 +193,7 @@ struct PremiseValidationReport {
     std::size_t refuted = 0;
     std::size_t unknown = 0;
     std::size_t unconstructible = 0;
+    std::size_t belowSymEval = 0;
 };
 
 // Enumerate every (planted premise, justifying context) pair from

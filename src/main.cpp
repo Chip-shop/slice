@@ -958,9 +958,41 @@ std::filesystem::path publicSymEvalCorpus(const Invocation& invocation) {
         "cannot find test/corpora/symeval/public_demo.sv from this checkout");
 }
 
+using SymEvalRecordIndex =
+    std::map<std::string, const veval::symbolic::Record*>;
+
+SymEvalRecordIndex symEvalRecordIndex(
+    const std::vector<veval::symbolic::Record>& records) {
+    SymEvalRecordIndex byId;
+    for (const auto& record : records) byId.emplace(record.id, &record);
+    return byId;
+}
+
+std::string symEvalAntecedents(
+    const veval::transport::Transport& transport,
+    const SymEvalRecordIndex& byId,
+    const std::string& landingTier) {
+    std::ostringstream out;
+    bool first = true;
+    for (const auto& edge : transport.flowEdges) {
+        if (edge.kind != "symeval") continue;
+        auto record = byId.find(edge.record);
+        if (record == byId.end()) continue;
+        if (!first) out << '\n';
+        first = false;
+        const auto& antecedent = record->second->antecedent;
+        out << antecedent.status << "/" << antecedent.tier << " -> tier "
+            << (landingTier.empty() ? "n/a" : landingTier) << " ("
+            << edge.record << ")";
+    }
+    return out.str();
+}
+
 void attachSymEvalProvenance(
     const std::vector<veval::transport::Transport>& transports,
-    veval::prove::VerdictMap& verdicts) {
+    veval::prove::VerdictMap& verdicts,
+    const std::vector<veval::symbolic::Record>& records) {
+    const auto byId = symEvalRecordIndex(records);
     for (const auto& transport : transports) {
         if (transport.flowEdges.empty()) continue;
         const auto key = veval::transport::proofKey(
@@ -975,12 +1007,16 @@ void attachSymEvalProvenance(
                 found->second.symEvalRecord = edge->record;
                 break;
             }
+        const auto antecedents = symEvalAntecedents(
+            transport, byId, found->second.premiseTier);
+        if (!antecedents.empty()) found->second.symEvalAntecedent = antecedents;
     }
 }
 
 void attachSymEvalProvenance(
     const veval::transport::Transport& transport,
-    veval::transport::ProofLine& line) {
+    veval::transport::ProofLine& line,
+    const SymEvalRecordIndex& byId) {
     if (transport.flowEdges.empty()) return;
     line.route = veval::transport::symEvalRoute(transport);
     line.evidenceOrigin = transport.evidenceOrigin;
@@ -990,6 +1026,9 @@ void attachSymEvalProvenance(
             line.symEvalRecord = edge->record;
             break;
         }
+    const auto antecedents = symEvalAntecedents(transport, byId,
+                                                line.premiseTier);
+    if (!antecedents.empty()) line.symEvalAntecedent = antecedents;
 }
 
 // `--escalate-ladder prove:5,prove:10,bmc:25' as stages.
@@ -1206,11 +1245,21 @@ int runExplain(const Invocation& invocation) {
             begin, end == std::string::npos ? std::string::npos : end - begin);
         const auto id = field(object, "id");
         const auto module = field(object, "module");
-        const auto instance = field(object, "instance");
+        const std::regex topInstance(
+            "\\n    \\\"instance\\\": (null|\\\"([^\\\"]*)\\\")");
+        std::smatch instanceMatch;
+        std::regex_search(object, instanceMatch, topInstance);
+        const auto instance = instanceMatch.size() > 2 && instanceMatch[2].matched
+                                  ? instanceMatch[2].str()
+                                  : std::string();
         const std::regex obligation(
             "\\\"obligation\\\": \\{[\\s\\S]*?\\\"status\\\": \\\"([^\\\"]*)\\\",\\s*\\\"time_s\\\": ([0-9.]+)");
+        const std::regex antecedent(
+            "\\\"antecedent\\\": \\{\\\"instance\\\": (null|\\\"([^\\\"]*)\\\"), \\\"property\\\": \\\"([^\\\"]*)\\\", \\\"role\\\": \\\"([^\\\"]*)\\\", \\\"status\\\": \\\"([^\\\"]*)\\\", \\\"tier\\\": \\\"([^\\\"]*)\\\"\\}");
         std::smatch obligationStatus;
+        std::smatch antecedentStatus;
         std::regex_search(object, obligationStatus, obligation);
+        std::regex_search(object, antecedentStatus, antecedent);
         std::cout << "  binding -> symeval(" << id << " @ " << instance
                   << " : " << module << ", cvc5 "
                   << (obligationStatus.empty() ? "unchecked"
@@ -1218,6 +1267,15 @@ int runExplain(const Invocation& invocation) {
         if (!obligationStatus.empty())
             std::cout << " " << obligationStatus[2].str() << " s";
         std::cout << ") -> binding\n";
+        if (!antecedentStatus.empty())
+            std::cout << "    antecedent: " << antecedentStatus[3].str()
+                      << " @ "
+                      << (antecedentStatus[2].matched
+                              ? antecedentStatus[2].str()
+                              : std::string("(top)"))
+                      << " (" << antecedentStatus[4].str() << ", "
+                      << antecedentStatus[5].str() << "/"
+                      << antecedentStatus[6].str() << ")\n";
         at += needle.size();
         found++;
     }
@@ -1347,12 +1405,6 @@ int runTransport(const Invocation& invocation) {
         }
         std::cerr << "; " << symEval.recovered
                   << " landing(s) now reachable\n";
-        if (!invocation.logDir.empty()) {
-            std::filesystem::create_directories(invocation.logDir);
-            std::ofstream record(
-                std::filesystem::path(invocation.logDir) / "symeval.json");
-            record << symEval.recordsJson;
-        }
     }
 
     // THE GUARD, at transport time and before anything is written: an
@@ -1556,6 +1608,9 @@ int runTransport(const Invocation& invocation) {
     namespacet dischargeNs(design.transitionSystem().symbol_table);
     auto discharge = veval::transport::dischargeReport(
         transports, verdicts, environmentFingerprint, dischargeNs);
+    if (invocation.symEval)
+        veval::transport::foldSymEvalPremiseTiers(
+            discharge, transports, verdicts, symEval.records);
 
     // WHAT EACH DECIDED VERDICT STOOD ON, written into the record beside it.
     // Additive: only the landings this run has a tier for are touched, so an
@@ -1565,7 +1620,7 @@ int runTransport(const Invocation& invocation) {
         auto found = verdicts.find(key);
         if (found != verdicts.end()) found->second.premiseTier = tier;
     }
-    attachSymEvalProvenance(transports, verdicts);
+    attachSymEvalProvenance(transports, verdicts, symEval.records);
 
     if (invocation.prove && !verdictsPath.empty()) {
         std::filesystem::create_directories(invocation.logDir);
@@ -1668,6 +1723,7 @@ int runTransport(const Invocation& invocation) {
 
         if (invocation.unifiedResultLayout) {
             veval::prove::VerdictMap viewVerdicts;
+            const auto symevalRecords = symEvalRecordIndex(symEval.records);
             for (const auto& transport : transports) {
                 if (!veval::transport::isTier1(transport)) continue;
                 const auto key = veval::transport::proofKey(
@@ -1682,7 +1738,8 @@ int runTransport(const Invocation& invocation) {
                     viewVerdicts[key] = {"unattempted",
                                          "not attempted: --prove was not requested"};
                 }
-                attachSymEvalProvenance(transport, viewVerdicts[key]);
+                attachSymEvalProvenance(transport, viewVerdicts[key],
+                                        symevalRecords);
             }
             veval::prove::ResultWriterOptions view;
             view.resultDir = resultRoot.string();
@@ -1703,6 +1760,16 @@ int runTransport(const Invocation& invocation) {
     // disagree.
     if (!invocation.logDir.empty()) {
         std::filesystem::create_directories(invocation.logDir);
+        if (invocation.symEval) {
+            symEval.recordsJson =
+                veval::symbolic::writeRecords(symEval.records);
+            auto symevalPath =
+                std::filesystem::path(invocation.logDir) / "symeval.json";
+            std::ofstream symevalFile(symevalPath);
+            symevalFile << symEval.recordsJson;
+            std::cerr << "wrote symeval record to " << symevalPath.string()
+                      << "\n";
+        }
         auto path =
             std::filesystem::path(invocation.logDir) / "transport.json";
         std::ofstream file(path);

@@ -41,6 +41,16 @@ struct Obligation {
     std::string witness;
 };
 
+// The source predicate that licenses a symbolic-evaluation edge. It is
+// filled after transport has settled its verdict and discharge reports.
+struct Antecedent {
+    std::string property;
+    std::string instance;
+    std::string role = "assert";
+    std::string status = "unknown";
+    std::string tier = "n/a";
+};
+
 struct Record {
     std::string id;
     std::string sourceProperty;
@@ -55,6 +65,7 @@ struct Record {
     std::string targetText;
     std::vector<Mapping> mappings;
     std::vector<std::string> strengthened;
+    Antecedent antecedent;
     Obligation obligation;
     std::string status = "failed";
     std::string reason;
@@ -72,6 +83,8 @@ struct Options {
 // cone relation and the proof that the substitution is sound.
 struct Request {
     std::string sourceProperty;
+    std::string antecedentProperty;
+    std::string antecedentInstance;
     std::string module;
     std::string instance;
     std::string x;

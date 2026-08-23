@@ -420,7 +420,9 @@ PremiseValidationReport validatePremises(
     // ancestor's own copy. Returns false after recording `unconstructible'.
     auto withContext = [&](Job& job, const std::string& context,
                            const transport::Transport* ancestorRow,
-                           bool needAncestorCopy) -> bool {
+                           bool needAncestorCopy,
+                           const transport::Transport* symevalSource = nullptr)
+                           -> bool {
         const bool isTop = context.empty() || context == top;
         job.record.context = isTop ? top : context;
         job.sharedModel =
@@ -433,22 +435,33 @@ PremiseValidationReport validatePremises(
             job.record.contextModule = options.design.top;
             job.topEnvironment = topEnvironment;
             if (needAncestorCopy) {
-                auto found = authored.find(job.record.property);
-                if (found == authored.end()) {
-                    job.record.verdict = "unconstructible";
-                    job.record.detail =
-                        "no authored entry of this name at the top boundary "
-                        "to justify the copy against";
-                    return false;
-                }
-                if (found->second->isAssumption) {
-                    // Already among the monitors every top-context attempt
-                    // is given.
-                    job.record.ancestorCopy = "in the context's premise set";
-                } else {
-                    job.extraAuthored = found->second;
+                if (symevalSource != nullptr) {
+                    // T was introduced at a sibling by a checked symeval
+                    // edge, rather than authored at the top. Its assertion
+                    // is the premise that licenses an ordinary copy below;
+                    // the edge's own semantic obligation is recorded in
+                    // symeval.json.
+                    job.extraRow = symevalSource;
                     job.record.ancestorCopy =
-                        "granted for this obligation (asserted-at-context)";
+                        "granted for this obligation (symeval source assertion)";
+                } else {
+                    auto found = authored.find(job.record.property);
+                    if (found == authored.end()) {
+                        job.record.verdict = "unconstructible";
+                        job.record.detail =
+                            "no authored entry of this name at the top boundary "
+                            "to justify the copy against";
+                        return false;
+                    }
+                    if (found->second->isAssumption) {
+                        // Already among the monitors every top-context attempt
+                        // is given.
+                        job.record.ancestorCopy = "in the context's premise set";
+                    } else {
+                        job.extraAuthored = found->second;
+                        job.record.ancestorCopy =
+                            "granted for this obligation (asserted-at-context)";
+                    }
                 }
             }
             return true;
@@ -507,6 +520,9 @@ PremiseValidationReport validatePremises(
             job.record.kind = "assume-copy";
             job.record.property = row.property;
             job.record.consumer = row.instance;
+            job.record.belowSymEval = std::any_of(
+                row.flowEdges.begin(), row.flowEdges.end(),
+                [](const auto& edge) { return edge.kind == "symeval"; });
             // The copy's OWN sentence, re-rendered: `sourceExpr' is the
             // string as the boundary author wrote it, and this record must
             // show the claim about the CONSUMER's nets -- the thing being
@@ -518,7 +534,18 @@ PremiseValidationReport validatePremises(
             const transport::Transport* ancestorRow =
                 context.empty() ? nullptr
                                 : landings[row.property][context];
-            if (!withContext(job, context, ancestorRow, true)) {
+            const transport::Transport* symevalSource = nullptr;
+            if (job.record.belowSymEval && context.empty())
+                for (const auto& candidate : transports)
+                    if (candidate.property == row.property &&
+                        candidate.instance != row.instance &&
+                        candidate.result != transport::TransportResult::Blocked &&
+                        !transport::usableAsAssumption(candidate) &&
+                        !candidate.flowEdges.empty()) {
+                        symevalSource = &candidate;
+                        break;
+                    }
+            if (!withContext(job, context, ancestorRow, true, symevalSource)) {
                 jobs.push_back(std::move(job));
                 continue;
             }
@@ -1187,6 +1214,7 @@ PremiseValidationReport validatePremises(
         else if (verdict == "refuted") report.refuted++;
         else if (verdict == "unconstructible") report.unconstructible++;
         else report.unknown++;
+        if (job.record.belowSymEval) report.belowSymEval++;
         report.obligations.push_back(job.record);
     }
 
@@ -1208,7 +1236,9 @@ void writeJson(const PremiseValidationReport& report, std::ostream& out) {
             << escape(record.obligation) << "\", \"verdict\": \""
             << escape(record.verdict) << "\", \"detail\": \""
             << escape(record.detail) << "\", \"seconds\": " << record.seconds
-            << ", \"trace\": \"" << escape(record.trace) << "\"}";
+            << ", \"trace\": \"" << escape(record.trace)
+            << "\", \"below_symeval\": "
+            << (record.belowSymEval ? "true" : "false") << "}";
         first = false;
     }
     out << "\n  ],\n  \"trust\": [\n";
@@ -1225,7 +1255,8 @@ void writeJson(const PremiseValidationReport& report, std::ostream& out) {
         << ", \"refuted\": " << report.refuted
         << ", \"unknown\": " << report.unknown
         << ", \"unconstructible\": " << report.unconstructible
-        << ", \"trust\": " << report.trust.size() << "}\n}\n";
+        << ", \"trust\": " << report.trust.size()
+        << ", \"below_symeval\": " << report.belowSymEval << "}\n}\n";
 }
 
 void writeSummary(const PremiseValidationReport& report, std::ostream& out,
@@ -1239,6 +1270,8 @@ void writeSummary(const PremiseValidationReport& report, std::ostream& out,
         << (report.trust.size() == 1 ? "y" : "ies")
         << " recorded as disclosed trust (no obligation: the environment is "
            "not ours to prove)\n";
+    out << "premise validation: " << report.belowSymEval
+        << " validated premise(s) below a symeval edge\n";
     if (!jsonPath.empty())
         out << "wrote premise validation record to " << jsonPath << "\n";
     // The refutations again, at the tail, where a reader of a long log looks:

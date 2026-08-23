@@ -60,8 +60,10 @@
 #                                test/tools/sby_check.py (the sby escalation
 #                                engine), native_result_check.py (the retained
 #                                by-verdict oracle over frozen read-only
-#                                ledgers), and symeval_check.py (the public
-#                                ConsFlow demo plus fused unit corpus). Unit
+#                                ledgers), symeval_check.py (the public
+#                                ConsFlow demo plus fused unit corpus), and
+#                                symeval_tier_check.py (antecedent premise
+#                                tiers through checked symeval routes). Unit
 #                                corpora only -- no benchmark is transported
 #                                here.
 #
@@ -112,7 +114,7 @@ PROVE_FLAGS += --prove-memory $(PROVE_MEMORY)
 endif
 endif
 
-.PHONY: build run table by-verdict symeval-test native-result-check test
+.PHONY: build run table by-verdict symeval-test symeval-tier-test native-result-check test
 
 build:
 	cmake --build build -j$(shell nproc)
@@ -156,6 +158,9 @@ endif
 symeval-test: build
 	python3 test/tools/symeval_check.py
 
+symeval-tier-test: build
+	python3 test/tools/symeval_tier_check.py
+
 native-result-check: build
 	python3 test/tools/native_result_check.py
 
@@ -178,4 +183,5 @@ test: build
 	python3 test/tools/sby_check.py
 	python3 test/tools/native_result_check.py
 	python3 test/tools/symeval_check.py
+	python3 test/tools/symeval_tier_check.py
 	python3 test/tools/symeval_parity_check.py

@@ -5,6 +5,7 @@
 #ifndef VEVAL_TRANSPORT_SYMBOLICEVAL_H
 #define VEVAL_TRANSPORT_SYMBOLICEVAL_H
 
+#include "../symbolic/SymbolicEvaluator.h"
 #include "PropertyTransport.h"
 
 #include <cstddef>
@@ -32,6 +33,7 @@ struct SymEvalSummary {
     std::size_t failed = 0;
     std::size_t recovered = 0;
     std::map<std::string, std::size_t> reasons;
+    std::vector<symbolic::Record> records;
     std::string recordsJson = "[]\n";
 };
 

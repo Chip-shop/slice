@@ -215,6 +215,8 @@ SymEvalSummary fuseSymEval(
         for (const auto& candidate : candidates) {
             symbolic::Request request;
             request.sourceProperty = candidate.source.origin;
+            request.antecedentProperty = candidate.source.monitor.property;
+            request.antecedentInstance = candidate.edge->instance;
             request.module = candidate.edge->module;
             request.instance = candidate.edge->instance;
             request.x = candidate.x;
@@ -247,6 +249,11 @@ SymEvalSummary fuseSymEval(
             evaluated.property = "symeval__" + safeLabel(candidate.source.origin) +
                                "__" + std::to_string(symEvalId++);
             evaluated.sourceExpr = candidate.targetText;
+            // T is an obligation of the module that drives y. S may have
+            // been authored as an environment assumption, but it remains a
+            // recorded antecedent of this derived assertion rather than
+            // turning T itself into an assumed copy everywhere downstream.
+            evaluated.isAssumption = false;
 
             automaton::MonitorSet one;
             one.monitors.push_back(evaluated);
@@ -282,7 +289,8 @@ SymEvalSummary fuseSymEval(
                              return left.depth < right.depth;
                          return left.instance < right.instance;
                      });
-    summary.recordsJson = symbolic::writeRecords(records);
+    summary.records = std::move(records);
+    summary.recordsJson = symbolic::writeRecords(summary.records);
     return summary;
 }
 

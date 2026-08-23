@@ -255,6 +255,9 @@ struct ProofLine {
     std::string route;
     std::string symEvalRecord;
     std::string evidenceOrigin;
+    // One settled antecedent fragment per symeval edge, rendered as
+    // `<status>/<tier> -> tier <landing tier> (record-id)'.
+    std::string symEvalAntecedent;
 };
 
 // Key for the verdict map: one landing is one (instance, property) pair.

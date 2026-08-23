@@ -1,10 +1,13 @@
 #include "Discharge.h"
 
+#include "../symbolic/SymbolicEvaluator.h"
+
 #include <util/namespace.h>
 
 #include <algorithm>
 #include <ostream>
 #include <set>
+#include <sstream>
 
 namespace veval {
 namespace transport {
@@ -46,6 +49,31 @@ const char* const kConditionalUndecided = "conditional-undecided";
 // refuted premise and a reader chasing an ungiven obligation are looking for
 // different things -- and because a table that merges them cannot be read.
 const char* const kConditionalGranted = "conditional-granted";
+
+int tierStrength(const std::string& tier) {
+    if (tier == kUnconditional) return 0;
+    if (tier == kConditionalGranted) return 1;
+    if (tier == kConditionalUndecided) return 2;
+    if (tier == kConditionalRefuted) return 3;
+    return 2;
+}
+
+std::string weakerTier(const std::string& left, const std::string& right) {
+    return tierStrength(right) > tierStrength(left) ? right : left;
+}
+
+void recountTiers(DischargeReport& report) {
+    report.unconditional = 0;
+    report.conditionalRefuted = 0;
+    report.conditionalUndecided = 0;
+    report.conditionalGranted = 0;
+    for (const auto& [key, tier] : report.premiseTier) {
+        if (tier == kUnconditional) report.unconditional++;
+        else if (tier == kConditionalRefuted) report.conditionalRefuted++;
+        else if (tier == kConditionalUndecided) report.conditionalUndecided++;
+        else if (tier == kConditionalGranted) report.conditionalGranted++;
+    }
+}
 
 // Does this landing carry an obligation an engine can be asked about?
 //
@@ -198,6 +226,7 @@ DischargeReport dischargeReport(
 
         if (assertCopy(transport)) {
             auto site = settle(transport);
+            site.property = transport.property;
             settled.emplace(proofKey(transport.instance, transport.property),
                             site);
             // Keyed by instance, so a property that reaches one instance by
@@ -329,6 +358,169 @@ DischargeReport dischargeReport(
     }
 
     return report;
+}
+
+void foldSymEvalPremiseTiers(
+    DischargeReport& report, const std::vector<Transport>& transports,
+    std::map<std::string, ProofLine>& verdicts,
+    std::vector<symbolic::Record>& records) {
+    // Source landings and the destinations of every checked symbolic edge are
+    // indexed once. A record can feed several transported landings, but a
+    // landing has one verdict key and therefore receives one weakest tier.
+    std::map<std::string, const Transport*> landing;
+    std::map<std::string, std::vector<const Transport*>> destinations;
+    for (const auto& transport : transports) {
+        if (transport.result != TransportResult::Blocked)
+            landing.emplace(proofKey(transport.instance, transport.property),
+                            &transport);
+        const auto key = proofKey(transport.instance, transport.property);
+        if (report.premiseTier.count(key) == 0) continue;
+        for (const auto& edge : transport.flowEdges)
+            if (edge.kind == "symeval" && !edge.record.empty())
+                destinations[edge.record].push_back(&transport);
+    }
+
+    std::map<std::string, symbolic::Record*> record;
+    for (auto& entry : records) record.emplace(entry.id, &entry);
+
+    // Settle one source predicate into the contribution it makes to a
+    // downstream proof. The source can itself be a symeval landing, so the
+    // caller repeats this after each newly-weakened destination tier.
+    auto settleAntecedent = [&](symbolic::Record& entry) {
+        auto& antecedent = entry.antecedent;
+        const auto sourceKey = proofKey(antecedent.instance,
+                                        antecedent.property);
+        auto source = landing.find(sourceKey);
+        if (source == landing.end()) {
+            antecedent.role = "assert";
+            antecedent.status = "unknown";
+            antecedent.tier = kConditionalUndecided;
+            return antecedent.tier;
+        }
+
+        const auto& row = *source->second;
+        if (usableAsAssumption(row)) {
+            antecedent.role = row.isAssumption ? "authored-assume" : "assume";
+            const auto* debt = report.at(row.instance, row.property);
+            if (debt == nullptr || debt->classification == kHostPromise) {
+                antecedent.status = kHostPromise;
+                antecedent.tier = kConditionalGranted;
+                return antecedent.tier;
+            }
+
+            antecedent.status = "assume-only";
+            if (debt->classification == kRefuted) {
+                antecedent.tier = kConditionalRefuted;
+                return antecedent.tier;
+            }
+            if (debt->classification != kProved) {
+                antecedent.tier = kConditionalUndecided;
+                return antecedent.tier;
+            }
+
+            bool foundOwnerTier = false;
+            std::string ownerTier = kUnconditional;
+            for (const auto& site : debt->discharge) {
+                if (site.status != kProved) continue;
+                auto owner = report.premiseTier.find(
+                    proofKey(site.instance, site.property.empty()
+                                                ? row.property
+                                                : site.property));
+                if (owner == report.premiseTier.end()) continue;
+                ownerTier = foundOwnerTier
+                                ? weakerTier(ownerTier, owner->second)
+                                : owner->second;
+                foundOwnerTier = true;
+            }
+            antecedent.tier = foundOwnerTier ? ownerTier
+                                               : kConditionalUndecided;
+            return antecedent.tier;
+        }
+
+        antecedent.role = "assert";
+        auto verdict = verdicts.find(sourceKey);
+        if (verdict == verdicts.end() || verdict->second.status != kProved) {
+            antecedent.status = verdict != verdicts.end() &&
+                                        verdict->second.status == kRefuted
+                                    ? kRefuted
+                                    : "unknown";
+            antecedent.tier = antecedent.status == kRefuted
+                                  ? kConditionalRefuted
+                                  : kConditionalUndecided;
+            return antecedent.tier;
+        }
+
+        antecedent.status = kProved;
+        auto tier = report.premiseTier.find(sourceKey);
+        antecedent.tier = tier == report.premiseTier.end()
+                              ? kUnconditional
+                              : tier->second;
+        return antecedent.tier;
+    };
+
+    // A later edge can take an earlier symeval result as its source. Folding
+    // to a fixed point propagates that earlier condition without revisiting
+    // an engine result or changing a verdict.
+    for (auto& entry : records) settleAntecedent(entry);
+    for (std::size_t pass = 0; pass <= records.size(); ++pass) {
+        bool changed = false;
+        for (const auto& [id, rows] : destinations) {
+            auto found = record.find(id);
+            if (found == record.end()) continue;
+            const auto contribution = settleAntecedent(*found->second);
+            for (const auto* row : rows) {
+                const auto key = proofKey(row->instance, row->property);
+                auto tier = report.premiseTier.find(key);
+                if (tier == report.premiseTier.end()) continue;
+                const auto folded = weakerTier(tier->second, contribution);
+                if (folded == tier->second) continue;
+                tier->second = folded;
+                changed = true;
+            }
+        }
+        if (!changed) break;
+    }
+
+    // Re-read each edge once from the fixed point so symeval.json names the
+    // settled antecedent, not the intermediate one encountered during the
+    // propagation loop.
+    for (auto& entry : records) settleAntecedent(entry);
+    recountTiers(report);
+
+    // The verdict detail and by-verdict rendering need one visible line per
+    // symeval edge. Keep the machine-readable fragment separate from the
+    // ordinary engine detail so both presentations use the same words.
+    std::map<std::string, std::vector<std::string>> annotations;
+    std::map<std::string, std::set<std::string>> seen;
+    for (const auto& transport : transports) {
+        const auto key = proofKey(transport.instance, transport.property);
+        auto tier = report.premiseTier.find(key);
+        if (tier == report.premiseTier.end()) continue;
+        for (const auto& edge : transport.flowEdges) {
+            if (edge.kind != "symeval") continue;
+            auto found = record.find(edge.record);
+            if (found == record.end()) continue;
+            const auto& antecedent = found->second->antecedent;
+            const auto annotation = antecedent.status + "/" + antecedent.tier +
+                                    " -> tier " + tier->second +
+                                    " (" + edge.record + ")";
+            if (seen[key].insert(annotation).second)
+                annotations[key].push_back(annotation);
+        }
+    }
+    for (const auto& [key, lines] : annotations) {
+        auto verdict = verdicts.find(key);
+        if (verdict == verdicts.end()) continue;
+        std::ostringstream joined;
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            if (i != 0) joined << '\n';
+            joined << lines[i];
+            verdict->second.detail +=
+                std::string(verdict->second.detail.empty() ? "" : "; ") +
+                "symeval antecedent: " + lines[i];
+        }
+        verdict->second.symEvalAntecedent = joined.str();
+    }
 }
 
 std::string dischargeSentence(const DischargeRecord& record) {

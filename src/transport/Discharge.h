@@ -130,6 +130,9 @@
 class namespacet;
 
 namespace veval {
+namespace symbolic {
+struct Record;
+}
 namespace transport {
 
 // One asserted copy of the property, and what an engine said about it.
@@ -144,6 +147,9 @@ struct DischargeSite {
     // never tell a reader different things about the same landing.
     std::string status;
     std::string detail;
+    // The asserted landing's own label. It can differ from the assumed
+    // copy's label when discharge paired equal boundary sentences.
+    std::string property;
 };
 
 // One assumed copy, and the debt behind it.
@@ -225,6 +231,14 @@ DischargeReport dischargeReport(
     const std::map<std::string, ProofLine>& verdicts,
     const std::map<std::string, std::string>& environmentFingerprint,
     const namespacet& ns);
+
+// Fold the settled antecedent of every symbolic-evaluation edge into the
+// existing premise tier. Verdict words stay untouched; only their derived
+// tier and explanatory detail are updated.
+void foldSymEvalPremiseTiers(
+    DischargeReport&, const std::vector<Transport>&,
+    std::map<std::string, ProofLine>&,
+    std::vector<symbolic::Record>&);
 
 // The `proof:' line body for an assumed copy: what the product prints in
 // place of a verdict it will never have. One function, so the file and the

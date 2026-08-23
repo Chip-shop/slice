@@ -458,6 +458,12 @@ Record baseRecord(const Request& request, const Cone& cone) {
     record.coneKind = cone.sequential ? "sequential" : "combinational";
     record.sourceText = request.sourceText;
     record.targetText = request.targetText;
+    record.antecedent.property = request.antecedentProperty.empty()
+                                     ? request.sourceProperty
+                                     : request.antecedentProperty;
+    record.antecedent.instance = request.antecedentInstance.empty()
+                                     ? request.instance
+                                     : request.antecedentInstance;
     return record;
 }
 
@@ -738,17 +744,22 @@ std::vector<StandaloneConstraint> readConstraints(
     return result;
 }
 
-// Schema "consflow-symeval/1": renamed from "consflow-lowering/2" when the
-// component itself was renamed from a "lowering" engine to a symbolic
-// evaluator (Leiqi's ruling, 2026-08-23); the field layout is unchanged, so
-// the version resets to /1 under the new schema name rather than continuing
-// the old counter.
+// Schema /2 adds the settled source predicate that licenses each symeval
+// edge. Its verdict and tier are populated by the discharge pass.
 std::string writeRecords(const std::vector<Record>& records) {
     std::ostringstream out;
     out << "[\n";
     for (std::size_t i = 0; i < records.size(); i++) {
         const auto& record = records[i];
         out << "  {\n"
+            << "    \"antecedent\": {\"instance\": ";
+        if (record.antecedent.instance.empty()) out << "null";
+        else out << "\"" << jsonEscape(record.antecedent.instance) << "\"";
+        out << ", \"property\": \"" << jsonEscape(record.antecedent.property)
+            << "\", \"role\": \"" << jsonEscape(record.antecedent.role)
+            << "\", \"status\": \"" << jsonEscape(record.antecedent.status)
+            << "\", \"tier\": \"" << jsonEscape(record.antecedent.tier)
+            << "\"},\n"
             << "    \"cone\": {\"cells\": " << record.cells
             << ", \"kind\": \"" << jsonEscape(record.coneKind)
             << "\", \"sha256\": \"" << jsonEscape(record.coneSha256)
@@ -773,7 +784,7 @@ std::string writeRecords(const std::vector<Record>& records) {
         else out << "\"" << jsonEscape(record.obligation.witness) << "\"";
         out << "},\n"
             << "    \"reason\": \"" << jsonEscape(record.reason) << "\",\n"
-            << "    \"schema\": \"consflow-symeval/1\",\n"
+            << "    \"schema\": \"consflow-symeval/2\",\n"
             << "    \"source_property\": \""
             << jsonEscape(record.sourceProperty) << "\",\n"
             << "    \"source_text\": \"" << jsonEscape(record.sourceText)

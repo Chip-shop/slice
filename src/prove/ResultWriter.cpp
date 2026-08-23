@@ -198,6 +198,12 @@ std::string entryText(const std::string& property, const std::string& instance,
         lines.push_back("// symeval:        yes");
         lines.push_back("// symeval record: " + verdict.symEvalRecord);
     }
+    if (!verdict.symEvalAntecedent.empty()) {
+        std::istringstream antecedents(verdict.symEvalAntecedent);
+        std::string antecedent;
+        while (std::getline(antecedents, antecedent))
+            lines.push_back("// symeval antecedent: " + antecedent);
+    }
 
     if (verdict.status == "refuted") {
         if (verdict.trace.empty()) {
