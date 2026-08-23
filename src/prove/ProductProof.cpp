@@ -716,9 +716,9 @@ void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
                 << "\"";
         if (!line.route.empty())
             out << ", \"route\": \"" << escape(line.route) << "\"";
-        if (!line.loweringRecord.empty())
-            out << ", \"lowered\": true, \"lowering_record\": \""
-                << escape(line.loweringRecord) << "\"";
+        if (!line.symEvalRecord.empty())
+            out << ", \"symeval\": true, \"symeval_record\": \""
+                << escape(line.symEvalRecord) << "\"";
         if (!line.evidenceOrigin.empty())
             out << ", \"evidence_origin\": \""
                 << escape(line.evidenceOrigin) << "\"";
@@ -772,7 +772,7 @@ VerdictMap readVerdicts(std::istream& in) {
         at = end + 1;
 
         std::string instance, property, status, detail, content, environment,
-            trace, premiseTier, engine, escalatedFrom, route, loweringRecord,
+            trace, premiseTier, engine, escalatedFrom, route, symEvalRecord,
             evidenceOrigin;
         if (!field(object, "instance", instance)) continue;
         if (!field(object, "property", property)) continue;
@@ -803,13 +803,13 @@ VerdictMap readVerdicts(std::istream& in) {
         field(object, "engine", engine);
         field(object, "escalated_from", escalatedFrom);
         field(object, "route", route);
-        field(object, "lowering_record", loweringRecord);
+        field(object, "symeval_record", symEvalRecord);
         field(object, "evidence_origin", evidenceOrigin);
         verdicts[veval::transport::proofKey(instance, property)] = {
             status,        detail, content, environment,
             trace,         premiseTier,
             engine,        escalatedFrom,
-            route,         loweringRecord,
+            route,         symEvalRecord,
             evidenceOrigin};
     }
     return verdicts;

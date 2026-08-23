@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 VEVAL = ROOT / "build" / "veval"
 ORACLE = ROOT / "lower" / "bin" / "consflow-lower"
 ORACLE_MAIN = ROOT / "lower" / "main.py"
-SELF_AUTHORED = ROOT / "test" / "corpora" / "lowering" / "self_authored.sv"
-SNAPSHOT = ROOT / "test" / "corpora" / "lowering" / "parity_snapshot.json"
+SELF_AUTHORED = ROOT / "test" / "corpora" / "symeval" / "self_authored.sv"
+SNAPSHOT = ROOT / "test" / "corpora" / "symeval" / "parity_snapshot.json"
 
 
 def run(args, cwd=ROOT):
@@ -43,12 +43,12 @@ def forward(record):
 
 def native_records(work):
     demo = work / "native-demo.json"
-    run([VEVAL, "lower", "--out", demo])
+    run([VEVAL, "symeval", "--out", demo])
     public = json.loads(demo.read_text())
     authored = []
     for index in range(1, 10):
         output = work / f"native-{index}.json"
-        run([VEVAL, "lower", "--top", f"lowering_parity_{index}",
+        run([VEVAL, "symeval", "--top", f"symeval_parity_{index}",
              SELF_AUTHORED, "--out", output])
         authored.append(json.loads(output.read_text())[0])
     return public, authored
@@ -113,7 +113,7 @@ def check_python_authored(work, native):
         request.append({
             "id": f"parity:{index}",
             "source_property": f"parity:{index}",
-            "module": f"lowering_parity_{index}",
+            "module": f"symeval_parity_{index}",
             "instance": None,
             "x": ["raw"], "y": ["decoded"], "width": 1,
             "cone": str(SELF_AUTHORED), "source_text": "raw",
@@ -138,16 +138,16 @@ def check_python_authored(work, native):
 def main():
     check(VEVAL.exists(), "missing build/veval")
     snapshot = json.loads(SNAPSHOT.read_text())
-    with tempfile.TemporaryDirectory(prefix="veval-lowering-parity-") as temp:
+    with tempfile.TemporaryDirectory(prefix="veval-symeval-parity-") as temp:
         work = Path(temp)
         public, authored = native_records(work)
         check_snapshot(public, authored, snapshot)
         if ORACLE.exists() and ORACLE_MAIN.exists():
             check_python_public(work, snapshot)
             check_python_authored(work, authored)
-            print("lowering parity: PASS (Python oracle 2+9; native snapshot retained)")
+            print("symeval parity: PASS (Python oracle 2+9; native snapshot retained)")
         else:
-            print("lowering parity: PASS (Python oracle retired; N4 snapshot retained)")
+            print("symeval parity: PASS (Python oracle retired; N4 snapshot retained)")
 
 
 if __name__ == "__main__":

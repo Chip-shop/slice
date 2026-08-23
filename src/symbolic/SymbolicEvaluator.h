@@ -1,7 +1,10 @@
-// Native semantic lowering over veval's elaborated transition-system IR.
+// Symbolic evaluation of a module's input-output relation over veval's
+// elaborated transition-system IR. "Lowering" is the paper's term for the
+// phenomenon this discharges (see docs/report.md); the mechanism here is
+// symbolic evaluation of the module's combinational cone.
 
-#ifndef VEVAL_LOWER_NATIVELOWERING_H
-#define VEVAL_LOWER_NATIVELOWERING_H
+#ifndef VEVAL_SYMBOLIC_SYMBOLICEVALUATOR_H
+#define VEVAL_SYMBOLIC_SYMBOLICEVALUATOR_H
 
 #include <util/irep.h>
 
@@ -17,7 +20,7 @@ namespace veval {
 namespace transport {
 struct InstanceEdge;
 }
-namespace lower {
+namespace symbolic {
 
 struct BitRange {
     std::size_t high = 0;
@@ -94,13 +97,14 @@ struct StandaloneConstraint {
     bool falseTarget = false;
 };
 
-// Lower one candidate from an instantiated module. `edge' carries the
-// elaborated local equations, not source text or a second parser.
-Record lower(const transition_systemt&, const transport::InstanceEdge&,
-             const Request&, const Options&);
+// Symbolically evaluate one candidate from an instantiated module. `edge'
+// carries the elaborated local equations, not source text or a second parser.
+Record evaluateEdge(const transition_systemt&, const transport::InstanceEdge&,
+                    const Request&, const Options&);
 
-// Lower one direct top-level decoder cone. It uses the same evaluator and
-// obligation checker as transport, with a null instance in the record.
+// Symbolically evaluate one direct top-level decoder cone. It uses the same
+// evaluator and obligation checker as transport, with a null instance in the
+// record.
 Record standalone(const transition_systemt&, const std::string& module,
                   const StandaloneConstraint&, const Options&);
 
@@ -109,10 +113,10 @@ Record standalone(const transition_systemt&, const std::string& module,
 std::vector<StandaloneConstraint> readConstraints(
     const std::filesystem::path&);
 
-// Stable, sorted-key JSON for lowering.json and standalone output.
+// Stable, sorted-key JSON for symeval.json and standalone output.
 std::string writeRecords(const std::vector<Record>&);
 
-}  // namespace lower
+}  // namespace symbolic
 }  // namespace veval
 
-#endif  // VEVAL_LOWER_NATIVELOWERING_H
+#endif  // VEVAL_SYMBOLIC_SYMBOLICEVALUATOR_H

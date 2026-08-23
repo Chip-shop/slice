@@ -253,7 +253,7 @@ struct ProofLine {
     // Provenance for a landing that used a ConsFlow through-logic edge.
     // Empty means the existing binding-only route.
     std::string route;
-    std::string loweringRecord;
+    std::string symEvalRecord;
     std::string evidenceOrigin;
 };
 

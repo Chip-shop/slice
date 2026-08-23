@@ -194,9 +194,9 @@ std::string entryText(const std::string& property, const std::string& instance,
         lines.push_back("// route:          " + verdict.route);
     if (!verdict.evidenceOrigin.empty())
         lines.push_back("// evidence_origin: " + verdict.evidenceOrigin);
-    if (!verdict.loweringRecord.empty()) {
-        lines.push_back("// lowered:        yes");
-        lines.push_back("// lowering record: " + verdict.loweringRecord);
+    if (!verdict.symEvalRecord.empty()) {
+        lines.push_back("// symeval:        yes");
+        lines.push_back("// symeval record: " + verdict.symEvalRecord);
     }
 
     if (verdict.status == "refuted") {

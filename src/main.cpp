@@ -12,11 +12,11 @@
 #include "frontend/ElaboratedDesign.h"
 #include "frontend/FreeDontCare.h"
 #include "frontend/InstanceHarness.h"
-#include "lower/NativeLowering.h"
+#include "symbolic/SymbolicEvaluator.h"
 #include "transport/Certificate.h"
 #include "transport/ConnectionMap.h"
 #include "transport/Discharge.h"
-#include "transport/Lowering.h"
+#include "transport/SymbolicEval.h"
 #include "transport/ModuleSpec.h"
 #include "prove/Environment.h"
 #include "prove/MonitorProof.h"
@@ -61,8 +61,9 @@ void usage() {
            "                   model a PROVED verdict must come from\n"
            "  automaton        print each property as a monitor automaton\n"
            "  transport        push each property down each instantiation edge\n"
-           "  lower            lower a standalone decoder with the native engine\n"
-           "  explain          show the checked lowering chain for one property\n"
+           "  symeval          symbolically evaluate a standalone decoder\n"
+           "  explain          show the checked symbolic-evaluation chain for\n"
+           "                   one property\n"
            "  contracts        emit the environment contracts sigma already\n"
            "                   states -- tied-off inputs. Not broadcast intent\n"
            "                   and never counted with it\n"
@@ -106,12 +107,14 @@ void usage() {
            "  --result-layout  transport: write the unified Result layout\n"
            "                   (products/, tier2/, by-verdict/, README.md and\n"
            "                   manifest.json) below --out\n"
-           "  --lower          transport: enable checked through-logic lowering\n"
-           "  --no-lower       transport: keep binding-only transport (default)\n"
-           "  --lower-cone-cap N  maximum combinational cone cells (default 2000)\n"
-           "  --lower-timeout S  seconds for one lowering obligation (default 60)\n"
-           "  --lower-crosscheck  compare cvc5 with the native identity checker\n"
-           "  --constraints FILE  lower: bit-mapping constraints (`x[hi:lo] ->\n"
+           "  --symeval        transport: enable checked through-logic symbolic\n"
+           "                   evaluation\n"
+           "  --no-symeval     transport: keep binding-only transport (default)\n"
+           "  --symeval-cone-cap N  maximum combinational cone cells (default 2000)\n"
+           "  --symeval-timeout S  seconds for one symbolic-evaluation obligation\n"
+           "                   (default 60)\n"
+           "  --symeval-crosscheck  compare cvc5 with the native identity checker\n"
+           "  --constraints FILE  symeval: bit-mapping constraints (`x[hi:lo] ->\n"
            "                   y[hi:lo]' or `x -> false'); no file uses the\n"
            "                   public native corpus\n"
            "  --prove          transport: decide each Tier-1 entry against the\n"
@@ -240,11 +243,11 @@ struct Invocation {
     // any command prints is a log.
     std::string outPath;
     bool unifiedResultLayout = false;
-    bool lower = false;
-    std::size_t lowerConeCap = 2000;
-    double lowerTimeoutSeconds = 60;
-    bool lowerCrosscheck = false;
-    std::string lowerConstraints;
+    bool symEval = false;
+    std::size_t symEvalConeCap = 2000;
+    double symEvalTimeoutSeconds = 60;
+    bool symEvalCrosscheck = false;
+    std::string symEvalConstraints;
     std::string explainProperty;
     // `--log': where transport writes its machine-readable record. The
     // experiment reads this; the tool's product never depends on it.
@@ -442,18 +445,18 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.outPath = next();
         } else if (arg == "--result-layout") {
             invocation.unifiedResultLayout = true;
-        } else if (arg == "--lower") {
-            invocation.lower = true;
-        } else if (arg == "--no-lower") {
-            invocation.lower = false;
-        } else if (arg == "--lower-cone-cap") {
-            invocation.lowerConeCap = std::stoul(next());
-        } else if (arg == "--lower-timeout") {
-            invocation.lowerTimeoutSeconds = std::stod(next());
-        } else if (arg == "--lower-crosscheck") {
-            invocation.lowerCrosscheck = true;
+        } else if (arg == "--symeval") {
+            invocation.symEval = true;
+        } else if (arg == "--no-symeval") {
+            invocation.symEval = false;
+        } else if (arg == "--symeval-cone-cap") {
+            invocation.symEvalConeCap = std::stoul(next());
+        } else if (arg == "--symeval-timeout") {
+            invocation.symEvalTimeoutSeconds = std::stod(next());
+        } else if (arg == "--symeval-crosscheck") {
+            invocation.symEvalCrosscheck = true;
         } else if (arg == "--constraints") {
-            invocation.lowerConstraints = next();
+            invocation.symEvalConstraints = next();
         } else if (arg == "--log") {
             invocation.logDir = next();
         } else if (arg == "--blind") {
@@ -913,15 +916,15 @@ void writeUnifiedResultMetadata(
              << "  \"budgets\": {\"prove_timeout_s\": "
              << invocation.proveTimeoutSeconds << ", \"prove_memory_gb\": "
              << invocation.proveMemoryGb << ", \"scout_bound\": "
-             << invocation.scoutBound << ", \"lower_cone_cap\": "
-             << invocation.lowerConeCap << ", \"lower_timeout_s\": "
-             << invocation.lowerTimeoutSeconds << "},\n"
+             << invocation.scoutBound << ", \"symeval_cone_cap\": "
+             << invocation.symEvalConeCap << ", \"symeval_timeout_s\": "
+             << invocation.symEvalTimeoutSeconds << "},\n"
              << "  \"flags\": {\"prove\": "
              << (invocation.prove ? "true" : "false")
              << ", \"escalate\": \"" << jsonEscape(invocation.escalate)
              << "\", \"validate_premises\": "
              << (invocation.validatePremises ? "true" : "false")
-             << ", \"lower\": " << (invocation.lower ? "true" : "false")
+             << ", \"symeval\": " << (invocation.symEval ? "true" : "false")
              << "},\n"
              << "  \"counts\": {";
     bool first = true;
@@ -944,18 +947,18 @@ void writeUnifiedResultMetadata(
     }
 }
 
-std::filesystem::path publicLoweringCorpus(const Invocation& invocation) {
+std::filesystem::path publicSymEvalCorpus(const Invocation& invocation) {
     const std::vector<std::filesystem::path> candidates = {
-        std::filesystem::current_path() / "test/corpora/lowering/public_demo.sv",
+        std::filesystem::current_path() / "test/corpora/symeval/public_demo.sv",
         std::filesystem::absolute(invocation.program).parent_path().parent_path() /
-            "test/corpora/lowering/public_demo.sv"};
+            "test/corpora/symeval/public_demo.sv"};
     for (const auto& candidate : candidates)
         if (std::filesystem::exists(candidate)) return candidate;
     throw std::runtime_error(
-        "cannot find test/corpora/lowering/public_demo.sv from this checkout");
+        "cannot find test/corpora/symeval/public_demo.sv from this checkout");
 }
 
-void attachLoweringProvenance(
+void attachSymEvalProvenance(
     const std::vector<veval::transport::Transport>& transports,
     veval::prove::VerdictMap& verdicts) {
     for (const auto& transport : transports) {
@@ -964,27 +967,27 @@ void attachLoweringProvenance(
             transport.instance, transport.property);
         auto found = verdicts.find(key);
         if (found == verdicts.end()) continue;
-        found->second.route = veval::transport::loweringRoute(transport);
+        found->second.route = veval::transport::symEvalRoute(transport);
         found->second.evidenceOrigin = transport.evidenceOrigin;
         for (auto edge = transport.flowEdges.rbegin();
              edge != transport.flowEdges.rend(); ++edge)
-            if (edge->kind == "lowered") {
-                found->second.loweringRecord = edge->record;
+            if (edge->kind == "symeval") {
+                found->second.symEvalRecord = edge->record;
                 break;
             }
     }
 }
 
-void attachLoweringProvenance(
+void attachSymEvalProvenance(
     const veval::transport::Transport& transport,
     veval::transport::ProofLine& line) {
     if (transport.flowEdges.empty()) return;
-    line.route = veval::transport::loweringRoute(transport);
+    line.route = veval::transport::symEvalRoute(transport);
     line.evidenceOrigin = transport.evidenceOrigin;
     for (auto edge = transport.flowEdges.rbegin();
          edge != transport.flowEdges.rend(); ++edge)
-        if (edge->kind == "lowered") {
-            line.loweringRecord = edge->record;
+        if (edge->kind == "symeval") {
+            line.symEvalRecord = edge->record;
             break;
         }
 }
@@ -1123,14 +1126,14 @@ veval::prove::SbyOptions sbyOptions(const Invocation& invocation) {
     return options;
 }
 
-int runLower(const Invocation& invocation) {
+int runSymEval(const Invocation& invocation) {
     const auto output = invocation.outPath.empty()
-                            ? std::filesystem::path("lowering.json")
+                            ? std::filesystem::path("symeval.json")
                             : std::filesystem::path(invocation.outPath);
     auto options = invocation.options;
-    std::filesystem::path constraints = invocation.lowerConstraints;
+    std::filesystem::path constraints = invocation.symEvalConstraints;
     if (options.files.empty()) {
-        const auto corpus = publicLoweringCorpus(invocation);
+        const auto corpus = publicSymEvalCorpus(invocation);
         options.files = {corpus.string()};
         options.top = "demo_decode";
         if (constraints.empty())
@@ -1138,32 +1141,32 @@ int runLower(const Invocation& invocation) {
     }
     if (options.files.size() != 1 || options.top.empty())
         throw std::runtime_error(
-            "veval lower needs exactly one decoder file and --top MODULE");
+            "veval symeval needs exactly one decoder file and --top MODULE");
 
     auto design = veval::frontend::ElaboratedDesign::elaborate(options);
-    veval::lower::Options loweringOptions;
-    loweringOptions.coneCap = invocation.lowerConeCap;
-    loweringOptions.timeoutSeconds = invocation.lowerTimeoutSeconds;
-    loweringOptions.crosscheck = invocation.lowerCrosscheck;
-    loweringOptions.evidenceDirectory = output.parent_path() /
-                                      "lowering-obligations";
-    const auto constraintsToRun = veval::lower::readConstraints(constraints);
-    std::vector<veval::lower::Record> records;
+    veval::symbolic::Options symbolicOptions;
+    symbolicOptions.coneCap = invocation.symEvalConeCap;
+    symbolicOptions.timeoutSeconds = invocation.symEvalTimeoutSeconds;
+    symbolicOptions.crosscheck = invocation.symEvalCrosscheck;
+    symbolicOptions.evidenceDirectory = output.parent_path() /
+                                      "symeval-obligations";
+    const auto constraintsToRun = veval::symbolic::readConstraints(constraints);
+    std::vector<veval::symbolic::Record> records;
     for (const auto& constraint : constraintsToRun)
-        records.push_back(veval::lower::standalone(
-            design.transitionSystem(), options.top, constraint, loweringOptions));
+        records.push_back(veval::symbolic::standalone(
+            design.transitionSystem(), options.top, constraint, symbolicOptions));
     std::filesystem::create_directories(output.parent_path().empty()
                                             ? std::filesystem::path(".")
                                             : output.parent_path());
     std::ofstream recordFile(output);
     if (!recordFile)
-        throw std::runtime_error("cannot write lowering record " + output.string());
-    recordFile << veval::lower::writeRecords(records);
+        throw std::runtime_error("cannot write symeval record " + output.string());
+    recordFile << veval::symbolic::writeRecords(records);
     const auto full = std::count_if(records.begin(), records.end(),
                                     [](const auto& record) {
                                         return record.status == "full";
                                     });
-    std::cerr << "lowering: standalone " << records.size() << " candidate edge(s) -- "
+    std::cerr << "symeval: standalone " << records.size() << " candidate edge(s) -- "
               << full << " full (obligations proved)\n";
     return 0;
 }
@@ -1175,10 +1178,10 @@ int runExplain(const Invocation& invocation) {
         throw std::runtime_error("veval explain needs a property name");
 
     const auto log = std::filesystem::path(invocation.logDir);
-    const auto records = readText(log / "lowering.json");
+    const auto records = readText(log / "symeval.json");
     std::cout << "source: " << invocation.explainProperty << "\n";
     if (records.empty()) {
-        std::cout << "no lowering records under " << log.string() << "\n";
+        std::cout << "no symeval records under " << log.string() << "\n";
         return 0;
     }
 
@@ -1208,7 +1211,7 @@ int runExplain(const Invocation& invocation) {
             "\\\"obligation\\\": \\{[\\s\\S]*?\\\"status\\\": \\\"([^\\\"]*)\\\",\\s*\\\"time_s\\\": ([0-9.]+)");
         std::smatch obligationStatus;
         std::regex_search(object, obligationStatus, obligation);
-        std::cout << "  binding -> lowered(" << id << " @ " << instance
+        std::cout << "  binding -> symeval(" << id << " @ " << instance
                   << " : " << module << ", cvc5 "
                   << (obligationStatus.empty() ? "unchecked"
                                                : obligationStatus[1].str());
@@ -1218,7 +1221,7 @@ int runExplain(const Invocation& invocation) {
         at += needle.size();
         found++;
     }
-    if (found == 0) std::cout << "no checked lowered edge for this source\n";
+    if (found == 0) std::cout << "no checked symeval edge for this source\n";
 
     const auto recordNeedle = "\"evidence_origin\": \"" + quoted + "\"";
     std::ifstream transportRows(log / "transport.json");
@@ -1272,9 +1275,9 @@ int runTransport(const Invocation& invocation) {
         throw std::runtime_error(
             "--validate-premises writes premise_validation.json into the "
             "run's log directory; give --log DIR");
-    if (invocation.lower && invocation.logDir.empty())
+    if (invocation.symEval && invocation.logDir.empty())
         throw std::runtime_error(
-            "--lower writes lowering.json beside transport.json; give --log DIR");
+            "--symeval writes symeval.json beside transport.json; give --log DIR");
     if (invocation.unifiedResultLayout && invocation.outPath.empty())
         throw std::runtime_error("--result-layout needs --out Result/<bench>");
 
@@ -1305,30 +1308,30 @@ int runTransport(const Invocation& invocation) {
         design.transitionSystem(), edges);
     auto transports = veval::transport::transportAll(set, edges, aliases,
                                                      attribution, blackboxes);
-    veval::transport::LoweringSummary lowering;
-    if (invocation.lower) {
-        veval::transport::LoweringOptions loweringOptions;
-        loweringOptions.enabled = true;
-        loweringOptions.coneCap = invocation.lowerConeCap;
-        loweringOptions.timeoutSeconds = invocation.lowerTimeoutSeconds;
-        loweringOptions.crosscheck = invocation.lowerCrosscheck;
-        const auto loweringRoot = invocation.logDir.empty()
+    veval::transport::SymEvalSummary symEval;
+    if (invocation.symEval) {
+        veval::transport::SymEvalOptions symEvalOptions;
+        symEvalOptions.enabled = true;
+        symEvalOptions.coneCap = invocation.symEvalConeCap;
+        symEvalOptions.timeoutSeconds = invocation.symEvalTimeoutSeconds;
+        symEvalOptions.crosscheck = invocation.symEvalCrosscheck;
+        const auto symEvalRoot = invocation.logDir.empty()
                                       ? std::filesystem::temp_directory_path()
                                       : std::filesystem::path(invocation.logDir);
-        loweringOptions.evidenceDirectory = std::filesystem::absolute(
-            loweringRoot / "lowering-obligations").string();
-        lowering = veval::transport::fuseLowering(
+        symEvalOptions.evidenceDirectory = std::filesystem::absolute(
+            symEvalRoot / "symeval-obligations").string();
+        symEval = veval::transport::fuseSymEval(
             design.transitionSystem(), set, transports, edges, aliases, attribution,
             blackboxes,
-            loweringOptions);
-        std::cerr << "lowering: " << lowering.candidates
+            symEvalOptions);
+        std::cerr << "symeval: " << symEval.candidates
                   << " candidate edges (blocked-by-logic) -- "
-                  << lowering.full << " full (obligations proved), "
-                  << lowering.partial << " partial, " << lowering.failed
+                  << symEval.full << " full (obligations proved), "
+                  << symEval.partial << " partial, " << symEval.failed
                   << " failed";
-        if (!lowering.reasons.empty()) {
+        if (!symEval.reasons.empty()) {
             std::vector<std::pair<std::size_t, std::string>> reasons;
-            for (const auto& [reason, count] : lowering.reasons)
+            for (const auto& [reason, count] : symEval.reasons)
                 reasons.emplace_back(count, reason);
             std::sort(reasons.begin(), reasons.end(),
                       [](const auto& left, const auto& right) {
@@ -1342,13 +1345,13 @@ int runTransport(const Invocation& invocation) {
                           << " (" << reasons[i].first << ")";
             std::cerr << ")";
         }
-        std::cerr << "; " << lowering.recovered
+        std::cerr << "; " << symEval.recovered
                   << " landing(s) now reachable\n";
         if (!invocation.logDir.empty()) {
             std::filesystem::create_directories(invocation.logDir);
             std::ofstream record(
-                std::filesystem::path(invocation.logDir) / "lowering.json");
-            record << lowering.recordsJson;
+                std::filesystem::path(invocation.logDir) / "symeval.json");
+            record << symEval.recordsJson;
         }
     }
 
@@ -1562,7 +1565,7 @@ int runTransport(const Invocation& invocation) {
         auto found = verdicts.find(key);
         if (found != verdicts.end()) found->second.premiseTier = tier;
     }
-    attachLoweringProvenance(transports, verdicts);
+    attachSymEvalProvenance(transports, verdicts);
 
     if (invocation.prove && !verdictsPath.empty()) {
         std::filesystem::create_directories(invocation.logDir);
@@ -1679,7 +1682,7 @@ int runTransport(const Invocation& invocation) {
                     viewVerdicts[key] = {"unattempted",
                                          "not attempted: --prove was not requested"};
                 }
-                attachLoweringProvenance(transport, viewVerdicts[key]);
+                attachSymEvalProvenance(transport, viewVerdicts[key]);
             }
             veval::prove::ResultWriterOptions view;
             view.resultDir = resultRoot.string();
@@ -1995,19 +1998,19 @@ int main(int argc, char** argv) {
                 "and derived premises are what it validates; `" +
                 invocation.command + "' has none");
 
-        if (invocation.lower && invocation.command != "transport")
+        if (invocation.symEval && invocation.command != "transport")
             throw std::runtime_error(
-                "--lower belongs to `transport'; use `veval lower' for the "
+                "--symeval belongs to `transport'; use `veval symeval' for the "
                 "standalone ConsFlow demo");
-        if (!invocation.lowerConstraints.empty() &&
-            invocation.command != "lower")
+        if (!invocation.symEvalConstraints.empty() &&
+            invocation.command != "symeval")
             throw std::runtime_error(
-                "--constraints belongs to `lower', whose standalone decoder "
+                "--constraints belongs to `symeval', whose standalone decoder "
                 "mode owns those predicates");
-        if (invocation.lowerCrosscheck && invocation.command != "lower" &&
+        if (invocation.symEvalCrosscheck && invocation.command != "symeval" &&
             invocation.command != "transport")
             throw std::runtime_error(
-                "--lower-crosscheck belongs to `lower' or `transport --lower'");
+                "--symeval-crosscheck belongs to `symeval' or `transport --symeval'");
         if (invocation.unifiedResultLayout &&
             invocation.command != "transport")
             throw std::runtime_error(
@@ -2018,7 +2021,7 @@ int main(int argc, char** argv) {
         if (invocation.command == "sigma") return runSigma(invocation);
         if (invocation.command == "contracts") return runContracts(invocation);
         if (invocation.command == "automaton") return runAutomaton(invocation);
-        if (invocation.command == "lower") return runLower(invocation);
+        if (invocation.command == "symeval") return runSymEval(invocation);
         if (invocation.command == "explain") return runExplain(invocation);
         if (invocation.command == "transport") return runTransport(invocation);
         if (invocation.command == "reach") return runReach(invocation);

@@ -515,8 +515,8 @@ struct Transport {
     InstanceEdge edge;
 
     // The binding-only path predates this field and leaves it empty. A
-    // through-logic landing carries the checked lowering record(s) that
-    // changed its sentence before ordinary ownership transport resumed.
+    // through-logic landing carries the checked symbolic-evaluation record(s)
+    // that changed its sentence before ordinary ownership transport resumed.
     std::vector<FlowEdge> flowEdges;
     std::string evidenceOrigin;
 

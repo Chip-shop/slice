@@ -1,7 +1,9 @@
-// Lowering: checked through-logic edges for transport.
+// Symbolic evaluation: checked through-logic edges for transport. "Lowering"
+// is the paper's term for the phenomenon fused in here; the mechanism is the
+// symbolic evaluator in src/symbolic/.
 
-#ifndef VEVAL_TRANSPORT_LOWERING_H
-#define VEVAL_TRANSPORT_LOWERING_H
+#ifndef VEVAL_TRANSPORT_SYMBOLICEVAL_H
+#define VEVAL_TRANSPORT_SYMBOLICEVAL_H
 
 #include "PropertyTransport.h"
 
@@ -15,7 +17,7 @@ class transition_systemt;
 namespace veval {
 namespace transport {
 
-struct LoweringOptions {
+struct SymEvalOptions {
     bool enabled = false;
     std::size_t coneCap = 2000;
     double timeoutSeconds = 60;
@@ -23,7 +25,7 @@ struct LoweringOptions {
     std::string evidenceDirectory;
 };
 
-struct LoweringSummary {
+struct SymEvalSummary {
     std::size_t candidates = 0;
     std::size_t full = 0;
     std::size_t partial = 0;
@@ -33,18 +35,19 @@ struct LoweringSummary {
     std::string recordsJson = "[]\n";
 };
 
-// Add checked, identity-cone lowerings to the transport list. Normal binding
-// transport is never changed: failed records leave blocked rows in place.
-LoweringSummary fuseLowering(
+// Add checked, identity-cone symbolic-evaluation edges to the transport
+// list. Normal binding transport is never changed: failed records leave
+// blocked rows in place.
+SymEvalSummary fuseSymEval(
     const transition_systemt&, const automaton::MonitorSet&, std::vector<Transport>&,
     const std::vector<InstanceEdge>&,
     const std::map<irep_idt, irep_idt>&, const Attribution&,
-    const BlackboxSet&, const LoweringOptions&);
+    const BlackboxSet&, const SymEvalOptions&);
 
 // Render a provenance chain for verdict records and the human-facing view.
-std::string loweringRoute(const Transport&);
+std::string symEvalRoute(const Transport&);
 
 }  // namespace transport
 }  // namespace veval
 
-#endif  // VEVAL_TRANSPORT_LOWERING_H
+#endif  // VEVAL_TRANSPORT_SYMBOLICEVAL_H

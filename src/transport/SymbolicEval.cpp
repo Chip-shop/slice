@@ -1,7 +1,7 @@
-#include "Lowering.h"
+#include "SymbolicEval.h"
 
 #include "../frontend/ElaboratedDesign.h"
-#include "../lower/NativeLowering.h"
+#include "../symbolic/SymbolicEvaluator.h"
 
 #include <ebmc/transition_system.h>
 #include <util/bitvector_types.h>
@@ -89,9 +89,9 @@ void annotateBlocked(std::vector<Transport>& transports,
             transport.result != TransportResult::Blocked)
             continue;
         for (auto& fate : transport.fates)
-            if (!fate.reached && fate.blockedBy.find("lowering failed") ==
+            if (!fate.reached && fate.blockedBy.find("symeval failed") ==
                                    std::string::npos)
-                fate.blockedBy += "; lowering failed — " + reason;
+                fate.blockedBy += "; symeval failed — " + reason;
     }
 }
 
@@ -120,7 +120,7 @@ bool wasBlocked(const std::vector<Transport>& transports,
                        });
 }
 
-std::string detail(const InstanceEdge& edge, const lower::Record& record) {
+std::string detail(const InstanceEdge& edge, const symbolic::Record& record) {
     std::ostringstream out;
     out << edge.instance << ", " << record.obligation.engine << " proved "
         << std::fixed << std::setprecision(1) << record.obligation.timeSeconds
@@ -130,13 +130,13 @@ std::string detail(const InstanceEdge& edge, const lower::Record& record) {
 
 }  // namespace
 
-std::string loweringRoute(const Transport& transport) {
+std::string symEvalRoute(const Transport& transport) {
     if (transport.flowEdges.empty()) return {};
     std::ostringstream out;
     out << "binding";
     for (const auto& edge : transport.flowEdges) {
-        if (edge.kind != "lowered") continue;
-        out << " \xE2\x86\x92 lowered(" << edge.record;
+        if (edge.kind != "symeval") continue;
+        out << " \xE2\x86\x92 symeval(" << edge.record;
         if (!edge.detail.empty()) out << " @ " << edge.detail;
         else out << ", cvc5 proved";
         out << ")";
@@ -145,12 +145,12 @@ std::string loweringRoute(const Transport& transport) {
     return out.str();
 }
 
-LoweringSummary fuseLowering(
+SymEvalSummary fuseSymEval(
     const transition_systemt& system, const automaton::MonitorSet& set,
     std::vector<Transport>& transports, const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases, const Attribution& attribution,
-    const BlackboxSet& blackboxes, const LoweringOptions& options) {
-    LoweringSummary summary;
+    const BlackboxSet& blackboxes, const SymEvalOptions& options) {
+    SymEvalSummary summary;
     if (!options.enabled) return summary;
 
     std::vector<WorkItem> frontier;
@@ -159,8 +159,8 @@ LoweringSummary fuseLowering(
 
     std::set<std::string> seen;
     std::set<std::string> recovered;
-    std::vector<lower::Record> records;
-    std::size_t loweredId = 1;
+    std::vector<symbolic::Record> records;
+    std::size_t symEvalId = 1;
     for (std::size_t pass = 0; pass != 3 && !frontier.empty(); pass++) {
         std::vector<Candidate> candidates;
         for (const auto& item : frontier) {
@@ -213,7 +213,7 @@ LoweringSummary fuseLowering(
 
         std::vector<WorkItem> next;
         for (const auto& candidate : candidates) {
-            lower::Request request;
+            symbolic::Request request;
             request.sourceProperty = candidate.source.origin;
             request.module = candidate.edge->module;
             request.instance = candidate.edge->instance;
@@ -225,13 +225,13 @@ LoweringSummary fuseLowering(
             request.outputWidth = candidate.outputWidth;
             request.sourceText = candidate.source.monitor.sourceExpr;
             request.targetText = candidate.targetText;
-            lower::Options nativeOptions;
-            nativeOptions.coneCap = options.coneCap;
-            nativeOptions.timeoutSeconds = options.timeoutSeconds;
-            nativeOptions.crosscheck = options.crosscheck;
-            nativeOptions.evidenceDirectory = options.evidenceDirectory;
-            auto record = lower::lower(system, *candidate.edge, request,
-                                       nativeOptions);
+            symbolic::Options symbolicOptions;
+            symbolicOptions.coneCap = options.coneCap;
+            symbolicOptions.timeoutSeconds = options.timeoutSeconds;
+            symbolicOptions.crosscheck = options.crosscheck;
+            symbolicOptions.evidenceDirectory = options.evidenceDirectory;
+            auto record = symbolic::evaluateEdge(system, *candidate.edge, request,
+                                                 symbolicOptions);
             records.push_back(record);
             if (record.status != "full") {
                 if (record.status == "partial") summary.partial++;
@@ -242,14 +242,14 @@ LoweringSummary fuseLowering(
                 continue;
             }
             summary.full++;
-            auto lowered = automaton::substituteAtoms(
+            auto evaluated = automaton::substituteAtoms(
                 candidate.source.monitor, candidate.substitution);
-            lowered.property = "lowered__" + safeLabel(candidate.source.origin) +
-                               "__" + std::to_string(loweredId++);
-            lowered.sourceExpr = candidate.targetText;
+            evaluated.property = "symeval__" + safeLabel(candidate.source.origin) +
+                               "__" + std::to_string(symEvalId++);
+            evaluated.sourceExpr = candidate.targetText;
 
             automaton::MonitorSet one;
-            one.monitors.push_back(lowered);
+            one.monitors.push_back(evaluated);
             auto added = transportAll(one, edges, aliases, attribution,
                                       blackboxes);
             const auto routeDetail = detail(*candidate.edge, record);
@@ -257,7 +257,7 @@ LoweringSummary fuseLowering(
                 if (transport.result == TransportResult::Blocked) continue;
                 transport.flowEdges = candidate.source.flow;
                 transport.flowEdges.push_back(
-                    {"lowered", record.id, routeDetail});
+                    {"symeval", record.id, routeDetail});
                 transport.evidenceOrigin = candidate.source.origin;
                 if (wasBlocked(transports, candidate.source.origin,
                                transport.instance) &&
@@ -267,8 +267,8 @@ LoweringSummary fuseLowering(
                 transports.push_back(std::move(transport));
             }
             auto flow = candidate.source.flow;
-            flow.push_back({"lowered", record.id, routeDetail});
-            next.push_back({std::move(lowered), candidate.source.origin,
+            flow.push_back({"symeval", record.id, routeDetail});
+            next.push_back({std::move(evaluated), candidate.source.origin,
                             std::move(flow), false});
         }
         frontier = std::move(next);
@@ -282,7 +282,7 @@ LoweringSummary fuseLowering(
                              return left.depth < right.depth;
                          return left.instance < right.instance;
                      });
-    summary.recordsJson = lower::writeRecords(records);
+    summary.recordsJson = symbolic::writeRecords(records);
     return summary;
 }
 

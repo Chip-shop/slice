@@ -1,6 +1,6 @@
 #include "PropertyTransport.h"
 
-#include "Lowering.h"
+#include "SymbolicEval.h"
 
 #include "../frontend/ElaboratedDesign.h"
 
@@ -2362,7 +2362,7 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
                 return frontend::displayName(s.str());
             }() << '\n';
         if (!transport.flowEdges.empty())
-            out << "    route  " << loweringRoute(transport) << '\n';
+            out << "    route  " << symEvalRoute(transport) << '\n';
 
         out << '\n';
 

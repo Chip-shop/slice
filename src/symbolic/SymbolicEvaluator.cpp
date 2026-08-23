@@ -1,4 +1,4 @@
-#include "NativeLowering.h"
+#include "SymbolicEvaluator.h"
 
 #include "../frontend/ElaboratedDesign.h"
 #include "../transport/ConnectionMap.h"
@@ -28,7 +28,7 @@
 #include <utility>
 
 namespace veval {
-namespace lower {
+namespace symbolic {
 
 namespace {
 
@@ -309,27 +309,27 @@ public:
     Evaluation evaluate(const Cone& cone) const {
         Evaluation result;
         if (!cone.definition.has_value()) {
-            result.reason = "lowering: no combinational output relation";
+            result.reason = "symeval: no combinational output relation";
             return result;
         }
         const auto source = request.sourceRange.value_or(
             BitRange{request.inputWidth - 1, 0});
         auto relation = term(*cone.definition);
         if (!relation.has_value()) {
-            result.reason = "lowering: unsupported combinational expression";
+            result.reason = "symeval: unsupported combinational expression";
             return result;
         }
         auto mappings = maps(*cone.definition,
                              BitRange{request.outputWidth - 1, 0});
         auto selected = select(mappings, source);
         if (!selected.has_value()) {
-            result.reason = "lowering: non-invertible mapping";
+            result.reason = "symeval: non-invertible mapping";
             return result;
         }
         if (request.expectedTargetRange.has_value() &&
             (selected->target.high != request.expectedTargetRange->high ||
              selected->target.low != request.expectedTargetRange->low)) {
-            result.reason = "lowering: constraint target disagrees with mapping";
+            result.reason = "symeval: constraint target disagrees with mapping";
             return result;
         }
         result.complete = true;
@@ -468,19 +468,19 @@ public:
 
     void check(Record& record, const Evaluation& evaluation) const {
         if (std::system("command -v cvc5 >/dev/null 2>&1") != 0) {
-            record.reason = "lowering: cvc5 unavailable";
+            record.reason = "symeval: cvc5 unavailable";
             return;
         }
         auto directory = options.evidenceDirectory;
         if (directory.empty()) directory = std::filesystem::temp_directory_path() /
-                                           "veval-lowering-obligations";
+                                           "veval-symeval-obligations";
         std::filesystem::create_directories(directory);
         const auto stem = record.id;
         const auto smt = directory / (stem + ".smt2");
         const auto answer = directory / (stem + ".result.txt");
         {
             std::ofstream out(smt);
-            if (!out) throw std::runtime_error("cannot write lowering obligation " +
+            if (!out) throw std::runtime_error("cannot write symeval obligation " +
                                                smt.string());
             out << "(set-logic QF_BV)\n"
                 << "(declare-fun x () (_ BitVec " << request.inputWidth << "))\n"
@@ -521,7 +521,7 @@ public:
         if (options.crosscheck) {
             const auto expected = request.falseTarget ? "sat" : "unsat";
             if (!verdict.empty() && verdict != expected) {
-                record.reason = "lowering: cvc5/in-process disagreement";
+                record.reason = "symeval: cvc5/in-process disagreement";
                 return;
             }
         }
@@ -534,10 +534,10 @@ public:
         if (verdict == "sat") {
             record.obligation.status = "refuted";
             record.obligation.witness = answer.string();
-            record.reason = "lowering: obligation refuted";
+            record.reason = "symeval: obligation refuted";
             return;
         }
-        record.reason = "lowering: cvc5 returned " +
+        record.reason = "symeval: cvc5 returned " +
             (verdict.empty() ? "no result" : verdict);
     }
 
@@ -549,11 +549,11 @@ private:
 Record evaluate(const Cone& cone, const Request& request, const Options& options) {
     auto record = baseRecord(request, cone);
     if (cone.sequential) {
-        record.reason = "lowering: sequential cone";
+        record.reason = "symeval: sequential cone";
         return record;
     }
     if (cone.cells > options.coneCap) {
-        record.reason = "lowering: cone over cap";
+        record.reason = "symeval: cone over cap";
         return record;
     }
     const auto result = ConeEvaluator(request).evaluate(cone);
@@ -601,7 +601,7 @@ std::optional<BitRange> rangeFrom(const std::smatch& match,
     if (!match[highIndex].matched) return std::nullopt;
     const auto high = static_cast<std::size_t>(std::stoul(match[highIndex].str()));
     const auto low = static_cast<std::size_t>(std::stoul(match[lowIndex].str()));
-    if (high < low) throw std::runtime_error("lowering constraints need hi:lo");
+    if (high < low) throw std::runtime_error("symeval constraints need hi:lo");
     return BitRange{high, low};
 }
 
@@ -621,8 +621,8 @@ void writeMapping(std::ostream& out, const Mapping& mapping) {
 
 }  // namespace
 
-Record lower(const transition_systemt& system, const transport::InstanceEdge& edge,
-             const Request& request, const Options& options) {
+Record evaluateEdge(const transition_systemt& system, const transport::InstanceEdge& edge,
+                    const Request& request, const Options& options) {
     return evaluate(ConeExtractor(system).fromEdge(edge, request), request, options);
 }
 
@@ -637,7 +637,7 @@ Record standalone(const transition_systemt& system, const std::string& module,
         missing.sourceText = constraint.sourceText;
         missing.targetText = constraint.targetText;
         auto record = baseRecord(missing, Cone{});
-        record.reason = "lowering: standalone cone needs one simple input and output";
+        record.reason = "symeval: standalone cone needs one simple input and output";
         return record;
     }
     Request request;
@@ -661,7 +661,7 @@ Record standalone(const transition_systemt& system, const std::string& module,
         (!constraint.targetName.empty() &&
          constraint.targetName != output->name)) {
         auto record = baseRecord(request, Cone{});
-        record.reason = "lowering: constraint names do not match decoder ports";
+        record.reason = "symeval: constraint names do not match decoder ports";
         return record;
     }
     return evaluate(ConeExtractor(system).standalone(input->identifier,
@@ -673,7 +673,7 @@ std::vector<StandaloneConstraint> readConstraints(
     const std::filesystem::path& path) {
     if (path.empty()) return {StandaloneConstraint{}};
     std::ifstream file(path);
-    if (!file) throw std::runtime_error("cannot read lowering constraints " +
+    if (!file) throw std::runtime_error("cannot read symeval constraints " +
                                         path.string());
     const std::regex relation(
         R"(^\s*([A-Za-z_]\w*)(?:\[(\d+):(\d+)\])?\s*->\s*(false|([A-Za-z_]\w*)(?:\[(\d+):(\d+)\])?)\s*$)");
@@ -706,13 +706,13 @@ std::vector<StandaloneConstraint> readConstraints(
             if (constraint.sourceRange->high < constraint.sourceRange->low ||
                 constraint.expectedTargetRange->high <
                     constraint.expectedTargetRange->low)
-                throw std::runtime_error("lowering constraints need hi:lo");
+                throw std::runtime_error("symeval constraints need hi:lo");
             result.push_back(std::move(constraint));
             continue;
         }
         std::smatch match;
         if (!std::regex_match(clean, match, relation))
-            throw std::runtime_error("invalid lowering constraint `" + clean + "'");
+            throw std::runtime_error("invalid symeval constraint `" + clean + "'");
         StandaloneConstraint constraint;
         constraint.sourceName = match[1].str();
         constraint.sourceText = match[1].str() +
@@ -734,10 +734,15 @@ std::vector<StandaloneConstraint> readConstraints(
         }
         result.push_back(std::move(constraint));
     }
-    if (result.empty()) throw std::runtime_error("lowering constraints are empty");
+    if (result.empty()) throw std::runtime_error("symeval constraints are empty");
     return result;
 }
 
+// Schema "consflow-symeval/1": renamed from "consflow-lowering/2" when the
+// component itself was renamed from a "lowering" engine to a symbolic
+// evaluator (Leiqi's ruling, 2026-08-23); the field layout is unchanged, so
+// the version resets to /1 under the new schema name rather than continuing
+// the old counter.
 std::string writeRecords(const std::vector<Record>& records) {
     std::ostringstream out;
     out << "[\n";
@@ -768,7 +773,7 @@ std::string writeRecords(const std::vector<Record>& records) {
         else out << "\"" << jsonEscape(record.obligation.witness) << "\"";
         out << "},\n"
             << "    \"reason\": \"" << jsonEscape(record.reason) << "\",\n"
-            << "    \"schema\": \"consflow-lowering/2\",\n"
+            << "    \"schema\": \"consflow-symeval/1\",\n"
             << "    \"source_property\": \""
             << jsonEscape(record.sourceProperty) << "\",\n"
             << "    \"source_text\": \"" << jsonEscape(record.sourceText)
@@ -798,5 +803,5 @@ std::string writeRecords(const std::vector<Record>& records) {
     return out.str();
 }
 
-}  // namespace lower
+}  // namespace symbolic
 }  // namespace veval
