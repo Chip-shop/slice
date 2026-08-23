@@ -83,6 +83,7 @@ add_library(veval_automaton STATIC ${VEVAL_SRC}/automaton/BuechiMonitor.cpp)
 target_link_libraries(veval_automaton PUBLIC veval_frontend)
 
 add_library(veval_transport STATIC
+    ${VEVAL_SRC}/lower/NativeLowering.cpp
     ${VEVAL_SRC}/transport/Certificate.cpp
     ${VEVAL_SRC}/transport/ConnectionMap.cpp
     ${VEVAL_SRC}/transport/Discharge.cpp

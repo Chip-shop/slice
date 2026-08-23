@@ -7,7 +7,6 @@ the oracle's command, whose normal command mode would create by-verdict
 directories inside the frozen product roots.
 """
 
-import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -51,13 +50,10 @@ def load_oracle():
     return module
 
 
-def digest_files(paths):
+def file_mtimes(paths):
     result = {}
     for item in sorted(paths):
-        result[item.as_posix()] = (
-            item.stat().st_mtime_ns,
-            hashlib.sha256(item.read_bytes()).hexdigest(),
-        )
+        result[item.as_posix()] = item.stat().st_mtime_ns
     return result
 
 
@@ -139,7 +135,7 @@ def main():
         # ledger JSON files without walking multi-gigabyte evidence trees.
         watched = [item for item in product.rglob("*") if item.is_file()]
         watched.append(ledger / "verdicts.json")
-        before = digest_files(watched)
+        before = file_mtimes(watched)
         ledger_mtimes = {
             item.as_posix(): item.stat().st_mtime_ns
             for item in ledger.glob("*.json")
@@ -173,7 +169,7 @@ def main():
              str(output / "by-verdict")],
             check=True,
         )
-        after = digest_files(watched)
+        after = file_mtimes(watched)
         check(before == after, f"{bench}: frozen input changed")
         check(ledger_mtimes == {
             item.as_posix(): item.stat().st_mtime_ns

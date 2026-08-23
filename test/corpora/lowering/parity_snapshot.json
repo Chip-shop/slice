@@ -1,0 +1,20 @@
+{
+  "public": [
+    {
+      "source_text": "isa[7:4] != 4'h0",
+      "target_text": "instr_simd[7:4] != 4'h0",
+      "mapping": {"kind": "forward", "src_bits": [7, 4], "tgt_bits": [7, 4]}
+    },
+    {
+      "source_text": "(isa[3:0] == 4'h1 || isa[3:0] == 4'h2 || isa[3:0] == 4'h3 || isa[3:0] == 4'h4)",
+      "target_text": "(instr_simd[3:0] == 4'h1 || instr_simd[3:0] == 4'h2 || instr_simd[3:0] == 4'h3 || instr_simd[3:0] == 4'h4)",
+      "mapping": {"kind": "forward", "src_bits": [3, 0], "tgt_bits": [3, 0]}
+    }
+  ],
+  "self_authored": {
+    "count": 9,
+    "source_text": "raw",
+    "target_text": "decoded",
+    "mapping": {"kind": "forward", "src_bits": [0, 0], "tgt_bits": [0, 0]}
+  }
+}

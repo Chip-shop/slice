@@ -112,7 +112,7 @@ PROVE_FLAGS += --prove-memory $(PROVE_MEMORY)
 endif
 endif
 
-.PHONY: build run table by-verdict lower-setup lower-test native-result-check test
+.PHONY: build run table by-verdict lower-test native-result-check test
 
 build:
 	cmake --build build -j$(shell nproc)
@@ -153,11 +153,6 @@ by-verdict:
 	@exit 2
 endif
 
-lower-setup:
-	python3 -m venv --system-site-packages lower/.venv
-	lower/.venv/bin/python -c "import pyslang; print('pyslang: ready')"
-	cvc5 --version
-
 lower-test: build
 	python3 test/tools/lowering_check.py
 
@@ -183,3 +178,4 @@ test: build
 	python3 test/tools/sby_check.py
 	python3 test/tools/native_result_check.py
 	python3 test/tools/lowering_check.py
+	python3 test/tools/lowering_parity_check.py

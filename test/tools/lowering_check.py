@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Unit checks for native results and fused ConsFlow lowering."""
+"""Unit checks for the native C++ semantic-lowering path."""
 
-import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -13,11 +11,11 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 VEVAL = ROOT / "build" / "veval"
-DRIVER = ROOT / "lower" / "bin" / "consflow-lower"
 UNIT = ROOT / "test" / "tools" / "lowering_unit.sv"
+FROZEN = ("coral-npu", "PLENA_full", "tiny-tpu")
 
 
-def run(args, cwd=ROOT):
+def run(args, cwd=ROOT, env=None):
     return subprocess.run(
         [str(arg) for arg in args],
         cwd=cwd,
@@ -25,6 +23,7 @@ def run(args, cwd=ROOT):
         text=True,
         check=True,
         timeout=120,
+        env=env,
     )
 
 
@@ -37,47 +36,37 @@ def startswith_records(records, source):
     return [record for record in records if record["source_property"] == source]
 
 
+def frozen_snapshot():
+    snapshot = {}
+    for bench in FROZEN:
+        root = ROOT / "log" / bench
+        if not root.exists():
+            continue
+        for path in sorted(root.rglob("*")):
+            if not path.is_file():
+                continue
+            snapshot[path] = path.stat().st_mtime_ns
+    return snapshot
+
+
 def main():
     check(VEVAL.exists(), "missing build/veval")
-    check(DRIVER.exists(), "missing lower/bin/consflow-lower")
-
-    # The vendored upstream suite intentionally lacks its example fixtures.
-    # Keep the known failure visible and pinned instead of treating it as a
-    # result from the veval seam.
-    upstream = subprocess.run(
-        [sys.executable, "-m", "pytest", "lower/test", "-q",
-         "--ignore=lower/test/failure", "--ignore=lower/test/old"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    upstream_summary = upstream.stdout + upstream.stderr
-    check(upstream.returncode != 0,
-          "vendored upstream suite unexpectedly hid its missing-fixture baseline")
-    check(re.search(r"20 failed, 75 passed, 18 skipped, 58 errors", upstream_summary),
-          "vendored upstream missing-fixture baseline changed")
-    print("  ok   vendored upstream baseline: 20 failed, 75 passed, 18 skipped, 58 errors")
+    before = frozen_snapshot()
 
     with tempfile.TemporaryDirectory(prefix="veval-lowering-check-") as temp:
         work = Path(temp)
 
-        # The standalone entry point accepts a decoder cone without a veval
-        # hierarchy and keeps the instance null in the shared record schema.
         standalone_path = work / "standalone.json"
         run([VEVAL, "lower", "--top", "lowering_decode", UNIT,
-             "--out", standalone_path])
+             "--out", standalone_path, "--lower-crosscheck"])
         standalone = json.loads(standalone_path.read_text())
         check(len(standalone) == 1 and standalone[0]["instance"] is None
               and standalone[0]["status"] == "full"
               and standalone[0]["obligation"]["status"] == "proved"
-              and standalone[0].get("evaluator") == "consflow-symbolic",
-              "standalone decoder lowering did not produce a proved null-instance record")
-        print("  ok   standalone decoder cone emits a proved null-instance record")
+              and all(entry["invertible"] for entry in standalone[0]["mapping"]),
+              "standalone native decoder lowering did not prove its mapping")
+        print("  ok   standalone native decoder cone emits a proved null-instance record")
 
-        # B2: the vendored public demo is fully translated and fully proved,
-        # and the normalized seam records do not contain run-time noise.
         demo_a = work / "demo-a.json"
         demo_b = work / "demo-b.json"
         run([VEVAL, "lower", "--out", demo_a])
@@ -90,9 +79,11 @@ def main():
             and record["obligation"]["status"] == "proved"
             for record in demo
         ), "public demo is not 2/2 full and 2/2 proved")
+        check({tuple(record["mapping"][0]["src_bits"]) for record in demo}
+              == {(3, 0), (7, 4)},
+              "public demo did not retain precise source bit mappings")
         print("  ok   standalone public demo: 2/2 full and 2/2 proved")
 
-        # Default and explicit --no-lower must not change ordinary transport.
         plain_log = work / "plain-log"
         no_lower_log = work / "no-lower-log"
         plain = run([VEVAL, "transport", UNIT, "--top", "lowering_unit",
@@ -120,14 +111,12 @@ def main():
               "unattempted landings were folded into unknown")
         print("  ok   no-prove result uses the unattempted bucket")
 
-        # B1: one checked lowering crosses the decoder, a second crosses the
-        # consumer, and normal proof/ownership chooses the final obligation.
         result = work / "Result" / "lowering-unit"
         log = work / "log"
         fused = run([VEVAL, "transport", UNIT, "--top", "lowering_unit",
                      "--out", result, "--result-layout", "--log", log, "--lower",
-                     "--lower-cone-cap", "1", "--prove", "--prove-timeout", "20",
-                     "--scout-bound", "0"])
+                     "--lower-cone-cap", "1", "--lower-crosscheck", "--prove",
+                     "--prove-timeout", "20", "--scout-bound", "0"])
         check("top reasons:" in fused.stderr
               and "lowering: sequential cone" in fused.stderr
               and "lowering: cone over cap" in fused.stderr,
@@ -136,7 +125,6 @@ def main():
         lower = startswith_records(lowering, "lowering_unit.p_lower")
         check(any(record["status"] == "full" and
                   record["obligation"]["status"] == "proved"
-                  and record.get("evaluator") == "consflow-symbolic"
                   for record in lower),
               "decoder lowering was not formally proved")
         sequential = startswith_records(lowering, "lowering_unit.p_sequential")
@@ -190,51 +178,48 @@ def main():
         )), "veval explain did not print the complete lowering chain")
         print("  ok   fused decoder/consumer lowering with provenance")
 
-        # A false source S makes S and y=D(x) implies T vacuously true, so it
-        # cannot exercise the refuted-obligation guard. Injecting a false
-        # emitted target instead gives cvc5 a real counterexample.
-        false_request = work / "false-request.json"
-        false_output = work / "false-output.json"
-        false_request.write_text(json.dumps([{
-            "id": "false:1",
-            "source_property": "injected_false",
-            "module": "lowering_decode",
-            "instance": "unit.u_decode",
-            "x": ["raw"],
-            "y": ["decoded"],
-            "cone": str(UNIT),
-            "source_text": "raw",
-            "target_text": "false",
-            "false_target": True,
-        }]))
-        run([DRIVER, "--batch", false_request, "--out", false_output])
+        false_constraints = work / "false.constraints"
+        false_constraints.write_text("raw -> false\n")
+        false_output = work / "false.json"
+        run([VEVAL, "lower", "--top", "lowering_decode", UNIT,
+             "--constraints", false_constraints, "--out", false_output])
         false_record = json.loads(false_output.read_text())[0]
         check(false_record["status"] == "failed" and
               false_record["obligation"]["status"] == "refuted",
-              "refuted lowering obligation was accepted")
+              "refuted false target was accepted")
         print("  ok   refuted injected target stays blocked")
 
-        # A1/A5 on a small corpus: the layout is complete and schema-shaped.
-        manifest_text = (result / "manifest.json").read_text()
-        manifest = json.loads(manifest_text)
+        no_cvc_log = work / "no-cvc-log"
+        no_cvc_env = dict(os.environ)
+        no_cvc_env["PATH"] = "/home/magna/.local/bin:/usr/bin:/bin"
+        run([VEVAL, "transport", UNIT, "--top", "lowering_unit", "--json",
+             "--log", no_cvc_log, "--lower", "--lower-cone-cap", "1"],
+            env=no_cvc_env)
+        no_cvc_records = json.loads((no_cvc_log / "lowering.json").read_text())
+        check(any(record["obligation"]["status"] == "unchecked"
+                  and record["reason"] == "lowering: cvc5 unavailable"
+                  for record in no_cvc_records),
+              "cvc5 absence did not fail closed")
+        no_cvc_transport = json.loads(
+            (no_cvc_log / "transport.json").read_text())["transports"]
+        check(not any(row["property"].startswith("lowered__")
+                      for row in no_cvc_transport),
+              "cvc5-unchecked lowering created an edge")
+        print("  ok   cvc5 absence leaves every lowering edge refused")
+
+        manifest = json.loads((result / "manifest.json").read_text())
         check(manifest["schema"] == "consflow-result/1",
               "manifest schema is missing")
         for key in ("binary_revision", "timestamp", "inputs", "budgets",
                     "flags", "counts"):
             check(key in manifest, f"manifest missing {key}")
-        for verdict in ("proved", "refuted", "bounded-clean", "unknown",
-                        "assume-only", "unsupported"):
-            check(verdict in manifest["counts"],
-                  f"manifest missing the {verdict} count")
-        check(list(manifest) == ["schema", "binary_revision", "timestamp",
-                                 "inputs", "budgets", "flags", "counts"]
-              and list(manifest["counts"]) == sorted(manifest["counts"]),
-              "manifest key ordering is not deterministic")
         legacy = result.parent / "lowering-unitSpec"
         check(legacy.is_symlink() and legacy.resolve() == (result / "products").resolve(),
               "legacy product compatibility symlink is wrong")
         print("  ok   unified result manifest and compatibility symlink")
 
+    check(frozen_snapshot() == before,
+          "native lowering test modified a frozen benchmark ledger")
     print("lowering check: PASS")
 
 

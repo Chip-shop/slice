@@ -12,6 +12,7 @@
 #include "frontend/ElaboratedDesign.h"
 #include "frontend/FreeDontCare.h"
 #include "frontend/InstanceHarness.h"
+#include "lower/NativeLowering.h"
 #include "transport/Certificate.h"
 #include "transport/ConnectionMap.h"
 #include "transport/Discharge.h"
@@ -60,7 +61,7 @@ void usage() {
            "                   model a PROVED verdict must come from\n"
            "  automaton        print each property as a monitor automaton\n"
            "  transport        push each property down each instantiation edge\n"
-           "  lower            run the standalone ConsFlow lowering driver\n"
+           "  lower            lower a standalone decoder with the native engine\n"
            "  explain          show the checked lowering chain for one property\n"
            "  contracts        emit the environment contracts sigma already\n"
            "                   states -- tied-off inputs. Not broadcast intent\n"
@@ -109,9 +110,10 @@ void usage() {
            "  --no-lower       transport: keep binding-only transport (default)\n"
            "  --lower-cone-cap N  maximum combinational cone cells (default 2000)\n"
            "  --lower-timeout S  seconds for one lowering obligation (default 60)\n"
-           "                   `lower --top MODULE DECODER.sv' checks one\n"
-           "                   standalone direct decoder cone; no file runs\n"
-           "                   the vendored public demo\n"
+           "  --lower-crosscheck  compare cvc5 with the native identity checker\n"
+           "  --constraints FILE  lower: bit-mapping constraints (`x[hi:lo] ->\n"
+           "                   y[hi:lo]' or `x -> false'); no file uses the\n"
+           "                   public native corpus\n"
            "  --prove          transport: decide each Tier-1 entry against the\n"
            "                   child alone, in the same run, and write the\n"
            "                   verdict into its `proof:' line and into\n"
@@ -241,6 +243,8 @@ struct Invocation {
     bool lower = false;
     std::size_t lowerConeCap = 2000;
     double lowerTimeoutSeconds = 60;
+    bool lowerCrosscheck = false;
+    std::string lowerConstraints;
     std::string explainProperty;
     // `--log': where transport writes its machine-readable record. The
     // experiment reads this; the tool's product never depends on it.
@@ -446,6 +450,10 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.lowerConeCap = std::stoul(next());
         } else if (arg == "--lower-timeout") {
             invocation.lowerTimeoutSeconds = std::stod(next());
+        } else if (arg == "--lower-crosscheck") {
+            invocation.lowerCrosscheck = true;
+        } else if (arg == "--constraints") {
+            invocation.lowerConstraints = next();
         } else if (arg == "--log") {
             invocation.logDir = next();
         } else if (arg == "--blind") {
@@ -545,7 +553,6 @@ int runSigma(const Invocation& invocation) {
                   << "\n";
         return 0;
     }
-
     auto edges = veval::transport::connectionMap(design.transitionSystem());
 
     if (invocation.json)
@@ -937,16 +944,15 @@ void writeUnifiedResultMetadata(
     }
 }
 
-std::filesystem::path loweringDriver(const Invocation& invocation) {
-    const auto local = std::filesystem::current_path() /
-                       "lower/bin/consflow-lower";
-    if (std::filesystem::exists(local)) return local;
-    const auto executable = std::filesystem::absolute(invocation.program);
-    const auto besideBuild = executable.parent_path().parent_path() /
-                             "lower/bin/consflow-lower";
-    if (std::filesystem::exists(besideBuild)) return besideBuild;
+std::filesystem::path publicLoweringCorpus(const Invocation& invocation) {
+    const std::vector<std::filesystem::path> candidates = {
+        std::filesystem::current_path() / "test/corpora/lowering/public_demo.sv",
+        std::filesystem::absolute(invocation.program).parent_path().parent_path() /
+            "test/corpora/lowering/public_demo.sv"};
+    for (const auto& candidate : candidates)
+        if (std::filesystem::exists(candidate)) return candidate;
     throw std::runtime_error(
-        "cannot find lower/bin/consflow-lower; run veval from its checkout");
+        "cannot find test/corpora/lowering/public_demo.sv from this checkout");
 }
 
 void attachLoweringProvenance(
@@ -1121,20 +1127,45 @@ int runLower(const Invocation& invocation) {
     const auto output = invocation.outPath.empty()
                             ? std::filesystem::path("lowering.json")
                             : std::filesystem::path(invocation.outPath);
-    auto command = shellQuote(loweringDriver(invocation).string());
-    if (invocation.options.files.empty()) {
-        command += " --demo";
-    } else {
-        if (invocation.options.files.size() != 1 || invocation.options.top.empty())
-            throw std::runtime_error(
-                "veval lower with a decoder needs exactly one file and --top MODULE");
-        command += " --cone " + shellQuote(invocation.options.files.front()) +
-                   " --module " + shellQuote(invocation.options.top);
+    auto options = invocation.options;
+    std::filesystem::path constraints = invocation.lowerConstraints;
+    if (options.files.empty()) {
+        const auto corpus = publicLoweringCorpus(invocation);
+        options.files = {corpus.string()};
+        options.top = "demo_decode";
+        if (constraints.empty())
+            constraints = corpus.parent_path() / "public_demo.constraints";
     }
-    command += " --out " + shellQuote(output.string()) + " --cone-cap " +
-               std::to_string(invocation.lowerConeCap) + " --timeout " +
-               std::to_string(invocation.lowerTimeoutSeconds);
-    return std::system(command.c_str()) == 0 ? 0 : 1;
+    if (options.files.size() != 1 || options.top.empty())
+        throw std::runtime_error(
+            "veval lower needs exactly one decoder file and --top MODULE");
+
+    auto design = veval::frontend::ElaboratedDesign::elaborate(options);
+    veval::lower::Options loweringOptions;
+    loweringOptions.coneCap = invocation.lowerConeCap;
+    loweringOptions.timeoutSeconds = invocation.lowerTimeoutSeconds;
+    loweringOptions.crosscheck = invocation.lowerCrosscheck;
+    loweringOptions.evidenceDirectory = output.parent_path() /
+                                      "lowering-obligations";
+    const auto constraintsToRun = veval::lower::readConstraints(constraints);
+    std::vector<veval::lower::Record> records;
+    for (const auto& constraint : constraintsToRun)
+        records.push_back(veval::lower::standalone(
+            design.transitionSystem(), options.top, constraint, loweringOptions));
+    std::filesystem::create_directories(output.parent_path().empty()
+                                            ? std::filesystem::path(".")
+                                            : output.parent_path());
+    std::ofstream recordFile(output);
+    if (!recordFile)
+        throw std::runtime_error("cannot write lowering record " + output.string());
+    recordFile << veval::lower::writeRecords(records);
+    const auto full = std::count_if(records.begin(), records.end(),
+                                    [](const auto& record) {
+                                        return record.status == "full";
+                                    });
+    std::cerr << "lowering: standalone " << records.size() << " candidate edge(s) -- "
+              << full << " full (obligations proved)\n";
+    return 0;
 }
 
 int runExplain(const Invocation& invocation) {
@@ -1280,15 +1311,15 @@ int runTransport(const Invocation& invocation) {
         loweringOptions.enabled = true;
         loweringOptions.coneCap = invocation.lowerConeCap;
         loweringOptions.timeoutSeconds = invocation.lowerTimeoutSeconds;
-        loweringOptions.driverPath = loweringDriver(invocation).string();
-        loweringOptions.inputFiles = invocation.options.files;
+        loweringOptions.crosscheck = invocation.lowerCrosscheck;
         const auto loweringRoot = invocation.logDir.empty()
                                       ? std::filesystem::temp_directory_path()
                                       : std::filesystem::path(invocation.logDir);
-        loweringOptions.recordPath =
-            std::filesystem::absolute(loweringRoot / "lowering.json").string();
+        loweringOptions.evidenceDirectory = std::filesystem::absolute(
+            loweringRoot / "lowering-obligations").string();
         lowering = veval::transport::fuseLowering(
-            set, transports, edges, aliases, attribution, blackboxes,
+            design.transitionSystem(), set, transports, edges, aliases, attribution,
+            blackboxes,
             loweringOptions);
         std::cerr << "lowering: " << lowering.candidates
                   << " candidate edges (blocked-by-logic) -- "
@@ -1968,6 +1999,15 @@ int main(int argc, char** argv) {
             throw std::runtime_error(
                 "--lower belongs to `transport'; use `veval lower' for the "
                 "standalone ConsFlow demo");
+        if (!invocation.lowerConstraints.empty() &&
+            invocation.command != "lower")
+            throw std::runtime_error(
+                "--constraints belongs to `lower', whose standalone decoder "
+                "mode owns those predicates");
+        if (invocation.lowerCrosscheck && invocation.command != "lower" &&
+            invocation.command != "transport")
+            throw std::runtime_error(
+                "--lower-crosscheck belongs to `lower' or `transport --lower'");
         if (invocation.unifiedResultLayout &&
             invocation.command != "transport")
             throw std::runtime_error(

@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+class transition_systemt;
+
 namespace veval {
 namespace transport {
 
@@ -17,9 +19,8 @@ struct LoweringOptions {
     bool enabled = false;
     std::size_t coneCap = 2000;
     double timeoutSeconds = 60;
-    std::string driverPath;
-    std::string recordPath;
-    std::vector<std::string> inputFiles;
+    bool crosscheck = false;
+    std::string evidenceDirectory;
 };
 
 struct LoweringSummary {
@@ -35,7 +36,7 @@ struct LoweringSummary {
 // Add checked, identity-cone lowerings to the transport list. Normal binding
 // transport is never changed: failed records leave blocked rows in place.
 LoweringSummary fuseLowering(
-    const automaton::MonitorSet&, std::vector<Transport>&,
+    const transition_systemt&, const automaton::MonitorSet&, std::vector<Transport>&,
     const std::vector<InstanceEdge>&,
     const std::map<irep_idt, irep_idt>&, const Attribution&,
     const BlackboxSet&, const LoweringOptions&);

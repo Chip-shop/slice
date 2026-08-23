@@ -1,0 +1,4 @@
+# The two public validity clauses, in the oracle's emitted order. The native
+# constraint reader finds the one input/output bit range in each line.
+isa[7:4] != 4'h0 => instr_simd[7:4] != 4'h0
+(isa[3:0] == 4'h1 || isa[3:0] == 4'h2 || isa[3:0] == 4'h3 || isa[3:0] == 4'h4) => (instr_simd[3:0] == 4'h1 || instr_simd[3:0] == 4'h2 || instr_simd[3:0] == 4'h3 || instr_simd[3:0] == 4'h4)

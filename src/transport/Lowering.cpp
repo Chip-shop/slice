@@ -1,24 +1,20 @@
 #include "Lowering.h"
 
 #include "../frontend/ElaboratedDesign.h"
+#include "../lower/NativeLowering.h"
 
-#include <util/arith_tools.h>
+#include <ebmc/transition_system.h>
 #include <util/bitvector_types.h>
 #include <util/format_expr.h>
 #include <util/std_expr.h>
 
 #include <algorithm>
 #include <cctype>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
+#include <iomanip>
 #include <map>
 #include <optional>
-#include <regex>
 #include <set>
 #include <sstream>
-#include <stdexcept>
 #include <utility>
 
 namespace veval {
@@ -37,61 +33,17 @@ struct Candidate {
     WorkItem source;
     const InstanceEdge* edge = nullptr;
     std::map<irep_idt, exprt> substitution;
-    std::string input;
-    std::string output;
-    std::string cone;
-    std::string id;
+    irep_idt coneInput;
+    irep_idt coneOutput;
+    std::string x;
+    std::string y;
     std::string targetText;
-    std::size_t width = 1;
+    std::size_t inputWidth = 1;
+    std::size_t outputWidth = 1;
 };
-
-std::string read(const std::filesystem::path& path) {
-    std::ifstream file(path);
-    if (!file) return {};
-    return {std::istreambuf_iterator<char>(file),
-            std::istreambuf_iterator<char>()};
-}
-
-std::string trim(const std::string& text) {
-    const auto first = text.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return {};
-    const auto last = text.find_last_not_of(" \t\r\n");
-    return text.substr(first, last - first + 1);
-}
-
-std::string driverFailure(const std::string& stderrText) {
-    auto line = trim(stderrText);
-    const auto newline = line.find('\n');
-    if (newline != std::string::npos) line.resize(newline);
-    return line.empty() ? "lowering driver failed"
-                        : "lowering driver failed: " + line;
-}
-
-std::string jsonEscape(const std::string& value) {
-    std::string escaped;
-    for (char ch : value) {
-        if (ch == '\\' || ch == '"') escaped += '\\';
-        if (ch == '\n') escaped += "\\n";
-        else escaped += ch;
-    }
-    return escaped;
-}
-
-std::string shellQuote(const std::string& value) {
-    std::string quoted = "'";
-    for (char ch : value)
-        quoted += ch == '\'' ? "'\\''" : std::string(1, ch);
-    return quoted + "'";
-}
 
 std::string display(const irep_idt& name) {
     return frontend::displayName(id2string(name));
-}
-
-std::string portName(const PortBinding& binding) {
-    const auto shown = display(binding.port.get_identifier());
-    const auto dot = shown.rfind('.');
-    return dot == std::string::npos ? shown : shown.substr(dot + 1);
 }
 
 std::optional<symbol_exprt> simpleSymbol(const exprt& expression) {
@@ -121,69 +73,12 @@ std::string safeLabel(const std::string& property) {
     return label.empty() ? "property" : label;
 }
 
-std::string coneFor(const std::vector<std::string>& files,
-                    const std::string& module) {
-    const std::regex moduleStart("\\bmodule\\s+" + module + "\\b");
-    for (const auto& file : files) {
-        const auto text = read(file);
-        if (std::regex_search(text, moduleStart)) return file;
-    }
-    return {};
-}
-
 bool onlyInput(const automaton::Monitor& monitor, const irep_idt& input) {
     const auto atoms = monitor.atomSymbols();
     if (atoms.empty()) return false;
     for (const auto& atom : atoms)
         if (atom.get_identifier() != input) return false;
     return true;
-}
-
-std::string writeBatch(const std::vector<Candidate>& candidates,
-                       const std::filesystem::path& request) {
-    std::ofstream out(request);
-    if (!out) throw std::runtime_error("cannot write lowering request " +
-                                       request.string());
-    out << "[\n";
-    for (std::size_t i = 0; i < candidates.size(); i++) {
-        const auto& candidate = candidates[i];
-        out << "  {\"id\":\"" << jsonEscape(candidate.id)
-            << "\",\"source_property\":\""
-            << jsonEscape(candidate.source.origin)
-            << "\",\"module\":\"" << jsonEscape(candidate.edge->module)
-            << "\",\"instance\":\"" << jsonEscape(candidate.edge->instance)
-            << "\",\"x\":[\"" << jsonEscape(candidate.input)
-            << "\"],\"y\":[\"" << jsonEscape(candidate.output)
-            << "\"],\"width\":" << candidate.width
-            << ",\"cone\":\"" << jsonEscape(candidate.cone)
-            << "\",\"source_text\":\""
-            << jsonEscape(candidate.source.monitor.sourceExpr)
-            << "\",\"target_text\":\"" << jsonEscape(candidate.targetText)
-            << "\"}" << (i + 1 == candidates.size() ? "\n" : ",\n");
-    }
-    out << "]\n";
-    return request.string();
-}
-
-std::vector<std::string> topFields(const std::string& text,
-                                   const std::string& field) {
-    const std::regex pattern("\\n    \\\"" + field +
-                             "\\\": \\\"([^\\\"]*)\\\"");
-    std::vector<std::string> values;
-    for (std::sregex_iterator found(text.begin(), text.end(), pattern), end;
-         found != end; ++found)
-        values.push_back((*found)[1].str());
-    return values;
-}
-
-std::vector<std::string> numericFields(const std::string& text,
-                                       const std::string& field) {
-    const std::regex pattern("\\\"" + field + "\\\": ([0-9.]+)");
-    std::vector<std::string> values;
-    for (std::sregex_iterator found(text.begin(), text.end(), pattern), end;
-         found != end; ++found)
-        values.push_back((*found)[1].str());
-    return values;
 }
 
 void annotateBlocked(std::vector<Transport>& transports,
@@ -225,6 +120,14 @@ bool wasBlocked(const std::vector<Transport>& transports,
                        });
 }
 
+std::string detail(const InstanceEdge& edge, const lower::Record& record) {
+    std::ostringstream out;
+    out << edge.instance << ", " << record.obligation.engine << " proved "
+        << std::fixed << std::setprecision(1) << record.obligation.timeSeconds
+        << " s";
+    return out.str();
+}
+
 }  // namespace
 
 std::string loweringRoute(const Transport& transport) {
@@ -243,8 +146,8 @@ std::string loweringRoute(const Transport& transport) {
 }
 
 LoweringSummary fuseLowering(
-    const automaton::MonitorSet& set, std::vector<Transport>& transports,
-    const std::vector<InstanceEdge>& edges,
+    const transition_systemt& system, const automaton::MonitorSet& set,
+    std::vector<Transport>& transports, const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases, const Attribution& attribution,
     const BlackboxSet& blackboxes, const LoweringOptions& options) {
     LoweringSummary summary;
@@ -256,8 +159,8 @@ LoweringSummary fuseLowering(
 
     std::set<std::string> seen;
     std::set<std::string> recovered;
-    std::vector<std::string> recordChunks;
-    std::size_t nextId = 1;
+    std::vector<lower::Record> records;
+    std::size_t loweredId = 1;
     for (std::size_t pass = 0; pass != 3 && !frontier.empty(); pass++) {
         std::vector<Candidate> candidates;
         for (const auto& item : frontier) {
@@ -270,15 +173,14 @@ LoweringSummary fuseLowering(
                     if (!input || !onlyInput(item.monitor,
                                              input->get_identifier()))
                         continue;
-                    const auto width = widthOf(inputBinding.port.type());
-                    if (width == 0) continue;
+                    const auto inputWidth = widthOf(inputBinding.port.type());
+                    if (inputWidth == 0) continue;
                     for (const auto& outputBinding : edge.bindings) {
                         if (!outputBinding.isOutput ||
                             outputBinding.kind != BindingKind::Whole)
                             continue;
                         const auto output = simpleSymbol(outputBinding.parentExpr);
-                        if (!output || output->type() != input->type())
-                            continue;
+                        if (!output || output->type() != input->type()) continue;
                         if (item.needsBlockedRoute &&
                             !hasBlockedConsumer(transports, item.monitor.property,
                                                 output->get_identifier()))
@@ -290,11 +192,12 @@ LoweringSummary fuseLowering(
                         Candidate candidate;
                         candidate.source = item;
                         candidate.edge = &edge;
-                        candidate.input = portName(inputBinding);
-                        candidate.output = portName(outputBinding);
-                        candidate.cone = coneFor(options.inputFiles, edge.module);
-                        candidate.width = width;
-                        candidate.id = "low:" + std::to_string(nextId++);
+                        candidate.coneInput = inputBinding.port.get_identifier();
+                        candidate.coneOutput = outputBinding.port.get_identifier();
+                        candidate.x = display(input->get_identifier());
+                        candidate.y = display(output->get_identifier());
+                        candidate.inputWidth = inputWidth;
+                        candidate.outputWidth = widthOf(outputBinding.port.type());
                         candidate.substitution.emplace(input->get_identifier(),
                                                        *output);
                         auto target = automaton::substituteAtoms(
@@ -308,90 +211,65 @@ LoweringSummary fuseLowering(
         if (candidates.empty()) break;
         summary.candidates += candidates.size();
 
-        std::map<std::string, std::vector<Candidate>> batches;
-        for (auto& candidate : candidates)
-            batches[candidate.edge->module].push_back(std::move(candidate));
-
-        const auto recordPath = std::filesystem::path(options.recordPath);
-        const auto workDir = recordPath.parent_path() / ".lowering-work";
-        std::filesystem::create_directories(workDir);
         std::vector<WorkItem> next;
-        std::size_t batch = 0;
-        for (auto& entry : batches) {
-            const auto suffix = std::to_string(pass) + "-" +
-                                std::to_string(batch++);
-            const auto request = workDir / ("lowering-request-" + suffix + ".json");
-            const auto response = workDir / ("lowering-response-" + suffix + ".json");
-            const auto stderrPath = workDir / ("lowering-stderr-" + suffix + ".txt");
-            const auto& moduleCandidates = entry.second;
-            writeBatch(moduleCandidates, request);
-            const auto command = shellQuote(options.driverPath) + " --batch " +
-                                 shellQuote(request.string()) + " --out " +
-                                 shellQuote(response.string()) + " --cone-cap " +
-                                 std::to_string(options.coneCap) + " --timeout " +
-                                 std::to_string(options.timeoutSeconds) + " 2> " +
-                                 shellQuote(stderrPath.string());
-            const int status = std::system(command.c_str());
-            const auto records = read(response);
-            if (status != 0 || records.empty()) {
-                const auto reason = driverFailure(read(stderrPath));
-                for (const auto& candidate : moduleCandidates) {
-                    summary.failed++;
-                    summary.reasons[reason]++;
-                    annotateBlocked(transports, candidate.source.origin, reason);
-                }
+        for (const auto& candidate : candidates) {
+            lower::Request request;
+            request.sourceProperty = candidate.source.origin;
+            request.module = candidate.edge->module;
+            request.instance = candidate.edge->instance;
+            request.x = candidate.x;
+            request.y = candidate.y;
+            request.coneInput = candidate.coneInput;
+            request.coneOutput = candidate.coneOutput;
+            request.inputWidth = candidate.inputWidth;
+            request.outputWidth = candidate.outputWidth;
+            request.sourceText = candidate.source.monitor.sourceExpr;
+            request.targetText = candidate.targetText;
+            lower::Options nativeOptions;
+            nativeOptions.coneCap = options.coneCap;
+            nativeOptions.timeoutSeconds = options.timeoutSeconds;
+            nativeOptions.crosscheck = options.crosscheck;
+            nativeOptions.evidenceDirectory = options.evidenceDirectory;
+            auto record = lower::lower(system, *candidate.edge, request,
+                                       nativeOptions);
+            records.push_back(record);
+            if (record.status != "full") {
+                if (record.status == "partial") summary.partial++;
+                else summary.failed++;
+                summary.reasons[record.reason]++;
+                annotateBlocked(transports, candidate.source.origin,
+                                record.reason);
                 continue;
             }
-            recordChunks.push_back(records);
-            const auto states = topFields(records, "status");
-            const auto reasons = topFields(records, "reason");
-            const auto times = numericFields(records, "time_s");
-            for (std::size_t i = 0; i < moduleCandidates.size(); i++) {
-                const auto state = i < states.size() ? states[i] : "failed";
-                const auto reason = i < reasons.size()
-                                        ? reasons[i]
-                                        : "driver output malformed";
-                const auto& candidate = moduleCandidates[i];
-                if (state != "full") {
-                    if (state == "partial") summary.partial++;
-                    else summary.failed++;
-                    summary.reasons[reason]++;
-                    annotateBlocked(transports, candidate.source.origin, reason);
-                    continue;
-                }
-                summary.full++;
-                std::string detail = candidate.edge->instance;
-                if (i < times.size())
-                    detail += ", cvc5 proved " + times[i] + " s";
-                auto lowered = automaton::substituteAtoms(
-                    candidate.source.monitor, candidate.substitution);
-                lowered.property = "lowered__" + safeLabel(candidate.source.origin) +
-                                   "__" + std::to_string(nextId);
-                lowered.sourceExpr = candidate.targetText;
+            summary.full++;
+            auto lowered = automaton::substituteAtoms(
+                candidate.source.monitor, candidate.substitution);
+            lowered.property = "lowered__" + safeLabel(candidate.source.origin) +
+                               "__" + std::to_string(loweredId++);
+            lowered.sourceExpr = candidate.targetText;
 
-                automaton::MonitorSet one;
-                one.monitors.push_back(lowered);
-                auto added = transportAll(one, edges, aliases, attribution,
-                                          blackboxes);
-                for (auto& transport : added) {
-                    if (transport.result == TransportResult::Blocked) continue;
-                    transport.flowEdges = candidate.source.flow;
-                    transport.flowEdges.push_back(
-                        {"lowered", candidate.id, detail});
-                    transport.evidenceOrigin = candidate.source.origin;
-                    if (wasBlocked(transports, candidate.source.origin,
-                                   transport.instance) &&
-                        recovered.insert(candidate.source.origin + '\0' +
-                                         transport.instance).second)
-                        summary.recovered++;
-                    transports.push_back(std::move(transport));
-                }
-                auto flow = candidate.source.flow;
-                flow.push_back({"lowered", candidate.id, detail});
-                next.push_back(
-                    {std::move(lowered), candidate.source.origin, std::move(flow),
-                     false});
+            automaton::MonitorSet one;
+            one.monitors.push_back(lowered);
+            auto added = transportAll(one, edges, aliases, attribution,
+                                      blackboxes);
+            const auto routeDetail = detail(*candidate.edge, record);
+            for (auto& transport : added) {
+                if (transport.result == TransportResult::Blocked) continue;
+                transport.flowEdges = candidate.source.flow;
+                transport.flowEdges.push_back(
+                    {"lowered", record.id, routeDetail});
+                transport.evidenceOrigin = candidate.source.origin;
+                if (wasBlocked(transports, candidate.source.origin,
+                               transport.instance) &&
+                    recovered.insert(candidate.source.origin + '\0' +
+                                     transport.instance).second)
+                    summary.recovered++;
+                transports.push_back(std::move(transport));
             }
+            auto flow = candidate.source.flow;
+            flow.push_back({"lowered", record.id, routeDetail});
+            next.push_back({std::move(lowered), candidate.source.origin,
+                            std::move(flow), false});
         }
         frontier = std::move(next);
     }
@@ -404,24 +282,7 @@ LoweringSummary fuseLowering(
                              return left.depth < right.depth;
                          return left.instance < right.instance;
                      });
-    if (!recordChunks.empty()) {
-        std::ostringstream combined;
-        combined << "[";
-        bool first = true;
-        for (auto chunk : recordChunks) {
-            const auto begin = chunk.find('[');
-            const auto end = chunk.rfind(']');
-            if (begin == std::string::npos || end == std::string::npos ||
-                end <= begin + 1)
-                continue;
-            const auto body = chunk.substr(begin + 1, end - begin - 1);
-            if (!first) combined << ",";
-            combined << body;
-            first = false;
-        }
-        combined << "]\n";
-        summary.recordsJson = combined.str();
-    }
+    summary.recordsJson = lower::writeRecords(records);
     return summary;
 }
 
