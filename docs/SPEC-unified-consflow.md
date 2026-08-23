@@ -1,5 +1,9 @@
 # SPEC — Unified ConsFlow: native by-verdict output + semantic-lowering integration
 
+> NOTE (2026-08-23): the lowering design in §3 of this file is SUPERSEDED by
+> `SPEC-native-lowering.md` (native C++ engine in src/, Python oracle retired).
+> Deliverable A (result layout) here remains authoritative and is DONE.
+
 Status: RULED by Leiqi (2026-08-23), authored by postdoc-2 for an implementing
 agent. This is a build specification, not a plan sketch: every section states
 what to build, what must not change, and how acceptance is checked. English
