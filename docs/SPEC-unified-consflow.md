@@ -182,16 +182,49 @@ Type vocabulary: a lowered landing inherits its source's type; the
 `lowered: yes` flag is separate (do not invent a new type tier). Papers'
 type-vocabulary note gains one sentence.
 
-### 3.6 Engine and process boundary
+### 3.6 Implementation language and placement — RULED 2026-08-23: native C++ in `src/`
 
-The symbolic evaluator and SMT discharge stay Python (`lower/`, merged by
-`git subtree`). `src/transport/` calls it through a thin C++ driver
-(`lower/bin/consflow-lower --cone <extracted.sv> --source <S> …`) per
-candidate edge, with exit-code + JSON record capture; any driver failure =
-edge refused with reason. Batch candidates per module to amortise Python
-start-up (one process per module, many edges). `make lower-setup`
-(venv, pyslang, cvc5 detection); `lower-test` in `make test` (record the
-pre-existing 20 fail / 58 error missing-fixture baseline; never hide it).
+Leiqi's ruling supersedes the earlier "Python stays Python" clause: the
+lowering engine is REWRITTEN IN C++ and lives entirely under `src/` (new
+directory `src/lower/`); the vendored Python tree `lower/` is retained ONLY
+as a behavioural oracle during the port and is deleted when parity is
+reached (§3.9). No Python at run time, no subprocess seam, no venv.
+
+Architecture of the native port (do not translate the Python file by
+file — re-implement on veval's own IR):
+- **Cone extraction** from the ELABORATED NETLIST (veval's frontend, slang-
+  based, already parses and elaborates the design): given the blocked net y
+  and the module M, slice the combinational driving cone of y within M —
+  the same cone-extraction used for selection (§3.3). No second parser.
+- **Symbolic evaluation** over veval's word-level expression trees (the
+  atoms already used by the monitor automata): evaluate the cone as a
+  function y = D(x), producing bit-precise expressions; forward and reverse
+  field mappings derive from bit-slice provenance on those expressions
+  (the Python `mappings`/`field_resolver` behaviour, re-derived on the IR).
+- **Constraint translation**: S(x,e) is an expression tree over x-atoms;
+  T(y,e) is obtained by substituting inverse mappings where D is invertible
+  on the referenced bits and by strengthening where it is not (record which;
+  a non-invertible mapping with no sound strengthening ⇒ `partial`, not
+  carried).
+- **Obligation discharge**: S ∧ y=D(x) ⇒ T over bit-vectors, emitted as
+  SMT-LIB (QF_BV) and discharged by cvc5 through its C++ API if linked,
+  otherwise by invoking the cvc5 binary on the emitted file (both paths
+  produce the identical record; the in-process k-induction engine is an
+  acceptable second discharger for combinational obligations and must
+  agree — disagreement is an alarm, not a tie-break).
+- **Records** exactly as §3.4 (schema `consflow-lowering/2`), written by
+  the same C++ code that writes transport.json.
+
+### 3.9 Parity and retirement of the Python oracle
+
+Build `test/tools/lowering_parity_check.py`: for the public demo (2
+constraints) and the self-authored set (9), run the Python oracle and the
+native engine and compare: translated target text (modulo whitespace),
+mapping tables, obligation verdicts. Parity = identical verdicts and
+mappings on all 11 with no native-only refusals. On parity: delete `lower/`
+(and with it the Amazon-origin `lower/lib/*` files, which never enter veval
+git — they are only oracle inputs until then), keep the public demo assets
+under `test/corpora/lowering/`, fold the baseline note into the ledger.
 
 ### 3.7 Ledger and console additions
 
@@ -229,8 +262,8 @@ B5. Full suite green; `veval explain` covered by a unit test.
 ## 4. Milestones (serial; each ends with a report to the lead)
 
 M1  Native by-verdict writer + manifest + layout move (A1-A5).
-M2  Repo merge into `lower/`, `make lower-setup`, `veval lower` standalone
-    driver (B2).
+M2  (done as Python seam, 2026-08-23 — interim) `lower/` vendored, `veval
+    lower` driver; SUPERSEDED by M6.
 M3  Through-logic edge: candidate detection on blocked routes, cone
     extraction (combinational only), Python call, obligation discharge,
     route continuation, lowering.json + transport.json edges (B1 with all
@@ -238,11 +271,15 @@ M3  Through-logic edge: candidate detection on blocked routes, cone
 M4  Provenance in landing/by-verdict records, `veval explain`, docs and
     Papers `engineer.md` seam section updated to "fused" (B5).
 M5  Lead-scheduled: byte-stability campaign (B3) and recovery measurement
-    (B4).
+    (B4) — run on the NATIVE engine (after M6), not the Python seam.
+M6  Native C++ port per §3.6 on veval's IR; parity check §3.9 green;
+    Python tree and its lib/ inputs removed; `veval lower` and `--lower`
+    re-wired to the native engine; full suite green. THIS is the
+    implementation of record; M2's seam is scaffolding.
 
 ## 5. Non-goals (explicitly out)
 
-Porting the Python evaluator to C++; lowering through SEQUENTIAL logic;
+Lowering through SEQUENTIAL logic;
 any change to binding-transport semantics or to the premise machinery;
 new proof engines beyond cvc5/in-process for the obligation; multi-hop
 cumulative certificates; incremental `--prove` and parallel scheduling
