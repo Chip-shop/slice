@@ -108,7 +108,7 @@ PROVE_FLAGS += --prove-memory $(PROVE_MEMORY)
 endif
 endif
 
-.PHONY: build run table test
+.PHONY: build run table by-verdict test
 
 build:
 	cmake --build build -j$(shell nproc)
@@ -133,6 +133,23 @@ endif
 
 table:
 	python3 scripts/table.py
+
+# make by-verdict BENCH=X    the same log/X/verdicts.json + Result/XSpec/
+#                              products, filed by verdict instead of by
+#                              module: an ADDITIVE view under
+#                              Result/XSpec/by-verdict/{proved,refuted,
+#                              bounded-clean,unknown,assume-only,unsupported}/,
+#                              one file per (property, instance) landing,
+#                              plus by-verdict/INDEX.md. Never touches log/
+#                              or the existing per-module products.
+ifneq ($(BENCH),)
+by-verdict:
+	python3 scripts/by_verdict_view.py $(BENCH)
+else
+by-verdict:
+	@echo "usage: make by-verdict BENCH=<benchmark>   (must already have a log/<BENCH>/verdicts.json)" >&2
+	@exit 2
+endif
 
 # Every known-answer suite in the repository, in the order that fails fastest.
 # `test' ran reason_check.py alone until 2026-08-02, which meant the other
