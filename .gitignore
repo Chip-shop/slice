@@ -63,3 +63,8 @@ benchmark/*/netlist/*.sv
 Result/
 log/
 /*.out
+
+# local-only working material (ruled 2026-08-23): never pushed
+review/
+docs/
+artifact/
