@@ -140,6 +140,37 @@ endif
 table:
 	python3 scripts/table.py
 
+# make e2e BENCH=X [RUN_ID=ID] [PROVE_TIMEOUT=S] [PROVE_MEMORY=G] [CORES=1]
+#                              [ESCALATE=sby]  the end-to-end glue driver
+#                              (scripts/consflow.py all): the same transport
+#                              --prove --result-layout call as `make run
+#                              BENCH=X PROVE=1', but into log/runs/<ID>/X and
+#                              Result/runs/<ID>/X (never the frozen ledgers),
+#                              then the matched direct-at-the-top baseline
+#                              (--redeem, same budget) into
+#                              log/runs/<ID>/X-baseline, then the per-intent
+#                              report.json / report.md joined from the ledgers.
+#                              The driver is serial, so CORES must be 1.
+#                              ESCALATE=sby reproduces frozen E4 tiny-tpu's
+#                              10/11 split; the no-ladder demonstration was 8/13.
+RUN_ID ?=
+CORES ?=
+ESCALATE ?=
+.PHONY: e2e
+ifneq ($(BENCH),)
+e2e: build
+	python3 scripts/consflow.py all --bench $(BENCH) \
+	    $(if $(RUN_ID),--run-id $(RUN_ID),) \
+	    $(if $(PROVE_TIMEOUT),--prove-timeout $(PROVE_TIMEOUT),) \
+	    $(if $(PROVE_MEMORY),--prove-memory $(PROVE_MEMORY),) \
+	    $(if $(CORES),--cores $(CORES),) \
+	    $(if $(ESCALATE),--escalate $(ESCALATE),)
+else
+e2e:
+	@echo "usage: make e2e BENCH=<benchmark> [RUN_ID=<id>] [PROVE_TIMEOUT=<s>] [PROVE_MEMORY=<GiB>] [CORES=1] [ESCALATE=sby]" >&2
+	@exit 2
+endif
+
 # make by-verdict BENCH=X    show the native view created by `make run'.
 #                              It is written during transport from the
 #                              in-memory verdict map, never by reparsing a
@@ -185,3 +216,4 @@ test: build
 	python3 test/tools/symeval_check.py
 	python3 test/tools/symeval_tier_check.py
 	python3 test/tools/symeval_parity_check.py
+	python3 test/tools/consflow_report_check.py
