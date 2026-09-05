@@ -1,5 +1,7 @@
 #include "ModuleSpec.h"
 
+#include "GraphExport.h"
+
 #include "Discharge.h"
 
 #include "../frontend/ElaboratedDesign.h"
@@ -590,21 +592,28 @@ bool shapeEvidence(const Transport& transport) {
 // published, and reproducing it here would be a second table to keep in step
 // with the first.
 std::string refusalClass(const Transport& transport) {
-    std::vector<ReasonCode> codes;
-    bool arrived = false;
-    for (const auto& fate : transport.fates) {
-        if (fate.reached) {
-            if (!globalClockOrReset(fate.childPort.empty() ? fate.parentSignal
-                                                           : fate.childPort))
-                arrived = true;
-            continue;
-        }
-        for (auto code : fate.reasons()) codes.push_back(code);
-    }
-    if (!codes.empty()) return toString(primaryReason(codes));
-    // Lower case, so the two code-free classes sort after the codes and a
-    // reader can see at a glance which lines are the tool's vocabulary.
-    return arrived ? "part arrived" : "no port-binding relation";
+    // ONE SOURCE FOR THE CLASS, and it is the ledger's (SPEC-broadcast S6).
+    // `stopReason' is what `reach.json' and `graph.json' print for this same
+    // record: the highest code by PRECEDENCE, or the one name for "no code
+    // at all". Computing it a second time here is how the notes and the
+    // ledger came to have two vocabularies that had to be reconciled by
+    // hand.
+    const auto reason = stopReason(transport);
+
+    // THE PUBLISHED PROSE FOR THE CODE-FREE CASE. The ledger says
+    // `no-port-binding'; the notes have said `no port-binding relation'
+    // since the classes were first published, and the paper's RQ1 tables
+    // quote it. One name, two spellings, and the mapping is here rather than
+    // in two independent derivations.
+    if (reason == kNoPortBinding) return "no port-binding relation";
+
+    // `part arrived' USED TO BE A CLASS HERE and can no longer occur. A
+    // record with something substantive arrived and something not is
+    // `partial' since D6, and a partial record never reaches this function
+    // -- it is written out entry by entry, not counted. The class is gone
+    // rather than kept empty: a heading that can never have a count under it
+    // tells a reader the tool still distinguishes something it does not.
+    return reason;
 }
 
 // Did anything at all happen to this Blocked row -- something arrived, or a
@@ -972,6 +981,12 @@ void writePartialNote(std::ostream& out, const ModuleSpecOptions& options,
     out << "\n## " << lastComponent(row.property)
         << " -- arrived, but not as a property of this module\n\n"
         << specPointer(options, row.property) << "\n\n";
+    // The reason in the D3 vocabulary, so a reader joining this file to
+    // `reach.json' is joining one word to itself (SPEC-broadcast D5). The
+    // prose below says the same thing at length; this line is what a script
+    // reads.
+    const auto reason = stopReason(row);
+    if (!reason.empty()) out << "reason: " << reason << "\n\n";
 
     // THE ROUND TRIP FAILED. Said first, because it governs everything else
     // the entry could say: substituting sigma back does not recover the
@@ -1067,8 +1082,10 @@ void writePartialNote(std::ostream& out, const ModuleSpecOptions& options,
 void writeBlockedNote(std::ostream& out, const ModuleSpecOptions& options,
                       const Transport& row) {
     out << "\n## " << lastComponent(row.property) << " -- did not arrive\n\n"
-        << specPointer(options, row.property) << "\n\n"
-        << "Stopped by:\n\n";
+        << specPointer(options, row.property) << "\n\n";
+    const auto reason = stopReason(row);
+    if (!reason.empty()) out << "reason: " << reason << "\n\n";
+    out << "Stopped by:\n\n";
     for (const auto& fate : row.fates) {
         if (fate.reached) {
             out << "  - " << fate.parentSignal << " arrived as "
@@ -1128,8 +1145,10 @@ void writeAggregateBreakdown(std::ostream& out,
            "clock or reset aside -- and no path in the transition relation\n"
            "reaches one within the disclosed bound. That is NOT a claim that\n"
            "the nets are unconnected; two blocks of combinational logic away\n"
-           "they may well be. `part arrived' is the other: some of what it\n"
-           "observes IS a port here, and the rest is not.\n"
+           "they may well be. It is the only code-free class: a property\n"
+           "some of whose signals ARE ports here and some of whose are not\n"
+           "arrived here in part, and is written out above rather than\n"
+           "counted in this list.\n"
            "\n";
     for (const auto& [name, howMany] : byClass)
         out << "  - " << name << ": " << howMany << "\n";
@@ -1446,8 +1465,47 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         // The notes file is named as `Tier2/<module>_notes.md', the path from
         // this file to it: it is no longer this file's neighbour.
         const bool notesFile = tier2 != 0 || aggregated != 0;
+        // WHERE THIS INSTANCE SITS, and how much of the boundary got here
+        // (SPEC-broadcast D5). The counts are the four buckets `reach.json'
+        // reports, restricted to this instance, so a reader comparing the
+        // two is comparing one number with itself.
+        std::size_t arrivedWhole = 0, arrivedPart = 0, stoppedHere = 0,
+                    unrelated = 0;
+        for (const auto* row : rows) {
+            if (row->isResetContract) continue;
+            switch (row->result) {
+                case TransportResult::Full:
+                    arrivedWhole++;
+                    break;
+                case TransportResult::Partial:
+                    arrivedPart++;
+                    break;
+                case TransportResult::Blocked:
+                    (stopReason(*row) == kNoPortBinding ? unrelated
+                                                        : stoppedHere)++;
+                    break;
+            }
+        }
         out << "\n"
-            << "//\n"
+            << "// depth:    " << rows.front()->depth
+            << " below the boundary\n"
+            << "// arrived:  " << arrivedWhole << " whole, " << arrivedPart
+            << " in part; " << stoppedHere << " stopped here, " << unrelated
+            << " unrelated\n";
+        // WHAT GENERATED IT (SPEC-broadcast D5), and NOT the command line
+        // itself. The product is a byte stream other things fingerprint, and
+        // one command has to rebuild it byte for byte -- the proving run and
+        // the regeneration that replays its verdicts differ in their argv by
+        // construction, so an argv in the header would make that guarantee
+        // false for the one pair of runs it matters for. The binary is
+        // stable and goes here; the command is recorded verbatim, in the
+        // run's own log, by the same execution.
+        if (!options.command.empty())
+            out << "// command:  recorded verbatim in the run's "
+                   "effective_config.json\n";
+        if (!options.binarySha256.empty())
+            out << "// binary:   " << options.binarySha256 << "\n";
+        out << "//\n"
             << "// ledger: boundary states " << properties(stated) << "; "
             << arrive(carried.size()) << " here; the rest: "
             << (notesFile ? "see " + notesRef : "none traced") << "\n"
@@ -1474,6 +1532,37 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                    "wrapper's own\n"
                 << "// sampling clock, the usual convention for a "
                    "combinational DUT.\n";
+        // A LOCAL PROPERTY THAT READS INSIDE A SUB-INSTANCE stays (ruling,
+        // and SPEC-broadcast D5), and the header says why rather than
+        // leaving a reader to wonder whether the tool leaked a name it
+        // should have rewritten. Such a property is a step on the OWNERSHIP
+        // PATH: the signal it names belongs to a module further down, this
+        // instance is where the boundary's sentence still holds, and the
+        // sentence is written in the names this module can see.
+        bool readsInsideChild = false;
+        for (const auto* row : carried)
+            for (const auto& fate : row->fates) {
+                if (!fate.reached || fate.childPort.empty()) continue;
+                const auto prefix = edge.instance + ".";
+                if (fate.childPort.compare(0, prefix.size(), prefix) != 0)
+                    continue;
+                if (fate.childPort.find('.', prefix.size()) !=
+                    std::string::npos)
+                    readsInsideChild = true;
+            }
+        if (readsInsideChild)
+            out << "//\n"
+                << "// One or more entries below name a signal INSIDE a "
+                   "sub-instance of this\n"
+                << "// module. That is deliberate and it is not a leaked "
+                   "name: the signal\n"
+                << "// belongs to a module further down, this instance is "
+                   "the deepest one\n"
+                << "// where the boundary's sentence still holds whole, and "
+                   "the sentence is\n"
+                << "// written in the names this module can see. It is a "
+                   "step on the\n"
+                << "// ownership path, not its end.\n";
         // Where the prerequisite block goes when there is one: the last line
         // of the header comment, before the blank line that opens the module.
         const auto headerEnd = static_cast<std::size_t>(out.tellp());
@@ -1559,11 +1648,50 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                 << "---------------------\n";
         }
 
+        // TWO SECTIONS (SPEC-broadcast D5). What this module may RELY ON
+        // and what it is ASKED TO ESTABLISH are different claims, and a
+        // reader scanning one file for either had to read every `assume'/
+        // `assert' keyword to tell them apart. Assumptions first, because a
+        // property's `premises:' line names them.
+        std::vector<const Transport*> assumptions, properties_;
         for (const auto* row : carried) {
+            const bool isAssume =
+                row->isAssumptionHere || row->monitor.isAssumption;
+            (isAssume ? assumptions : properties_).push_back(row);
+        }
+        // The assumption labels this file actually emits, for the
+        // `premises:' lines below. Filled as they are written, so a premise
+        // list can never name a sentence the file does not contain.
+        std::vector<std::string> emittedAssumptions;
+
+        std::vector<const Transport*> ordered = assumptions;
+        ordered.insert(ordered.end(), properties_.begin(), properties_.end());
+        bool openedAssumptions = false, openedProperties = false;
+
+        for (const auto* row : ordered) {
             auto label = lastComponent(row->property);
             while (!usedLabels.insert(label).second) label += "_";
             const auto& monitor = row->monitor;
             bool assume = row->isAssumptionHere || monitor.isAssumption;
+
+            if (assume && !openedAssumptions) {
+                openedAssumptions = true;
+                out << "\n  // ---- assumptions ----------------------------"
+                       "-----------------------\n"
+                    << "  // Carried here from the boundary. This module may "
+                       "rely on them;\n"
+                    << "  // each is discharged where the signals it names "
+                       "are driven.\n";
+            }
+            if (!assume && !openedProperties) {
+                openedProperties = true;
+                out << "\n  // ---- properties -----------------------------"
+                       "-----------------------\n"
+                    << "  // Tier-1: what this module is asked to establish. "
+                       "Proving one of\n"
+                    << "  // them of this module alone proves the boundary "
+                       "property on this edge.\n";
+            }
 
             if (usableAsAssumption(*row) &&
                 !options.environmentProfile.usesAssumption(row->instance,
@@ -1577,6 +1705,65 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                    "depth "
                 << row->routeDepth << "\n"
                 << "  // from: " << row->property << "\n";
+            // HOW IT GOT HERE, hop by hop, from the same function
+            // `graph.json' uses -- one reader of the landing, so the file
+            // and the graph cannot tell two stories about one route.
+            const auto route = routeOf(*row);
+            if (!route.empty()) {
+                out << "  // route:";
+                for (const auto& hop : route) {
+                    out << " " << hop.kind;
+                    if (hop.kind == "binding") {
+                        if (hop.composite)
+                            out << "(composite, " << hop.span << " level(s))";
+                    } else if (!hop.relation.empty()) {
+                        // A symeval hop's relation is a record id in
+                        // `symeval.json'; the pairs a binding hop carries are
+                        // listed line by line below, and repeating them here
+                        // would put the same text in the file twice.
+                        out << "(" << hop.relation << ")";
+                    }
+                }
+                out << "\n";
+                // One pair per line. A composed edge on a chip carries a
+                // dozen signals whose hierarchical names are most of a
+                // terminal width each, and a route nobody can read is a
+                // route nobody checks.
+                for (const auto& hop : route) {
+                    if (hop.kind != "binding" || hop.relation.empty()) continue;
+                    std::string rest = hop.relation;
+                    while (!rest.empty()) {
+                        const auto cut = rest.find("; ");
+                        out << "  //   "
+                            << (cut == std::string::npos ? rest
+                                                         : rest.substr(0, cut))
+                            << "\n";
+                        if (cut == std::string::npos) break;
+                        rest = rest.substr(cut + 2);
+                    }
+                }
+            }
+            if (assume) {
+                // WHAT ARRIVED, and what did not. A partial arrival is a
+                // WEAKER sentence than the author's, and a reader who is
+                // going to rely on it has to be told that here rather than
+                // in a ledger.
+                out << "  // arrival: "
+                    << (row->result == TransportResult::Full ? "full" : "partial");
+                if (row->result != TransportResult::Full) {
+                    out << " (did not carry:";
+                    for (const auto& dropped : row->dropped())
+                        out << " " << dropped.signal << " ["
+                            << dropped.reason << "]";
+                    out << ")";
+                }
+                out << "\n";
+            } else if (!emittedAssumptions.empty()) {
+                out << "  // premises:";
+                for (const auto& name : emittedAssumptions)
+                    out << " " << name;
+                out << "\n";
+            }
             if (row->isAssumptionHere && !monitor.isAssumption)
                 out << "  // assume, not assert: every signal arrives through "
                        "an input, so this\n"
@@ -1603,6 +1790,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             out << "  " << label << ": " << (assume ? "assume" : "assert")
                 << " property (@(posedge " << clock << ")\n      " << *text
                 << ");\n";
+            if (assume) emittedAssumptions.push_back(label);
             stats.tier1++;
 
             // THE DROPPED-ASSUMPTION WARNING (the product route).

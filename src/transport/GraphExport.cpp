@@ -54,6 +54,34 @@ std::string parentOf(const std::string& instance) {
 
 }  // namespace
 
+std::vector<DesignGraph::Hop> routeOf(const Transport& transport) {
+    std::vector<DesignGraph::Hop> route;
+    for (const auto& flow : transport.flowEdges)
+        route.push_back({transport.instance, flow.kind, false, 0, flow.record,
+                         flow.detail});
+
+    if (transport.result == TransportResult::Blocked) return route;
+
+    std::string relation;
+    for (const auto& fate : transport.fates) {
+        if (!fate.reached || fate.childPort.empty()) continue;
+        if (!relation.empty()) relation += "; ";
+        relation += fate.parentSignal + " -> " + fate.childPort;
+    }
+    DesignGraph::Hop hop;
+    hop.edge = transport.instance;
+    hop.kind = "binding";
+    // How many levels of hierarchy this ONE hop crossed. Transport composes
+    // sigma down the whole path in a single step, so the depth of the
+    // instance is the span, and a span above one says the hop is a
+    // composition rather than a single port map.
+    hop.span = transport.depth;
+    hop.composite = transport.depth > 1;
+    hop.relation = relation;
+    route.push_back(std::move(hop));
+    return route;
+}
+
 DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
                         const std::vector<Transport>& transports,
                         const std::string& environmentProfile) {
@@ -149,29 +177,7 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
         // that landed it, and the hierarchy path is read from `nodes[]'.
         // Inventing intermediate hops here would put edges in the file that
         // nothing measured.
-        for (const auto& flow : transport.flowEdges)
-            record.route.push_back({transport.instance, flow.kind, false, 0,
-                                    flow.record, flow.detail});
-
-        if (transport.result != TransportResult::Blocked) {
-            std::string relation;
-            for (const auto& fate : transport.fates) {
-                if (!fate.reached || fate.childPort.empty()) continue;
-                if (!relation.empty()) relation += "; ";
-                relation += fate.parentSignal + " -> " + fate.childPort;
-            }
-            DesignGraph::Hop hop;
-            hop.edge = transport.instance;
-            hop.kind = "binding";
-            // How many levels of hierarchy this ONE hop crossed. Transport
-            // composes sigma down the whole path in a single step, so the
-            // depth of the instance is the span, and a span above one says
-            // the hop is a composition rather than a single port map.
-            hop.span = transport.depth;
-            hop.composite = transport.depth > 1;
-            hop.relation = relation;
-            record.route.push_back(std::move(hop));
-        }
+        record.route = routeOf(transport);
 
         // A landing that did not arrive stands on nothing, so it gets no
         // premise list. The assumes are still at that instance and every

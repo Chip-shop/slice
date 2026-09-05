@@ -1988,6 +1988,8 @@ KEPT_ENTRY = """## p_staged -- did not arrive
 
 Should read spec from {spec} (p_staged)
 
+reason: WIDTH-TYPE/read-outside
+
 Stopped by:
 
   - reason_unit.wide refused: WIDTH-TYPE/read-outside  \
@@ -2028,8 +2030,10 @@ def filtering():
     expected = KEPT_ENTRY.format(spec=os.path.join(ROOT,
                                                    "test/tools/reason_unit.sv"))
     check(expected in files["leaf2_notes.md"],
-          "the WIDTH-TYPE/read-outside entry is written out, byte for byte as "
-          "it was before the filter")
+          "the WIDTH-TYPE/read-outside entry is written out, byte for byte "
+          "as it was before the filter, plus the `reason:' line D5 adds -- "
+          "the D3 vocabulary, so joining this file to reach.json joins one "
+          "word to itself")
     aggregate = products("reason_unit.sv", "reason_unit")["leaf__reason_unit"
                                                           "_u_agg_notes.md"]
     check("refused: MULTI-SIGNAL-AGGREGATE" in aggregate,
@@ -2897,6 +2901,108 @@ def dischargeReport():
             shutil.rmtree(path, ignore_errors=True)
 
 
+def d5Product():
+    """THE PRODUCT'S SHAPE (SPEC-broadcast D5).
+
+    The old product was one undifferentiated list of entries, and a reader
+    scanning it for `what may this module rely on?' had to read every
+    keyword. It also said where an entry CAME FROM and never how it got
+    there, which is the question a reader who doubts a landing actually
+    asks.
+    """
+    print("\n== O. the product's two sections, and what each entry says (D5)")
+
+    files = products("discharge_unit.sv", "discharge_unit")
+    spec = files["drv_spec.sv"]
+
+    # 1. THE HEADER
+    for line, what in (
+            ("// depth:", "how deep this instance sits below the boundary"),
+            ("// arrived:", "the four buckets restricted to this instance"),
+            ("// binary:", "the build that produced it")):
+        check(line in spec, f"the header carries `{line}' -- {what}")
+    check("// command:  recorded verbatim in the run's effective_config.json"
+          in spec,
+          "and points at the command rather than embedding it: the product "
+          "is a byte stream other things fingerprint, and the proving run "
+          "and the regeneration that replays it differ in their argv by "
+          "construction")
+    depth = re.search(r"^// depth:\s+(\d+)", spec, re.M)
+    check(depth is not None and depth.group(1) == "2",
+          f"drv sits 2 below the boundary -- {depth.group(1) if depth else None}")
+
+    # 2. THE TWO SECTIONS, in this order: a property's `premises:' line names
+    #    the assumptions, so the assumptions have to have been read first.
+    assumptions = spec.find("// ---- assumptions ----")
+    properties = spec.find("// ---- properties ----")
+    check(assumptions != -1 and properties != -1,
+          "both section headings are in the file")
+    check(assumptions < properties,
+          "assumptions come first: a property's `premises:' line names them")
+    for label, section in (("a_gnt_quiet", "assumptions"),
+                           ("a_no_reset", "assumptions"),
+                           ("p_gnt_holds", "properties"),
+                           ("p_gnt_needs_req", "properties")):
+        at = spec.find(f"\n  {label}:")
+        start = assumptions if section == "assumptions" else properties
+        end = properties if section == "assumptions" else len(spec)
+        check(start < at < end, f"{label} is in the {section} section")
+
+    # 3. EVERY ENTRY SAYS WHERE IT CAME FROM AND HOW IT GOT HERE.
+    entries = [block for block in spec.split("\n\n")
+               if "assert property" in block or "assume property" in block]
+    check(len(entries) == 4, f"four entries in drv_spec.sv -- {len(entries)}")
+    missing = [e.strip().splitlines()[-2][:40] for e in entries
+               if "// from:" not in e or "// route:" not in e]
+    check(not missing, f"each has a `from:' and a `route:' -- {missing}")
+
+    # 4. THE ROUTE IS THE ONE graph.json RECORDS. Not a similar one: the
+    #    product prints `routeOf', the same function the graph exports, so
+    #    two readers of a landing cannot tell two stories about it.
+    log = tempfile.mkdtemp(prefix="veval_d5_log_")
+    try:
+        run("discharge_unit.sv", "discharge_unit", logDir=log)
+        graph = json.load(open(os.path.join(log, "graph.json")))
+    finally:
+        shutil.rmtree(log, ignore_errors=True)
+    record = next(r for r in graph["records"]
+                  if r["entry"].endswith("p_gnt_holds")
+                  and r["instance"].endswith("u_drv"))
+    hop = [h for h in record["route"] if h["kind"] == "binding"][0]
+    check(hop["composite"] and hop["span"] == 2,
+          f"graph.json calls the hop composite over 2 levels -- {hop['span']}")
+    check("// route: binding(composite, 2 level(s))" in spec,
+          "and the product says the same words")
+    for pair in hop["relation"].split("; "):
+        check(f"  //   {pair}" in spec,
+              f"and lists the pair `{pair[:52]}'")
+
+    # 5. ARRIVAL on an assumption, PREMISES on a property.
+    check("// arrival: full" in spec,
+          "an assumption says how much of it arrived")
+    check("// premises: a_gnt_quiet a_no_reset" in spec,
+          "and a property names the assumptions this file plants for it")
+    check(spec.count("// premises:") == 2 and spec.count("// arrival:") == 2,
+          "one of each per entry, and never both on one entry")
+
+    # 6. A LOCAL PROPERTY THAT READS INSIDE A SUB-INSTANCE keeps its name,
+    #    and the header says why. Ruling: such a property is a step on the
+    #    ownership path, and rewriting or dropping it would lose the step.
+    inside = products("ownership_path_unit.sv", "ownership_path_unit")
+    mid = inside["mid_spec.sv"]
+    check("always !u_inner.q" in mid,
+          "mid_spec.sv keeps the sentence that names a signal `mid' does not "
+          "declare: rewriting it into mid's ports would be a different "
+          "sentence, and dropping it would lose the step")
+    check("name a signal INSIDE a sub-instance" in mid and
+          "ownership path" in mid,
+          "and the header says so, and says it is a step on the ownership "
+          "path rather than a leaked name")
+    check("name a signal INSIDE a sub-instance" not in inside["inner_spec.sv"],
+          "while inner_spec.sv, where the signal is the module's own `q', "
+          "says nothing of the kind")
+
+
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
@@ -2925,6 +3031,7 @@ def main():
     counterexampleTrace()
     reservedPrefix()
     filtering()
+    d5Product()
     prerequisiteBlock()
     layout()
     dischargeReport()

@@ -516,8 +516,26 @@ void testRebasePrintsTheRightBits() {
           "the read at offset 4 within the run prints as elem[7:4]");
     check(lane.find("elem[3:0] != 4'b0000") != std::string::npos,
           "the read at offset 0 within the run prints as elem[3:0]");
-    check(lane.find("in_top_element") == std::string::npos,
-          "and the parent's name is nowhere in the file");
+    // NOWHERE IN A SENTENCE. The parent's name does appear in the file, in
+    // the provenance comments -- `from:' has always named the boundary
+    // property, and D5's `route:' now names the (parent signal -> child
+    // port) pairs the landing came down, which is the whole point of
+    // printing a route. What must never happen is a PROPERTY that names it:
+    // that would be a sentence about a signal this module does not have.
+    std::string offending;
+    for (std::string line, rest = lane; !rest.empty();) {
+        const auto cut = rest.find('\n');
+        line = rest.substr(0, cut);
+        rest = cut == std::string::npos ? std::string() : rest.substr(cut + 1);
+        const auto trimmed = line.find_first_not_of(" ");
+        if (trimmed != std::string::npos &&
+            line.compare(trimmed, 2, "//") == 0)
+            continue;
+        if (line.find("in_top_element") != std::string::npos) offending = line;
+    }
+    check(offending.empty(),
+          "and the parent's name is in no line of the file that is not a "
+          "provenance comment: " + offending);
 
     // THE SPLIT (PLAN-2d D2). The multi-run landing is Tier-2: it moves to
     // the notes file whole, and the module -- which has nothing else -- gets

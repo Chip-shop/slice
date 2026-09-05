@@ -120,6 +120,13 @@ struct DesignGraph {
 // `environmentProfile' is recorded on every node beside its premise list:
 // an isolation run's list is empty by configuration rather than because
 // nothing arrived, and a reader cannot tell the two apart without it.
+// The route one landing came down, as `graph.json' states it. Exported so
+// that the PRODUCT prints the same route the graph records rather than a
+// second reconstruction of it -- two readers of a landing would be two
+// chances to disagree about how it got there, and D7 requires reach.json,
+// graph.json and the product to say one thing.
+std::vector<DesignGraph::Hop> routeOf(const Transport&);
+
 DesignGraph designGraph(const std::vector<InstanceEdge>&,
                         const std::vector<Transport>&,
                         const std::string& environmentProfile);

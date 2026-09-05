@@ -197,9 +197,18 @@ def positive():
             check(grandchild.count(deep) == times,
                   f"the grandchild's prints {deep} {times}x "
                   f"(found {grandchild.count(deep)})")
+        # NOT INTO A SENTENCE. Parent names do appear in the file, in the
+        # provenance comments: `from:' has always named the boundary
+        # property, and D5's `route:' names the (parent signal -> child port)
+        # pairs the landing came down. What must never happen is a PROPERTY
+        # naming one -- that would be a sentence about a signal the child
+        # does not have, which is what the rebasing exists to prevent.
+        sentences = "\n".join(line for line in child.splitlines()
+                               if not line.lstrip().startswith("//"))
         for name in ("uop_vstart", "uop_index_max", "force_vta_agnostic"):
-            check(name not in child,
-                  f"no parent name `{name}' survives into the child's spec")
+            check(name not in sentences,
+                  f"no parent name `{name}' survives into a sentence of the "
+                  f"child's spec")
     finally:
         shutil.rmtree(out, ignore_errors=True)
 

@@ -1918,6 +1918,15 @@ int runTransport(const Invocation& invocation) {
         productOptions.environmentFingerprint = environmentFingerprint;
         productOptions.environmentShown = environmentShown;
         productOptions.environmentProfile = profile;
+        // What generated this product (SPEC-broadcast D5). Both facts, not
+        // one: the same command on a different build is a different product.
+        {
+            std::ostringstream line;
+            for (std::size_t i = 0; i < invocation.argv.size(); i++)
+                line << (i ? " " : "") << invocation.argv[i];
+            productOptions.command = line.str();
+        }
+        productOptions.binarySha256 = sha256(invocation.program);
         productOptions.discharge = &discharge;
         // RULING 6: the run's own inputs, so a product that prints a
         // package-qualified or `$unit::' name can name the file that declares

@@ -352,6 +352,13 @@ struct ModuleSpecOptions {
     // only useful with a path.
     std::string boundary;
     std::string boundarySpecPath;
+    // The invocation that produced this product, and the binary that ran it
+    // (SPEC-broadcast D5). A generated file that does not say what generated
+    // it is a file whose reader has to guess -- and the two are separate
+    // facts: the same command on a different build is a different product.
+    // Empty prints nothing rather than a placeholder.
+    std::string command;
+    std::string binarySha256;
     // How many properties the boundary states, for the header ledger. Zero
     // means "not supplied", and the ledger then counts what reached this run.
     std::size_t boundaryProperties = 0;
