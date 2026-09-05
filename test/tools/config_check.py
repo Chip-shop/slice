@@ -20,7 +20,18 @@ things that make it worth having:
                            settings file that also moved a verdict would be a
                            second semantics, not a record.
 
-and the third thing that makes it safe:
+and the third thing, which is the one surprise in the design:
+
+  the file's DEFAULTS are PRODUCTION's, not the flag's.  `--symeval' is off
+  unless asked for, because every frozen ledger in this repository was
+  produced without it and a bare `veval transport' has to keep answering
+  what it answered.  A settings file is the other thing -- it is a
+  campaign's configuration, and checked through-logic transport is part of
+  what the tool does in production -- so a file that does not mention
+  `symeval' gets it.  `symeval = false' still turns it off, which is how
+  A5's control arm is written.
+
+and the fourth thing that makes it safe:
 
   an unreadable line STOPS THE RUN.  Unknown key, unknown table, wrong shape,
   a value outside its enumeration, the same key twice -- each exits non-zero
@@ -288,6 +299,44 @@ def lexing(work):
           "and a `#' inside quotes stays in the string")
 
 
+def production(work):
+    print("\n== F. the file's defaults are production's (D2)")
+
+    root = os.path.join(ROOT, "config", "production.toml")
+    check(os.path.exists(root), "config/production.toml is in the tree")
+    _, shipped = transport(work, "f-shipped", ["--config", root])
+    check(shipped["effective"]["symeval"] is True,
+          "the shipped production settings turn symeval on")
+
+    # A file that says NOTHING about symeval still gets it: the settings
+    # file is production's configuration, and its default is production's.
+    quiet = os.path.join(work, "quiet.toml")
+    with open(quiet, "w") as handle:
+        handle.write("symeval_cone_cap = 2000\n")
+    _, record = transport(work, "f-quiet", ["--config", quiet])
+    check(record["effective"]["symeval"] is True,
+          "a settings file that does not mention symeval turns it on anyway")
+    check(record["from"]["symeval"] == "config",
+          "and the record says `config' decided it, not `default' -- which "
+          "value ran is never implicit")
+
+    # And with NO file at all the tool answers what it always answered.
+    _, bare = transport(work, "f-bare", [])
+    check(bare["effective"]["symeval"] is False and
+          bare["from"]["symeval"] == "default",
+          "with no settings file symeval stays off: every frozen ledger was "
+          "produced that way, and a bare run must keep answering what it "
+          "answered")
+
+    # A5's control arm: the file can still turn it off, explicitly.
+    off = os.path.join(work, "off.toml")
+    with open(off, "w") as handle:
+        handle.write("symeval = false\n")
+    _, control = transport(work, "f-off", ["--config", off])
+    check(control["effective"]["symeval"] is False,
+          "`symeval = false' in the file turns it off -- A5's control arm")
+
+
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit("no veval at %s -- run `make build' first" % VEVAL)
@@ -298,6 +347,7 @@ def main():
         engine(work)
         refusals(work)
         lexing(work)
+        production(work)
 
     print("\n%d checks passed, %d failed" % (passes, len(failures)))
     for what in failures:

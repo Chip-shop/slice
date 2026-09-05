@@ -554,6 +554,18 @@ void applyConfig(Invocation& invocation) {
     invocation.config = veval::readConfig(invocation.configPath);
     const auto& config = invocation.config;
 
+    // THE SETTINGS FILE'S DEFAULTS ARE THE PRODUCTION DEFAULTS, and they are
+    // not the flag's (SPEC-broadcast D2). `--symeval' is off unless asked
+    // for, because every frozen ledger in this repository was produced
+    // without it and a bare `veval transport' must keep answering what it
+    // answered. A settings file is the other thing: it is a campaign's
+    // configuration, checked-through-logic transport is part of what the
+    // tool does in production, and a file that does not mention it gets it.
+    //
+    // `symeval = false' in the file still turns it off -- that is how A5's
+    // control arm is written -- and the effective record says `config' for
+    // the field either way, so nothing about which value ran is implicit.
+    invocation.symEval = true;
     if (config.symEval) invocation.symEval = *config.symEval;
     if (config.symEvalConeCap)
         invocation.symEvalConeCap =
@@ -1052,7 +1064,9 @@ void writeEffectiveConfig(const Invocation& invocation) {
         << jsonEscape(invocation.environmentProfile) << "\"\n  },\n"
         << "  \"from\": {\n"
         << "    \"symeval\": \""
-        << from(config.symEval.has_value(),
+        // A settings file decides this field whether or not it names it:
+        // its default is production's, not the flag's. See applyConfig.
+        << from(!invocation.configPath.empty(),
                 flagGiven("--symeval") || flagGiven("--no-symeval"))
         << "\",\n    \"symeval_cone_cap\": \""
         << from(config.symEvalConeCap.has_value(),
@@ -2028,6 +2042,42 @@ int runTransport(const Invocation& invocation) {
             std::ofstream symevalFile(symevalPath);
             symevalFile << symEval.recordsJson;
             std::cerr << "wrote symeval record to " << symevalPath.string()
+                      << "\n";
+
+            // AND THE RUN'S OWN COUNTS, beside the table (D2). A run that
+            // found no edge writes an empty table, and an empty table is
+            // indistinguishable from a run that never looked -- which is the
+            // one thing a reader of a symeval-enabled campaign most needs
+            // told. `zero edges' is a measurement and is reported as one.
+            //
+            // Beside the table rather than inside it: `symeval.json' is an
+            // ARRAY, and `veval explain' plus four scripts read it as one.
+            // Wrapping it in an object to carry five integers would be a
+            // schema change for every reader and buys nothing this file does
+            // not.
+            auto summaryPath = std::filesystem::path(invocation.logDir) /
+                               "symeval_summary.json";
+            std::ofstream summaryFile(summaryPath);
+            summaryFile << "{\n  \"schema\": \"consflow-symeval-run/1\",\n"
+                        << "  \"enabled\": true,\n"
+                        << "  \"cone_cap\": " << invocation.symEvalConeCap
+                        << ",\n  \"timeout_s\": "
+                        << invocation.symEvalTimeoutSeconds << ",\n"
+                        << "  \"candidate_edges\": " << symEval.candidates
+                        << ",\n  \"obligations_proved\": " << symEval.full
+                        << ",\n  \"partial\": " << symEval.partial
+                        << ",\n  \"failed\": " << symEval.failed
+                        << ",\n  \"landings_recovered\": "
+                        << symEval.recovered << ",\n  \"records\": "
+                        << symEval.records.size() << ",\n  \"reasons\": {";
+            bool firstReason = true;
+            for (const auto& [reason, count] : symEval.reasons) {
+                summaryFile << (firstReason ? "" : ", ") << "\""
+                            << jsonEscape(reason) << "\": " << count;
+                firstReason = false;
+            }
+            summaryFile << "}\n}\n";
+            std::cerr << "wrote symeval summary to " << summaryPath.string()
                       << "\n";
         }
         auto path =

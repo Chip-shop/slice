@@ -30,6 +30,12 @@ FOUR SECTIONS.
   D  graph.json agrees: the record's route has a symeval hop with the id of a
      symeval.json record, and the landing hop after it.
 
+  E  the SHIPPED PRODUCTION SETTINGS get section B's answer without anyone
+     naming a flag (D2), and the run writes its symbolic-evaluation counts
+     whether or not it found anything -- a run that found no edge writes an
+     empty table, and an empty table is indistinguishable from a run that
+     never looked.
+
 USAGE
 -----
     python3 test/tools/decoder_reach_check.py
@@ -177,6 +183,49 @@ def main():
         check(all(r["entry"] == ENTRY for r in records),
               "the derived monitor is not an entry of its own: the landing "
               "is attributed to the authored constraint")
+
+        print("\n== E. the shipped production settings, and the counts")
+        production = os.path.join(ROOT, "config", "production.toml")
+        reach, graph, out, log = run(work, "prod", ["--config", production])
+        row = entry(reach)
+        landed = {l["instance"].rsplit(".", 1)[-1]: l["via"]
+                  for l in row["full"]}
+        check(landed.get("u_issue") == "symeval",
+              "config/production.toml alone gets the landing at the unit: "
+              "nobody has to know the flag %s" % landed)
+
+        with open(os.path.join(log, "symeval_summary.json")) as handle:
+            summary = json.load(handle)
+        check(summary["enabled"] is True and summary["candidate_edges"] >= 1
+              and summary["landings_recovered"] >= 1,
+              "and the run's counts are written down: %d candidate edge(s), "
+              "%d obligation(s) proved, %d landing(s) recovered"
+              % (summary["candidate_edges"], summary["obligations_proved"],
+                 summary["landings_recovered"]))
+
+        # ZERO IS A MEASUREMENT. A design with nothing to re-express writes
+        # the empty table AND the counts, so a reader can tell "looked, found
+        # none" from "never looked".
+        nothing = os.path.join(work, "nothing-log")
+        done = subprocess.run(
+            [VEVAL, "transport",
+             os.path.join(ROOT, "test", "tools", "discharge_unit.sv"),
+             "--top", "discharge_unit",
+             "--out", os.path.join(work, "nothing-out"), "--log", nothing,
+             "--config", production],
+            capture_output=True, text=True, timeout=900, cwd=ROOT)
+        check(done.returncode == 0, "a design with nothing to re-express runs")
+        with open(os.path.join(nothing, "symeval.json")) as handle:
+            table = json.load(handle)
+        with open(os.path.join(nothing, "symeval_summary.json")) as handle:
+            counts = json.load(handle)
+        check(table == [] and counts["enabled"] is True,
+              "and writes an empty table with the counts beside it: %s"
+              % counts)
+        check(counts["candidate_edges"] == 0 and
+              counts["landings_recovered"] == 0,
+              "zero is written as zero -- `looked and found none' is not the "
+              "same file as `never looked'")
 
     print("\n%d checks passed, %d failed" % (passes, len(failures)))
     for what in failures:
