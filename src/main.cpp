@@ -2050,7 +2050,9 @@ int runTransport(const Invocation& invocation) {
             std::filesystem::path(invocation.logDir) / "graph.json";
         std::ofstream graphFile(graphPath);
         veval::transport::writeGraphJson(
-            veval::transport::designGraph(edges, transports), graphFile);
+            veval::transport::designGraph(edges, transports,
+                                          invocation.environmentProfile),
+            graphFile);
         std::cerr << "wrote design graph to " << graphPath.string() << "\n";
 
         // AND THE PAIRING, beside it. Written on every run that keeps a log,

@@ -32,6 +32,13 @@ namespace veval {
 namespace transport {
 
 struct DesignGraph {
+    struct Premise {
+        std::string assume;
+        // How that assume itself got here: full / partial.
+        std::string arrival;
+        std::string grade;
+    };
+
     struct Node {
         std::string instance;
         std::string module;
@@ -40,6 +47,19 @@ struct DesignGraph {
         // direct child of the boundary.
         std::string parent;
         std::size_t ports = 0;
+        // THE ENVIRONMENT AT THIS INSTANCE (checkpoint 2, ruled 2026-09-05).
+        //
+        // Which assumes the tool would grant here, and how each of them
+        // arrived. It belongs to the instance, not to any one landing: every
+        // landing at this instance stands on the same list, and repeating it
+        // per record would put the same names in the file once per entry --
+        // 327 times over, on coral.
+        std::vector<Premise> premises;
+        // Which profile decided that list: `full', `isolation' or
+        // `allowlist'. A premise list read without it says nothing, because
+        // an isolation run's list is empty BY CONFIGURATION rather than
+        // because nothing arrived.
+        std::string environmentProfile;
     };
 
     struct Edge {
@@ -61,6 +81,14 @@ struct DesignGraph {
         std::string edge;
         // `binding' or `symeval'.
         std::string kind;
+        // A binding hop that crossed more than one level of hierarchy.
+        // Transport carries a monitor across a COMPOSED edge in one step --
+        // which is why a record at depth 5 can have route_depth 0 -- so one
+        // hop here can be several levels of the design. `span' says how many.
+        // Reading each level's own sigma is `veval sigma''s job, not this
+        // file's (checkpoint 2).
+        bool composite = false;
+        std::size_t span = 0;
         // For a binding hop, the parent-signal -> child-port pairs that
         // carried. For a symeval hop, the id of the `symeval.json' record
         // that re-expressed the sentence -- the file is the relation, and
@@ -71,20 +99,12 @@ struct DesignGraph {
         std::string detail;
     };
 
-    struct Premise {
-        std::string assume;
-        // How that assume itself got here: full / partial / blocked.
-        std::string arrival;
-        std::string grade;
-    };
-
     struct Record {
         std::string entry;
         std::string instance;
         std::string result;
         std::vector<Hop> route;
         std::string stopReason;
-        std::vector<Premise> premises;
     };
 
     std::vector<Node> nodes;
@@ -97,8 +117,12 @@ struct DesignGraph {
     std::size_t untouchedRecords = 0;
 };
 
+// `environmentProfile' is recorded on every node beside its premise list:
+// an isolation run's list is empty by configuration rather than because
+// nothing arrived, and a reader cannot tell the two apart without it.
 DesignGraph designGraph(const std::vector<InstanceEdge>&,
-                        const std::vector<Transport>&);
+                        const std::vector<Transport>&,
+                        const std::string& environmentProfile);
 
 void writeGraphJson(const DesignGraph&, std::ostream&);
 

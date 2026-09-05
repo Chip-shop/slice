@@ -422,9 +422,24 @@ std::map<irep_idt, irep_idt> signalAliases(
             return nullptr;
 
         // Every part must be a slice of the same signal, and together they
-        // must cover it. Anything less and the aggregate is a new value.
+        // must tile it IN ORDER: most significant first, no gap, no overlap,
+        // no permutation. Anything less and the aggregate is a new value.
+        //
+        // THE ORDER IS THE WHOLE OF IT, and leaving it out was a soundness
+        // bug rather than a missed transport. `{instr[3:0], instr[7:4]}' is
+        // built from every bit of `instr' exactly once and is NOT `instr':
+        // it is `instr' with its halves exchanged. Accepted as a rename, a
+        // boundary assumption `instr[3:0] == 5' was planted at the child as
+        // `bundle[3:0] == 5' -- a sentence about the wrong four bits, with
+        // `path: ["whole"]' and a round trip that passed, because the round
+        // trip substitutes the same wrong alias back. A wrong assumption is
+        // the one error that makes proofs pass.
+        //
+        // The shape this exists for is unaffected: reinterpreting a bus as a
+        // packed struct lays the fields out in order, which is exactly the
+        // case the check admits.
         const symbol_exprt* source = nullptr;
-        mp_integer covered = 0;
+        std::vector<std::pair<mp_integer, mp_integer>> parts;  // (index, width)
 
         for (const auto& part : side.operands()) {
             if (part.id() != ID_extractbits)
@@ -443,11 +458,27 @@ std::map<irep_idt, irep_idt> signalAliases(
             auto part_width = verilog_bits_opt(part.type());
             if (!part_width.has_value())
                 return nullptr;
-            covered += *part_width;
+            // A part whose offset is not a constant cannot be placed, so the
+            // aggregate cannot be shown to be the signal.
+            const auto index = numeric_cast<mp_integer>(extract.index());
+            if (!index.has_value() || *index < 0)
+                return nullptr;
+            parts.emplace_back(*index, *part_width);
         }
 
         auto whole = verilog_bits_opt(source->type());
-        if (!whole.has_value() || *whole != covered)
+        if (!whole.has_value())
+            return nullptr;
+
+        // Operands run most significant first, so the first part must end at
+        // the top bit and each next part must start one below the last.
+        mp_integer expected = *whole - 1;
+        for (const auto& [index, width] : parts) {
+            if (index + width - 1 != expected)
+                return nullptr;
+            expected = index - 1;
+        }
+        if (expected != -1)
             return nullptr;
 
         return source;

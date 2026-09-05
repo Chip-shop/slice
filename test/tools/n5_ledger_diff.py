@@ -60,6 +60,65 @@ def path_forms(path):
     return sorted(forms, key=len, reverse=True)
 
 
+# --- the ordered-tiling fix (2026-09-05) -----------------------------------
+#
+# `signalAliases' used to treat any concatenation of slices of one signal
+# whose widths add up as a rename of that signal, without checking that the
+# slices tile it IN ORDER. `{instr[3:0], instr[7:4]}' is built from every bit
+# of `instr' exactly once and is not `instr'; accepted as a rename, a
+# boundary assumption about `instr[3:0]' was planted at the child as a
+# sentence about the wrong four bits, recorded `path: ["whole"]' with a round
+# trip that passed.
+#
+# A record the fix re-judges loses a signal it used to carry: `reached' goes
+# true -> false and the signal's path becomes `no-relation'. Those records are
+# LISTED, one by one, and taken out of the comparison; every other difference
+# is still reported. Folding them in silently would hide the next bug of the
+# same shape behind this one's allowance.
+
+
+def alias_refix(before, after):
+    """True when this record differs only by losing carried signals."""
+    if before.get("result") == after.get("result"):
+        return False
+    if after.get("result") != "blocked":
+        return False
+    was = {s["parent"]: s for s in before.get("signals", [])}
+    now = {s["parent"]: s for s in after.get("signals", [])}
+    if set(was) != set(now):
+        return False
+    lost = False
+    for name, signal in was.items():
+        other = now[name]
+        if signal["reached"] and not other["reached"]:
+            if other.get("path") != ["no-relation"]:
+                return False
+            lost = True
+        elif signal["reached"] != other["reached"]:
+            return False
+    return lost
+
+
+def split_refixed(reference, candidate):
+    """Remove the re-judged records from both sides; return them."""
+    if not (isinstance(reference, dict) and isinstance(candidate, dict)):
+        return []
+    if "transports" not in reference or "transports" not in candidate:
+        return []
+    before = {(r["property"], r["instance"]): r for r in reference["transports"]}
+    after = {(r["property"], r["instance"]): r for r in candidate["transports"]}
+    refixed = [key for key in sorted(set(before) & set(after))
+               if alias_refix(before[key], after[key])]
+    if not refixed:
+        return []
+    keep = set(refixed)
+    reference["transports"] = [r for r in reference["transports"]
+                               if (r["property"], r["instance"]) not in keep]
+    candidate["transports"] = [r for r in candidate["transports"]
+                               if (r["property"], r["instance"]) not in keep]
+    return refixed
+
+
 def normalizer(reference, candidate, d6=False):
     forms = [(form, "<ledger-root>") for form in path_forms(reference)]
     forms += [(form, "<ledger-root>") for form in path_forms(candidate)]
@@ -126,6 +185,12 @@ def main():
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument(
+        "--list-alias-refix", action="store_true",
+        help="take the records the ordered-tiling fix re-judged out of the "
+             "comparison and LIST them one by one. Not a fold: every other "
+             "difference is still reported, and a run with none of these "
+             "prints nothing extra.")
+    parser.add_argument(
         "--fold-d6", action="store_true",
         help="tolerate exactly the two differences SPEC-broadcast D6 is "
              "allowed to make: the added keys %s, and `result: partial\' "
@@ -141,10 +206,16 @@ def main():
             print(f"BLOCKER {name}: missing input", file=sys.stderr)
             failed = True
             continue
-        differences = compare(
-            normalize(json.loads(left.read_text())),
-            normalize(json.loads(right.read_text())),
-        )
+        leftJson = normalize(json.loads(left.read_text()))
+        rightJson = normalize(json.loads(right.read_text()))
+        if args.list_alias_refix:
+            refixed = split_refixed(leftJson, rightJson)
+            if refixed:
+                print(f"  note {name}: {len(refixed)} record(s) re-judged by "
+                      f"the ordered-tiling fix, listed and excluded:")
+                for entry, instance in refixed:
+                    print(f"    {entry} @ {instance}")
+        differences = compare(leftJson, rightJson)
         if differences:
             failed = True
             print(f"BLOCKER {name}: key/value mismatch", file=sys.stderr)

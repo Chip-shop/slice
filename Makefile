@@ -48,6 +48,16 @@
 #                                record count, and A3 -- `veval explain''s
 #                                chain is recoverable from records[].route,
 #                                hop for hop and in its order),
+#                                test/tools/decoder_reach_check.py (a
+#                                constraint that only reaches the child
+#                                THROUGH DECODE: blocked with binding-only
+#                                transport, landed via symeval, and stated in
+#                                the product over the decoded signal),
+#                                test/tools/bottom_reach_check.py (the stop
+#                                reasons: DISABLE-IFF-INCOMPATIBLE and
+#                                NO-SAME-CYCLE-WITNESS at the record level
+#                                and the signal level, read back out of
+#                                reach.json, graph.json and the notes),
 #                                scripts/reason_check.py (attribution codes),
 #                                test/tools/product_check.py (the product's
 #                                vocabulary, its split, --prove, and every
@@ -230,6 +240,8 @@ test: build
 	python3 test/tools/partial_reach_check.py
 	python3 test/tools/reach_check.py
 	python3 test/tools/graph_explain_check.py
+	python3 test/tools/decoder_reach_check.py
+	python3 test/tools/bottom_reach_check.py
 	python3 scripts/reason_check.py
 	python3 test/tools/product_check.py
 	python3 test/tools/concat_m1_check.py

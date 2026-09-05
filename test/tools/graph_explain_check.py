@@ -10,7 +10,8 @@ transports across.  graph.json is the design and the routes through it.
 
 FIVE SECTIONS.
 
-  A  the graph is a graph.  Every edge's child is a node, every node's parent
+  A  the graph is a graph, and a binding hop says how many levels of
+     hierarchy it crossed.  Every edge's child is a node, every node's parent
      is a node or the boundary, and a node's depth is its parent's plus one.
      A `graph' whose edges point at instances it does not contain is a set of
      rows with a misleading name.
@@ -31,8 +32,12 @@ FIVE SECTIONS.
      acceptance that stops the graph from being a second, disagreeing story
      about the same run.
 
-  E  the premise lists name only assumes the tool would actually grant, and
-     a landing that did not arrive stands on nothing.
+  E  the premise list is the INSTANCE's environment, not any one landing's
+     (checkpoint 2): it hangs on nodes[], names only assumes the tool would
+     actually grant there, and carries the environment profile that decided
+     it -- an isolation run's empty list is empty by CONFIGURATION rather
+     than because nothing arrived, and a reader cannot tell those apart
+     without it.
 
 USAGE
 -----
@@ -145,6 +150,29 @@ def main():
                       for edge in graph["edges"]),
                   "  and no edge reports more unsupported bindings than "
                   "ports")
+            # A binding hop carries a whole COMPOSED edge: transport moves a
+            # monitor down the path in one step, which is why a record at
+            # depth 5 can have route_depth 0. `span' is how many levels that
+            # one hop was, and it has to be the landing instance's depth.
+            wrong = []
+            for record in graph["records"]:
+                node = nodes.get(record["instance"])
+                for hop in record["route"]:
+                    if hop["kind"] != "binding":
+                        continue
+                    if node is None or hop["span"] != node["depth"]:
+                        wrong.append("%s @ %s: span %s, depth %s"
+                                     % (record["entry"], record["instance"],
+                                        hop["span"],
+                                        node["depth"] if node else None))
+                    if hop["composite"] != (hop["span"] > 1):
+                        wrong.append("%s @ %s: composite %s at span %s"
+                                     % (record["entry"], record["instance"],
+                                        hop["composite"], hop["span"]))
+            check(not wrong,
+                  "  every binding hop's span is the landing instance's "
+                  "depth, and `composite' says whether that is more than "
+                  "one%s" % ("" if not wrong else ": " + "; ".join(wrong[:3])))
 
         print("\n== B. nothing is dropped silently")
         for top, (graph, ledger, _) in sorted(runs.items()):
@@ -257,7 +285,7 @@ def main():
               "at least one entry has a real symbolic-evaluation chain -- "
               "otherwise A3 passed by having nothing to check")
 
-        print("\n== E. premises name only what the tool would grant")
+        print("\n== E. premises are an INSTANCE's environment, not a landing's")
         for top, (graph, ledger, _) in sorted(runs.items()):
             grantable = set()
             for record in ledger["transports"]:
@@ -274,20 +302,25 @@ def main():
                     grantable.add((record["property"], record["instance"]))
             bad = []
             for record in graph["records"]:
-                if record["result"] == "blocked" and record["premises"]:
-                    bad.append("%s @ %s: blocked but stands on %d premise(s)"
-                               % (record["entry"], record["instance"],
-                                  len(record["premises"])))
-                for premise in record["premises"]:
-                    if (premise["assume"], record["instance"]) not in grantable:
-                        bad.append("%s @ %s: %s is not grantable there"
-                                   % (record["entry"], record["instance"],
-                                      premise["assume"]))
+                if "premises" in record:
+                    bad.append("%s @ %s carries a premise list"
+                               % (record["entry"], record["instance"]))
+            for node in graph["nodes"]:
+                if node.get("environment_profile") not in (
+                        "full", "isolation", "allowlist"):
+                    bad.append("%s: environment_profile %r"
+                               % (node["instance"],
+                                  node.get("environment_profile")))
+                for premise in node.get("premises", []):
+                    if (premise["assume"], node["instance"]) not in grantable:
+                        bad.append("%s: %s is not grantable there"
+                                   % (node["instance"], premise["assume"]))
                     if premise["arrival"] not in ("full", "partial"):
                         bad.append("arrival %r" % premise["arrival"])
             check(not bad,
-                  "%s: every premise is an assume the tool would grant at "
-                  "that instance%s"
+                  "%s: the premise list is on the node, names only assumes "
+                  "the tool would grant there, and says which environment "
+                  "profile decided it%s"
                   % (top, "" if not bad else ": " + "; ".join(bad[:3])))
 
     print("\n%d checks passed, %d failed" % (passes, len(failures)))

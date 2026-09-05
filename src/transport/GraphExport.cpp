@@ -55,7 +55,8 @@ std::string parentOf(const std::string& instance) {
 }  // namespace
 
 DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
-                        const std::vector<Transport>& transports) {
+                        const std::vector<Transport>& transports,
+                        const std::string& environmentProfile) {
     DesignGraph graph;
 
     for (const auto& edge : edges) {
@@ -81,6 +82,7 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
             if (binding.kind != BindingKind::Whole) wire.bindingsUnsupported++;
         }
         node.ports = ports.size();
+        node.environmentProfile = environmentProfile;
 
         graph.nodes.push_back(std::move(node));
         graph.edges.push_back(std::move(wire));
@@ -148,8 +150,8 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
         // Inventing intermediate hops here would put edges in the file that
         // nothing measured.
         for (const auto& flow : transport.flowEdges)
-            record.route.push_back(
-                {transport.instance, flow.kind, flow.record, flow.detail});
+            record.route.push_back({transport.instance, flow.kind, false, 0,
+                                    flow.record, flow.detail});
 
         if (transport.result != TransportResult::Blocked) {
             std::string relation;
@@ -158,25 +160,29 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
                 if (!relation.empty()) relation += "; ";
                 relation += fate.parentSignal + " -> " + fate.childPort;
             }
-            record.route.push_back(
-                {transport.instance, "binding", relation, {}});
+            DesignGraph::Hop hop;
+            hop.edge = transport.instance;
+            hop.kind = "binding";
+            // How many levels of hierarchy this ONE hop crossed. Transport
+            // composes sigma down the whole path in a single step, so the
+            // depth of the instance is the span, and a span above one says
+            // the hop is a composition rather than a single port map.
+            hop.span = transport.depth;
+            hop.composite = transport.depth > 1;
+            hop.relation = relation;
+            record.route.push_back(std::move(hop));
         }
 
         // A landing that did not arrive stands on nothing, so it gets no
         // premise list. The assumes are still at that instance and every
         // landing that DID arrive there names them.
-        auto found = transport.result == TransportResult::Blocked
-                         ? premises.end()
-                         : premises.find(transport.instance);
-        if (found != premises.end()) {
-            for (const auto& premise : found->second) {
-                // A landing is not a premise of itself.
-                if (premise.assume == transport.property) continue;
-                record.premises.push_back(premise);
-            }
-        }
-
         graph.records.push_back(std::move(record));
+    }
+
+    for (auto& node : graph.nodes) {
+        auto found = premises.find(node.instance);
+        if (found == premises.end()) continue;
+        node.premises = found->second;
     }
 
     std::sort(graph.nodes.begin(), graph.nodes.end(),
@@ -204,8 +210,18 @@ void writeGraphJson(const DesignGraph& graph, std::ostream& out) {
         out << "  {\"instance\": \"" << escape(node.instance)
             << "\", \"module\": \"" << escape(node.module)
             << "\", \"depth\": " << node.depth << ", \"parent\": \""
-            << escape(node.parent) << "\", \"ports\": " << node.ports << "}"
-            << (i + 1 == graph.nodes.size() ? "\n" : ",\n");
+            << escape(node.parent) << "\", \"ports\": " << node.ports
+            << ", \"environment_profile\": \""
+            << escape(node.environmentProfile) << "\", \"premises\": [";
+        for (std::size_t p = 0; p < node.premises.size(); p++) {
+            out << (p ? ", " : "") << "{\"assume\": \""
+                << escape(node.premises[p].assume) << "\", \"arrival\": \""
+                << node.premises[p].arrival << "\"";
+            if (!node.premises[p].grade.empty())
+                out << ", \"grade\": \"" << node.premises[p].grade << "\"";
+            out << "}";
+        }
+        out << "]}" << (i + 1 == graph.nodes.size() ? "\n" : ",\n");
     }
     out << " ],\n \"edges\": [\n";
     for (std::size_t i = 0; i < graph.edges.size(); i++) {
@@ -230,18 +246,13 @@ void writeGraphJson(const DesignGraph& graph, std::ostream& out) {
                 << escape(record.route[r].edge) << "\", \"kind\": \""
                 << escape(record.route[r].kind) << "\", \"relation\": \""
                 << escape(record.route[r].relation) << "\"";
+            if (record.route[r].kind == "binding")
+                out << ", \"composite\": "
+                    << (record.route[r].composite ? "true" : "false")
+                    << ", \"span\": " << record.route[r].span;
             if (!record.route[r].detail.empty())
                 out << ", \"detail\": \"" << escape(record.route[r].detail)
                     << "\"";
-            out << "}";
-        }
-        out << "],\n   \"premises\": [";
-        for (std::size_t p = 0; p < record.premises.size(); p++) {
-            out << (p ? ", " : "") << "{\"assume\": \""
-                << escape(record.premises[p].assume) << "\", \"arrival\": \""
-                << record.premises[p].arrival << "\"";
-            if (!record.premises[p].grade.empty())
-                out << ", \"grade\": \"" << record.premises[p].grade << "\"";
             out << "}";
         }
         out << "]}" << (i + 1 == graph.records.size() ? "\n" : ",\n");
