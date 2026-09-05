@@ -31,6 +31,10 @@ using veval::frontend::ElaborateOptions;
 using veval::frontend::ElaboratedDesign;
 using veval::transport::Transport;
 using veval::transport::TransportResult;
+using veval::transport::AssumeGrade;
+using veval::transport::assumeGrade;
+using veval::transport::kNoPortBinding;
+using veval::transport::usableAsAssumption;
 
 namespace {
 
@@ -123,14 +127,47 @@ void testLandsOnTheRightChild() {
          "and is blocked at the child that does not"},
         {"p_local", "u_c0", TransportResult::Full,
          "a property about `mid' transports to the child that produces it"},
-        {"p_local", "u_c1", TransportResult::Blocked,
-         "and is blocked at the child that only consumes it"},
+        // D6 (SPEC-broadcast): PART ARRIVED. `mid' is this child's `v_i' and
+        // genuinely gets here; `go' does not exist below the parent. Before
+        // D6 that read `blocked', which said the property has nothing to do
+        // with u_c1 -- false about it, and the same word the ledger uses for
+        // the 424,376 coral records that really do have nothing to do with
+        // their instance.
+        {"p_local", "u_c1", TransportResult::Partial,
+         "and PART-ARRIVES at the child that only consumes it: `mid' is its "
+         "own input, `go' is not there"},
     };
 
     for (const auto& c : cases) {
         const auto* transport = find(transports, c.property, c.instance);
         check(transport != nullptr && transport->result == c.expected, c.what);
     }
+
+    // The two lists the classification is a function of, and the grade that
+    // keeps the widening from reaching anything that stands on a landing.
+    const auto* consumer = find(transports, "p_local", "u_c1");
+    check(consumer != nullptr && consumer->arrived().size() == 1 &&
+              consumer->dropped().size() == 1,
+          "one signal arrived and one was dropped");
+    check(consumer != nullptr && consumer->dropped().size() == 1 &&
+              consumer->dropped()[0].reason == kNoPortBinding,
+          "and the dropped one reads `no-port-binding': sigma has no entry "
+          "for `go' at u_c1 at all");
+    check(consumer != nullptr &&
+              assumeGrade(*consumer) == AssumeGrade::Refused,
+          "so its premise grade is REFUSED -- an atom with no binding cannot "
+          "be dropped to weaken the sentence, only to change its subject");
+    check(consumer != nullptr && !usableAsAssumption(*consumer) &&
+              !consumer->roundTrips,
+          "it is not usable as an assumption, and no monitor was certified "
+          "for it");
+
+    // ... and the landing that DID arrive whole is untouched by any of it.
+    const auto* producer = find(transports, "p_local", "u_c0");
+    check(producer != nullptr && producer->dropped().empty() &&
+              assumeGrade(*producer) == AssumeGrade::ClaimedSyntactic,
+          "the whole landing keeps an empty `dropped' and grades "
+          "claimed-syntactic");
 }
 
 // Already-local is the third destination: neither a port mapping nor a

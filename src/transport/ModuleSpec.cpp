@@ -985,7 +985,13 @@ void writePartialNote(std::ostream& out, const ModuleSpecOptions& options,
     // test/tools/select_shapes.sv's `p_exp @ u_exp' is the case: the atom is
     // retyped through a packed-struct cast, which the round trip does not
     // recover, and the landing is real.
-    if (!row.roundTrips)
+    // AND ONLY WHEN THERE WAS A ROUND TRIP TO FAIL. A landing that lost an
+    // observation sigma has no binding for (D6) never had a monitor built
+    // for it, so `roundTrips' is false because nothing was attempted --
+    // saying the substitution did not recover the property describes a check
+    // that never ran, and sends the reader to look for a rebasing error that
+    // is not there. What stopped it is the missing binding, said below.
+    if (!row.roundTrips && row.certified)
         out << "Stopped by: substituting sigma back into the transported\n"
                "property does not recover the property it came from. The\n"
                "landing is not certified, and the round trip is the only\n"
@@ -1039,7 +1045,12 @@ void writePartialNote(std::ostream& out, const ModuleSpecOptions& options,
         }
     }
 
-    if (row.monitor.sourceProperty.is_nil())
+    // Same distinction. `sourceProperty' is nil here for two quite different
+    // reasons: the frontend kept no printable form of a property it DID
+    // carry, or the transport never built a monitor at all because part of
+    // the property has no binding at this instance. Only the first is a
+    // statement about the printer.
+    if (row.monitor.sourceProperty.is_nil() && row.certified)
         out << "Stopped by: the frontend kept no printable form of this "
                "property.\n";
     else if (row.result == TransportResult::Full && row.roundTrips &&

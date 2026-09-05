@@ -55,6 +55,41 @@ enum class TransportResult {
 
 std::string toString(TransportResult);
 
+// What a landing is worth AS A PREMISE (SPEC-broadcast D6).
+//
+// The three grades are archive/SPEC-soundness-experiment.md Part A's, and
+// the reason they are a separate judgment from `TransportResult' is that a
+// transported ASSERTION and a transported ASSUMPTION fail in opposite
+// directions. An assertion that arrived only in part claims too much and is
+// refused. An assumption that arrived only in part constrains too little,
+// which is the safe direction -- but only when what survived is genuinely
+// implied by what the author wrote, and that is not free.
+//
+//   ClaimedSyntactic   everything arrived and the round trip held. The
+//                      sentence here is the author's sentence, re-expressed.
+//
+//   SoundAsConstraint  part arrived, and the part that did is a sound
+//                      constraint on this module by itself: the binding
+//                      carries SOME BITS of every signal the monitor keeps,
+//                      and the monitor is certified over exactly those bits.
+//                      Usable as an assumption; never a Tier-1 property,
+//                      because it is weaker than what the author wrote.
+//
+//   Refused            anything else -- and in particular the case that
+//                      widening `partial' created: a signal with no binding
+//                      at all. Dropping such an atom does not weaken the
+//                      sentence, it changes the subject; the surviving text
+//                      names a signal this module does not have. A wrong
+//                      assumption is the one error that makes proofs pass,
+//                      so this is the fail-closed default.
+enum class AssumeGrade {
+    ClaimedSyntactic,
+    SoundAsConstraint,
+    Refused,
+};
+
+std::string toString(AssumeGrade);
+
 // Why an observation did not carry.
 //
 // One code per PREMISE of the transport judgment, so that "is the list of
@@ -400,6 +435,19 @@ struct Transport {
 
     TransportResult result = TransportResult::Blocked;
 
+    // WAS A MONITOR BUILT FOR THIS LANDING AT ALL?
+    //
+    // True when every observation carried across a binding sigma admits --
+    // which is what `result != Blocked' meant before D6 widened `partial'.
+    // The substituted monitor, the claims and the round trip exist only for
+    // these, and every consumer that reads any of the three has to ask this
+    // rather than the result.
+    //
+    // Without it a part-arrived landing reads as a landing whose ROUND TRIP
+    // FAILED -- roundTrips is false either way -- and the product said so, in
+    // a sentence about a check that was never attempted.
+    bool certified = false;
+
     // Does substituting sigma back into the property recover the property
     // it came from?
     //
@@ -522,7 +570,34 @@ struct Transport {
 
     // The signals that stopped the transport, for a one-line explanation.
     std::vector<std::string> unreachable() const;
+
+    // D6's two halves of the same list, as the ledger reports them.
+    //
+    // `arrived' and `dropped' partition the fates: a record is `full' when
+    // dropped is empty, `blocked' when arrived is, and `partial' in between.
+    // Nothing else in the tool decides those three, so a reader can check
+    // the classification against the lists rather than take it.
+    std::vector<std::string> arrived() const;
+
+    struct Dropped {
+        std::string signal;
+        // The reason vocabulary, ruled at checkpoint 1: `toString(ReasonCode)'
+        // for anything with a code, and `no-port-binding' for a signal sigma
+        // has no entry for at all.
+        std::string reason;
+        std::vector<std::string> reasons;
+    };
+    std::vector<Dropped> dropped() const;
 };
+
+// The premise grade of one landing. Total, and computed from the record
+// alone -- no state of its own, so a ledger row and the tool agree by
+// construction.
+AssumeGrade assumeGrade(const Transport&);
+
+// The one name for `no binding at all', shared by the ledger writer, the
+// reach report and the notes so the three cannot drift.
+extern const char* const kNoPortBinding;
 
 // Push one property down one edge.
 //

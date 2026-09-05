@@ -118,7 +118,11 @@ std::vector<Decided> proveAll(const std::string& engine) {
     std::vector<Decided> decided;
 
     for (const auto& transport : transports) {
-        if (transport.result == veval::transport::TransportResult::Blocked)
+        // Only a landing that arrived WHOLE is an obligation -- the same gate
+        // `runProve' applies. A part-arrived landing (D6) names a signal the
+        // child does not have, and asking an engine about it measures the
+        // question rather than the module.
+        if (transport.result != veval::transport::TransportResult::Full)
             continue;
 
         auto childOptions = options;

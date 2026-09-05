@@ -2146,6 +2146,7 @@ int runProve(const Invocation& invocation) {
         // turned into a premise. See prove/Environment.h.
         if (transport.isResetContract) continue;
 
+
         // An assumption is not an obligation. A module cannot be asked to
         // establish something about signals it only receives, and asking
         // anyway produces a refutation that says nothing about the module --
@@ -2155,6 +2156,14 @@ int runProve(const Invocation& invocation) {
             assumed++;
             continue;
         }
+
+        // AND A PART-ARRIVED LANDING IS NOT AN OBLIGATION EITHER (D6). Some
+        // of what the property observes did not carry, so a sentence stated
+        // here would name signals this module does not have -- the same test
+        // `tier1' applies to the product, applied to the attempt. Before D6
+        // such a record read `blocked' and the test above caught it.
+        if (transport.result != veval::transport::TransportResult::Full)
+            continue;
 
         // The child, on its own. This is the claim being tested: that the
         // property can be discharged without the parent in the picture.

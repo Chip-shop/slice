@@ -204,6 +204,20 @@ std::string toString(TransportResult result) {
     return "?";
 }
 
+std::string toString(AssumeGrade grade) {
+    switch (grade) {
+        case AssumeGrade::ClaimedSyntactic:
+            return "claimed-syntactic";
+        case AssumeGrade::SoundAsConstraint:
+            return "sound-as-constraint";
+        case AssumeGrade::Refused:
+            return "refused";
+    }
+    return "?";
+}
+
+const char* const kNoPortBinding = "no-port-binding";
+
 namespace {
 
 std::string display(const irep_idt& identifier) {
@@ -1303,6 +1317,66 @@ std::vector<std::string> Transport::unreachable() const {
     return result;
 }
 
+std::vector<std::string> Transport::arrived() const {
+    std::vector<std::string> result;
+    for (const auto& fate : fates)
+        if (fate.reached) result.push_back(fate.parentSignal);
+    return result;
+}
+
+std::vector<Transport::Dropped> Transport::dropped() const {
+    std::vector<Dropped> result;
+    for (const auto& fate : fates) {
+        if (fate.reached) continue;
+        Dropped entry;
+        entry.signal = fate.parentSignal;
+        const auto codes = fate.reasons();
+        // No code at all is itself the answer, and it has a name: sigma has
+        // no entry for this observation anywhere in this instance. Reporting
+        // it as an empty reason would make the vocabulary partial exactly
+        // where the largest bucket is.
+        entry.reason = codes.empty() ? kNoPortBinding
+                                     : toString(primaryReason(codes));
+        for (auto candidate : PRECEDENCE)
+            for (auto code : codes)
+                if (code == candidate) entry.reasons.push_back(toString(code));
+        result.push_back(std::move(entry));
+    }
+    return result;
+}
+
+AssumeGrade assumeGrade(const Transport& transport) {
+    // The round trip is the only check there is that a transported sentence
+    // still says what it said at the boundary. Without it there is nothing to
+    // grade -- not the whole sentence, not a weaker one.
+    if (!transport.roundTrips) return AssumeGrade::Refused;
+
+    switch (transport.result) {
+        case TransportResult::Full:
+            return AssumeGrade::ClaimedSyntactic;
+        case TransportResult::Blocked:
+            return AssumeGrade::Refused;
+        case TransportResult::Partial:
+            break;
+    }
+
+    // THE LINE D6 DRAWS, and the reason widening `partial' does not widen
+    // what may be assumed.
+    //
+    // A slice binding carries some bits of the signal and the transport
+    // certifies the monitor over exactly those bits: what lands is a
+    // statement about this module's own port, weaker than the author's and
+    // implied by it. That is a sound constraint.
+    //
+    // A signal sigma has no entry for is not weaker, it is elsewhere. The
+    // atom cannot be dropped (that changes the sentence) and cannot be kept
+    // (it names something this module does not have). Refused -- and such a
+    // landing has no certified monitor either, so there would be nothing to
+    // grant even if the argument went the other way.
+    return transport.certified ? AssumeGrade::SoundAsConstraint
+                               : AssumeGrade::Refused;
+}
+
 // Clock and reset arrive at every module and are not what "context" means
 // here. Somebody writing a specification for one module in isolation uses
 // them freely -- they are in its port list and their meaning is not in
@@ -1397,8 +1471,6 @@ struct Carried {
     std::vector<SignalFate> fates;
     std::vector<Unexplained> unexplained;
 
-    bool anyPartial = false;
-    bool anyBlocked = false;
     bool mentionsDriven = false;
     bool mentionsArriving = false;
     bool rebasePrintable = true;
@@ -1609,7 +1681,6 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
                     "certify";
                 attributeSlice(fate, key, inverse);
             }
-            carried.anyPartial = true;
             carried.fates.push_back(std::move(fate));
             continue;
         }
@@ -1618,7 +1689,6 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
         // "nothing to do with this instance" or "it arrives a cycle later"
         // is a question about trans(), which this function cannot see and
         // must not answer.
-        carried.anyBlocked = true;
         carried.unexplained.push_back({carried.fates.size(), identifier, key});
         carried.fates.push_back(std::move(fate));
     }
@@ -1761,23 +1831,76 @@ Transport transportDown(const automaton::Monitor& monitor,
     // `substitution.empty()' no longer implies blocked: a property whose
     // signals are all already inside the instance needs no substitution and
     // is nonetheless entirely about that instance.
+    // D6 (SPEC-broadcast): PART ARRIVED IS ITS OWN ANSWER.
+    //
+    // The classification is now a function of the fates and nothing else --
+    // all arrived, none arrived, or some of each -- so the ledger's three
+    // values and the `arrived'/`dropped' lists beside them cannot disagree.
+    //
+    // What this REPLACED, and why it was wrong to report: a record with one
+    // signal carried whole and one signal sigma has no entry for used to be
+    // written `blocked', indistinguishable from a record about an instance
+    // the property has nothing to do with. That is the largest bucket in
+    // every ledger and it was hiding the landings that very nearly worked.
+    //
+    // What it does NOT change is what may be assumed or asserted here: the
+    // new partials grade `refused' (assumeGrade), and Tier-1 has always
+    // required Full. See the grade's own comment for the argument.
     bool anyReached = false;
-    for (const auto& fate : transport.fates)
-        if (fate.reached) anyReached = true;
+    bool anyDropped = false;
+    // A dropped observation sigma has NO ENTRY for anywhere in this instance,
+    // as opposed to one it carries only part of the bits of. The difference
+    // is the whole of D6: bits of a slice are a weaker statement about this
+    // module, an absent signal is a statement about somewhere else.
+    bool anyUnbound = false;
+    // CLOCK AND RESET ARE NOT AN ARRIVAL. They reach every instance in the
+    // design by construction, so counting them would make `partial' mean
+    // "this property mentions a clock" -- true of nearly every record in
+    // every ledger, and worth nothing.
+    bool anySubstantive = false;
+    for (const auto& fate : transport.fates) {
+        if (!fate.reached) {
+            anyDropped = true;
+            if (fate.edge.kind == EdgeFact::Kind::None) anyUnbound = true;
+            continue;
+        }
+        anyReached = true;
+        if (!globalClockOrReset(fate.childPort.empty() ? fate.parentSignal
+                                                       : fate.childPort))
+            anySubstantive = true;
+    }
 
-    if (carried.anyBlocked || !anyReached)
-        transport.result = TransportResult::Blocked;
-    else if (carried.anyPartial)
+    // THE NARROW JUDGMENT, unchanged by D6: every observation carried across
+    // a binding sigma admits. It is what the substituted monitor, the round
+    // trip, the claims and every consumer of them stand on, and widening the
+    // REPORT must not widen any of that. Before D6 this was `result !=
+    // Blocked'; it now has a name of its own because `result' no longer
+    // means it.
+    const bool carriedWhole = anyReached && !anyUnbound;
+
+    // D6 (SPEC-broadcast): PART ARRIVED IS ITS OWN ANSWER.
+    //
+    // What this replaced, and why it was wrong to report: a record with one
+    // signal carried whole and one signal sigma has no entry for was written
+    // `blocked', indistinguishable from a record about an instance the
+    // property has nothing to do with. That is the largest bucket in every
+    // ledger and it was hiding the landings that very nearly worked.
+    //
+    // `full' is exactly what it was -- nothing dropped -- so Tier-1, which
+    // stands on it, does not move.
+    if (anyReached && !anyDropped)
+        transport.result = TransportResult::Full;
+    else if (carriedWhole || anySubstantive)
         transport.result = TransportResult::Partial;
     else
-        transport.result = TransportResult::Full;
+        transport.result = TransportResult::Blocked;
 
-    transport.isAssumptionHere =
-        transport.result != TransportResult::Blocked && !carried.mentionsDriven;
+    transport.certified = carriedWhole;
+    transport.isAssumptionHere = carriedWhole && !carried.mentionsDriven;
     transport.mentionsInput = carried.mentionsArriving;
     transport.rebasePrintable = carried.rebasePrintable;
 
-    if (transport.result != TransportResult::Blocked) {
+    if (carriedWhole) {
         transport.monitor =
             automaton::substituteAtoms(carried.rewritten, carried.substitution);
         exportClaims(transport, monitor, carried.substitution, carried.rebased);
@@ -1791,7 +1914,6 @@ Transport transportDown(const automaton::Monitor& monitor,
 
 
 bool usableAsAssumption(const Transport& transport) {
-    if (transport.result == TransportResult::Blocked) return false;
     // A RESET CONTRACT IS NOT AN ALWAYS-ASSUMPTION. This function licenses
     // splicing a monitor in and constraining it never to fail, i.e. `at every
     // instant'; a reset contract says `at the initial instant', and granting
@@ -1800,11 +1922,14 @@ bool usableAsAssumption(const Transport& transport) {
     // the failure ruling D1 excludes. It is fed as an initial-state premise
     // instead; see prove::environment().
     if (transport.isResetContract) return false;
-    // A Partial landing is about SOME of the bits and the monitor says which;
-    // that is still a sound constraint on the child, so it is not excluded
-    // here. What is excluded is a landing whose round trip failed -- see the
-    // header: a wrong assumption is the one error that makes proofs pass.
-    if (!transport.roundTrips) return false;
+    // EVERYTHING ELSE IS THE GRADE, and only the grade (SPEC-broadcast D6).
+    //
+    // Blocked, a failed round trip, and a partial landing that lost a signal
+    // sigma has no binding for are all `refused' there, which is exactly the
+    // set this test excluded before D6 widened `partial'. A partial landing
+    // that lost only bits of a slice still grades sound-as-constraint and is
+    // still admitted, on the argument assumeGrade states.
+    if (assumeGrade(transport) == AssumeGrade::Refused) return false;
     return transport.isAssumption || transport.isAssumptionHere;
 }
 
@@ -1818,11 +1943,10 @@ std::vector<AuthoredAssumeOverDriven> authoredAssumesOverDriven(
         // it is STATED at a boundary about signals the design drives as a
         // matter of course.
         if (!transport.isAssumption || transport.isResetContract) continue;
-        if (transport.result == TransportResult::Blocked) continue;
-        // The same gate usableAsAssumption applies: a landing whose round
-        // trip failed is not certified, so what it does or does not name is
-        // not a fact worth warning about.
-        if (!transport.roundTrips) continue;
+        // The same gate usableAsAssumption applies: a landing this tool
+        // would not grant is not a landing worth warning about, because
+        // nothing stands on it.
+        if (assumeGrade(transport) == AssumeGrade::Refused) continue;
         // ... and this is the direction fact, unchanged: every signal
         // arriving through an input means nothing here drives it.
         if (transport.isAssumptionHere) continue;
@@ -2446,7 +2570,38 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
             << ", \"route_depth\": " << transport.routeDepth
             << ", \"assume_here\": "
             << (transport.isAssumptionHere ? "true" : "false")
-            << ", \"signals\": [";
+            << ", \"certified\": "
+            << (transport.certified ? "true" : "false");
+        // D6's two lists. Written on every record, including `full' (empty
+        // `dropped') and `blocked' (empty `arrived'), so that a reader can
+        // check `result' against them rather than take it, and so that a
+        // consumer never has to ask whether an absent key means empty or
+        // means an older run.
+        const auto arrived = transport.arrived();
+        out << ", \"arrived\": [";
+        for (std::size_t a = 0; a < arrived.size(); a++)
+            out << (a ? ", " : "") << "\"" << escape(arrived[a]) << "\"";
+        out << "], \"dropped\": [";
+        const auto dropped = transport.dropped();
+        for (std::size_t d = 0; d < dropped.size(); d++) {
+            if (d) out << ", ";
+            out << "{\"signal\": \"" << escape(dropped[d].signal)
+                << "\", \"reason\": \"" << escape(dropped[d].reason)
+                << "\", \"reasons\": [";
+            for (std::size_t r = 0; r < dropped[d].reasons.size(); r++)
+                out << (r ? ", " : "") << "\"" << escape(dropped[d].reasons[r])
+                    << "\"";
+            out << "]}";
+        }
+        out << "]";
+        // The premise grade, on the records where the author's keyword makes
+        // it a premise question. An assertion has no grade -- it is Tier-1 or
+        // it is a note -- and printing one there would invite a reader to
+        // treat `sound-as-constraint' as a claim about the assertion.
+        if (transport.isAssumption)
+            out << ", \"assume_grade\": \""
+                << toString(assumeGrade(transport)) << "\"";
+        out << ", \"signals\": [";
         for (std::size_t f = 0; f < transport.fates.size(); f++) {
             const auto& fate = transport.fates[f];
             const auto codes = fate.reasons();

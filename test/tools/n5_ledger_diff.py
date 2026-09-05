@@ -14,6 +14,42 @@ import sys
 FILES = ("verdicts.json", "transport.json", "discharge.json")
 OPTIONAL_NULL_FIELDS = frozenset(("seconds", "peak_rss_kb"))
 
+# --- the D6 normalization (SPEC-broadcast A5) -------------------------------
+#
+# Widening `part arrived' into its own answer is allowed to change a frozen
+# ledger in exactly two ways, and this switch names them so that anything
+# else is still a finding:
+#
+#   NEW KEYS      `arrived', `dropped' and `assume_grade' are derived from
+#                 `signals[]', which is compared unchanged. Dropping them is
+#                 not masking a difference; keeping them would make every
+#                 pre-D6 ledger differ from every post-D6 one on records
+#                 nothing about the transport moved.
+#
+#   partial       a record whose signals partly arrived read `blocked'
+#                 before D6. Mapping it back is what lets `did the transport
+#                 SEMANTICS move?' be asked at all. A record that changed in
+#                 any other way -- a signal that used to reach and no longer
+#                 does, a reason code that moved -- survives the mapping and
+#                 is reported.
+#
+# Both are off unless asked for: a diff of two ledgers from the same side of
+# D6 must stay exact.
+D6_ADDED_KEYS = ("arrived", "dropped", "assume_grade", "certified")
+
+
+def fold_d6(value, key=""):
+    """Drop D6's added keys and map `partial' back to `blocked'."""
+    if isinstance(value, dict):
+        return {name: fold_d6(item, name)
+                for name, item in value.items()
+                if name not in D6_ADDED_KEYS}
+    if isinstance(value, list):
+        return [fold_d6(item) for item in value]
+    if key == "result" and value == "partial":
+        return "blocked"
+    return value
+
 
 def path_forms(path):
     forms = {str(path), str(path.resolve())}
@@ -24,7 +60,7 @@ def path_forms(path):
     return sorted(forms, key=len, reverse=True)
 
 
-def normalizer(reference, candidate):
+def normalizer(reference, candidate, d6=False):
     forms = [(form, "<ledger-root>") for form in path_forms(reference)]
     forms += [(form, "<ledger-root>") for form in path_forms(candidate)]
 
@@ -40,7 +76,9 @@ def normalizer(reference, candidate):
                 value = value.replace(old, new)
         return value
 
-    return normalize
+    if not d6:
+        return normalize
+    return lambda value, key="": fold_d6(normalize(value, key), key)
 
 
 def compare(reference, candidate, where="$"):
@@ -87,8 +125,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument(
+        "--fold-d6", action="store_true",
+        help="tolerate exactly the two differences SPEC-broadcast D6 is "
+             "allowed to make: the added keys %s, and `result: partial\' "
+             "where the frozen ledger says `blocked\'. Everything else is "
+             "still compared key for key." % (", ".join(D6_ADDED_KEYS),))
     args = parser.parse_args()
-    normalize = normalizer(args.reference, args.candidate)
+    normalize = normalizer(args.reference, args.candidate, args.fold_d6)
     failed = False
     for name in FILES:
         left = args.reference / name
@@ -107,7 +151,9 @@ def main():
             for difference in differences:
                 print(f"  {difference}", file=sys.stderr)
         else:
-            print(f"  ok   {name}: key-for-key equal (paths/timestamp normalized)")
+            folded = ", D6 folded" if args.fold_d6 else ""
+            print(f"  ok   {name}: key-for-key equal "
+                  f"(paths/timestamp normalized{folded})")
     if failed:
         raise SystemExit(1)
 

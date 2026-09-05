@@ -359,6 +359,16 @@ def capture(design, top):
 # and it must have moved none between tiers.
 UNTOUCHED = ("### text", "### json", "### log transport.json")
 
+# Two of the three are JSON documents, and SPEC-broadcast D6 adds keys to
+# them. The baseline stays what the HEAD binary of 2026-08-01 wrote -- the
+# README's rule, and re-recording it against the implementation under review
+# would turn this guard into a tautology -- so the comparison folds D6's two
+# ALLOWED differences instead, using the same normalizer A5 uses on the
+# frozen ledgers. Anything else still fails byte for byte.
+JSON_SECTIONS = ("### json", "### log transport.json")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from n5_ledger_diff import fold_d6, D6_ADDED_KEYS  # noqa: E402
+
 # `-- N equivalent, M design-stated, P partial, Q notice(s)' (HEAD) against
 # `-- N Tier-1, M design constant(s), P Tier-2 not whole, Q Tier-2 not
 # carried' (now). The same four numbers in the same order.
@@ -397,9 +407,28 @@ def stability(record=False):
         was = slurp(path)
         before, after = sections(was), sections(now)
         for name in UNTOUCHED:
-            check(before.get(name) == after.get(name),
-                  f"{top}: {name[4:]} is byte-identical to HEAD")
-            if before.get(name) != after.get(name):
+            was_text, now_text = before.get(name), after.get(name)
+            if was_text == now_text:
+                check(True, f"{top}: {name[4:]} is byte-identical to HEAD")
+                continue
+            # Not byte-identical. The one difference this guard admits is
+            # D6's, and it admits it only after proving that is ALL it is:
+            # both sides are parsed, D6's added keys dropped and `partial'
+            # mapped back, and the documents must then be equal.
+            if name in JSON_SECTIONS:
+                try:
+                    folded = (fold_d6(json.loads(was_text)) ==
+                              fold_d6(json.loads(now_text)))
+                except (TypeError, ValueError):
+                    folded = False
+                if folded:
+                    check(True,
+                          f"{top}: {name[4:]} equals HEAD once D6's added "
+                          f"keys ({', '.join(D6_ADDED_KEYS)}) are dropped and "
+                          f"`partial' is mapped back to `blocked'")
+                    continue
+            check(False, f"{top}: {name[4:]} is byte-identical to HEAD")
+            if True:
                 import difflib
                 diff = list(difflib.unified_diff(
                     (before.get(name) or "").splitlines(),

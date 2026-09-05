@@ -30,6 +30,12 @@
 #                                file: the file wins over the flag, the same
 #                                values through either produce the same
 #                                ledger, and a malformed line stops the run),
+#                                test/tools/partial_reach_check.py (PART
+#                                ARRIVED: the four classifications and the
+#                                arrived/dropped lists they are a function
+#                                of, the fixed reason vocabulary, and the
+#                                soundness half -- reporting part-arrival
+#                                did not widen what may be assumed),
 #                                scripts/reason_check.py (attribution codes),
 #                                test/tools/product_check.py (the product's
 #                                vocabulary, its split, --prove, and every
@@ -209,6 +215,7 @@ native-result-check: build
 test: build
 	ctest --test-dir build --output-on-failure
 	python3 test/tools/config_check.py
+	python3 test/tools/partial_reach_check.py
 	python3 scripts/reason_check.py
 	python3 test/tools/product_check.py
 	python3 test/tools/concat_m1_check.py
