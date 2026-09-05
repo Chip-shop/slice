@@ -43,9 +43,13 @@ struct DesignGraph {
         std::string instance;
         std::string module;
         std::size_t depth = 0;
-        // The instance path with its last component removed; empty for a
-        // direct child of the boundary.
+        // The nearest ancestor that is itself an instance; empty for a
+        // direct child of the boundary. NOT the textual prefix: a generate
+        // block puts a scope in the path, and a scope is not an instance.
         std::string parent;
+        // The generate scopes between that parent and this instance, as the
+        // path a reader would have to type. Empty when there are none.
+        std::string scope;
         std::size_t ports = 0;
         // THE ENVIRONMENT AT THIS INSTANCE (checkpoint 2, ruled 2026-09-05).
         //

@@ -46,10 +46,33 @@ std::size_t depthOf(const std::string& instance) {
         std::count(instance.begin(), instance.end(), '.'));
 }
 
-std::string parentOf(const std::string& instance) {
+// The nearest ancestor that is ITSELF AN INSTANCE, and empty for a direct
+// child of the boundary.
+//
+// The textual prefix is not it. A generate block puts a SCOPE in the path --
+// `select_shapes.lanes[0].u_2d' -- and `lanes[0]' is not an instance, has no
+// module and no ports, and is in no ledger. Naming it as the parent gives a
+// graph whose edges point at nodes it does not contain, which is a set of
+// rows with a misleading name.
+std::string parentOf(const std::string& instance,
+                     const std::set<std::string>& instances) {
+    auto at = instance.rfind('.');
+    while (at != std::string::npos) {
+        const auto candidate = instance.substr(0, at);
+        if (instances.count(candidate)) return candidate;
+        at = candidate.rfind('.');
+    }
+    return {};
+}
+
+// The generate scopes between that parent and this instance, if any. Kept
+// because they are part of the path a reader has to type, and dropping them
+// silently would make two instances of one generate look like one.
+std::string scopeOf(const std::string& instance, const std::string& parent) {
     const auto last = instance.rfind('.');
-    return last == std::string::npos ? std::string()
-                                     : instance.substr(0, last);
+    if (last == std::string::npos) return {};
+    const auto prefix = instance.substr(0, last);
+    return prefix == parent ? std::string() : prefix;
 }
 
 }  // namespace
@@ -87,12 +110,16 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
                         const std::string& environmentProfile) {
     DesignGraph graph;
 
+    std::set<std::string> known;
+    for (const auto& edge : edges) known.insert(edge.instance);
+
     for (const auto& edge : edges) {
         DesignGraph::Node node;
         node.instance = edge.instance;
         node.module = edge.module;
         node.depth = depthOf(edge.instance);
-        node.parent = parentOf(edge.instance);
+        node.parent = parentOf(edge.instance, known);
+        node.scope = scopeOf(edge.instance, node.parent);
 
         DesignGraph::Edge wire;
         wire.parent = node.parent;
@@ -216,7 +243,8 @@ void writeGraphJson(const DesignGraph& graph, std::ostream& out) {
         out << "  {\"instance\": \"" << escape(node.instance)
             << "\", \"module\": \"" << escape(node.module)
             << "\", \"depth\": " << node.depth << ", \"parent\": \""
-            << escape(node.parent) << "\", \"ports\": " << node.ports
+            << escape(node.parent) << "\", \"scope\": \""
+            << escape(node.scope) << "\", \"ports\": " << node.ports
             << ", \"environment_profile\": \""
             << escape(node.environmentProfile) << "\", \"premises\": [";
         for (std::size_t p = 0; p < node.premises.size(); p++) {

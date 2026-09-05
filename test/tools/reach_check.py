@@ -18,10 +18,10 @@ corpus in this suite.  A2 is that identity.
 
 FIVE SECTIONS.
 
-  A  the identity, on every entry of eight corpora -- the three SPEC-broadcast
-     unit corpora and five older ones with quite different shapes (a
-     blackbox, a concatenation, slice bindings, a computed binding, a
-     three-level chain).
+  A  the identity, on every entry of EVERY corpus in test/tools that
+     transports as its own top -- thirty-six of them, which is acceptance
+     A2. Checking it on the eight somebody remembered would be checking it
+     on eight corpora.
 
   B  the partition is the SAME partition transport.json states.  Every
      record of the ledger appears in exactly one bucket of the reach report,
@@ -64,16 +64,27 @@ TOOLS = os.path.join(ROOT, "test", "tools")
 # (file, top). Chosen for shape, not for count: the first three are the
 # SPEC-broadcast corpora, and the rest are older ones whose bindings stop for
 # every other reason the tool has a code for.
-CORPORA = [
-    ("partial_reach_unit.sv", "partial_reach_unit"),
-    ("discharge_unit.sv", "discharge_unit"),
-    ("blackbox_unit.sv", "blackbox_unit"),
-    ("concat_refused_unit.sv", "concat_refused_unit"),
-    ("register_shapes.sv", "register_shapes"),
-    ("computed_unit.sv", "computed_unit"),
-    ("partial_unit.sv", "partial_unit"),
-    ("reason_unit.sv", "reason_unit"),
-]
+# EVERY CORPUS THAT TRANSPORTS AS ITS OWN TOP (acceptance A2 is `the
+# identity holds for every entry', and a suite that checks it on the eight
+# corpora somebody remembered is a suite that checks it on eight corpora).
+# The names are listed rather than globbed: a file that stops transporting
+# should fail this suite, not vanish from it.
+CORPORA = [(name + ".sv", name) for name in (
+    "abort_assume_unit", "abort_unit", "abort_window_unit", "assume_unit",
+    "blackbox_unit", "bottom_reach_unit", "class_access", "class_handshake",
+    "class_payload", "class_r7_inertness", "class_transaction",
+    "computed_unit", "concat_cmd_unit", "concat_refused_unit",
+    "constant_contract_unit", "crossclock_unit", "decoder_reach_unit",
+    "derived_premise_netlist_unit", "derived_premise_unit", "discharge_unit",
+    "dropped_assumption_unit", "liveness_unit", "ownership_path_unit",
+    "partial_reach_unit", "partial_unit", "premise_validation_unit",
+    "prove_verdicts_unit", "reason_unit", "register_shapes", "relabel_unit",
+    "reset_contract_unit", "select_print_unit", "select_shapes",
+    "symeval_unit", "unary_print_unit", "whole_design_sole_unit")]
+
+# The corpora the deeper sections quote by name, so a rename is a failure
+# rather than a silent skip.
+NAMED = ("partial_reach_unit", "discharge_unit")
 
 VOCABULARY = {
     "BLACKBOX-INTERFACE", "DISABLE-IFF-INCOMPATIBLE", "CONSTANT",

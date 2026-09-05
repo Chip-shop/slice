@@ -11,7 +11,11 @@ transports across.  graph.json is the design and the routes through it.
 FIVE SECTIONS.
 
   A  the graph is a graph, and a binding hop says how many levels of
-     hierarchy it crossed.  Every edge's child is a node, every node's parent
+     hierarchy it crossed.  `parent' is the nearest ancestor INSTANCE, not
+     the textual prefix: a generate block puts a scope in the path, and a
+     scope is not an instance, has no module and no ports, and is in no
+     ledger.  Naming one as a parent would give a graph whose edges point at
+     nodes it does not contain.  Every edge's child is a node, every node's parent
      is a node or the boundary, and a node's depth is its parent's plus one.
      A `graph' whose edges point at instances it does not contain is a set of
      rows with a misleading name.
@@ -62,9 +66,15 @@ TOOLS = os.path.join(ROOT, "test", "tools")
 # design.
 CORPORA = [
     ("symeval_unit.sv", "symeval_unit", ["--symeval", "--symeval-cone-cap", "1"]),
+    ("decoder_reach_unit.sv", "decoder_reach_unit", ["--symeval"]),
     ("partial_reach_unit.sv", "partial_reach_unit", []),
+    ("bottom_reach_unit.sv", "bottom_reach_unit", []),
+    ("ownership_path_unit.sv", "ownership_path_unit", []),
     ("discharge_unit.sv", "discharge_unit", []),
     ("blackbox_unit.sv", "blackbox_unit", []),
+    ("concat_cmd_unit.sv", "concat_cmd_unit", []),
+    ("reason_unit.sv", "reason_unit", []),
+    ("select_shapes.sv", "select_shapes", []),
     ("register_shapes.sv", "register_shapes", []),
 ]
 
@@ -120,25 +130,37 @@ def main():
         print("== A. the graph is a graph")
         for top, (graph, _, _) in sorted(runs.items()):
             nodes = {node["instance"]: node for node in graph["nodes"]}
-            boundary = top
             bad = []
             for edge in graph["edges"]:
                 if edge["child"] not in nodes:
                     bad.append("edge to unknown %s" % edge["child"])
-                if edge["parent"] not in nodes and edge["parent"] != boundary:
+                if edge["parent"] and edge["parent"] not in nodes:
                     bad.append("edge from unknown %s" % edge["parent"])
             for node in graph["nodes"]:
-                if node["parent"] == boundary:
-                    if node["depth"] != 1:
-                        bad.append("%s: depth %d at the boundary"
+                # `depth' is the ledger's own: how many components below the
+                # boundary the path has, generate scopes included. `parent'
+                # is the nearest ancestor INSTANCE, which skips them, and
+                # `scope' keeps what was skipped.
+                if node["depth"] != node["instance"].count(".") :
+                    bad.append("%s: depth %d, path has %d component(s)"
+                               % (node["instance"], node["depth"],
+                                  node["instance"].count(".")))
+                if node["parent"] == "":
+                    if node["scope"] == "" and node["depth"] != 1:
+                        bad.append("%s: depth %d directly below the boundary"
                                    % (node["instance"], node["depth"]))
                 elif node["parent"] not in nodes:
                     bad.append("%s: parent %s is not a node"
                                % (node["instance"], node["parent"]))
-                elif node["depth"] != nodes[node["parent"]]["depth"] + 1:
+                elif (node["scope"] == "" and
+                      node["depth"] != nodes[node["parent"]]["depth"] + 1):
                     bad.append("%s: depth %d, parent %d"
                                % (node["instance"], node["depth"],
                                   nodes[node["parent"]]["depth"]))
+                if (node["scope"] and
+                        not node["instance"].startswith(node["scope"] + ".")):
+                    bad.append("%s: scope %s is not a prefix of it"
+                               % (node["instance"], node["scope"]))
             check(not bad,
                   "%s: %d nodes, %d edges, every parent and child accounted "
                   "for%s" % (top, len(nodes), len(graph["edges"]),
@@ -214,76 +236,97 @@ def main():
                      "" if not bad else ": " + "; ".join(bad[:3])))
 
         print("\n== D. A3: explain's chain is recoverable from the route")
-        graph, ledger, log = runs["symeval_unit"]
-        entries = sorted({record["entry"] for record in graph["records"]})
-        check(len(entries) >= 3,
-              "the symeval corpus has %d authored entries to explain"
-              % len(entries))
-        anyChain = False
-        for entry in entries:
-            done = subprocess.run(
-                [VEVAL, "explain", entry, "--log", log],
-                capture_output=True, text=True, timeout=300, cwd=ROOT)
-            check(done.returncode == 0, "explain %s exits 0" % entry)
-            printed = SYMEVAL_HOP.findall(done.stdout)
-            # Every route of a record for this entry, symeval hops only, in
-            # the order the file states them.
-            routes = [[hop["relation"] for hop in record["route"]
-                       if hop["kind"] == "symeval"]
-                      for record in graph["records"]
-                      if record["entry"] == entry]
-            printed = list(dict.fromkeys(printed))
-            longest = max(routes, key=len) if routes else []
-            short = entry.rsplit(".", 1)[-1]
 
-            # EXPLAIN PRINTS EVERY ATTEMPT; THE GRAPH RECORDS EVERY LANDING,
-            # and the two are not the same set. A symbolic evaluation can
-            # succeed as an obligation and still recover no transport record
-            # -- explain says so itself, in the line below the hop -- and
-            # such an edge has no landing to put a route on. So the graph's
-            # hops must be explain's, in explain's order, and nothing else;
-            # and explain's own verdict on whether anything landed has to
-            # agree with whether the graph has a route at all.
-            recovered = "landing: no recovered transport record" \
-                not in done.stdout
-            check(recovered == bool(longest),
-                  "%s: explain %s, and graph.json %s"
-                  % (short,
-                     "recovered a landing" if recovered
-                     else "recovered no landing",
-                     "has a symeval route" if longest
-                     else "has no symeval route"))
-            if not printed:
-                check(not longest,
-                      "%s: explain names no symeval edge, and no route "
-                      "claims one" % short)
-                continue
-            index = 0
-            inOrder = True
-            for identifier in longest:
-                while index < len(printed) and printed[index] != identifier:
+        # EVERY ENTRY OF EVERY CORPUS. A3 says "explain's chain is
+        # recoverable from records[].route"; checking it only where a chain
+        # exists would leave the other direction -- explain naming an edge
+        # the graph has no route for -- untested on every corpus but one.
+        # EXPLAIN PRINTS EVERY ATTEMPT; THE GRAPH RECORDS EVERY LANDING, and
+        # the two are not the same set: an evaluation can discharge its
+        # obligation and still recover no transport record, which explain
+        # says itself on the next line. So the test is two-way -- the
+        # graph's hops are a subsequence of explain's chain in explain's
+        # order, and explain's own verdict on whether anything landed agrees
+        # with whether the graph has a route at all.
+        def a3(top, graph, log):
+            names = sorted({record["entry"] for record in graph["records"]})
+            wrong = []
+            chains = 0
+            for entry in names:
+                done = subprocess.run(
+                    [VEVAL, "explain", entry, "--log", log],
+                    capture_output=True, text=True, timeout=300, cwd=ROOT)
+                if done.returncode != 0:
+                    wrong.append("%s: explain exited %d"
+                                 % (entry, done.returncode))
+                    continue
+                printed = list(dict.fromkeys(SYMEVAL_HOP.findall(done.stdout)))
+                routes = [[h["relation"] for h in r["route"]
+                           if h["kind"] == "symeval"]
+                          for r in graph["records"] if r["entry"] == entry]
+                longest = max(routes, key=len) if routes else []
+                if not printed:
+                    # Explain names no attempted edge -- either the run had
+                    # no symeval at all, or this entry got none. Either way
+                    # no route may claim one.
+                    if longest:
+                        wrong.append("%s: graph claims a symeval route %s "
+                                     "that explain names no edge for"
+                                     % (entry, longest))
+                    continue
+                # It named at least one. Explain's own verdict on whether
+                # anything LANDED then has to agree with whether the graph
+                # has a route -- an evaluation can discharge its obligation
+                # and recover no transport record, and explain says so.
+                recovered = ("landing: no recovered transport record"
+                             not in done.stdout)
+                if bool(longest) != recovered:
+                    wrong.append("%s: explain %s, graph %s"
+                                 % (entry,
+                                    "recovered a landing" if recovered
+                                    else "recovered no landing",
+                                    "has a route" if longest
+                                    else "has no route"))
+                index = 0
+                for identifier in longest:
+                    while (index < len(printed) and
+                           printed[index] != identifier):
+                        index += 1
+                    if index == len(printed):
+                        wrong.append("%s: %s is not a subsequence of %s"
+                                     % (entry, longest, printed))
+                        break
                     index += 1
-                if index == len(printed):
-                    inOrder = False
-                    break
-                index += 1
-            check(inOrder,
-                  "%s: graph.json's route %s is explain's chain %s, in "
-                  "explain's order"
-                  % (short, [i[:14] for i in longest],
-                     [i[:14] for i in printed]))
-            if longest:
-                anyChain = True
-            # And each id it names really is a symeval.json record.
+                if longest:
+                    chains += 1
+            return names, wrong, chains
+
+        totalChains = 0
+        for top, (graph, _, log) in sorted(runs.items()):
+            names, wrong, chains = a3(top, graph, log)
+            totalChains += chains
+            check(not wrong,
+                  "%s: %d entries, explain's chain and graph.json's route "
+                  "agree in both directions%s"
+                  % (top, len(names),
+                     "" if not wrong else ": " + "; ".join(wrong[:2])))
+        check(totalChains >= 2,
+              "and %d of them have a real symbolic-evaluation chain -- "
+              "otherwise A3 passed by having nothing to check" % totalChains)
+
+        # The ids explain names really are symeval.json records, on the two
+        # corpora that have any.
+        for top in ("symeval_unit", "decoder_reach_unit"):
+            graph, _, log = runs[top]
             with open(os.path.join(log, "symeval.json")) as handle:
                 symeval = handle.read()
-            missing = [i for i in printed if ('"id": "%s"' % i) not in symeval]
-            check(not missing,
-                  "  and every id in it is a symeval.json record%s"
-                  % ("" if not missing else ": missing %s" % missing))
-        check(anyChain,
-              "at least one entry has a real symbolic-evaluation chain -- "
-              "otherwise A3 passed by having nothing to check")
+            ids = [h["relation"] for r in graph["records"]
+                   for h in r["route"] if h["kind"] == "symeval"]
+            missing = [i for i in ids if ('"id": "%s"' % i) not in symeval]
+            check(ids and not missing,
+                  "%s: every id in a route is a symeval.json record (%d)%s"
+                  % (top, len(ids),
+                     "" if not missing else ": missing %s" % missing))
 
         print("\n== E. premises are an INSTANCE's environment, not a landing's")
         for top, (graph, ledger, _) in sorted(runs.items()):
