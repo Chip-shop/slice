@@ -30,6 +30,7 @@
 #include "transport/PropertyTransport.h"
 #include "transport/Reach.h"
 #include "transport/ReachReport.h"
+#include "transport/GraphExport.h"
 
 #include <algorithm>
 #include <chrono>
@@ -2037,6 +2038,20 @@ int runTransport(const Invocation& invocation) {
         veval::transport::writeJson(
             veval::transport::reachReport(transports), reachFile);
         std::cerr << "wrote reach report to " << reachPath.string() << "\n";
+
+        // AND THE DESIGN ITSELF (SPEC-broadcast D4). Every question about
+        // why an entry stopped where it did is a question about the graph,
+        // and the ledger does not contain it: a reader can see that a
+        // property stopped at an instance, not that the edge into it binds
+        // forty-one ports of which four are of a kind nothing transports
+        // across. Later specs -- proof lifting, counterexample lifting --
+        // read this rather than the ledger.
+        auto graphPath =
+            std::filesystem::path(invocation.logDir) / "graph.json";
+        std::ofstream graphFile(graphPath);
+        veval::transport::writeGraphJson(
+            veval::transport::designGraph(edges, transports), graphFile);
+        std::cerr << "wrote design graph to " << graphPath.string() << "\n";
 
         // AND THE PAIRING, beside it. Written on every run that keeps a log,
         // proving or regenerating: the assumptions a product grants are the

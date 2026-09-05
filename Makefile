@@ -42,6 +42,12 @@
 #                                the same partition transport.json states,
 #                                and that scripts/reach_table.py's table is
 #                                a function of the file),
+#                                test/tools/graph_explain_check.py (the
+#                                design graph: that it is a graph, that
+#                                |records| + untouched equals the ledger's
+#                                record count, and A3 -- `veval explain''s
+#                                chain is recoverable from records[].route,
+#                                hop for hop and in its order),
 #                                scripts/reason_check.py (attribution codes),
 #                                test/tools/product_check.py (the product's
 #                                vocabulary, its split, --prove, and every
@@ -223,6 +229,7 @@ test: build
 	python3 test/tools/config_check.py
 	python3 test/tools/partial_reach_check.py
 	python3 test/tools/reach_check.py
+	python3 test/tools/graph_explain_check.py
 	python3 scripts/reason_check.py
 	python3 test/tools/product_check.py
 	python3 test/tools/concat_m1_check.py
