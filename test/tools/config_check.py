@@ -20,16 +20,17 @@ things that make it worth having:
                            settings file that also moved a verdict would be a
                            second semantics, not a record.
 
-and the third thing, which is the one surprise in the design:
+and the third thing, which is what a settings file is FOR:
 
-  the file's DEFAULTS are PRODUCTION's, not the flag's.  `--symeval' is off
-  unless asked for, because every frozen ledger in this repository was
-  produced without it and a bare `veval transport' has to keep answering
-  what it answered.  A settings file is the other thing -- it is a
-  campaign's configuration, and checked through-logic transport is part of
-  what the tool does in production -- so a file that does not mention
-  `symeval' gets it.  `symeval = false' still turns it off, which is how
-  A5's control arm is written.
+  ONE DEFAULT PER VALVE.  A field the file does not mention keeps whatever
+  the flag, or the tool's own default, put there -- and the record says
+  `default', because that is what decided it.  The rejected alternative was
+  a second default for files (symeval off with no file, on with a file that
+  does not mention it): it surprises anyone writing a minimal config, and it
+  would make the effective record write `config' for a field the file never
+  named, which is a false provenance in the one file whose job is
+  provenance.  Production turns symeval on by SAYING SO, in
+  config/production.toml.
 
 and the fourth thing that makes it safe:
 
@@ -300,25 +301,31 @@ def lexing(work):
 
 
 def production(work):
-    print("\n== F. the file's defaults are production's (D2)")
+    print("\n== F. one default per valve, and production says so (D2)")
 
     root = os.path.join(ROOT, "config", "production.toml")
     check(os.path.exists(root), "config/production.toml is in the tree")
     _, shipped = transport(work, "f-shipped", ["--config", root])
-    check(shipped["effective"]["symeval"] is True,
-          "the shipped production settings turn symeval on")
+    check(shipped["effective"]["symeval"] is True and
+          shipped["from"]["symeval"] == "config",
+          "the shipped production settings turn symeval on by SAYING so, and "
+          "the record credits the file")
 
-    # A file that says NOTHING about symeval still gets it: the settings
-    # file is production's configuration, and its default is production's.
+    # ONE DEFAULT PER VALVE. A file that says nothing about symeval leaves it
+    # where the tool's default put it, and the record says `default' --
+    # writing `config' for a field the file never named would be a false
+    # provenance in the one file whose job is provenance.
     quiet = os.path.join(work, "quiet.toml")
     with open(quiet, "w") as handle:
         handle.write("symeval_cone_cap = 2000\n")
     _, record = transport(work, "f-quiet", ["--config", quiet])
-    check(record["effective"]["symeval"] is True,
-          "a settings file that does not mention symeval turns it on anyway")
-    check(record["from"]["symeval"] == "config",
-          "and the record says `config' decided it, not `default' -- which "
-          "value ran is never implicit")
+    check(record["effective"]["symeval"] is False,
+          "a settings file that does not mention symeval leaves it off: one "
+          "default per valve, and it is the tool's")
+    check(record["from"]["symeval"] == "default" and
+          record["from"]["symeval_cone_cap"] == "config",
+          "and the record says `default' for the field the file is silent "
+          "about and `config' for the one it names -- %s" % record["from"])
 
     # And with NO file at all the tool answers what it always answered.
     _, bare = transport(work, "f-bare", [])
@@ -327,6 +334,9 @@ def production(work):
           "with no settings file symeval stays off: every frozen ledger was "
           "produced that way, and a bare run must keep answering what it "
           "answered")
+    check(bare["from"]["symeval"] == record["from"]["symeval"],
+          "and a file that is silent about it reads the same as no file at "
+          "all -- the file adds settings, it does not switch defaults")
 
     # A5's control arm: the file can still turn it off, explicitly.
     off = os.path.join(work, "off.toml")

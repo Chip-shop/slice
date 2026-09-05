@@ -554,18 +554,17 @@ void applyConfig(Invocation& invocation) {
     invocation.config = veval::readConfig(invocation.configPath);
     const auto& config = invocation.config;
 
-    // THE SETTINGS FILE'S DEFAULTS ARE THE PRODUCTION DEFAULTS, and they are
-    // not the flag's (SPEC-broadcast D2). `--symeval' is off unless asked
-    // for, because every frozen ledger in this repository was produced
-    // without it and a bare `veval transport' must keep answering what it
-    // answered. A settings file is the other thing: it is a campaign's
-    // configuration, checked-through-logic transport is part of what the
-    // tool does in production, and a file that does not mention it gets it.
+    // ONE DEFAULT PER VALVE (checkpoint 3, ruled 2026-09-05). A field the
+    // file does not mention keeps whatever the flag, or the tool's own
+    // default, put there -- and nothing else.
     //
-    // `symeval = false' in the file still turns it off -- that is how A5's
-    // control arm is written -- and the effective record says `config' for
-    // the field either way, so nothing about which value ran is implicit.
-    invocation.symEval = true;
+    // The rejected alternative was a second default for files: `--symeval'
+    // off with no file, on with a file that does not mention it. It would
+    // surprise anyone writing a minimal config, and worse, the effective
+    // record would have to write `config' for a field the file never named,
+    // which is a false provenance in the one file whose job is provenance.
+    // Production turns symeval on by SAYING SO, in config/production.toml,
+    // which states every value anyway.
     if (config.symEval) invocation.symEval = *config.symEval;
     if (config.symEvalConeCap)
         invocation.symEvalConeCap =
@@ -1064,9 +1063,7 @@ void writeEffectiveConfig(const Invocation& invocation) {
         << jsonEscape(invocation.environmentProfile) << "\"\n  },\n"
         << "  \"from\": {\n"
         << "    \"symeval\": \""
-        // A settings file decides this field whether or not it names it:
-        // its default is production's, not the flag's. See applyConfig.
-        << from(!invocation.configPath.empty(),
+        << from(config.symEval.has_value(),
                 flagGiven("--symeval") || flagGiven("--no-symeval"))
         << "\",\n    \"symeval_cone_cap\": \""
         << from(config.symEvalConeCap.has_value(),
