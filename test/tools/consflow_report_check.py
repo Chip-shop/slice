@@ -169,7 +169,7 @@ def synthetic_ledger(tmp):
                   for r in rows]
     (d / "transport.json").write_text(json.dumps({"excluded": [], "authored_assume_over_driven": [], "transports": transports}))
     (d / "discharge.json").write_text(json.dumps({"discharge": [], "premise_tiers": [], "summary": {}}))
-    (d / "command.txt").write_text("prove_timeout_s: 45\nprove_memory_gib: 24\ncores: 1\n")
+    (d / "command.txt").write_text("prove_timeout_s: 45\nprove_memory_gib: 24\ncores: 1\nwall_s: 120\n")
     # a direct baseline attempt for two of the intents
     B = tmp / "synth-baseline"
     B.mkdir()
@@ -222,10 +222,14 @@ def check_synthetic(tmp):
     check(S["baseline"]["direct_budget"]["class_used"] == ["baseline", "other"], "selected baseline classes recorded")
     check(not S["baseline"]["direct_budget"]["matches_module_budget"], "mismatched module and baseline budgets recorded")
     check(S["baseline"]["cost"]["baseline_direct"]["attempts"] == 3, "baseline cost row")
+    timing = S["time_accounting"]
+    check(timing["consflow_seconds"] == 120.0 and timing["baseline_seconds"] == 68.7,
+          "time accounting keeps direct top attempts out of ConsFlow time")
     md = (out / "report.md").read_text()
     check("timeout 60.0 s / memory cap 32.0 GiB" in md, "budget printed next to the baseline column")
     check("budget: 45 s / 24 GiB / 1 cores" in md, "module budget captions include cores")
     check("baseline budget differs from the module-level budget — not a matched comparison" in md, "mismatched budget warning")
+    check("## Time accounting" in md and "| Baseline | 68.7 |" in md, "time accounting rendered")
     check("(MISSING)" in md and "split: also proved at" in md, "md flags missing cex and split")
 
 
@@ -265,8 +269,16 @@ def check_review_fixes(tmp):
     md = (out / "report.md").read_text()
     check("(None)" not in md and "(-)" in md, "missing spec label renders as a dash")
 
-    r = run(["run", "--bench", "tiny-tpu", "--run-id", "cores-refused", "--cores", "2", "--dry-run"], expect_rc=1)
-    check("--cores > 1 is not supported" in (r.stdout + r.stderr), "parallel cores are refused")
+    run_id = f"cores-recorded-{os.getpid()}"
+    try:
+        run(["run", "--bench", "tiny-tpu", "--run-id", run_id, "--cores", "2", "--dry-run"])
+        command_txt = (ROOT / "log" / "runs" / run_id / "tiny-tpu" / "command.txt").read_text()
+        check("cores: 2" in command_txt and
+              "scheduler: serial (requested cores are recorded but not exploited)" in command_txt,
+              "parallel core budget is recorded while the driver remains serial")
+    finally:
+        shutil.rmtree(ROOT / "log" / "runs" / run_id, ignore_errors=True)
+        shutil.rmtree(ROOT / "Result" / "runs" / run_id, ignore_errors=True)
     r = subprocess.run(["make", "-n", "e2e", "BENCH=tiny-tpu", "RUN_ID=budget-check",
                         "PROVE_TIMEOUT=45", "PROVE_MEMORY=24", "CORES=1", "ESCALATE=sby"],
                        cwd=ROOT, capture_output=True, text=True)

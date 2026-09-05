@@ -179,6 +179,12 @@ std::string tracePath(const std::string& directory,
 
 }  // namespace
 
+bool useEnvironmentAssumption(const ProductProofOptions& options,
+                              const std::string& instance,
+                              const std::string& property) {
+    return options.environmentProfile.usesAssumption(instance, property);
+}
+
 std::string wholeDesignInstance(
     const std::vector<transport::InstanceEdge>& edges) {
     std::string only;
@@ -422,6 +428,9 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                         // It arrives below, as an initial-state premise.
                         if (!veval::transport::usableAsAssumption(other))
                             continue;
+                        if (!useEnvironmentAssumption(options, other.instance,
+                                                      other.property))
+                            continue;
                         given.push_back(
                             veval::transport::rerootToChild(other, childScope));
                         if (!withTrace.trace.path.empty())
@@ -448,6 +457,8 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                     computed.verdict = result.verdict;
                     computed.detail = renderDetail(result, asked, given.size(),
                                                    premises.size());
+                    computed.assumptionsInForce = result.assumptionsInForce;
+                    computed.assumptionsDropped = result.assumptionsDropped;
                 } catch (const std::exception& error) {
                     computed.verdict = Verdict::Error;
                     computed.detail =
@@ -523,13 +534,16 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                     trace = traceFile;
                     detail += "; trace: " + traceFile;
                 }
-                return {"refuted", detail, std::string(), std::string(), trace};
+                line = {"refuted", detail, std::string(), std::string(), trace};
             } else {
                 line = {"unknown", isolated.detail.empty()
                                        ? "the attempt produced no answer"
                                        : isolated.detail};
             }
-            if (!note.empty()) line.detail += "; " + note;
+            if (!note.empty() && line.status != "refuted")
+                line.detail += "; " + note;
+            line.assumptionsInForce = isolated.assumptionsInForce;
+            line.assumptionsDropped = isolated.assumptionsDropped;
             return line;
         };
 
@@ -540,6 +554,7 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
         auto line = classify(isolated, induction, options.timeoutSeconds,
                              std::string());
         double seconds = isolated.seconds;
+        long peakRssKb = isolated.peakRssKb;
 
         // THE BMC SCOUT. An unknown has established nothing; a bounded run of
         // the same obligation is minutes at most and often establishes
@@ -564,6 +579,7 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                          "by the BMC scout, after the first attempt returned "
                          "unknown");
             seconds += scouted.seconds;
+            peakRssKb = std::max(peakRssKb, scouted.peakRssKb);
 
             if (scoutLine.status == "refuted" ||
                 scoutLine.status == "bounded-clean") {
@@ -590,6 +606,9 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                                   "only landing, so it was attempted")
                     : "whole-design instance, and this property's only "
                       "landing, so it was attempted; " + line.detail;
+
+        line.seconds = seconds;
+        line.peakRssKb = peakRssKb;
 
         progress << line.status;
         if (!line.detail.empty()) progress << " (" << line.detail << ")";
@@ -666,6 +685,67 @@ bool field(const std::string& object, const std::string& name,
     return false;
 }
 
+bool numberField(const std::string& object, const std::string& name,
+                 double& value) {
+    auto at = object.find("\"" + name + "\"");
+    if (at == std::string::npos) return false;
+    at = object.find(':', at);
+    if (at == std::string::npos) return false;
+    std::istringstream in(object.substr(at + 1));
+    in >> value;
+    return !in.fail();
+}
+
+void writeStringArray(std::ostream& out, const std::vector<std::string>& values) {
+    out << '[';
+    for (std::size_t i = 0; i < values.size(); i++) {
+        if (i != 0) out << ", ";
+        out << '"' << escape(values[i]) << '"';
+    }
+    out << ']';
+}
+
+bool stringArrayField(const std::string& object, const std::string& name,
+                      std::vector<std::string>& values) {
+    auto at = object.find("\"" + name + "\"");
+    if (at == std::string::npos) return false;
+    at = object.find('[', at);
+    if (at == std::string::npos) return false;
+    values.clear();
+    for (++at; at < object.size();) {
+        while (at < object.size() &&
+               (object[at] == ' ' || object[at] == '\t' ||
+                object[at] == '\r' || object[at] == '\n'))
+            at++;
+        if (at == object.size() || object[at] == ']') return at < object.size();
+        if (object[at] != '"') return false;
+        std::string value;
+        for (++at; at < object.size(); at++) {
+            if (object[at] == '\\' && at + 1 < object.size()) {
+                const char next = object[++at];
+                value += next == 'n' ? '\n' : next;
+                continue;
+            }
+            if (object[at] == '"') break;
+            value += object[at];
+        }
+        if (at == object.size()) return false;
+        values.push_back(std::move(value));
+        at++;
+        while (at < object.size() &&
+               (object[at] == ' ' || object[at] == '\t' ||
+                object[at] == '\r' || object[at] == '\n'))
+            at++;
+        if (at < object.size() && object[at] == ',') {
+            at++;
+            continue;
+        }
+        if (at < object.size() && object[at] == ']') return true;
+        return false;
+    }
+    return false;
+}
+
 }  // namespace
 
 void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
@@ -725,6 +805,22 @@ void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
         if (!line.symEvalAntecedent.empty())
             out << ", \"symeval_antecedent\": \""
                 << escape(line.symEvalAntecedent) << "\"";
+        // Appended after every pre-existing key. Historical missing values
+        // and null both mean this landing had no in-process attempt.
+        out << ", \"seconds\": ";
+        if (line.seconds)
+            out << *line.seconds;
+        else
+            out << "null";
+        out << ", \"peak_rss_kb\": ";
+        if (line.peakRssKb)
+            out << *line.peakRssKb;
+        else
+            out << "null";
+        out << ", \"assumptions_in_force\": ";
+        writeStringArray(out, line.assumptionsInForce);
+        out << ", \"assumptions_dropped\": ";
+        writeStringArray(out, line.assumptionsDropped);
         out << "}";
         first = false;
     }
@@ -777,6 +873,8 @@ VerdictMap readVerdicts(std::istream& in) {
         std::string instance, property, status, detail, content, environment,
             trace, premiseTier, engine, escalatedFrom, route, symEvalRecord,
             evidenceOrigin, symEvalAntecedent;
+        std::vector<std::string> assumptionsInForce, assumptionsDropped;
+        double seconds = 0, peakRssKb = 0;
         if (!field(object, "instance", instance)) continue;
         if (!field(object, "property", property)) continue;
         if (!field(object, "status", status)) continue;
@@ -809,12 +907,20 @@ VerdictMap readVerdicts(std::istream& in) {
         field(object, "symeval_record", symEvalRecord);
         field(object, "evidence_origin", evidenceOrigin);
         field(object, "symeval_antecedent", symEvalAntecedent);
-        verdicts[veval::transport::proofKey(instance, property)] = {
+        transport::ProofLine line = {
             status,        detail, content, environment,
             trace,         premiseTier,
             engine,        escalatedFrom,
             route,         symEvalRecord,
             evidenceOrigin, symEvalAntecedent};
+        if (numberField(object, "seconds", seconds)) line.seconds = seconds;
+        if (numberField(object, "peak_rss_kb", peakRssKb))
+            line.peakRssKb = static_cast<long>(peakRssKb);
+        stringArrayField(object, "assumptions_in_force", assumptionsInForce);
+        stringArrayField(object, "assumptions_dropped", assumptionsDropped);
+        line.assumptionsInForce = std::move(assumptionsInForce);
+        line.assumptionsDropped = std::move(assumptionsDropped);
+        verdicts[veval::transport::proofKey(instance, property)] = line;
     }
     return verdicts;
 }

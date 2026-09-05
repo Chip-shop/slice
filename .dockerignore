@@ -1,0 +1,8 @@
+.git
+build
+log
+Result
+artifact/runs
+benchmark/tiny-tpu-copy
+**/__pycache__
+**/*.pyc

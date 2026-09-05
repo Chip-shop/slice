@@ -36,6 +36,7 @@
 
 #include <iosfwd>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -95,6 +96,11 @@ struct Monitor {
     // automaton stays the thing that is transported and proved; this is the
     // thing that is PRINTED, and the round-trip check is what ties the two.
     exprt sourceProperty = nil_exprt{};
+
+    // The frontend's original SVA shape, carried under the same substitutions
+    // as sourceProperty. A cover pass needs the antecedent as written, before
+    // normalisation rewrites an implication into an equivalent disjunction.
+    exprt originalProperty = nil_exprt{};
 
     // The automaton's own state. Not a design signal, and never substituted.
     symbol_exprt stateSymbol{irep_idt{}, typet{}};
@@ -228,6 +234,14 @@ MonitorSet monitors(const transition_systemt&, message_handlert&);
 // outside the child is usable.
 Monitor substituteAtoms(const Monitor&,
                         const std::map<irep_idt, exprt>& substitution);
+
+// Build the bounded-cover question for an implication's antecedent: an
+// assertion that the antecedent is never reached. A bounded refutation of the
+// returned monitor therefore means the antecedent WAS reached. Returns no
+// monitor when the source is not an implication or its antecedent is temporal.
+std::optional<Monitor> antecedentCoverMonitor(const Monitor&,
+                                              message_handlert&,
+                                              std::string& refusal);
 
 // Keep only the properties whose name contains one of `patterns'. An empty
 // pattern list keeps everything.

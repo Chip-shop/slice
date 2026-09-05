@@ -1,0 +1,24 @@
+# The settings file this suite runs the tool with.
+#
+# Every value here is deliberately NOT the tool's default, so a run that
+# ignored the file would produce a different effective record rather than the
+# same one by accident: the tool's defaults are symeval off, cone cap 2000,
+# timeout 60, profile `full'.
+#
+# Format: a TOML subset -- comments, `key = value', one [engine] table. No
+# arrays, no nesting, no escapes.
+
+symeval             = false
+symeval_cone_cap    = 137
+symeval_timeout     = 7.5
+environment_profile = "isolation"
+
+# Parsed, validated, recorded -- and not applied. The engine adapter is a
+# later spec; this section exists so a settings file written today survives
+# it landing, and so that a file naming an engine is rejected now rather than
+# half-obeyed.
+[engine]
+name    = "k-induction"
+timeout = 900
+memory  = 190
+ladder  = "prove:5,prove:10,bmc:25"

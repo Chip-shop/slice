@@ -1,0 +1,7 @@
+# The override corpus: the same three valves as config_unit.toml at DIFFERENT
+# values. The suite runs it with flags that disagree with every line, which is
+# the only way to see which of the two decided -- config wins (Config.h).
+symeval             = false
+symeval_cone_cap    = 4001
+symeval_timeout     = 3
+environment_profile = "full"

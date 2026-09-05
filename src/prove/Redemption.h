@@ -57,6 +57,10 @@ struct RedemptionOptions {
     // "not attempted in redemption: wall cap" -- a disclosed scope cut,
     // never a silent skip. 0 means no deadline.
     double deadlineEpoch = 0;
+    // A bounded reachability question for each target's implication
+    // antecedent. The normal redemption path is unchanged when false.
+    bool coverAntecedent = false;
+    std::size_t coverBound = 25;
 };
 
 // Decide the targeted landings; returns fresh verdicts by

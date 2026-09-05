@@ -11,12 +11,14 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "../automaton/BuechiMonitor.h"
 #include "../frontend/ElaboratedDesign.h"
 #include "../transport/ConnectionMap.h"
+#include "../transport/EnvironmentProfile.h"
 #include "../frontend/InstanceHarness.h"
 #include "../transport/PropertyTransport.h"
 #include "MonitorProof.h"
@@ -41,6 +43,29 @@ void check(bool condition, const std::string& what) {
 
 bool haveSpot() {
     return std::system("ltl2tgba --version >/dev/null 2>&1") == 0;
+}
+
+void testEnvironmentProfiles() {
+    using veval::transport::EnvironmentProfile;
+    using veval::transport::EnvironmentProfileMode;
+
+    EnvironmentProfile full;
+    check(full.isFull() &&
+              full.usesAssumption("top.u_left", "spec.same_name") &&
+              full.usesAssumption("top.u_right", "spec.same_name"),
+          "the default runtime environment keeps every transported assumption");
+
+    EnvironmentProfile isolation;
+    isolation.mode = EnvironmentProfileMode::Isolation;
+    check(!isolation.usesAssumption("top.u_left", "spec.same_name"),
+          "the isolation runtime environment removes transported assumptions");
+
+    EnvironmentProfile allowlist;
+    allowlist.mode = EnvironmentProfileMode::Allowlist;
+    allowlist.assumptions.push_back({"top.u_left", "spec.same_name"});
+    check(allowlist.usesAssumption("top.u_left", "spec.same_name") &&
+              !allowlist.usesAssumption("top.u_right", "spec.same_name"),
+          "an allowlist distinguishes same-named assumptions by instance");
 }
 
 std::string writeTemp(const std::string& name, const std::string& text) {
@@ -614,6 +639,11 @@ void testDroppedPremiseGuard() {
               std::string("the dropped SHAPE is still proved through veval's "
                           "own path under ") +
                   engine + ", and the guard says nothing");
+        check(kept.assumptionsInForce.size() == 1 &&
+                  kept.assumptionsDropped.empty(),
+              std::string("the kept attempt records its one assumption in "
+                          "force under ") +
+                  engine);
 
         auto control = decideDroppedCorpus("supported_assumption_unit",
                                            "p_passthrough", engine, true,
@@ -655,6 +685,12 @@ void testDroppedPremiseGuard() {
           "that one was");
     check(lost.counterexampleAt < 0,
           "and the withdrawn counterexample is not left behind as evidence");
+    check(lost.assumptionsInForce.empty() &&
+              lost.assumptionsDropped.size() == 1 &&
+              lost.assumptionsDropped.front().find("asm_next") !=
+                  std::string::npos,
+          "the witness audit moves the named lost assumption from in-force "
+          "to dropped");
 
     // THE WITNESS-FREE REFUTATION. `--ic3' refutes this same question -- the
     // one the other three engines prove -- and hands back no trace, so the
@@ -667,6 +703,35 @@ void testDroppedPremiseGuard() {
           "premises, is not recorded as a refutation");
     check(blind.verdict == Verdict::Inconclusive && saysDroppedPremise(blind),
           "it is recorded `unknown' under the same DROPPED PREMISE reason");
+    check(blind.assumptionsInForce.empty() &&
+              blind.assumptionsDropped.size() == 1,
+          "a witness-free refutation leaves no assumption certified in force");
+}
+
+void testAssumptionAuditLedgerRoundTrip() {
+    veval::transport::ProofLine line;
+    line.status = "proved";
+    line.detail = "k-induction";
+    line.seconds = 1.25;
+    line.peakRssKb = 4096;
+    line.assumptionsInForce = {"spec.assume_a", "spec.assume_b"};
+    line.assumptionsDropped = {"spec.assume_c"};
+    veval::prove::VerdictMap written;
+    written[veval::transport::proofKey("top.u_leaf", "spec.p")] = line;
+
+    std::ostringstream text;
+    veval::prove::writeVerdicts(written, text);
+    check(text.str().find("\"peak_rss_kb\"") <
+              text.str().find("\"assumptions_in_force\""),
+          "assumption audit keys are appended after the existing verdict keys");
+    std::istringstream input(text.str());
+    const auto read = veval::prove::readVerdicts(input);
+    const auto got = read.find(
+        veval::transport::proofKey("top.u_leaf", "spec.p"));
+    check(got != read.end() &&
+              got->second.assumptionsInForce == line.assumptionsInForce &&
+              got->second.assumptionsDropped == line.assumptionsDropped,
+          "verdict JSON preserves in-force and dropped assumption names");
 }
 
 // WHICH INSTANCE IS THE DESIGN ENTIRE (Leiqi, the refinement round).
@@ -749,6 +814,8 @@ int main() {
     // Reads the connection map and nothing else, so it needs no monitor and
     // therefore no Spot.
     testWholeDesignInstanceIsStructural();
+    testEnvironmentProfiles();
+    testAssumptionAuditLedgerRoundTrip();
 
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run the "

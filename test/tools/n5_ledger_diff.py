@@ -12,6 +12,7 @@ import sys
 
 
 FILES = ("verdicts.json", "transport.json", "discharge.json")
+OPTIONAL_NULL_FIELDS = frozenset(("seconds", "peak_rss_kb"))
 
 
 def path_forms(path):
@@ -46,8 +47,18 @@ def compare(reference, candidate, where="$"):
     if type(reference) is not type(candidate):
         return [f"{where}: type {type(reference).__name__} != {type(candidate).__name__}"]
     if isinstance(reference, dict):
-        missing = sorted(set(reference) - set(candidate))
-        extra = sorted(set(candidate) - set(reference))
+        # New per-landing cost fields are appended by the one-click artifact.
+        # Frozen ledgers predate them, so an absent field and explicit null
+        # both mean no recorded in-process attempt. A numeric value remains a
+        # real difference and is never masked.
+        missing = sorted(
+            key for key in set(reference) - set(candidate)
+            if not (key in OPTIONAL_NULL_FIELDS and reference[key] is None)
+        )
+        extra = sorted(
+            key for key in set(candidate) - set(reference)
+            if not (key in OPTIONAL_NULL_FIELDS and candidate[key] is None)
+        )
         differences = []
         if missing:
             differences.append(f"{where}: missing keys {missing}")

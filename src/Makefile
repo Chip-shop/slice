@@ -14,6 +14,7 @@ DEFINES   = -DHAVE_MINISAT2 -DLOCAL_IREP_IDS='<hw_cbmc_irep_ids.h>'
 
 SRC = \
   main.cpp \
+  Config.cpp \
   automaton/BuechiMonitor.cpp \
   frontend/ElaboratedDesign.cpp \
   transport/ConnectionMap.cpp \

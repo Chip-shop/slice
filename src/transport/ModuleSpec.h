@@ -68,10 +68,12 @@
 #ifndef VEVAL_TRANSPORT_MODULESPEC_H
 #define VEVAL_TRANSPORT_MODULESPEC_H
 
+#include "EnvironmentProfile.h"
 #include "PropertyTransport.h"
 
 #include <iosfwd>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -258,6 +260,14 @@ struct ProofLine {
     // One settled antecedent fragment per symeval edge, rendered as
     // `<status>/<tier> -> tier <landing tier> (record-id)'.
     std::string symEvalAntecedent;
+    // Cost of the in-process attempt(s) for this landing. An absent value
+    // means no in-process engine was asked; the JSON ledger renders it null.
+    std::optional<double> seconds;
+    std::optional<long> peakRssKb;
+    // Additive N7 audit data for an in-process attempt. These are names, not
+    // fingerprints: a minimisation table must name what it removes.
+    std::vector<std::string> assumptionsInForce;
+    std::vector<std::string> assumptionsDropped;
 };
 
 // Key for the verdict map: one landing is one (instance, property) pair.
@@ -355,6 +365,9 @@ struct ModuleSpecOptions {
     // computations agreeing.
     std::map<std::string, std::string> environmentFingerprint;
     std::map<std::string, std::vector<std::string>> environmentShown;
+    // Applied to emitted environment assumptions as well as to the matching
+    // in-process proof attempt.
+    EnvironmentProfile environmentProfile;
     // WHAT BECAME OF EVERY ASSUMPTION THIS PRODUCT STATES (transport/
     // Discharge.h). An assumed entry is never proved here -- it is proved
     // where it is asserted -- and this is how its `proof:' line says where

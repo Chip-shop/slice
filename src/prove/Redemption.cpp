@@ -186,6 +186,23 @@ std::string unescapeLine(const std::string& text) {
     return out;
 }
 
+std::string packNames(const std::vector<std::string>& names) {
+    std::ostringstream out;
+    for (std::size_t i = 0; i < names.size(); i++) {
+        if (i != 0) out << '\n';
+        out << names[i];
+    }
+    return out.str();
+}
+
+std::vector<std::string> unpackNames(const std::string& text) {
+    std::vector<std::string> names;
+    std::istringstream in(text);
+    std::string name;
+    while (std::getline(in, name)) names.push_back(name);
+    return names;
+}
+
 std::string jsonEscape(const std::string& text) {
     std::string out;
     for (char ch : text) {
@@ -220,6 +237,8 @@ struct Job {
     std::string detail;
     double seconds = 0;
     long peakRssKb = 0;
+    std::vector<std::string> assumptionsInForce;
+    std::vector<std::string> assumptionsDropped;
     bool decided = false;
 };
 
@@ -307,6 +326,8 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                      : "k=" + std::to_string(options.base.scoutBound) + " at " +
                            std::to_string(
                                (long)options.base.scoutTimeoutSeconds) + "s");
+    if (options.coverAntecedent)
+        progress << ", antecedent cover at depth " << options.coverBound;
     if (options.deadlineEpoch > 0) {
         progress << ", wall deadline in "
                  << (long)((options.deadlineEpoch - nowEpoch()) / 60)
@@ -497,6 +518,10 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                                     if (!veval::transport::usableAsAssumption(
                                             other))
                                         continue;
+                                    if (!useEnvironmentAssumption(options.base,
+                                                                 other.instance,
+                                                                 other.property))
+                                        continue;
                                     given.push_back(
                                         veval::transport::rerootToChild(
                                             other, childScope));
@@ -517,12 +542,45 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                                 auto rerooted =
                                     veval::transport::rerootToChild(
                                         transport, childScope);
+                                if (options.coverAntecedent) {
+                                    std::string refusal;
+                                    auto cover =
+                                        automaton::antecedentCoverMonitor(
+                                            rerooted, child.messageHandler(),
+                                            refusal);
+                                    if (!cover.has_value()) {
+                                        computed.verdict = Verdict::Unsupported;
+                                        computed.detail =
+                                            "antecedent cover unavailable: " +
+                                            refusal;
+                                        return computed;
+                                    }
+                                    withTrace.trace.property =
+                                        transport.property + " antecedent cover";
+                                    auto result = prove(child, *cover, withTrace,
+                                                        given, premises);
+                                    computed.verdict = result.verdict;
+                                    computed.detail =
+                                        "antecedent cover (refuted means "
+                                        "reached): " +
+                                        renderDetail(result, asked, given.size(),
+                                                     premises.size());
+                                    computed.assumptionsInForce =
+                                        result.assumptionsInForce;
+                                    computed.assumptionsDropped =
+                                        result.assumptionsDropped;
+                                    return computed;
+                                }
                                 auto result = prove(child, rerooted, withTrace,
                                                     given, premises);
                                 computed.verdict = result.verdict;
                                 computed.detail =
                                     renderDetail(result, asked, given.size(),
                                                  premises.size());
+                                computed.assumptionsInForce =
+                                    result.assumptionsInForce;
+                                computed.assumptionsDropped =
+                                    result.assumptionsDropped;
                             } catch (const std::exception& error) {
                                 computed.verdict = Verdict::Error;
                                 computed.detail =
@@ -567,6 +625,8 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                                    (isolated.verdict == Verdict::Proved &&
                                     !unbounded(asked.engine))) {
                             line = {"bounded-clean", isolated.detail};
+                        } else if (isolated.verdict == Verdict::Unsupported) {
+                            line = {"unsupported", isolated.detail};
                         } else if (isolated.verdict == Verdict::Refuted) {
                             auto detail = isolated.detail;
                             if (!note.empty()) detail += "; " + note;
@@ -579,7 +639,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                                 trace = job.traceFile;
                                 detail += "; trace: " + job.traceFile;
                             }
-                            return {"refuted", detail, std::string(),
+                            line = {"refuted", detail, std::string(),
                                     std::string(), trace};
                         } else {
                             line = {"unknown",
@@ -587,7 +647,12 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                                         ? "the attempt produced no answer"
                                         : isolated.detail};
                         }
-                        if (!note.empty()) line.detail += "; " + note;
+                        if (!note.empty() && line.status != "refuted")
+                            line.detail += "; " + note;
+                        line.assumptionsInForce =
+                            isolated.assumptionsInForce;
+                        line.assumptionsDropped =
+                            isolated.assumptionsDropped;
                         return line;
                     };
 
@@ -599,6 +664,10 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
 
                     ProveOptions induction = options.base.prove;
                     induction.trace = traceRequest;
+                    if (options.coverAntecedent) {
+                        induction.engine.clear();
+                        induction.bound = options.coverBound;
+                    }
 
                     auto isolated =
                         attempt(induction, options.base.timeoutSeconds);
@@ -608,7 +677,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                     double seconds = isolated.seconds;
                     long peakRssKb = isolated.peakRssKb;
 
-                    if (line.status == "unknown" &&
+                    if (!options.coverAntecedent && line.status == "unknown" &&
                         options.base.scoutBound != 0) {
                         ProveOptions scoutOptions = induction;
                         scoutOptions.engine.clear();
@@ -641,7 +710,11 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
 
                     results << index << '\t' << line.status << '\t'
                             << escapeLine(line.detail) << '\t' << seconds
-                            << '\t' << peakRssKb << "\n";
+                            << '\t' << peakRssKb << '\t'
+                            << escapeLine(packNames(line.assumptionsInForce))
+                            << '\t'
+                            << escapeLine(packNames(line.assumptionsDropped))
+                            << "\n";
                     results.flush();
                 }
             } catch (const std::exception& error) {
@@ -722,12 +795,15 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                     continue;
                 }
                 std::istringstream in(line);
-                std::string indexText, verdict, detail, secondsText, rssText;
+                std::string indexText, verdict, detail, secondsText, rssText,
+                    inForceText, droppedText;
                 if (!std::getline(in, indexText, '\t')) continue;
                 std::getline(in, verdict, '\t');
                 std::getline(in, detail, '\t');
                 std::getline(in, secondsText, '\t');
                 std::getline(in, rssText, '\t');
+                std::getline(in, inForceText, '\t');
+                std::getline(in, droppedText, '\t');
                 char* end = nullptr;
                 const auto index =
                     std::strtoul(indexText.c_str(), &end, 10);
@@ -737,6 +813,10 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                 job.detail = unescapeLine(detail);
                 job.seconds = std::atof(secondsText.c_str());
                 job.peakRssKb = std::atol(rssText.c_str());
+                job.assumptionsInForce =
+                    unpackNames(unescapeLine(inForceText));
+                job.assumptionsDropped =
+                    unpackNames(unescapeLine(droppedText));
                 job.decided = true;
                 if (announced.insert(index).second) {
                     progress << "  " << job.row->property << "  " << job.status
@@ -784,8 +864,14 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                 if (job.status == "refuted" && !job.traceFile.empty() &&
                     std::filesystem::exists(job.traceFile))
                     trace = job.traceFile;
-                verdicts[job.key] = {job.status, job.detail, std::string(),
-                                     std::string(), trace};
+                transport::ProofLine line = {job.status, job.detail,
+                                              std::string(), std::string(),
+                                              trace};
+                line.seconds = job.seconds;
+                line.peakRssKb = job.peakRssKb;
+                line.assumptionsInForce = job.assumptionsInForce;
+                line.assumptionsDropped = job.assumptionsDropped;
+                verdicts[job.key] = line;
                 continue;
             }
             job.status = "unknown";

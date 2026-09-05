@@ -448,6 +448,7 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
                     ? carried
                     : static_cast<exprt>(
                           sva_disable_iff_exprt{abortCondition, carried});
+            monitor.originalProperty = property.original_expr;
             monitor.sourceExpr = asString(monitor.sourceProperty);
             monitor.stateSymbol = buechi.state_symbol;
             monitor.init = buechi.init;
@@ -506,7 +507,69 @@ Monitor substituteAtoms(const Monitor& monitor,
     // so the SVA the writer emits and the monitor the prover splices can
     // never have seen different substitutions.
     replace_expr(replaceMap, result.sourceProperty);
+    replace_expr(replaceMap, result.originalProperty);
     return result;
+}
+
+std::optional<Monitor> antecedentCoverMonitor(const Monitor& monitor,
+                                              message_handlert& handler,
+                                              std::string& refusal) {
+    exprt property = monitor.originalProperty.is_nil()
+                         ? monitor.sourceProperty
+                         : monitor.originalProperty;
+    if (property.id() == ID_sva_assume && property.operands().size() == 1)
+        property = to_unary_expr(property).op();
+    if (property.id() == ID_sva_always && property.operands().size() == 1)
+        property = to_unary_expr(property).op();
+
+    exprt abort = nil_exprt{};
+    if (property.id() == ID_sva_disable_iff && property.operands().size() == 2) {
+        const auto& split = to_sva_abort_expr(property);
+        abort = split.condition();
+        property = split.property();
+    }
+
+    if (property.id() != ID_implies &&
+        property.id() != ID_sva_overlapped_implication &&
+        property.id() != ID_sva_non_overlapped_implication) {
+        refusal = "the source sentence is not an implication";
+        return std::nullopt;
+    }
+
+    exprt antecedent = to_binary_expr(property).lhs();
+    if (antecedent.type().id() != ID_bool ||
+        has_temporal_operator(antecedent)) {
+        refusal = "the implication antecedent is temporal";
+        return std::nullopt;
+    }
+    if (abort.is_not_nil()) {
+        if (abort.type().id() != ID_bool || has_temporal_operator(abort)) {
+            refusal = "the implication's disable-iff guard is temporal";
+            return std::nullopt;
+        }
+        antecedent = and_exprt{not_exprt{abort}, antecedent};
+    }
+
+    try {
+        exprt unreachable = sva_always_exprt{not_exprt{antecedent}};
+        auto buechi = ltl_to_buechi(not_exprt{unreachable}, handler);
+        Monitor cover;
+        cover.property = monitor.property + " antecedent cover";
+        cover.sourceProperty = unreachable;
+        cover.originalProperty = unreachable;
+        cover.sourceExpr = asString(unreachable);
+        cover.stateSymbol = buechi.state_symbol;
+        cover.init = buechi.init;
+        cover.trans = buechi.trans;
+        cover.errorSignal = buechi.error_signal;
+        cover.livenessSignal = buechi.liveness_signal;
+        return cover;
+    } catch (const ltl_to_buechi_unsupportedt& error) {
+        refusal = error.expr.id_string() + " does not convert to a cover monitor";
+    } catch (const std::exception& error) {
+        refusal = error.what();
+    }
+    return std::nullopt;
 }
 
 MonitorSet filter(MonitorSet set, const std::vector<std::string>& patterns) {

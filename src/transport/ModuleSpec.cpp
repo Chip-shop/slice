@@ -1490,6 +1490,12 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         auto instanceDisplay = edge.instance;
         std::set<std::string> usedLabels;
 
+        if (!options.environmentProfile.isFull())
+            out << "\n  // Runtime environment profile: "
+                << options.environmentProfile.name()
+                << ". Transported assumptions omitted by this profile are "
+                   "not emitted.\n";
+
         if (!contracts.empty()) {
             out << "\n  // ------------------------------------------------"
                 << "---------------------\n"
@@ -1547,6 +1553,14 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             while (!usedLabels.insert(label).second) label += "_";
             const auto& monitor = row->monitor;
             bool assume = row->isAssumptionHere || monitor.isAssumption;
+
+            if (usableAsAssumption(*row) &&
+                !options.environmentProfile.usesAssumption(row->instance,
+                                                            row->property)) {
+                out << "\n  // omitted environment assumption from: "
+                    << row->property << "\n";
+                continue;
+            }
 
             out << "\n  // Tier-1 -- carried whole, round-trip checked; route "
                    "depth "

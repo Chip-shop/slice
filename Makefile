@@ -26,6 +26,10 @@
 #   make test                  the tool's own regression corpora, all of them:
 #                                ctest (the C++ unit tests) then the six
 #                                known-answer suites driven through the CLI --
+#                                test/tools/config_check.py (the settings
+#                                file: the file wins over the flag, the same
+#                                values through either produce the same
+#                                ledger, and a malformed line stops the run),
 #                                scripts/reason_check.py (attribution codes),
 #                                test/tools/product_check.py (the product's
 #                                vocabulary, its split, --prove, and every
@@ -140,7 +144,7 @@ endif
 table:
 	python3 scripts/table.py
 
-# make e2e BENCH=X [RUN_ID=ID] [PROVE_TIMEOUT=S] [PROVE_MEMORY=G] [CORES=1]
+# make e2e BENCH=X [RUN_ID=ID] [PROVE_TIMEOUT=S] [PROVE_MEMORY=G] [CORES=N]
 #                              [ESCALATE=sby]  the end-to-end glue driver
 #                              (scripts/consflow.py all): the same transport
 #                              --prove --result-layout call as `make run
@@ -150,7 +154,8 @@ table:
 #                              (--redeem, same budget) into
 #                              log/runs/<ID>/X-baseline, then the per-intent
 #                              report.json / report.md joined from the ledgers.
-#                              The driver is serial, so CORES must be 1.
+#                              The driver records CORES but remains serial;
+#                              one-click applies CPU affinity externally.
 #                              ESCALATE=sby reproduces frozen E4 tiny-tpu's
 #                              10/11 split; the no-ladder demonstration was 8/13.
 RUN_ID ?=
@@ -167,7 +172,7 @@ e2e: build
 	    $(if $(ESCALATE),--escalate $(ESCALATE),)
 else
 e2e:
-	@echo "usage: make e2e BENCH=<benchmark> [RUN_ID=<id>] [PROVE_TIMEOUT=<s>] [PROVE_MEMORY=<GiB>] [CORES=1] [ESCALATE=sby]" >&2
+	@echo "usage: make e2e BENCH=<benchmark> [RUN_ID=<id>] [PROVE_TIMEOUT=<s>] [PROVE_MEMORY=<GiB>] [CORES=<N>] [ESCALATE=sby]" >&2
 	@exit 2
 endif
 
@@ -203,6 +208,7 @@ native-result-check: build
 # target on failure, which is what a regression should do.
 test: build
 	ctest --test-dir build --output-on-failure
+	python3 test/tools/config_check.py
 	python3 scripts/reason_check.py
 	python3 test/tools/product_check.py
 	python3 test/tools/concat_m1_check.py
@@ -216,4 +222,6 @@ test: build
 	python3 test/tools/symeval_check.py
 	python3 test/tools/symeval_tier_check.py
 	python3 test/tools/symeval_parity_check.py
+	python3 test/tools/verdict_cost_check.py
+	python3 test/tools/oneclick_artifact_check.py
 	python3 test/tools/consflow_report_check.py

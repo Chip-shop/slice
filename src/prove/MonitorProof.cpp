@@ -621,6 +621,8 @@ ProofResult prove(frontend::ElaboratedDesign& design,
             granted.push_back(
                 Granted{frontend::displayName(assumption.property),
                         not_exprt{copy.errorSignal}, false});
+            result.assumptionsInForce.push_back(
+                frontend::displayName(assumption.property));
         }
 
         // THE DERIVED ENVIRONMENT (PLAN-3a, ruling D1). Two conjunctions, and
@@ -707,6 +709,17 @@ ProofResult prove(frontend::ElaboratedDesign& design,
             // withdrawn once the engine's own words have been read off the
             // property, so that nothing overwrites the reason.
             std::string withdrawn;
+            auto markDropped = [&](const std::string& label) {
+                if (label.empty()) return;
+                auto inForce = std::find(result.assumptionsInForce.begin(),
+                                         result.assumptionsInForce.end(), label);
+                if (inForce != result.assumptionsInForce.end())
+                    result.assumptionsInForce.erase(inForce);
+                if (std::find(result.assumptionsDropped.begin(),
+                              result.assumptionsDropped.end(), label) ==
+                    result.assumptionsDropped.end())
+                    result.assumptionsDropped.push_back(label);
+            };
             if (decided.has_witness_trace()) {
                 auto failing =
                     decided.witness_trace->get_min_failing_timeframe();
@@ -728,6 +741,7 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                     auto violation = premiseViolatedBy(
                         *decided.witness_trace, granted, auditNs, upTo);
                     if (violation.has_value()) {
+                        markDropped(violation->premise->label);
                         withdrawn =
                             "the engine's counterexample violates " +
                             nameOf(*violation->premise) +
@@ -797,6 +811,8 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                 // Narrow on purpose: with no premises granted there is nothing
                 // to drop and a witness-free refutation is recorded as it
                 // always was.
+                result.assumptionsDropped = result.assumptionsInForce;
+                result.assumptionsInForce.clear();
                 withdrawn =
                     "the engine refuted while holding " +
                     std::to_string(granted.size()) +
@@ -841,6 +857,7 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                        "*********************\n\n";
             } else if (result.verdict == Verdict::Refuted &&
                        !passedThrough.empty()) {
+                markDropped(passedThrough);
                 result.verdict = Verdict::Inconclusive;
                 result.detail =
                     "DROPPED PREMISE -- the engine declined the assumption `" +

@@ -120,7 +120,7 @@ add_library(veval_evaluate STATIC
 target_link_libraries(veval_evaluate PUBLIC veval_transport veval_prove)
 
 # --- executables ------------------------------------------------------------
-add_executable(veval ${VEVAL_SRC}/main.cpp)
+add_executable(veval ${VEVAL_SRC}/main.cpp ${VEVAL_SRC}/Config.cpp)
 target_link_libraries(veval PRIVATE
     veval_transport veval_automaton veval_prove veval_evaluate)
 

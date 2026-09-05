@@ -34,8 +34,8 @@ of I, never a proof of I.
 import argparse
 import collections
 import datetime
-import hashlib
 import json
+import os
 import re
 import shlex
 import statistics
@@ -169,14 +169,6 @@ def parse_config_mk(path):
     return {k: expand(v).strip() for k, v in vars_.items()}
 
 
-def sha256_of(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def git(*args):
     try:
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
@@ -201,6 +193,7 @@ def benchmark_inputs(args):
     spec = getattr(args, "spec", None) or cfg.get("SPEC", "")
     top = getattr(args, "top", None) or cfg.get("TOP", "")
     includes = shlex.split(cfg.get("INCLUDES", ""))
+    defines = shlex.split(cfg.get("DEFINES", ""))
     prelude = cfg.get("PRELUDE", "")
     if not spec or not top:
         sys.exit(f"consflow: benchmark/{bench}/config.mk does not set SPEC and TOP")
@@ -218,7 +211,7 @@ def benchmark_inputs(args):
         # copies tl_pkg.svh beside the netlist); let make apply that rule.
         print(f"consflow: {prelude} missing; running `make BENCH={bench} {prelude}'", flush=True)
         subprocess.run(["make", f"BENCH={bench}", prelude], cwd=ROOT, check=True)
-    return spec, top, includes, prelude, netlist
+    return spec, top, includes, defines, prelude, netlist
 
 
 def budgets_of(args):
@@ -231,13 +224,11 @@ def budgets_of(args):
         sys.exit("consflow: --prove-memory must be at least 1 GiB")
     if cores < 1:
         sys.exit("consflow: --cores must be at least 1")
-    if cores != 1:
-        sys.exit("consflow: --cores > 1 is not supported; the driver runs serially (use --cores 1)")
     return timeout_s, memory_gib, cores
 
 
 def invoke_tool(args, stage, cmd, log_dir, out_dir, extra_record):
-    """Write command.txt (command, git hash, binary hash, budgets), run the
+    """Write command.txt (command, revision, budgets), run the
     tool with its console saved beside the ledger, append the outcome."""
     timeout_s, memory_gib, cores = budgets_of(args)
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -252,10 +243,11 @@ def invoke_tool(args, stage, cmd, log_dir, out_dir, extra_record):
         f"command: {shlex.join(cmd)}",
         f"git_head: {git('rev-parse', 'HEAD')}",
         f"git_dirty: {'yes' if git('status', '--porcelain').strip() else 'no'}",
-        f"veval_sha256: {sha256_of(VEVAL)}",
         f"prove_timeout_s: {timeout_s}",
         f"prove_memory_gib: {memory_gib}",
         f"cores: {cores}",
+        f"budget_enforcement: {os.environ.get('CONSFLOW_BUDGET_ENFORCEMENT', 'tool-cap-only')}",
+        "scheduler: serial (requested cores are recorded but not exploited)",
         f"escalate: {'sby' if '--escalate' in cmd else 'none'}",
         f"validate_premises: {'yes' if '--validate-premises' in cmd else 'no'}",
         f"symeval: {'yes' if '--symeval' in cmd else 'no'}",
@@ -288,18 +280,20 @@ def invoke_tool(args, stage, cmd, log_dir, out_dir, extra_record):
 # run -- stages 1-4 through the existing tool, into a named run directory
 # ---------------------------------------------------------------------------
 def cmd_run(args):
-    spec, top, includes, prelude, netlist = benchmark_inputs(args)
+    spec, top, includes, defines, prelude, netlist = benchmark_inputs(args)
     args.run_id = check_run_id(args.run_id or default_run_id())
     log_dir, out_dir = run_dirs(args.bench, args.run_id)
     timeout_s, memory_gib, _ = budgets_of(args)
     cmd = [str(VEVAL), "transport"]
     if prelude:
         cmd.append(prelude)
-    cmd += [spec, rel(netlist), "--top", top, "--verilog", *includes,
+    cmd += [spec, rel(netlist), "--top", top, "--verilog", *includes, *defines,
             "--out", rel(out_dir), "--result-layout", "--log", rel(log_dir),
             "--prove", "--prove-timeout", str(timeout_s), "--prove-memory", str(memory_gib)]
     if args.escalate:
         cmd += ["--escalate", args.escalate]
+    if args.escalate_timeout is not None:
+        cmd += ["--escalate-timeout", str(args.escalate_timeout)]
     if args.validate_premises:
         cmd.append("--validate-premises")
     if args.symeval:
@@ -342,7 +336,7 @@ def cmd_baseline(args):
     if not args.run_id:
         sys.exit("consflow baseline: --run-id ID is required (the run whose intents are the targets)")
     args.run_id = check_run_id(args.run_id)
-    spec, top_mod, includes, prelude, netlist = benchmark_inputs(args)
+    spec, top_mod, includes, defines, prelude, netlist = benchmark_inputs(args)
     log_dir, out_dir = run_dirs(args.bench, args.run_id, "-baseline")
     # Targets: every ASSERTED source intent, at the top instance. Taken from
     # the paired run's own ledger when it exists, else (read-only) from the
@@ -371,7 +365,7 @@ def cmd_baseline(args):
     # redemption's memory valve is --redeem-shared-memory (RLIMIT_AS on the
     # context group and every attempt), so it is set to the same G as
     # --prove-memory to keep the budget matched.
-    cmd += [spec, rel(netlist), "--top", top_mod, "--verilog", *includes,
+    cmd += [spec, rel(netlist), "--top", top_mod, "--verilog", *includes, *defines,
             "--out", rel(out_dir), "--log", rel(log_dir),
             "--prove", "--prove-timeout", str(timeout_s), "--prove-memory", str(memory_gib),
             "--redeem", rel(targets), "--redeem-shared-memory", str(memory_gib)]
@@ -572,13 +566,112 @@ def load_baseline_log(baseline_log, top, module_command):
 def per_landing_cost(rows):
     """Median seconds / max peak GiB when the ledger rows carry them; the E4
     production rows do not."""
-    secs = [r["wall_s"] for r in rows if isinstance(r.get("wall_s"), (int, float))]
-    mems = [r["peak_mem_gib"] for r in rows if isinstance(r.get("peak_mem_gib"), (int, float))]
+    secs = []
+    for row in rows:
+        value = row.get("seconds")
+        if not isinstance(value, (int, float)):
+            value = row.get("wall_s")
+        if isinstance(value, (int, float)):
+            secs.append(value)
+    mems = [r["peak_rss_kb"] / 1048576 for r in rows
+            if isinstance(r.get("peak_rss_kb"), (int, float))]
+    if not mems:
+        mems = [r["peak_mem_gib"] for r in rows
+                if isinstance(r.get("peak_mem_gib"), (int, float))]
     if not secs and not mems:
         return "not recorded"
     return {"attempts_with_cost": max(len(secs), len(mems)),
             "median_seconds": round(statistics.median(secs), 2) if secs else None,
             "max_peak_rss_gib": round(max(mems), 2) if mems else None}
+
+
+def recorded_seconds(rows, key="seconds"):
+    return sum(value for value in (numeric_or_none(row.get(key)) for row in rows)
+               if value is not None)
+
+
+def sby_seconds_by_side(log_dir, top):
+    """Read the ladder's own per-cell wall records, split at the top."""
+    result = {"top": 0.0, "below_top": 0.0, "cells": 0}
+    for path in sorted((Path(log_dir) / "sby").glob("**/cell.json")):
+        try:
+            cell = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        instance = cell.get("request", {}).get("instance")
+        seconds = numeric_or_none(cell.get("wall_total_s"))
+        if seconds is None:
+            seconds = recorded_seconds(cell.get("stages", []), "wall_s")
+        if seconds is None or not instance:
+            continue
+        result["top" if instance == top else "below_top"] += seconds
+        result["cells"] += 1
+    return result
+
+
+def premise_seconds_by_side(log_dir, top):
+    """The validation ledger names the checked consumer instance."""
+    path = Path(log_dir) / "premise_validation.json"
+    result = {"top": 0.0, "below_top": 0.0, "obligations": 0}
+    if not path.is_file():
+        return result
+    try:
+        obligations = json.loads(path.read_text()).get("obligations", [])
+    except (OSError, json.JSONDecodeError):
+        return result
+    for row in obligations:
+        seconds = numeric_or_none(row.get("seconds"))
+        instance = row.get("consumer")
+        if seconds is None or not instance:
+            continue
+        result["top" if instance == top else "below_top"] += seconds
+        result["obligations"] += 1
+    return result
+
+
+def time_accounting(log_dir, cmdrec, verdict_rows, top, direct):
+    """Split serial wall time by the rule in SPEC-artifact-oneclick §9.
+
+    The main command's wall time contains elaboration, transport and all of
+    its proof work.  Removing its top-instance records leaves the ConsFlow
+    side (including the unitemised elaboration/transport remainder).  Direct
+    redemption records are a separate baseline command, so only their actual
+    top attempts are charged to the baseline here.
+    """
+    run_verdicts = {"top": 0.0, "below_top": 0.0, "attempts": 0}
+    for row in verdict_rows:
+        seconds = numeric_or_none(row.get("seconds"))
+        if seconds is None:
+            seconds = numeric_or_none(row.get("wall_s"))
+        if seconds is None:
+            continue
+        run_verdicts["top" if row.get("instance") == top else "below_top"] += seconds
+        run_verdicts["attempts"] += 1
+    sby = sby_seconds_by_side(log_dir, top)
+    premise = premise_seconds_by_side(log_dir, top)
+    run_wall = numeric_or_none(cmdrec.get("wall_s"))
+    top_in_main = run_verdicts["top"] + sby["top"] + premise["top"]
+    consflow = run_wall - top_in_main if run_wall is not None else None
+    direct_seconds = recorded_seconds(direct.values())
+    return {
+        "consflow_seconds": round(consflow, 2) if consflow is not None else None,
+        "baseline_seconds": round(top_in_main + direct_seconds, 2),
+        "run_wall_seconds": run_wall,
+        "components": {
+            "run_verdicts_below_top_seconds": round(run_verdicts["below_top"], 2),
+            "run_verdicts_top_seconds": round(run_verdicts["top"], 2),
+            "sby_below_top_seconds": round(sby["below_top"], 2),
+            "sby_top_seconds": round(sby["top"], 2),
+            "premise_validation_below_top_seconds": round(premise["below_top"], 2),
+            "premise_validation_top_seconds": round(premise["top"], 2),
+            "baseline_direct_top_seconds": round(direct_seconds, 2),
+            "sby_cells": sby["cells"],
+            "premise_obligations": premise["obligations"],
+        },
+        "method": ("ConsFlow = main command wall minus every recorded top-instance "
+                   "attempt; baseline = recorded top-instance attempts, including "
+                   "direct redemption rows and sby cells"),
+    }
 
 
 def build_report(bench, log_dir, products_dir, baseline_log=None):
@@ -646,9 +739,13 @@ def build_report(bench, log_dir, products_dir, baseline_log=None):
              "spec_kind": kind, "counterexample": cex, "counterexample_exists": cex_exists}
         if r["status"] not in DECIDED and r["status"] != "assume-only":
             L["reason"] = reason_class(r["status"], r.get("detail", ""))
-        if isinstance(r.get("wall_s"), (int, float)):
+        if isinstance(r.get("seconds"), (int, float)):
+            L["seconds"] = r["seconds"]
+        elif isinstance(r.get("wall_s"), (int, float)):
             L["seconds"] = r["wall_s"]
-        if isinstance(r.get("peak_mem_gib"), (int, float)):
+        if isinstance(r.get("peak_rss_kb"), (int, float)):
+            L["peak_rss_gib"] = round(r["peak_rss_kb"] / 1048576, 2)
+        elif isinstance(r.get("peak_mem_gib"), (int, float)):
             L["peak_rss_gib"] = r["peak_mem_gib"]
         return L
 
@@ -670,7 +767,9 @@ def build_report(bench, log_dir, products_dir, baseline_log=None):
                 b = {"source": "fallback", "verdict": t["status"],
                      "provenance": top_provenance(t),
                      "note": "top landing of the transported run, not a direct attempt",
-                     "detail": t.get("detail", ""), "seconds": t.get("wall_s"), "peak_rss_gib": t.get("peak_mem_gib"),
+                     "detail": t.get("detail", ""), "seconds": t.get("seconds", t.get("wall_s")),
+                     "peak_rss_gib": (round(t["peak_rss_kb"] / 1048576, 2)
+                                      if isinstance(t.get("peak_rss_kb"), (int, float)) else t.get("peak_mem_gib")),
                      "budget": None, "class": None}
             else:
                 b = {"source": "none", "verdict": "no top landing", "provenance": "-", "detail": "",
@@ -778,9 +877,11 @@ def build_report(bench, log_dir, products_dir, baseline_log=None):
             "module_level": per_landing_cost([r for r in verdict_rows if r["status"] != "assume-only" and r["instance"] != top]),
         },
     }
+    accounting = time_accounting(log_dir, cmdrec, verdict_rows, top, direct)
 
     budgets = {"prove_timeout_s": cmdrec.get("prove_timeout_s"), "prove_memory_gib": cmdrec.get("prove_memory_gib"),
-               "cores": cmdrec.get("cores"), "escalate": cmdrec.get("escalate"),
+               "cores": cmdrec.get("cores"), "enforced_by": cmdrec.get("budget_enforcement"),
+               "scheduler": cmdrec.get("scheduler"), "escalate": cmdrec.get("escalate"),
                "recorded_in": rel(log_dir / "command.txt") if cmdrec else None}
     if not cmdrec:
         budgets["note"] = "no command.txt in this ledger; budget not recorded"
@@ -793,10 +894,11 @@ def build_report(bench, log_dir, products_dir, baseline_log=None):
         "status_counts": {s: status_counts.get(s, 0) for s in STATUSES},
         "flag_counts": dict(collections.Counter(f for i in intents for f in i["flags"])),
         "baseline": baseline_block,
+        "time_accounting": accounting,
         "landings": {"total_rows": len(verdict_rows), "assert_landings": sum(v for k, v in landing_counts.items() if k != "assume-only"),
                      "assume_only_rows": landing_counts.get("assume-only", 0), "by_verdict": dict(landing_counts)},
         "budgets": budgets,
-        "binary": {"git_head": cmdrec.get("git_head"), "git_dirty": cmdrec.get("git_dirty"), "veval_sha256": cmdrec.get("veval_sha256"),
+        "binary": {"git_head": cmdrec.get("git_head"), "git_dirty": cmdrec.get("git_dirty"),
                    "report_time_git_head": git("rev-parse", "HEAD")},
         "sources": {"verdicts": rel(log_dir / "verdicts.json"), "transport": rel(log_dir / "transport.json"),
                     "discharge": rel(log_dir / "discharge.json"), "products": rel(products_dir), "product_layout": layout,
@@ -833,7 +935,13 @@ def report_budget_text(b):
     cores = b.get("cores")
     if timeout_s in (None, "") or memory_gib in (None, "") or cores in (None, ""):
         return "budget not recorded"
-    return f"{timeout_s} s / {memory_gib} GiB / {cores} cores"
+    text = f"{timeout_s} s / {memory_gib} GiB / {cores} cores"
+    enforced_by = b.get("enforced_by")
+    if enforced_by:
+        text += f"; enforced by {enforced_by}"
+    if str(cores) != "1":
+        text += "; driver attempts remain serial"
+    return text
 
 
 def add_table_budget(out, budget):
@@ -871,7 +979,6 @@ def render_md(rep):
     bi = S["binary"]
     o.append(f"- binary: git HEAD {bi.get('git_head') or 'not recorded'}"
              + (f" (dirty: {bi['git_dirty']})" if bi.get("git_dirty") else "")
-             + (f", veval sha256 {bi['veval_sha256'][:16]}..." if bi.get("veval_sha256") else "")
              + f"; repository HEAD at report time {bi.get('report_time_git_head')}")
     o.append("")
     o.append(f"> {S['claim_boundary']}")
@@ -939,6 +1046,30 @@ def render_md(rep):
         o.append(f"| module-level landings below the top | {cm['attempts_with_cost']} | {cm['median_seconds']} | {cm['max_peak_rss_gib']} |")
     else:
         o.append(f"| module-level landings below the top | {cm} | not recorded | not recorded |")
+    o.append("")
+
+    T = S["time_accounting"]
+    TC = T["components"]
+    o.append("## Time accounting")
+    o.append("")
+    o.append("Top-instance work is baseline time and is not charged to ConsFlow. "
+             "The ConsFlow figure is the main command wall time after removing "
+             "recorded top-instance work; it therefore retains elaboration and transport.")
+    o.append("")
+    o.append("| side | seconds | includes |")
+    o.append("|---|---:|---|")
+    o.append(f"| ConsFlow | {T['consflow_seconds'] if T['consflow_seconds'] is not None else 'not recorded'} | "
+             "elaboration + transport + below-top checks, premise validation and sby stages |")
+    o.append(f"| Baseline | {T['baseline_seconds']} | top in-process checks, top premise validation, top sby stages, direct baseline attempts |")
+    o.append("")
+    o.append("| measured component | seconds |")
+    o.append("|---|---:|")
+    o.append(f"| main command wall | {T['run_wall_seconds'] if T['run_wall_seconds'] is not None else 'not recorded'} |")
+    for name in ("run_verdicts_below_top_seconds", "run_verdicts_top_seconds",
+                 "premise_validation_below_top_seconds", "premise_validation_top_seconds",
+                 "sby_below_top_seconds", "sby_top_seconds",
+                 "baseline_direct_top_seconds"):
+        o.append(f"| {name.replace('_', ' ')} | {TC[name]} |")
     o.append("")
 
     def landing_cell(Lx):
@@ -1084,7 +1215,7 @@ def main(argv=None):
         p.add_argument("--run-id", help="run directory id (default e2e-<YYYYMMDD-HHMMSS>)")
         p.add_argument("--prove-timeout", type=int, help=f"seconds per attempt (default {DEFAULT_TIMEOUT_S})")
         p.add_argument("--prove-memory", type=int, help=f"GiB per attempt (default {DEFAULT_MEMORY_GIB})")
-        p.add_argument("--cores", type=int, help=f"concurrent attempts (only {DEFAULT_CORES} is supported; default {DEFAULT_CORES})")
+        p.add_argument("--cores", type=int, help=f"CPU budget to record (attempts remain serial; default {DEFAULT_CORES})")
         p.add_argument("--spec", help="override SPEC from config.mk (nested boundaries)")
         p.add_argument("--top", help="override TOP from config.mk")
         p.add_argument("--dry-run", action="store_true", help="write command.txt, do not run the tool")
@@ -1092,6 +1223,7 @@ def main(argv=None):
 
     def add_run_opts(p):
         p.add_argument("--escalate", choices=["sby"], help="hand unknown landings to the sby ladder")
+        p.add_argument("--escalate-timeout", type=int, help="seconds per sby ladder stage (default: the tool's documented value)")
         p.add_argument("--validate-premises", action="store_true")
         p.add_argument("--symeval", action="store_true")
 
@@ -1118,6 +1250,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.cmd in ("run", "baseline", "all"):
         budgets_of(args)
+        if getattr(args, "escalate_timeout", None) is not None and args.escalate_timeout < 1:
+            sys.exit("consflow: --escalate-timeout must be at least 1 second")
     if args.cmd == "run":
         return cmd_run(args)
     if args.cmd == "baseline":

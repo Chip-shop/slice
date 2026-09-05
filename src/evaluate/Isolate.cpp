@@ -24,16 +24,20 @@ double since(Clock::time_point start) {
 }
 
 // The child's answer, as bytes: verdict, elaboration time, whether a
-// synthesis don't-care could have decided it, then two length-prefixed
-// strings -- the message and, when the answer is that one could have, the
-// tainted signals. Fixed layout rather than any serialisation library,
-// because the only reader is forty lines below the only writer.
+// synthesis don't-care could have decided it, then length-prefixed strings
+// and the two N7 assumption-name lists. Fixed layout rather than any
+// serialisation library, because the only reader is forty lines below the
+// only writer.
 void writeResult(int fd, const Work& work) {
     auto verdict = static_cast<std::int32_t>(work.verdict);
     double elaboration = work.elaborationSeconds;
     auto independent = static_cast<std::int32_t>(work.completionIndependent);
     auto length = static_cast<std::uint32_t>(work.detail.size());
     auto taintLength = static_cast<std::uint32_t>(work.completionTaint.size());
+    auto inForceCount =
+        static_cast<std::uint32_t>(work.assumptionsInForce.size());
+    auto droppedCount =
+        static_cast<std::uint32_t>(work.assumptionsDropped.size());
 
     auto writeAll = [fd](const void* data, std::size_t size) {
         const char* p = static_cast<const char*>(data);
@@ -53,8 +57,19 @@ void writeResult(int fd, const Work& work) {
     writeAll(&independent, sizeof independent);
     writeAll(&length, sizeof length);
     writeAll(&taintLength, sizeof taintLength);
+    writeAll(&inForceCount, sizeof inForceCount);
+    writeAll(&droppedCount, sizeof droppedCount);
     writeAll(work.detail.data(), work.detail.size());
     writeAll(work.completionTaint.data(), work.completionTaint.size());
+    auto writeNames = [&](const std::vector<std::string>& names) {
+        for (const auto& name : names) {
+            auto nameLength = static_cast<std::uint32_t>(name.size());
+            writeAll(&nameLength, sizeof nameLength);
+            writeAll(name.data(), name.size());
+        }
+    };
+    writeNames(work.assumptionsInForce);
+    writeNames(work.assumptionsDropped);
 }
 
 // Everything the child wrote, up to end of file.
@@ -162,7 +177,7 @@ IsolatedResult isolate(const std::function<Work()>& work,
 
     constexpr std::size_t header = sizeof(std::int32_t) + sizeof(double) +
                                    sizeof(std::int32_t) +
-                                   sizeof(std::uint32_t) * 2;
+                                   sizeof(std::uint32_t) * 4;
 
     if (payload.size() < header) {
         // The child died without answering -- an abort() inside the engine,
@@ -178,7 +193,8 @@ IsolatedResult isolate(const std::function<Work()>& work,
 
     std::int32_t verdict = 0, independent = 1;
     double elaboration = 0;
-    std::uint32_t length = 0, taintLength = 0;
+    std::uint32_t length = 0, taintLength = 0, inForceCount = 0,
+                  droppedCount = 0;
     std::size_t at = 0;
     auto take = [&](void* into, std::size_t size) {
         std::memcpy(into, payload.data() + at, size);
@@ -189,15 +205,30 @@ IsolatedResult isolate(const std::function<Work()>& work,
     take(&independent, sizeof independent);
     take(&length, sizeof length);
     take(&taintLength, sizeof taintLength);
+    take(&inForceCount, sizeof inForceCount);
+    take(&droppedCount, sizeof droppedCount);
 
     result.verdict = static_cast<prove::Verdict>(verdict);
     result.elaborationSeconds = elaboration;
     result.completionIndependent = independent != 0;
-    if (payload.size() >= header + length) {
-        result.detail.assign(payload, header, length);
-        if (payload.size() >= header + length + taintLength)
-            result.completionTaint.assign(payload, header + length, taintLength);
-    }
+    if (payload.size() < at + length + taintLength) return result;
+    result.detail.assign(payload, at, length);
+    at += length;
+    result.completionTaint.assign(payload, at, taintLength);
+    at += taintLength;
+    auto takeNames = [&](std::uint32_t count, std::vector<std::string>& names) {
+        for (std::uint32_t i = 0; i < count; i++) {
+            if (payload.size() < at + sizeof(std::uint32_t)) return false;
+            std::uint32_t nameLength = 0;
+            take(&nameLength, sizeof nameLength);
+            if (payload.size() < at + nameLength) return false;
+            names.emplace_back(payload, at, nameLength);
+            at += nameLength;
+        }
+        return true;
+    };
+    if (!takeNames(inForceCount, result.assumptionsInForce)) return result;
+    takeNames(droppedCount, result.assumptionsDropped);
 
     return result;
 }

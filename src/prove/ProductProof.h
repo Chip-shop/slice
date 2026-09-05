@@ -78,6 +78,7 @@
 #include "MonitorProof.h"
 
 #include "../frontend/ElaboratedDesign.h"
+#include "../transport/EnvironmentProfile.h"
 #include "../transport/ModuleSpec.h"
 #include "../transport/PropertyTransport.h"
 
@@ -126,6 +127,9 @@ struct ProductProofOptions {
     // The premises each instance's attempts may stand on, by instance path.
     // Computed once for the run; see prove/Environment.h.
     std::map<std::string, InstanceEnvironment> environment;
+    // `full' is the normal source behavior; non-full profiles affect only
+    // transported assumptions, never derived reset/clamp premises.
+    transport::EnvironmentProfile environmentProfile;
     // Where the verdict record will live, for the record pointer in a
     // `refuted' line. Empty leaves the pointer out rather than inventing one.
     std::string verdictsPath;
@@ -169,6 +173,10 @@ std::string wholeDesignInstance(const std::vector<transport::InstanceEdge>&);
 VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                          const ProductProofOptions& options,
                          std::ostream& progress);
+
+bool useEnvironmentAssumption(const ProductProofOptions&,
+                              const std::string& instance,
+                              const std::string& property);
 
 // The verdict record, which is what makes the product rebuildable in one
 // command: a later `veval transport --out' with no `--prove' reads this back

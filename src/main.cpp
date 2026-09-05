@@ -4,6 +4,7 @@
 // frontend/ and transport/, and print. Anything worth testing lives in those
 // directories, not here.
 
+#include "Config.h"
 #include "automaton/BuechiMonitor.h"
 #include <ebmc/transition_system.h>
 #include <util/format_expr.h>
@@ -107,6 +108,13 @@ void usage() {
            "  --result-layout  transport: write the unified Result layout\n"
            "                   (products/, tier2/, by-verdict/, README.md and\n"
            "                   manifest.json) below --out\n"
+           "  --config FILE    transport: the run's settings file (a TOML\n"
+           "                   subset: symeval, symeval_cone_cap,\n"
+           "                   symeval_timeout, environment_profile, and an\n"
+           "                   [engine] table parsed but not yet applied).\n"
+           "                   The FILE WINS over the flags -- see src/Config.h\n"
+           "                   -- and the merged values are written to\n"
+           "                   <log>/effective_config.json\n"
            "  --symeval        transport: enable checked through-logic symbolic\n"
            "                   evaluation\n"
            "  --no-symeval     transport: keep binding-only transport (default)\n"
@@ -136,6 +144,15 @@ void usage() {
            "                   the unknown (default 20; 0 = no scout)\n"
            "  --scout-timeout S  transport: seconds for that bounded run\n"
            "                   (default 30)\n"
+           "  --environment-profile MODE  transport: `full' (default),\n"
+           "                   `isolation' (no transported assumptions), or\n"
+           "                   `allowlist' (entries from --environment-allowlist)\n"
+           "  --environment-allowlist FILE  one transported assumption as\n"
+           "                   instance<TAB>property per line for `allowlist'\n"
+           "  --cover-antecedent  transport --redeem: bounded-cover each\n"
+           "                   target implication's antecedent; the separate\n"
+           "                   <log>/cover.json says refuted = reached\n"
+           "  --cover-bound N  bound for --cover-antecedent (default 25)\n"
            "  --escalate NAME  transport --prove: after the in-process\n"
            "                   attempt AND the BMC scout have both left a\n"
            "                   landing `unknown' -- and on the whole-design\n"
@@ -301,6 +318,8 @@ struct Invocation {
     std::string redeemTargets;
     double redeemSharedMemoryGb = 0;
     double redeemDeadlineEpoch = 0;
+    bool coverAntecedent = false;
+    std::size_t coverBound = 25;
     std::string escalate;
     double escalateTimeoutSeconds = 600;
     double escalateMemoryGb = 32;
@@ -315,6 +334,16 @@ struct Invocation {
     std::size_t minSignals = 3;
     bool internalBoundary = false;
     std::vector<std::string> propertyFilters;
+    std::string environmentProfile = "full";
+    std::string environmentAllowlist;
+    // `--config FILE': the run's settings file. Parsed after the command
+    // line and applied OVER it -- see Config.h for why that direction.
+    std::string configPath;
+    veval::Config config;
+    // The command line verbatim, for the effective record. Nothing reads it
+    // to decide behaviour; it exists so that `effective_config.json' can say
+    // what was asked for as well as what was used.
+    std::vector<std::string> argv;
 };
 
 // Hand-rolled rather than reusing the frontend's option parser, so that
@@ -329,6 +358,7 @@ Invocation parseArgs(int argc, char** argv) {
     // no path was given. A tool that guessed a compiled-in path would be
     // right on one checkout and quietly wrong on the next.
     invocation.program = argv[0];
+    for (int i = 0; i < argc; i++) invocation.argv.push_back(argv[i]);
 
     for (int i = 2; i < argc; i++) {
         std::string arg = argv[i];
@@ -376,6 +406,12 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.bound = std::stoul(next());
         } else if (arg == "--property") {
             invocation.propertyFilters.push_back(next());
+        } else if (arg == "--environment-profile") {
+            invocation.environmentProfile = next();
+        } else if (arg == "--environment-allowlist") {
+            invocation.environmentAllowlist = next();
+        } else if (arg == "--config") {
+            invocation.configPath = next();
         } else if (arg == "--memory") {
             invocation.memoryLimitGb = std::stod(next());
         } else if (arg == "--timeout") {
@@ -421,6 +457,10 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.redeemSharedMemoryGb = std::stod(next());
         } else if (arg == "--redeem-deadline") {
             invocation.redeemDeadlineEpoch = std::stod(next());
+        } else if (arg == "--cover-antecedent") {
+            invocation.coverAntecedent = true;
+        } else if (arg == "--cover-bound") {
+            invocation.coverBound = std::stoul(next());
         } else if (arg == "--scout-bound") {
             invocation.scoutBound = std::stoul(next());
         } else if (arg == "--scout-timeout") {
@@ -489,6 +529,76 @@ Invocation parseArgs(int argc, char** argv) {
     }
 
     return invocation;
+}
+
+// The settings file, applied over the command line.
+//
+// Config wins. A driver script that still carries a flag the campaign's
+// settings file has since changed must not quietly run the old value, and a
+// reader who has the settings file must not have to also reconstruct the
+// shell line to know what ran. Anything the file does not mention keeps
+// whatever the flag, or the tool's own default, put there.
+void applyConfig(Invocation& invocation) {
+    if (invocation.configPath.empty()) return;
+
+    // `--config' belongs to `transport'. Every field in the file names a
+    // valve of the transport pass, and a flag silently ignored is a flag a
+    // reader believes took effect.
+    if (invocation.command != "transport")
+        throw std::runtime_error(
+            "--config belongs to `transport', whose valves it sets; `" +
+            invocation.command + "' has none of them");
+
+    invocation.config = veval::readConfig(invocation.configPath);
+    const auto& config = invocation.config;
+
+    if (config.symEval) invocation.symEval = *config.symEval;
+    if (config.symEvalConeCap)
+        invocation.symEvalConeCap =
+            static_cast<std::size_t>(*config.symEvalConeCap);
+    if (config.symEvalTimeoutSeconds)
+        invocation.symEvalTimeoutSeconds = *config.symEvalTimeoutSeconds;
+    if (config.environmentProfile)
+        invocation.environmentProfile = *config.environmentProfile;
+
+    // `engine' is parsed, validated and recorded, and it is NOT applied:
+    // the engine adapter is a later spec. Recording it now means a settings
+    // file written today survives that spec landing; applying it now would
+    // mean the file's engine line decided nothing while looking as though it
+    // did.
+}
+
+veval::transport::EnvironmentProfile environmentProfile(
+    const Invocation& invocation) {
+    using Mode = veval::transport::EnvironmentProfileMode;
+    veval::transport::EnvironmentProfile profile;
+    if (invocation.environmentProfile == "full") {
+        profile.mode = Mode::Full;
+    } else if (invocation.environmentProfile == "isolation") {
+        profile.mode = Mode::Isolation;
+    } else if (invocation.environmentProfile == "allowlist") {
+        profile.mode = Mode::Allowlist;
+        std::ifstream names(invocation.environmentAllowlist);
+        if (!names)
+            throw std::runtime_error(
+                "--environment-profile allowlist needs a readable "
+                "--environment-allowlist FILE");
+        std::string line;
+        while (std::getline(names, line)) {
+            if (line.empty() || line.front() == '#') continue;
+            const auto separator = line.find('\t');
+            if (separator == std::string::npos)
+                throw std::runtime_error(
+                    "--environment-allowlist lines must be "
+                    "instance<TAB>property");
+            profile.assumptions.push_back(
+                {line.substr(0, separator), line.substr(separator + 1)});
+        }
+    } else {
+        throw std::runtime_error(
+            "--environment-profile must be full, isolation, or allowlist");
+    }
+    return profile;
 }
 
 // Contracts the DESIGN states about itself, as opposed to intent carried down.
@@ -880,6 +990,100 @@ std::string utcTimestamp() {
     std::ostringstream out;
     out << std::put_time(&value, "%Y-%m-%dT%H:%M:%SZ");
     return out.str();
+}
+
+// The run's effective settings, beside its ledger.
+//
+// The question this answers is "what did this run actually use?", and it is
+// not answerable from the shell line once a settings file can override it,
+// nor from the settings file once a flag can fill in what the file omits.
+// So the tool -- the only party that saw both -- writes the merged values,
+// and says for each one where it came from. `scripts/consflow.py' folds this
+// into `command.txt'.
+void writeEffectiveConfig(const Invocation& invocation) {
+    if (invocation.logDir.empty()) return;
+
+    // Provenance, from the command line as it was given: a flag mentioned
+    // there set the value unless the file overrode it. This reads the
+    // recorded argv rather than a per-flag bookkeeping set, so a flag added
+    // later cannot forget to register itself.
+    auto flagGiven = [&invocation](const std::string& flag) {
+        for (const auto& argument : invocation.argv)
+            if (argument == flag) return true;
+        return false;
+    };
+    auto from = [&](bool inConfig, bool inFlags) {
+        return inConfig ? "config" : (inFlags ? "flag" : "default");
+    };
+
+    const auto& config = invocation.config;
+    const auto path =
+        std::filesystem::path(invocation.logDir) / "effective_config.json";
+    std::filesystem::create_directories(invocation.logDir);
+    std::ofstream out(path);
+    out << "{\n"
+        << "  \"schema\": \"consflow-config/1\",\n"
+        << "  \"timestamp\": \"" << utcTimestamp() << "\",\n"
+        << "  \"binary\": {\"path\": \"" << jsonEscape(invocation.program)
+        << "\", \"sha256\": \"" << sha256(invocation.program)
+        << "\", \"revision\": \""
+        << jsonEscape(commandOutput("git rev-parse HEAD 2>/dev/null"))
+        << "\"},\n"
+        << "  \"config\": ";
+    if (invocation.configPath.empty())
+        out << "null";
+    else
+        out << "{\"path\": \"" << jsonEscape(invocation.configPath)
+            << "\", \"sha256\": \"" << sha256(invocation.configPath)
+            << "\"}";
+    out << ",\n  \"argv\": [";
+    for (std::size_t i = 0; i < invocation.argv.size(); i++)
+        out << (i ? ", " : "") << "\"" << jsonEscape(invocation.argv[i])
+            << "\"";
+    out << "],\n"
+        << "  \"effective\": {\n"
+        << "    \"symeval\": " << (invocation.symEval ? "true" : "false")
+        << ",\n    \"symeval_cone_cap\": " << invocation.symEvalConeCap
+        << ",\n    \"symeval_timeout\": "
+        << invocation.symEvalTimeoutSeconds
+        << ",\n    \"environment_profile\": \""
+        << jsonEscape(invocation.environmentProfile) << "\"\n  },\n"
+        << "  \"from\": {\n"
+        << "    \"symeval\": \""
+        << from(config.symEval.has_value(),
+                flagGiven("--symeval") || flagGiven("--no-symeval"))
+        << "\",\n    \"symeval_cone_cap\": \""
+        << from(config.symEvalConeCap.has_value(),
+                flagGiven("--symeval-cone-cap"))
+        << "\",\n    \"symeval_timeout\": \""
+        << from(config.symEvalTimeoutSeconds.has_value(),
+                flagGiven("--symeval-timeout"))
+        << "\",\n    \"environment_profile\": \""
+        << from(config.environmentProfile.has_value(),
+                flagGiven("--environment-profile"))
+        << "\"\n  },\n";
+    // Declared, recorded, not applied. `applied: false' is part of the
+    // record: a reader who finds an engine here and no engine in the run has
+    // the answer in the same file.
+    out << "  \"engine\": ";
+    if (!config.engineName && !config.engineTimeoutSeconds &&
+        !config.engineMemoryGb && !config.engineLadder) {
+        out << "null\n";
+    } else {
+        out << "{\"applied\": false";
+        if (config.engineName)
+            out << ", \"name\": \"" << jsonEscape(*config.engineName) << "\"";
+        if (config.engineTimeoutSeconds)
+            out << ", \"timeout\": " << *config.engineTimeoutSeconds;
+        if (config.engineMemoryGb)
+            out << ", \"memory\": " << *config.engineMemoryGb;
+        if (config.engineLadder)
+            out << ", \"ladder\": \"" << jsonEscape(*config.engineLadder)
+                << "\"";
+        out << "}\n";
+    }
+    out << "}\n";
+    std::cerr << "wrote effective settings to " << path.string() << "\n";
 }
 
 void writeUnifiedResultMetadata(
@@ -1326,6 +1530,7 @@ int runTransport(const Invocation& invocation) {
     // gate is: a bad escalation invocation should cost an elaboration, not an
     // evening.
     auto sby = sbyOptions(invocation);
+    const auto profile = environmentProfile(invocation);
     // The premise-validation record needs a home before anything runs, for
     // the same reason the sby cells do: evidence a verdict points at has to
     // be written somewhere a reader can find it.
@@ -1441,9 +1646,22 @@ int runTransport(const Invocation& invocation) {
 
     std::map<std::string, std::string> environmentFingerprint;
     std::map<std::string, std::vector<std::string>> environmentShown;
+    std::map<std::string, std::set<std::string>> selectedAssumptions;
+    if (!profile.isFull()) {
+        for (const auto& transport : transports)
+            if (veval::transport::usableAsAssumption(transport) &&
+                profile.usesAssumption(transport.instance, transport.property))
+                selectedAssumptions[transport.instance].insert(
+                    transport.property);
+    }
     for (const auto& [instance, own] : environment) {
-        environmentFingerprint[instance] =
-            veval::transport::fingerprintOf(own.digest);
+        std::string digest = own.digest;
+        if (!profile.isFull()) {
+            digest += "\nenvironment-profile: " + profile.name();
+            for (const auto& property : selectedAssumptions[instance])
+                digest += "\nassumption: " + property;
+        }
+        environmentFingerprint[instance] = veval::transport::fingerprintOf(digest);
         for (const auto& premise : own.premises)
             // The tie-offs are already written out as statements of the
             // module; listing them again as prose would be the same fact
@@ -1459,15 +1677,22 @@ int runTransport(const Invocation& invocation) {
     // not a rebuild.
     veval::prove::VerdictMap verdicts;
     std::string verdictsPath;
+    std::string coverPath;
     if (!invocation.logDir.empty()) {
         verdictsPath =
             (std::filesystem::path(invocation.logDir) / "verdicts.json")
                 .string();
-        std::ifstream previous(verdictsPath);
-        if (previous) {
-            verdicts = veval::prove::readVerdicts(previous);
-            std::cerr << "read " << verdicts.size() << " previous verdict(s) "
-                      << "from " << verdictsPath << "\n";
+        if (invocation.coverAntecedent) {
+            coverPath =
+                (std::filesystem::path(invocation.logDir) / "cover.json")
+                    .string();
+        } else {
+            std::ifstream previous(verdictsPath);
+            if (previous) {
+                verdicts = veval::prove::readVerdicts(previous);
+                std::cerr << "read " << verdicts.size() << " previous verdict(s) "
+                          << "from " << verdictsPath << "\n";
+            }
         }
     }
 
@@ -1482,9 +1707,13 @@ int runTransport(const Invocation& invocation) {
         proveOptions.prove.verbosity = invocation.options.verbosity;
         proveOptions.timeoutSeconds = invocation.proveTimeoutSeconds;
         proveOptions.memoryGb = invocation.proveMemoryGb;
-        proveOptions.scoutBound = invocation.scoutBound;
+        proveOptions.scoutBound = invocation.coverAntecedent
+                                      ? 0
+                                      : invocation.scoutBound;
         proveOptions.scoutTimeoutSeconds = invocation.scoutTimeoutSeconds;
-        proveOptions.verdictsPath = verdictsPath;
+        proveOptions.verdictsPath = invocation.coverAntecedent
+                                        ? coverPath
+                                        : verdictsPath;
         // WHERE A REFUTATION'S COUNTEREXAMPLE GOES. Beside the record that
         // points at it, under the same `--log' directory the run was given,
         // so the evidence travels with the log rather than with whatever
@@ -1492,7 +1721,9 @@ int runTransport(const Invocation& invocation) {
         // the directory is created by the attempt that first needs it.
         if (!invocation.logDir.empty())
             proveOptions.traceDir =
-                (std::filesystem::path(invocation.logDir) / "cex").string();
+                (std::filesystem::path(invocation.logDir) /
+                 (invocation.coverAntecedent ? "cover-cex" : "cex"))
+                    .string();
         proveOptions.prove.trace.signalsPerTimeframe = invocation.traceSignals;
         // WHICH INSTANCE IS THE DESIGN ENTIRE, from the connection map this
         // run already built. Landings there are not attempted: that is the
@@ -1500,6 +1731,7 @@ int runTransport(const Invocation& invocation) {
         proveOptions.wholeDesignInstance =
             veval::prove::wholeDesignInstance(edges);
         proveOptions.environment = environment;
+        proveOptions.environmentProfile = profile;
 
         veval::prove::VerdictMap fresh;
         if (!invocation.redeemTargets.empty()) {
@@ -1512,10 +1744,13 @@ int runTransport(const Invocation& invocation) {
             redemption.targetsPath = invocation.redeemTargets;
             redemption.sharedMemoryGb = invocation.redeemSharedMemoryGb;
             redemption.deadlineEpoch = invocation.redeemDeadlineEpoch;
+            redemption.coverAntecedent = invocation.coverAntecedent;
+            redemption.coverBound = invocation.coverBound;
             if (!invocation.logDir.empty())
                 redemption.ledgerPath =
                     (std::filesystem::path(invocation.logDir) /
-                     "redemption.jsonl")
+                     (invocation.coverAntecedent ? "cover.jsonl"
+                                                 : "redemption.jsonl"))
                         .string();
             fresh = veval::prove::redeemProducts(transports, redemption,
                                                  std::cerr);
@@ -1547,7 +1782,17 @@ int runTransport(const Invocation& invocation) {
                     : environmentAt->second;
         }
 
-        for (const auto& [key, line] : fresh) verdicts[key] = line;
+        if (invocation.coverAntecedent) {
+            if (!coverPath.empty()) {
+                std::ofstream file(coverPath);
+                veval::prove::writeVerdicts(fresh, file);
+                std::cerr << "wrote " << fresh.size()
+                          << " antecedent-cover result(s) to " << coverPath
+                          << "\n";
+            }
+        } else {
+            for (const auto& [key, line] : fresh) verdicts[key] = line;
+        }
     }
 
     // THE ESCALATION, and its position in the file is the design.
@@ -1559,7 +1804,7 @@ int runTransport(const Invocation& invocation) {
     // `proof:' line -- an escalated verdict is a verdict, and everything
     // downstream reads the status word without knowing which engine wrote it.
     veval::prove::SbyStats sbyStats;
-    if (invocation.prove && sby.enabled) {
+    if (invocation.prove && sby.enabled && !invocation.coverAntecedent) {
         namespacet productNs(design.transitionSystem().symbol_table);
         // The same product options the run's own product below is written
         // with, minus the two things that do not exist yet: the discharge
@@ -1578,6 +1823,7 @@ int runTransport(const Invocation& invocation) {
         escalationProduct.proofs = verdicts;
         escalationProduct.environmentFingerprint = environmentFingerprint;
         escalationProduct.environmentShown = environmentShown;
+        escalationProduct.environmentProfile = profile;
         escalationProduct.discharge = nullptr;
         escalationProduct.inputFiles = invocation.options.files;
         escalationProduct.includePaths = invocation.options.includePaths;
@@ -1622,7 +1868,8 @@ int runTransport(const Invocation& invocation) {
     }
     attachSymEvalProvenance(transports, verdicts, symEval.records);
 
-    if (invocation.prove && !verdictsPath.empty()) {
+    if (invocation.prove && !verdictsPath.empty() &&
+        !invocation.coverAntecedent) {
         std::filesystem::create_directories(invocation.logDir);
         std::ofstream file(verdictsPath);
         veval::prove::writeVerdicts(verdicts, file);
@@ -1668,6 +1915,7 @@ int runTransport(const Invocation& invocation) {
         productOptions.proofs = verdicts;
         productOptions.environmentFingerprint = environmentFingerprint;
         productOptions.environmentShown = environmentShown;
+        productOptions.environmentProfile = profile;
         productOptions.discharge = &discharge;
         // RULING 6: the run's own inputs, so a product that prints a
         // package-qualified or `$unit::' name can name the file that declares
@@ -1760,6 +2008,7 @@ int runTransport(const Invocation& invocation) {
     // disagree.
     if (!invocation.logDir.empty()) {
         std::filesystem::create_directories(invocation.logDir);
+        writeEffectiveConfig(invocation);
         if (invocation.symEval) {
             symEval.recordsJson =
                 veval::symbolic::writeRecords(symEval.records);
@@ -1859,6 +2108,7 @@ int runTransport(const Invocation& invocation) {
 // Transport every property down every edge, then decide the ones that
 // arrived -- each against the child on its own, elaborated fresh.
 int runProve(const Invocation& invocation) {
+    const auto profile = environmentProfile(invocation);
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
     auto monitors = veval::automaton::filter(
@@ -1961,6 +2211,8 @@ int runProve(const Invocation& invocation) {
             for (const auto& other : transports) {
                 if (other.instance != transport.instance) continue;
                 if (!veval::transport::usableAsAssumption(other)) continue;
+                if (!profile.usesAssumption(other.instance, other.property))
+                    continue;
                 given.push_back(
                     veval::transport::rerootToChild(other, childScope));
             }
@@ -2044,6 +2296,7 @@ int main(int argc, char** argv) {
 
     try {
         auto invocation = parseArgs(argc, argv);
+        applyConfig(invocation);
 
         // `--escalate' belongs to `transport --prove' and to nothing else.
         // The separate `prove' command writes no record and no product, so an

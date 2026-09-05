@@ -25,6 +25,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "../prove/MonitorProof.h"
 
@@ -42,6 +43,8 @@ struct IsolatedResult {
     bool timedOut = false;
     bool completionIndependent = true;
     std::string completionTaint;
+    std::vector<std::string> assumptionsInForce;
+    std::vector<std::string> assumptionsDropped;
 };
 
 // What the child computes. It reports elaboration time separately because
@@ -54,6 +57,8 @@ struct Work {
     // with it because the check runs in the child, where the design is.
     bool completionIndependent = true;
     std::string completionTaint;
+    std::vector<std::string> assumptionsInForce;
+    std::vector<std::string> assumptionsDropped;
 };
 
 // Run `work' in a forked child, killing it after `timeoutSeconds' (0 or less

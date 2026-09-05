@@ -137,6 +137,12 @@ struct ProofResult {
     // the failure tells the two apart.
     long counterexampleAt = -1;
     double seconds = 0;
+    // Names of transported environment assumptions that this in-process
+    // attempt actually installed, and names later found to have been lost.
+    // Derived reset/clamp premises are deliberately not named here: N7 only
+    // minimises authored/transported environment assumptions.
+    std::vector<std::string> assumptionsInForce;
+    std::vector<std::string> assumptionsDropped;
 };
 
 // The premises an attempt stands on, as expressions over THIS design's own
