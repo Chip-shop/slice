@@ -1345,6 +1345,39 @@ std::vector<Transport::Dropped> Transport::dropped() const {
     return result;
 }
 
+std::string stopReason(const Transport& transport) {
+    bool anyDropped = false;
+    std::vector<ReasonCode> codes;
+    for (const auto& fate : transport.fates) {
+        if (fate.reached) continue;
+        anyDropped = true;
+        for (auto code : fate.reasons()) codes.push_back(code);
+    }
+    if (!anyDropped) return {};
+    // No code on ANY dropped signal is itself the answer: sigma has no entry
+    // for them anywhere in this instance. `primaryReason' would answer
+    // COMPUTED-COMB for an empty list, which is a claim about the parent's
+    // logic that nothing here measured.
+    if (codes.empty()) return kNoPortBinding;
+    return toString(primaryReason(codes));
+}
+
+std::vector<std::string> stopReasons(const Transport& transport) {
+    // CODES ONLY. `no-port-binding' is the name for the ABSENCE of a code
+    // and is not one, so it appears in `reason' -- where something has to be
+    // said -- and never in this list. Same rule at the signal level
+    // (Transport::dropped), so the two forms of the same fact agree.
+    std::set<ReasonCode> codes;
+    for (const auto& fate : transport.fates) {
+        if (fate.reached) continue;
+        for (auto code : fate.reasons()) codes.insert(code);
+    }
+    std::vector<std::string> named;
+    for (auto candidate : PRECEDENCE)
+        if (codes.count(candidate)) named.push_back(toString(candidate));
+    return named;
+}
+
 AssumeGrade assumeGrade(const Transport& transport) {
     // The round trip is the only check there is that a transported sentence
     // still says what it said at the boundary. Without it there is nothing to

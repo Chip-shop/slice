@@ -29,6 +29,7 @@
 #include "evaluate/Evaluation.h"
 #include "transport/PropertyTransport.h"
 #include "transport/Reach.h"
+#include "transport/ReachReport.h"
 
 #include <algorithm>
 #include <chrono>
@@ -2025,6 +2026,17 @@ int runTransport(const Invocation& invocation) {
         veval::transport::writeJson(transports, file, set.unsupported,
                                     authoredOverDriven);
         std::cerr << "wrote log to " << path.string() << "\n";
+
+        // THE SAME RECORDS, PER AUTHORED ENTRY (SPEC-broadcast D3). Written
+        // by the same execution that wrote the ledger, so the two can never
+        // disagree, and it checks its own identity as it writes: a report
+        // whose buckets do not add up throws rather than being read.
+        auto reachPath =
+            std::filesystem::path(invocation.logDir) / "reach.json";
+        std::ofstream reachFile(reachPath);
+        veval::transport::writeJson(
+            veval::transport::reachReport(transports), reachFile);
+        std::cerr << "wrote reach report to " << reachPath.string() << "\n";
 
         // AND THE PAIRING, beside it. Written on every run that keeps a log,
         // proving or regenerating: the assumptions a product grants are the

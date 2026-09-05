@@ -599,6 +599,20 @@ AssumeGrade assumeGrade(const Transport&);
 // reach report and the notes so the three cannot drift.
 extern const char* const kNoPortBinding;
 
+// The RECORD-level reason, from the per-signal ones (checkpoint 1, ruled
+// 2026-09-05): the highest code any dropped signal carries, by PRECEDENCE,
+// and `no-port-binding' when every dropped signal has no code at all.
+//
+// One function, so the ledger, the reach report and the Tier-2 notes cannot
+// each pick a different signal's reason and call it the record's. Empty on a
+// record that dropped nothing.
+std::string stopReason(const Transport&);
+
+// Every code any dropped signal carries, deduplicated, in PRECEDENCE order.
+// The paper's bottom-class distribution wants the whole list, not the
+// leading one.
+std::vector<std::string> stopReasons(const Transport&);
+
 // Push one property down one edge.
 //
 // `aliases' maps a signal to the representative of the names that denote the

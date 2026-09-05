@@ -36,6 +36,12 @@
 #                                of, the fixed reason vocabulary, and the
 #                                soundness half -- reporting part-arrival
 #                                did not widen what may be assumed),
+#                                test/tools/reach_check.py (the per-entry
+#                                reach report: its identity on every entry
+#                                of eight corpora, that its four buckets are
+#                                the same partition transport.json states,
+#                                and that scripts/reach_table.py's table is
+#                                a function of the file),
 #                                scripts/reason_check.py (attribution codes),
 #                                test/tools/product_check.py (the product's
 #                                vocabulary, its split, --prove, and every
@@ -216,6 +222,7 @@ test: build
 	ctest --test-dir build --output-on-failure
 	python3 test/tools/config_check.py
 	python3 test/tools/partial_reach_check.py
+	python3 test/tools/reach_check.py
 	python3 scripts/reason_check.py
 	python3 test/tools/product_check.py
 	python3 test/tools/concat_m1_check.py

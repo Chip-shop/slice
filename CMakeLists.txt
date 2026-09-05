@@ -90,7 +90,8 @@ add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/SymbolicEval.cpp
     ${VEVAL_SRC}/transport/ModuleSpec.cpp
     ${VEVAL_SRC}/transport/PropertyTransport.cpp
-    ${VEVAL_SRC}/transport/Reach.cpp)
+    ${VEVAL_SRC}/transport/Reach.cpp
+    ${VEVAL_SRC}/transport/ReachReport.cpp)
 target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
 
 # Isolate.cpp lives under evaluate/ and is built here: running one attempt in
