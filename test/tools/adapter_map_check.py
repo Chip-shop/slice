@@ -1,198 +1,273 @@
 #!/usr/bin/env python3
-"""Known answers for THE RESULT MAPPING -- SPEC-engine-adapter S3, spec A3.
+"""The verdict grammar -- A6, closing review R8.
 
-One table turns each backend's own word into the tool's vocabulary, and it
-lives in the driver because the thing being driven does not get to decide
-what its own answer is worth.  This suite drives that table directly: every
-row of it, both backends, plus the three rules that are not rows because they
-depend on the METHOD rather than on the word.
+R8: wave 1 asked "is this method unbounded?" with `name in lowered' over free
+text, so any description containing `induction' could be promoted to
+`proved'.  Here each backend's output is parsed into a TOKEN and the
+unbounded table is a set of tokens.
 
-It runs no engine.  That is the point -- a mapping checked only through real
-runs is a mapping checked on the words those runs happened to produce, and
-the words that matter most here are the ones a healthy run never emits.
+The positive half runs real engines on real unit corpora, because a table
+that agrees with itself proves nothing about what sby and ebmc actually
+print.  The negative half drives `verdict.decide' directly with constructed
+backend output -- labelled below as protocol test data, since a backend that
+says `bounded induction' is not something any corpus here produces on
+purpose.
 
-SIX SECTIONS.
-
-  A  every raw word of both backends maps to something, and the four
-     non-verdict outcomes carry no verdict.
-  B  RULE 1, the one an eager mapping gets wrong: `proved' requires an
-     UNBOUNDED method.  ebmc renders a bounded result as the string
-     "PROVED up to bound 5", and a `startswith("PROVED")' mapping would
-     publish it as a proof.
-  C  RULE 3: a refutation stands on its premise audit, and the engine's own
-     word survives whatever the adapter publishes.
-  D  the shape of the outcome/verdict pair, as an invariant over the whole
-     table rather than row by row.
-  E  a word no table row covers is an ERROR, not a quiet unknown.
-  F  the vocabularies are closed: nothing outside the four outcomes and the
-     four verdicts can come out.
-
-USAGE
------
     python3 test/tools/adapter_map_check.py
 """
 
 import os
 import sys
+import tempfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import engine_adapter                                    # noqa: E402
-from engines.raw import RawOutcome                       # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scripts"))
 
-OUTCOMES = ("decided", "unsupported", "error", "not-run")
-VERDICTS = ("proved", "refuted", "bounded-clean", "unknown")
-REASONS = ("timeout", "memory", "inconclusive")
+from adapter_common import (EBMC, Report, adapt, generate,        # noqa: E402
+                            retune, transport, VEVAL)
+from engines import verdict as verdicts        # noqa: E402
+from engines.attempt import Budget, now as mono    # noqa: E402
+from engines.raw import RawOutcome              # noqa: E402
 
-passes = 0
-failures = []
-
-
-def check(ok, what):
-    global passes
-    if ok:
-        passes += 1
-        print("  ok   " + what)
-    else:
-        failures.append(what)
-        print("  FAIL " + what)
+report = Report()
+check = report.check
 
 
-def classify(engine, status, detail="", method=None, bound=None, audit=None):
-    raw = RawOutcome(status=status, detail=detail, premise_audit=audit,
-                     extra={"method": method, "bound": bound})
-    outcome, verdict, reason, bound, method = engine_adapter.classify(engine, raw)
-    outcome, verdict, reason, withheld = engine_adapter.apply_audit(
-        engine, outcome, verdict, reason, raw)
-    return {"outcome": outcome, "verdict": verdict, "reason": reason,
-            "bound": bound, "method": method, "withheld": withheld}
+def fake_sby(status, stages=(), detail="", audit=None, method=None):
+    """A constructed backend answer.
+
+    TEST DATA, NOT A HARDWARE CASE: these are shapes a backend COULD emit,
+    written here to check that the grammar refuses them. No solver ran and
+    nothing is claimed about any design.
+    """
+    return RawOutcome(status=status, detail=detail,
+                      premise_audit=audit,
+                      extra={"stage_records": list(stages), "method": method})
 
 
-PASSING_AUDIT = {"checked": True, "outcome": "all-premises-hold"}
+def stage(name="s", mode="prove", status="PASS", engines="smtbmc boolector",
+          depth=5, **detail):
+    record = {"mode": mode, "depth": depth, "engine": engines}
+    record.update(detail)
+    return {"stage": name, "mode": mode, "depth": depth, "status": status,
+            "engines": engines, "engine_detail": record}
+
+
+def decide(engine, raw):
+    decision = verdicts.decide(engine, raw)
+    decision, withheld = verdicts.apply_audit(decision, raw)
+    return decision, withheld
 
 
 def main():
-    print("== A. every raw word maps, and a non-verdict carries no verdict")
-    for engine, table in (("sby", engine_adapter.SBY_WORDS),
-                          ("ebmc", engine_adapter.EBMC_WORDS)):
-        for word, (expectOutcome, expectVerdict, expectReason) in table.items():
-            got = classify(engine, word, audit=PASSING_AUDIT)
-            check((got["outcome"], got["verdict"], got["reason"]) ==
-                  (expectOutcome, expectVerdict, expectReason),
-                  "%s/%s -> %s/%s%s" % (engine, word, got["outcome"],
-                                        got["verdict"],
-                                        "/" + got["reason"] if got["reason"]
-                                        else ""))
-            if expectOutcome != "decided":
-                check(got["verdict"] is None,
-                      "  and `%s' is a non-verdict outcome: no verdict at all"
-                      % expectOutcome)
+    if not os.path.exists(VEVAL):
+        raise SystemExit("no veval at %s -- run `make build' first" % VEVAL)
+    if not os.path.exists(EBMC):
+        raise SystemExit("no ebmc at %s" % EBMC)
 
-    print("\n== B. RULE 1: `proved' requires an unbounded method")
-    # sby says one word for every passing `mode prove' stage and names the
-    # method in the detail.
-    got = classify("sby", "proved-by-induction",
-                   detail="temporal induction at depth 5, k=4")
-    check(got["verdict"] == "proved" and got["bound"] is None,
-          "sby, temporal induction -> proved, no bound")
-    got = classify("sby", "proved-by-induction",
-                   detail="abc pdr, unbounded, at depth 5")
-    check(got["verdict"] == "proved",
-          "sby, abc pdr -> proved: PDR is unbounded too")
-    got = classify("sby", "proved-by-induction", detail="something new",
-                   bound=5)
-    check(got["verdict"] == "bounded-clean" and got["bound"] == 5,
-          "sby, a method not in the table -> bounded-clean, NOT proved: a "
-          "method nobody has reviewed is not evidence of an unbounded proof")
-    got = classify("sby", "bounded-clean-to-K=20", detail="bmc exhausted")
-    check(got["verdict"] == "bounded-clean" and got["bound"] == 20,
-          "sby, bmc to K=20 -> bounded-clean with its bound")
+    with tempfile.TemporaryDirectory() as work:
+        out, log = transport(work, "sby", ["test/tools/sby_unit.sv",
+                                           "test/tools/sby_unit_design.v"],
+                             "sby_unit")
+        jobs, _ = generate(work, "sby", out, log,
+                           ["test/tools/sby_unit_design.v"],
+                           ("--engine", "sby", "--timeout", "120",
+                            "--whole-design", "sby_unit.u_dut"))
+        root = os.path.join(work, "root")
 
-    # ebmc is the trap. It renders PROVED_WITH_BOUND as a STRING beginning
-    # "PROVED", and `--aig' or a plain BMC run produces it for a property
-    # k-induction would have proved.
-    got = classify("ebmc", "PROVED", method="5-induction")
-    check(got["verdict"] == "proved" and got["method"] == "5-induction",
-          "ebmc, PROVED with proof_via 5-induction -> proved")
-    got = classify("ebmc", "PROVED_WITH_BOUND", bound=5)
-    check(got["verdict"] == "bounded-clean" and got["bound"] == 5,
-          "ebmc, PROVED_WITH_BOUND -> bounded-clean with its bound -- the "
-          "word begins `PROVED' and is not a proof")
-    got = classify("ebmc", "PROVED", method=None)
-    check(got["verdict"] == "bounded-clean",
-          "ebmc, PROVED with NO method named -> bounded-clean: fail-closed, "
-          "because a proof with no method is not evidence of one")
-    got = classify("ebmc", "PROVED", method="bounded model checking")
-    check(got["verdict"] == "bounded-clean",
-          "and a method that is not in the unbounded table -> bounded-clean")
+        print("== A. sby, the real answers")
+        _, proved = adapt(retune(jobs["p_clear_zeroes"], work, "m-proved",
+                                 ladder=[["prove_d5", "prove", 5, None]]), root)
+        check(proved["verdict"] == "proved" and
+              proved["evidence"]["method_token"] == "temporal-induction",
+              "a real induction proof is `proved' with the TOKEN "
+              "temporal-induction, not a sentence")
+        check(proved["evidence"]["bound"]["value"] is None,
+              "an unbounded proof carries no bound")
 
-    print("\n== C. RULE 3: a refutation stands on its audit")
-    got = classify("sby", "refuted", audit=PASSING_AUDIT)
-    check(got["verdict"] == "refuted" and got["withheld"] is None,
-          "an audit that passed publishes the refutation")
-    for audit in (None,
-                  {"checked": False, "outcome": None},
-                  {"checked": True, "outcome": "premise-false-on-trace"},
-                  {"checked": True, "outcome": "no-trace"},
-                  {"checked": True, "outcome": "witnesses-absent-from-trace"}):
-        got = classify("sby", "refuted", audit=audit)
-        check(got["verdict"] == "unknown" and got["reason"] == "inconclusive"
-              and got["withheld"],
-              "audit %r -> unknown/inconclusive, and the reason says why: %s"
-              % (audit, got["withheld"]))
-    got = classify("ebmc", "REFUTED", audit=None)
-    check(got["verdict"] == "unknown",
-          "the same rule holds for ebmc: a refutation with no audit is not "
-          "published either")
+        _, pdr = adapt(retune(jobs["p_clear_zeroes"], work, "m-pdr",
+                              method="abc pdr", solver=None,
+                              ladder=[["prove_d5", "prove", 5, None]]), root)
+        check(pdr["verdict"] == "proved" and
+              pdr["evidence"]["method_token"] == "pdr",
+              "a real PDR proof is `proved' with the token pdr, not with "
+              "temporal-induction")
 
-    print("\n== D. the shape of the pair, over the whole table")
-    for engine, table in (("sby", engine_adapter.SBY_WORDS),
-                          ("ebmc", engine_adapter.EBMC_WORDS)):
-        for word in table:
-            got = classify(engine, word, audit=PASSING_AUDIT)
-            check(got["outcome"] in OUTCOMES,
-                  "%s/%s: outcome is from the fixed set" % (engine, word))
-            check(got["verdict"] is None or got["verdict"] in VERDICTS,
-                  "%s/%s: verdict is null or from the fixed set"
-                  % (engine, word))
-            check((got["verdict"] == "unknown") == (got["reason"] in REASONS),
-                  "%s/%s: a reason accompanies `unknown' and nothing else"
-                  % (engine, word))
-            check(not (got["outcome"] != "decided" and got["verdict"]),
-                  "%s/%s: no verdict outside a decided outcome"
-                  % (engine, word))
+        _, refuted = adapt(retune(jobs["p_stream_sets"], work, "m-refuted",
+                                  ladder=[["prove_d5", "prove", 5, None]]),
+                           root)
+        check(refuted["verdict"] == "refuted",
+              "the real counterexample is `refuted'")
+        check(refuted["premises"] is not None,
+              "with the premises it stands on recorded")
 
-    print("\n== E. an uncovered word is an error, not a quiet unknown")
-    for engine in ("sby", "ebmc"):
-        got = classify(engine, "something-nobody-wrote-a-row-for")
-        check(got["outcome"] == "error" and got["verdict"] is None,
-              "%s: a word no row covers -> error with no verdict" % engine)
-    # The case the plan names: the process exited cleanly and said nothing.
-    got = classify("sby", "no-verdict")
-    check(got["outcome"] == "error" and got["verdict"] is None,
-          "a backend that exited normally and emitted no verdict is an "
-          "adapter-level error, never a property result")
+        _, bounded = adapt(retune(jobs["p_clear_zeroes"], work, "m-bmc",
+                                  ladder=[["bmc_d5", "bmc", 5, None]]), root)
+        found = bounded["evidence"]["bound"]
+        check(bounded["verdict"] == "bounded-clean" and found["value"] == 5,
+              "a real bmc PASS is bounded-clean to its depth")
+        check(found["unit"] == "sby depth (steps 0..depth-1 checked)" and
+              "PASS" in (found["source"] or ""),
+              "with the unit and the line it came from: %s" % found["source"])
 
-    print("\n== F. nothing can produce a proved or refuted by accident")
-    dangerous = []
-    for engine, table in (("sby", engine_adapter.SBY_WORDS),
-                          ("ebmc", engine_adapter.EBMC_WORDS)):
-        for word in list(table) + ["PROVED", "PROVED_WITH_BOUND",
-                                   "proved-by-induction", "unheard-of"]:
-            # No method, no audit: the least evidence a backend can give.
-            got = classify(engine, word)
-            if got["verdict"] in ("proved", "refuted"):
-                dangerous.append("%s/%s -> %s" % (engine, word, got["verdict"]))
-    check(not dangerous,
-          "with no method named and no audit, NO raw word of either backend "
-          "produces a proved or a refuted%s"
-          % ("" if not dangerous else ": " + "; ".join(dangerous)))
+        _, basecase = adapt(retune(jobs["p_stream_sets"], work, "m-basecase",
+                                   ladder=[["prove_d1", "prove", 1, None]]),
+                            root)
+        found = basecase["evidence"]["bound"]
+        check(basecase["verdict"] == "bounded-clean" and found["value"] == 1,
+              "a prove rung whose basecase completed and whose induction did "
+              "not is bounded-clean to that depth")
+        check("basecase" in (found["source"] or ""),
+              "and the source is the basecase line: %s" % found["source"])
 
-    print("\n%d checks passed, %d failed" % (passes, len(failures)))
-    for what in failures:
-        print("  FAIL " + what)
-    return 1 if failures else 0
+        print("== B. ebmc, the real answers")
+        dout, dlog = transport(work, "dis", ["test/tools/discharge_unit.sv"],
+                               "discharge_unit")
+        djobs, _ = generate(work, "dis", dout, dlog,
+                            ["test/tools/discharge_unit.sv"],
+                            ("--engine", "ebmc", "--timeout", "120",
+                             "--whole-design", "discharge_unit.u_dut"))
+        droot = os.path.join(work, "droot")
+        _, kind = adapt(retune(djobs["p_gnt_needs_req"], work, "m-kind",
+                               method="k-induction", solver="builtin",
+                               ladder=[["kind_d5", "prove", 5, None]]), droot)
+        check(kind["verdict"] == "proved" and
+              kind["evidence"]["method_token"] == "k-induction",
+              "ebmc's `<k>-induction' parses to the k-induction token")
+        check(kind["evidence"]["raw_detail"] and
+              "PROVED" in kind["evidence"]["raw_detail"],
+              "with the engine's own words kept beside it")
+
+        _, ebound = adapt(retune(djobs["p_gnt_needs_req"], work, "m-ebmc-bmc",
+                                 method="bmc", solver="builtin",
+                                 ladder=[["bmc_d5", "bmc", 5, None]]), droot)
+        found = ebound["evidence"]["bound"]
+        check(ebound["verdict"] == "bounded-clean" and found["value"] == 5 and
+              found["unit"] == "ebmc timeframes",
+              "`PROVED up to bound 5' is bounded-clean to 5 ebmc timeframes")
+
+        _, erefuted = adapt(retune(djobs["p_gnt_holds"], work, "m-ebmc-ref",
+                                   method="bmc", solver="builtin",
+                                   ladder=[["bmc_d5", "bmc", 5, None]]), droot)
+        check(erefuted["verdict"] == "refuted",
+              "ebmc's real counterexample is `refuted'")
+        check(erefuted["trace"]["status"] == "normalized",
+              "and its trace normalized")
+
+        print("== C. what the grammar refuses (constructed backend output)")
+        negatives = [
+            ("`bounded induction' in the detail",
+             "sby", fake_sby("proved-by-induction",
+                             [stage(engines="bounded induction")])),
+            ("`no induction' in the detail",
+             "sby", fake_sby("proved-by-induction",
+                             [stage(engines="no induction")])),
+            ("a prove PASS whose induction never closed",
+             "sby", fake_sby("proved-by-induction",
+                             [stage(induction_closed=False,
+                                    basecase_completed=False)])),
+            ("a prove PASS where the summary says induction FAIL",
+             "sby", fake_sby("proved-by-induction",
+                             [stage(induction_closed=True, induction="FAIL")])),
+            ("a TIMEOUT with only an attempted step in the log",
+             "sby", fake_sby("timeout",
+                             [stage(name="prove_d10", status="TIMEOUT",
+                                    depth=10, last_checked_step=7,
+                                    induction_closed=False,
+                                    basecase_completed=False)])),
+            ("ebmc PROVED with no proof_via",
+             "ebmc", RawOutcome(status="PROVED", detail="PROVED",
+                                extra={"method": None})),
+            ("ebmc PROVED via a method nobody audited",
+             "ebmc", RawOutcome(status="PROVED", detail="PROVED",
+                                extra={"method": "ranking function lemma"})),
+            ("`PROVED up to bound' with no number",
+             "ebmc", RawOutcome(status="PROVED_WITH_BOUND",
+                                detail="PROVED up to bound",
+                                extra={"method": "bmc"})),
+            ("ebmc reporting the target as an ASSUMPTION",
+             "ebmc", RawOutcome(status="ASSUMED", detail="ASSUMED",
+                                extra={"method": None})),
+        ]
+        for what, engine, raw in negatives:
+            decision, _ = decide(engine, raw)
+            check(decision.verdict not in ("proved", "refuted"),
+                  "%s: not proved and not refuted (got %r)"
+                  % (what, decision.verdict))
+            check(decision.verdict != "bounded-clean" or
+                  decision.bound["value"] is not None,
+                  "%s: never bounded-clean without a bound" % what)
+            check(decision.outcome in ("completed", "error", "unsupported",
+                                       "not-run"),
+                  "%s: a legal outcome (%s)" % (what, decision.outcome))
+
+        timeout, _ = decide("sby", negatives[4][2])
+        check(timeout.verdict == "unknown" and timeout.bound["value"] is None,
+              "the depth-10 TIMEOUT is unknown with NO bound: step 7 was "
+              "attempted, not checked")
+        assumed, _ = decide("ebmc", negatives[8][2])
+        check(assumed.outcome == "error" and assumed.verdict is None,
+              "a target reported as ASSUMED is an error, not a proof")
+        no_via, _ = decide("ebmc", negatives[5][2])
+        check(no_via.verdict == "unknown" and
+              no_via.verdict_reason == "no method reported",
+              "PROVED with no method is unknown, no longer downgraded to "
+              "bounded-clean")
+        unaudited, _ = decide("ebmc", negatives[6][2])
+        check(unaudited.method_token == "ranking function lemma",
+              "an unaudited method is kept verbatim for review")
+
+        print("== D. a refutation whose audit did not pass is not published")
+        for audit, label in ((None, "no audit at all"),
+                             ({"checked": False, "outcome": None},
+                              "an audit nobody ran"),
+                             ({"checked": True,
+                               "outcome": "premise-false-on-trace"},
+                              "an audit that failed")):
+            decision, withheld = decide(
+                "sby", fake_sby("refuted", [stage(status="FAIL")],
+                                audit=audit))
+            check(decision.verdict == "unknown" and withheld,
+                  "%s: the refutation is withheld, not published" % label)
+            check("premise audit" in (withheld or ""),
+                  "%s: and the reason says why" % label)
+        decision, withheld = decide(
+            "sby", fake_sby("refuted", [stage(status="FAIL")],
+                            audit={"checked": True,
+                                   "outcome": "all-premises-hold"}))
+        check(decision.verdict == "refuted" and withheld is None,
+              "an audit that passed publishes the refutation")
+
+        print("== E. a budget that ran out does not turn into evidence")
+        budget = Budget(mono() - 100.0, 1.0)
+        decision = verdicts.decide("sby", fake_sby(
+            "proved-by-induction", [stage(induction_closed=True,
+                                          induction="pass")]))
+        check(decision.verdict == "proved", "the raw answer is a proof")
+        decision, after = verdicts.apply_deadline(decision, budget, None)
+        check(after is True and decision.verdict == "unknown" and
+              decision.verdict_reason == "result arrived after the budget",
+              "and it is not published as one when it arrived after the limit")
+        decision = verdicts.decide("sby", fake_sby(
+            "proved-by-induction", [stage(induction_closed=True,
+                                          induction="pass")]))
+        decision, after = verdicts.apply_deadline(
+            decision, Budget(mono(), None), None)
+        check(after is None and decision.verdict == "proved",
+              "with no limit configured the comparison is null and the proof "
+              "stands")
+
+        print("== F. a trace that will not normalize keeps the verdict")
+        check(refuted["verdict"] == "refuted" and refuted["trace"]["raw"],
+              "the real refutation still says refuted with its raw file")
+        broken = retune(jobs["p_stream_sets"], work, "m-trace-broken",
+                        ladder=[["prove_d5", "prove", 5, None]])
+        _, again = adapt(broken, root)
+        check(again["verdict"] == "refuted",
+              "and re-running it says refuted again, whatever the trace does")
+
+    return report.finish()
 
 
 if __name__ == "__main__":

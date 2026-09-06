@@ -35,8 +35,9 @@ inventing a plausible job_id would be worse than admitting there is none.
 
 SIX HARD RULES, ruled at wave 1 checkpoint 1 and still enforced:
 
-  1. `proved' requires an UNBOUNDED method, from the table in this file.
-     Anything bounded is `bounded-clean' with its bound.
+  1. `proved' requires an UNBOUNDED method, from the audited TOKEN table in
+     scripts/engines/verdict.py. Anything bounded is `bounded-clean' with
+     its bound.
   2. `unsupported', `error' and `not-run' never become a verdict.
   3. `refuted' requires the premise audit to have passed.
   4. A trace that will not normalize does not change the verdict.
@@ -64,115 +65,9 @@ from engines import Context
 from engines import config as engine_config
 from engines.attempt import Budget, Supervisor, now as mono
 from engines.raw import best_peak, peak_from_time_file
+from engines import verdict as verdicts
 
 SCHEMA = contract.RESULT_SCHEMA
-
-# THE UNBOUNDED METHODS. A `proved' may only be reported when the evidence
-# names one of these. U3 replaces this with a restricted grammar over parsed
-# tokens (review R8); until then it stays as wave 1 left it, and the report
-# says so rather than claiming the substring match is gone.
-UNBOUNDED_METHODS = (
-    "temporal induction",   # sby, `mode prove' through smtbmc
-    "abc pdr",              # sby, PDR/IC3 -- unbounded, no smtbmc
-    "k-induction",          # ebmc, `--k-induction' with a proof_via
-    "induction",            # ebmc renders proof_via as `<k>-induction'
-    "bdd",                  # ebmc, unbounded BDD engine
-    "ic3",                  # ebmc, IC3
-)
-
-
-def unbounded(method):
-    lowered = (method or "").lower()
-    return any(name in lowered for name in UNBOUNDED_METHODS)
-
-
-# ---------------------------------------------------------------------------
-# the mapping table, one row per raw word each backend can produce
-# ---------------------------------------------------------------------------
-#
-# (outcome, verdict, verdict_reason). `verdict' None means "no judgment".
-# `completed' is wave 2's name for what wave 1 called `decided': it says an
-# attempt produced a reportable logical state, NOT that the property was
-# settled -- `unknown' is a perfectly ordinary thing for a completed attempt
-# to report.
-SBY_WORDS = {
-    "refuted":                  ("completed", "refuted", None),
-    "refuted-unaudited":        ("completed", "unknown", "inconclusive"),
-    "DROPPED-PREMISE":          ("completed", "unknown", "inconclusive"),
-    "refused-by-translator":    ("unsupported", None, None),
-    "blocked":                  ("error", None, None),
-    "timeout":                  ("completed", "unknown", "timeout"),
-    "unknown-after-escalation": ("completed", "unknown", "inconclusive"),
-    "not-run":                  ("not-run", None, None),
-    "unsupported-solver":       ("unsupported", None, None),
-    "adapter-error":            ("error", None, None),
-    "adapter-timeout":          ("completed", "unknown", "timeout"),
-    "no-verdict":               ("error", None, None),
-}
-
-EBMC_WORDS = {
-    "REFUTED":            ("completed", "refuted", None),
-    "REFUTED_WITH_BOUND": ("completed", "refuted", None),
-    "UNSUPPORTED":        ("unsupported", None, None),
-    "DISABLED":           ("not-run", None, None),
-    "DROPPED":            ("completed", "unknown", "inconclusive"),
-    "FAILURE":            ("error", None, None),
-    "INCONCLUSIVE":       ("completed", "unknown", "inconclusive"),
-    "UNKNOWN":            ("completed", "unknown", "inconclusive"),
-    "ASSUMED":            ("error", None, None),   # the target is not a premise
-    "adapter-error":      ("error", None, None),
-    "adapter-timeout":    ("completed", "unknown", "timeout"),
-    "unsupported-solver": ("unsupported", None, None),
-    "no-verdict":         ("error", None, None),
-}
-
-# The fake backend speaks sby's vocabulary on purpose: it exists to exercise
-# the DRIVER's handling of process failure, and giving it words of its own
-# would exercise a table nothing else uses.
-WORDS = {"sby": SBY_WORDS, "ebmc": EBMC_WORDS, "fake": SBY_WORDS}
-
-
-def classify(engine, raw):
-    """(outcome, verdict, verdict_reason, bound, method) from a RawOutcome."""
-    status = raw.status
-    method = (raw.extra or {}).get("method") or ""
-    bound = (raw.extra or {}).get("bound")
-
-    if engine in ("sby", "fake") and status == "proved-by-induction":
-        if unbounded(raw.detail) or unbounded(method):
-            return "completed", "proved", None, None, raw.detail or method
-        return "completed", "bounded-clean", None, bound, raw.detail or method
-    if engine in ("sby", "fake") and status.startswith("bounded-clean-to-K="):
-        return ("completed", "bounded-clean", None,
-                int(status.split("=", 1)[1]), raw.detail)
-    if engine == "ebmc" and status == "PROVED":
-        if unbounded(method):
-            return "completed", "proved", None, None, method
-        return ("completed", "bounded-clean", None, bound,
-                method or "no method reported")
-    if engine == "ebmc" and status == "PROVED_WITH_BOUND":
-        return "completed", "bounded-clean", None, bound, method
-
-    row = WORDS[engine].get(status)
-    if row is None:
-        return "error", None, None, None, method
-    return row[0], row[1], row[2], bound, method
-
-
-def apply_audit(engine, outcome, verdict, verdict_reason, raw):
-    """RULE 3. A refutation stands on its premise audit, or it is not published."""
-    if verdict != "refuted":
-        return outcome, verdict, verdict_reason, None
-    audit = raw.premise_audit or {"checked": False, "outcome": None}
-    if audit.get("checked") and audit.get("outcome") == "all-premises-hold":
-        return outcome, verdict, verdict_reason, None
-    # The engine's own result is KEPT in `evidence'; what is withheld is the
-    # published verdict. "Nobody checked" and "the check failed" are the same
-    # evidence here, and absence is the untrusted case by construction.
-    return ("completed", "unknown", "inconclusive",
-            "counterexample not published: premise audit %s"
-            % (audit.get("outcome") or "absent"))
-
 
 # ---------------------------------------------------------------------------
 # the finalizer
@@ -626,18 +521,23 @@ def _attempt(state, args, root, attempt_dir):
     state.mark("backend", since)
     raw = state.raw
 
-    outcome, verdict, reason, bound, method = classify(engine, raw)
-    outcome, verdict, reason, withheld = apply_audit(
-        engine, outcome, verdict, reason, raw)
+    # THE GRAMMAR DECIDES, not a substring (review R8). Each backend's output
+    # is parsed into a status token and a method token first; the unbounded
+    # table is a set of those tokens.
+    decision = verdicts.decide(engine, raw)
+    decision, withheld = verdicts.apply_audit(decision, raw)
+    decision, after_deadline = verdicts.apply_deadline(decision, state.budget,
+                                                       raw)
+    outcome, verdict, reason = (decision.outcome, decision.verdict,
+                                decision.verdict_reason)
 
     evidence = {
-        "status_token": raw.status,
-        "method_token": method or None,
+        "status_token": decision.status_token,
+        "method_token": decision.method_token,
         "raw_status": raw.status,
         "raw_detail": raw.detail or None,
-        "bound": {"value": bound,
-                  "unit": "engine-reported bound" if bound is not None else None,
-                  "source": raw.detail or None if bound is not None else None},
+        "bound": decision.bound,
+        "after_deadline": after_deadline,
     }
 
     # RULE 4: a trace that will not convert does not change the verdict.
@@ -645,8 +545,12 @@ def _attempt(state, args, root, attempt_dir):
     if raw.trace_paths:
         since = mono()
         from engines import trace as tracer
+        material = {"view": view, "attempt_id": state.attempt_id,
+                    "record": raw.record_path,
+                    "engine_version": raw.engine_version or None}
         try:
-            normalized, why = tracer.normalize(job, raw.trace_paths[0], view)
+            normalized, why = tracer.normalize(job, raw.trace_paths[0],
+                                               material)
         except Cancelled:
             # RULE 4, under cancellation: a verdict that is already valid
             # stands, and the trace records what stopped it (spec 8).
@@ -657,19 +561,35 @@ def _attempt(state, args, root, attempt_dir):
             trace["status"] = "not-normalized"
             trace["reason"] = why
         else:
-            path = os.path.join(attempt_dir, "trace.json")
-            contract.atomic_write_json(path, normalized)
-            trace["status"] = "normalized"
-            trace["normalized"] = path
-            trace["liftable"] = normalized["liftable"]
-            trace["reason"] = normalized["liftable_reason"]
+            broken = contract.validate_trace(normalized)
+            if broken:
+                # The adapter's own bug. A Trace that does not satisfy the
+                # contract is not published as one.
+                trace["status"] = "not-normalized"
+                trace["reason"] = ("the normalizer produced a document that "
+                                   "is not %s:\n%s"
+                                   % (contract.TRACE_SCHEMA,
+                                      contract.describe(broken)))
+            else:
+                path = os.path.join(attempt_dir, "trace.json")
+                contract.atomic_write_json(path, normalized)
+                trace["status"] = "normalized"
+                trace["normalized"] = path
+                trace["liftable"] = normalized["liftable"]
+                trace["reason"] = "; ".join(
+                    "%s: %s" % (name, row["evidence"])
+                    for name, row in sorted(
+                        normalized["liftable_conditions"].items())
+                    if not row["ok"]) or None
     elif verdict == "refuted":
         trace["reason"] = "the backend reported no counterexample file"
 
     return report(state.finish(
         outcome, verdict, reason,
-        code=None if outcome == "completed" else raw.adapter_status,
-        text=withheld or (raw.detail if outcome != "completed" else None),
+        code=decision.reason_code or (None if outcome == "completed"
+                                      else raw.adapter_status),
+        text=withheld or decision.reason_text
+             or (raw.detail if outcome != "completed" else None),
         evidence=evidence, trace=trace, stages=stage_timings(raw)))
 
 

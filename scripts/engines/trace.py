@@ -1,31 +1,37 @@
-"""Normalize an engine's counterexample -- SPEC-engine-adapter S4, spec §3.
+"""Normalize an engine's counterexample -- consflow-trace/2, spec D7.
 
 WHAT THIS IS FOR.  Proof lifting reads a counterexample at the child and asks
 what it means at the parent.  It cannot do that from a VCD full of wrapper
 names, nor from a state list with no time in it.  So the adapter writes a
 second file beside the raw one: the same trace, with each signal tied to the
-local RTL signal it is, each step tied to a sampling relation where one can be
-established, and -- the part that makes it usable -- an explicit list of what
-could NOT be recovered, with a reason for each.
+local RTL signal it is, each step tied to a sampling relation WHERE ONE CAN BE
+ESTABLISHED, and -- the part that makes it usable -- an explicit list of what
+could not be recovered, with a reason for each.
 
-THREE RULES THAT DECIDE THE SHAPE.
+FOUR RULES THAT DECIDE THE SHAPE.
 
   THE RAW FILE IS NEVER REPLACED.  Its path and its sha256 are in the output.
   Normalization is a derived view; if the two ever disagree the raw file is
-  right, and A4 is the check that they do not.
+  right.
 
   UNKNOWN AND HIGH-IMPEDANCE BITS SURVIVE.  A solver that left a bit free
   wrote `x', and `x' is the value.  Padding it to 0 invents a counterexample
   the engine did not produce -- which is the one way a trace can lie.
 
-  WHAT WAS NOT RECOVERED IS LISTED, NOT DROPPED.  `liftable' is false with a
-  reason whenever anything the next stage needs is missing, and it means only
-  that this LOCAL trace is consumable -- never that it has been lifted
-  (Astra R4).
+  A WIDTH IS NOT A BIT ORDER (review R7's neighbour, spec 9).  `$var wire 8'
+  says how many bits, not which way round they were declared.  The declared
+  range is read from the DECLARATION -- the wrapper's module header, which is
+  the product's prelude verbatim (report 0.7) -- with its file and line, or
+  it is reported missing.  `[width-1:0]' is never guessed.
 
-TWO READERS, ONE NORMALIZER.  sby produces a Yosys-SMTBMC VCD; ebmc produces
-a JSON state list under `--json-result'.  They carry different things and the
-normalizer says which, rather than flattening both into whichever is poorer.
+  THE SAMPLING RELATION IS ESTABLISHED OR IT IS UNKNOWN (review R7).  Wave 1
+  returned `posedge <clk>' whenever the clock was 1 at every recorded step.
+  That is a statement about VALUES AT POINTS, not about an edge, and it never
+  read the Job's own `clock_edge' -- so a negedge Job came back marked
+  posedge.  Here three pieces of evidence are required and each is recorded:
+  the Job's declared edge, the model's own `yosys-smt2-clock' line, and the
+  waveform matching the producer's documented convention.  Any one missing or
+  disagreeing gives `unknown', and `unknown' makes the trace unconsumable.
 """
 
 import hashlib
@@ -33,14 +39,19 @@ import json
 import os
 import re
 
-SCHEMA = "consflow-trace/1"
+SCHEMA = "consflow-trace/2"
 
-# The translator's own gadgets in the sby wrapper (scripts/sby_engine.py's
-# build_wrapper). They are encoding artefacts, not signals of the design, and
-# a lifting stage that mistook `veval_d1' for RTL would be looking for a
-# register that does not exist.
-GADGET = re.compile(r"^veval_(d\d+|started|prem_\d+)$")
 PREMISE_WITNESS = re.compile(r"^veval_prem_(\d+)$")
+
+# The module header of a wrapper or product, and one port line inside it.
+MODULE_HEAD = re.compile(r"^\s*module\s+(\w+)\s*\(", re.M)
+PORT_LINE = re.compile(
+    r"^\s*(input|output|inout)\s+(?:logic|wire|reg)?\s*"
+    r"(?:\[\s*(\d+)\s*:\s*(\d+)\s*\])?\s*(\w+)\s*[,)]?\s*$")
+
+# yosys writes this into the SMT2 model it actually solved. It is the model's
+# own statement about the clock, not a guess from the waveform.
+SMT2_CLOCK = re.compile(r"^;\s*yosys-smt2-clock\s+(\S+)\s+(\w+)\s*$")
 
 
 def sha256(path):
@@ -51,9 +62,38 @@ def sha256(path):
     return digest.hexdigest()
 
 
-# ---------------------------------------------------------------------------
-# reader: Yosys-SMTBMC VCD (the sby backend)
-# ---------------------------------------------------------------------------
+def declared_ports(path):
+    """{name: {msb, lsb, scalar, source}} from a module header, with lines.
+
+    Read from the file that was COMPILED, so that the range in the Trace is
+    the range the engine was given. A scalar port has no range and that is
+    complete, not missing.
+    """
+    ports = {}
+    if not path or not os.path.exists(path):
+        return ports, None
+    with open(path, errors="replace") as handle:
+        lines = handle.read().splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if MODULE_HEAD.match(line):
+            start = index
+            break
+    if start is None:
+        return ports, None
+    for index in range(start + 1, len(lines)):
+        line = lines[index]
+        match = PORT_LINE.match(line)
+        if match:
+            msb = None if match.group(2) is None else int(match.group(2))
+            lsb = None if match.group(3) is None else int(match.group(3))
+            ports[match.group(4)] = {
+                "msb": msb, "lsb": lsb, "scalar": msb is None,
+                "source": "%s:%d" % (path, index + 1),
+            }
+        if ");" in line:
+            break
+    return ports, "%s:%d" % (path, start + 1)
 
 
 def read_vcd(path):
@@ -110,6 +150,7 @@ def read_vcd(path):
     return signals, frames
 
 
+
 def vcd_steps(signals, frames):
     """Engine steps, from the `smt_step' counter Yosys-SMTBMC writes.
 
@@ -124,46 +165,182 @@ def vcd_steps(signals, frames):
                      "be told from clock edges"
     state = {}
     steps = []
+    previous_time = None
     for time, changes in frames:
         state.update(changes)
         if counter in changes:
             steps.append({"step": int(state[counter], 2),
                           "engine_time": "#%d" % time,
+                          "time": time, "previous_time": previous_time,
                           "values": dict(state)})
+        previous_time = time
     return steps, None
 
 
-def sampling_of(signals, steps, clock):
-    """The clock's relation to the steps, or `unknown' with a reason.
+# ---------------------------------------------------------------------------
+# the sampling relation
+# ---------------------------------------------------------------------------
 
-    Established, not assumed: the clock has to be present AND high at every
-    step the file records. Anything else is reported as unknown rather than
-    guessed, because a lifting stage that lines the parent up against the
-    wrong edge produces a trace about a cycle that did not happen.
+def smt2_clock_line(work_dir):
+    """The model's own `; yosys-smt2-clock <clk> <edge>' line, with its place."""
+    if not work_dir:
+        return None
+    path = os.path.join(work_dir, "model", "design_smt2.smt2")
+    if not os.path.exists(path):
+        return None
+    with open(path, errors="replace") as handle:
+        for index, line in enumerate(handle):
+            match = SMT2_CLOCK.match(line.rstrip())
+            if match:
+                return {"path": path, "line": index + 1,
+                        "clock": match.group(1), "edge": match.group(2),
+                        "text": line.strip()}
+    return None
+
+
+def waveform_agrees(signals, frames, steps, clock, edge, top):
+    """Does the VCD carry the producer's convention for this edge?
+
+    yosys-smtbmc's MkVcd (smtio.py:1334-1349) writes, for step t: at t = 0
+    only the value at `#0'; for t > 0 the INVERTED value half a period
+    before the sample and the sampled value at the sample. So a posedge run
+    shows 1 at `#0', then 0 just before each later step and 1 at it.
+
+    THE HALF-CYCLE IS THE PRODUCER'S REPRESENTATION, not an observed RTL
+    edge, and the rule recorded in the Trace says so. What this checks is
+    that the file matches the convention it claims to have been written
+    under -- not that a transition was measured.
     """
-    if not clock:
-        return "unknown", "the Job names no clock"
-    ids = [i for i, s in signals.items() if s["name"] == clock]
-    if not ids:
-        return "unknown", "`%s' is not a signal of the trace" % clock
-    values = {step["step"]: step["values"].get(ids[0]) for step in steps}
-    high = {v for v in values.values() if v is not None}
-    if high == {"1"}:
-        return ("posedge %s" % clock,
-                "`%s' is 1 at every recorded step" % clock)
-    return ("unknown",
-            "`%s' is %s across the steps, so no single edge relation is "
-            "established" % (clock, sorted(high)))
+    if edge not in ("posedge", "negedge"):
+        return False, "the Job declares no usable clock edge (%r)" % edge
+    identifiers = [i for i, s in signals.items()
+                   if s["name"] == clock and s["scope"] == [top]]
+    if not identifiers:
+        return False, "`%s' is not a signal of the wrapper scope in the VCD" \
+                      % clock
+    identifier = identifiers[0]
+    sampled = "1" if edge == "posedge" else "0"
+    inverted = "0" if edge == "posedge" else "1"
+    at_time = {}
+    state = {}
+    for time, changes in frames:
+        state.update(changes)
+        at_time[time] = dict(state)
+    for index, step in enumerate(steps):
+        value = at_time.get(step["time"], {}).get(identifier)
+        if value != sampled:
+            return False, ("`%s' is %r at step %d (%s), and a %s sample "
+                           "requires %r" % (clock, value, step["step"],
+                                            step["engine_time"], edge, sampled))
+        if index == 0:
+            continue
+        before = step["previous_time"]
+        if before is None:
+            return False, ("step %d has no preceding timestamp, so the "
+                           "half-cycle the producer writes is absent"
+                           % step["step"])
+        value = at_time.get(before, {}).get(identifier)
+        if value != inverted:
+            return False, ("`%s' is %r at #%d, half a period before step %d; "
+                           "the producer writes %r there"
+                           % (clock, value, before, step["step"], inverted))
+    return True, ("`%s' is %s at every sampled step and %s at the half-cycle "
+                  "before each later one, across %d step(s)"
+                  % (clock, sampled, inverted, len(steps)))
 
 
-def from_vcd(job, path, view=None):
+SBY_RULE = (
+    "engine step t is the state yosys-smtbmc sampled at the %s of `%s'; t=0 "
+    "is the initial state. The VCD's half-cycle values are how MkVcd "
+    "(smtio.py:1334-1349) represents that sampling, NOT an observed RTL "
+    "edge: for t>0 it writes the inverted level at #(10t-5) and the sampled "
+    "level at #10t.")
+
+
+def sby_sampling(job, signals, frames, steps, work_dir, tool_version):
+    """Three pieces of evidence, or `unknown' naming the one that is missing."""
+    setup = job["setup"]
+    clock, edge, model = setup["clock"], setup["clock_edge"], setup["clock_model"]
+    top = job["target"]["top"]
+    evidence = {"job": {"clock": clock, "clock_edge": edge,
+                        "clock_model": model},
+                "smt2": None, "waveform": None}
+    missing = []
+
+    if model != "single-declared-clock":
+        missing.append("the Job's clock_model is %r, so a single sampling "
+                       "relation is not claimed" % model)
+    if edge not in ("posedge", "negedge") or not clock:
+        missing.append("the Job declares no usable clock edge")
+
+    line = smt2_clock_line(work_dir)
+    evidence["smt2"] = line
+    if line is None:
+        missing.append("the solved model carries no `yosys-smt2-clock' line")
+    elif clock and (line["clock"] != clock or line["edge"] != edge):
+        missing.append("the model says `%s %s' and the Job says `%s %s'"
+                       % (line["clock"], line["edge"], clock, edge))
+
+    agrees, why = (False, "not checked")
+    if clock:
+        agrees, why = waveform_agrees(signals, frames, steps, clock, edge, top)
+    evidence["waveform"] = {"agrees": agrees, "detail": why}
+    if not agrees:
+        missing.append("the waveform does not match the producer's "
+                       "convention: %s" % why)
+
+    if missing:
+        return {"status": "unknown", "relation": None, "rule": None,
+                "tool_version": tool_version, "evidence": evidence,
+                "missing": missing}
+    return {"status": "established",
+            "relation": "engine step t = state sampled at %s %s; t=0 is the "
+                        "initial state" % (edge, clock),
+            "rule": SBY_RULE % (edge, clock),
+            "tool_version": tool_version, "evidence": evidence,
+            "missing": []}
+
+
+# ---------------------------------------------------------------------------
+# reader: Yosys-SMTBMC VCD (the sby backend)
+# ---------------------------------------------------------------------------
+
+def _sby_material(material):
+    """cell.json, the rung's work directory and the wrapper, if they are there."""
+    record = (material or {}).get("record")
+    cell = {}
+    if record and os.path.exists(record):
+        try:
+            with open(record) as handle:
+                cell = json.load(handle)
+        except (OSError, ValueError):
+            cell = {}
+    stages = cell.get("stages") or []
+    work_dir = None
+    for stage in reversed(stages):
+        if stage.get("work_dir"):
+            work_dir = stage["work_dir"]
+            break
+    wrapper = (cell.get("wrapper") or {})
+    return cell, work_dir, wrapper
+
+
+def from_vcd(job, path, material=None):
     signals, frames = read_vcd(path)
     steps, why = vcd_steps(signals, frames)
     if steps is None:
         return None, why
 
-    clock = (job.get("setup") or {}).get("clock")
-    sampling, evidence = sampling_of(signals, steps, clock)
+    cell, work_dir, wrapper = _sby_material(material)
+    generated = set(wrapper.get("generated") or [])
+    witnesses = {"veval_prem_%d" % row["index"]
+                 for row in (wrapper.get("premise_witnesses") or [])}
+    ports, header = declared_ports(wrapper.get("path"))
+    tools = cell.get("tools") or {}
+    tool_version = tools.get("yosys") or tools.get("sby")
+
+    sampling = sby_sampling(job, signals, frames, steps, work_dir,
+                            tool_version)
     top = job["target"]["top"]
     target_signals = set(re.findall(r"[A-Za-z_]\w*",
                                     job["target"].get("sentence") or ""))
@@ -176,31 +353,60 @@ def from_vcd(job, path, view=None):
         if name in ("smt_step", "smt_clock"):
             continue
         scope = signal["scope"]
-        # THE LOCAL NAME. The wrapper's scope carries the boundary-visible
-        # port names and the DUT's scope carries the module's own; a signal
-        # inside the DUT is named as the DUT names it, which is what a
-        # module-local reader is looking at.
         inside = [s for s in scope if s != top]
-        witness = PREMISE_WITNESS.match(name)
-        if GADGET.match(name):
-            role = "premise-witness" if witness else "encoding-gadget"
-        elif name in target_signals:
-            role = "target"
+
+        # ROLE, FROM A DECLARATION TABLE rather than from a name. A `veval_'
+        # prefix is a naming convention anybody could also write in RTL; what
+        # decides is whether the wrapper builder actually declared this
+        # signal (cell.json `wrapper.generated'), and whether the module
+        # header actually lists it as a port.
+        if name in witnesses:
+            role, source = ("premise-witness",
+                            "cell.json wrapper.premise_witnesses")
+        elif name in generated:
+            role, source = ("encoding-gadget", "cell.json wrapper.generated")
+        elif not inside and name in target_signals:
+            role, source = ("target",
+                            "named in the Job's target sentence and visible "
+                            "at the wrapper scope")
+        elif not inside and name in ports:
+            role, source = ("boundary", "declared as a port at %s"
+                            % ports[name]["source"])
         elif not inside:
-            role = "boundary"
+            role, source = ("boundary",
+                            "at the wrapper scope but not in its port list")
         else:
-            role = "internal"
+            role, source = ("internal", "inside %s" % ".".join(inside))
+
+        declared = None
+        port = ports.get(name) if not inside else None
+        scalar = signal["width"] == 1
+        if port is not None and not port["scalar"]:
+            declared = {"msb": port["msb"], "lsb": port["lsb"],
+                        "source": port["source"]}
+        elif port is not None and port["scalar"]:
+            declared = None
+        elif not scalar:
+            # A VECTOR WITH NO DECLARATION FOUND. The width is not turned
+            # into `[width-1:0]'; it is listed as missing.
+            unrecovered.append({
+                "what": "bit-order", "which": ".".join(scope + [name]),
+                "step": None,
+                "reason": "no `[msb:lsb]' for this %d-bit signal in %s; a "
+                          "width is not a bit order"
+                          % (signal["width"], header or "the wrapper header")})
         described.append({
             "engine_name": ".".join(scope + [name]),
             "engine_id": identifier,
             "local_name": name,
             "hierarchy": scope,
             "width": signal["width"],
-            "msb": signal["width"] - 1,
-            "lsb": 0,
-            "kind": signal["kind"],
+            "scalar": scalar,
+            "declared_range": declared,
+            "original_type": signal["kind"],
             "value_encoding": "binary",
             "role": role,
+            "role_source": source,
         })
 
     out_steps = []
@@ -217,18 +423,16 @@ def from_vcd(job, path, view=None):
                 continue
             values[signal["engine_name"]] = value
         out_steps.append({"step": step["step"],
-                          "engine_time": step["engine_time"],
-                          "sampling": sampling,
+                          "engine_time": float(step["time"]),
                           "values": values})
 
     return _assemble(job, path, "vcd", described, out_steps, sampling,
-                     evidence, unrecovered), None
+                     unrecovered, material), None
 
 
 # ---------------------------------------------------------------------------
 # reader: ebmc `--json-result'
 # ---------------------------------------------------------------------------
-
 
 # ebmc's `lhs_type' is a bit range or `bool'. It is a WIDTH, stated by the
 # engine -- reading it is reading a fact (fable, checkpoint 2). Anything else
@@ -246,7 +450,7 @@ def width_of(kind):
     return abs(msb - lsb) + 1, msb, lsb
 
 
-def from_ebmc(job, path, view=None):
+def from_ebmc(job, path, material=None):
     with open(path) as handle:
         document = json.load(handle)
     target = job["target"]["label"]
@@ -261,6 +465,8 @@ def from_ebmc(job, path, view=None):
     if not states:
         return None, "the ebmc trace carries no states"
 
+    view = (material or {}).get("view") or {}
+    ports, header = declared_ports(view.get("product"))
     described = {}
     unrecovered = []
     target_signals = set(re.findall(r"[A-Za-z_]\w*",
@@ -275,28 +481,53 @@ def from_ebmc(job, path, view=None):
             hierarchy = name.split(".")[:-1]
             inside = [h for h in hierarchy if h != top]
             width, msb, lsb = width_of(entry.get("lhs_type"))
+            port = ports.get(base) if not inside else None
+            declared = None
+            if port is not None and not port["scalar"]:
+                declared = {"msb": port["msb"], "lsb": port["lsb"],
+                            "source": port["source"]}
+            elif width is not None and width > 1 and port is None:
+                unrecovered.append({
+                    "what": "bit-order", "which": name, "step": None,
+                    "reason": "ebmc states the %d-bit type %r, and %s "
+                              "declares no `[msb:lsb]' for it"
+                              % (width, entry.get("lhs_type"),
+                                 header or "the product header")})
+            if not inside and base in target_signals:
+                role, source = ("target", "named in the Job's target sentence")
+            elif port is not None:
+                role, source = ("boundary",
+                                "declared as a port at %s" % port["source"])
+            elif not inside:
+                role, source = ("boundary", "at the top scope")
+            else:
+                role, source = ("internal", "inside %s" % ".".join(inside))
             described[name] = {
                 "engine_name": name,
                 "engine_id": entry.get("identifier"),
                 "local_name": base,
                 "hierarchy": hierarchy,
-                "width": width, "msb": msb, "lsb": lsb,
-                "kind": entry.get("lhs_type"),
+                "width": width,
+                "scalar": width == 1,
+                "declared_range": declared,
+                # KEPT VERBATIM. `lhs_type' is the engine's own statement of
+                # the type; reading it is reading a fact, and it is not
+                # rewritten into anything.
+                "original_type": entry.get("lhs_type"),
                 # THE VALUES ARE DECIMAL HERE and binary in a VCD. Neither is
                 # converted: the engine's own string is what the engine said,
                 # and a consumer that knows the encoding can read it without
                 # anybody having re-encoded it in between.
                 "value_encoding": "decimal",
-                "role": ("target" if base in target_signals else
-                         ("boundary" if not inside else "internal")),
-                "state_var": entry.get("state_var"),
+                "role": role,
+                "role_source": source,
             }
     for name, signal in described.items():
         if signal["width"] is None:
             unrecovered.append({
-                "what": "width", "which": name,
+                "what": "width", "which": name, "step": None,
                 "reason": "no width in the ebmc type %r, and none is guessed"
-                          % signal["kind"]})
+                          % signal["original_type"]})
 
     out_steps = []
     for index, state in enumerate(states):
@@ -304,66 +535,140 @@ def from_ebmc(job, path, view=None):
         for entry in state:
             name = entry.get("display_name") or entry.get("lhs")
             if name is not None and "value" in entry:
-                values[name] = entry["value"]
+                values[name] = str(entry["value"])
         out_steps.append({"step": index, "engine_time": None,
-                          "sampling": "unknown", "values": values})
+                          "values": values})
 
-    # THE SAMPLING RELATION IS NOT IN THIS FORMAT EITHER. ebmc's states are
+    # THE SAMPLING RELATION IS NOT IN THIS FORMAT. ebmc's states are
     # transition-system steps with no time and no edge; the clock is a signal
     # like any other. Saying `posedge clk' here would be an inference from
-    # nothing.
+    # nothing, and "ebmc has no raw time" is not permission to guess (spec 9.1).
     unrecovered.append({
-        "what": "timing", "which": "step-to-clock relation",
+        "what": "timing", "which": "step-to-clock relation", "step": None,
         "reason": "the ebmc JSON trace records transition-system states with "
                   "no time and no edge; the sampling relation is not stated "
                   "in the file"})
+    sampling = {
+        "status": "unknown", "relation": None, "rule": None,
+        "tool_version": (material or {}).get("engine_version"),
+        "evidence": {"job": {"clock": job["setup"]["clock"],
+                             "clock_edge": job["setup"]["clock_edge"],
+                             "clock_model": job["setup"]["clock_model"]},
+                     "format": "ebmc-json carries no time and no edge"},
+        "missing": ["the trace format states no relation between a state "
+                    "index and a clock event"],
+    }
     return _assemble(job, path, "ebmc-json", list(described.values()),
-                     out_steps, "unknown",
-                     "not stated by the format", unrecovered), None
+                     out_steps, sampling, unrecovered, material), None
 
 
 # ---------------------------------------------------------------------------
+# consumability
+# ---------------------------------------------------------------------------
+
+def _conditions(signals, steps, sampling, unrecovered, context):
+    """Six named conditions, each with the evidence for its answer.
+
+    `liftable' is their conjunction and nothing else. It says this LOCAL
+    trace carries what a consumer needs -- never that anything has been
+    lifted, and never that the parent's obligation follows (spec 9.2).
+    """
+    needed = [s for s in signals if s["role"] in ("target", "boundary")]
+    names = {s["engine_name"] for s in needed}
+
+    missing_values = [u for u in unrecovered
+                      if u["what"] == "value" and u["which"] in names]
+    everywhere = not missing_values and bool(steps) and all(
+        name in step["values"] for step in steps for name in names)
+
+    vectors = [s for s in needed if not s["scalar"]]
+    ranged = all(s["declared_range"] is not None for s in vectors)
+
+    ordered = bool(steps) and [s["step"] for s in steps] == sorted(
+        s["step"] for s in steps)
+
+    blocking = [u for u in unrecovered
+                if u["what"] in ("value", "timing", "bit-order")
+                and (u["which"] in names or u["what"] == "timing")]
+
+    return {
+        "boundary_and_target_valued_at_every_step": {
+            "ok": everywhere,
+            "evidence": ("%d signal(s) across %d step(s)"
+                         % (len(names), len(steps)) if everywhere
+                         else "missing at: %s"
+                              % ", ".join(sorted({u["which"]
+                                                  for u in missing_values})
+                                          or ["some step"]))},
+        "boundary_and_target_vectors_have_a_declared_range": {
+            "ok": ranged,
+            "evidence": ("%d vector(s), each with its declaration"
+                         % len(vectors) if ranged
+                         else "no declaration for: %s"
+                              % ", ".join(sorted(s["engine_name"]
+                                                 for s in vectors
+                                                 if s["declared_range"] is None)))},
+        "step_order_traceable": {
+            "ok": ordered,
+            "evidence": ("%d step(s), in order" % len(steps) if ordered
+                         else "the step indices are not a increasing "
+                              "sequence")},
+        "sampling_relation_established": {
+            "ok": sampling["status"] == "established",
+            "evidence": sampling["relation"] or "; ".join(sampling["missing"])},
+        "premise_and_reset_context_locatable": {
+            "ok": context["reset"] is not None and
+                  context["initial_state"] is not None,
+            "evidence": "reset %s, initial state %s"
+                        % ((context["reset"] or {}).get("kind"),
+                           context["initial_state"])},
+        "no_unrecovered_item_touches_boundary_or_target": {
+            "ok": not blocking,
+            "evidence": ("none" if not blocking
+                         else "; ".join(sorted({u["reason"] for u in blocking})))},
+    }
 
 
-def _assemble(job, path, fmt, signals, steps, sampling, evidence, unrecovered):
-    premises = [p.get("label") or p.get("kind") for p in job.get("premises", [])]
-    liftable = sampling != "unknown" and not any(
-        u["what"] in ("value", "timing") for u in unrecovered)
-    reasons = sorted({u["reason"] for u in unrecovered
-                      if u["what"] in ("value", "timing")})
-    if sampling == "unknown":
-        reasons.insert(0, "the sampling relation is unknown: " + evidence)
+def _assemble(job, path, fmt, signals, steps, sampling, unrecovered, material):
+    context = {
+        "premises": [p.get("label") or p.get("kind")
+                     for p in job.get("premises", [])],
+        "reset": job["setup"]["reset"],
+        "initial_state": job["setup"]["reset"]["initial_state"],
+        "clock": job["setup"]["clock"],
+        "clock_edge": job["setup"]["clock_edge"],
+        "clock_model": job["setup"]["clock_model"],
+    }
+    conditions = _conditions(signals, steps, sampling, unrecovered, context)
     return {
         "schema": SCHEMA,
         "job_id": job["job_id"],
+        "attempt_id": (material or {}).get("attempt_id") or "unknown",
+        "target": job["target"],
         "source": {"format": fmt, "path": os.path.abspath(path),
                    "sha256": sha256(path)},
         "signals": signals,
         "steps": steps,
-        "context": {
-            "premises": premises,
-            "reset": (job.get("setup") or {}).get("reset"),
-            "initial_state": ((job.get("setup") or {}).get("reset") or {})
-                             .get("initial_state"),
-            "sampling": sampling,
-            "sampling_evidence": evidence,
-        },
+        "context": context,
+        "sampling": {key: sampling[key] for key in
+                     ("status", "relation", "rule", "tool_version",
+                      "evidence")},
         "unrecovered": unrecovered,
-        # LIFTABLE MEANS CONSUMABLE, NOT LIFTED (Astra R4).
-        "liftable": liftable,
-        "liftable_reason": (None if liftable else "; ".join(reasons)),
+        # LIFTABLE MEANS CONSUMABLE, NOT LIFTED.
+        "liftable": all(row["ok"] for row in conditions.values()),
+        "liftable_conditions": conditions,
     }
 
 
 READERS = {"vcd": from_vcd, "ebmc-json": from_ebmc}
 
 
-def normalize(job, raw, view=None):
+def normalize(job, raw, material=None):
     """(trace dict, None) or (None, reason). Never raises on a bad file.
 
-    `view' is the attempt's verified execution view, so a reader that needs
-    the wrapper or the product text reads the bytes that were compiled rather
-    than whatever the source tree holds now. U3 uses it for the bit order.
+    `material' carries what the readers need from the attempt itself: the
+    verified execution view, the attempt id, and the backend's own record,
+    from which the wrapper, the solved model and the tool versions are found.
     """
     reader = READERS.get(raw.get("format"))
     if reader is None:
@@ -372,9 +677,9 @@ def normalize(job, raw, view=None):
     if not path or not os.path.exists(path):
         return None, "the raw trace file is not there: %r" % path
     try:
-        return reader(job, path, view)
+        return reader(job, path, material)
     except Exception as exc:                             # noqa: BLE001
         # A trace that will not convert does not change the verdict: the
         # result keeps the engine's answer and the raw file, and this says
-        # what stopped it (spec §3).
+        # what stopped it (spec 8).
         return None, "%s: %s" % (type(exc).__name__, exc)

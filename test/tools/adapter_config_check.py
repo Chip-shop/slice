@@ -67,8 +67,9 @@ def main():
         check(smtbmc["config"]["requested"]["method"] == "smtbmc" and
               smtbmc["config"]["effective"]["solver"] == "boolector",
               "requested and effective method/solver are both recorded")
-        check("temporal induction" in (smtbmc["evidence"]["method_token"] or ""),
-              "the method in the evidence is the one the log names")
+        check(smtbmc["evidence"]["method_token"] == "temporal-induction",
+              "the method in the evidence is the audited token the log "
+              "supports")
 
         print("== B. sby, method `abc pdr', solver null -- the case R5 is about")
         path = retune(base, work, "pdr", method="abc pdr", solver=None)
@@ -84,8 +85,8 @@ def main():
               "the solver field stays null: `abc pdr' is a method, not a solver")
         check("abc" in stage_log(pdr, "prove_d5"),
               "and sby's own log shows the abc engine running")
-        check("temporal induction" not in (pdr["evidence"]["method_token"] or ""),
-              "the evidence does not describe a PDR proof as temporal induction")
+        check(pdr["evidence"]["method_token"] == "pdr",
+              "the evidence calls it pdr, never temporal-induction")
         check(pdr["timing"]["stages"][0]["engines"] == "abc pdr",
               "the stage record carries the engine that ran")
 

@@ -716,8 +716,14 @@ def build_wrapper(product: dict, targets) -> dict:
     for i, (label, expr) in enumerate(premise_wires):
         lines.append("  (* keep *) wire veval_prem_%d = %s;  // %s" % (i, expr, label))
     lines.append("endmodule")
+    generated = sorted(enc.generated)
+    generated += ["veval_prem_%d" % i for i in range(len(premise_wires))]
+    if reset:
+        generated.append("veval_started")
     return {
         "text": "\n".join(lines) + "\n",
+        # Every signal this wrapper declared that the RTL does not have.
+        "generated": sorted(set(generated)),
         "asserts": [k["label"] for k in kept if k["kind"] == "assert"],
         "assumes": [k["label"] for k in kept if k["kind"] == "assume"],
         "dropped_asserts": dropped,
@@ -836,6 +842,16 @@ def parse_time_file(path: Path) -> dict:
 def engine_detail(output: str, mode: str, depth: int,
                   engines: str = DEFAULT_ENGINES) -> dict:
     detail = {"mode": mode, "depth": depth, "engine": engines}
+    # TWO FACTS THE VERDICT GRAMMAR NEEDS, kept apart from the words they are
+    # read out of. `induction' ends up as `pass' when the summary line
+    # arrives, which overwrites the `successful' set below -- so the closing
+    # of the induction and the completion of the basecase each get a key of
+    # their own that nothing later overwrites. The old keys keep their old
+    # values, because src/prove/SbyEngine.cpp reads them.
+    detail["induction_closed"] = "Temporal induction successful" in output
+    detail["basecase_completed"] = bool(
+        re.search(r"returned pass for basecase", output) or
+        re.search(r"Status returned by engine for basecase: pass", output))
     tries = [int(v) for v in re.findall(r"Trying induction in step (\d+)", output)]
     if "Temporal induction successful" in output:
         detail["induction"] = "successful"
@@ -1376,6 +1392,10 @@ def cell(args) -> int:
         "reset_contract": wrapper["reset"],
         "derived_premises": wrapper["derived_premises"],
         "premise_witnesses": wrapper["premise_witnesses"],
+        # The names this file DECLARED, so a trace reader can tell an
+        # encoding gadget from an RTL register by the declaration table
+        # rather than by a `veval_' prefix somebody could also write in RTL.
+        "generated": wrapper["generated"],
         # The product's own `premise:' lines, copied verbatim beside what was
         # made of them, so a reader can check the two against each other rather
         # than trust that they match.
