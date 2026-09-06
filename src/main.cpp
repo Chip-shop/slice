@@ -1816,6 +1816,16 @@ int runTransport(const Invocation& invocation) {
     // licenses the assumptions discharged against it and prints its own
     // `proof:' line -- an escalated verdict is a verdict, and everything
     // downstream reads the status word without knowing which engine wrote it.
+    // WHAT GENERATED THE PRODUCT, computed once and given to BOTH writers:
+    // the run's own product below, and the one-instance copy the escalation
+    // writes for the engine. Those two files state the same landing, and the
+    // whole reason the escalation reuses this writer is that they must not
+    // drift -- so this has to reach both of them.
+    std::string invocationLine;
+    for (std::size_t i = 0; i < invocation.argv.size(); i++)
+        invocationLine += (i ? " " : "") + invocation.argv[i];
+    const auto binaryDigest = sha256(invocation.program);
+
     veval::prove::SbyStats sbyStats;
     if (invocation.prove && sby.enabled && !invocation.coverAntecedent) {
         namespacet productNs(design.transitionSystem().symbol_table);
@@ -1840,6 +1850,15 @@ int runTransport(const Invocation& invocation) {
         escalationProduct.discharge = nullptr;
         escalationProduct.inputFiles = invocation.options.files;
         escalationProduct.includePaths = invocation.options.includePaths;
+        // THE SAME HEADER THE MAIN PRODUCT CARRIES (SPEC-broadcast D5). The
+        // escalation writes a one-instance copy of the same landing, and the
+        // whole point of the block above is that the two files state the same
+        // thing -- so the copy has to carry what generated it too. Found by
+        // the engine adapter's parity check, which compares the wrapper both
+        // drivers hand the engine byte for byte and saw these two lines
+        // missing from one of them.
+        escalationProduct.command = invocationLine;
+        escalationProduct.binarySha256 = binaryDigest;
 
         std::filesystem::create_directories(sby.workDir);
         std::filesystem::create_directories(sby.productDir);
@@ -1931,13 +1950,8 @@ int runTransport(const Invocation& invocation) {
         productOptions.environmentProfile = profile;
         // What generated this product (SPEC-broadcast D5). Both facts, not
         // one: the same command on a different build is a different product.
-        {
-            std::ostringstream line;
-            for (std::size_t i = 0; i < invocation.argv.size(); i++)
-                line << (i ? " " : "") << invocation.argv[i];
-            productOptions.command = line.str();
-        }
-        productOptions.binarySha256 = sha256(invocation.program);
+        productOptions.command = invocationLine;
+        productOptions.binarySha256 = binaryDigest;
         productOptions.discharge = &discharge;
         // RULING 6: the run's own inputs, so a product that prints a
         // package-qualified or `$unit::' name can name the file that declares
