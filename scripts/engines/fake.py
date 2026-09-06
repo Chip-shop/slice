@@ -73,7 +73,9 @@ def run(job, deadline, work_dir):
                                 stderr=handle, text=True,
                                 preexec_fn=child_limits)
         try:
-            out, _ = proc.communicate(timeout=max(1, deadline - time.time()))
+            out, _ = proc.communicate(
+                timeout=(None if deadline is None
+                         else max(1, deadline - time.monotonic())))
             status_word = (out or "").strip().splitlines()[-1:] or [""]
             word = status_word[0].strip()
         except subprocess.TimeoutExpired:

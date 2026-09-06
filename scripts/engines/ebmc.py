@@ -158,7 +158,8 @@ def run(job, deadline, work_dir):
                                 stderr=subprocess.STDOUT, text=True,
                                 env=environment, preexec_fn=child_limits)
         try:
-            proc.wait(timeout=max(5, deadline - time.time()))
+            proc.wait(timeout=(None if deadline is None
+                               else max(5, deadline - time.monotonic())))
             done = proc
         except subprocess.TimeoutExpired:
             # REAPED, not abandoned: the group goes, not just the process

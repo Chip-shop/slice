@@ -30,11 +30,29 @@ premises are proved; the result an engine returns is a result IN THAT LOCAL
 ENVIRONMENT, and `discharge_status' is there so a reader can see what the
 environment was worth.
 
+CONTRACT /2 (SPEC-engine-adapeter-wave2 D1).  A Job no longer carries a
+`work_dir'.  The Job says WHAT to check; the caller says where the output
+goes (`engine_adapter.py run --job F --out ROOT').  `job_id' is now the full
+SHA256 of the canonical Job -- every semantic input, including the contents
+of every design file, the premises, the setup, the whole engine
+configuration and the budget.  Change any one of them and it is a different
+problem with a different identity; change only the output directory and it is
+the same problem.  The rules live in scripts/consflow_contract.py, which the
+generator, the adapter and the checks all import, so there is one contract
+rather than three opinions.
+
+THE ENGINE CONFIGURATION IS EXPLICIT.  A Job that leaves `method' empty is
+not a request for the default, it is a request that does not say what to run.
+So this generator writes the defaults INTO the Job and lists what it filled
+in under `provenance.defaults_applied'.  `timeout_s' is the exception in one
+direction: when the caller sets no total limit the Job records null, which
+means "no total deadline", and no 60 seconds is invented on anybody's behalf.
+
 USAGE
 -----
     python3 scripts/consflow_jobs.py --out RESULT_DIR --log LOG_DIR \
-        --design FILE [--design FILE ...] --work WORK_DIR \
-        [--engine sby|ebmc] [--jobs JOBS_DIR] [--whole-design INSTANCE]
+        --design FILE [--design FILE ...] --jobs JOBS_DIR \
+        [--engine sby|ebmc] [--whole-design INSTANCE]
 
 Writes `<jobs>/<job_id>.json` per target and `<jobs>/index.json` listing the
 jobs and the skipped entries.
@@ -47,7 +65,19 @@ import os
 import re
 import sys
 
-SCHEMA = "consflow-job/1"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import consflow_contract as contract
+
+SCHEMA = contract.JOB_SCHEMA
+GENERATOR = "scripts/consflow_jobs.py"
+
+# The default the generator fills in when the caller names no method or
+# solver, per backend. `null' as a solver means THIS METHOD TAKES NONE.
+DEFAULT_METHOD = {"sby": "smtbmc", "ebmc": "k-induction", "fake": "smtbmc"}
+DEFAULT_SOLVER = {"sby": "boolector", "ebmc": "builtin", "fake": "boolector"}
+# Methods that drive their own engine and accept no separate solver.
+SOLVERLESS = ("abc pdr", "aig", "bdd")
 
 # The product's own header and entry lines. These are the shapes broadcast D5
 # writes; a change there has to change here, which is why the check reads a
@@ -148,10 +178,6 @@ def parse_product(path):
     return head, entries
 
 
-def fingerprint(*parts):
-    return hashlib.sha256("\0".join(p or "" for p in parts).encode()).hexdigest()[:16]
-
-
 def reset_of(head, entries):
     """The reset the product states, from the derived-premise line.
 
@@ -164,8 +190,64 @@ def reset_of(head, entries):
         if match:
             return {"kind": "reset-contract", "source_entry": match.group(1),
                     "initial_state": "reset-asserted-at-0", "text": line}
-    return {"kind": "none", "source_entry": None,
+    # NOT `none'. The product states a reset contract or it states nothing;
+    # it never states that there is no reset. `not-provided' is the fact,
+    # and the model that follows from it is an unconstrained initial state.
+    return {"kind": "not-provided", "source_entry": None,
             "initial_state": "unconstrained", "text": None}
+
+
+def clock_model_of(entry, assumes):
+    """What the product DECLARES about clocks at this target.
+
+    The target sentence names one clock; each premise the target carries
+    names its own. When they agree the Job says so and gives U3 the single
+    clock it needs for a sampling relation. When they disagree the Job says
+    that instead. Nothing here is inferred from a waveform.
+    """
+    clocks = {entry["clock"]}
+    for label in entry["premises"]:
+        assume = assumes.get(label)
+        if assume:
+            clocks.add(assume["clock"])
+    clocks.discard(None)
+    if not clocks:
+        return "not-provided"
+    return "single-declared-clock" if len(clocks) == 1 \
+        else "multiple-declared-clocks"
+
+
+def engine_config(args):
+    """The engine block, every field explicit, and what was filled in."""
+    applied = []
+    method = args.method
+    if method is None:
+        method = DEFAULT_METHOD[args.engine]
+        applied.append("engine.method=%s" % method)
+    solver = args.solver
+    if solver is None and not args.solver_given:
+        if method in SOLVERLESS:
+            solver = None
+            applied.append("engine.solver=null (%s takes no solver)" % method)
+        else:
+            solver = DEFAULT_SOLVER[args.engine]
+            applied.append("engine.solver=%s" % solver)
+    memory = args.memory
+    if memory is None:
+        memory = 32.0
+        applied.append("engine.memory_gb=%s" % memory)
+    # NO DEFAULT TOTAL BUDGET. null means the caller set none; a 60 that
+    # nobody asked for would be indistinguishable from one they did.
+    if args.timeout is None:
+        applied.append("engine.timeout_s=null (no total limit was requested)")
+    return {
+        "name": args.engine,
+        "method": method,
+        "solver": solver,
+        "ladder": [list(rung) for rung in json.loads(args.ladder)],
+        "timeout_s": args.timeout,
+        "memory_gb": memory,
+    }, applied
 
 
 def premises_for(entry, assumes, head):
@@ -174,13 +256,16 @@ def premises_for(entry, assumes, head):
     for line in head["derived_premises"]:
         out.append({"label": None, "text": line, "kind": "derived",
                     "source_entry": None, "route": None, "arrival": None,
-                    "discharge_status": "derived-from-design"})
+                    "discharge_status": "derived-from-design",
+                    "evidence_ref": None})
     for label in entry["premises"]:
         assume = assumes.get(label)
         if assume is None:
-            out.append({"label": label, "text": None, "kind": "transported-assume",
-                        "source_entry": None, "route": None, "arrival": None,
-                        "discharge_status": "named-but-absent"})
+            out.append({"label": label, "text": None,
+                        "kind": "transported-assume", "source_entry": None,
+                        "route": None, "arrival": None,
+                        "discharge_status": "named-but-absent",
+                        "evidence_ref": None})
             continue
         out.append({
             "label": label,
@@ -194,13 +279,46 @@ def premises_for(entry, assumes, head):
             # `unknown'. It is not this generator's judgment and not a claim
             # that the premise is proved.
             "discharge_status": assume["proof"],
+            # Where the run recorded that status. There is no such file in
+            # this generator's inputs yet, so it says so instead of pointing
+            # at something that does not exist.
+            "evidence_ref": None,
         })
     return out
+
+
+def inputs_for(product, args):
+    """The ordered compile inputs, each with the SHA256 of its contents.
+
+    Order is part of the identity because it is part of the compile: the
+    canonical form keeps array order for exactly this reason.
+    """
+    entries = []
+    for design in args.design:
+        entries.append({"role": "design", "path": os.path.abspath(design),
+                        "sha256": sha256(design), "include_dir_index": None})
+    for harness in args.harness:
+        entries.append({"role": "harness", "path": os.path.abspath(harness),
+                        "sha256": sha256(harness), "include_dir_index": None})
+    directories = [os.path.abspath(d) for d in args.include]
+    for header in args.include_file:
+        full = os.path.abspath(header)
+        owner = None
+        for index, directory in enumerate(directories):
+            if full.startswith(directory + os.sep):
+                owner = index
+                break
+        entries.append({"role": "include", "path": full,
+                        "sha256": sha256(header), "include_dir_index": owner})
+    entries.append({"role": "product", "path": os.path.abspath(product),
+                    "sha256": sha256(product), "include_dir_index": None})
+    return entries
 
 
 def jobs_for_product(path, args):
     head, entries = parse_product(path)
     assumes = {e["label"]: e for e in entries if e["keyword"] == "assume"}
+    engine, applied = engine_config(args)
     jobs, skipped = [], []
 
     for entry in entries:
@@ -219,79 +337,68 @@ def jobs_for_product(path, args):
                             "reason": "no SystemVerilog sentence in the product"})
             continue
 
-        identity = fingerprint(entry["source_entry"], head["instance"],
-                               entry["label"], entry["body"],
-                               head["binary"], args.engine)
         job = {
             "schema": SCHEMA,
-            "job_id": identity,
+            "job_id": "0" * 64,          # replaced below, once the body is set
             "target": {
                 "source_entry": entry["source_entry"],
                 "instance": head["instance"],
                 "label": entry["label"],
                 "module": head["module"],
-                "content": fingerprint(entry["body"]),
+                "top": head["wrapper"],
                 "sentence": entry["body"],
+                "sentence_sha256": contract.sha256_text(entry["body"]),
             },
-            "design": {
-                "files": [{"path": os.path.abspath(f), "sha256": sha256(f)}
-                          for f in args.design],
-                "product": {"path": os.path.abspath(path), "sha256": sha256(path),
-                            "top": head["wrapper"]},
-                "include_paths": args.include, "defines": args.define,
+            "inputs": inputs_for(path, args),
+            "frontend": {
+                "include_order": [os.path.abspath(d) for d in args.include],
+                "defines": args.defines,
                 "systemverilog": not args.verilog,
-                "veval_binary": {"path": args.binary,
-                                 "sha256": head["binary"]},
-                "effective_config": (os.path.abspath(args.effective_config)
-                                     if args.effective_config else None),
-                "boundary": {"top": head["boundary"],
-                             "spec": head["boundary_spec"]},
-                "depth": int(head["depth"]) if head["depth"] else None,
             },
             "premises": premises_for(entry, assumes, head),
             "setup": {
-                "clock": entry["clock"], "clock_edge": entry["clock_edge"],
+                "clock": entry["clock"],
+                "clock_edge": entry["clock_edge"],
+                "clock_model": clock_model_of(entry, assumes),
                 "reset": reset_of(head, entries),
             },
-            "engine": {
-                "name": args.engine,
-                "solver": args.solver,
-                "method": args.method,
-                "timeout_s": args.timeout,
-                "memory_gb": args.memory,
-                "ladder": [list(s) for s in json.loads(args.ladder)],
+            "engine": engine,
+            "provenance": {
+                "veval_binary_sha256": head["binary"],
+                "effective_config": {
+                    "path": (os.path.abspath(args.effective_config)
+                             if args.effective_config else None),
+                    "sha256": (sha256(args.effective_config)
+                               if args.effective_config else None),
+                },
+                "generator": GENERATOR,
+                "defaults_applied": list(applied),
             },
-            "work_dir": os.path.abspath(os.path.join(args.work, identity)),
         }
+        # THE IDENTITY IS TAKEN LAST, over everything above. It is not a
+        # summary of the target's name: two Jobs that differ only in a
+        # premise, a solver or one byte of one design file get different
+        # identities, which is what review R3 asked for.
+        job["job_id"] = contract.job_id(job)
         jobs.append(job)
     return jobs, skipped
 
 
-REQUIRED = [
-    ("schema",), ("job_id",), ("target", "source_entry"), ("target", "instance"),
-    ("target", "label"), ("target", "module"), ("target", "content"),
-    ("target", "sentence"), ("design", "files"), ("design", "product"),
-    ("design", "systemverilog"), ("premises",), ("setup", "clock"),
-    ("setup", "reset"), ("engine", "name"), ("engine", "timeout_s"),
-    ("engine", "memory_gb"), ("work_dir",),
-]
-
-
 def validate(job):
-    """Every field a backend needs, present and not None. Missing is an error."""
-    missing = []
-    for path in REQUIRED:
-        node = job
-        for key in path:
-            if not isinstance(node, dict) or key not in node:
-                node = None
-                break
-            node = node[key]
-        if node is None:
-            missing.append(".".join(path))
-    if job.get("schema") != SCHEMA:
-        missing.append("schema != " + SCHEMA)
-    return missing
+    """The contract module's rules, not a second list kept in step by hand.
+
+    Returns a list of "path: reason" lines, empty when the Job is valid.
+    Identity is checked here too, because a generator that writes a job_id
+    its own body does not hash has produced a file nobody can trust.
+    """
+    broken = ["%s: %s" % (e["path"] or "<document>", e["reason"])
+              for e in contract.validate_job(job)]
+    if not broken:
+        recomputed = contract.job_id(job)
+        if recomputed != job["job_id"]:
+            broken.append("job_id: %s does not match the body, which hashes "
+                          "to %s" % (job["job_id"], recomputed))
+    return broken
 
 
 def main():
@@ -299,19 +406,33 @@ def main():
     parser.add_argument("--out", required=True, help="the product directory")
     parser.add_argument("--log", help="the run's log directory")
     parser.add_argument("--design", action="append", default=[], required=True)
-    parser.add_argument("--work", required=True)
-    parser.add_argument("--jobs", help="where the job files go (default <work>/jobs)")
+    parser.add_argument("--harness", action="append", default=[],
+                        help="a testbench or driver compiled with the design")
+    parser.add_argument("--include-file", action="append", default=[],
+                        dest="include_file", metavar="FILE",
+                        help="an include the design pulls in; its contents "
+                             "enter the Job's identity like any other input")
+    parser.add_argument("--jobs", required=True,
+                        help="where the job files go")
     # `fake' is the controlled test backend of S5 (scripts/engines/fake.py).
     # It is offered here so that a Job aimed at it carries `fake' in its
     # identity rather than borrowing another backend's name.
     parser.add_argument("--engine", default="sby",
                         choices=("sby", "ebmc", "fake"))
     parser.add_argument("--solver", default=None,
-                        help="backend-specific; the backend validates it")
-    parser.add_argument("--method", default=None)
-    parser.add_argument("--timeout", type=float, default=60.0)
-    parser.add_argument("--memory", type=float, default=32.0)
-    parser.add_argument("--ladder", default='[["prove_d5","prove",5]]')
+                        help="the SMT solver, for methods that take one; "
+                             "`--solver none' writes null explicitly")
+    parser.add_argument("--method", default=None,
+                        help="the engine path to run (sby: smtbmc, abc pdr; "
+                             "ebmc: k-induction, bmc, aig, bdd)")
+    parser.add_argument("--timeout", type=float, default=None, metavar="S",
+                        help="the total limit for one attempt. Omitted means "
+                             "NO total limit, and the Job records null; no "
+                             "default is invented (spec 6.1)")
+    parser.add_argument("--memory", type=float, default=None)
+    parser.add_argument("--ladder",
+                        default='[["prove_d5","prove",5,null]]',
+                        help='[[name, mode, depth, cap_s|null], ...]')
     parser.add_argument("--include", action="append", default=[])
     parser.add_argument("--define", action="append", default=[])
     parser.add_argument("--verilog", action="store_true")
@@ -323,6 +444,16 @@ def main():
                              "job, under the tool's own rule")
     args = parser.parse_args()
 
+    # `--solver none' is how a caller says "this method takes none" without
+    # the shell's empty string being mistaken for "unset".
+    args.solver_given = args.solver is not None
+    if args.solver in ("none", "null"):
+        args.solver = None
+    args.defines = {}
+    for define in args.define:
+        name, _, value = define.partition("=")
+        args.defines[name] = value
+
     args.effective_config = None
     if args.log:
         candidate = os.path.join(args.log, "effective_config.json")
@@ -333,7 +464,7 @@ def main():
     if not products:
         raise SystemExit("no *_spec.sv under %s" % args.out)
 
-    jobs_dir = args.jobs or os.path.join(args.work, "jobs")
+    jobs_dir = args.jobs
     os.makedirs(jobs_dir, exist_ok=True)
 
     everything, skipped = [], []
@@ -384,22 +515,23 @@ def main():
     for job in everything:
         broken = validate(job)
         if broken:
-            raise SystemExit("job %s is missing %s"
-                             % (job["job_id"], ", ".join(broken)))
-        with open(os.path.join(jobs_dir, job["job_id"] + ".json"), "w") as handle:
-            json.dump(job, handle, indent=1)
+            raise SystemExit("job %s does not satisfy %s:\n  %s"
+                             % (job["job_id"], SCHEMA, "\n  ".join(broken)))
+        contract.atomic_write_json(
+            os.path.join(jobs_dir, job["job_id"] + ".json"), job)
 
     index = {
-        "schema": "consflow-job-index/1",
+        "schema": contract.INDEX_SCHEMA,
         "products": [os.path.abspath(os.path.join(args.out, n)) for n in products],
-        "jobs": [{"job_id": j["job_id"], "file": j["job_id"] + ".json",
+        "jobs": [{"job_id": j["job_id"],
+                  "job_id_short": contract.short_id(j["job_id"]),
+                  "file": j["job_id"] + ".json",
                   "source_entry": j["target"]["source_entry"],
                   "instance": j["target"]["instance"],
                   "label": j["target"]["label"]} for j in everything],
         "skipped": skipped,
     }
-    with open(os.path.join(jobs_dir, "index.json"), "w") as handle:
-        json.dump(index, handle, indent=1)
+    contract.atomic_write_json(os.path.join(jobs_dir, "index.json"), index)
     print("%d job(s), %d skipped -> %s" % (len(everything), len(skipped), jobs_dir))
     return 0
 

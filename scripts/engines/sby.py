@@ -92,7 +92,13 @@ def run(job, deadline, work_dir):
         "defines": job["design"].get("defines", []),
         "systemverilog": job["design"].get("systemverilog", True),
         "wall_limit_s": int(engine["timeout_s"]),
-        "wall_remaining_s": max(1, int(deadline - time.time())),
+        # MONOTONIC. `deadline' is measured on time.monotonic(), which
+        # shares no origin with time.time(); subtracting one from the
+        # other produces a number with no meaning. null when the Job set
+        # no total limit -- U2 replaces this one-shot value with the
+        # per-rung remaining time the budget protocol owes each stage.
+        "wall_remaining_s": (None if deadline is None
+                             else max(1, int(deadline - time.monotonic()))),
         "address_space_bytes": int(engine["memory_gb"] * 1024 ** 3),
         "oss_cad_bin": oss_bin,
         "engines": line,
@@ -110,7 +116,8 @@ def run(job, deadline, work_dir):
                "cell", "--request", request_path]
     try:
         done = subprocess.run(command, capture_output=True, text=True,
-                              timeout=max(5, deadline - time.time()))
+                              timeout=(None if deadline is None
+                                       else max(5, deadline - time.monotonic())))
     except subprocess.TimeoutExpired:
         return RawOutcome(
             status="adapter-timeout", adapter_status="deadline",
