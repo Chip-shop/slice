@@ -65,8 +65,8 @@ def base_job(work):
     subprocess.run(
         [sys.executable, GENERATOR, "--out", out, "--log", log,
          "--design", os.path.join(ROOT, "test/tools/sby_unit_design.v"),
-         "--work", os.path.join(work, "attempts"), "--jobs", jobs,
-         "--engine", "fake", "--whole-design", "sby_unit.u_dut"],
+         "--jobs", jobs, "--engine", "fake",
+         "--whole-design", "sby_unit.u_dut"],
         check=True, capture_output=True, text=True, timeout=300, cwd=ROOT)
     with open(os.path.join(jobs, "index.json")) as handle:
         index = json.load(handle)
@@ -84,17 +84,18 @@ def attempt(work, job, mode, timeout=None, memory=None):
         job["engine"]["timeout_s"] = timeout
     if memory is not None:
         job["engine"]["memory_gb"] = memory
-    job["work_dir"] = os.path.join(work, "run-" + mode)
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import consflow_contract as contract
+    job["job_id"] = contract.job_id(job)
     path = os.path.join(work, "job-%s.json" % mode)
-    with open(path, "w") as handle:
-        json.dump(job, handle)
+    contract.atomic_write_json(path, job)
     # A SMALL SLACK, because this suite is about the deadline itself. In
     # production the slack pays for elaboration and synthesis; here the
     # "engine" is a one-line program and waiting 120 s to watch a 2-second
     # budget expire would test patience rather than reaping.
     done = subprocess.run(
         [sys.executable, ADAPTER, "run", "--job", path,
-         "--deadline-slack", "5"],
+         "--out", os.path.join(work, "root")],
         capture_output=True, text=True, timeout=600, cwd=ROOT)
     if done.returncode != 0:
         raise SystemExit("the ADAPTER itself exited %d on mode %s -- its exit "
@@ -114,7 +115,7 @@ def main():
 
         print("== A. the six behaviours")
         expected = {
-            "bounded":     ("decided", "bounded-clean", None),
+            "bounded":     ("completed", "bounded-clean", None),
             "unsupported": ("unsupported", None, None),
             "not-run":     ("not-run", None, None),
             "exit":        ("error", None, None),
@@ -128,17 +129,18 @@ def main():
                    result["verdict_reason"]) == (outcome, verdict, reason),
                   "%-11s -> %s/%s" % (mode, result["outcome"],
                                       result["verdict"]))
-        check(results["bounded"]["bound"] == 7,
+        check(results["bounded"]["evidence"]["bound"]["value"] == 7,
               "and a bounded-clean carries its bound: %s"
-              % results["bounded"]["bound"])
+              % results["bounded"]["evidence"]["bound"])
         check("exited 0 and printed" in
-              (results["silent"]["raw"]["backend_detail"] or ""),
+              (results["silent"]["evidence"]["raw_detail"] or ""),
               "a process that exits 0 and says nothing is an adapter error "
               "with that as its reason: %r"
-              % results["silent"]["raw"]["backend_detail"])
-        check(results["exit"]["raw"]["adapter_status"] == "exit=3",
+              % results["silent"]["evidence"]["raw_detail"])
+        check("exit=3" in (results["exit"]["evidence"]["raw_detail"] or "")
+              or "exited 3" in (results["exit"]["evidence"]["raw_detail"] or ""),
               "and a non-zero exit keeps the code: %s"
-              % results["exit"]["raw"]["adapter_status"])
+              % results["exit"]["evidence"]["raw_detail"])
 
         print("\n== B. not one of them is a verdict (A3)")
         wrong = [m for m, r in results.items()
@@ -156,7 +158,7 @@ def main():
         result = attempt(work, job, "sleep", timeout=2)
         elapsed = time.time() - started
         results["sleep"] = result
-        check(result["outcome"] == "decided" and
+        check(result["outcome"] == "completed" and
               result["verdict"] == "unknown" and
               result["verdict_reason"] == "timeout",
               "a process that runs past its deadline -> unknown/timeout, "
@@ -167,12 +169,14 @@ def main():
         check(elapsed < 60,
               "and the adapter came back at its own deadline rather than "
               "waiting out the child's hour: %.1f s" % elapsed)
-        check(result["attempt"]["limits"]["adapter_deadline_s"] < 20,
-              "the deadline it used is recorded: %.1f s"
-              % result["attempt"]["limits"]["adapter_deadline_s"])
-        check("reaped" in (result["raw"]["backend_detail"] or ""),
-              "the reason says the group was reaped: %r"
-              % result["raw"]["backend_detail"])
+        check(result["timing"]["budget_s"] == 2.0 and
+              result["limits"]["wall_s"] == 2.0,
+              "the budget it used is recorded: %s s"
+              % result["timing"]["budget_s"])
+        reaped = result["timing"]["cleanup"]["reaped"]
+        check(reaped and all(row["survivors"] == [] for row in reaped),
+              "the cleanup record shows the whole session reaped: %s"
+              % [row["status"] for row in (reaped or [])])
         # The child asked for an hour. If the group had leaked, it would still
         # be running now.
         stray = subprocess.run(
@@ -188,30 +192,32 @@ def main():
               "a process the kernel kills for its address space is an ERROR "
               "with no verdict, not an undecided obligation (%s/%s)"
               % (result["outcome"], result["verdict"]))
-        check("address space" in (result["raw"]["backend_detail"] or ""),
-              "and the reason says so: %r" % result["raw"]["backend_detail"])
-        limits = result["attempt"]["limits"]
-        check(limits["memory_bytes"] == int(0.25 * 1024 ** 3),
+        check("address space" in (result["evidence"]["raw_detail"] or ""),
+              "and the reason says so: %r" % result["evidence"]["raw_detail"])
+        limits = result["limits"]["memory_bytes"]
+        check(limits["requested"] == int(0.25 * 1024 ** 3),
               "the cap enforced is the Job's number: %d bytes"
-              % limits["memory_bytes"])
-        check(limits["memory_scope"].startswith("per-process"),
+              % limits["requested"])
+        check(limits["applied"].startswith("applied: RLIMIT_AS"),
               "and the record says what the cap is a cap ON -- RLIMIT_AS is "
               "per process, and every descendant inherits its own copy; it "
-              "is not a cap on the tree's total: %r" % limits["memory_scope"])
+              "is not a cap on the tree's total: %r" % limits["applied"])
 
         print("\n== E. the evidence survives every failure")
         for mode, result in sorted(results.items()):
-            check(result["job_id"] == job["job_id"],
-                  "%s: the result is bound to the Job it came from" % mode)
+            check(result["identity"]["job_id"] and
+                  result["identity"]["attempt_id"] in result["attempt_dir"],
+                  "%s: the result is bound to the Job and the attempt it "
+                  "came from" % mode)
             check(result["target"] == job["target"],
                   "%s: and carries the target back unchanged" % mode)
-            check(result["raw"]["backend_status"],
+            check(result["evidence"]["raw_status"],
                   "%s: the backend's own word is kept: %r"
-                  % (mode, result["raw"]["backend_status"]))
-            check(result["attempt"]["started_at"] and
-                  result["attempt"]["finished_at"],
+                  % (mode, result["evidence"]["raw_status"]))
+            check(result["timing"]["started_utc"] and
+                  result["timing"]["finished_utc"],
                   "%s: start and finish are recorded even on a failure" % mode)
-            check(result["engine"]["command"],
+            check(result["toolchain"]["commands"],
                   "%s: and the command that ran" % mode)
             logs = result["raw"]["logs"]
             check(logs and all(os.path.exists(p) for p in logs),

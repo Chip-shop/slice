@@ -111,7 +111,19 @@ def run(context):
                   limits=limits,
                   peak_memory=peak_from_time_file(time_path),
                   extra={"mode": mode, "returncode": returncode,
-                         "reaped": reaped, "cap_s": cap})
+                         "reaped": reaped, "cap_s": cap,
+                         # THE SAME EVIDENCE SHAPE A REAL RUNG PRODUCES. The
+                         # verdict grammar takes a bound only from a
+                         # completed prefix with a source, and this backend
+                         # is held to that rule like any other: the `bounded'
+                         # mode reports a bmc rung that passed, so the bound
+                         # has somewhere to come from.
+                         "stage_records": (
+                             [{"stage": "fake_bmc", "mode": "bmc", "depth": 7,
+                               "status": "PASS", "engines": "fake",
+                               "wall_limit_s": cap, "wall_s": None,
+                               "engine_detail": {"mode": "bmc", "depth": 7}}]
+                             if mode == "bounded" else [])})
 
     if timed_out:
         return RawOutcome(

@@ -76,8 +76,8 @@ def run(work):
     done = subprocess.run(
         [sys.executable, GENERATOR, "--out", out, "--log", log,
          "--design", os.path.join(ROOT, "test/tools/sby_unit_design.v"),
-         "--work", os.path.join(work, "attempts"), "--jobs", jobs,
-         "--engine", "sby", "--solver", "boolector",
+         "--jobs", jobs, "--engine", "sby", "--solver", "boolector",
+         "--timeout", "180",
          "--whole-design", "sby_unit.u_dut"],
         capture_output=True, text=True, timeout=300, cwd=ROOT)
     if done.returncode != 0:
@@ -89,10 +89,11 @@ def run(work):
             for row in index["jobs"] if row["instance"] == INSTANCE}
 
 
-def adapt(path, extra=()):
+def adapt(path, out, extra=()):
     environment = dict(os.environ, OSS_CAD_BIN=OSS)
     done = subprocess.run(
-        [sys.executable, ADAPTER, "run", "--job", path] + list(extra),
+        [sys.executable, ADAPTER, "run", "--job", path, "--out", out]
+        + list(extra),
         capture_output=True, text=True, timeout=900, cwd=ROOT, env=environment)
     if done.returncode != 0:
         raise SystemExit("adapter exited %d on %s:\n%s"
@@ -113,25 +114,29 @@ def main():
 
     with tempfile.TemporaryDirectory() as work:
         jobs = run(work)
+        root = os.path.join(work, "root")
         check(sorted(jobs) == ["p_clear_zeroes", "p_hold_two",
                                "p_stream_eventually", "p_stream_sets"],
               "four Jobs at u_pe, the four sby_unit.sv hand-computes: %s"
               % sorted(jobs))
-        results = {label: adapt(path) for label, path in jobs.items()}
+        results = {label: adapt(path, root)
+                   for label, path in jobs.items()}
 
-        print("\n== A. the two decided answers (A2)")
+        print("\n== A. the two completed answers (A2)")
         proved = results["p_clear_zeroes"]
-        check(proved["outcome"] == "decided" and proved["verdict"] == "proved",
+        check(proved["outcome"] == "completed" and
+              proved["verdict"] == "proved",
               "p_clear_zeroes: the clear arm has priority, so sby closes it "
               "unbounded -- outcome %s, verdict %s"
               % (proved["outcome"], proved["verdict"]))
-        check("temporal induction" in (proved["evidence"]["method"] or ""),
-              "and the method is named: %r" % proved["evidence"]["method"])
-        check(proved["bound"] is None,
+        check(proved["evidence"]["method_token"] == "temporal-induction",
+              "and the method is an audited token: %r"
+              % proved["evidence"]["method_token"])
+        check(proved["evidence"]["bound"]["value"] is None,
               "with no bound, because an unbounded proof does not have one")
 
         refuted = results["p_stream_sets"]
-        check(refuted["outcome"] == "decided" and
+        check(refuted["outcome"] == "completed" and
               refuted["verdict"] == "refuted",
               "p_stream_sets: the leaf sets the accumulator to `elem', which "
               "the boundary says nothing about -- outcome %s, verdict %s"
@@ -145,29 +150,29 @@ def main():
         print("\n== B. the evidence a Result carries")
         for label, result in (("p_clear_zeroes", proved),
                               ("p_stream_sets", refuted)):
-            engine = result["engine"]
-            check(engine["command"] and "sby_engine.py" in " ".join(
-                      engine["command"]),
+            check(result["toolchain"]["commands"] and
+                  "sby_engine.py" in " ".join(
+                      result["toolchain"]["commands"][0]),
                   "%s: the command that ran is recorded" % label)
-            check("SBY v" in (engine["version"] or "") and
-                  "Yosys" in (engine["version"] or ""),
+            check("SBY v" in (result["toolchain"]["versions"]["engine"] or "")
+                  and "Yosys" in
+                  (result["toolchain"]["versions"]["engine"] or ""),
                   "%s: with the engine's own version strings" % label)
-            check(engine["requested_solver"] == "boolector" and
-                  engine["effective_solver"] == "boolector" and
-                  engine["solver_substituted"] is False,
+            check(result["config"]["requested"]["solver"] == "boolector" and
+                  result["config"]["effective"]["solver"] == "boolector",
                   "%s: the solver asked for is the solver used" % label)
-            attempt = result["attempt"]
-            check(attempt["started_at"] and attempt["finished_at"],
+            timing = result["timing"]
+            check(timing["started_utc"] and timing["finished_utc"],
                   "%s: start and finish are recorded" % label)
-            check(attempt["elapsed_s"].get("stages") is not None and
-                  "total" in attempt["elapsed_s"],
+            check(timing["phases"] and timing["stages"],
                   "%s: the elapsed time is a BREAKDOWN, not one number: %s"
-                  % (label, sorted(attempt["elapsed_s"])))
-            check(attempt["limits"]["wall_scope"] == "attempt" and
-                  attempt["limits"]["memory_scope"].startswith("per-process"),
+                  % (label, sorted(timing["phases"])))
+            check(result["limits"]["memory_bytes"]["applied"].startswith(
+                      "applied") and result["limits"]["wall_s"] == 180.0,
                   "%s: the budget says what it is the budget OF: %s"
-                  % (label, attempt["limits"]))
-            check(attempt["peak_memory"]["measure"] == "max-single-process",
+                  % (label, result["limits"]))
+            check(result["resources"]["peak_memory"]["measure"] ==
+                  "max-single-process",
                   "%s: and the peak memory says which measure it is -- the "
                   "largest single process, not the sum over the tree"
                   % label)
@@ -177,7 +182,8 @@ def main():
             check(result["raw"]["logs"] and
                   all(os.path.exists(p) for p in result["raw"]["logs"]),
                   "%s: and every log path points at a file" % label)
-            check(result["job_id"] in attempt["work_dir"],
+            check(result["identity"]["job_id"] and
+                  result["identity"]["attempt_id"] in result["attempt_dir"],
                   "%s: the result is bound to its attempt directory" % label)
 
         print("\n== C. the two non-verdicts (Astra R2)")
@@ -190,32 +196,34 @@ def main():
             check(result["verdict"] is None,
                   "%s: and there is NO verdict; it must not be counted as an "
                   "undecided obligation" % label)
-            check(quote in (result["outcome_reason"] or ""),
+            check(quote in (result["reason"]["text"] or ""),
                   "%s: the refusal quotes the construct by name: %r"
-                  % (label, result["outcome_reason"]))
-            check(result["raw"]["backend_status"] == "refused-by-translator",
-                  "%s: and the backend's own word survives in `raw'" % label)
+                  % (label, (result["reason"]["text"] or "")[:60]))
+            check(result["evidence"]["raw_status"] == "refused-by-translator",
+                  "%s: and the backend's own word survives in `evidence'"
+                  % label)
 
         print("\n== D. the refutation stands on its audit")
-        check(refuted["premise_audit"] == {"checked": True,
-                                           "outcome": "all-premises-hold"},
-              "the premise audit ran and passed: %s"
-              % refuted["premise_audit"])
-        check(refuted["raw"]["backend_status"] == "refuted",
-              "and the backend's own word is kept beside the published one")
+        check(refuted["evidence"]["raw_status"] == "refuted",
+              "the backend's own word is kept beside the published one")
         # THE WITHHOLDING RULE, exercised on the mapping rather than by
         # breaking a corpus: an audit that did not pass turns the same raw
         # answer into an unknown, and the raw answer is not deleted.
         sys.path.insert(0, os.path.join(ROOT, "scripts"))
-        import engine_adapter
+        from engines import verdict as verdicts
         from engines.raw import RawOutcome
         for audit in (None, {"checked": False, "outcome": None},
                       {"checked": True, "outcome": "premise-false-on-trace"}):
-            raw = RawOutcome(status="refuted", detail="…", premise_audit=audit)
-            outcome, verdict, reason, withheld = engine_adapter.apply_audit(
-                "sby", "decided", "refuted", None, raw)
-            check(verdict == "unknown" and reason == "inconclusive" and
-                  withheld,
+            raw = RawOutcome(status="refuted", detail="...",
+                             premise_audit=audit,
+                             extra={"stage_records": [
+                                 {"stage": "s", "mode": "prove", "depth": 5,
+                                  "status": "FAIL", "engines": "smtbmc boolector",
+                                  "engine_detail": {}}]})
+            decision = verdicts.decide("sby", raw)
+            decision, withheld = verdicts.apply_audit(decision, raw)
+            check(decision.verdict == "unknown" and
+                  decision.verdict_reason == "inconclusive" and withheld,
                   "an audit that says %r withholds the refutation: %s"
                   % (audit, withheld))
 
@@ -223,20 +231,20 @@ def main():
         with open(jobs["p_clear_zeroes"]) as handle:
             job = json.load(handle)
         job["engine"]["solver"] = "mathsat"
-        job["work_dir"] = os.path.join(work, "mathsat")
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import consflow_contract as contract
+        job["job_id"] = contract.job_id(job)
         path = os.path.join(work, "mathsat-job.json")
-        with open(path, "w") as handle:
-            json.dump(job, handle)
-        result = adapt(path)
+        contract.atomic_write_json(path, job)
+        result = adapt(path, root)
         check(result["outcome"] == "unsupported" and result["verdict"] is None,
               "asking for a solver sby does not accept is `unsupported' with "
               "no verdict: %s / %s" % (result["outcome"], result["verdict"]))
-        check(result["engine"]["solver_substituted"] is False and
-              result["engine"]["effective_solver"] is None,
+        check(result["toolchain"]["commands"] == [],
               "and nothing was run in its place")
-        check("mathsat" in (result["outcome_reason"] or ""),
+        check("mathsat" in (result["reason"]["text"] or ""),
               "the reason names what was asked for: %r"
-              % result["outcome_reason"])
+              % (result["reason"]["text"] or "")[:80])
 
     print("\n%d checks passed, %d failed" % (passes, len(failures)))
     for what in failures:

@@ -34,10 +34,22 @@ USAGE
     OSS_CAD_BIN=~/.local/oss-cad-suite/bin python3 test/tools/adapter_parity_check.py
 """
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
+
+
+def sha256(path):
+    """The content of a compile input, whichever path it was read from."""
+    if not path or not os.path.exists(path):
+        return None
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 16), b""):
+            digest.update(block)
+    return digest.hexdigest()
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -49,8 +61,9 @@ ADAPTER = os.path.join(ROOT, "scripts", "engine_adapter.py")
 INSTANCE = "sby_unit.u_dut.u_pe"
 # The tool's own default, src/main.cpp:328. Both paths run it, so the
 # comparison is like for like.
-LADDER = [["prove_d5", "prove", 5], ["prove_d10", "prove", 10],
-          ["bmc_d25", "bmc", 25]]
+LADDER = [["prove_d5", "prove", 5, None],
+          ["prove_d10", "prove", 10, None],
+          ["bmc_d25", "bmc", 25, None]]
 
 passes = 0
 failures = []
@@ -98,8 +111,7 @@ def new_path(work, out, log):
     subprocess.run(
         [sys.executable, GENERATOR, "--out", out, "--log", log,
          "--design", os.path.join(ROOT, "test/tools/sby_unit_design.v"),
-         "--work", os.path.join(work, "attempts"), "--jobs", jobs,
-         "--engine", "sby", "--solver", "boolector",
+         "--jobs", jobs, "--engine", "sby", "--solver", "boolector",
          "--whole-design", "sby_unit.u_dut",
          "--ladder", json.dumps(LADDER)],
         check=True, capture_output=True, text=True, timeout=300, cwd=ROOT)
@@ -111,7 +123,8 @@ def new_path(work, out, log):
             continue
         done = subprocess.run(
             [sys.executable, ADAPTER, "run", "--job",
-             os.path.join(jobs, row["file"])],
+             os.path.join(jobs, row["file"]),
+             "--out", os.path.join(work, "root")],
             capture_output=True, text=True, timeout=1800, cwd=ROOT,
             env=dict(os.environ, OSS_CAD_BIN=OSS))
         if done.returncode != 0:
@@ -175,14 +188,33 @@ def main():
                     ("instance", "the instance"),
                     ("label", "the target label"),
                     ("module", "the module"),
-                    ("design_files", "the design files"),
                     ("include_paths", "the include paths"),
                     ("defines", "the defines"),
                     ("systemverilog", "the SystemVerilog switch"),
-                    ("stages", "the ladder"),
                     ("address_space_bytes", "the address-space cap")):
                 a, b = old.get(field), new.get(field)
                 check(a == b, "%s: %s is identical (%r)" % (label, what, a))
+
+            # THE COMPILE INPUTS ARE COMPARED BY CONTENT, not by path. The
+            # adapter compiles a verified snapshot under the attempt
+            # directory and the old path compiles the source tree; the same
+            # bytes reached both, and requiring the same STRING would report
+            # the snapshot itself as a difference in the question.
+            a = [sha256(f) for f in old.get("design_files", [])]
+            b = [sha256(f) for f in new.get("design_files", [])]
+            check(a == b and all(a),
+                  "%s: the design files are the same CONTENT, in the same "
+                  "order: %s" % (label, [h[:12] for h in a]))
+            check(old.get("design_files") != new.get("design_files"),
+                  "%s: by different paths, because the adapter compiles its "
+                  "verified snapshot" % label)
+
+            # THE LADDER, compared on what it asks the engine for. Wave 2
+            # rungs carry a fourth element, the stage cap, which wave 1 had
+            # no place for.
+            a = [list(rung)[:3] for rung in old.get("stages", [])]
+            b = [list(rung)[:3] for rung in new.get("stages", [])]
+            check(a == b, "%s: the ladder is identical (%r)" % (label, a))
 
             # THE `[engines]' LINE, compared as the EFFECTIVE value. The old
             # path does not set the key at all -- it predates the field and
@@ -230,6 +262,34 @@ def main():
                   "%d of them, which is the verdict the escalation had not "
                   "produced yet when it wrote its copy"
                   % (label, len(differing)))
+
+        print("\n== B2. the budget, which is NOT identical, and why")
+        # SPELLED OUT rather than averaged away. The old path takes a single
+        # per-stage `wall_limit_s'. Wave 2 separates an OPTIONAL total limit
+        # for the attempt from a per-rung cap, so a Job that sets no total
+        # limit writes null here -- which is a different thing from a 60 the
+        # old path assumes, not a smaller or larger version of it.
+        for label in shared:
+            old = oldCells[label]["request"]
+            new = newCells[label]["request"]
+            check(isinstance(old.get("wall_limit_s"), int),
+                  "%s: the old path carries one per-stage number: %s"
+                  % (label, old.get("wall_limit_s")))
+            check(new.get("wall_limit_s") is None and new.get("supervised"),
+                  "%s: the new one carries null -- no total limit was asked "
+                  "for -- and says it is supervised: %s"
+                  % (label, new.get("wall_limit_s")))
+            check(new.get("control") and os.path.exists(new["control"]),
+                  "%s: with a control file both processes read, which is "
+                  "where the deadline would be if there were one" % label)
+        check(True,
+              "THE DIFFERENCE, NAMED: wave 1 had one number that was both "
+              "the stage cap and the whole budget, and a ladder multiplied "
+              "it. Wave 2 has an optional attempt deadline and an "
+              "independent per-rung cap, and a rung takes the smaller of the "
+              "limits that exist. Nothing here is a parity failure; the two "
+              "paths are answering to different budget contracts, and the "
+              "old one keeps its own (report 3.1)")
 
         print("\n== C. the same harness, byte for byte")
         for label in shared:

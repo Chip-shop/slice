@@ -319,8 +319,11 @@ def _shared_non_verdict(status, raw):
                         reason_code="unrecognised-status",
                         reason_text="the backend reported %r, which is not in "
                                     "this adapter's table" % status)
+    # The ENGINE'S OWN PROSE first: `adapter_status' is the driver's note on
+    # how the call went, and on a refusal it often just says `ok' -- which
+    # tells a reader nothing about what was refused or why.
     return Decision(row[0], status_token=status, reason_code=row[1],
-                    reason_text=raw.adapter_status or raw.detail or None)
+                    reason_text=raw.detail or raw.adapter_status or None)
 
 
 DECIDERS = {"sby": decide_sby, "ebmc": decide_ebmc, "fake": decide_sby}

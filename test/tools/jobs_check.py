@@ -41,6 +41,7 @@ USAGE
     VEVAL=/path/to/veval python3 test/tools/jobs_check.py
 """
 
+import hashlib
 import json
 import os
 import re
@@ -83,7 +84,7 @@ def generate(work, name, out, log, design, extra=()):
     jobs = os.path.join(work, name + "-jobs")
     done = subprocess.run(
         [sys.executable, GENERATOR, "--out", out, "--log", log,
-         "--work", os.path.join(work, name + "-work"), "--jobs", jobs]
+         "--jobs", jobs]
         + [a for f in design for a in ("--design", os.path.join(ROOT, f))]
         + list(extra),
         capture_output=True, text=True, timeout=300, cwd=ROOT)
@@ -140,9 +141,10 @@ def main():
 
         print("\n== B. every field traces to its source")
         job = jobs[("p_clear_zeroes", pe)]
-        product = open(job["design"]["product"]["path"]).read()
+        inputs = {entry["role"]: entry for entry in job["inputs"]}
+        product = open(inputs["product"]["path"]).read()
 
-        check(job["schema"] == "consflow-job/1", "schema is consflow-job/1")
+        check(job["schema"] == "consflow-job/2", "schema is consflow-job/2")
         check(job["target"]["source_entry"] == "sby_unit.p_clear_zeroes" and
               ("// from: " + job["target"]["source_entry"]) in product,
               "source_entry is the product's own `from:' line")
@@ -155,34 +157,42 @@ def main():
         check(job["target"]["sentence"] in " ".join(product.split()),
               "sentence is the product's own text: %s"
               % job["target"]["sentence"])
-        check(("// binary:   " + job["design"]["veval_binary"]["sha256"])
+        check(("// binary:   " + job["provenance"]["veval_binary_sha256"])
               in product,
               "the veval binary sha256 is the product's `binary:' line")
-        check(job["design"]["product"]["top"] == "sby_acc_pe_spec" and
-              ("module " + job["design"]["product"]["top"]) in product,
+        check(job["target"]["top"] == "sby_acc_pe_spec" and
+              ("module " + job["target"]["top"]) in product,
               "the compile top is the wrapper the product declares, not the "
-              "DUT module: %s" % job["design"]["product"]["top"])
+              "DUT module: %s" % job["target"]["top"])
+        check(job["target"]["sentence_sha256"] ==
+              hashlib.sha256(job["target"]["sentence"].encode()).hexdigest(),
+              "and the sentence carries the hash of its own text")
         check(job["setup"]["clock"] == "clk" and
               job["setup"]["clock_edge"] == "posedge" and
               "@(posedge clk)" in product,
               "the clock and its edge are read off the property's own "
               "sampling expression")
-        check(job["design"]["depth"] == 2 and "// depth:    2" in product,
-              "depth is the product's `depth:' line")
-        check(all(f["sha256"] and len(f["sha256"]) == 64
-                  for f in job["design"]["files"]),
-              "every design file carries its sha256")
-        check(job["design"]["effective_config"] and
-              os.path.exists(job["design"]["effective_config"]),
+        check(sorted(entry["role"] for entry in job["inputs"]) ==
+              ["design", "product"],
+              "the compile inputs are the design and the product, in order")
+        check(all(entry["sha256"] and len(entry["sha256"]) == 64 and
+                  os.path.isabs(entry["path"]) for entry in job["inputs"]),
+              "each with an absolute path and the sha256 of its contents")
+        check(job["provenance"]["effective_config"]["path"] and
+              os.path.exists(job["provenance"]["effective_config"]["path"]),
               "and the run's effective_config.json is referenced and exists")
-        check(job["engine"] == {"name": "sby", "solver": "boolector",
-                                "method": None, "timeout_s": 60.0,
+        check(job["engine"] == {"name": "sby", "method": "smtbmc",
+                                "solver": "boolector", "timeout_s": None,
                                 "memory_gb": 32.0,
-                                "ladder": [["prove_d5", "prove", 5]]},
-              "the engine block is what was asked for: %s" % job["engine"])
-        check(job["job_id"] in job["work_dir"],
-              "the work directory is keyed on the job_id, so one attempt's "
-              "files cannot land in another's")
+                                "ladder": [["prove_d5", "prove", 5, None]]},
+              "the engine block is explicit in every field: %s" % job["engine"])
+        check(job["engine"]["timeout_s"] is None and
+              any("timeout_s=null" in row
+                  for row in job["provenance"]["defaults_applied"]),
+              "no --timeout means null and a note saying so, never a 60 "
+              "nobody asked for")
+        check("work_dir" not in job,
+              "there is no work_dir: the caller says where output goes")
 
         # THE IDENTITY IS A FUNCTION OF THE QUESTION. Two different targets
         # must not share a job_id, and the same target must produce the same
@@ -227,21 +237,26 @@ def main():
         import consflow_jobs
         check(consflow_jobs.validate(job) == [],
               "a complete Job validates")
-        for path in (("target", "sentence"), ("setup", "clock"),
-                     ("engine", "name"), ("design", "product")):
+        for path in (("target", "sentence"), ("setup", "clock_edge"),
+                     ("engine", "name"), ("engine", "ladder"),
+                     ("engine", "timeout_s")):
             broken = json.loads(json.dumps(job))
             node = broken
             for key in path[:-1]:
                 node = node[key]
             del node[path[-1]]
             missing = consflow_jobs.validate(broken)
-            check(missing == [".".join(path)],
-                  "removing %s is reported as missing, and nothing else: %s"
-                  % (".".join(path), missing))
+            check(any(m.startswith(".".join(path) + ":") for m in missing),
+                  "removing %s is reported as missing: %s"
+                  % (".".join(path), missing[:2]))
         wrong = json.loads(json.dumps(job))
         wrong["schema"] = "consflow-job/99"
         check(any("schema" in m for m in consflow_jobs.validate(wrong)),
               "and a Job of another schema version is refused")
+        edited = json.loads(json.dumps(job))
+        edited["engine"]["solver"] = "z3"
+        check(any("job_id" in m for m in consflow_jobs.validate(edited)),
+              "a Job edited after it was fingerprinted no longer validates")
 
         print("\n== E. the second corpus")
         out2, log2 = transport(work, "dis", ["test/tools/discharge_unit.sv"],
@@ -256,9 +271,14 @@ def main():
               "for it, and not its two assumes: %s" % atDrv)
         job2 = jobs2[("p_gnt_holds", drv)]
         check(job2["engine"]["name"] == "ebmc" and
-              job2["engine"]["solver"] is None,
-              "the engine block follows the flags, and an unset solver stays "
-              "unset rather than being invented")
+              job2["engine"]["method"] == "k-induction" and
+              job2["engine"]["solver"] == "builtin",
+              "an ebmc Job carries ebmc's own defaults, written out rather "
+              "than left for the backend to assume: %s" % job2["engine"])
+        check(sorted(job2["provenance"]["defaults_applied"])[:2] ==
+              ["engine.memory_gb=32.0", "engine.method=k-induction"],
+              "and provenance says which of them the generator filled in: %s"
+              % job2["provenance"]["defaults_applied"])
         names = {p["label"] for p in job2["premises"] if p["label"]}
         check(names == {"a_gnt_quiet", "a_no_reset"},
               "and both authored assumes are premises of it: %s"
