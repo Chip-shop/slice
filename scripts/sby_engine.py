@@ -746,7 +746,23 @@ def read_command(design_files, systemverilog: bool, include_paths, defines) -> s
     )
 
 
-def write_sby(cell_dir: Path, module: str, read_design: str, stage, wall_limit_s: int) -> Path:
+# The `[engines]' line, and the two shapes it has.
+#
+#   smtbmc <solver>   a bounded/inductive SMT run through yosys-smtbmc, with
+#                     the solver named. boolector is the default and the one
+#                     every published escalation used.
+#   abc <mode>        a bit-level engine -- `abc pdr' is PDR/IC3, unbounded.
+#                     Found through yosys's own bundled `yosys-abc'.
+#
+# Read from the request rather than fixed here (SPEC-engine-adapter S2), and
+# defaulted to the published value so a caller that does not set it -- every
+# existing one, including src/prove/SbyEngine.cpp -- gets the run it got
+# before, byte for byte.
+DEFAULT_ENGINES = "smtbmc boolector"
+
+
+def write_sby(cell_dir: Path, module: str, read_design: str, stage,
+              wall_limit_s: int, engines: str = DEFAULT_ENGINES) -> Path:
     name, mode, depth = stage
     path = cell_dir / (name + ".sby")
     path.write_text(
@@ -755,13 +771,14 @@ def write_sby(cell_dir: Path, module: str, read_design: str, stage, wall_limit_s
         "depth %d\n"
         "timeout %d\n\n"
         "[engines]\n"
-        "smtbmc boolector\n\n"
+        "%s\n\n"
         "[script]\n"
         "read_verilog -sv -formal top.v\n"
         "%s\n"
         "prep -top %s\n\n"
         "[files]\n"
-        "%s\n" % (mode, depth, wall_limit_s, read_design, module, cell_dir / "top.v")
+        "%s\n" % (mode, depth, wall_limit_s, engines, read_design, module,
+                   cell_dir / "top.v")
     )
     return path
 
@@ -789,8 +806,9 @@ def parse_time_file(path: Path) -> dict:
     return out
 
 
-def engine_detail(output: str, mode: str, depth: int) -> dict:
-    detail = {"mode": mode, "depth": depth, "engine": "smtbmc boolector"}
+def engine_detail(output: str, mode: str, depth: int,
+                  engines: str = DEFAULT_ENGINES) -> dict:
+    detail = {"mode": mode, "depth": depth, "engine": engines}
     tries = [int(v) for v in re.findall(r"Trying induction in step (\d+)", output)]
     if "Temporal induction successful" in output:
         detail["induction"] = "successful"
@@ -825,8 +843,16 @@ def engine_detail(output: str, mode: str, depth: int) -> dict:
 
 def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dict) -> dict:
     name, mode, depth = stage
+    # The stage's own limit, and the attempt's remaining time when the caller
+    # passes one (SPEC-engine-adapter, checkpoint 1 Q5). Before this every
+    # stage restarted the budget, so a three-rung ladder could take three
+    # times the number the run was configured with.
     wall = int(request["wall_limit_s"])
-    config = write_sby(cell_dir, module, read_design, stage, wall)
+    remaining = request.get("wall_remaining_s")
+    if remaining is not None:
+        wall = max(1, min(wall, int(remaining)))
+    engines = request.get("engines") or DEFAULT_ENGINES
+    config = write_sby(cell_dir, module, read_design, stage, wall, engines)
     work = cell_dir / (name + ".work")
     stdout_path = cell_dir / (name + ".stdout")
     time_path = cell_dir / (name + ".time")
@@ -880,8 +906,11 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
         "returncode": rc,
         "external_timeout": external_timeout,
         "wall_s": elapsed,
-        "engine_detail": engine_detail(output, mode, depth),
+        "engine_detail": engine_detail(output, mode, depth, engines),
         "config": str(config),
+        "engines": engines,
+        "wall_limit_s": wall,
+        "command": cmd,
         "stdout": str(stdout_path),
         "work_dir": str(work),
         "traces": sorted(str(p) for p in work.rglob("*.vcd")),
@@ -1031,9 +1060,19 @@ def map_verdict(stages, audit, wall_limit_s: int):
     for stage in stages:
         if stage["mode"] == "prove" and stage["status"] == "PASS":
             k = stage["engine_detail"].get("induction_k")
-            return "proved-by-induction", "temporal induction at depth %d" % stage["depth"] + (
-                ", k=%d" % k if k is not None else ""
-            )
+            engine = stage["engine_detail"].get("engine", DEFAULT_ENGINES)
+            # WHICH UNBOUNDED METHOD, named. `mode prove' passing is an
+            # unbounded result whichever engine produced it, but they are not
+            # the same method: smtbmc closes it by temporal induction and
+            # prints the step it closed at, `abc pdr' closes it by PDR and
+            # prints no such thing. Saying "temporal induction" about a PDR
+            # proof describes evidence the log does not contain.
+            if k is not None or engine.startswith("smtbmc"):
+                how = "temporal induction at depth %d" % stage["depth"] + (
+                    ", k=%d" % k if k is not None else "")
+            else:
+                how = "%s, unbounded, at depth %d" % (engine, stage["depth"])
+            return "proved-by-induction", how
     if last["mode"] == "bmc" and last["status"] == "PASS":
         return (
             "bounded-clean-to-K=%d" % last["depth"],
