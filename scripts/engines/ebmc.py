@@ -26,6 +26,8 @@ rule 5, the same rule by a different route).
 import json
 import os
 import re
+import resource
+import signal
 import subprocess
 import time
 
@@ -105,20 +107,20 @@ def run(job, deadline, work_dir):
     # default nobody chose.
     bound = max([int(rung[2]) for rung in engine.get("ladder") or []]
                 or [1])
-    command = [BINARY, job["design"]["product"]["path"]]
-    command += [f["path"] for f in job["design"]["files"]]
-    command += ["--top", top]
+    engine_command = [BINARY, job["design"]["product"]["path"]]
+    engine_command += [f["path"] for f in job["design"]["files"]]
+    engine_command += ["--top", top]
     if job["design"].get("systemverilog", True):
-        command += ["--systemverilog"]
+        engine_command += ["--systemverilog"]
     for path in job["design"].get("include_paths", []):
-        command += ["-I", path]
+        engine_command += ["-I", path]
     for define in job["design"].get("defines", []):
-        command += ["-D", define]
-    command += ["--property", "%s.%s" % (top, job["target"]["label"])]
-    command += ["--bound", str(bound)]
-    command += METHODS[method]
-    command += SOLVERS[requested]
-    command += ["--json-result", result_path, "--vcd", vcd_path]
+        engine_command += ["-D", define]
+    engine_command += ["--property", "%s.%s" % (top, job["target"]["label"])]
+    engine_command += ["--bound", str(bound)]
+    engine_command += METHODS[method]
+    engine_command += SOLVERS[requested]
+    engine_command += ["--json-result", result_path, "--vcd", vcd_path]
 
     # THE SOLVER HAS TO BE FINDABLE. ebmc shells out to `boolector', `z3',
     # `yices' by name, and this repository keeps them in the OSS CAD Suite
@@ -132,14 +134,41 @@ def run(job, deadline, work_dir):
     if os.path.isdir(oss_bin):
         environment["PATH"] = "%s:%s" % (oss_bin, environment.get("PATH", ""))
 
+    # THE SAME RESOURCE ENVELOPE THE OTHER BACKEND HAS (checkpoint 3).
+    # The Result contract asks every attempt to record its limits and a peak
+    # with a stated measure, and the evaluation compares the two backends
+    # under one total resource -- a backend missing both cannot go in that
+    # table. So: `/usr/bin/time -v' for the peak, exactly the tool and the
+    # field sby's cells already use, and RLIMIT_AS for the cap, set the way
+    # scripts/sby_engine.py sets it.
+    time_path = os.path.join(work_dir, "ebmc.time")
+    address_space = int(engine["memory_gb"] * 1024 ** 3)
+
+    def child_limits():
+        os.setsid()
+        if address_space > 0:
+            resource.setrlimit(resource.RLIMIT_AS,
+                               (address_space, address_space))
+
+    command = ["/usr/bin/time", "-v", "-o", time_path] + engine_command
+
     prepared = time.time()
     with open(log_path, "w") as handle:
+        proc = subprocess.Popen(command, stdout=handle,
+                                stderr=subprocess.STDOUT, text=True,
+                                env=environment, preexec_fn=child_limits)
         try:
-            done = subprocess.run(command, stdout=handle,
-                                  stderr=subprocess.STDOUT, text=True,
-                                  timeout=max(5, deadline - time.time()),
-                                  start_new_session=True, env=environment)
+            proc.wait(timeout=max(5, deadline - time.time()))
+            done = proc
         except subprocess.TimeoutExpired:
+            # REAPED, not abandoned: the group goes, not just the process
+            # this one waited on.
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait(timeout=15)
             return RawOutcome(
                 status="adapter-timeout", adapter_status="deadline",
                 detail="the attempt deadline passed while ebmc ran",
@@ -151,6 +180,8 @@ def run(job, deadline, work_dir):
                 elapsed_s={"prepare": round(prepared - started, 3),
                            "total": round(time.time() - started, 3)},
                 limits=_limits(job, bound))
+
+    peak = peak_rss(time_path)
 
     if not os.path.exists(result_path):
         return RawOutcome(
@@ -219,9 +250,8 @@ def run(job, deadline, work_dir):
                    "engine": round(time.time() - prepared, 3),
                    "total": round(time.time() - started, 3)},
         limits=_limits(job, bound),
-        peak_memory={"value_kb": None, "measure": "max-single-process",
-                     "source": "not measured: ebmc is run directly, without "
-                               "/usr/bin/time"},
+        peak_memory={"value_kb": peak, "measure": "max-single-process",
+                     "source": "/usr/bin/time -v (Maximum resident set size)"},
         premise_audit=audit,
         extra={"method": mine.get("proof_via") or _method_name(method),
                "bound": int(bounded.group(1)) if bounded else None,
@@ -258,11 +288,30 @@ def _audit(job, properties):
                       % ", ".join(sorted(wanted))}
 
 
+def peak_rss(path):
+    """`Maximum resident set size' from a `/usr/bin/time -v' file.
+
+    The largest SINGLE PROCESS in the tree, which is what that tool reports
+    and what every published escalation used -- not the sum over the tree.
+    The Result says which measure it is, in `peak_memory.measure'
+    (checkpoint 1 Q6).
+    """
+    if not os.path.exists(path):
+        return None
+    for line in open(path, errors="replace"):
+        if "Maximum resident set size (kbytes):" in line:
+            try:
+                return int(line.rsplit(":", 1)[1].strip())
+            except ValueError:
+                return None
+    return None
+
+
 def _limits(job, bound):
     return {"wall_s": job["engine"]["timeout_s"], "wall_scope": "attempt",
             "bound": bound,
             "memory_bytes": int(job["engine"]["memory_gb"] * 1024 ** 3),
-            "memory_scope": "not enforced: ebmc is run without a cap here"}
+            "memory_scope": "per-process (RLIMIT_AS)"}
 
 
 def _refuse(job, started, why, requested):

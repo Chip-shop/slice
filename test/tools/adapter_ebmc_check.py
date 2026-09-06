@@ -26,6 +26,12 @@ SIX SECTIONS.
      never substituted.
   F  the two backends on one corpus, and the difference NAMED.
 
+  G  the resource envelope, which has to be the same one sby's cells carry:
+     a cap that is the Job's number and actually bites, and a peak with a
+     stated measure.  The evaluation compares the two backends under one
+     total resource, and a backend that records neither cannot go in that
+     table (checkpoint 3).
+
 USAGE
 -----
     python3 test/tools/adapter_ebmc_check.py
@@ -95,6 +101,8 @@ def jobs_for(work, name, sources, top, engine, whole, design=None):
 
 def adapt(work, job, tag, **engine):
     job = json.loads(json.dumps(job))
+    if "memory_gb" in engine:
+        job["engine"]["memory_gb"] = engine.pop("memory_gb")
     job["engine"].update(engine)
     job["work_dir"] = os.path.join(work, "run-" + tag)
     path = os.path.join(work, "job-%s.json" % tag)
@@ -273,6 +281,43 @@ def main():
               "refutable one and differ only on the provable one. Each "
               "backend's compatibility is a column of measurable numbers "
               "rather than a silence (plan S7)")
+
+        print("\n== G. the resource envelope (checkpoint 3)")
+        envelope = adapt(work, jobs[("p_gnt_needs_req", drv)], "envelope",
+                         method="k-induction", memory_gb=32.0,
+                         ladder=[["prove_d5", "prove", 5]])
+        limits = envelope["attempt"]["limits"]
+        check(limits["memory_bytes"] == int(32.0 * 1024 ** 3) and
+              limits["memory_scope"] == "per-process (RLIMIT_AS)",
+              "the cap recorded is the Job's number, and the record says "
+              "what it is a cap ON -- the same words sby's cells use: %s"
+              % {k: limits[k] for k in ("memory_bytes", "memory_scope")})
+        peak = envelope["attempt"]["peak_memory"]
+        check(isinstance(peak["value_kb"], int) and peak["value_kb"] > 0,
+              "a peak is measured rather than left null: %s kB"
+              % peak["value_kb"])
+        check(peak["measure"] == "max-single-process" and
+              "/usr/bin/time -v" in peak["source"],
+              "and it names its measure and its source, so it can be put "
+              "beside sby's number without either being converted: %s"
+              % {k: peak[k] for k in ("measure", "source")})
+        check(envelope["engine"]["command"][:2] == ["/usr/bin/time", "-v"],
+              "which it can, because it is the same tool: %s"
+              % envelope["engine"]["command"][:2])
+
+        # AND THE CAP BITES. A number in a record that nothing enforces is
+        # worse than no number: it reads as a budget that was respected.
+        capped = adapt(work, jobs[("p_gnt_needs_req", drv)], "capped",
+                       method="k-induction", memory_gb=0.004,
+                       ladder=[["prove_d5", "prove", 5]])
+        check(capped["outcome"] == "error" and capped["verdict"] is None,
+              "a cap the run cannot fit in stops it, and that is an ERROR "
+              "with no verdict -- not an undecided obligation (%s/%s)"
+              % (capped["outcome"], capped["verdict"]))
+        check(capped["attempt"]["limits"]["memory_bytes"] ==
+              int(0.004 * 1024 ** 3),
+              "with the cap that was enforced recorded: %d bytes"
+              % capped["attempt"]["limits"]["memory_bytes"])
 
     print("\n%d checks passed, %d failed" % (passes, len(failures)))
     for what in failures:
