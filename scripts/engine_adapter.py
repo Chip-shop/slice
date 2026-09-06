@@ -53,12 +53,17 @@ import argparse
 import importlib
 import json
 import os
+import signal
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import consflow_contract as contract
+from engines import Context
+from engines import config as engine_config
+from engines.attempt import Budget, Supervisor, now as mono
+from engines.raw import best_peak, peak_from_time_file
 
 SCHEMA = contract.RESULT_SCHEMA
 
@@ -177,6 +182,30 @@ def utcnow():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+class Cancelled(Exception):
+    """The attempt was cancelled from outside."""
+
+
+def install_cancel_handler():
+    """TERM means `stop this attempt and write what happened'.
+
+    Raising from the handler is what makes it reach the finalizer: the
+    adapter spends its time inside `proc.wait', and a flag nobody polls would
+    be read only after the wait it was meant to interrupt had finished. The
+    finalizer then reaps the session and writes a Result, so a cancelled
+    attempt leaves a record rather than an empty directory and a solver.
+    """
+
+    def handler(number, frame):                    # noqa: ARG001
+        raise Cancelled("signal %d" % number)
+
+    for number in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(number, handler)
+        except (ValueError, OSError):
+            pass
+
+
 class Attempt:
     """Everything the finalizer can report, filling in as the entry runs.
 
@@ -186,7 +215,8 @@ class Attempt:
     reason, not as a KeyError inside the error handler (spec §7).
     """
 
-    def __init__(self, t0, attempt_id, attempt_dir, request_path):
+    def __init__(self, t0, attempt_id, attempt_dir, request_path,
+                 cleanup_margin=2.0):
         self.t0 = t0
         self.started_utc = utcnow()
         self.attempt_id = attempt_id
@@ -197,29 +227,55 @@ class Attempt:
         self.job_id = None
         self.verified_inputs = None
         self.view = None
-        self.deadline = None
-        self.budget_s = None
         self.raw = None
         self.phases = {}
-        self.cleanup_margin = 2.0
+        self.cleanup_margin = cleanup_margin
+        # No total limit until the request says there is one. Never a default.
+        self.budget = Budget(t0, None, cleanup_margin)
+        self.supervisor = Supervisor(self.budget)
+        self.effective = None
+        self.tools = None
+        # The backend's running record, so a cancelled or raised attempt can
+        # still report what it started (review R6).
+        self.progress = {"commands": [], "logs": [], "time_files": [],
+                         "stage_records": [], "limits": None}
+
+    @property
+    def budget_s(self):
+        return self.budget.total_s
+
+    def set_budget(self, total_s):
+        self.budget = Budget(self.t0, total_s, self.cleanup_margin)
+        self.supervisor.budget = self.budget
 
     def mark(self, phase, since):
-        self.phases[phase] = round(time.monotonic() - since, 6)
+        self.phases[phase] = round(mono() - since, 6)
 
     # -- the pieces of a Result/2, each honest when nothing ran -------------
 
     def _toolchain(self):
         raw = self.raw
+        # The tool lookup is recorded even when nothing ran, because
+        # "implemented, but this machine has no yices" is a fact about the
+        # machine and the Result has to be able to say so (spec 5).
+        paths = dict(self.tools or {})
+        prefix = engine_config.default_oss_bin()
         if raw is None:
-            return {"paths": {}, "versions": {}, "sha256": {},
-                    "commands": [], "path_prefix": None}
+            return {"paths": paths, "versions": {}, "sha256": {},
+                    "commands": [list(c) for c in self.progress["commands"]],
+                    "path_prefix": prefix}
+        commands = [record["command"]
+                    for record in ((raw.extra or {}).get("stage_records") or [])
+                    if record.get("command")]
+        if not commands and raw.command:
+            commands = [raw.command]
         return {
-            "paths": (raw.extra or {}).get("tool_paths", {}),
+            "paths": paths,
             "versions": {"engine": raw.engine_version or None,
                          "solver": raw.solver_version or None},
             "sha256": (raw.extra or {}).get("tool_sha256", {}),
-            "commands": [raw.command] if raw.command else [],
-            "path_prefix": (raw.extra or {}).get("path_prefix"),
+            "commands": commands,
+            "path_prefix": prefix,
         }
 
     def _config(self):
@@ -227,15 +283,23 @@ class Attempt:
             return {"requested": None, "effective": None,
                     "defaults_applied": None}
         requested = dict(self.job["engine"])
-        effective = dict(requested)
-        if self.raw is not None:
-            effective["solver"] = self.raw.effective_solver
+        # The effective configuration is what the combination table resolved,
+        # including the exact `[engines]' line or ebmc flag set and where each
+        # program was found. It is never a rewrite of the request: a solver
+        # this adapter would have to substitute is refused instead (R5).
+        effective = self.effective if self.effective is not None \
+            else dict(requested)
         return {"requested": requested, "effective": effective,
                 "defaults_applied":
                     list(self.job["provenance"]["defaults_applied"])}
 
     def _limits(self):
-        raw_limits = (self.raw.limits if self.raw else None) or {}
+        # The backend's own record when it returned one; otherwise what it
+        # noted before it was cancelled or raised. Only when NOTHING was
+        # launched does this say so.
+        raw_limits = ((self.raw.limits if self.raw else None) or
+                      self.progress.get("limits") or {})
+        launched = bool(self.raw or self.progress["commands"])
         memory = self.job["engine"]["memory_gb"] if self.job else None
         return {
             "memory_bytes": {
@@ -243,7 +307,7 @@ class Attempt:
                               if memory is not None else None),
                 "applied": raw_limits.get(
                     "memory_applied",
-                    "recorded-as-requested" if self.raw
+                    "recorded-as-requested" if launched
                     else "not-applied: no engine was started"),
                 "error": raw_limits.get("memory_error"),
             },
@@ -254,7 +318,14 @@ class Attempt:
 
     def _resources(self):
         peak = (self.raw.peak_memory if self.raw else None) or {}
+        if not peak and self.progress["time_files"]:
+            # The backend never returned, and the time files it left behind
+            # are readable. A cancelled attempt that reached /usr/bin/time's
+            # report has a peak, and wave 1 threw it away (review R6).
+            peak = best_peak([peak_from_time_file(path)
+                              for path in self.progress["time_files"]])
         value = peak.get("value_kb")
+        launched = bool(self.raw or self.progress["commands"])
         return {
             "peak_memory": {
                 # A measurement that failed writes its status, never a 0.
@@ -265,7 +336,7 @@ class Attempt:
                 "status": peak.get(
                     "status",
                     "measured" if isinstance(value, int)
-                    else ("not-measured: no engine was started" if self.raw is None
+                    else ("not-measured: no engine was started" if not launched
                           else "not-measured: the backend reported no peak")),
             },
             "tree_rss": {"status": "not-measured"},
@@ -274,7 +345,10 @@ class Attempt:
     def finish(self, outcome, verdict=None, verdict_reason=None,
                code=None, text=None, evidence=None, trace=None,
                cleanup=None, stages=None):
-        finished = time.monotonic()
+        # EVERY END PATH REAPS. A Result written while a solver is still
+        # running is a Result that describes an attempt that has not ended.
+        self.supervisor.reap_all(self.budget.cleanup_deadline())
+        finished = mono()
         elapsed = round(finished - self.t0, 6)
         overrun = None
         if self.budget_s is not None and elapsed > self.budget_s:
@@ -316,13 +390,9 @@ class Attempt:
                 "budget_s": self.budget_s,
                 "elapsed_s": elapsed,
                 "phases": dict(self.phases),
-                "stages": stages or [],
-                "cleanup": cleanup or {
-                    "s": None,
-                    "status": "not-needed: no engine process was started"
-                              if self.raw is None else "not-recorded: U2",
-                    "reaped": None,
-                },
+                "stages": (stages if stages is not None
+                           else self.progress["stage_records"]),
+                "cleanup": cleanup or self.supervisor.summary(),
                 "overrun": {
                     "seconds": overrun,
                     "reason": ("the attempt ran past its configured total limit"
@@ -332,7 +402,8 @@ class Attempt:
             "limits": self._limits(),
             "resources": self._resources(),
             "raw": {"record": self.raw.record_path if self.raw else None,
-                    "logs": list(self.raw.log_paths) if self.raw else []},
+                    "logs": (list(self.raw.log_paths) if self.raw
+                             else list(self.progress["logs"]))},
             "trace": trace,
             "attempt_dir": self.attempt_dir,
         }
@@ -353,70 +424,76 @@ class Attempt:
 # the bridge to the wave 1 backends
 # ---------------------------------------------------------------------------
 
-def legacy_job_view(job, view):
-    """A wave 1 `design' block, built from the VERIFIED execution view.
-
-    TEMPORARY, and removed in U2 when the backends read the execution view
-    directly. It earns its place now because it is what binds the backends to
-    the snapshot: every path a backend puts on a command line comes from
-    `view', so editing the source tree while the engine runs cannot change
-    what was compiled.
-    """
-    bridged = dict(job)
-    bridged["design"] = {
-        "product": {"path": view["product"], "top": job["target"]["top"]},
-        "files": [{"path": path}
-                  for path in (view["by_role"].get("design", []) +
-                               view["by_role"].get("harness", []))],
-        "include_paths": list(view["include_order"]),
-        "defines": ["%s=%s" % (name, value) if value else name
-                    for name, value in sorted(job["frontend"]["defines"].items())],
-        "systemverilog": job["frontend"]["systemverilog"],
-    }
-    # The wave 1 helper reads three-element rungs. The stage cap is wave 2's
-    # and lands in U2 with the rest of the budget protocol.
-    bridged["engine"] = dict(job["engine"],
-                             ladder=[list(rung[:3])
-                                     for rung in job["engine"]["ladder"]])
-    return bridged
-
-
-def combination_error(job):
-    """Step 7. The full table is U2's; this is the interface and the one
-    restriction wave 1's helper actually imposes."""
-    engine = job["engine"]
-    if engine["name"] in ("sby", "fake") and engine["timeout_s"] is None:
-        return ("no-total-limit",
-                "this Job sets no total limit, and the wave 1 sby helper "
-                "request interface requires one. The optional-deadline "
-                "protocol lands in U2; no timeout is invented here.")
-    return None
+def stage_timings(raw):
+    """The per-rung records, whichever backend produced them."""
+    return (raw.extra or {}).get("stage_records") or []
 
 
 # ---------------------------------------------------------------------------
 
 def run_command(args):
-    t0 = time.monotonic()
+    t0 = mono()
     root = os.path.abspath(args.out)
+    # Armed before anything else, so that a cancellation arriving in the
+    # first millisecond is reported rather than killing the process silently.
+    install_cancel_handler()
 
     # STEP 1-2. Before the request is even read, because a request that
     # cannot be read still has to leave a record somebody can find.
     try:
         os.makedirs(root, exist_ok=True)
         attempt_id, attempt_dir = contract.new_attempt_dir(root)
+    except Cancelled as cancellation:
+        sys.stderr.write(
+            "NO RESULT WAS WRITTEN. The attempt was cancelled (%s) before an "
+            "attempt directory existed, so there is nowhere to write one. "
+            "Nothing was started.\n" % cancellation)
+        return 2
     except (OSError, contract.ContractError) as failure:
         sys.stderr.write(
             "NO RESULT WAS WRITTEN. The output root %s could not be prepared: "
             "%s\n" % (root, failure))
         return 2
 
-    state = Attempt(t0, attempt_id, attempt_dir, os.path.abspath(args.job))
-    state.cleanup_margin = args.cleanup_margin
+    state = Attempt(t0, attempt_id, attempt_dir, os.path.abspath(args.job),
+                    args.cleanup_margin)
+    # ONE PLACE WHERE EVERY PATH ENDS. Below this the attempt directory
+    # exists, so there is nowhere left for an attempt to disappear to: a
+    # cancellation arriving in the middle of validation, and a bug in this
+    # file, both come out as a Result with a reason (spec 4, spec 7).
+    try:
+        return _attempt(state, args, root, attempt_dir)
+    except Cancelled as cancellation:
+        launched = bool(state.raw or state.progress["commands"])
+        if launched:
+            return report(state.finish(
+                "completed", "unknown", "cancelled", code="cancelled",
+                text="the attempt was cancelled (%s) after the engine "
+                     "started; the whole session was reaped" % cancellation))
+        return report(state.finish(
+            "not-run", code="cancelled-before-launch",
+            text="the attempt was cancelled (%s) before any engine started"
+                 % cancellation))
+    except contract.ContractError:
+        raise
+    except Exception as failure:                       # noqa: BLE001
+        return report(state.finish(
+            "error", code="adapter-failed",
+            text="the adapter itself failed with %s: %s"
+                 % (type(failure).__name__, failure)))
 
-    since = time.monotonic()
+
+def _attempt(state, args, root, attempt_dir):
+    t0 = state.t0
+    since = mono()
     try:
         with open(args.job, "rb") as handle:
             raw_bytes = handle.read()
+    except Cancelled:
+        return report(state.finish(
+            "not-run", code="cancelled-before-launch",
+            text="the attempt was cancelled while the request was being read; "
+                 "no engine was started"))
     except OSError as failure:
         state.mark("read", since)
         return report(state.finish(
@@ -440,7 +517,7 @@ def run_command(args):
 
     # STEP 3. Shape, types, enums, nullability and the cross-field
     # invariants, all from the contract module the generator used.
-    since = time.monotonic()
+    since = mono()
     broken = contract.validate_job(job)
     state.mark("validate", since)
     if broken:
@@ -464,15 +541,20 @@ def run_command(args):
     state.job_id = recomputed
 
     # STEP 5. null = no total deadline. Nothing is invented.
-    budget = job["engine"]["timeout_s"]
-    if budget is not None:
-        state.budget_s = float(budget)
-        state.deadline = t0 + float(budget)
+    state.set_budget(job["engine"]["timeout_s"])
 
     # STEP 6. Bind every input to verified content.
-    since = time.monotonic()
+    since = mono()
     try:
         verified, view = contract.snapshot_inputs(job, root, attempt_dir)
+    except Cancelled:
+        state.mark("snapshot", since)
+        # Cancelled during snapshotting: nothing was verified, so nothing was
+        # attempted. not-run, with no verdict (spec 4).
+        return report(state.finish(
+            "not-run", code="cancelled-before-launch",
+            text="the attempt was cancelled while inputs were being "
+                 "snapshotted; no engine was started"))
     except contract.SnapshotError as failure:
         state.mark("snapshot", since)
         return report(state.finish("error", code=failure.code,
@@ -487,22 +569,55 @@ def run_command(args):
     contract.atomic_write_json(
         os.path.join(attempt_dir, "verified_inputs.json"), verified)
 
-    # STEP 7. The combination. The full table arrives in U2.
-    refusal = combination_error(job)
-    if refusal:
-        return report(state.finish("unsupported", code=refusal[0],
-                                   text=refusal[1]))
-
+    # STEP 7. THE COMBINATION DECIDES WHAT RUNS (review R5). Acceptance is
+    # decided by what this adapter implements; a program that is missing is a
+    # separate answer, and neither is an execution failure.
     engine = job["engine"]["name"]
+    refusal = engine_config.check_combination(job)
+    state.tools = engine_config.tool_lookup(
+        job, ebmc_binary=_ebmc_binary())
+    if refusal is None:
+        refusal = engine_config.missing_programs(state.tools)
+    state.effective = engine_config.effective_engine(job, state.tools)
+    if refusal is not None:
+        outcome, code, text = refusal.as_tuple()
+        return report(state.finish(outcome, code=code, text=text))
+
+    # A total limit that is already gone before any engine starts is not-run:
+    # nothing was attempted, so there is nothing to be unknown about
+    # (spec 4, last paragraph).
+    if state.budget.expired():
+        return report(state.finish(
+            "not-run", code="budget-gone-before-launch",
+            text="the attempt's %.3fs limit was spent on reading, validating "
+                 "and snapshotting; no engine was started"
+                 % state.budget.total_s))
+
     backend = importlib.import_module("engines." + engine)
     work_dir = os.path.join(attempt_dir, "engine")
-    since = time.monotonic()
+    context = Context(job, view, state.budget, state.supervisor, work_dir,
+                      state.effective, state.tools,
+                      control_path=os.path.join(attempt_dir, "control.json"))
+    state.progress = context.progress
+    since = mono()
     try:
-        state.raw = backend.run(legacy_job_view(job, view),
-                                state.deadline, work_dir)
+        state.raw = backend.run(context)
+    except Cancelled as cancellation:
+        # THE VERIFICATION WORK HAD STARTED. An engine ran, produced no
+        # evidence anybody can use, and was stopped: that is a completed
+        # attempt reporting `unknown', not a program failure (spec 4, last
+        # paragraph). Whatever it wrote is still in the attempt directory.
+        state.mark("backend", since)
+        return report(state.finish(
+            "completed", "unknown", "cancelled",
+            code="cancelled",
+            text="the attempt was cancelled (%s) after the engine started; "
+                 "the whole session was reaped" % cancellation))
     except Exception as failure:                       # noqa: BLE001
-        # The backend raising is an adapter-level error with a Result, not a
-        # traceback and no record (review R4).
+        # The backend raising is an adapter-level error WITH a Result, not a
+        # traceback and no record (review R4). Whatever the engine already
+        # produced -- commands, logs, the reaping evidence -- is still in the
+        # attempt directory and still referenced.
         state.mark("backend", since)
         return report(state.finish(
             "error", code="backend-raised",
@@ -528,10 +643,15 @@ def run_command(args):
     # RULE 4: a trace that will not convert does not change the verdict.
     trace = {"raw": list(raw.trace_paths), "status": "no-trace"}
     if raw.trace_paths:
-        since = time.monotonic()
+        since = mono()
         from engines import trace as tracer
-        normalized, why = tracer.normalize(legacy_job_view(job, view),
-                                           raw.trace_paths[0])
+        try:
+            normalized, why = tracer.normalize(job, raw.trace_paths[0], view)
+        except Cancelled:
+            # RULE 4, under cancellation: a verdict that is already valid
+            # stands, and the trace records what stopped it (spec 8).
+            normalized, why = None, ("the attempt was cancelled while the "
+                                     "trace was being normalized")
         state.mark("normalize", since)
         if normalized is None:
             trace["status"] = "not-normalized"
@@ -550,14 +670,18 @@ def run_command(args):
         outcome, verdict, reason,
         code=None if outcome == "completed" else raw.adapter_status,
         text=withheld or (raw.detail if outcome != "completed" else None),
-        evidence=evidence, trace=trace,
-        stages=(raw.extra or {}).get("stage_records") or []))
+        evidence=evidence, trace=trace, stages=stage_timings(raw)))
 
 
 def report(finished):
     result, path = finished
     print("%s\t%s\t%s" % (result["outcome"], result["verdict"], path))
     return 0
+
+
+def _ebmc_binary():
+    from engines import ebmc
+    return ebmc.BINARY
 
 
 def main():

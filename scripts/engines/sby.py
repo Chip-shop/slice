@@ -8,44 +8,43 @@ there rather than in a driver: "a rule that lives in the thing being driven is
 a rule the driver can be talked out of".  This file builds a request and reads
 the flat `key<TAB>value' block back.  It contains no second translator.
 
-THE ATTEMPT BUDGET.  sby_engine.py gives each ladder stage its own
-`wall_limit_s', so a three-rung ladder could take three times the configured
-number.  The adapter holds an attempt-level deadline and passes the REMAINING
-time down as `wall_remaining_s' (checkpoint 1 Q5); the per-stage cap is then
-the smaller of the two.
+WHAT WAVE 2 CHANGED HERE.
+
+  * The helper is started by the attempt's SUPERVISOR with
+    `start_new_session=True', so it leads the session and every descendant --
+    /usr/bin/time, sby, both yosys-smtbmc processes, both solvers -- carries
+    its session id.  Cancelling scans /proc for that id.  Wave 1 used a plain
+    `subprocess.run' and, on the timeout branch, returned without killing
+    anything at all (review R2).
+  * The budget is not passed as one static number any more.  The adapter
+    writes a control file with an absolute deadline on CLOCK_MONOTONIC and
+    the helper asks what is left before EVERY rung (review R1).
+  * Every return path carries limits, the time-file reference and either a
+    measured peak or a stated reason there is none (review R6).
+  * The `[engines]' line comes from `engine.method' and `engine.solver'
+    through the combination table, not from a string in the solver field
+    (review R5).
 """
 
 import json
 import os
-import subprocess
 import time
 
-from .raw import RawOutcome
+from . import config
+from .attempt import now as mono
+from .raw import RawOutcome, best_peak, limits_record, peak_from_time_file
 
-DEFAULT_SOLVER = "boolector"
-# `[engines] smtbmc <solver>' takes these; all five are in the OSS CAD Suite
-# this repository builds against (report §1.1). `abc <mode>' is the other
-# shape the line has, and it is an ENGINE rather than a solver -- PDR is
-# unbounded and does not go through smtbmc at all.
-SMTBMC_SOLVERS = ("boolector", "yices", "bitwuzla", "z3", "cvc5")
-ABC_MODES = ("pdr",)
+HELPER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "sby_engine.py")
 
 
-def engines_line(solver):
-    """The `[engines]' line for a requested solver, or None if unsupported."""
-    if solver is None:
-        return "smtbmc " + DEFAULT_SOLVER
-    if solver in SMTBMC_SOLVERS:
-        return "smtbmc " + solver
-    if solver.startswith("abc "):
-        return solver if solver.split(None, 1)[1] in ABC_MODES else None
-    if solver in ABC_MODES:
-        return "abc " + solver
-    return None
+def _iso(when):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when))
 
 
 def version(oss_bin):
     out = {}
+    import subprocess
     for tool, args in (("sby", ["--version"]), ("yosys", ["-V"])):
         path = os.path.join(oss_bin, tool)
         try:
@@ -57,142 +56,244 @@ def version(oss_bin):
     return out
 
 
-def run(job, deadline, work_dir):
-    started = time.time()
-    oss_bin = os.environ.get(
-        "OSS_CAD_BIN", os.path.expanduser("~/.local/oss-cad-suite/bin"))
-    engine = job["engine"]
-    requested = engine.get("solver")
+def write_control(path, budget):
+    """The one window both processes read. Absolute instants, not durations."""
+    document = {
+        "deadline_monotonic": budget.deadline,
+        "cleanup_deadline_monotonic": budget.cleanup_deadline(),
+        "cleanup_margin_s": budget.cleanup_margin_s,
+        "stop": False,
+    }
+    with open(path, "w") as handle:
+        json.dump(document, handle, indent=1)
+    return document
 
-    line = engines_line(requested)
+
+def request_stop(path, budget):
+    """Tell the helper to stop, and by when. Written before the signal."""
+    try:
+        with open(path) as handle:
+            document = json.load(handle)
+    except (OSError, ValueError):
+        document = {}
+    document["stop"] = True
+    document["cleanup_deadline_monotonic"] = budget.cleanup_deadline()
+    with open(path, "w") as handle:
+        json.dump(document, handle, indent=1)
+    return document["cleanup_deadline_monotonic"]
+
+
+def _stage_peaks(cell):
+    records = []
+    for stage in cell.get("stages", []):
+        time_file = stage.get("time_file")
+        if time_file is None and stage.get("stdout"):
+            time_file = stage["stdout"].rsplit(".stdout", 1)[0] + ".time"
+        record = peak_from_time_file(time_file)
+        if record["value_kb"] is None and stage.get("peak_rss_kb"):
+            record["value_kb"] = stage["peak_rss_kb"]
+            record["status"] = "measured"
+        records.append(record)
+    return records
+
+
+def _stage_records(cell):
+    keys = ("stage", "mode", "depth", "status", "engines", "wall_limit_s",
+            "remaining_at_start_s", "wall_s", "reason", "reaped",
+            "engine_detail")
+    return [{key: stage.get(key) for key in keys}
+            for stage in cell.get("stages", [])]
+
+
+def _read_cell(path):
+    if path and os.path.exists(path):
+        try:
+            with open(path) as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return {}
+    return {}
+
+
+def run(context):
+    started = time.time()
+    job, engine = context.job, context.engine
+    oss_bin = config.default_oss_bin()
+    memory_bytes = context.memory_bytes()
+    os.makedirs(context.work_dir, exist_ok=True)
+
+    line = context.effective.get("engines_line")
     if line is None:
-        # REFUSED, NOT SUBSTITUTED (checkpoint 1 Q4). A solver this backend
-        # does not accept is an unsupported request; running a different one
-        # would answer the same question with evidence nobody asked for and
-        # nobody could see in the result.
+        # REFUSED, NOT SUBSTITUTED. The combination table already accepted
+        # this Job, so reaching here means the table and this file disagree,
+        # which is a bug rather than a configuration.
         return RawOutcome(
             status="unsupported-solver",
-            detail="sby accepts `smtbmc <%s>' or `abc <%s>'; asked for %r"
-                   % ("|".join(SMTBMC_SOLVERS), "|".join(ABC_MODES), requested),
-            requested_solver=requested, effective_solver=None,
+            detail="no [engines] line for method %r with solver %r"
+                   % (engine["method"], engine["solver"]),
+            requested_solver=engine["solver"], effective_solver=None,
             started_at=_iso(started), finished_at=_iso(time.time()),
-            elapsed_s={"prepare": round(time.time() - started, 3), "total":
-                       round(time.time() - started, 3)})
+            elapsed_s={"prepare": 0.0, "total": 0.0},
+            limits=limits_record(memory_bytes, "not-applied: no engine was "
+                                               "started"),
+            peak_memory=peak_from_time_file(None))
 
-    os.makedirs(work_dir, exist_ok=True)
+    control_path = context.control_path or os.path.join(context.work_dir,
+                                                        "control.json")
+    write_control(control_path, context.budget)
+
     request = {
-        "product": job["design"]["product"]["path"],
+        "product": context.view["product"],
         "instance": job["target"]["instance"],
         "property": job["target"]["source_entry"],
         "label": job["target"]["label"],
         "module": job["target"]["module"],
-        "work_dir": work_dir,
-        "design_files": [f["path"] for f in job["design"]["files"]],
-        "include_paths": job["design"].get("include_paths", []),
-        "defines": job["design"].get("defines", []),
-        "systemverilog": job["design"].get("systemverilog", True),
-        "wall_limit_s": int(engine["timeout_s"]),
-        # MONOTONIC. `deadline' is measured on time.monotonic(), which
-        # shares no origin with time.time(); subtracting one from the
-        # other produces a number with no meaning. null when the Job set
-        # no total limit -- U2 replaces this one-shot value with the
-        # per-rung remaining time the budget protocol owes each stage.
-        "wall_remaining_s": (None if deadline is None
-                             else max(1, int(deadline - time.monotonic()))),
-        "address_space_bytes": int(engine["memory_gb"] * 1024 ** 3),
+        "work_dir": context.work_dir,
+        "design_files": (context.view["by_role"].get("design", []) +
+                         context.view["by_role"].get("harness", [])),
+        "include_paths": list(context.view["include_order"]),
+        "defines": ["%s=%s" % (name, value) if value else name
+                    for name, value in
+                    sorted(job["frontend"]["defines"].items())],
+        "systemverilog": job["frontend"]["systemverilog"],
+        # null when the Job set no total limit. The helper takes each rung's
+        # cap from the control file and the rung's own cap_s.
+        "wall_limit_s": (None if engine["timeout_s"] is None
+                         else int(engine["timeout_s"])),
+        "address_space_bytes": memory_bytes or 0,
         "oss_cad_bin": oss_bin,
         "engines": line,
-        "stages": [list(s) for s in engine["ladder"]],
+        "stages": [list(rung) for rung in engine["ladder"]],
         "job_id": job["job_id"],
+        # THE HELPER IS NOT ITS OWN OWNER any more (review R2).
+        "supervised": True,
+        "control": control_path,
+        "cleanup_margin_s": context.budget.cleanup_margin_s,
     }
-    request_path = os.path.join(work_dir, "request.json")
+    request_path = os.path.join(context.work_dir, "request.json")
     with open(request_path, "w") as handle:
         json.dump(request, handle, indent=1)
     prepared = time.time()
+    record_path = os.path.join(context.work_dir, "cell.json")
 
-    command = [os.environ.get("PYTHON", "python3"),
-               os.path.join(os.path.dirname(os.path.dirname(
-                   os.path.abspath(__file__))), "sby_engine.py"),
+    command = [os.environ.get("PYTHON", "python3"), HELPER,
                "cell", "--request", request_path]
-    try:
-        done = subprocess.run(command, capture_output=True, text=True,
-                              timeout=(None if deadline is None
-                                       else max(5, deadline - time.monotonic())))
-    except subprocess.TimeoutExpired:
+    stdout_path = os.path.join(context.work_dir, "helper.stdout")
+    stderr_path = os.path.join(context.work_dir, "helper.stderr")
+
+    # Files rather than pipes: the helper's output is evidence that has to
+    # survive a cancellation, and a pipe nobody is draining is a deadlock
+    # waiting for a long ladder.
+    limits = limits_record(
+        memory_bytes,
+        "applied: RLIMIT_AS on every engine process"
+        if memory_bytes else "not-applied: the Job set no memory limit")
+    limits["wall_s"] = engine["timeout_s"]
+    limits["wall_scope"] = "attempt"
+    context.note_launch(command, log=stdout_path, limits=limits)
+    # The helper names each rung's time file after the rung, so they can be
+    # registered before it starts. A cancelled attempt then reports whether
+    # /usr/bin/time got as far as writing its report, instead of a blanket
+    # "the backend reported no peak".
+    context.progress["time_files"] = [
+        os.path.join(context.work_dir, "%s.time" % rung[0])
+        for rung in engine["ladder"]]
+
+    with open(stdout_path, "w") as out, open(stderr_path, "w") as err:
+        proc = context.supervisor.spawn(command, stdout=out, stderr=err,
+                                        cwd=os.path.dirname(HELPER))
+        # The helper needs its own cleanup window on top of the attempt's
+        # budget, so that it can reap its rung and write the cell record
+        # instead of being killed mid-write.
+        remaining = context.budget.remaining()
+        cap = (None if remaining is None
+               else max(0.5, remaining + context.budget.cleanup_margin_s))
+        returncode, timed_out = context.supervisor.wait(proc, cap)
+
+    reaped = None
+    if timed_out:
+        deadline = request_stop(control_path, context.budget)
+        reaped = context.supervisor.cancel(proc, deadline)
+
+    cell = _read_cell(record_path)
+    peaks = _stage_peaks(cell)
+    if not peaks:
+        # No stage record at all -- the helper died before writing one. The
+        # rung time files were registered before the launch, so the Result
+        # can still say whether /usr/bin/time got as far as its report
+        # instead of falling back to "no peak" with nothing behind it.
+        peaks = [peak_from_time_file(path)
+                 for path in context.progress["time_files"]]
+    context.progress["stage_records"] = _stage_records(cell)
+    # Only when the helper actually named them: an empty list here would
+    # throw away the paths registered before the launch, and with them the
+    # difference between "the file was never written" and "no peak at all".
+    named = [stage.get("time_file") for stage in cell.get("stages", [])
+             if stage.get("time_file")]
+    if named:
+        context.progress["time_files"] = named
+    common = dict(
+        command=command,
+        requested_solver=engine["solver"],
+        effective_solver=engine["solver"],
+        engine_version=json.dumps(cell.get("tools", {}), sort_keys=True),
+        solver_version=str(cell.get("tools", {}).get(engine["solver"] or "", "")),
+        log_paths=([stage["stdout"] for stage in cell.get("stages", [])
+                    if stage.get("stdout")] + [stdout_path, stderr_path]),
+        record_path=record_path if os.path.exists(record_path) else None,
+        started_at=cell.get("started_at", _iso(started)),
+        finished_at=cell.get("finished_at", _iso(time.time())),
+        limits=limits,
+        peak_memory=best_peak(peaks),
+    )
+
+    if timed_out:
         return RawOutcome(
             status="adapter-timeout", adapter_status="deadline",
-            detail="the attempt deadline passed while sby_engine.py ran",
-            command=command, requested_solver=requested,
-            effective_solver=requested or DEFAULT_SOLVER,
-            started_at=_iso(started), finished_at=_iso(time.time()),
+            detail="the attempt's total limit passed while the sby helper "
+                   "ran; the whole session was reaped",
             elapsed_s={"prepare": round(prepared - started, 3),
-                       "total": round(time.time() - started, 3)})
+                       "total": round(time.time() - started, 3)},
+            extra={"engines_line": line, "stage_records": _stage_records(cell),
+                   "reaped": reaped, "method": engine["method"]},
+            **common)
 
-    if done.returncode != 0:
+    if returncode != 0:
+        with open(stderr_path, errors="replace") as handle:
+            stderr = handle.read().strip()
         return RawOutcome(
-            status="adapter-error", adapter_status="exit=%d" % done.returncode,
-            detail=(done.stderr or "").strip()[-400:],
-            command=command, requested_solver=requested,
-            started_at=_iso(started), finished_at=_iso(time.time()),
+            status="adapter-error", adapter_status="exit=%s" % returncode,
+            detail=stderr[-400:] or "the helper exited %s and said nothing"
+                                    % returncode,
             elapsed_s={"prepare": round(prepared - started, 3),
-                       "total": round(time.time() - started, 3)})
+                       "total": round(time.time() - started, 3)},
+            extra={"engines_line": line, "stage_records": _stage_records(cell),
+                   "method": engine["method"]},
+            **common)
 
     fields = {}
-    for row in done.stdout.splitlines():
-        if "\t" in row:
-            key, value = row.split("\t", 1)
-            fields[key] = value
+    with open(stdout_path, errors="replace") as handle:
+        for row in handle.read().splitlines():
+            if "\t" in row:
+                key, value = row.split("\t", 1)
+                fields[key] = value
 
-    record = fields.get("record")
-    cell = {}
-    if record and os.path.exists(record):
-        with open(record) as handle:
-            cell = json.load(handle)
-
-    stages = cell.get("stages", [])
-    # Peak memory: the LARGEST SINGLE PROCESS in the tree, which is what
-    # `/usr/bin/time -v' reports and what every published escalation used.
-    # It is NOT the sum over the tree; the field says so (checkpoint 1 Q6).
-    peaks = [s.get("peak_rss_kb") for s in stages if s.get("peak_rss_kb")]
     return RawOutcome(
         status=fields.get("sby_verdict", "no-verdict"),
         detail=fields.get("sby_detail", ""),
         adapter_status="ok" if "sby_verdict" in fields else "no verdict emitted",
-        command=command,
-        engine_version=json.dumps(cell.get("tools", {}), sort_keys=True),
-        solver_version=str(cell.get("tools", {}).get(
-            (requested or DEFAULT_SOLVER), "")),
-        requested_solver=requested, effective_solver=requested or DEFAULT_SOLVER,
-        log_paths=[s["stdout"] for s in stages if s.get("stdout")],
-        record_path=record,
         trace_paths=[{"path": fields["trace"], "format": "vcd"}]
                     if fields.get("trace") else [],
-        started_at=cell.get("started_at", _iso(started)),
-        finished_at=cell.get("finished_at", _iso(time.time())),
         elapsed_s={
             "prepare": round(prepared - started, 3),
-            "stages": [{"name": s["stage"], "s": s.get("wall_s")}
-                       for s in stages],
+            "stages": [{"name": stage["stage"], "s": stage.get("wall_s")}
+                       for stage in cell.get("stages", [])],
             "total": round(time.time() - started, 3),
         },
-        peak_memory={"value_kb": max(peaks) if peaks else None,
-                     "measure": "max-single-process",
-                     "source": "/usr/bin/time -v (Maximum resident set size)"},
-        limits={"wall_s": request["wall_limit_s"],
-                "wall_remaining_s": request["wall_remaining_s"],
-                "wall_scope": "attempt",
-                "memory_bytes": request["address_space_bytes"],
-                "memory_scope": "per-process (RLIMIT_AS)"},
         premise_audit=({"checked": True, "outcome": fields["audit"]}
                        if fields.get("audit") else
                        {"checked": False, "outcome": None}),
-        extra={"engines_line": line,
-               "stage_records": [{k: s.get(k) for k in
-                                  ("stage", "mode", "depth", "status",
-                                   "engines", "wall_limit_s", "engine_detail")}
-                                 for s in stages]},
-    )
-
-
-def _iso(when):
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when))
+        extra={"engines_line": line, "stage_records": _stage_records(cell),
+               "method": engine["method"], "reaped": reaped,
+               "stopped_early": cell.get("stopped_early")},
+        **common)

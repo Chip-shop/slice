@@ -98,6 +98,13 @@ import sys
 import time
 from pathlib import Path
 
+# The shared cancellation protocol. `scripts' is sys.path[0] whether this file
+# is run by the adapter, by src/prove/SbyEngine.cpp or by hand, so the import
+# is the same in all three cases. Nothing else in this file changes for a
+# caller that does not ask to be supervised.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from engines.attempt import now as mono, reap_session   # noqa: E402
+
 DEFAULT_OSS_CAD_BIN = Path.home() / ".local/oss-cad-suite/bin"
 
 # Reset ports, most specific name first.  The polarity decides the shape of the
@@ -762,14 +769,19 @@ DEFAULT_ENGINES = "smtbmc boolector"
 
 
 def write_sby(cell_dir: Path, module: str, read_design: str, stage,
-              wall_limit_s: int, engines: str = DEFAULT_ENGINES) -> Path:
-    name, mode, depth = stage
+              wall_limit_s, engines: str = DEFAULT_ENGINES) -> Path:
+    name, mode, depth = stage[0], stage[1], stage[2]
     path = cell_dir / (name + ".sby")
+    # NO CAP IS A STATE, not a number. When the Job sets neither a stage cap
+    # nor a total limit there is nothing to write here, and a `timeout' line
+    # with an invented value would be a policy this file made up. Every
+    # existing caller passes an integer, so their .sby text is unchanged.
+    timeout_line = "" if wall_limit_s is None else "timeout %d\n" % wall_limit_s
     path.write_text(
         "[options]\n"
         "mode %s\n"
         "depth %d\n"
-        "timeout %d\n\n"
+        "%s\n"
         "[engines]\n"
         "%s\n\n"
         "[script]\n"
@@ -777,15 +789,30 @@ def write_sby(cell_dir: Path, module: str, read_design: str, stage,
         "%s\n"
         "prep -top %s\n\n"
         "[files]\n"
-        "%s\n" % (mode, depth, wall_limit_s, engines, read_design, module,
+        "%s\n" % (mode, depth, timeout_line, engines, read_design, module,
                    cell_dir / "top.v")
     )
     return path
 
 
-def child_limits_factory(address_space_bytes: int):
+def child_limits_factory(address_space_bytes: int, supervised: bool = False):
+    """RLIMIT_AS always; a new session only when nobody else owns this tree.
+
+    UNDER SUPERVISION THIS FILE DOES NOT CALL setsid. The adapter already
+    started this process with `start_new_session=True', so the helper is the
+    session leader and every descendant inherits its session id; cancelling
+    the attempt is then one scan of /proc for that id. Calling setsid here
+    would put sby in a session of its own, which is the structure report 0.2
+    photographed and review R2 is about: killpg on the top process left both
+    yosys-smtbmc processes and both solvers alive.
+
+    A caller that does not ask to be supervised gets exactly the old
+    behaviour, because it also still uses the old cancellation path.
+    """
+
     def child_limits() -> None:
-        os.setsid()
+        if not supervised:
+            os.setsid()
         if address_space_bytes > 0:
             resource.setrlimit(resource.RLIMIT_AS, (address_space_bytes,) * 2)
 
@@ -841,17 +868,131 @@ def engine_detail(output: str, mode: str, depth: int,
     return detail
 
 
-def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dict) -> dict:
-    name, mode, depth = stage
-    # The stage's own limit, and the attempt's remaining time when the caller
-    # passes one (SPEC-engine-adapter, checkpoint 1 Q5). Before this every
-    # stage restarted the budget, so a three-rung ladder could take three
-    # times the number the run was configured with.
-    wall = int(request["wall_limit_s"])
-    remaining = request.get("wall_remaining_s")
+# ---------------------------------------------------------------------------
+# the control file, shared with the supervisor
+# ---------------------------------------------------------------------------
+#
+# One file, written by whoever owns the attempt, read by this helper before
+# every rung and again when it is asked to stop. It carries an ABSOLUTE
+# instant on CLOCK_MONOTONIC -- the same clock in both processes on Linux --
+# so the adapter and this helper share ONE cleanup window instead of each
+# starting a fresh one when the other's expires (spec 6.1).
+
+STOP_REQUESTED = {"stop": False, "signal": None}
+
+
+def read_control(request: dict) -> dict:
+    path = request.get("control")
+    if not path or not os.path.exists(path):
+        return {}
+    try:
+        with open(path) as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return {}
+
+
+def budget_remaining(request: dict):
+    """Seconds left of the total limit, or None when there is none."""
+    control = read_control(request)
+    deadline = control.get("deadline_monotonic")
+    if deadline is None:
+        return None
+    return deadline - mono()
+
+
+def cleanup_deadline(request: dict) -> float:
+    """The instant cleanup must be done by. The supervisor's, when it gave one."""
+    control = read_control(request)
+    given = control.get("cleanup_deadline_monotonic")
+    if given is not None:
+        return float(given)
+    return mono() + float(request.get("cleanup_margin_s", 2.0))
+
+
+def stage_cap(request: dict, stage) -> "int | None":
+    """The smallest limit that exists for this rung, or None if none does.
+
+    Three sources, and only the ones that are actually set:
+      * the rung's own `cap_s', the fourth element of a wave 2 stage;
+      * what is left of the attempt's total limit, when one was configured;
+      * `wall_limit_s', which is what every wave 1 caller passes.
+    """
+    limits = []
+    if len(stage) > 3 and stage[3] is not None:
+        limits.append(float(stage[3]))
+    remaining = budget_remaining(request)
     if remaining is not None:
-        wall = max(1, min(wall, int(remaining)))
+        limits.append(remaining)
+    if request.get("wall_limit_s") is not None:
+        limits.append(float(request["wall_limit_s"]))
+    if not limits:
+        return None
+    return max(1, int(min(limits)))
+
+
+def cancel_stage(proc, request: dict, supervised: bool):
+    """Stop one rung and everything it started. (returncode, reap record).
+
+    SUPERVISED: this helper is the session leader, so the rung's whole tree
+    carries its session id. Scanning /proc for that id reaches sby, both
+    yosys-smtbmc processes and both solvers -- the four survivors that
+    `killpg' on the top process left behind (report 0.2, review R2). This
+    helper skips itself, and the window it uses is the supervisor's, not a
+    fresh one of its own.
+
+    UNSUPERVISED: exactly the wave 1 path, because the caller that asked for
+    it also made `/usr/bin/time' a session leader of its own with setsid, and
+    the process group is what there is to work with.
+    """
+    if not supervised:
+        os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            return proc.wait(timeout=15), None
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            return proc.wait(timeout=15), None
+    record = reap_session(os.getsid(0), cleanup_deadline(request),
+                          skip_pid=os.getpid())
+    try:
+        return proc.wait(timeout=15), record
+    except subprocess.TimeoutExpired:
+        record["status"] = "incomplete: the stage process did not exit"
+        return None, record
+
+
+def install_stop_handler():
+    """Under supervision, TERM means `stop after cleaning up', not `die now'.
+
+    The supervisor TERMs every member of the session, this helper included.
+    Recording the request rather than dying on the spot is what lets the
+    minimum cell record reach the disk -- an attempt that leaves no record is
+    an attempt nobody can audit.
+    """
+
+    def handler(number, frame):                    # noqa: ARG001
+        STOP_REQUESTED["stop"] = True
+        STOP_REQUESTED["signal"] = number
+
+    for number in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(number, handler)
+        except (ValueError, OSError):
+            pass
+
+
+def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dict) -> dict:
+    name, mode, depth = stage[0], stage[1], stage[2]
+    supervised = bool(request.get("supervised"))
+    # THE RUNG ASKS WHAT IS LEFT, every time (review R1). Wave 1 read one
+    # static `wall_remaining_s' out of the request and never decremented it,
+    # so three rungs each got the full number and a 60-second attempt could
+    # solve for 180.
+    wall = stage_cap(request, stage)
     engines = request.get("engines") or DEFAULT_ENGINES
+    remaining_at_start = budget_remaining(request)
+    if remaining_at_start is not None:
+        remaining_at_start = round(remaining_at_start, 3)
     config = write_sby(cell_dir, module, read_design, stage, wall, engines)
     work = cell_dir / (name + ".work")
     stdout_path = cell_dir / (name + ".stdout")
@@ -871,18 +1012,17 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
             stdin=subprocess.DEVNULL,
             stdout=fh,
             stderr=subprocess.STDOUT,
-            preexec_fn=child_limits_factory(int(request["address_space_bytes"])),
+            preexec_fn=child_limits_factory(
+                int(request["address_space_bytes"]), supervised),
         )
+        reaped = None
         try:
-            rc = proc.wait(timeout=wall + 30)
+            rc = proc.wait(timeout=None if wall is None else wall + 30)
         except subprocess.TimeoutExpired:
             external_timeout = True
-            os.killpg(proc.pid, signal.SIGTERM)
-            try:
-                rc = proc.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-                rc = proc.wait(timeout=15)
+            rc, reaped = cancel_stage(proc, request, supervised)
+        if supervised and STOP_REQUESTED["stop"] and rc is None:
+            rc, reaped = cancel_stage(proc, request, supervised)
     elapsed = round(time.monotonic() - t0, 3)
     status_file = work / "status"
     raw = status_file.read_text(errors="replace").strip() if status_file.exists() else ""
@@ -899,6 +1039,8 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
         "stage": name,
         "mode": mode,
         "depth": depth,
+        "remaining_at_start_s": remaining_at_start,
+        "reaped": reaped,
         "started_at": started,
         "finished_at": now_iso(),
         "status": status,
@@ -912,6 +1054,7 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
         "wall_limit_s": wall,
         "command": cmd,
         "stdout": str(stdout_path),
+        "time_file": str(time_path),
         "work_dir": str(work),
         "traces": sorted(str(p) for p in work.rglob("*.vcd")),
     }
@@ -1091,6 +1234,8 @@ def map_verdict(stages, audit, wall_limit_s: int):
     if any(s["status"] == "ERROR" for s in stages):
         return "blocked", "sby or yosys reported an error; see stdout"
     if all(s["status"] == "TIMEOUT" for s in stages):
+        if wall_limit_s is None:
+            return "timeout", "every stage was stopped before it decided"
         return "timeout", "every stage hit the %ss cap" % wall_limit_s
     return "unknown-after-escalation", "no stage decided within the caps"
 
@@ -1280,7 +1425,30 @@ def cell(args) -> int:
 
     record["stages"] = []
     audit = None
-    for stage in stages_wanted:
+    supervised = bool(request.get("supervised"))
+    if supervised:
+        install_stop_handler()
+    stopped_early = None
+    for index, stage in enumerate(stages_wanted):
+        # A RUNG THAT NEVER STARTED SAYS SO. Dropping it would leave a ladder
+        # in the record that does not describe what ran (spec 5: an
+        # unsupported stage is refused, never silently discarded).
+        remaining = budget_remaining(request)
+        if STOP_REQUESTED["stop"] or (remaining is not None and remaining <= 0):
+            stopped_early = ("cancelled before this rung started"
+                             if STOP_REQUESTED["stop"]
+                             else "the attempt's total limit was gone before "
+                                  "this rung started")
+            for later in stages_wanted[index:]:
+                record["stages"].append({
+                    "stage": later[0], "mode": later[1], "depth": later[2],
+                    "status": "NOT-STARTED", "reason": stopped_early,
+                    "wall_s": 0.0, "wall_limit_s": None,
+                    "remaining_at_start_s": (None if remaining is None
+                                             else round(remaining, 3)),
+                    "engine_detail": {"mode": later[1], "depth": later[2]},
+                })
+            break
         stage_record = run_stage(cell_dir, product["module"], read_design, stage, request)
         record["stages"].append(stage_record)
         atomic_json(record_path, record)
@@ -1291,16 +1459,23 @@ def cell(args) -> int:
         if stage_record["status"] in ("PASS", "ERROR"):
             break
 
-    verdict, detail = map_verdict(record["stages"], audit, int(request["wall_limit_s"]))
+    ran = [s for s in record["stages"] if s["status"] != "NOT-STARTED"]
+    cap_for_message = (int(request["wall_limit_s"])
+                       if request.get("wall_limit_s") is not None else None)
+    verdict, detail = map_verdict(ran, audit, cap_for_message)
+    if not ran and stopped_early:
+        verdict, detail = "not-run", stopped_early
     record["sby_verdict"] = verdict
     record["sby_detail"] = detail
     record["finished_at"] = now_iso()
-    record["wall_total_s"] = round(sum(s["wall_s"] for s in record["stages"]), 3)
+    record["wall_total_s"] = round(
+        sum(s.get("wall_s") or 0.0 for s in record["stages"]), 3)
+    record["stopped_early"] = stopped_early
     atomic_json(record_path, record)
 
     trace = None
-    if record["stages"] and record["stages"][-1]["status"] == "FAIL":
-        traces = record["stages"][-1].get("traces") or []
+    if ran and ran[-1]["status"] == "FAIL":
+        traces = ran[-1].get("traces") or []
         trace = traces[0] if traces else None
 
     emit(

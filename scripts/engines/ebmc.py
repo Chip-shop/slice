@@ -12,6 +12,13 @@ and -- for a refutation -- a structured trace: every signal of every state
 with its hierarchical name, its type and its value.  So this backend does not
 need a name table, and the normalizer reads widths off the engine's own type.
 
+ONE PROCESS PER RUNG ("已定的事" 6).  sby keeps its ladder inside the helper
+loop; ebmc has no ladder of its own, so the adapter drives it -- a separate
+ebmc process per rung, each with its own log, time file and JSON, each asking
+the budget what is left before it starts, and each cancelled through the
+shared session scan rather than a process group (review R1, R2).  The peak is
+the largest over the rungs, and it says so.
+
 THE PREMISE AUDIT IS DIFFERENT HERE, AND IT IS STILL AN AUDIT.  sby turns each
 premise into a witness wire and reads the counterexample back, because its
 translator might have dropped one silently.  ebmc takes the product's `assume
@@ -27,13 +34,17 @@ import json
 import os
 import re
 import resource
-import signal
 import subprocess
 import time
 
-from .raw import RawOutcome
+from . import config
+from .raw import RawOutcome, best_peak, limits_record, peak_from_time_file
 
-BINARY = os.path.join(
+# The vendored binary. `EBMC_BINARY' overrides it so that a check can point
+# at a labelled protocol shim -- one that writes broken JSON, or none -- and
+# exercise this backend's handling of a misbehaving engine without waiting
+# for the real one to misbehave.
+BINARY = os.environ.get("EBMC_BINARY") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
     "third_party", "hw-cbmc", "src", "ebmc", "ebmc")
 
@@ -76,52 +87,36 @@ def version():
         return "unavailable: %s" % exc
 
 
-def run(job, deadline, work_dir):
-    started = time.time()
-    engine = job["engine"]
-    requested = engine.get("solver")
-    method = engine.get("method")
+RUNG_FLAGS = {
+    # (method, mode) -> the flags that rung adds, given its depth.
+    ("k-induction", "prove"): lambda depth: ["--k-induction", "--bound",
+                                             str(depth)],
+    ("bdd", "prove"): lambda depth: ["--bdd"],
+    ("bmc", "bmc"): lambda depth: ["--bound", str(depth)],
+    ("aig", "bmc"): lambda depth: ["--aig", "--bound", str(depth)],
+}
 
-    if requested not in SOLVERS:
-        return _refuse(job, started,
-                       "ebmc accepts %s; asked for %r"
-                       % (", ".join(sorted(str(k) for k in SOLVERS)),
-                          requested), requested)
-    if method not in METHODS:
-        return _refuse(job, started,
-                       "ebmc accepts methods %s; asked for %r"
-                       % (", ".join(sorted(str(k) for k in METHODS)), method),
-                       requested)
-    if not os.path.exists(BINARY):
-        return _refuse(job, started, "no ebmc binary at %s" % BINARY,
-                       requested)
+# A rung that answered. The ladder stops here; anything else escalates.
+DECISIVE = ("PROVED", "PROVED_WITH_BOUND", "REFUTED", "REFUTED_WITH_BOUND",
+            "FAILURE", "ASSUMED")
 
-    os.makedirs(work_dir, exist_ok=True)
-    result_path = os.path.join(work_dir, "ebmc-result.json")
-    vcd_path = os.path.join(work_dir, "ebmc-trace.vcd")
-    log_path = os.path.join(work_dir, "ebmc.log")
 
-    top = job["design"]["product"]["top"]
-    # The bound: the deepest rung of the ladder the Job carries, so the two
-    # backends are asked the same depth rather than one of them taking a
-    # default nobody chose.
-    bound = max([int(rung[2]) for rung in engine.get("ladder") or []]
-                or [1])
-    engine_command = [BINARY, job["design"]["product"]["path"]]
-    engine_command += [f["path"] for f in job["design"]["files"]]
-    engine_command += ["--top", top]
-    if job["design"].get("systemverilog", True):
-        engine_command += ["--systemverilog"]
-    for path in job["design"].get("include_paths", []):
-        engine_command += ["-I", path]
-    for define in job["design"].get("defines", []):
-        engine_command += ["-D", define]
-    engine_command += ["--property", "%s.%s" % (top, job["target"]["label"])]
-    engine_command += ["--bound", str(bound)]
-    engine_command += METHODS[method]
-    engine_command += SOLVERS[requested]
-    engine_command += ["--json-result", result_path, "--vcd", vcd_path]
+def _base_command(context, top):
+    job, view = context.job, context.view
+    command = [BINARY, view["product"]]
+    command += view["by_role"].get("design", []) + view["by_role"].get("harness", [])
+    command += ["--top", top]
+    if job["frontend"]["systemverilog"]:
+        command += ["--systemverilog"]
+    for path in view["include_order"]:
+        command += ["-I", path]
+    for name, value in sorted(job["frontend"]["defines"].items()):
+        command += ["-D", "%s=%s" % (name, value) if value else name]
+    command += ["--property", "%s.%s" % (top, job["target"]["label"])]
+    return command
 
+
+def _environment():
     # THE SOLVER HAS TO BE FINDABLE. ebmc shells out to `boolector', `z3',
     # `yices' by name, and this repository keeps them in the OSS CAD Suite
     # rather than on the system path -- scripts/sby_engine.py prepends the
@@ -129,142 +124,224 @@ def run(job, deadline, work_dir):
     # and every one of them comes back FAILURE, which reads as "the engine
     # could not decide" and is nothing of the kind.
     environment = os.environ.copy()
-    oss_bin = environment.get(
-        "OSS_CAD_BIN", os.path.expanduser("~/.local/oss-cad-suite/bin"))
+    oss_bin = config.default_oss_bin()
     if os.path.isdir(oss_bin):
         environment["PATH"] = "%s:%s" % (oss_bin, environment.get("PATH", ""))
+    return environment
 
-    # THE SAME RESOURCE ENVELOPE THE OTHER BACKEND HAS (checkpoint 3).
-    # The Result contract asks every attempt to record its limits and a peak
-    # with a stated measure, and the evaluation compares the two backends
-    # under one total resource -- a backend missing both cannot go in that
-    # table. So: `/usr/bin/time -v' for the peak, exactly the tool and the
-    # field sby's cells already use, and RLIMIT_AS for the cap, set the way
-    # scripts/sby_engine.py sets it.
-    time_path = os.path.join(work_dir, "ebmc.time")
-    address_space = int(engine["memory_gb"] * 1024 ** 3)
 
-    def child_limits():
-        os.setsid()
-        if address_space > 0:
-            resource.setrlimit(resource.RLIMIT_AS,
-                               (address_space, address_space))
-
-    command = ["/usr/bin/time", "-v", "-o", time_path] + engine_command
-
-    prepared = time.time()
-    with open(log_path, "w") as handle:
-        proc = subprocess.Popen(command, stdout=handle,
-                                stderr=subprocess.STDOUT, text=True,
-                                env=environment, preexec_fn=child_limits)
-        try:
-            proc.wait(timeout=(None if deadline is None
-                               else max(5, deadline - time.monotonic())))
-            done = proc
-        except subprocess.TimeoutExpired:
-            # REAPED, not abandoned: the group goes, not just the process
-            # this one waited on.
-            os.killpg(proc.pid, signal.SIGTERM)
-            try:
-                proc.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.wait(timeout=15)
-            return RawOutcome(
-                status="adapter-timeout", adapter_status="deadline",
-                detail="the attempt deadline passed while ebmc ran",
-                command=command, log_paths=[log_path],
-                requested_solver=requested,
-                effective_solver=requested or "default",
-                engine_version=version(),
-                started_at=_iso(started), finished_at=_iso(time.time()),
-                elapsed_s={"prepare": round(prepared - started, 3),
-                           "total": round(time.time() - started, 3)},
-                limits=_limits(job, bound))
-
-    peak = peak_rss(time_path)
-
+def _read_status(result_path, target):
+    """(word, rendered, bound, proof_via, properties, mine) from one rung's JSON."""
     if not os.path.exists(result_path):
-        return RawOutcome(
-            status="adapter-error", adapter_status="exit=%d" % done.returncode,
-            detail="ebmc wrote no JSON result; see the log",
-            command=command, log_paths=[log_path],
-            requested_solver=requested, effective_solver=requested or "default",
-            engine_version=version(),
-            started_at=_iso(started), finished_at=_iso(time.time()),
-            elapsed_s={"prepare": round(prepared - started, 3),
-                       "total": round(time.time() - started, 3)},
-            limits=_limits(job, bound))
-
-    with open(result_path) as handle:
-        document = json.load(handle)
+        return None, None, None, None, [], None
+    try:
+        with open(result_path) as handle:
+            document = json.load(handle)
+    except (OSError, ValueError):
+        return "corrupt-json", None, None, None, [], None
     properties = document.get("properties", [])
-    target = "%s.%s" % (top, job["target"]["label"])
     mine = next((p for p in properties
                  if p.get("identifier", "").endswith("." + target)
                  or p.get("identifier", "").endswith(target)), None)
-
-    audit = _audit(job, properties)
-
     if mine is None:
-        return RawOutcome(
-            status="adapter-error", adapter_status="target absent",
-            detail="ebmc's result names no property %r; it named %s"
-                   % (target, [p.get("identifier") for p in properties]),
-            command=command, log_paths=[log_path],
-            requested_solver=requested, effective_solver=requested or "default",
-            engine_version=version(), record_path=result_path,
-            started_at=_iso(started), finished_at=_iso(time.time()),
-            elapsed_s={"prepare": round(prepared - started, 3),
-                       "total": round(time.time() - started, 3)},
-            limits=_limits(job, bound), premise_audit=audit)
-
+        return None, None, None, None, properties, None
     # ebmc renders its status enum as prose (`ebmc_properties.cpp:36-56'):
     # `PROVED', `PROVED up to bound 5', `REFUTED', `UNSUPPORTED: <reason>'.
     # The word is the first token; the bound and the reason are what follow.
     rendered = mine.get("status", "")
     word = rendered.split(":", 1)[0].split(" ", 1)[0].strip()
-    detail = rendered
     bounded = PROOF_VIA_BOUND.search(rendered) or REFUTED_BOUND.search(rendered)
     if PROOF_VIA_BOUND.search(rendered):
         word = "PROVED_WITH_BOUND"
     elif REFUTED_BOUND.search(rendered):
         word = "REFUTED_WITH_BOUND"
+    return (word, rendered, int(bounded.group(1)) if bounded else None,
+            mine.get("proof_via"), properties, mine)
+
+
+def run(context):
+    started = time.time()
+    job, engine = context.job, context.engine
+    method, solver = engine["method"], engine["solver"]
+    os.makedirs(context.work_dir, exist_ok=True)
+
+    top = job["target"]["top"]
+    target = "%s.%s" % (top, job["target"]["label"])
+    memory_bytes = context.memory_bytes()
+    address_space = memory_bytes or 0
+    base = _base_command(context, top)
+    solver_flags = config.EBMC_SOLVER_FLAGS.get(solver or "builtin", [])
+    environment = _environment()
+
+    def child_limits():
+        # THE SAME RESOURCE ENVELOPE THE OTHER BACKEND HAS. No setsid: the
+        # supervisor already made this process a session leader, and a second
+        # session is exactly the structure review R2 is about.
+        if address_space > 0:
+            resource.setrlimit(resource.RLIMIT_AS,
+                               (address_space, address_space))
+
+    stage_records, peaks, logs, commands = [], [], [], []
+    last = {"word": None, "rendered": None, "bound": None, "proof_via": None,
+            "properties": [], "mine": None, "result_path": None,
+            "vcd_prefix": None}
+    audit = None
+    timed_out = False
+    reaped = None
+    stopped_early = None
+
+    for index, rung in enumerate(engine["ladder"]):
+        name, mode, depth = rung[0], rung[1], rung[2]
+        remaining = context.budget.remaining()
+        if remaining is not None and remaining <= 0:
+            stopped_early = ("the attempt's total limit was gone before this "
+                             "rung started")
+            for later in engine["ladder"][index:]:
+                stage_records.append({
+                    "stage": later[0], "mode": later[1], "depth": later[2],
+                    "status": "NOT-STARTED", "reason": stopped_early,
+                    "wall_s": 0.0, "cap_s": None,
+                    "remaining_at_start_s": round(remaining, 3)})
+            break
+
+        result_path = os.path.join(context.work_dir, "ebmc-%s.json" % name)
+        vcd_path = os.path.join(context.work_dir, "ebmc-%s.vcd" % name)
+        log_path = os.path.join(context.work_dir, "ebmc-%s.log" % name)
+        time_path = os.path.join(context.work_dir, "ebmc-%s.time" % name)
+        flags = RUNG_FLAGS[(method, mode)](depth)
+        command = (["/usr/bin/time", "-v", "-o", time_path] + base + flags +
+                   solver_flags +
+                   ["--json-result", result_path, "--vcd", vcd_path])
+        commands.append(command)
+        logs.append(log_path)
+
+        cap = context.cap_for(rung)
+        context.note_launch(command, log=log_path, time_file=time_path,
+                            limits=_limits(job, memory_bytes, address_space))
+        rung_started = time.monotonic()
+        with open(log_path, "w") as handle:
+            proc = context.supervisor.spawn(
+                command, stdout=handle, stderr=subprocess.STDOUT,
+                env=environment, preexec_fn=child_limits)
+            returncode, rung_timed_out = context.supervisor.wait(proc, cap)
+        if rung_timed_out:
+            reaped = context.supervisor.cancel(
+                proc, context.budget.cleanup_deadline())
+        elapsed = round(time.monotonic() - rung_started, 3)
+
+        peak = peak_from_time_file(time_path)
+        peaks.append(peak)
+        word, rendered, bound, proof_via, properties, mine = _read_status(
+            result_path, target)
+        stage_records.append({
+            "stage": name, "mode": mode, "depth": depth,
+            "status": ("TIMEOUT" if rung_timed_out
+                       else (word or ("NO-JSON" if not os.path.exists(result_path)
+                                      else "TARGET-ABSENT"))),
+            "cap_s": cap,
+            "remaining_at_start_s": (None if remaining is None
+                                     else round(remaining, 3)),
+            "wall_s": elapsed, "returncode": returncode,
+            "rendered": rendered, "proof_via": proof_via,
+            "peak_rss_kb": peak["value_kb"], "time_file": time_path,
+            "command": command, "log": log_path,
+            "result": result_path if os.path.exists(result_path) else None,
+            "reaped": reaped if rung_timed_out else None,
+        })
+        context.progress["stage_records"] = list(stage_records)
+        if properties:
+            audit = _audit(job, properties)
+        if word or properties:
+            last = {"word": word, "rendered": rendered, "bound": bound,
+                    "proof_via": proof_via, "properties": properties,
+                    "mine": mine, "result_path": result_path,
+                    "vcd_prefix": os.path.basename(vcd_path)}
+        if rung_timed_out:
+            timed_out = True
+            if context.budget.expired():
+                break
+            continue
+        if word in DECISIVE:
+            break
+
+    common = dict(
+        command=commands[-1] if commands else [],
+        log_paths=logs,
+        requested_solver=solver,
+        effective_solver=solver,
+        engine_version=version(),
+        started_at=_iso(started), finished_at=_iso(time.time()),
+        limits=_limits(job, memory_bytes, address_space),
+        peak_memory=best_peak(peaks),
+        premise_audit=audit,
+    )
+    elapsed_s = {"total": round(time.time() - started, 3),
+                 "stages": [{"name": s["stage"], "s": s["wall_s"]}
+                            for s in stage_records]}
+    extra = {"method": last["proof_via"] or _method_name(method),
+             "requested_method": method,
+             "bound": last["bound"],
+             "stage_records": stage_records,
+             "reaped": reaped,
+             "stopped_early": stopped_early,
+             "properties": [{"identifier": p.get("identifier"),
+                             "status": p.get("status")}
+                            for p in last["properties"]]}
+
+    if not stage_records or all(s["status"] == "NOT-STARTED"
+                                for s in stage_records):
+        return RawOutcome(
+            status="not-run", adapter_status="cancelled before any rung ran",
+            detail=stopped_early or "no rung was started",
+            elapsed_s=elapsed_s, extra=extra, **common)
+
+    if timed_out and last["word"] is None:
+        return RawOutcome(
+            status="adapter-timeout", adapter_status="deadline",
+            detail="the attempt's limit passed while ebmc ran; the session "
+                   "was reaped",
+            elapsed_s=elapsed_s, extra=extra, **common)
+
+    if last["word"] == "corrupt-json":
+        return RawOutcome(
+            status="adapter-error", adapter_status="corrupt output",
+            detail="ebmc wrote a --json-result file that is not JSON; see "
+                   "the log", record_path=last["result_path"],
+            elapsed_s=elapsed_s, extra=extra, **common)
+
+    if last["result_path"] is None or not last["properties"]:
+        return RawOutcome(
+            status="adapter-error", adapter_status="no output",
+            detail="ebmc wrote no JSON result; see the log",
+            elapsed_s=elapsed_s, extra=extra, **common)
+
+    if last["mine"] is None:
+        return RawOutcome(
+            status="adapter-error", adapter_status="target absent",
+            detail="ebmc's result names no property %r; it named %s"
+                   % (target, [p.get("identifier") for p in last["properties"]]),
+            record_path=last["result_path"],
+            elapsed_s=elapsed_s, extra=extra, **common)
 
     traces = []
-    if "trace" in mine:
-        traces.append({"path": result_path, "format": "ebmc-json"})
-    for candidate in sorted(os.listdir(work_dir)):
-        if candidate.startswith(os.path.basename(vcd_path)) and \
-                candidate.endswith(".vcd"):
-            traces.append({"path": os.path.join(work_dir, candidate),
+    if "trace" in last["mine"]:
+        traces.append({"path": last["result_path"], "format": "ebmc-json"})
+    for candidate in sorted(os.listdir(context.work_dir)):
+        if last["vcd_prefix"] and candidate.startswith(last["vcd_prefix"]) \
+                and candidate.endswith(".vcd"):
+            traces.append({"path": os.path.join(context.work_dir, candidate),
                            "format": "vcd-ebmc"})
 
     return RawOutcome(
-        status=word, detail=detail,
-        command=command, log_paths=[log_path], record_path=result_path,
-        trace_paths=traces,
-        requested_solver=requested, effective_solver=requested or "default",
-        engine_version=version(),
-        started_at=_iso(started), finished_at=_iso(time.time()),
-        elapsed_s={"prepare": round(prepared - started, 3),
-                   "engine": round(time.time() - prepared, 3),
-                   "total": round(time.time() - started, 3)},
-        limits=_limits(job, bound),
-        peak_memory={"value_kb": peak, "measure": "max-single-process",
-                     "source": "/usr/bin/time -v (Maximum resident set size)"},
-        premise_audit=audit,
-        extra={"method": mine.get("proof_via") or _method_name(method),
-               "bound": int(bounded.group(1)) if bounded else None,
-               "properties": [{"identifier": p.get("identifier"),
-                               "status": p.get("status")}
-                              for p in properties]})
+        status=last["word"], detail=last["rendered"],
+        record_path=last["result_path"], trace_paths=traces,
+        elapsed_s=elapsed_s, extra=extra, **common)
 
 
 def _method_name(method):
-    return {None: "k-induction", "k-induction": "k-induction",
-            "bmc": "bounded model checking", "aig": "bit-level BMC (--aig)",
-            "bdd": "bdd", "ic3": "ic3"}.get(method, method or "")
+    return {"k-induction": "k-induction", "bmc": "bounded model checking",
+            "aig": "bit-level BMC (--aig)", "bdd": "bdd"}.get(method,
+                                                              method or "")
 
 
 def _audit(job, properties):
@@ -289,38 +366,14 @@ def _audit(job, properties):
                       % ", ".join(sorted(wanted))}
 
 
-def peak_rss(path):
-    """`Maximum resident set size' from a `/usr/bin/time -v' file.
-
-    The largest SINGLE PROCESS in the tree, which is what that tool reports
-    and what every published escalation used -- not the sum over the tree.
-    The Result says which measure it is, in `peak_memory.measure'
-    (checkpoint 1 Q6).
-    """
-    if not os.path.exists(path):
-        return None
-    for line in open(path, errors="replace"):
-        if "Maximum resident set size (kbytes):" in line:
-            try:
-                return int(line.rsplit(":", 1)[1].strip())
-            except ValueError:
-                return None
-    return None
-
-
-def _limits(job, bound):
-    return {"wall_s": job["engine"]["timeout_s"], "wall_scope": "attempt",
-            "bound": bound,
-            "memory_bytes": int(job["engine"]["memory_gb"] * 1024 ** 3),
-            "memory_scope": "per-process (RLIMIT_AS)"}
-
-
-def _refuse(job, started, why, requested):
-    return RawOutcome(
-        status="unsupported-solver", detail=why,
-        requested_solver=requested, effective_solver=None,
-        started_at=_iso(started), finished_at=_iso(time.time()),
-        elapsed_s={"total": round(time.time() - started, 3)})
+def _limits(job, memory_bytes, address_space):
+    record = limits_record(
+        memory_bytes,
+        "applied: RLIMIT_AS on every ebmc process" if address_space
+        else "not-applied: the Job set no memory limit")
+    record["wall_s"] = job["engine"]["timeout_s"]
+    record["wall_scope"] = "attempt"
+    return record
 
 
 def _iso(when):

@@ -156,7 +156,7 @@ def sampling_of(signals, steps, clock):
             "established" % (clock, sorted(high)))
 
 
-def from_vcd(job, path):
+def from_vcd(job, path, view=None):
     signals, frames = read_vcd(path)
     steps, why = vcd_steps(signals, frames)
     if steps is None:
@@ -164,7 +164,7 @@ def from_vcd(job, path):
 
     clock = (job.get("setup") or {}).get("clock")
     sampling, evidence = sampling_of(signals, steps, clock)
-    top = (job["design"]["product"] or {}).get("top")
+    top = job["target"]["top"]
     target_signals = set(re.findall(r"[A-Za-z_]\w*",
                                     job["target"].get("sentence") or ""))
 
@@ -246,7 +246,7 @@ def width_of(kind):
     return abs(msb - lsb) + 1, msb, lsb
 
 
-def from_ebmc(job, path):
+def from_ebmc(job, path, view=None):
     with open(path) as handle:
         document = json.load(handle)
     target = job["target"]["label"]
@@ -265,7 +265,7 @@ def from_ebmc(job, path):
     unrecovered = []
     target_signals = set(re.findall(r"[A-Za-z_]\w*",
                                     job["target"].get("sentence") or ""))
-    top = (job["design"]["product"] or {}).get("top")
+    top = job["target"]["top"]
     for state in states:
         for entry in state:
             name = entry.get("display_name") or entry.get("lhs")
@@ -358,8 +358,13 @@ def _assemble(job, path, fmt, signals, steps, sampling, evidence, unrecovered):
 READERS = {"vcd": from_vcd, "ebmc-json": from_ebmc}
 
 
-def normalize(job, raw):
-    """(trace dict, None) or (None, reason). Never raises on a bad file."""
+def normalize(job, raw, view=None):
+    """(trace dict, None) or (None, reason). Never raises on a bad file.
+
+    `view' is the attempt's verified execution view, so a reader that needs
+    the wrapper or the product text reads the bytes that were compiled rather
+    than whatever the source tree holds now. U3 uses it for the bit order.
+    """
     reader = READERS.get(raw.get("format"))
     if reader is None:
         return None, "no reader for trace format %r" % raw.get("format")
@@ -367,7 +372,7 @@ def normalize(job, raw):
     if not path or not os.path.exists(path):
         return None, "the raw trace file is not there: %r" % path
     try:
-        return reader(job, path)
+        return reader(job, path, view)
     except Exception as exc:                             # noqa: BLE001
         # A trace that will not convert does not change the verdict: the
         # result keeps the engine's answer and the raw file, and this says
