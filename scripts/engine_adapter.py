@@ -224,12 +224,27 @@ def main():
             "work_dir": work_dir,
         },
         "premise_audit": raw.premise_audit,
-        "trace": {"raw": raw.trace_paths,
-                  # S4 fills these in; until then a counterexample keeps its
-                  # raw files and says plainly that nothing was normalized.
-                  "normalized": None,
-                  "reason": "trace normalization is SPEC-engine-adapter S4"},
+        "trace": {"raw": raw.trace_paths, "normalized": None, "reason": None},
     }
+
+    # THE NORMALIZED TRACE, and RULE 4: a trace that will not convert does
+    # not change the verdict. The result keeps the engine's answer and the
+    # raw file, and `trace.normalized' is null with the reason beside it --
+    # never a fabricated trace that a lifting stage would believe.
+    if raw.trace_paths:
+        from engines import trace as tracer
+        normalized, why = tracer.normalize(job, raw.trace_paths[0])
+        if normalized is None:
+            result["trace"]["reason"] = why
+        else:
+            path = os.path.join(work_dir, "trace.json")
+            with open(path, "w") as handle:
+                json.dump(normalized, handle, indent=1)
+            result["trace"]["normalized"] = path
+            result["trace"]["liftable"] = normalized["liftable"]
+            result["trace"]["liftable_reason"] = normalized["liftable_reason"]
+    elif verdict == "refuted":
+        result["trace"]["reason"] = "the backend reported no counterexample file"
 
     path = os.path.join(work_dir, "result.json")
     with open(path, "w") as handle:
