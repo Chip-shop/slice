@@ -199,6 +199,7 @@ def from_vcd(job, path):
             "msb": signal["width"] - 1,
             "lsb": 0,
             "kind": signal["kind"],
+            "value_encoding": "binary",
             "role": role,
         })
 
@@ -229,6 +230,22 @@ def from_vcd(job, path):
 # ---------------------------------------------------------------------------
 
 
+# ebmc's `lhs_type' is a bit range or `bool'. It is a WIDTH, stated by the
+# engine -- reading it is reading a fact (fable, checkpoint 2). Anything else
+# is reported as unrecovered rather than guessed at.
+TYPE_RANGE = re.compile(r"^\[(\d+):(\d+)\]$")
+
+
+def width_of(kind):
+    if kind == "bool":
+        return 1, 0, 0
+    match = TYPE_RANGE.match((kind or "").strip())
+    if match is None:
+        return None, None, None
+    msb, lsb = int(match.group(1)), int(match.group(2))
+    return abs(msb - lsb) + 1, msb, lsb
+
+
 def from_ebmc(job, path):
     with open(path) as handle:
         document = json.load(handle)
@@ -257,16 +274,19 @@ def from_ebmc(job, path):
             base = entry.get("base_name") or name.rsplit(".", 1)[-1]
             hierarchy = name.split(".")[:-1]
             inside = [h for h in hierarchy if h != top]
+            width, msb, lsb = width_of(entry.get("lhs_type"))
             described[name] = {
                 "engine_name": name,
                 "engine_id": entry.get("identifier"),
                 "local_name": base,
                 "hierarchy": hierarchy,
-                # WIDTH IS NOT IN THIS FORMAT. ebmc gives a type name, not a
-                # width; reporting a guess would be reporting a bit index
-                # nobody measured.
-                "width": None, "msb": None, "lsb": None,
+                "width": width, "msb": msb, "lsb": lsb,
                 "kind": entry.get("lhs_type"),
+                # THE VALUES ARE DECIMAL HERE and binary in a VCD. Neither is
+                # converted: the engine's own string is what the engine said,
+                # and a consumer that knows the encoding can read it without
+                # anybody having re-encoded it in between.
+                "value_encoding": "decimal",
                 "role": ("target" if base in target_signals else
                          ("boundary" if not inside else "internal")),
                 "state_var": entry.get("state_var"),
@@ -275,8 +295,8 @@ def from_ebmc(job, path):
         if signal["width"] is None:
             unrecovered.append({
                 "what": "width", "which": name,
-                "reason": "the ebmc JSON trace names a type (%r) and not a "
-                          "width or a bit range" % signal["kind"]})
+                "reason": "no width in the ebmc type %r, and none is guessed"
+                          % signal["kind"]})
 
     out_steps = []
     for index, state in enumerate(states):

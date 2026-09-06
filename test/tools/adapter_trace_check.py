@@ -23,10 +23,13 @@ FIVE SECTIONS.
      declares no RTL and Agent.md rule 5 is about the shapes known answers
      are computed from.
 
-  D  the ebmc reader, on a real ebmc counterexample. It carries names and
-     values and NOT widths or time, so the normalizer reports those as
-     unrecovered with a reason and `liftable' is false -- rather than
-     inventing a bit range or an edge.
+  D  the ebmc reader, on a real ebmc counterexample.  It carries names,
+     values and widths -- `lhs_type' is `bool' or a bit range, and reading it
+     is reading a fact -- and NOT time, so the sampling relation comes back
+     `unknown' with a reason and `liftable' is false rather than an edge
+     being invented.  The values are decimal where a VCD's are binary;
+     neither is re-encoded, and the encoding is recorded so a consumer does
+     not have to guess.
 
   E  a trace that will not convert leaves the verdict alone (spec §3): the
      raw file and the engine's answer stand, `normalized' is null, and the
@@ -261,15 +264,54 @@ def main():
         check(got is not None, "and the reader reads it: %s" % why)
         check(got["steps"] and all("values" in s for s in got["steps"]),
               "with %d states of values" % len(got["steps"]))
-        widths = [u for u in got["unrecovered"] if u["what"] == "width"]
-        check(widths and all(s["width"] is None for s in got["signals"]),
-              "widths are reported as UNRECOVERED, not guessed: the format "
-              "names a type and not a bit range (%d signals)" % len(widths))
+        # THE WIDTH IS IN THE FORMAT, and reading it is reading a fact
+        # (fable, checkpoint 2). ebmc's `lhs_type' is `bool' or a bit range;
+        # my first reading of this format said it carried no width, and that
+        # was wrong -- it carries exactly a bit range when there is one.
+        check(all(s["width"] == 1 and s["msb"] == 0 and s["lsb"] == 0
+                  for s in got["signals"]),
+              "every 1-bit signal's width comes from ebmc's own `lhs_type'")
+        check(not [u for u in got["unrecovered"] if u["what"] == "width"],
+              "so nothing is unrecovered for want of a width")
+        check(all(s["value_encoding"] == "decimal"
+                  for s in got["signals"]),
+              "and the encoding is recorded rather than converted: ebmc "
+              "writes values in decimal, a VCD writes them in binary, and "
+              "neither is re-encoded on the way through")
         timing = [u for u in got["unrecovered"] if u["what"] == "timing"]
         check(timing and got["context"]["sampling"] == "unknown",
-              "and the sampling relation is `unknown' with a reason, because "
-              "the format records states with no time and no edge: %r"
+              "the sampling relation IS `unknown' with a reason, because the "
+              "format records states with no time and no edge: %r"
               % (timing[0]["reason"] if timing else None))
+
+        # A WIDE SIGNAL, so the width is a number somebody could get wrong.
+        wide = os.path.join(work, "wide.sv")
+        with open(wide, "w") as handle:
+            handle.write(
+                "module leaf(input clk, input [7:0] d, output logic [7:0] q);\n"
+                "  always_ff @(posedge clk) q <= d;\n"
+                "endmodule\n"
+                "module w(input clk, input [7:0] d, output logic [7:0] q);\n"
+                "  leaf u(.clk(clk), .d(d), .q(q));\n"
+                "  p: assert property (@(posedge clk) q != 8'hFF);\n"
+                "endmodule\n")
+        wideJson = os.path.join(work, "wide.json")
+        subprocess.run(
+            [EBMC, wide, "--top", "w", "--systemverilog", "--property", "w.p",
+             "--bound", "3", "--json-result", wideJson],
+            capture_output=True, text=True, timeout=600, cwd=ROOT)
+        wideJob = {"job_id": "w", "target": {"label": "p", "sentence": "q"},
+                   "design": {"product": {"top": "w"}},
+                   "setup": {"clock": "clk", "reset": None}, "premises": []}
+        got2, why2 = tracer.from_ebmc(wideJob, wideJson)
+        check(got2 is not None, "a wide signal reads too: %s" % why2)
+        byName = {s["engine_name"]: s for s in (got2["signals"] if got2 else [])}
+        check(byName.get("w.q", {}).get("width") == 8 and
+              byName["w.q"]["msb"] == 7 and byName["w.q"]["lsb"] == 0,
+              "and an 8-bit signal comes back 8 bits, [7:0], from the "
+              "engine's own type: %s"
+              % {k: byName.get("w.q", {}).get(k)
+                 for k in ("width", "msb", "lsb", "kind")})
         check(got["liftable"] is False and got["liftable_reason"],
               "so `liftable' is false and says why: %r"
               % got["liftable_reason"])
