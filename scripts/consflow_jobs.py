@@ -301,7 +301,11 @@ def main():
     parser.add_argument("--design", action="append", default=[], required=True)
     parser.add_argument("--work", required=True)
     parser.add_argument("--jobs", help="where the job files go (default <work>/jobs)")
-    parser.add_argument("--engine", default="sby", choices=("sby", "ebmc"))
+    # `fake' is the controlled test backend of S5 (scripts/engines/fake.py).
+    # It is offered here so that a Job aimed at it carries `fake' in its
+    # identity rather than borrowing another backend's name.
+    parser.add_argument("--engine", default="sby",
+                        choices=("sby", "ebmc", "fake"))
     parser.add_argument("--solver", default=None,
                         help="backend-specific; the backend validates it")
     parser.add_argument("--method", default=None)

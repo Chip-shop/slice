@@ -108,7 +108,10 @@ EBMC_WORDS = {
     "no-verdict":         ("error", None, None),
 }
 
-WORDS = {"sby": SBY_WORDS, "ebmc": EBMC_WORDS}
+# The fake backend (S5) speaks sby's vocabulary on purpose: it exists to
+# exercise the DRIVER's handling of process failure, and giving it words of
+# its own would exercise a table nothing else uses.
+WORDS = {"sby": SBY_WORDS, "ebmc": EBMC_WORDS, "fake": SBY_WORDS}
 
 
 def classify(engine, raw):
@@ -121,12 +124,12 @@ def classify(engine, raw):
     # unbounded. sby says `proved-by-induction' for every passing `mode
     # prove' stage and puts the method in the detail; ebmc says PROVED with a
     # `proof_via', and says `PROVED up to bound N' when it is bounded.
-    if engine == "sby" and status == "proved-by-induction":
+    if engine in ("sby", "fake") and status == "proved-by-induction":
         if unbounded(raw.detail) or unbounded(method):
             return "decided", "proved", None, None, raw.detail or method
         return ("decided", "bounded-clean", None, bound,
                 raw.detail or method)
-    if engine == "sby" and status.startswith("bounded-clean-to-K="):
+    if engine in ("sby", "fake") and status.startswith("bounded-clean-to-K="):
         return ("decided", "bounded-clean", None,
                 int(status.split("=", 1)[1]), raw.detail)
     if engine == "ebmc" and status == "PROVED":
@@ -167,6 +170,11 @@ def main():
     runner.add_argument("--job", required=True)
     runner.add_argument("--engine", choices=("sby", "ebmc", "fake"))
     runner.add_argument("--work", help="override the Job's work_dir")
+    runner.add_argument("--deadline-slack", type=float, default=120.0,
+                        metavar="S",
+                        help="seconds allowed on top of the engine budget for "
+                             "elaboration, synthesis and writing files "
+                             "(default 120)")
     args = parser.parse_args()
 
     with open(args.job) as handle:
@@ -179,7 +187,15 @@ def main():
     os.makedirs(work_dir, exist_ok=True)
 
     backend = importlib.import_module("engines." + engine)
-    deadline = time.time() + float(job["engine"]["timeout_s"]) + 120.0
+    # THE ATTEMPT DEADLINE, and the slack in it. The engine's budget is for
+    # SOLVING; a run also has to elaborate, synthesise and write files, and
+    # those are not free -- src/prove/SbyEngine.cpp allows the same shape of
+    # slack for the same reason. The ladder multiplies the solving half only:
+    # the attempt budget itself is per attempt, not per stage (checkpoint 1
+    # Q5), and the backend is passed the REMAINING time at each rung.
+    rungs = max(1, len(job["engine"].get("ladder") or [1]))
+    deadline = (time.time() + float(job["engine"]["timeout_s"]) * rungs +
+                args.deadline_slack)
     started = time.time()
     raw = backend.run(job, deadline, work_dir)
 
@@ -219,7 +235,9 @@ def main():
             "finished_at": raw.finished_at,
             "elapsed_s": dict(raw.elapsed_s,
                               adapter=round(time.time() - started, 3)),
-            "limits": raw.limits,
+            "limits": dict(raw.limits,
+                           adapter_deadline_s=round(deadline - started, 3),
+                           deadline_slack_s=args.deadline_slack),
             "peak_memory": raw.peak_memory,
             "work_dir": work_dir,
         },
