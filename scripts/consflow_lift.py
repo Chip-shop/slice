@@ -99,9 +99,12 @@ class StaticMap(object):
     came down, who is whose parent.
     """
 
-    def __init__(self, graph, discharge):
+    def __init__(self, graph, discharge, transport=None):
         self.graph = graph or {}
         self.discharge = discharge or {}
+        # What the lowering said it carried, and over which signals. Read
+        # only; nothing here is a verdict.
+        self.transport = transport or {}
         self.nodes = {n["instance"]: n for n in self.graph.get("nodes", [])}
         self.routes = {}
         for record in self.graph.get("records", []):
@@ -133,6 +136,18 @@ class StaticMap(object):
 
     def route(self, entry, instance):
         return self.routes.get((entry, instance))
+
+    def arrived(self, entry, instance):
+        """The source signals a transported entry arrived over, here.
+
+        `transport.json' is where the lowering says which signals of the
+        boundary reached this landing. A reset contract is about a signal,
+        and that is where the signal is written down (review lift-v3).
+        """
+        for row in (self.transport or {}).get("transports", []):
+            if row.get("property") == entry and row.get("instance") == instance:
+                return list(row.get("arrived") or ())
+        return []
 
     def owners_of(self, entry):
         """Where this entry is an obligation, per the discharge record."""
@@ -291,6 +306,100 @@ def premise_tier(node, premise, static, index):
     return _worst_tier(tiers), support
 
 
+def verified_product(node):
+    """The product file the attempt actually compiled, as a manifest.
+
+    The snapshot the adapter kept is the evidence: it is the bytes that
+    were compiled, beside their hash. Falling back to the path the Result
+    names reads a file that may have moved on, so that is a second choice
+    and it is reported as one.
+    """
+    import consflow_product as product_reader
+    for entry in node.result.get("verified_inputs") or ():
+        if entry.get("role") == "product" and entry.get("snapshot_path"):
+            if os.path.exists(entry["snapshot_path"]):
+                return (product_reader.manifest(entry["snapshot_path"]),
+                        "the snapshot the attempt kept")
+    path = (node.result.get("product") or {}).get("path")
+    if path and os.path.exists(path):
+        return product_reader.manifest(path), "the product path the Result names"
+    return None, None
+
+
+def reset_report(node, static):
+    """Is the reset the attempt ran under the one this landing HAS?
+
+    A name that merely appears somewhere in the lowering is not a reset
+    contract: review lift-v3 pointed out that the old set held every entry,
+    plain asserts included, so an obligation's name could be written into a
+    Job's reset and pass. The product the attempt compiled is what states
+    the contract at this landing, so that is what it is compared against,
+    and the entry it names has to be an assumption that arrived here whole
+    -- never one of this product's own obligations.
+    """
+    reasons = []
+    stated = dict(node.setup_reset or {})
+    manifest, origin = verified_product(node)
+    report = {"attempt": stated, "product": None, "product_read_from": origin,
+              "arrived_over": [], "recognised": False}
+    if node.job is None:
+        return dict(report, reasons=["the attempt kept no verified Job, so "
+                                     "the reset it ran under cannot be read"])
+    if manifest is None:
+        return dict(report, reasons=["the product this attempt compiled is "
+                                     "not readable, so the reset contract at "
+                                     "this landing cannot be established"])
+    carried = dict(manifest.get("reset") or {})
+    report["product"] = carried
+    for field in ("kind", "source_entry", "initial_state", "text"):
+        if stated.get(field) != carried.get(field):
+            reasons.append("the Job says reset %s=%r and the product it "
+                           "compiled says %r"
+                           % (field, stated.get(field), carried.get(field)))
+    if stated.get("initial_state") not in contract.INITIAL_STATES:
+        reasons.append("the initial state %r is not one the contract names"
+                       % stated.get("initial_state"))
+    if carried.get("kind") != "reset-contract":
+        if stated.get("initial_state") not in (None, "unconstrained"):
+            reasons.append("the attempt starts from %r and this landing has "
+                           "no reset contract behind it"
+                           % stated.get("initial_state"))
+        report["recognised"] = not reasons
+        return dict(report, reasons=reasons)
+
+    named = carried.get("source_entry")
+    if not named:
+        reasons.append("the product states a reset contract with no source "
+                       "entry")
+    if named and named not in (carried.get("text") or ""):
+        reasons.append("the product's reset text does not name %r, so which "
+                       "authored statement it renders is unclear" % named)
+    # AN OBLIGATION IS NOT A CONTRACT. A property this very product is asked
+    # to prove cannot also be the environment it is proved under.
+    obligations = {row.get("source_entry")
+                   for row in (manifest.get("targets") or {}).values()}
+    if named in obligations:
+        reasons.append("%r is an obligation of this product, and an "
+                       "obligation is not a reset contract" % named)
+    # AND IT HAS TO HAVE ARRIVED HERE, whole, over signals the lowering
+    # recorded -- that is the landing and the signal the contract is about.
+    route = static.route(named, node.instance)
+    if route is None:
+        reasons.append("the lowering records no landing of %r at %s"
+                       % (named, node.instance))
+    elif route.get("result") != "full":
+        reasons.append("the lowering records %r arriving %r at %s"
+                       % (named, route.get("result"), node.instance))
+    arrived = static.arrived(named, node.instance)
+    report["arrived_over"] = arrived
+    if not arrived:
+        reasons.append("the lowering records no signal that %r arrived over "
+                       "at %s, so which reset it constrains is unknown"
+                       % (named, node.instance))
+    report["recognised"] = not reasons
+    return dict(report, reasons=reasons)
+
+
 def environment_context(node, static, records=None):
     """Do the conditions this proof was obtained under HOLD at the source?
 
@@ -335,27 +444,10 @@ def environment_context(node, static, records=None):
             reasons.append("the source premise %s was not compiled by this "
                            "attempt" % name)
 
-    # THE RESET CONTRACT AND THE INITIAL STATE, from the Job the attempt
-    # kept. A contract nobody at the source stated is a condition this proof
-    # was given and the source does not have.
-    reset = dict(node.setup_reset or {})
-    known = {entry for entry, _ in static.ownership}
-    known |= {record["entry"] for record in static.graph.get("records", [])}
-    if node.job is None:
-        reasons.append("the attempt kept no verified Job, so the reset and "
-                       "initial state it ran under cannot be read")
-    elif reset.get("kind") == "reset-contract":
-        if reset.get("source_entry") not in known:
-            reasons.append("the attempt ran under a reset contract from %r, "
-                           "which the lowering does not record"
-                           % reset.get("source_entry"))
-        if not reset.get("initial_state"):
-            reasons.append("a reset contract with no initial state stated")
-    elif reset.get("initial_state") not in (None, "unconstrained"):
-        reasons.append("the attempt starts from %r with no reset contract "
-                       "behind it" % reset.get("initial_state"))
-    reset["recognised"] = (reset.get("kind") != "reset-contract" or
-                           reset.get("source_entry") in known)
+    # THE RESET CONTRACT AND THE INITIAL STATE, checked against the product
+    # this attempt compiled and the landing the lowering recorded.
+    reset = reset_report(node, static)
+    reasons += reset["reasons"]
 
     # EVERY SYMEVAL HOP ON THE ROUTE. A landing that came down a relation
     # stands on that relation, and its antecedent is a condition too.
@@ -786,6 +878,13 @@ def frozen_fold(log_dir):
 
 # ---------------------------------------------------------------------------
 
+def static_map(log_dir):
+    """One StaticMap from a run's log directory, with every record it has."""
+    return StaticMap(load(os.path.join(log_dir, "graph.json")),
+                     load(os.path.join(log_dir, "discharge.json")),
+                     load(os.path.join(log_dir, "transport.json")))
+
+
 def load(path, default=None):
     if path and os.path.exists(path):
         with open(path) as handle:
@@ -905,8 +1004,7 @@ def main():
         print(args.out)
         return 0
 
-    static = StaticMap(load(os.path.join(args.log, "graph.json")),
-                       load(os.path.join(args.log, "discharge.json")))
+    static = static_map(args.log)
     nodes = read_proof_nodes(args.arm, args.attempts)
     arms = [{"arm_id": args.arm, "role": args.role,
              "measurement_scope": args.scope, "epochs": [], "totals": {}}]
@@ -1387,8 +1485,7 @@ def run_arm(manifest, arm, ledger_path, work_dir, targets=None):
                                       "transport_reason", "ready_utc")}
     runner.arm_row["input_ready_monotonic"] = ready["ready_monotonic"]
 
-    static = StaticMap(load(os.path.join(ready["log"], "graph.json")),
-                       load(os.path.join(ready["log"], "discharge.json")))
+    static = static_map(ready["log"])
     design = static.design_under_study()
     runner.state["run"]["design_under_study"] = design
     policy = ROOT_JOB_POLICY.get(arm["role"], "drop-when-below")
@@ -1640,8 +1737,8 @@ def run_guarantee_stage(runner, manifest, ready, static, index, work_dir,
             mapping_s = round(now_monotonic() - started, 6)
             # THE Q STAGE'S OWN WALL CLOCK, from this arm's books. When the
             # Q Result was read off disk and this arm never ran it, there is
-            # no wall figure to have, and the total says so instead of
-            # silently mixing in a solver number (review lift-v2 R5).
+            # no wall figure to have; the total says so, and a solver
+            # number never fills the gap (review lift-v2 R5).
             source_wall = None
             for attempt_row in runner.state["attempts"]:
                 if attempt_row["attempt_id"] == node.attempt_id:
@@ -1936,14 +2033,24 @@ def symeval_records(log_dir):
     return list(document or [])
 
 
-def normalise_sentence(text):
-    """One form for two writers, or None when they cannot be compared.
+def normalise_sentence(text, scopes=None, names=None):
+    """One form for two writers, WITHOUT losing which signal is which.
 
     `symeval' writes `sva_always(a.b.sig)'; a product writes
-    `always (sig)'. Comparing them needs the instance prefixes dropped, the
-    wrapper spelled the same way and the spacing collapsed. Anything this
-    cannot bring into that form comes back None, and the caller refuses --
-    a comparison nobody can make is not a match (review lift-v2 R4).
+    `always (sig)'. Comparing them needs the wrapper spelled the same way
+    and the spacing collapsed. It also needs the hierarchy handled, and
+    review lift-v3 is right that dropping every prefix is the wrong way:
+    `top.u_a.ready' and `top.u_b.ready' both become `ready' and then
+    compare equal, though they are two signals.
+
+    So only a prefix in `scopes' is removed, and only a bare name in
+    `names' is allowed to survive. A dotted reference under any other scope
+    returns None, and so does a name outside the set. The caller refuses on
+    None -- a comparison nobody can make is not a match.
+
+    With neither argument the function only reshapes the wrapper and the
+    spacing, and any dotted reference makes it refuse: a sentence whose
+    scopes were never established cannot be compared.
     """
     if not text:
         return None
@@ -1951,12 +2058,62 @@ def normalise_sentence(text):
     out = re.sub(r"\bsva_always\s*\(", "always (", out)
     if not out.startswith("always"):
         return None
-    out = re.sub(r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\b",
-                 lambda m: m.group(0).split(".")[-1], out)
+    allowed = sorted(scopes or (), key=len, reverse=True)
+    permitted = set(names) if names is not None else None
+    refused = []
+
+    def one(match):
+        reference = match.group(0)
+        for scope in allowed:
+            if reference.startswith(scope + "."):
+                bare = reference[len(scope) + 1:]
+                if "." in bare:
+                    refused.append(reference)
+                    return reference
+                if permitted is not None and bare not in permitted:
+                    refused.append(reference)
+                    return reference
+                return bare
+        refused.append(reference)
+        return reference
+
+    out = re.sub(r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\b", one, out)
+    if refused:
+        return None
     out = re.sub(r"\s+", " ", out)
     out = re.sub(r"\(\s+", "(", out)
     out = re.sub(r"\s+\)", ")", out)
-    return out.strip()
+    out = out.strip()
+    if permitted is not None:
+        for word in re.findall(r"\b[A-Za-z_]\w*\b", out):
+            if word in SENTENCE_KEYWORDS or word.isdigit():
+                continue
+            if word not in permitted:
+                return None
+    return out
+
+
+# The words a sentence may carry that are not signals. Anything else has to
+# be a signal the relation names, or the sentence is about something the
+# record does not cover (review lift-v3).
+SENTENCE_KEYWORDS = frozenset((
+    "always", "implies", "and", "or", "not", "s_eventually", "until",
+    "eventually", "next", "nexttime", "if", "else", "iff", "throughout",
+))
+
+
+def scopes_of(references):
+    """The instance prefixes a set of dotted references actually uses."""
+    out = set()
+    for reference in references or ():
+        if "." in reference:
+            out.add(reference.rsplit(".", 1)[0])
+    return out
+
+
+def names_of(references):
+    """Their bare names, which is what a comparable sentence may mention."""
+    return {reference.rsplit(".", 1)[-1] for reference in references or ()}
 
 
 def symeval_relation(records, instance, sentence):
@@ -1976,21 +2133,36 @@ def symeval_relation(records, instance, sentence):
     record's own target side, and the guarantee is the record's own source
     side, verbatim.
     """
-    wanted = normalise_sentence(sentence)
     reasons = []
     for record in records:
         if record.get("instance") != instance:
             continue
-        target = normalise_sentence(record.get("target_text"))
-        source = normalise_sentence(record.get("source_text"))
+        # EACH SIDE UNDER ITS OWN SCOPE. The target side lives under the
+        # instances the record's `y' names, the source side under `x'; a
+        # reference outside those refuses (review lift-v3).
+        child_scopes = scopes_of(record.get("y"))
+        parent_scopes = scopes_of(record.get("x"))
+        target = normalise_sentence(record.get("target_text"), child_scopes,
+                                    names_of(record.get("y")))
+        source = normalise_sentence(record.get("source_text"), parent_scopes,
+                                    names_of(record.get("x")))
         if target is None or source is None:
-            reasons = ["the record's sentences are not in a form this round "
-                       "can compare: %r and %r" % (record.get("source_text"),
-                                                   record.get("target_text"))]
+            reasons = ["the record's sentences do not resolve inside the "
+                       "scopes it names: %r under %s, and %r under %s"
+                       % (record.get("source_text"), sorted(parent_scopes),
+                          record.get("target_text"), sorted(child_scopes))]
             continue
+        # The proved sentence may be written bare, or under the instance it
+        # was proved at. Nothing else.
+        wanted = normalise_sentence(sentence, child_scopes | {instance},
+                                    names_of(record.get("y")))
         if wanted is None:
-            return None, ["the proved sentence is not in a form this round "
-                          "can compare: %r" % sentence]
+            reasons = ["the proved sentence %r does not resolve inside the "
+                       "scopes this record names (%s) over the signals it "
+                       "names (%s)"
+                       % (sentence, sorted(child_scopes | {instance}),
+                          sorted(names_of(record.get("y"))))]
+            continue
         if wanted != target:
             reasons = ["this record was checked on %r, and the proved "
                        "sentence is %r; a record licenses the pair it names "
@@ -2033,7 +2205,9 @@ def symeval_relation(records, instance, sentence):
 
 def symeval_sentence(record):
     """Q', taken from the record. Never computed by renaming a signal."""
-    return normalise_sentence(record.get("source_text"))
+    return normalise_sentence(record.get("source_text"),
+                              scopes_of(record.get("x")),
+                              names_of(record.get("x")))
 
 
 def symeval_signals(record):
@@ -2463,8 +2637,7 @@ def pair_experiment(manifest, source_entry, target_entry, target_instance,
     out = manifest["inputs"]["out"]
     log = manifest["inputs"]["log"]
     designs = manifest["inputs"]["design"]
-    static = StaticMap(load(os.path.join(log, "graph.json")),
-                       load(os.path.join(log, "discharge.json")))
+    static = static_map(log)
     design_under_study = static.design_under_study()
     index = generate_jobs(manifest, out, log, os.path.join(work_dir, "jobs"),
                           design_under_study)
@@ -2920,8 +3093,7 @@ def replay_run(manifest, arm_id, roots, work_dir, cap=None,
     """Every audited refutation in this arm, replayed up its own chain."""
     out = manifest["inputs"]["out"]
     log = manifest["inputs"]["log"]
-    static = StaticMap(load(os.path.join(log, "graph.json")),
-                       load(os.path.join(log, "discharge.json")))
+    static = static_map(log)
     jobs_dir = os.path.join(work_dir, "jobs")
     # Replay ASKS THE ANCESTOR. The design under study is an ancestor like
     # any other, so its Jobs are written (review R2); a chain that stops

@@ -125,7 +125,47 @@ def controlled_result(instance, outcome, verdict, method=None,
         document["attempt_dir"] = directory
         document["request"] = {"path": os.path.join(directory,
                                                     "request.json")}
+        product = controlled_product(directory, instance)
+        document["verified_inputs"] = [
+            {"role": "product", "snapshot_path": product,
+             "sha256": contract.sha256_file(product)}]
+        document["product"]["path"] = product
     return document
+
+
+def controlled_product(directory, instance):
+    """A minimal product file, in the shape transport writes. CONTROLLED.
+
+    The reset check reads the product the attempt compiled, so a
+    hand-written attempt needs a hand-written product beside it. This one
+    states no reset contract, which is what CONTROLLED_SETUP says too.
+    """
+    path = os.path.join(directory, "controlled_spec.sv")
+    with open(path, "w") as handle:
+        handle.write(
+            "// controlled_spec.sv -- CONTROLLED TEST DATA, hand written in\n"
+            "// test/tools/lift_replay_check.py. Not a transport product.\n"
+            "//\n"
+            "// module:   %s\n"
+            "// instance: %s\n"
+            "// boundary: w (controlled)\n"
+            "\n"
+            "module controlled_spec(input logic clk);\n"
+            "\n"
+            "  // Tier-1 -- carried whole, round-trip checked; route depth 0\n"
+            "  // from: w.a_env\n"
+            "  // route: binding\n"
+            "  a_env: assume property (@(posedge clk)\n"
+            "      always (env));\n"
+            "\n"
+            "  // Tier-1 -- carried whole, round-trip checked; route depth 0\n"
+            "  // from: w.p\n"
+            "  // route: binding\n"
+            "  // premises: a_env\n"
+            "  p: assert property (@(posedge clk)\n"
+            "      always (a implies b));\n"
+            "endmodule\n" % (instance.split(".")[-1], instance))
+    return path
 
 
 def node_of(document):
@@ -311,10 +351,17 @@ def main():
               "and its source is promoted on evidence: %s"
               % schain["source_effect"]["basis"][:60])
         sreset = schain["root_context"]["reset"]
-        check(sreset["kind"] == "reset-contract" and sreset["recognised"] and
-              sreset["source_entry"] == "sby_unit.reset_contract_power_on",
-              "including the reset contract the source states, recognised "
-              "by the lowering: %s" % sreset["source_entry"])
+        check(sreset["recognised"] and not sreset["reasons"],
+              "including the reset contract: %s"
+              % (sreset["reasons"] or "the Job and the product agree"))
+        check(sreset["product"]["kind"] == "reset-contract" and
+              sreset["product"]["source_entry"] ==
+              "sby_unit.reset_contract_power_on",
+              "which the PRODUCT the attempt compiled states: %s"
+              % sreset["product"]["source_entry"])
+        check(sreset["arrived_over"],
+              "and the lowering records the signal it arrived over: %s"
+              % sreset["arrived_over"])
 
         print("== A3. what an unconfirmed root context refuses")
         # CONTROLLED: one field of the kept root Result changed, so the

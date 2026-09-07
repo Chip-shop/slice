@@ -484,9 +484,15 @@ def main():
               "every premise the source states arrives full here and was "
               "compiled: %s" % [(r["premise"].split(".")[-1], r["arrival"])
                                 for r in environment["premises"]])
-        check(environment["reset"]["recognised"],
-              "the reset it ran under is one the lowering records: %s"
-              % environment["reset"]["kind"])
+        reset = environment["reset"]
+        check(reset["recognised"] and not reset["reasons"],
+              "the reset the attempt ran under is the one the PRODUCT it "
+              "compiled states: %s" % (reset["reasons"] or "they agree"))
+        check(reset["attempt"] == reset["product"],
+              "field for field: %s" % reset["product"])
+        check(reset["product_read_from"] == "the snapshot the attempt kept",
+              "read out of the bytes that were compiled: %s"
+              % reset["product_read_from"])
         check(environment["symeval_hops"] == [],
               "and this route crosses no symeval relation")
 
@@ -501,16 +507,24 @@ def main():
                                          verified_premises=d["product"]
                                          ["verified_premises"][:1])}),
                  "was not compiled by this attempt"),
-                ("a reset contract the lowering does not record",
+                ("a reset contract the product it compiled does not state",
                  lambda d: d.update({"__reset": {
                      "kind": "reset-contract", "source_entry": "nowhere.a_x",
-                     "initial_state": "reset-asserted", "text": "always rst"}}),
-                 "the lowering does not record"),
+                     "initial_state": "reset-asserted-at-0",
+                     "text": "from `nowhere.a_x'"}}),
+                 "the product it compiled says"),
+                ("AN OBLIGATION OF THIS PRODUCT written in as the contract",
+                 lambda d: d.update({"__reset": {
+                     "kind": "reset-contract",
+                     "source_entry": "discharge_unit.p_gnt_needs_req",
+                     "initial_state": "reset-asserted-at-0",
+                     "text": "from `discharge_unit.p_gnt_needs_req'"}}),
+                 "the product it compiled says"),
                 ("an initial state with no contract behind it",
                  lambda d: d.update({"__reset": {
                      "kind": "not-provided", "source_entry": None,
-                     "initial_state": "reset-asserted", "text": None}}),
-                 "with no reset contract behind it")):
+                     "initial_state": "reset-asserted-at-0", "text": None}}),
+                 "no reset contract behind it")):
             spoiled = copy.deepcopy(q.result)
             edit(spoiled)
             reset = spoiled.pop("__reset", None)
@@ -527,6 +541,102 @@ def main():
                   "   and D2 refuses to promote the source: %s"
                   % [r for r in judged.reasons
                      if "source environment" in r][:1])
+
+        print("== L1. an obligation cannot be written in as the contract")
+        # CONTROLLED EDIT of a real product: its reset premise line is made
+        # to name one of the product's OWN obligations. A real transport
+        # never writes that, so the rule needs a made case to fire on -- and
+        # the Job is edited to agree, so the Job/product comparison passes
+        # and this rule is the only thing left standing (review lift-v3).
+        second = os.path.join(work, "reset-corpus")
+        os.makedirs(second, exist_ok=True)
+        done = subprocess.run(
+            [VEVAL, "transport",
+             os.path.join(ROOT, "test/tools/sby_unit.sv"),
+             os.path.join(ROOT, "test/tools/sby_unit_design.v"),
+             "--top", "sby_unit", "--prove",
+             "--out", os.path.join(second, "out"),
+             "--log", os.path.join(second, "log")],
+            capture_output=True, text=True, timeout=900, cwd=ROOT)
+        check(done.returncode == 0, "sby_unit transports: %s"
+              % done.stderr[-80:])
+        reset_static = lift.static_map(os.path.join(second, "log"))
+        real = os.path.join(second, "out", "sby_acc_pe_spec.sv")
+        honest = product_reader.manifest(real)
+        check(honest["reset"]["kind"] == "reset-contract" and
+              honest["reset"]["source_entry"] ==
+              "sby_unit.reset_contract_power_on",
+              "this corpus really does carry a reset contract: %s"
+              % honest["reset"]["source_entry"])
+        arrived = reset_static.arrived("sby_unit.reset_contract_power_on",
+                                       honest["instance"])
+        check(arrived,
+              "and the lowering records the signal it arrived over: %s"
+              % arrived)
+
+        target_entry = sorted(row["source_entry"]
+                              for row in honest["targets"].values())[0]
+        forged_product = os.path.join(second, "forged_spec.sv")
+        text = open(real).read()
+        open(forged_product, "w").write(text.replace(
+            "from `sby_unit.reset_contract_power_on'",
+            "from `%s'" % target_entry))
+        forged = product_reader.manifest(forged_product)
+        check(forged["reset"]["source_entry"] == target_entry,
+              "the controlled edit landed: the product now names %s as its "
+              "reset contract" % target_entry)
+
+        class Standin(object):
+            """A node whose product and Job are the forged pair. CONTROLLED."""
+            instance = honest["instance"]
+            job = {"setup": {}}
+            setup_reset = dict(forged["reset"])
+            result = {"verified_inputs": [{"role": "product",
+                                           "snapshot_path": forged_product}],
+                      "product": {"path": forged_product}}
+
+        got = lift.reset_report(Standin(), reset_static)
+        check(got["attempt"] == got["product"],
+              "the Job and the product agree, so that rule says nothing")
+        check(not got["recognised"] and
+              any("obligation is not a reset contract" in one
+                  for one in got["reasons"]),
+              "and it is still refused, because %s is an obligation of this "
+              "very product: %s" % (target_entry.split(".")[-1],
+                                    got["reasons"][:1]))
+
+        # The same product with its own real contract back: accepted.
+        class Honest(Standin):
+            setup_reset = dict(honest["reset"])
+            result = {"verified_inputs": [{"role": "product",
+                                           "snapshot_path": real}],
+                      "product": {"path": real}}
+
+        got = lift.reset_report(Honest(), reset_static)
+        check(got["recognised"] and not got["reasons"],
+              "the real contract on the same product is accepted: %s"
+              % (got["reasons"] or "no reason against it"))
+        check(got["arrived_over"],
+              "with the signal it arrived over recorded: %s"
+              % got["arrived_over"])
+
+        missing = os.path.join(second, "unlanded_spec.sv")
+        open(missing, "w").write(text.replace(
+            "from `sby_unit.reset_contract_power_on'",
+            "from `sby_unit.never_lowered'"))
+        unlanded = product_reader.manifest(missing)
+
+        class Unlanded(Standin):
+            setup_reset = dict(unlanded["reset"])
+            result = {"verified_inputs": [{"role": "product",
+                                           "snapshot_path": missing}],
+                      "product": {"path": missing}}
+
+        got = lift.reset_report(Unlanded(), reset_static)
+        check(not got["recognised"] and
+              any("no landing" in one for one in got["reasons"]),
+              "a contract the lowering never carried here is refused: %s"
+              % got["reasons"][:1])
 
         print("== L. each use condition, refused on its own (CONTROLLED)")
         # Every manifest and setup below this line is written by hand. They
@@ -701,8 +811,52 @@ def main():
         check(other is None or why,
               "a different sentence over the same signals is refused: %s"
               % why[:1])
-        check(any("licenses the pair it names" in one for one in why),
-              "because a record licenses one pair and no other: %s" % why[:1])
+        check(any("does not resolve inside the scopes" in one or
+                  "licenses the pair it names" in one for one in why),
+              "because the sentence names a signal the record does not: %s"
+              % why[:1])
+
+        print("== O2. the same last name in two scopes is not one signal")
+        # CONTROLLED. `top.u_a.ready' and `top.u_b.ready' end in the same
+        # word. Dropping every prefix would make them compare equal; the
+        # record names ONE of them and only that one resolves
+        # (review lift-v3).
+        two_scopes = {
+            "schema": "consflow-symeval/2", "id": "low:controlled-scope",
+            "instance": "top.u_a", "module": "a", "status": "full",
+            "x": ["top.go"], "y": ["top.u_a.ready"],
+            "source_text": "sva_always(top.go)",
+            "target_text": "sva_always(top.u_a.ready)",
+            "cone": {"kind": "combinational", "cells": 1},
+            "obligation": {"engine": "cvc5", "status": "proved"},
+            "antecedent": {"property": "top.a", "tier": "unconditional"},
+            "mapping": [{"kind": "forward", "invertible": True},
+                        {"kind": "reverse", "invertible": True}]}
+        got, reasons = lift.symeval_relation([two_scopes], "top.u_a",
+                                             "always (top.u_a.ready)")
+        check(got is not None and not reasons,
+              "the record's own signal resolves: %s" % (reasons or "clean"))
+        got, reasons = lift.symeval_relation([two_scopes], "top.u_a",
+                                             "always (top.u_b.ready)")
+        check(got is None and reasons,
+              "the SAME last name under another scope does not: %s"
+              % reasons[:1])
+        check(any("does not resolve inside the scopes" in one
+                  for one in reasons),
+              "and the reason is the scope, named")
+        check(lift.normalise_sentence("always (top.u_a.ready)",
+                                      {"top.u_a"}, {"ready"}) ==
+              lift.normalise_sentence("always (top.u_b.ready)",
+                                      {"top.u_b"}, {"ready"}) ==
+              "always (ready)",
+              "each resolves to the same TEXT under its own scope, which is "
+              "exactly why the scope has to be checked and not dropped")
+        check(lift.normalise_sentence("always (top.u_b.ready)",
+                                      {"top.u_a"}, {"ready"}) is None,
+              "and a reference under a scope nobody established refuses")
+        check(lift.normalise_sentence("always (deep.a.b.c)",
+                                      {"deep"}, {"a"}) is None,
+              "so does a reference this round cannot resolve to one name")
 
         # CONTROLLED EDITS of that real record, one field each.
         for what, edit, expect in (
