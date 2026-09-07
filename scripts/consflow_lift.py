@@ -47,7 +47,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import consflow_contract as contract
 
-LIFT_SCHEMA = "consflow-lift/1"
+# The ledger contract lives with the other contracts; this name is the
+# same object, imported so a reader of this file sees where it comes
+# from (review R3).
+LIFT_SCHEMA = contract.LIFT_SCHEMA
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADAPTER = os.path.join(REPO, "scripts", "engine_adapter.py")
@@ -552,31 +555,63 @@ def source_status(entry, arm_id, nodes, static, index):
     }
 
 
-def build(run, arms, static, nodes, history=None):
+ARM_DEFAULTS = {"input_ready": None, "input_ready_monotonic": None,
+                "epochs": [], "policy": {}, "totals": {}, "stages": {},
+                "guarantees": [], "replay": None}
+ATTEMPT_DEFAULTS = {"work_id": None, "elapsed_s": None, "epoch": None,
+                    "method": None, "engine": None, "input_hashes": [],
+                    "premises": []}
+
+
+def _with_defaults(row, defaults):
+    """Every field the contract names, present, whoever wrote the row.
+
+    A fold and a run write the same rows from different sides. The absent
+    half is null or empty, and it is never left out: a consumer that has to
+    ask `is this key here' is reading an unchecked document (review R3).
+    """
+    out = dict(defaults)
+    out.update(row)
+    if defaults is ARM_DEFAULTS:
+        # An arm always carries all six feedback rows, each either the
+        # moment it happened or the reason it did not.
+        present = out.get("events") or {}
+        out["events"] = {name: present.get(name) for name in EVENTS}
+    return out
+
+
+def build(run, arms, static, nodes, history=None, events=None):
     """One consflow-lift/1 document."""
     index = Index(nodes)
+    events = events or {}
     entries = sorted({n.entry for n in nodes if n.entry})
     properties = []
     for entry in entries:
         rows = []
         for arm in arms:
-            rows.append(dict({"arm_id": arm["arm_id"]},
-                             **{"source": source_status(entry, arm["arm_id"],
-                                                        nodes, static, index)}))
+            # THIS PROPERTY'S OWN ARRIVALS, beside its source conclusion. A
+            # feedback curve is drawn per property, and the arm-level firsts
+            # cannot be taken apart again (review R3).
+            per = (events.get(entry) or {}).get(arm["arm_id"]) or {}
+            rows.append({"arm_id": arm["arm_id"],
+                         "source": source_status(entry, arm["arm_id"], nodes,
+                                                 static, index),
+                         "events": {name: per.get(name) for name in EVENTS}})
         properties.append({"entry": entry, "origin": {"kind": "authored"},
                            "arms": rows})
     return {
         "schema": LIFT_SCHEMA,
-        "run": run,
-        "arms": arms,
-        "attempts": [{
+        "run": dict({"manifest": None, "design_under_study": None,
+                     "output_root": None, "versions": {}}, **run),
+        "arms": [_with_defaults(arm, ARM_DEFAULTS) for arm in arms],
+        "attempts": [_with_defaults({
             "attempt_id": n.attempt_id, "arm_id": n.arm_id, "job_id": n.job_id,
             "result_ref": n.path, "outcome": n.outcome, "verdict": n.verdict,
             "method": n.method, "engine": n.engine,
             "input_hashes": sorted(n.inputs),
             "premises": [{"label": p.get("label"), "kind": p.get("kind"),
                           "scope": p.get("scope")} for p in n.premises],
-        } for n in nodes],
+        }, ATTEMPT_DEFAULTS) for n in nodes],
         "proof_nodes": [{
             "proof_id": n.proof_id, "arm_id": n.arm_id,
             "attempt_ref": n.attempt_id, "source": n.entry,
@@ -584,6 +619,12 @@ def build(run, arms, static, nodes, history=None):
             "d2": evaluate(n, static, index).as_json(),
         } for n in nodes],
         "guarantee_records": [],
+        # A FOLD IS THE SAME DOCUMENT AS A RUN. It has no work items of its
+        # own and no clock, so those are empty; leaving them out would make
+        # a folded ledger a different shape a consumer has to branch on
+        # (review R3).
+        "work_items": [],
+        "events": events,
         "properties": properties,
         "history": history or {"recount_view": None,
                                "recovered_evidence": [],
@@ -734,7 +775,13 @@ def main():
                  args.out))
         return 0
     if args.command == "tables":
-        for name, rows in render_tables(load(args.ledger)).items():
+        ledger = load(args.ledger)
+        broken = contract.validate_lift(ledger)
+        if broken:
+            raise SystemExit("%s is not a valid %s:\n  %s"
+                             % (args.ledger, LIFT_SCHEMA,
+                                contract.describe(broken, 8)))
+        for name, rows in render_tables(ledger).items():
             print("== %s" % name)
             for row in rows:
                 print("   " + row)
@@ -754,6 +801,10 @@ def main():
                     "design_under_study": static.design_under_study(),
                     "attempt_roots": [os.path.abspath(r) for r in args.attempts]},
                    arms, static, nodes)
+    broken = contract.validate_lift(ledger)
+    if broken:
+        raise SystemExit("the folded ledger is not a valid %s:\n  %s"
+                         % (LIFT_SCHEMA, contract.describe(broken, 8)))
     contract.atomic_write_json(args.out, ledger)
     print("%d attempt(s), %d propert(ies) -> %s"
           % (len(nodes), len(ledger["properties"]), args.out))
@@ -928,11 +979,11 @@ class Runner(object):
         for row in self.state["arms"]:
             if row["arm_id"] == self.arm["arm_id"]:
                 return row
-        row = {"arm_id": self.arm["arm_id"], "role": self.arm["role"],
-               "measurement_scope": self.arm.get("measurement_scope",
-                                                 "ready-products"),
-               "input_ready": None, "epochs": [], "policy": {},
-               "totals": {}, "events": {name: None for name in EVENTS}}
+        row = _with_defaults(
+            {"arm_id": self.arm["arm_id"], "role": self.arm["role"],
+             "measurement_scope": self.arm.get("measurement_scope",
+                                               "ready-products")},
+            ARM_DEFAULTS)
         self.state["arms"].append(row)
         return row
 
@@ -953,8 +1004,14 @@ class Runner(object):
         contract.atomic_write_json(self.ledger_path, self.state)
 
     def event(self, name, **fields):
-        """First occurrence only, with its work, attempt and epoch."""
-        if self.arm_row["events"].get(name):
+        """First occurrence only, with its work, attempt and epoch.
+
+        A row already written as `did not happen' is replaced: the moment it
+        DID happen is the fact, and a miss recorded earlier in the same run
+        was a statement about what had been seen so far.
+        """
+        recorded = self.arm_row["events"].get(name)
+        if recorded and recorded.get("occurred") is not False:
             return
         row = dict(fields)
         row["utc"] = utcnow()
@@ -971,29 +1028,70 @@ class Runner(object):
 
     # -- work ----------------------------------------------------------------
 
-    def find(self, job_id, purpose):
+    def find(self, job_id):
         for item in self.items:
-            if item.job_id == job_id and purpose in item.purposes:
+            if item.job_id == job_id:
                 return item
         return None
 
     def enqueue(self, job_id, obligation, purpose, job_path):
-        """Same arm, same Job, same purpose is one work item -- and no more.
+        """Same arm, same Job is ONE work item, whatever it is wanted for.
 
-        A different purpose is a different item even at the same obligation,
-        which is what keeps a guarantee-carrying Job from being swallowed by
-        the original one's completion (review L7).
+        The purpose is what the arm wanted the answer FOR, and it is kept as
+        a reference on the item. It is not part of the identity: a second
+        purpose on the same Job would otherwise be a way to ask a solver the
+        same question twice and bill the arm twice (review R3). A Job
+        carrying a different premise set is a different Job by identity, so
+        a guarantee-carrying obligation still gets its own item and a resume
+        still executes it (review L7).
         """
-        existing = self.find(job_id, purpose)
+        existing = self.find(job_id)
         if existing is not None:
+            if purpose not in existing.purposes:
+                existing.purposes.append(purpose)
+                self.save()
             return existing
-        item = WorkItem("work:%s:%s:%s" % (self.arm["arm_id"], purpose,
-                                           job_id[:12]),
+        item = WorkItem("work:%s:%s" % (self.arm["arm_id"], job_id[:12]),
                         self.arm["arm_id"], job_id, obligation, [purpose],
                         job_path)
         self.items.append(item)
         self.save()
         return item
+
+    def property_event(self, entry, name, **fields):
+        """The same event, recorded for ONE source property.
+
+        The arm-level row is the first of its kind anywhere in the arm. This
+        is the per-property arrival a feedback curve is drawn from, and it
+        is what the ledger was missing (review R3).
+        """
+        rows = self.state["events"].setdefault(entry, {})
+        arm = rows.setdefault(self.arm["arm_id"], {})
+        recorded = arm.get(name)
+        if recorded and recorded.get("occurred") is not False:
+            return
+        row = dict(fields)
+        row["utc"] = utcnow()
+        row["monotonic"] = now_monotonic()
+        row["epoch"] = (self.epochs.current["epoch"]
+                        if self.epochs.current else None)
+        row["since_input_ready_s"] = (
+            None if self.arm_row.get("input_ready_monotonic") is None
+            else round(row["monotonic"]
+                       - self.arm_row["input_ready_monotonic"], 6))
+        arm[name] = row
+
+    def property_miss(self, entry, name, reason):
+        rows = self.state["events"].setdefault(entry, {})
+        arm = rows.setdefault(self.arm["arm_id"], {})
+        if not arm.get(name):
+            arm[name] = {"occurred": False, "reason": reason}
+
+    def fire(self, name, entry=None, **fields):
+        """Both books at once: the arm's first, and this property's own."""
+        self.event(name, entry=entry, **fields)
+        if entry:
+            self.property_event(entry, name, **fields)
 
     def landed_result(self, item):
         """A Result this item's attempt already wrote, that nobody folded in.
@@ -1066,14 +1164,17 @@ class Runner(object):
     def record_attempt(self, item, attempt_id, path, result):
         self.state["attempts"] = [a for a in self.state["attempts"]
                                   if a["attempt_id"] != attempt_id]
-        self.state["attempts"].append({
+        self.state["attempts"].append(_with_defaults({
             "attempt_id": attempt_id, "arm_id": self.arm["arm_id"],
             "work_id": item.work_id, "job_id": item.job_id,
             "result_ref": path, "outcome": result["outcome"],
             "verdict": result["verdict"],
+            "method": (result.get("evidence") or {}).get("method_token"),
+            "engine": ((result.get("config") or {}).get("requested")
+                       or {}).get("name"),
             "elapsed_s": result["timing"]["elapsed_s"],
             "epoch": self.epochs.current["epoch"] if self.epochs.current else None,
-        })
+        }, ATTEMPT_DEFAULTS))
         # The first local answer of any kind is a feedback event.
         if result["outcome"] == "completed":
             self.event("t_first_local", work=item.work_id,
@@ -1217,37 +1318,287 @@ def run_arm(manifest, arm, ledger_path, work_dir, targets=None):
             runner.save()
             continue
         item = runner.enqueue(row["job_id"], row, "obligation", row["file"])
-        runner.run_item(item)
+        result = runner.run_item(item)
+        if result is not None and result["outcome"] == "completed":
+            runner.property_event(row["entry"], "t_first_local",
+                                  work=item.work_id,
+                                  attempt=result["identity"]["attempt_id"],
+                                  verdict=result["verdict"],
+                                  instance=row["instance"])
         nodes = read_proof_nodes(arm["arm_id"], [output_root])
-        ledger = build(runner.state["run"], [runner.arm_row], static, nodes)
+        ledger = build(runner.state["run"], [runner.arm_row], static, nodes,
+                       events=runner.state["events"])
         runner.state["properties"] = ledger["properties"]
         runner.state["proof_nodes"] = ledger["proof_nodes"]
         for prop in ledger["properties"]:
             source = prop["arms"][0]["source"]
             if source["status"] == "verified":
-                runner.event("t_first_proof_lift", entry=prop["entry"],
-                             attempt=(source["used_landing"] or {}).get("attempt"))
-                runner.event("t_source", entry=prop["entry"], status="verified")
+                runner.fire("t_first_proof_lift", entry=prop["entry"],
+                            attempt=(source["used_landing"] or {}).get("attempt"))
+                runner.fire("t_source", entry=prop["entry"], status="verified")
                 settled.add(prop["entry"])
             elif source["status"] == "refuted":
-                runner.event("t_source", entry=prop["entry"], status="refuted")
+                runner.fire("t_source", entry=prop["entry"], status="refuted")
                 settled.add(prop["entry"])
         runner.save()
 
-    for name, why in (("t_first_guarantee", "no guarantee was prepared in "
-                                            "this arm (U3)"),
-                      ("t_first_replay", "no ancestor replay ran in this arm "
-                                         "(U4)"),
-                      ("t_direct", "this arm is not the direct control")):
-        if arm["role"] == "direct" and name == "t_direct":
-            continue
-        runner.miss(name, why)
+    stages = manifest.get("stages") or {}
+    wants = {"guarantees": stages.get("guarantees", arm["role"] == "workflow"),
+             "replay": stages.get("replay", arm["role"] == "workflow")}
+    runner.arm_row["stages"] = dict(wants)
+    if wants["guarantees"]:
+        run_guarantee_stage(runner, manifest, ready, static, index, work_dir,
+                            output_root)
+    else:
+        runner.miss("t_first_guarantee",
+                    "the guarantee stage is off for this arm")
+    if wants["replay"]:
+        run_replay_stage(runner, manifest, ready, static, work_dir,
+                         output_root)
+    else:
+        runner.miss("t_first_replay", "the replay stage is off for this arm")
+
     if arm["role"] == "direct":
         runner.event("t_direct", note="the independent check of the design "
                                       "under study finished")
+    else:
+        runner.miss("t_direct", "this arm is not the direct control")
+
+    # THE LAST REBUILD, after every stage. The per-property rows carry the
+    # arrivals from all three stages, and a replay conclusion is merged with
+    # what the landings said, inside the document (review R3).
+    nodes = read_proof_nodes(arm["arm_id"], [output_root])
+    final = build(runner.state["run"], [runner.arm_row], static, nodes,
+                  events=runner.state["events"])
+    runner.state["properties"] = apply_replay(
+        final["properties"], arm["arm_id"],
+        ((runner.arm_row.get("replay") or {}).get("chains") or []))
+    runner.state["proof_nodes"] = final["proof_nodes"]
+    runner.state["attempts"] = [
+        row for row in runner.state["attempts"]
+        if row["arm_id"] != arm["arm_id"]] + [
+        row for row in final["attempts"] if row["arm_id"] == arm["arm_id"]]
+    for prop in runner.state.get("properties") or []:
+        for name, why in (("t_first_guarantee",
+                           "no guarantee was prepared for this property in "
+                           "this arm"),
+                          ("t_first_replay",
+                           "no ancestor replay ran for this property in this "
+                           "arm"),
+                          ("t_direct",
+                           "this arm is not the direct control")):
+            runner.property_miss(prop["entry"], name, why)
     runner.epochs.close()
     runner.save()
     return runner
+
+
+def apply_replay(properties, arm_id, chains):
+    """One source conclusion out of both kinds of evidence (review L5, R3).
+
+    The landings say what the local proofs establish. A replay chain says
+    what an independent ancestor check establishes. Both are kept, and when
+    they disagree the row is `conflict' -- the later write does not win.
+    """
+    by_entry = {}
+    for chain in chains:
+        by_entry.setdefault(chain["entry"], []).append(chain)
+    for prop in properties:
+        for row in prop["arms"]:
+            if row["arm_id"] != arm_id:
+                continue
+            source = row["source"]
+            source["from_landings"] = source["status"]
+            claims = by_entry.get(prop["entry"]) or []
+            source["replay_claims"] = [
+                {"stopped_at": c["stopped_at"], "reason": c["stop_reason"],
+                 "status": c["source_effect"]["source_status"],
+                 "diagnosis": c["source_effect"].get("diagnosis"),
+                 "basis": c["source_effect"]["basis"]} for c in claims]
+            if not claims:
+                continue
+            merged = merge_source_states(
+                [(prop["entry"], {"source_status": source["status"]})] +
+                [(prop["entry"], c["source_effect"]) for c in claims])
+            row_state = merged[prop["entry"]]
+            source["status"] = row_state["status"]
+            source["merge"] = row_state["why"]
+    return properties
+
+
+def run_guarantee_stage(runner, manifest, ready, static, index, work_dir,
+                        output_root):
+    """Every usable local proof, offered to the obligation above it.
+
+    This is U3 inside the arm the proof was obtained in. A guarantee that
+    is ready produces a variant product and a NEW Job; the arm runs it as
+    another work item, and both the arm-level and the per-property arrival
+    are recorded (review R3).
+    """
+    import consflow_variant
+    arm_id = runner.arm["arm_id"]
+    nodes = read_proof_nodes(arm_id, [output_root])
+    by_instance = {}
+    for row in index["jobs"]:
+        by_instance.setdefault(row["instance"], []).append(row)
+    prepared = 0
+    for node in nodes:
+        judgement = evaluate(node, static, Index(nodes))
+        if not judgement.ok:
+            continue
+        parent = (static.nodes.get(node.instance) or {}).get("parent")
+        if not parent:
+            continue
+        for row in by_instance.get(parent, []):
+            if row["source_entry"] == node.entry:
+                continue          # the same requirement, not another one
+            target_job = os.path.join(work_dir, "jobs", row["file"])
+            with open(target_job) as handle:
+                product = next(e["path"] for e in json.load(handle)["inputs"]
+                               if e["role"] == "product")
+            started = now_monotonic()
+            record, why = build_guarantee(node, judgement, parent, static,
+                                          manifest["inputs"]["design"], arm_id,
+                                          product, target_job)
+            # THE COSTS OUTSIDE THE ATTEMPT, measured. Reading the design's
+            # port map, checking the use conditions, writing the variant and
+            # generating the guarded Job are work this path pays for, and a
+            # comparison that counts only solver time is not a comparison of
+            # the two paths (review R5).
+            mapping_s = round(now_monotonic() - started, 6)
+            entry = {"source": node.entry, "target": row["source_entry"],
+                     "instance": parent, "ready": record is not None,
+                     "reasons": why, "used_by": None,
+                     "record": record and record["id"],
+                     "cost": {"mapping_and_context_s": mapping_s,
+                              "prepare_s": None, "attempt_s": None,
+                              "source_proof_s":
+                                  node.result["timing"]["elapsed_s"]}}
+            runner.state["guarantee_records"].append(
+                {"record": record, "why": why, "target": row["source_entry"]})
+            if record is None:
+                runner.property_miss(row["source_entry"], "t_first_guarantee",
+                                     "no guarantee was ready: %s"
+                                     % (why[:1] or ["unstated"])[0])
+                continue
+            prepare_started = now_monotonic()
+            label = "g_%s" % node.label
+            variants = os.path.join(work_dir, "variants",
+                                    contract.short_id(record["id"][5:]))
+            if os.path.isdir(variants):
+                shutil.rmtree(variants)
+            shutil.copytree(ready["out"], variants)
+            written = consflow_variant.write(
+                product, record, label,
+                os.path.join(variants, os.path.basename(product)))
+            entry["variant"] = written
+            runner.fire("t_first_guarantee", entry=row["source_entry"],
+                        guarantee=record["id"], source=node.entry,
+                        instance=parent)
+            guarded = generate_jobs(manifest, variants, ready["log"],
+                                    os.path.join(variants, "jobs"),
+                                    static.design_under_study(),
+                                    ROOT_JOB_POLICY.get(runner.arm["role"],
+                                                        "drop-when-below"))
+            new_row = next(r for r in guarded["jobs"]
+                           if r["source_entry"] == row["source_entry"])
+            obligation = {"entry": new_row["source_entry"],
+                          "instance": new_row["instance"],
+                          "label": new_row["label"],
+                          "job_id": new_row["job_id"],
+                          "guarantee": record["id"]}
+            entry["cost"]["prepare_s"] = round(now_monotonic()
+                                               - prepare_started, 6)
+            item = runner.enqueue(new_row["job_id"], obligation,
+                                  "with-guarantee",
+                                  os.path.join(variants, "jobs",
+                                               new_row["file"]))
+            attempt_started = now_monotonic()
+            result = runner.run_item(item)
+            entry["cost"]["attempt_wall_s"] = round(now_monotonic()
+                                                    - attempt_started, 6)
+            if result is not None:
+                entry["used_by"] = used_by(result)
+                entry["outcome"] = result["outcome"]
+                entry["verdict"] = result["verdict"]
+                entry["elapsed_s"] = result["timing"]["elapsed_s"]
+                entry["cost"]["attempt_s"] = result["timing"]["elapsed_s"]
+            entry["cost"]["path_total_s"] = round(
+                entry["cost"]["source_proof_s"] + mapping_s
+                + (entry["cost"]["prepare_s"] or 0.0)
+                + entry["cost"]["attempt_wall_s"], 6)
+            runner.arm_row.setdefault("guarantees", []).append(entry)
+            prepared += 1
+            runner.save()
+    if not prepared:
+        runner.miss("t_first_guarantee",
+                    "no usable local proof had an obligation above it to "
+                    "offer itself to")
+    runner.save()
+
+
+def run_replay_stage(runner, manifest, ready, static, work_dir, output_root):
+    """Every audited refutation in this arm, replayed up its own chain.
+
+    The ancestor Jobs are generated with the root kept; a Job the ordinary
+    queue already answered in THIS arm is reused by identity, so the two
+    meeting costs no second solve (review R2, R3).
+    """
+    arm_id = runner.arm["arm_id"]
+    nodes = read_proof_nodes(arm_id, [output_root])
+    jobs_dir = os.path.join(work_dir, "replay-jobs")
+    index = generate_jobs(manifest, ready["out"], ready["log"], jobs_dir,
+                          static.design_under_study(), "keep")
+    source = AncestorSource(arm_id, index, jobs_dir, [output_root],
+                            os.path.join(work_dir, "replay"))
+    source.root = output_root          # the arm's own evidence set, no other
+    chains = []
+    for node in nodes:
+        ok, _ = audited_refutation(node)
+        if not ok:
+            continue
+        chain = replay_chain(node, static, source, nodes)
+        top = None
+        for rung in chain["ladder"]:
+            if (rung["instance"] == chain["highest_refuted"] and
+                    rung.get("verdict") == "refuted" and rung.get("result_ref")):
+                with open(rung["result_ref"]) as handle:
+                    top = ProofNode(arm_id, json.load(handle),
+                                    rung["result_ref"])
+        if chain["stop_reason"] == "root-reached" and top is not None:
+            chain["root_context"] = root_context(top, static)
+        chain["source_effect"] = source_effect(
+            chain, bool((chain.get("root_context") or {}).get("confirmed")))
+        chains.append(chain)
+        for rung in chain["ladder"]:
+            if rung.get("job_id"):
+                obligation = {"entry": node.entry,
+                              "instance": rung["instance"],
+                              "label": node.label,
+                              "job_id": rung["job_id"]}
+                item = runner.enqueue(rung["job_id"], obligation, "replay",
+                                      rung.get("job_file"))
+                if rung["source"] == "executed" and rung.get("attempt_id"):
+                    if rung["attempt_id"] not in item.attempts:
+                        item.attempts.append(rung["attempt_id"])
+                    item.state = "done"
+        runner.fire("t_first_replay", entry=node.entry,
+                    instance=node.instance,
+                    stopped_at=chain["stopped_at"],
+                    stop_reason=chain["stop_reason"])
+        runner.property_event(node.entry, "t_source",
+                              status=chain["source_effect"]["source_status"],
+                              basis=chain["source_effect"]["basis"])
+        runner.save()
+    runner.arm_row["replay"] = {
+        "chains": chains,
+        "reused_jobs": sorted(set(source.reused)),
+        "executed_jobs": sorted(set(source.executed)),
+    }
+    if not chains:
+        runner.miss("t_first_replay",
+                    "this arm produced no audited refutation to replay")
+    runner.save()
 
 
 def render_tables(ledger):
@@ -1299,9 +1650,45 @@ def render_tables(ledger):
     out["source status, per arm"] = rows
 
     rows = []
+    for prop in ledger.get("properties", []):
+        for arm in prop["arms"]:
+            line = ["%-26s %-12s" % (prop["entry"].split(".")[-1],
+                                     arm["arm_id"])]
+            for name in EVENTS:
+                event = (arm.get("events") or {}).get(name)
+                if event is None:
+                    line.append("%s=-" % name[2:])
+                elif event.get("occurred") is False:
+                    line.append("%s=null" % name[2:])
+                else:
+                    line.append("%s=+%.3f" % (name[2:],
+                                              event.get("since_input_ready_s")
+                                              or 0.0))
+            rows.append(" ".join(line))
+    out["feedback events, per property"] = rows
+
+    rows = []
+    for arm in ledger["arms"]:
+        for record in arm.get("guarantees") or []:
+            rows.append("%-12s %-24s -> %-24s ready=%-5s used_by=%s %s"
+                        % (arm["arm_id"], record["source"].split(".")[-1],
+                           record["target"].split(".")[-1],
+                           record["ready"],
+                           ((record.get("used_by") or {}).get("labels")
+                            or "-"),
+                           record.get("verdict") or ""))
+        for chain in ((arm.get("replay") or {}).get("chains") or []):
+            rows.append("%-12s %-24s replay -> %-16s at %s, source %s"
+                        % (arm["arm_id"], chain["entry"].split(".")[-1],
+                           chain["stop_reason"], chain["stopped_at"],
+                           chain["source_effect"]["source_status"]))
+    out["what each arm prepared and replayed"] = rows
+
+    rows = []
     for item in ledger.get("work_items", []):
-        rows.append("%-46s %-13s attempts=%d %s"
-                    % (item["work_id"], item["state"], len(item["attempts"]),
+        rows.append("%-30s %-13s purposes=%-28s attempts=%d %s"
+                    % (item["work_id"], item["state"],
+                       ",".join(item["purposes"]), len(item["attempts"]),
                        item.get("note") or ""))
     out["work items"] = rows
     return out
@@ -1719,6 +2106,7 @@ def pair_experiment(manifest, source_entry, target_entry, target_instance,
               "control": {}, "treatment": {}, "guarantee": None,
               "guarantee_ready": False, "guarantee_reasons": []}
 
+    pair_started = now_monotonic()
     control_path, control = attempt(job_path(target_entry),
                                     os.path.join(work_dir, "control"))
     record["control"] = {"arm": "reuse-control", "result_ref": control_path,
@@ -1728,6 +2116,10 @@ def pair_experiment(manifest, source_entry, target_entry, target_instance,
                          "premise_kinds": sorted({p["kind"] for p in
                                                   control["premises"]})}
 
+    control_wall = round(now_monotonic() - pair_started, 6)
+    record["control"]["wall_s"] = control_wall
+
+    treatment_started = now_monotonic()
     source_path, source = attempt(job_path(source_entry),
                                   os.path.join(work_dir, "source"))
     nodes = read_proof_nodes("reuse-treatment", [os.path.join(work_dir,
@@ -1780,21 +2172,38 @@ def pair_experiment(manifest, source_entry, target_entry, target_instance,
         "used_by": used_by(treated)})
     record["treatment"]["guarantee_compiled"] = (
         label in (record["treatment"]["used_by"].get("labels") or []))
+    treatment_wall = round(now_monotonic() - treatment_started, 6)
     record["comparison"] = {
+        # ATTEMPT TIME AND WALL CLOCK, kept apart. The attempt figures are
+        # what the solvers spent; the wall figures are what each path cost,
+        # including the mapping, the context check, the variant and the Job
+        # generation (review R5).
         "control_s": control["timing"]["elapsed_s"],
+        "control_wall_s": control_wall,
+        "treatment_attempts_s": round(source["timing"]["elapsed_s"]
+                                      + treated["timing"]["elapsed_s"], 6),
         "treatment_total_s": (source["timing"]["elapsed_s"]
                               + treated["timing"]["elapsed_s"]),
+        "treatment_wall_s": treatment_wall,
         "treatment_target_only_s": treated["timing"]["elapsed_s"],
+        "outside_the_attempts_s": round(
+            treatment_wall - source["timing"]["elapsed_s"]
+            - treated["timing"]["elapsed_s"], 6),
         "control_verdict": control["verdict"],
         "treatment_verdict": treated["verdict"],
     }
+    record["comparison"]["delta_wall_s"] = round(
+        treatment_wall - control_wall, 6)
     delta = (record["comparison"]["treatment_total_s"]
              - record["comparison"]["control_s"])
     record["comparison"]["delta_s"] = delta
     if control["verdict"] == treated["verdict"]:
         record["comparison"]["benefit"] = (
-            "none: the control already reached %s, and the treatment cost "
-            "%+.3fs" % (control["verdict"], delta))
+            "none: the control already reached %s. In solver time the "
+            "treatment cost %+.3fs; in wall clock, which is what the path "
+            "actually costs, %+.3fs"
+            % (control["verdict"], delta,
+               record["comparison"]["delta_wall_s"]))
     else:
         record["comparison"]["benefit"] = (
             "the control reached %s and the treatment reached %s"
@@ -1919,6 +2328,8 @@ class AncestorSource(object):
             self.reused.append(row["job_id"])
             return "reused", {"job_id": row["job_id"], "result_ref": path,
                               "result": result,
+                              "job_file": os.path.join(self.jobs_dir,
+                                                       row["file"]),
                               "note": "the ordinary queue of this arm had "
                                       "already answered this Job"}
         path, result = attempt(os.path.join(self.jobs_dir, row["file"]),
@@ -1926,6 +2337,8 @@ class AncestorSource(object):
         self.executed.append(row["job_id"])
         return "executed", {"job_id": row["job_id"], "result_ref": path,
                             "result": result,
+                            "job_file": os.path.join(self.jobs_dir,
+                                                     row["file"]),
                             "note": "no Result for this Job existed in this "
                                     "arm, so replay executed it"}
 
@@ -1987,6 +2400,7 @@ def replay_chain(node, static, source, index_nodes, cap=None):
                      "attempt_id": ancestor_node.attempt_id,
                      "job_id": payload["job_id"],
                      "result_ref": payload["result_ref"],
+                     "job_file": payload.get("job_file"),
                      "note": payload["note"],
                      "elapsed_s": result["timing"]["elapsed_s"]})
         record["ladder"].append(rung)

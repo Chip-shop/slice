@@ -51,6 +51,7 @@ JOB_SCHEMA = "consflow-job/2"
 RESULT_SCHEMA = "consflow-result/2"
 TRACE_SCHEMA = "consflow-trace/2"
 INDEX_SCHEMA = "consflow-job-index/2"
+LIFT_SCHEMA = "consflow-lift/1"
 
 # The wave 1 names, kept only so that a caller handing us one gets told what
 # it is holding rather than a KeyError six frames down.
@@ -515,6 +516,93 @@ RESULT_TREE = _tree(RESULT_FIELDS)
 TRACE_TREE = _tree(TRACE_FIELDS)
 
 
+# ---------------------------------------------------------------------------
+# consflow-lift/1: the experiment ledger
+# ---------------------------------------------------------------------------
+#
+# The ledger is the thing a reader, a resume and a `tables' view all consume,
+# so it gets the same treatment as a Job: a checkable field table and one
+# entry point, shared by whoever writes it and whoever reads it (review R3).
+
+LIFT_SOURCE_STATES = ("verified", "refuted", "refuted-below", "unknown",
+                      "not-generated", "conflict")
+LIFT_ARM_ROLES = ("workflow", "direct", "reuse-control", "reuse-treatment")
+LIFT_SCOPES = ("full", "ready-products")
+LIFT_EVENTS = ("t_first_local", "t_first_proof_lift", "t_first_guarantee",
+               "t_first_replay", "t_source", "t_direct")
+LIFT_WORK_STATES = ("pending", "running", "done", "reconnected", "skipped",
+                    "interrupted", "failed")
+
+LIFT_ARM_FIELDS = [
+    f("arm_id", "str", nonempty=True),
+    f("role", "str", enum=LIFT_ARM_ROLES),
+    f("measurement_scope", "str", enum=LIFT_SCOPES),
+    f("input_ready", "object", True, free=True),
+    f("epochs", "array", True, free_items=True),
+    f("policy", "object", True, free=True),
+    f("totals", "object", True, free=True),
+    f("events", "object", free=True),
+    f("input_ready_monotonic", "number", True),
+    f("stages", "object", True, free=True),
+    # What this arm prepared and what it replayed. Both are lists of records
+    # whose own shape is checked where they are written; here the ledger
+    # only says the arm is allowed to carry them.
+    f("guarantees", "array", True, free_items=True),
+    f("replay", "object", True, free=True),
+]
+
+LIFT_WORK_FIELDS = [
+    f("work_id", "str", nonempty=True),
+    f("arm_id", "str", nonempty=True),
+    f("job_id", "str", hex_len=64),
+    f("obligation", "object", free=True),
+    f("purposes", "array", item_kind="str", min_len=1),
+    f("job_path", "str", True),
+    f("state", "str", enum=LIFT_WORK_STATES),
+    f("attempts", "array", item_kind="str"),
+    f("note", "str", True),
+]
+
+LIFT_ATTEMPT_FIELDS = [
+    f("attempt_id", "str", nonempty=True),
+    f("arm_id", "str", nonempty=True),
+    f("job_id", "str", hex_len=64),
+    f("result_ref", "str", nonempty=True),
+    f("outcome", "str", enum=OUTCOMES),
+    f("verdict", "str", True, enum=VERDICTS),
+    f("work_id", "str", True),
+    f("elapsed_s", "number", True),
+    f("epoch", "int", True),
+    # A folded ledger keeps what the attempt was and what it stood on; a
+    # runner's ledger keeps the work item and the clock. Both are the same
+    # row and neither field set is required of the other.
+    f("method", "str", True),
+    f("engine", "str", True),
+    f("input_hashes", "array", True, item_kind="str"),
+    f("premises", "array", True, free_items=True),
+]
+
+LIFT_FIELDS = [
+    f("schema", "str", enum=(LIFT_SCHEMA,)),
+    f("run.id", "str", nonempty=True),
+    f("run.manifest", "str", True),
+    f("run.design_under_study", "str", True),
+    f("run.output_root", "str", True),
+    f("run.versions", "object", True, free=True),
+    f("arms", "array", items=LIFT_ARM_FIELDS),
+    f("work_items", "array", items=LIFT_WORK_FIELDS),
+    f("attempts", "array", free_items=True),
+    f("proof_nodes", "array", free_items=True),
+    f("guarantee_records", "array", free_items=True),
+    f("properties", "array", free_items=True),
+    f("events", "object", free=True),
+    f("history", "object", True, free=True),
+    f("totals", "object", True, free=True),
+]
+
+LIFT_TREE = _tree(LIFT_FIELDS)
+
+
 def _schema_of(document):
     return document.get("schema") if isinstance(document, dict) else None
 
@@ -736,6 +824,85 @@ def validate_trace(document):
         errors.append(_err("liftable",
                            "no sampling relation was established, so the "
                            "trace is not consumable"))
+    return errors
+
+
+def validate_lift(document):
+    """[] when the ledger satisfies consflow-lift/1, else a list of errors.
+
+    Shape first, then the invariants no per-field rule can see: an arm
+    referenced by a work item has to exist, a work item's identity is its
+    arm and its Job, an attempt has to belong to a work item's Job, and a
+    source status has to be one of the six D1 states.
+    """
+    bad = _version_error(document, LIFT_SCHEMA)
+    if bad:
+        return bad
+    errors = []
+    _check(LIFT_TREE, document, "", errors)
+    if errors:
+        return errors
+
+    arms = {row["arm_id"] for row in document["arms"]}
+    for row in document["arms"]:
+        for name in row["events"]:
+            if name not in LIFT_EVENTS:
+                errors.append(_err("arms.events.%s" % name,
+                                   "%r is not one of the six feedback events"
+                                   % name))
+        for name in LIFT_EVENTS:
+            if name not in row["events"]:
+                errors.append(_err("arms.events.%s" % name,
+                                   "the event is absent; an event that did "
+                                   "not happen is a row with its reason"))
+
+    seen = set()
+    jobs = {}
+    for index, item in enumerate(document["work_items"]):
+        where = "work_items[%d]" % index
+        if item["arm_id"] not in arms:
+            errors.append(_err(where + ".arm_id",
+                               "no arm %r in this ledger" % item["arm_id"]))
+        identity = (item["arm_id"], item["job_id"])
+        if identity in seen:
+            errors.append(_err(where,
+                               "a second work item for the same arm and the "
+                               "same Job; the purpose is a reference, and it "
+                               "does not make a new item"))
+        seen.add(identity)
+        jobs[item["job_id"]] = item
+        if item["state"] in ("done", "reconnected") and not item["attempts"]:
+            errors.append(_err(where + ".attempts",
+                               "state %r with no attempt recorded"
+                               % item["state"]))
+
+    for index, row in enumerate(document["attempts"]):
+        where = "attempts[%d]" % index
+        broken = []
+        _check(_tree(LIFT_ATTEMPT_FIELDS), row, where, broken)
+        errors += broken
+        if broken:
+            continue
+        if row["arm_id"] not in arms:
+            errors.append(_err(where + ".arm_id",
+                               "no arm %r in this ledger" % row["arm_id"]))
+        # A RUN CLAIMS ITS WORK; A FOLD HAS NONE. With work items present,
+        # every attempt has to belong to one of them: an attempt nobody
+        # asked for is the thing this rule exists to catch. A fold reads
+        # Results off disk and declares no work, and it is not that case.
+        if jobs and row["job_id"] not in jobs:
+            errors.append(_err(where + ".job_id",
+                               "this attempt answers a Job no work item "
+                               "claims"))
+
+    for index, prop in enumerate(document["properties"]):
+        where = "properties[%d]" % index
+        for arm in prop.get("arms") or []:
+            status = (arm.get("source") or {}).get("status")
+            if status not in LIFT_SOURCE_STATES:
+                errors.append(_err(where + ".arms.source.status",
+                                   "%r is not one of the six source states"
+                                   % status))
     return errors
 
 

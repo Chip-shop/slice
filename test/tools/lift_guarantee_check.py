@@ -370,6 +370,19 @@ def main():
               pair["comparison"]["benefit"].startswith("none:"),
               "and the record says plainly there is no benefit here: %s"
               % pair["comparison"]["benefit"])
+        comparison = pair["comparison"]
+        check(comparison["outside_the_attempts_s"] > 0,
+              "the costs OUTSIDE the attempts are measured, not assumed "
+              "away: %.3fs" % comparison["outside_the_attempts_s"])
+        check(comparison["treatment_wall_s"] >
+              comparison["treatment_attempts_s"],
+              "so the treatment's wall clock is larger than its solver time: "
+              "%.3fs against %.3fs" % (comparison["treatment_wall_s"],
+                                       comparison["treatment_attempts_s"]))
+        check(comparison["delta_wall_s"] > comparison["delta_s"],
+              "and the honest difference is the wall one: %+.3fs against the "
+              "solver-time %+.3fs" % (comparison["delta_wall_s"],
+                                      comparison["delta_s"]))
         check(os.path.exists(pair["control"]["result_ref"]) and
               os.path.exists(pair["treatment"]["source_result_ref"]) and
               os.path.exists(pair["treatment"]["result_ref"]),

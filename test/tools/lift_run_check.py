@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, HERE)
 
+import consflow_contract as contract           # noqa: E402
 import consflow_lift as lift                  # noqa: E402
 from adapter_common import Report, VEVAL      # noqa: E402
 
@@ -127,11 +128,20 @@ def main():
         check(local["monotonic"] <= promote["monotonic"],
               "and a local answer came before the source it promoted "
               "(%.3f <= %.3f)" % (local["monotonic"], promote["monotonic"]))
-        for name in ("t_first_guarantee", "t_first_replay", "t_direct"):
+        for name in ("t_first_guarantee", "t_first_replay"):
             row = events[name]
-            check(row.get("occurred") is False and row.get("reason"),
-                  "%s is null WITH a reason, not missing: %s"
-                  % (name, (row or {}).get("reason", "")[:48]))
+            check(row.get("occurred") is not False and
+                  row.get("since_input_ready_s") is not None,
+                  "%s happened in this arm, on this arm's clock: +%.3fs"
+                  % (name, row.get("since_input_ready_s") or 0.0))
+        check(events["t_direct"].get("occurred") is False and
+              events["t_direct"].get("reason"),
+              "t_direct is null WITH a reason, not missing: %s"
+              % events["t_direct"].get("reason", "")[:48])
+        check(promote["monotonic"] <= events["t_first_guarantee"]["monotonic"],
+              "a guarantee is prepared only after the proof it stands on "
+              "(%.3f <= %.3f)" % (promote["monotonic"],
+                                  events["t_first_guarantee"]["monotonic"]))
         check(all(e.get("epoch") is not None
                   for e in events.values() if e.get("occurred") is not False),
               "every event that happened records its epoch")
@@ -224,22 +234,31 @@ def main():
               "with no second attempt: %s" % item.attempts)
 
         print("== G. a finished obligation does not swallow a second Job")
-        # The same obligation with a different purpose is a different work
-        # item. This is what keeps U3's guarantee-carrying Job from being
-        # skipped because the original one finished (review L7).
+        # A Job carrying a guarantee is a DIFFERENT Job by identity, so it
+        # gets its own item and a resume executes it (review L7). A second
+        # PURPOSE on the same Job is not a second item: that would be a way
+        # to ask a solver the same question twice (review R3).
         base = next(i for i in resumed.items if i.state in ("done",
                                                             "reconnected"))
         again = resumed.enqueue(base.job_id, base.obligation,
                                 "with-guarantee", base.job_path)
-        check(again.work_id != base.work_id,
-              "a second purpose at the same obligation is its own work item: "
-              "%s" % again.work_id)
-        check(again.state == "pending",
-              "and it is still pending even though the first one finished")
+        check(again.work_id == base.work_id,
+              "a second purpose on the same Job is the same work item: %s"
+              % again.work_id)
+        check(again.purposes == ["obligation", "with-guarantee"],
+              "with the purpose kept as a reference: %s" % again.purposes)
+        check(again.state in ("done", "reconnected"),
+              "and no second solve is created for it: %s" % again.state)
+        guarded = resumed.enqueue("a" * 64, dict(base.obligation,
+                                                 guarantee="lift:x"),
+                                  "with-guarantee", base.job_path)
+        check(guarded.work_id != base.work_id and guarded.state == "pending",
+              "while a Job with a different premise set IS its own item, "
+              "still pending after the first finished: %s" % guarded.work_id)
         same = resumed.enqueue(base.job_id, base.obligation, "obligation",
                                base.job_path)
         check(same.work_id == base.work_id,
-              "while the same purpose at the same Job is not duplicated")
+              "and the same Job is never duplicated")
 
         print("== H. an execution nobody can account for is not restarted")
         stranded = resumed.enqueue("f" * 64, base.obligation, "obligation",
@@ -275,8 +294,11 @@ def main():
         tables = lift.render_tables(ledger)
         check(set(tables) >= {"arms, and what their clocks cover",
                               "feedback events, per arm",
-                              "source status, per arm", "work items"},
-              "four views: %s" % sorted(tables))
+                              "feedback events, per property",
+                              "source status, per arm",
+                              "what each arm prepared and replayed",
+                              "work items"},
+              "six views: %s" % sorted(tables))
         text = "\n".join(sum(tables.values(), []))
         check("null --" in text,
               "an event that did not happen shows as null with its reason")
@@ -291,6 +313,117 @@ def main():
         check("ready-products" in joined and "null (handed products)" in joined,
               "and an arm handed existing products says so, leaving the "
               "transport cost null with its reason")
+
+        print("== K. one manifest, all three stages, one ledger")
+        arm_row_now = arm_row(ledger, "workflow")
+        check(arm_row_now["stages"] == {"guarantees": True, "replay": True},
+              "the workflow arm ran the guarantee and replay stages: %s"
+              % arm_row_now["stages"])
+        prepared = arm_row_now["guarantees"]
+        ready_ones = [g for g in prepared if g["ready"]]
+        check(ready_ones,
+              "a guarantee was prepared inside the arm: %s"
+              % [(g["source"].split(".")[-1], g["target"].split(".")[-1])
+                 for g in ready_ones])
+        one = ready_ones[0]
+        check(one["used_by"]["labels"] == ["g_%s" % one["source"].split(".")[-1]],
+              "and the backend's own artefact says it took it: %s"
+              % one["used_by"]["labels"])
+        check(one["verdict"] == "proved" and one["variant"]["module"],
+              "the guarded obligation was answered %s, from a variant of %s"
+              % (one["verdict"], one["variant"]["module"]))
+        cost = one["cost"]
+        check(cost["mapping_and_context_s"] > 0 and cost["prepare_s"] > 0,
+              "the mapping, the context check and the variant preparation "
+              "are measured: %.3fs and %.3fs"
+              % (cost["mapping_and_context_s"], cost["prepare_s"]))
+        check(cost["path_total_s"] > cost["source_proof_s"] +
+              (cost["attempt_s"] or 0.0),
+              "so the path total is more than the two attempts: %.3fs "
+              "against %.3fs" % (cost["path_total_s"],
+                                 cost["source_proof_s"] +
+                                 (cost["attempt_s"] or 0.0)))
+        chains = arm_row_now["replay"]["chains"]
+        check(chains and chains[0]["stop_reason"] == "root-reached",
+              "and the arm's own refutation was replayed to the root: %s"
+              % (chains[0]["stop_reason"] if chains else "no chain"))
+        check(chains[0]["root_context"]["confirmed"],
+              "with the root context checked from the run's own records")
+
+        purposes = {}
+        for item in ledger["work_items"]:
+            purposes[item["work_id"]] = item["purposes"]
+        check(any(p == ["with-guarantee"] for p in purposes.values()),
+              "the guarded Job is its own work item")
+        check(any(p == ["replay"] for p in purposes.values()),
+              "and so is the replayed ancestor Job")
+        identities = [(i["arm_id"], i["job_id"]) for i in ledger["work_items"]]
+        check(len(identities) == len(set(identities)),
+              "no arm answers the same Job twice: %d items, %d identities"
+              % (len(identities), len(set(identities))))
+
+        print("== L. the ledger is a checked contract, not a shape by habit")
+        check(contract.validate_lift(ledger) == [],
+              "the runner's ledger validates as %s: %s"
+              % (contract.LIFT_SCHEMA,
+                 contract.describe(contract.validate_lift(ledger), 3)))
+        check(contract.validate_lift(json.load(open(direct_ledger))) == [],
+              "and so does the direct arm's")
+        arm_log = os.path.join(work, "workflow", "log")
+        static = lift.StaticMap(
+            lift.load(os.path.join(arm_log, "graph.json")),
+            lift.load(os.path.join(arm_log, "discharge.json")))
+        folded = lift.build(ledger["run"], ledger["arms"], static,
+                            lift.read_proof_nodes("workflow",
+                                                  [os.path.join(work,
+                                                                "workflow",
+                                                                "root")]),
+                            events=ledger["events"])
+        check(contract.validate_lift(folded) == [],
+              "a folded ledger validates against the same contract")
+        for what, edit in (
+                ("a work item naming an arm nobody declared",
+                 lambda d: d["work_items"][0].update({"arm_id": "ghost"})),
+                ("two work items for one arm and one Job",
+                 lambda d: d["work_items"].append(
+                     dict(d["work_items"][0], work_id="work:dup"))),
+                ("a source status outside the six",
+                 lambda d: d["properties"][0]["arms"][0]["source"]
+                 .update({"status": "probably-fine"})),
+                ("an event name the contract does not know",
+                 lambda d: d["arms"][0]["events"].update({"t_vibes": {}}))):
+            spoiled = copy.deepcopy(ledger)
+            edit(spoiled)
+            broken = contract.validate_lift(spoiled)
+            check(broken, "%s is refused: %s"
+                  % (what, contract.describe(broken, 1)))
+
+        print("== M. per-property arrivals, and the merge that made them")
+        rows = {p["entry"]: p["arms"][0] for p in ledger["properties"]}
+        lifted = rows["discharge_unit.p_gnt_needs_req"]
+        check(lifted["events"]["t_first_proof_lift"] and
+              lifted["events"]["t_first_proof_lift"]["since_input_ready_s"]
+              is not None,
+              "the promoted property has its own arrival: +%.3fs"
+              % lifted["events"]["t_first_proof_lift"]["since_input_ready_s"])
+        guarded_entry = rows[one["target"]]
+        check(guarded_entry["events"]["t_first_guarantee"],
+              "the property a guarantee was prepared FOR records when: +%.3fs"
+              % guarded_entry["events"]["t_first_guarantee"]
+              ["since_input_ready_s"])
+        replayed = rows[chains[0]["entry"]]
+        check(replayed["events"]["t_first_replay"],
+              "and the replayed property records its own replay arrival")
+        check(replayed["source"]["from_landings"] and
+              replayed["source"]["replay_claims"],
+              "its source row keeps BOTH what the landings said and what the "
+              "chain claims: %s + %s"
+              % (replayed["source"]["from_landings"],
+                 [c["status"] for c in replayed["source"]["replay_claims"]]))
+        quiet = rows["discharge_unit.p_done_needs_gnt"]
+        check(quiet["events"]["t_first_replay"] is None or
+              quiet["events"]["t_first_replay"].get("occurred") is False,
+              "a property with no replay says so per property too")
 
     return report.finish()
 

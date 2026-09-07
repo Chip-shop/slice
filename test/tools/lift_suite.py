@@ -39,6 +39,8 @@ CHECKS = ("lift_fold_check", "lift_run_check", "lift_guarantee_check",
           "lift_replay_check")
 
 CORPUS = "test/tools/discharge_unit.sv"
+SECOND_CORPUS = "test/tools/sby_unit.sv"
+SECOND_DESIGN = "test/tools/sby_unit_design.v"
 DESIGN_LINES = (127, 177)
 
 
@@ -54,68 +56,245 @@ def probe():
     return found, sorted(name for name, path in found.items() if path is None)
 
 
-def rebuild(evidence, found):
-    """One real run, kept where a reader can walk it.
+def manifest_for(work, design, out=None, log=None, engine="sby",
+                 sources=None, top="discharge_unit", design_files=None):
+    document = {
+        "schema": "consflow-lift-manifest/1",
+        "run_id": "lift-accepted-%s" % engine,
+        "inputs": {"sources": sources or [CORPUS],
+                   "design": design_files or [design],
+                   "top": top, "prove": True},
+        "targets": None,
+        "arms": [{"arm_id": "workflow", "role": "workflow",
+                  "measurement_scope": "full"},
+                 {"arm_id": "direct", "role": "direct",
+                  "measurement_scope": "full"}],
+        "engine": ({"name": "sby", "method": "smtbmc", "solver": "boolector",
+                    "ladder": [["prove_d5", "prove", 5, None]]}
+                   if engine == "sby"
+                   else {"name": "ebmc", "method": "k-induction",
+                         "solver": "builtin"}),
+    }
+    if out:
+        document["inputs"]["out"] = out
+        document["inputs"]["log"] = log
+    path = os.path.join(work, "manifest-%s.json" % engine)
+    with open(path, "w") as handle:
+        json.dump(document, handle, indent=1)
+    return path, document
 
-    The design is EXTRACTED from the corpus, and says so in its first line:
-    sby reads design files without `-formal', so the SVA and the RTL have to
-    arrive separately (report 0.9).
+
+def lift(*args):
+    done = subprocess.run([sys.executable,
+                           os.path.join(ROOT, "scripts/consflow_lift.py")]
+                          + list(args), capture_output=True, text=True,
+                          cwd=ROOT)
+    if done.returncode != 0:
+        raise SystemExit("consflow_lift.py %s exited %d:\n%s"
+                         % (args[0], done.returncode, done.stderr[-2500:]))
+    return done.stdout.strip()
+
+
+def extract(source, target, first, last):
+    with open(source) as handle:
+        lines = handle.read().splitlines(True)
+    with open(target, "w") as handle:
+        handle.write("// EXTRACTED, NOT AUTHORED: lines %d-%d of %s.\n"
+                     % (first, last, os.path.relpath(source, ROOT)))
+        handle.writelines(lines[first - 1:last])
+    return target
+
+
+def rebuild(evidence, found):
+    """The accepted run itself, executed INTO the persistent evidence root.
+
+    Not a smaller re-run beside it: these are the ledgers, guarantees,
+    variants, replay chains, Results and Traces the report's numbers are
+    read from, and they live where the index can reach them without a
+    scratch directory (review R5).
+
+    The design is EXTRACTED from the corpus and says so in its first line:
+    sby reads design files with `read_verilog -sv' and no `-formal', so the
+    SVA and the RTL have to arrive separately (report 0.9).
     """
     work = os.path.join(evidence, "reproduce")
     if os.path.isdir(work):
         shutil.rmtree(work)
     os.makedirs(work)
-    out, log = os.path.join(work, "out"), os.path.join(work, "log")
-    subprocess.run([found["veval"], "transport", os.path.join(ROOT, CORPUS),
-                    "--top", "discharge_unit", "--prove", "--out", out,
-                    "--log", log], capture_output=True, text=True, cwd=ROOT,
-                   check=True)
-    with open(os.path.join(ROOT, CORPUS)) as handle:
-        lines = handle.read().splitlines(True)
-    design = os.path.join(work, "discharge_design.v")
-    with open(design, "w") as handle:
-        handle.write("// EXTRACTED, NOT AUTHORED: lines %d-%d of %s.\n"
-                     % (DESIGN_LINES[0], DESIGN_LINES[1], CORPUS))
-        handle.writelines(lines[DESIGN_LINES[0] - 1:DESIGN_LINES[1]])
+    design = extract(os.path.join(ROOT, CORPUS),
+                     os.path.join(work, "discharge_design.v"),
+                     DESIGN_LINES[0], DESIGN_LINES[1])
 
-    made = {"transport": {"out": out, "log": log, "design": design},
-            "attempts": []}
-    for tag, extra in (("sby", ["--engine", "sby"]),
-                       ("ebmc", ["--engine", "ebmc", "--method",
-                                 "k-induction", "--solver", "builtin"])):
-        jobs = os.path.join(work, "jobs-" + tag)
-        subprocess.run([sys.executable,
-                        os.path.join(ROOT, "scripts/consflow_jobs.py"),
-                        "--out", out, "--log", log, "--design", design,
-                        "--jobs", jobs, "--whole-design",
-                        "discharge_unit.u_dut"] + extra,
-                       capture_output=True, text=True, cwd=ROOT, check=True)
-        index = json.load(open(os.path.join(jobs, "index.json")))
-        # One proof and one refutation, so the kept tree carries a Trace/2
-        # as well as a Result/2.
-        wanted = ("discharge_unit.p_gnt_needs_req", "discharge_unit.p_gnt_holds")
-        for row in index["jobs"]:
-            if row["source_entry"] not in wanted:
-                continue
-            done = subprocess.run(
-                [sys.executable, os.path.join(ROOT, "scripts/engine_adapter.py"),
-                 "run", "--job", os.path.join(jobs, row["file"]),
-                 "--out", os.path.join(work, "attempts-" + tag)],
-                capture_output=True, text=True, cwd=ROOT)
-            if done.returncode != 0 or not done.stdout.strip():
-                raise SystemExit("the adapter exited %d on %s/%s:\n%s"
-                                 % (done.returncode, tag, row["source_entry"],
-                                    done.stderr[-2000:]))
-            path = done.stdout.strip().split("\t")[-1]
-            result = json.load(open(path))
-            made["attempts"].append(
-                {"backend": tag, "entry": row["source_entry"],
-                 "instance": row["instance"], "result_ref": path,
-                 "outcome": result["outcome"], "verdict": result["verdict"],
-                 "elapsed_s": result["timing"]["elapsed_s"]})
+    made = {"arms": [], "pairs": [], "replays": []}
+    sby_manifest, _ = manifest_for(work, design)
+    for arm in ("workflow", "direct"):
+        ledger = os.path.join(work, "lift-%s.json" % arm)
+        lift("run", "--manifest", sby_manifest, "--arm", arm,
+             "--work", os.path.join(work, arm), "--ledger", ledger)
+        with open(ledger) as handle:
+            document = json.load(handle)
+        row = next(a for a in document["arms"] if a["arm_id"] == arm)
+        made["arms"].append({
+            "arm": arm, "ledger": ledger,
+            "work_items": len([i for i in document["work_items"]
+                               if i["arm_id"] == arm]),
+            "guarantees": [g for g in row["guarantees"] if g["ready"]],
+            "replay": [{"entry": c["entry"], "stop": c["stop_reason"],
+                        "source": c["source_effect"]["source_status"]}
+                       for c in ((row.get("replay") or {}).get("chains")
+                                 or [])],
+            "active_s": row["totals"]["active_s"]})
+        with open(os.path.join(work, "tables-%s.txt" % arm), "w") as handle:
+            handle.write(lift("tables", "--ledger", ledger) + "\n")
+
+    # THE SECOND BACKEND, on the same guarantee. The workflow arm above ran
+    # sby; this is ebmc consuming the same lifted guarantee, so A2's "both
+    # backends" evidence is in the persistent root too.
+    products = os.path.join(work, "workflow", "out")
+    logs = os.path.join(work, "workflow", "log")
+    ebmc_manifest, _ = manifest_for(work, design, products, logs, "ebmc")
+    out = os.path.join(work, "pair-ebmc.json")
+    lift("pair", "--manifest", ebmc_manifest,
+         "--source-entry", "discharge_unit.p_gnt_needs_req",
+         "--target-entry", "discharge_unit.p_tick_needs_req",
+         "--target-instance", "discharge_unit.u_dut",
+         "--work", os.path.join(work, "pair-ebmc"), "--out", out)
+    with open(out) as handle:
+        made["pairs"].append(json.load(handle))
+
+    # THE SECOND CORPUS. sby_unit carries its own design file already.
+    sby_out = os.path.join(work, "sby_unit", "out")
+    sby_log = os.path.join(work, "sby_unit", "log")
+    done = subprocess.run(
+        [found["veval"], "transport", os.path.join(ROOT, SECOND_CORPUS),
+         os.path.join(ROOT, SECOND_DESIGN), "--top", "sby_unit", "--prove",
+         "--out", sby_out, "--log", sby_log],
+        capture_output=True, text=True, cwd=ROOT)
+    if done.returncode != 0:
+        raise SystemExit("veval transport on %s exited %d:\n%s"
+                         % (SECOND_CORPUS, done.returncode,
+                            done.stderr[-2000:]))
+    second, _ = manifest_for(work, None, sby_out, sby_log, "sby",
+                             [SECOND_CORPUS], "sby_unit",
+                             [os.path.join(ROOT, SECOND_DESIGN)])
+    os.rename(second, os.path.join(work, "manifest-sby_unit.json"))
+    second = os.path.join(work, "manifest-sby_unit.json")
+    arm_root = os.path.join(work, "sby_unit", "arm")
+    index = json.loads(subprocess.run(
+        [sys.executable, os.path.join(ROOT, "scripts/consflow_jobs.py"),
+         "--out", sby_out, "--log", sby_log,
+         "--design", os.path.join(ROOT, SECOND_DESIGN),
+         "--jobs", os.path.join(work, "sby_unit", "jobs"), "--engine", "sby",
+         "--whole-design", "sby_unit.u_dut"],
+        capture_output=True, text=True, cwd=ROOT).stdout and
+        open(os.path.join(work, "sby_unit", "jobs", "index.json")).read())
+    row = next(r for r in index["jobs"]
+               if r["source_entry"] == "sby_unit.p_stream_sets")
+    done = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "scripts/engine_adapter.py"),
+         "run", "--job", os.path.join(work, "sby_unit", "jobs", row["file"]),
+         "--out", arm_root], capture_output=True, text=True, cwd=ROOT)
+    if done.returncode != 0:
+        raise SystemExit("the adapter exited %d on sby_unit:\n%s"
+                         % (done.returncode, done.stderr[-2000:]))
+    replay_out = os.path.join(work, "replay-sby_unit.json")
+    lift("replay", "--manifest", second, "--arm", "workflow",
+         "--attempts", arm_root, "--work", os.path.join(work, "sby_unit",
+                                                        "replay"),
+         "--out", replay_out)
+    with open(replay_out) as handle:
+        made["replays"].append(json.load(handle))
+
     with open(os.path.join(work, "rebuilt.json"), "w") as handle:
         json.dump(made, handle, indent=1)
     return made
+
+
+def write_index(evidence, environment_row, rows, index_line, rebuilt):
+    """The index, written from the tree it describes.
+
+    A list kept by hand goes stale the moment a directory appears or a file
+    is renamed, and the report then says every reference was checked. This
+    walks what is actually there (review R5).
+    """
+    lines = ["# SPEC-lift 证据索引", "",
+             "本文件由 `test/tools/lift_suite.py` 写出，内容取自这棵树本身。",
+             "重跑入口：",
+             "",
+             "    python3 test/tools/lift_suite.py --evidence docs/report/evidence/lift",
+             "",
+             "它先探测 veval、sby、yosys、boolector、ebmc，缺一个就非零退出并且不打印总数。",
+             "", "## 环境（`env.json`）", "", "| 项 | 值 |", "| --- | --- |",
+             "| commit | `%s` |" % environment_row["git_head"],
+             "| python | %s |" % environment_row["python"]]
+    for name in ("sby", "yosys", "boolector", "ebmc"):
+        lines.append("| %s | %s |" % (name,
+                                      environment_row["versions"].get(name)
+                                      or "—"))
+    lines += ["| veval sha256 | `%s` |" % (environment_row["sha256"]["veval"]
+                                           or "—"),
+              "| ebmc sha256 | `%s` |" % (environment_row["sha256"]["ebmc"]
+                                          or "—"),
+              "", "## 检查", "", "| 检查 | 断言数 | 秒 |", "| --- | --- | --- |"]
+    total = 0
+    for name, code, count, seconds in rows:
+        lines.append("| `%s.py` | %s | %.1f |"
+                     % (name, count if count is not None else "?", seconds))
+        total += count or 0
+    lines += ["", "合计 **%d** 条断言；`evidence_index_check.py` 另核 **%s**。"
+              % (total, index_line), ""]
+
+    lines += ["## 被验收的运行（`reproduce/`）", "",
+              "这不是旁边另跑的小样本：报告里的账本、保证、变体、replay 链、",
+              "Result/2 与 Trace/2 就是这里的文件。", "",
+              "| arm | work items | active | 保证 | replay |",
+              "| --- | --- | --- | --- | --- |"]
+    for arm in rebuilt["arms"]:
+        lines.append("| `%s` | %d | %.3fs | %s | %s |"
+                     % (arm["arm"], arm["work_items"], arm["active_s"],
+                        ", ".join("%s→%s %s" % (g["source"].split(".")[-1],
+                                                g["target"].split(".")[-1],
+                                                g["verdict"])
+                                  for g in arm["guarantees"]) or "—",
+                        ", ".join("%s %s → 源 %s" % (c["entry"].split(".")[-1],
+                                                    c["stop"], c["source"])
+                                  for c in arm["replay"]) or "—"))
+    for pair in rebuilt["pairs"]:
+        engine = pair["engine"].get("name")
+        lines += ["",
+                  "第二个后端 `%s` 消费同一条保证：`used_by = %s`，"
+                  % (engine, pair["treatment"]["used_by"]["labels"]),
+                  "control %s / %.3fs，treatment %s / %.3fs（墙钟 %.3fs）。"
+                  % (pair["control"]["verdict"], pair["control"]["elapsed_s"],
+                     pair["treatment"]["verdict"],
+                     pair["comparison"]["treatment_attempts_s"],
+                     pair["comparison"]["treatment_wall_s"])]
+    for replay in rebuilt["replays"]:
+        for chain in replay["chains"]:
+            lines += ["",
+                      "第二份语料 `%s`：%s，停在 `%s`，源 `%s`。"
+                      % (chain["entry"].split(".")[0], chain["entry"],
+                         chain["stop_reason"],
+                         chain["source_effect"]["source_status"])]
+    lines.append("")
+
+    for name in sorted(os.listdir(evidence)):
+        full = os.path.join(evidence, name)
+        if not os.path.isdir(full) or name == "reproduce":
+            continue
+        lines += ["## %s" % name, ""]
+        for entry in sorted(os.listdir(full)):
+            lines.append("- `%s/%s`" % (name, entry))
+        lines.append("")
+    lines += ["## reproduce/", "",
+              "顶层清单在 `reproduce/rebuilt.json`。目录：", ""]
+    for entry in sorted(os.listdir(os.path.join(evidence, "reproduce"))):
+        lines.append("- `reproduce/%s`" % entry)
+    lines += ["", "## 报告", "",
+              "`docs/report/REPORT-lift.md`。报告里每个数字都从这些文件读出；",
+              "`evidence_index_check.py` 核报告引用的每条路径都真的存在。", ""]
+    with open(os.path.join(evidence, "INDEX.md"), "w") as handle:
+        handle.write("\n".join(lines))
 
 
 def main():
@@ -146,8 +325,10 @@ def main():
     rebuilt = None
     if evidence and not args.no_rebuild:
         rebuilt = rebuild(evidence, found)
-        print("rebuilt: %d attempt(s) kept under %s/reproduce"
-              % (len(rebuilt["attempts"]), os.path.basename(evidence)))
+        print("rebuilt: %d arm(s), %d pair(s), %d replay(s) kept under "
+              "%s/reproduce"
+              % (len(rebuilt["arms"]), len(rebuilt["pairs"]),
+                 len(rebuilt["replays"]), os.path.basename(evidence)))
 
     wanted = args.only or list(CHECKS)
     rows, failed = [], []
@@ -173,6 +354,9 @@ def main():
 
     index_exit = None
     if evidence and not args.only:
+        write_index(evidence, adapter_suite.environment(found), rows,
+                    "见 evidence_index_check.stdout", rebuilt or
+                    {"arms": [], "pairs": [], "replays": []})
         done = subprocess.run(
             [sys.executable, os.path.join(HERE, "evidence_index_check.py"),
              "--evidence", evidence, "--report",
