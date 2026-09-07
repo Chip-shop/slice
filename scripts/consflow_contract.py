@@ -44,6 +44,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 
 JOB_SCHEMA = "consflow-job/2"
@@ -60,7 +61,13 @@ VERDICTS = ("proved", "refuted", "bounded-clean", "unknown")
 ENGINES = ("sby", "ebmc", "fake")
 STAGE_MODES = ("prove", "bmc")
 INPUT_ROLES = ("design", "harness", "product", "include")
-PREMISE_KINDS = ("derived", "transported-assume")
+# `lifted-guarantee' is a premise this tool PROVED somewhere else and carried
+# up: a completed local proof of Q at a child, restated over the parent's own
+# signals and inserted into a variant of the parent's product. It is a
+# compatible extension -- the two older kinds keep their meaning exactly, and
+# a consumer that does not know this one refuses it rather than guessing
+# (SPEC-lift D3).
+PREMISE_KINDS = ("derived", "transported-assume", "lifted-guarantee")
 
 # THE FOUR-WAY DISTINCTIONS spec §3.1 asks for. "Not provided" is not the
 # same fact as "explicitly none", and neither is "this generator could not
@@ -113,6 +120,15 @@ INPUT_FIELDS = [
 # they are not the same environment claim (review B1-1).
 PREMISE_SCOPES = ("named-by-target", "compiled-with-product",
                   "derived-from-design", "named-but-absent")
+
+# What a lifted guarantee has to look like before anything compiles it. The
+# scope is fixed because the variant inserts it alongside the product's own
+# assumes; the status is fixed because a guarantee that was not proved is not
+# a guarantee; and `evidence_ref' has to name the immutable record saying
+# WHICH proof it stands on (SPEC-lift D3).
+LIFTED_SCOPE = "compiled-with-product"
+LIFTED_STATUS = "proved"
+LIFTED_REF = re.compile(r"^lift:[0-9a-f]{64}$")
 
 PREMISE_FIELDS = [
     f("label", "str", True),
@@ -606,6 +622,35 @@ def _job_invariants(job):
         errors.append(_err("inputs",
                            "exactly one input has role `product', found %d"
                            % roles.get("product", 0)))
+
+    for index, entry in enumerate(job["premises"]):
+        if entry["kind"] != "lifted-guarantee":
+            continue
+        here = "premises[%d]" % index
+        if entry["scope"] != LIFTED_SCOPE:
+            errors.append(_err(here + ".scope",
+                               "a lifted guarantee is compiled alongside the "
+                               "product, so its scope is %r, found %r"
+                               % (LIFTED_SCOPE, entry["scope"])))
+        if entry["discharge_status"] != LIFTED_STATUS:
+            errors.append(_err(here + ".discharge_status",
+                               "a guarantee that was not proved is not a "
+                               "guarantee; found %r"
+                               % entry["discharge_status"]))
+        if not entry["evidence_ref"] or \
+                not LIFTED_REF.match(entry["evidence_ref"]):
+            errors.append(_err(here + ".evidence_ref",
+                               "must name the guarantee record it stands on, "
+                               "as `lift:<64 hex>'; found %r"
+                               % entry["evidence_ref"]))
+        if not entry["source_entry"]:
+            errors.append(_err(here + ".source_entry",
+                               "a lifted guarantee keeps the source entry its "
+                               "proof came from"))
+        if not entry["text"]:
+            errors.append(_err(here + ".text",
+                               "a lifted guarantee has to state what it "
+                               "guarantees"))
 
     names = [rung[0] for rung in job["engine"]["ladder"]]
     if len(set(names)) != len(names):
