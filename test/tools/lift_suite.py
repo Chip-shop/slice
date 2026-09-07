@@ -366,11 +366,21 @@ def main():
         with open(os.path.join(evidence, "evidence_index_check.stdout"),
                   "w") as handle:
             handle.write(done.stdout)
+        last = done.stdout.strip().splitlines()[-1] if done.stdout else ""
         print("%-24s exit %d  %s"
-              % ("evidence_index_check", done.returncode,
-                 done.stdout.strip().splitlines()[-1] if done.stdout else ""))
+              % ("evidence_index_check", done.returncode, last))
         if done.returncode != 0:
             failed.append("evidence_index_check")
+        # THE REAL COUNT, put back into the index. The index has to be
+        # written before the check can walk it, so the number the check
+        # produced is substituted afterwards. Only that line changes, and
+        # it names no file, so what the check verified still holds.
+        index_path = os.path.join(evidence, "INDEX.md")
+        with open(index_path) as handle:
+            text = handle.read()
+        with open(index_path, "w") as handle:
+            handle.write(text.replace("见 evidence_index_check.stdout",
+                                      last.split(" reference")[0] + " 条"))
 
     if failed:
         print("FAILED: %s" % ", ".join(failed))
