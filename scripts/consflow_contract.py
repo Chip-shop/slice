@@ -106,13 +106,27 @@ INPUT_FIELDS = [
     f("include_dir_index", "int", True, minimum=0),
 ]
 
+# WHERE A PREMISE APPLIES. `named-by-target' is one this target's own
+# `// premises:' line transported here; `compiled-with-product' is one the
+# backends compile alongside it anyway, because sby emits every assume block
+# in the file and ebmc is given the whole product. Both are in force, and
+# they are not the same environment claim (review B1-1).
+PREMISE_SCOPES = ("named-by-target", "compiled-with-product",
+                  "derived-from-design", "named-but-absent")
+
 PREMISE_FIELDS = [
     f("label", "str", True),
     f("text", "str", True),
     f("kind", "str", enum=PREMISE_KINDS),
+    f("scope", "str", enum=PREMISE_SCOPES),
     f("source_entry", "str", True),
     f("route", "str", True),
     f("arrival", "str", True),
+    # The premise's OWN sampling, which the target's setup does not
+    # represent: an assume on the same clock may be written on the other
+    # edge (review B1-2).
+    f("clock", "str", True),
+    f("clock_edge", "str", True),
     # COPIED from the run, never this module's judgment (see consflow_jobs).
     f("discharge_status", "str", True),
     f("evidence_ref", "str", True),
@@ -630,18 +644,30 @@ def validate_result(result):
     # A COMPLETED ATTEMPT MUST HAVE CHECKED WHAT IT COMPILED (review B1). An
     # outcome that reports a logical state about a product nobody verified is
     # a statement about a file this Result cannot vouch for.
+    # UNCONDITIONAL (review B1-2). The first cut guarded every clause -- only
+    # when a product existed, only when it had a sha, only when a snapshot
+    # was recorded -- so a `completed' Result carrying nothing but
+    # {"verified": true}, or no product input at all, passed the invariant
+    # it was supposed to fail.
     product = result.get("product")
+    snapshots = [entry["sha256"] for entry in (result["verified_inputs"] or [])
+                 if entry["role"] == "product"]
     if outcome == "completed":
         if not product or product.get("verified") is not True:
             errors.append(_err("product.verified",
                                "`completed' requires a product that was "
                                "verified against the Job before the engine "
                                "started"))
-    if product and product.get("sha256"):
-        snapshots = [entry["sha256"] for entry in (result["verified_inputs"]
-                                                   or [])
-                     if entry["role"] == "product"]
-        if snapshots and product["sha256"] not in snapshots:
+        elif not product.get("sha256"):
+            errors.append(_err("product.sha256",
+                               "a verified product has to say WHICH product "
+                               "it was"))
+        if len(snapshots) != 1:
+            errors.append(_err("verified_inputs",
+                               "`completed' requires exactly one snapshotted "
+                               "product input, found %d" % len(snapshots)))
+    if product and product.get("sha256") and snapshots:
+        if product["sha256"] not in snapshots:
             errors.append(_err("product.sha256",
                                "%s is not the product this attempt verified "
                                "and compiled (%s)"
@@ -900,6 +926,26 @@ def _link_or_copy(snapshot, target, checkpoint=None):
         # The cross-filesystem fallback is a real copy, so it is bounded and
         # checked like every other one (review B2.1).
         _copy_and_hash(snapshot, target, checkpoint)
+
+
+def sweep_partials(root):
+    """Delete half-written store entries left by a worker that was killed.
+
+    The worker writes to disk, so its side effects outlive it. A `.part'
+    nobody removes is a file the next attempt would find in a
+    content-addressed directory.
+    """
+    store = os.path.join(root, "inputs")
+    removed = []
+    for base, _, names in os.walk(store):
+        for name in names:
+            if name.endswith(".part"):
+                try:
+                    os.unlink(os.path.join(base, name))
+                    removed.append(os.path.join(base, name))
+                except OSError:
+                    pass
+    return removed
 
 
 def snapshot_inputs(job, root, attempt_dir, checkpoint=None):

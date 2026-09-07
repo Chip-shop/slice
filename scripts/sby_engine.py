@@ -941,34 +941,54 @@ def budget_remaining(request: dict):
     return deadline - mono()
 
 
-# Latched once, so a second cancellation in one attempt does not restart the
-# window (review B2.2).
-CLEANUP_DEADLINE = {"at": None}
+# TWO WINDOWS, and the first cut had one (review B2-3). The ATTEMPT window
+# is the supervisor's: latched once in the control file when work stops, and
+# shared. A STAGE window is per rung: a rung that hits its own cap while the
+# attempt still has budget is not the attempt ending, so it gets a fresh
+# `now + margin' -- bounded by the work deadline, because stage reaping
+# spends work time (PLAN:221-224). Remembering the first stage window and
+# handing it to the second rung gave that rung a deadline already in the
+# past.
+CLEANUP_DEADLINE = {"attempt": None}
 
 
-def cleanup_deadline(request: dict) -> float:
-    """The instant cleanup must be done by, from the SAME absolute numbers.
+def _margin(control, request):
+    return float(control.get("cleanup_margin_s")
+                 or request.get("cleanup_margin_s") or 2.0)
 
-    The supervisor's, when it has latched one. Otherwise -- a rung hitting
-    its own cap while the attempt still has budget -- it is `now + margin'
-    bounded by the total work deadline, which is the rule the plan states
-    for a stage-level reap (PLAN:221-223). It is remembered, so neither this
-    helper nor the adapter restarts it.
-    """
+
+def attempt_cleanup_deadline(request: dict):
+    """The supervisor's window, once it has latched one. Otherwise None."""
     control = read_control(request)
     given = control.get("cleanup_deadline_monotonic")
     if given is not None:
-        return float(given)
-    if CLEANUP_DEADLINE["at"] is not None:
-        return CLEANUP_DEADLINE["at"]
-    margin = float(control.get("cleanup_margin_s")
-                   or request.get("cleanup_margin_s") or 2.0)
-    latest = mono() + margin
+        CLEANUP_DEADLINE["attempt"] = float(given)
+    return CLEANUP_DEADLINE["attempt"]
+
+
+def stage_cleanup_deadline(request: dict) -> float:
+    """This rung's window: now + margin, and never past the work deadline."""
+    control = read_control(request)
+    latest = mono() + _margin(control, request)
     deadline = control.get("deadline_monotonic")
     if deadline is not None:
         latest = min(latest, float(deadline))
-    CLEANUP_DEADLINE["at"] = latest
+    attempt = CLEANUP_DEADLINE["attempt"]
+    if attempt is not None:
+        latest = min(latest, attempt)
     return latest
+
+
+def cleanup_deadline(request: dict) -> float:
+    """The instant this cleanup must be done by.
+
+    The attempt's window when the supervisor has latched one -- work has
+    stopped for good and both processes share it. Otherwise this rung's own.
+    """
+    attempt = attempt_cleanup_deadline(request)
+    if attempt is not None:
+        return attempt
+    return stage_cleanup_deadline(request)
 
 
 def stage_cap(request: dict, stage, supervised: bool = False):

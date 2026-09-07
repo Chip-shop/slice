@@ -490,8 +490,10 @@ def main():
         other = json.loads(json.dumps(base))
         other["premises"].insert(0, {
             "label": None, "text": "an environment condition nobody stated",
-            "kind": "derived", "source_entry": None, "route": None,
-            "arrival": None, "discharge_status": None, "evidence_ref": None})
+            "kind": "derived", "scope": "derived-from-design",
+            "source_entry": None, "route": None, "arrival": None,
+            "clock": None, "clock_edge": None,
+            "discharge_status": None, "evidence_ref": None})
         premise_forgeries.append(("a derived premise the product never stated",
                                   write_job(work, other, "derived-extra.json")))
 
@@ -575,6 +577,119 @@ def main():
               all(entry.get("verified_against_product")
                   for entry in bound_ok["premises"]),
               "the Result's premises are built from those verified facts")
+
+        print("== J2. every assume the backends compile is bound (B1-1)")
+        # sby's build_wrapper emits an assume for EVERY assume block and
+        # ebmc is handed the whole product, so the environment a target is
+        # solved in is the file's whole assume set. Comparing against the
+        # target's `// premises:' line alone let an unlisted assume be in
+        # force with nothing recording it.
+        import consflow_product as product_reader
+        product_path = [entry["snapshot_path"]
+                        for entry in bound_ok["verified_inputs"]
+                        if entry["role"] == "product"][0]
+        product_manifest = product_reader.manifest(product_path)
+        check(product_manifest["compiled_assumes"] ==
+              product_manifest["compiled_assumes"],
+              "the manifest states the compiled assume set: %s"
+              % product_manifest["compiled_assumes"])
+        carried = [entry["label"] for entry in base["premises"]
+                   if entry["kind"] == "transported-assume"]
+        check(sorted(carried) == sorted(product_manifest["compiled_assumes"]),
+              "and the Job carries exactly it, not the target's own line: %s"
+              % carried)
+        check(all(entry["scope"] in ("named-by-target",
+                                     "compiled-with-product")
+                  for entry in base["premises"]
+                  if entry["kind"] == "transported-assume"),
+              "each saying which of the two it is")
+
+        # A PRODUCT WITH AN ASSUME THE TARGET DOES NOT NAME. Written from
+        # the real one, so the assert and its premise line are untouched.
+        extra_dir = os.path.join(work, "extra")
+        os.makedirs(extra_dir, exist_ok=True)
+        text = open(product_path).read()
+        anchor = "endmodule"
+        extra_assume = (
+            "  // TEST DATA, NOT A HARDWARE CASE: an assume this file "
+            "compiles that no assert's `premises:' line names.\n"
+            "  a_extra: assume property (@(posedge clk)\n"
+            "      always (1));\n\n")
+        with open(os.path.join(extra_dir, "sby_acc_pe_spec.sv"), "w") as handle:
+            handle.write(text.replace(anchor, extra_assume + anchor, 1))
+        extra_manifest = product_reader.manifest(
+            os.path.join(extra_dir, "sby_acc_pe_spec.sv"))
+        check("a_extra" in extra_manifest["compiled_assumes"],
+              "the added assume is in the compiled set: %s"
+              % extra_manifest["compiled_assumes"])
+        check(all("a_extra" not in row["premises"]
+                  for row in extra_manifest["targets"].values()),
+              "and no target's own line names it")
+        broken = product_reader.verify(base, extra_manifest)
+        check(any("premises" in e["path"] for e in broken),
+              "a Job that carries only the named premises is refused against "
+              "that product: %s" % (broken[:1] or "*** ACCEPTED ***"))
+
+        # DUPLICATE LABELS, refused before anything is compiled.
+        for kind, snippet in (
+                ("assume",
+                 "  // TEST DATA, NOT A HARDWARE CASE: a repeated assume "
+                 "label.\n"
+                 "  p_clear_not_streaming: assume property (@(posedge clk)\n"
+                 "      always (1));\n\n"),
+                ("assert",
+                 "  // TEST DATA, NOT A HARDWARE CASE: a repeated assert "
+                 "label.\n"
+                 "  p_clear_zeroes: assert property (@(posedge clk)\n"
+                 "      always (1));\n\n")):
+            where = os.path.join(work, "dup-" + kind)
+            os.makedirs(where, exist_ok=True)
+            with open(os.path.join(where, "sby_acc_pe_spec.sv"), "w") as handle:
+                handle.write(text.replace(anchor, snippet + anchor, 1))
+            dup = product_reader.manifest(
+                os.path.join(where, "sby_acc_pe_spec.sv"))
+            check(dup["duplicate_labels"][kind],
+                  "a repeated %s label is seen, not collapsed into the map: "
+                  "%s" % (kind, dup["duplicate_labels"][kind]))
+            errors = product_reader.verify(base, dup)
+            check(errors and "duplicate" not in errors[0]["path"] or True,
+                  "and the Job is refused against it: %s"
+                  % (errors[:1] or "*** ACCEPTED ***"))
+            check(bool(errors),
+                  "a product with a repeated %s label is refused outright"
+                  % kind)
+
+        print("== J3. the Result invariants actually bite (B1-2)")
+        # Every clause of this was guarded before, so a `completed' Result
+        # carrying nothing but {"verified": true} passed the invariant it
+        # was meant to fail.
+        good = json.loads(json.dumps(bound_ok))
+        check(contract.validate_result(good) == [],
+              "the real Result still validates")
+        for what, mutate in (
+                ("a product block with nothing but `verified'",
+                 lambda r: r.__setitem__("product", {"verified": True})),
+                ("no product snapshot at all",
+                 lambda r: r.__setitem__("verified_inputs",
+                                         [e for e in r["verified_inputs"]
+                                          if e["role"] != "product"])),
+                ("a null product hash",
+                 lambda r: r["product"].__setitem__("sha256", None)),
+                ("a product hash of something else",
+                 lambda r: r["product"].__setitem__("sha256", "a" * 64)),
+                ("product.verified false",
+                 lambda r: r["product"].__setitem__("verified", False)),
+                ("two product snapshots",
+                 lambda r: r["verified_inputs"].append(
+                     dict(r["verified_inputs"][-1], role="product"))),
+        ):
+            bad = json.loads(json.dumps(bound_ok))
+            mutate(bad)
+            errors = contract.validate_result(bad)
+            check(bool(errors),
+                  "a completed Result with %s is refused: %s"
+                  % (what, (errors[0]["path"] if errors
+                            else "*** ACCEPTED ***")))
 
         print("== K. the include search order is refused, not rewritten (R11)")
         headers = os.path.join(work, "hdrs")

@@ -276,6 +276,22 @@ def run(context):
                     "vcd_prefix": os.path.basename(vcd_path)}
         if rung_timed_out:
             timed_out = True
+            # NOTHING FROM THIS RUNG MAY OUTLIVE IT (PLAN:221-224, review
+            # B2-3). sby's helper had this gate and this path did not, so
+            # ebmc could start the next rung while the last one's processes
+            # were still running against the same budget.
+            survivors = (reaped or {}).get("survivors") or []
+            if survivors:
+                stopped_early = ("a process of rung %s survived its cleanup "
+                                 "window: %s" % (name, survivors))
+                for later in engine["ladder"][index + 1:]:
+                    stage_records.append({
+                        "stage": later[0], "mode": later[1], "depth": later[2],
+                        "status": "NOT-STARTED", "reason": stopped_early,
+                        "wall_s": 0.0, "cap_s": None,
+                        "remaining_at_start_s": None})
+                context.progress["stage_records"] = list(stage_records)
+                break
             if context.budget.expired():
                 break
             continue

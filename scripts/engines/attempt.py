@@ -46,7 +46,9 @@ alive.  Nothing escapes the session: the same capture showed one session-wide
 TERM leaving zero survivors.
 """
 
+import json
 import os
+import select
 import signal
 import subprocess
 import time
@@ -60,6 +62,92 @@ DEFAULT_CLEANUP_MARGIN_S = 2.0
 
 def now():
     return time.clock_gettime(CLOCK)
+
+
+class WorkerFailed(Exception):
+    """The bounded worker died without returning anything."""
+
+
+def run_bounded(name, budget, function, on_kill=None):
+    """Run `function()' where the work deadline can actually END it.
+
+    A checkpoint inside a loop stops the common case promptly, and it cannot
+    stop a single blocking syscall: `read', `write' and `fsync' are bounded
+    in BYTES, not in time, and a stuck filesystem holds any of them for as
+    long as it likes (review B2-2). So when a total limit is configured the
+    work runs in a forked child that leads its own session, and the parent
+    kills that session at the absolute deadline. That is the cancellable
+    worker D4 asks for; the in-loop checkpoints stay because a child that
+    stops itself is cheaper than one that has to be killed.
+
+    With no total limit there is nothing to enforce, so the function is
+    called inline -- no fork, no pipe, no behaviour to explain away.
+
+    `function' must return something json can carry; that is what crosses
+    the pipe. Its side effects on disk are the child's and they persist,
+    so `on_kill' is where a caller sweeps up after a killed one.
+    """
+    if budget is None or budget.deadline is None:
+        return function()
+
+    read_fd, write_fd = os.pipe()
+    pid = os.fork()
+    if pid == 0:                                    # the child
+        try:
+            os.close(read_fd)
+            os.setsid()
+            payload = {"ok": True, "value": function()}
+        except BaseException as failure:            # noqa: BLE001
+            payload = {"ok": False, "error": "%s: %s"
+                                             % (type(failure).__name__,
+                                                failure)}
+        try:
+            with os.fdopen(write_fd, "wb") as handle:
+                handle.write(json.dumps(payload).encode("utf-8"))
+        except BaseException:                       # noqa: BLE001
+            pass
+        os._exit(0)
+
+    os.close(write_fd)
+    chunks = []
+    try:
+        while True:
+            remaining = budget.remaining()
+            if remaining is not None and remaining <= 0:
+                raise DeadlineExceeded(name, -remaining)
+            ready, _, _ = select.select([read_fd], [], [],
+                                        max(0.0, min(remaining, 0.25)))
+            if not ready:
+                continue
+            block = os.read(read_fd, 1 << 16)
+            if not block:
+                break
+            chunks.append(block)
+    except DeadlineExceeded:
+        # The child owns a session of its own, so this reaches everything it
+        # started, whatever it was blocked in.
+        reap_session(pid, budget.stage_cleanup_deadline())
+        _collect(pid)
+        if on_kill is not None:
+            on_kill()
+        raise
+    finally:
+        os.close(read_fd)
+
+    _collect(pid)
+    if not chunks:
+        raise WorkerFailed("%s produced no result" % name)
+    payload = json.loads(b"".join(chunks).decode("utf-8"))
+    if not payload["ok"]:
+        raise WorkerFailed(payload["error"])
+    return payload["value"]
+
+
+def _collect(pid):
+    try:
+        os.waitpid(pid, 0)
+    except OSError:
+        pass
 
 
 class DeadlineExceeded(Exception):

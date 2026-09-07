@@ -27,6 +27,12 @@ import hashlib
 import os
 import re
 
+# How often a scanning loop asks whether the work deadline has gone. The
+# worst overshoot between two checks is one block or this many lines; the
+# hard stop is the cancellable worker in engines/attempt.py (review B2-2).
+READ_BLOCK = 1 << 20
+SCAN_LINES = 100
+
 HEADER = {
     "module": re.compile(r"^// module:\s+(\S+)", re.M),
     "instance": re.compile(r"^// instance:\s+(\S+)", re.M),
@@ -45,12 +51,22 @@ ENTRY_HEAD = re.compile(
 DERIVED = re.compile(r"^  // premise:\s+(.*)$", re.M)
 
 
-def sha256(path):
+def sha256(path, checkpoint=None):
+    """The file's hash, in bounded blocks with the deadline checked between.
+
+    The manifest's own hash used to be an unbounded whole-file read on a
+    path the budget already governed (review B2-1).
+    """
     if not path or not os.path.exists(path):
         return None
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 16), b""):
+        while True:
+            if checkpoint is not None:
+                checkpoint("manifest")
+            block = handle.read(READ_BLOCK)
+            if not block:
+                break
             digest.update(block)
     return digest.hexdigest()
 
@@ -63,13 +79,6 @@ def comment_field(comments, name):
 def route_pairs(comments):
     """The `//   a -> b' lines under a `route:' line, in order."""
     return re.findall(r"^  //   (\S+ -> \S+)$", comments, re.M)
-
-
-# How often a scanning loop asks whether the work deadline has gone. Small
-# enough that the worst overshoot is one block or one hundred lines, large
-# enough that the check itself is not the cost (review B2).
-READ_BLOCK = 1 << 20
-SCAN_LINES = 100
 
 
 def read_text(path, checkpoint=None, phase="read"):
@@ -205,11 +214,23 @@ def manifest(path, checkpoint=None):
     mismatch has to be able to name which field is wrong.
     """
     head, entries = parse_product(path, checkpoint)
-    assumes = {e["label"]: e for e in entries if e["keyword"] == "assume"}
+    assume_entries = [e for e in entries if e["keyword"] == "assume"]
+    assert_entries = [e for e in entries if e["keyword"] == "assert"]
+    # DUPLICATE LABELS ARE NOT COLLAPSED. Building these maps with a dict
+    # kept the LAST entry of a repeated label while sby went on compiling
+    # both, and left the adapter with no unique selector for a repeated
+    # assert (review B1-1). They are counted here and refused in `verify'.
+    duplicates = {
+        "assume": sorted({e["label"] for e in assume_entries
+                          if [x["label"] for x in assume_entries].count(
+                              e["label"]) > 1}),
+        "assert": sorted({e["label"] for e in assert_entries
+                          if [x["label"] for x in assert_entries].count(
+                              e["label"]) > 1}),
+    }
+    assumes = {e["label"]: e for e in assume_entries}
     targets = {}
-    for entry in entries:
-        if entry["keyword"] != "assert":
-            continue
+    for entry in assert_entries:
         targets[entry["label"]] = {
             "label": entry["label"],
             "source_entry": entry["source_entry"],
@@ -222,13 +243,21 @@ def manifest(path, checkpoint=None):
         }
     return {
         "path": os.path.abspath(path),
-        "sha256": sha256(path),
+        "sha256": sha256(path, checkpoint),
         "instance": head["instance"],
         "module": head["module"],
         "top": head["wrapper"],
         "reset": reset_of(head, entries),
         "assert_labels": sorted(targets),
         "assume_labels": sorted(assumes),
+        # WHAT THE BACKENDS ACTUALLY COMPILE. sby's build_wrapper emits an
+        # assume for EVERY assume block in the file -- it filters asserts by
+        # the selected target and nothing else -- and ebmc is handed the whole
+        # product. So the environment a target is solved in is the file's
+        # whole assume set, which can be a superset of the `// premises:'
+        # line under that target (review B1-1). In file order.
+        "compiled_assumes": [e["label"] for e in assume_entries],
+        "duplicate_labels": duplicates,
         "targets": targets,
         # EVERY ASSUME'S FULL CONTENT, not just its name (review B1). The
         # parser had these all along and the first cut of `verify' compared
@@ -276,13 +305,30 @@ def _at(document, path):
     return node
 
 
+def duplicate_errors(manifest_of_product):
+    """Repeated labels, refused before anything is compiled (review B1-1)."""
+    errors = []
+    for kind in ("assert", "assume"):
+        repeated = manifest_of_product["duplicate_labels"][kind]
+        if repeated:
+            errors.append({
+                "path": "product.%s_labels" % kind,
+                "reason": "the product states %s more than once: %s. A "
+                          "repeated assert has no unique selector and a "
+                          "repeated assume is compiled twice."
+                          % (kind, ", ".join(repeated))})
+    return errors
+
+
 def verify(job, manifest_of_product):
     """[] when the Job describes this product, else a list of mismatches.
 
     Every entry is {path, reason}, the same shape validate_job returns, so a
     caller reports both the same way.
     """
-    errors = []
+    errors = duplicate_errors(manifest_of_product)
+    if errors:
+        return errors
     label = job["target"]["label"]
     row = manifest_of_product["targets"].get(label)
     if row is None:
@@ -326,7 +372,7 @@ def verify(job, manifest_of_product):
 # recorded the discharge status, which is the caller's provenance and not
 # something the product file says. The contract calls it a caller claim.
 PREMISE_FIELDS = ("text", "source_entry", "route", "arrival",
-                  "discharge_status")
+                  "discharge_status", "clock", "clock_edge")
 
 CALLER_CLAIMS = ("evidence_ref",)
 
@@ -334,17 +380,24 @@ CALLER_CLAIMS = ("evidence_ref",)
 def _premise_errors(job, manifest_of_product, row):
     """Both directions, every field, no duplicates (review B1)."""
     errors = []
-    stated = list(row["premises"])
+    # THE SET THE BACKENDS ACTUALLY COMPILE, not the target's `// premises:'
+    # line. That line names which assumes were transported TO this target;
+    # sby emits every assume block in the file and ebmc compiles the whole
+    # product, so an assume the line does not mention is still in force
+    # (review B1-1). The Job has to carry all of them, and say which is
+    # which in `scope'.
+    compiled = list(manifest_of_product["compiled_assumes"])
+    named = set(row["premises"])
     carried = [p for p in job["premises"]
                if p["kind"] == "transported-assume"]
 
     names = [p["label"] for p in carried]
-    if sorted(names) != sorted(stated):
+    if sorted(names) != sorted(compiled):
         errors.append({"path": "premises",
                        "reason": "the Job carries transported premises %s; "
-                                 "the product plants %s at this target"
+                                 "the backends compile %s with this product"
                                  % (sorted(names) or "none",
-                                    sorted(stated) or "none")})
+                                    sorted(compiled) or "none")})
     if len(set(names)) != len(names):
         errors.append({"path": "premises",
                        "reason": "a transported premise is carried more than "
@@ -353,7 +406,7 @@ def _premise_errors(job, manifest_of_product, row):
     by_label = {}
     for entry in carried:
         by_label.setdefault(entry["label"], entry)
-    for label in stated:
+    for label in compiled:
         entry = by_label.get(label)
         if entry is None:
             continue                      # already reported by the set check
@@ -370,6 +423,17 @@ def _premise_errors(job, manifest_of_product, row):
                     "path": "premises[%s].%s" % (label, field),
                     "reason": "the Job says %r; the product states %r"
                               % (entry.get(field), stated_facts[field])})
+        # AND ITS SCOPE: whether this target's own line names it, or it is
+        # merely compiled alongside. D1 asks for each premise's applicable
+        # scope, and the two are not the same environment claim.
+        scope = "named-by-target" if label in named else "compiled-with-product"
+        if entry.get("scope") != scope:
+            errors.append({
+                "path": "premises[%s].scope" % label,
+                "reason": "the Job says %r; this product %s it at this target"
+                          % (entry.get("scope"),
+                             "names" if label in named
+                             else "does not name")})
 
     # DERIVED PREMISES, BOTH WAYS AND IN ORDER. One-directional checking let
     # a caller delete the product's reset-derived premise without a
@@ -388,16 +452,20 @@ def _premise_errors(job, manifest_of_product, row):
 def verified_premises(manifest_of_product, label):
     """The premise facts the product states, for a Result to be built from."""
     row = manifest_of_product["targets"].get(label) or {}
-    out = [{"kind": "derived", "label": None, "text": text}
+    named = set(row.get("premises") or [])
+    out = [{"kind": "derived", "label": None, "text": text,
+            "scope": "derived-from-design"}
            for text in manifest_of_product["derived_premises"]]
-    for name in row.get("premises") or []:
+    for name in manifest_of_product["compiled_assumes"]:
         stated = manifest_of_product["assumes"].get(name)
         if stated is None:
             out.append({"kind": "transported-assume", "label": name,
-                        "text": None, "status": "named-but-absent"})
+                        "text": None, "scope": "named-but-absent"})
             continue
         entry = {"kind": "transported-assume"}
         entry.update(stated)
+        entry["scope"] = ("named-by-target" if name in named
+                          else "compiled-with-product")
         out.append(entry)
     return out
 
@@ -418,6 +486,7 @@ def summary(manifest_of_product, label):
         "clock_edge": row.get("clock_edge"),
         "clock_model": row.get("clock_model"),
         "premises": list(row.get("premises") or []),
+        "compiled_assumes": list(manifest_of_product["compiled_assumes"]),
         # The verified facts themselves, so a Result is built from what the
         # product states rather than from the Job's account of it (B1).
         "verified_premises": verified_premises(manifest_of_product, label),

@@ -115,20 +115,32 @@ def engine_config(args):
     }, applied
 
 
-def premises_for(entry, assumes, head):
-    """Copied from the product, never judged. See the module docstring."""
+def premises_for(entry, assumes, head, compiled):
+    """Every premise the backends will actually compile, never judged.
+
+    `compiled' is the product's whole assume list, in file order. sby emits
+    an assume for every assume BLOCK and ebmc is handed the whole product, so
+    an assume this target's `// premises:' line does not mention is in force
+    all the same -- `scope' says which is which (review B1-1).
+    """
     out = []
     for line in head["derived_premises"]:
         out.append({"label": None, "text": line, "kind": "derived",
+                    "scope": "derived-from-design",
                     "source_entry": None, "route": None, "arrival": None,
+                    "clock": None, "clock_edge": None,
                     "discharge_status": "derived-from-design",
                     "evidence_ref": None})
-    for label in entry["premises"]:
+    named = set(entry["premises"])
+    for label in compiled:
         assume = assumes.get(label)
+        scope = "named-by-target" if label in named else "compiled-with-product"
         if assume is None:
             out.append({"label": label, "text": None,
-                        "kind": "transported-assume", "source_entry": None,
+                        "kind": "transported-assume", "scope": "named-but-absent",
+                        "source_entry": None,
                         "route": None, "arrival": None,
+                        "clock": None, "clock_edge": None,
                         "discharge_status": "named-but-absent",
                         "evidence_ref": None})
             continue
@@ -136,9 +148,12 @@ def premises_for(entry, assumes, head):
             "label": label,
             "text": assume["body"],
             "kind": "transported-assume",
+            "scope": scope,
             "source_entry": assume["source_entry"],
             "route": assume["route"],
             "arrival": assume["arrival"],
+            "clock": assume["clock"],
+            "clock_edge": assume["clock_edge"],
             # COPIED. `proof:' is what the run recorded about this assume --
             # `assumed here; trusted (host promise ...)', a verdict, or
             # `unknown'. It is not this generator's judgment and not a claim
@@ -182,7 +197,9 @@ def inputs_for(product, args):
 
 def jobs_for_product(path, args):
     head, entries = parse_product(path)
-    assumes = {e["label"]: e for e in entries if e["keyword"] == "assume"}
+    assume_entries = [e for e in entries if e["keyword"] == "assume"]
+    assumes = {e["label"]: e for e in assume_entries}
+    compiled = [e["label"] for e in assume_entries]
     engine, applied = engine_config(args)
     jobs, skipped = [], []
 
@@ -220,7 +237,7 @@ def jobs_for_product(path, args):
                 "defines": args.defines,
                 "systemverilog": not args.verilog,
             },
-            "premises": premises_for(entry, assumes, head),
+            "premises": premises_for(entry, assumes, head, compiled),
             "setup": {
                 "clock": entry["clock"],
                 "clock_edge": entry["clock_edge"],

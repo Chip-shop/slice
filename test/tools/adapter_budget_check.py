@@ -399,14 +399,22 @@ def main():
         measured = os.path.join(work, "big-measure.json")
         contract.atomic_write_json(measured, big_job)
 
-        # How long the uninstrumented snapshot actually takes on THIS machine.
-        started = time.monotonic()
-        attempt_id, attempt_dir = att_dir(os.path.join(work, "measure"))
-        contract.snapshot_inputs(json.load(open(measured)),
-                                 os.path.join(work, "measure"), attempt_dir)
-        took = time.monotonic() - started
+        # How long the uninstrumented snapshot actually takes on THIS machine,
+        # WARM. The first pass reads the file cold and is several times
+        # slower than every pass after it, so measuring that one and then
+        # budgeting a fraction of it hands the real run a budget it can
+        # finish inside.
+        for pass_number in (1, 2):
+            started = time.monotonic()
+            _, attempt_dir = att_dir(os.path.join(work,
+                                                  "measure%d" % pass_number))
+            contract.snapshot_inputs(json.load(open(measured)),
+                                     os.path.join(work,
+                                                  "measure%d" % pass_number),
+                                     attempt_dir)
+            took = time.monotonic() - started
         check(took > 0.1,
-              "and copying it really does take time: %.2fs" % took)
+              "and copying it really does take time, warm: %.2fs" % took)
 
         budget = round(took / 3.0, 3)
         big_job["engine"]["timeout_s"] = budget
@@ -557,6 +565,149 @@ def main():
         check(first <= mono() + 2.0,
               "and bounds it by the work deadline it was given, not by "
               "`now + margin'")
+
+        print("== H4. a worker the deadline can actually END (B2-2)")
+        # A checkpoint between blocks stops a loop; it cannot stop one
+        # blocking syscall. When a total limit is configured the long
+        # operations run in a forked child that leads its own session, and
+        # the parent kills that session at the absolute deadline.
+        from engines.attempt import DeadlineExceeded, run_bounded
+        started = time.monotonic()
+        try:
+            run_bounded("snapshot", Budget(mono(), 0.5, 2.0),
+                        lambda: time.sleep(30) or {"never": True})
+            check(False, "an uninterruptible 30s sleep was not stopped")
+        except DeadlineExceeded as expiry:
+            elapsed = time.monotonic() - started
+            check(elapsed < 3.0,
+                  "a 30-second sleep with no checkpoint in it is ended at the "
+                  "deadline: %.3fs (%s)" % (elapsed, expiry))
+        check(run_bounded("x", Budget(mono(), None), lambda: {"a": 1}) ==
+              {"a": 1},
+              "with no total limit there is nothing to enforce, so the work "
+              "runs inline: no fork, no pipe")
+        check(run_bounded("x", Budget(mono(), 30.0), lambda: {"a": 1}) ==
+              {"a": 1},
+              "and a worker that finishes returns its value across the pipe")
+
+        print("== H5. two stage timeouts get two windows (B2-3)")
+        import sby_engine as helper
+        control = os.path.join(work, "control-stage.json")
+        with open(control, "w") as handle:
+            json.dump({"deadline_monotonic": mono() + 30.0,
+                       "cleanup_deadline_monotonic": None,
+                       "cleanup_margin_s": 2.0, "stop": False}, handle)
+        helper.CLEANUP_DEADLINE["attempt"] = None
+        first = helper.cleanup_deadline({"control": control})
+        time.sleep(0.3)
+        second = helper.cleanup_deadline({"control": control})
+        check(second > first,
+              "a second rung's cleanup window is its own, not the first "
+              "rung's already-spent one: %.3fs later" % (second - first))
+        check(second <= mono() + 2.0 + 1e-6,
+              "and it is still one margin, not more")
+        with open(control, "w") as handle:
+            json.dump({"deadline_monotonic": mono() + 0.05,
+                       "cleanup_deadline_monotonic": None,
+                       "cleanup_margin_s": 2.0, "stop": False}, handle)
+        check(helper.stage_cleanup_deadline({"control": control})
+              <= mono() + 0.06,
+              "a stage window near the work deadline ends AT it, not two "
+              "seconds past")
+        with open(control, "w") as handle:
+            json.dump({"deadline_monotonic": mono() + 30.0,
+                       "cleanup_deadline_monotonic": mono() + 1.0,
+                       "cleanup_margin_s": 2.0, "stop": True}, handle)
+        latched = helper.cleanup_deadline({"control": control})
+        time.sleep(0.2)
+        check(latched == helper.cleanup_deadline({"control": control}),
+              "once the supervisor latches the attempt window, both "
+              "processes share that one and neither restarts it")
+
+        print("== H6. two consecutive rung timeouts, on the real tree")
+        # Three deep bmc rungs, each capped, on the real sby tree. Every rung
+        # times out, so the per-rung windows and the survivor gate are
+        # exercised one after another rather than once.
+        path = retune(base, work, "consecutive", timeout_s=30.0,
+                      ladder=[["r%d" % n, "bmc", DEEP, 4] for n in (1, 2, 3)])
+        _, run = adapt(path, os.path.join(work, "consecutive"))
+        stages = run["timing"]["stages"]
+        timed = [s for s in stages if s["status"] == "TIMEOUT"]
+        check(len(timed) >= 2,
+              "at least two rungs timed out in a row: %s"
+              % [s["status"] for s in stages])
+        for stage in timed:
+            reaped = stage["reaped"] or {}
+            check(reaped.get("survivors") == [],
+                  "%s left no survivor for the next rung: %s"
+                  % (stage["stage"], reaped.get("survivors")))
+            check(stage["cleanup_s"] is not None and
+                  stage["cleanup_s"] <= margin + 0.5,
+                  "%s cleaned up inside its OWN window: %.3fs"
+                  % (stage["stage"], stage["cleanup_s"]))
+        remaining = [s["remaining_at_start_s"] for s in timed]
+        check(remaining == sorted(remaining, reverse=True),
+              "and each rung started with less budget than the last: %s"
+              % remaining)
+
+        print("== H7. a survivor stops the ladder, in BOTH backends")
+        # A process that survives SIGKILL does not exist, so the gate cannot
+        # be triggered by a real engine on this corpus. It is driven here
+        # with a supervisor whose cancel REPORTS a survivor -- labelled as
+        # what it is: a controlled reap record, not a hardware case.
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        from engines import ebmc as ebmc_backend
+        from engines import Context
+        from engines.attempt import Supervisor
+
+        class StubbornSupervisor(Supervisor):
+            """TEST DATA, NOT A HARDWARE CASE: a supervisor whose cancel
+            reports that something outlived the window."""
+
+            def wait(self, proc, cap_s):
+                return None, True
+
+            def cancel(self, proc, cleanup_deadline):
+                record = Supervisor.cancel(self, proc, cleanup_deadline)
+                record["survivors"] = [999999]
+                record["status"] = "incomplete: 1 survivor(s)"
+                return record
+
+        dout, dlog = transport(work, "dis2", ["test/tools/discharge_unit.sv"],
+                               "discharge_unit")
+        djobs, _ = generate(work, "dis2", dout, dlog,
+                            ["test/tools/discharge_unit.sv"],
+                            ("--engine", "ebmc", "--timeout", "60",
+                             "--whole-design", "discharge_unit.u_dut"))
+        ejob = json.loads(json.dumps(djobs["p_gnt_needs_req"]))
+        ejob["engine"].update(method="bmc", solver="builtin",
+                              ladder=[["r1", "bmc", 5, 1.0],
+                                      ["r2", "bmc", 5, 1.0]])
+        ejob["job_id"] = contract.job_id(ejob)
+        epath = os.path.join(work, "ebmc-survivor.json")
+        contract.atomic_write_json(epath, ejob)
+        eroot = os.path.join(work, "ebmc-survivor")
+        aid, adir = att_dir(eroot)
+        verified, view = contract.snapshot_inputs(json.load(open(epath)),
+                                                  eroot, adir)
+        budget = Budget(mono(), 60.0, 2.0)
+        supervisor = StubbornSupervisor(budget)
+        context = Context(json.load(open(epath)), view, budget, supervisor,
+                          os.path.join(adir, "engine"),
+                          {"name": "ebmc", "method": "bmc",
+                           "solver": "builtin"}, {},
+                          control_path=os.path.join(adir, "control.json"))
+        raw = ebmc_backend.run(context)
+        records = (raw.extra or {}).get("stage_records") or []
+        check(len(records) == 2,
+              "ebmc's ladder recorded both rungs: %s"
+              % [r["status"] for r in records])
+        check(records[1]["status"] == "NOT-STARTED",
+              "the second ebmc rung did NOT start after a survivor: %s"
+              % records[1]["status"])
+        check("survived its cleanup window" in (records[1].get("reason") or ""),
+              "and it says why: %r" % records[1].get("reason"))
+        supervisor.reap_all(budget.cleanup_deadline())
 
         print("== I. nothing is still solving after the deadline")
         path = retune(base, work, "after", timeout_s=6.0,

@@ -68,7 +68,7 @@ import consflow_product as product_reader
 from engines import Context
 from engines import config as engine_config
 from engines.attempt import (Budget, DeadlineExceeded, Supervisor,
-                             now as mono)
+                             WorkerFailed, now as mono, run_bounded)
 from engines.raw import best_peak, peak_from_time_file
 from engines import verdict as verdicts
 
@@ -478,10 +478,35 @@ def _attempt(state, args, root, attempt_dir):
     state.set_budget(job["engine"]["timeout_s"])
 
     # STEP 6. Bind every input to verified content.
+    def snapshot():
+        # THE KNOWN REFUSALS COME BACK AS VALUES, not as exceptions. A
+        # worker's exception can only cross the pipe as text, and
+        # `input-changed' and `snapshot-corrupted' are reasons a Result has
+        # to name exactly.
+        try:
+            verified, view = contract.snapshot_inputs(
+                job, root, attempt_dir, state.budget.checkpoint)
+            return {"ok": True, "verified": verified, "view": view}
+        except contract.SnapshotError as failure:
+            return {"ok": False, "outcome": "error", "code": failure.code,
+                    "text": failure.text}
+        except contract.ContractError as failure:
+            return {"ok": False, "outcome": "unsupported",
+                    "code": "unsupported-reference", "text": str(failure)}
+
     since = mono()
     try:
-        verified, view = contract.snapshot_inputs(job, root, attempt_dir,
-                                                  state.budget.checkpoint)
+        # IN A WORKER THE DEADLINE CAN END (review B2-2). The in-loop
+        # checkpoints stop the common case by themselves; the fork is what
+        # covers a `read', `write' or `fsync' that blocks for longer than
+        # any number of bytes predicts.
+        bound = run_bounded("snapshot", state.budget, snapshot,
+                            on_kill=lambda: contract.sweep_partials(root))
+        if not bound["ok"]:
+            state.mark("snapshot", since)
+            return report(state.finish(bound["outcome"], code=bound["code"],
+                                       text=bound["text"]))
+        verified, view = bound["verified"], bound["view"]
     except DeadlineExceeded as expiry:
         state.mark("snapshot", since)
         # THE BUDGET WENT WHILE THE INPUTS WERE BEING BOUND. No engine was
@@ -497,14 +522,6 @@ def _attempt(state, args, root, attempt_dir):
             "not-run", code="cancelled-before-launch",
             text="the attempt was cancelled while inputs were being "
                  "snapshotted; no engine was started"))
-    except contract.SnapshotError as failure:
-        state.mark("snapshot", since)
-        return report(state.finish("error", code=failure.code,
-                                   text=failure.text))
-    except contract.ContractError as failure:
-        state.mark("snapshot", since)
-        return report(state.finish("unsupported", code="unsupported-reference",
-                                   text=str(failure)))
     state.mark("snapshot", since)
     state.verified_inputs = verified
     state.view = view
@@ -521,7 +538,14 @@ def _attempt(state, args, root, attempt_dir):
     # field by field before anything starts.
     since = mono()
     try:
-        manifest = product_reader.manifest(view["product"])
+        manifest = run_bounded(
+            "manifest", state.budget,
+            lambda: product_reader.manifest(view["product"],
+                                            state.budget.checkpoint))
+    except DeadlineExceeded as expiry:
+        state.mark("manifest", since)
+        return report(state.finish(
+            "not-run", code="budget-gone-before-launch", text=str(expiry)))
     except Exception as failure:                       # noqa: BLE001
         state.mark("manifest", since)
         return report(state.finish(
@@ -631,8 +655,13 @@ def _attempt(state, args, root, attempt_dir):
                     # window is not for it.
                     "checkpoint": state.budget.checkpoint}
         try:
-            normalized, why = tracer.normalize(job, raw.trace_paths[0],
-                                               material)
+            normalized, why = run_bounded(
+                "normalize", state.budget,
+                lambda: tracer.normalize(job, raw.trace_paths[0], material))
+        except DeadlineExceeded as expiry:
+            normalized, why = None, "DeadlineExceeded: %s" % expiry
+        except WorkerFailed as failure:
+            normalized, why = None, "the normalizer did not return: %s" % failure
         except Cancelled:
             # RULE 4, under cancellation: a verdict that is already valid
             # stands, and the trace records what stopped it (spec 8).
