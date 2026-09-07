@@ -230,7 +230,7 @@ def main():
               "proof: %s" % source["status"])
         check(any("conditional-undecided" in r
                   for r in source["landings"][0]["d2"]["reasons"]),
-              "and it lands at an unusable tier rather than being ignored")
+              "and it lands at an unusable tier, visible in the ledger")
 
         print("== F. support cycles are refused, legal reuse is not")
         static2, nodes2, _ = fold(log, [root])

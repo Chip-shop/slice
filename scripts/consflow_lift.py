@@ -38,6 +38,8 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 
@@ -513,7 +515,7 @@ def frozen_fold(log_dir):
 
     A frozen run predates Result/2. It can restate what its own algorithm
     concluded; it cannot supply the attempt-level evidence D2 asks for, and
-    saying so is the answer rather than a gap to be filled in later.
+    saying so is the answer, and it is a complete one.
     """
     view = {"recount_view": None, "recovered_evidence": [],
             "missing_evidence": []}
@@ -580,6 +582,16 @@ def main():
     runner.add_argument("--work", required=True, help="this arm's work dir")
     runner.add_argument("--ledger", required=True)
 
+    pairs = sub.add_parser("pair", help="reuse-control and reuse-treatment")
+    pairs.add_argument("--manifest", required=True)
+    pairs.add_argument("--source-entry", required=True,
+                       help="the entry whose proof becomes the guarantee")
+    pairs.add_argument("--target-entry", required=True,
+                       help="the entry that may consume it")
+    pairs.add_argument("--target-instance", required=True)
+    pairs.add_argument("--work", required=True)
+    pairs.add_argument("--out", required=True)
+
     tables = sub.add_parser("tables", help="read-only views of a ledger")
     tables.add_argument("--ledger", required=True)
 
@@ -593,6 +605,21 @@ def main():
                        manifest.get("targets"))
         print("arm %s: %d work item(s) -> %s"
               % (args.arm, len(done.items), args.ledger))
+        return 0
+    if args.command == "pair":
+        manifest = load(args.manifest)
+        manifest["path"] = os.path.abspath(args.manifest)
+        record = pair_experiment(manifest, args.source_entry,
+                                 args.target_entry, args.target_instance,
+                                 args.work)
+        contract.atomic_write_json(args.out, record)
+        print("guarantee_ready=%s control=%s/%.3fs treatment=%s/%.3fs -> %s"
+              % (record["guarantee_ready"],
+                 record["control"].get("verdict"),
+                 record["control"].get("elapsed_s") or 0.0,
+                 record["treatment"].get("verdict"),
+                 (record.get("comparison") or {}).get("treatment_total_s")
+                 or 0.0, args.out))
         return 0
     if args.command == "tables":
         for name, rows in render_tables(load(args.ledger)).items():
@@ -1136,6 +1163,321 @@ def render_tables(ledger):
                        item.get("note") or ""))
     out["work items"] = rows
     return out
+
+
+# ---------------------------------------------------------------------------
+# D3: carrying a proved Q up as a guarantee
+# ---------------------------------------------------------------------------
+
+def sigma_map(design_sources, module, instance_leaf):
+    """The real port pairs of one edge, from the design itself.
+
+    Path A returns the route's real start, and on this corpus that start is
+    the source wrapper: the recorded hop is composite and carries no
+    correspondence for the intermediate edge (report 0.3). B1 re-lowering
+    reproduces the same span. So the pairs come from `veval sigma', which
+    reads the design's own connection map -- checkpoint 1's B2 (report 0.4).
+    """
+    command = [VEVAL, "sigma", "--top", module, "--json"] + list(design_sources)
+    done = subprocess.run(command, capture_output=True, text=True, cwd=REPO)
+    if done.returncode != 0:
+        raise SystemExit("sigma exited %d:\n%s" % (done.returncode,
+                                                   done.stderr[-2000:]))
+    sigma = json.loads(done.stdout)
+    for edge in sigma.get("edges", []):
+        if edge["instance"].split(".")[-1] != instance_leaf:
+            continue
+        return edge
+    return None
+
+
+def rename(sentence, pairs):
+    """Q over the child's ports, restated over the parent's.
+
+    Only whole-port pairs are used. A partial or computed binding is a
+    relation this function cannot express as a rename, and it is
+    reported as such.
+    """
+    out = sentence
+    for child, parent in sorted(pairs.items(), key=lambda kv: -len(kv[0])):
+        out = re.sub(r"\b%s\b" % re.escape(child), parent, out)
+    return out
+
+
+def build_guarantee(node, judgement, target_instance, static, design_sources,
+                    arm_id, target_product=None):
+    """One guarantee record, or the reason there is none.
+
+    Everything it stands on is named: the proof, the mapping and where the
+    mapping came from, and the context conditions that were checked. A
+    condition that could not be established stops the guarantee -- this
+    round does not synthesise a conditional lemma to paper over it.
+    """
+    reasons = []
+    if not judgement.ok:
+        return None, ["the proof is not usable: %s" % judgement.reasons[:1]]
+
+    target = static.nodes.get(target_instance)
+    if target is None:
+        return None, ["no node record for the target %r" % target_instance]
+    if static.nodes.get(node.instance, {}).get("parent") != target_instance:
+        return None, ["%s is not the recorded parent of %s"
+                      % (target_instance, node.instance)]
+
+    edge = sigma_map(design_sources, target["module"],
+                     node.instance.split(".")[-1])
+    if edge is None:
+        return None, ["sigma states no edge for %s under module %s"
+                      % (node.instance, target["module"])]
+
+    pairs, unusable = {}, []
+    for binding in edge["bindings"]:
+        port = binding["port"].split(".")[-1]
+        if binding["kind"] != "whole":
+            unusable.append((port, binding["kind"]))
+            continue
+        parent = binding["parent_expr"].split(".")[-1]
+        pairs[port] = parent
+
+    sentence = node.sentence or ""
+    names = set(re.findall(r"[A-Za-z_]\w*", sentence))
+    missing = [n for n in names
+               if n in {p for p, _ in unusable} and n not in pairs]
+    if missing:
+        return None, ["the sentence names %s, whose binding is %s, so this "
+                      "is not a rename" % (missing, dict(unusable))]
+
+    import consflow_product as product_reader
+    if target_product is None:
+        return None, ["no product was given for the target %r" % target_instance]
+    target_manifest = product_reader.manifest(target_product)
+    top = target_manifest["top"]
+    if target_manifest["instance"] != target_instance:
+        return None, ["the product %s states instance %r, not %r"
+                      % (target_product, target_manifest["instance"],
+                         target_instance)]
+    context = {
+        "clock": {"child": None, "parent": None, "ok": None},
+        "premises": [],
+    }
+    # The child's premises have to be available at the target. Anything the
+    # target's own product does not already carry is a gap, and a gap stops
+    # the guarantee (SPEC-lift D3, "本轮不自动生成条件 lemma").
+    parent_premises = set()
+    for row in static.graph.get("nodes", []):
+        if row["instance"] != target_instance:
+            continue
+        parent_premises = {p["assume"] for p in row.get("premises") or []}
+    for premise in node.premises:
+        if premise.get("kind") != "transported-assume":
+            continue
+        name = premise.get("source_entry")
+        available = name in parent_premises
+        context["premises"].append({"premise": name, "available_at_target":
+                                    available})
+        if not available:
+            reasons.append("the child's premise %s is not in the target's own "
+                           "environment" % name)
+    if reasons:
+        return None, reasons
+
+    record = {
+        "arm_id": arm_id,
+        "from": {"entry": node.entry, "instance": node.instance,
+                 "label": node.label, "sentence": sentence},
+        "to": {"instance": target_instance, "module": target["module"],
+               # The wrapper the engine compiles as top. The guarantee goes
+               # inside THIS module.
+               "top": top,
+               "clock": pairs.get("clk", "clk"), "clock_edge": "posedge",
+               "sentence": rename(sentence, pairs)},
+        "mapping": {"kind": "binding-b2",
+                    "source": "veval sigma --top %s --json" % target["module"],
+                    "pairs": pairs, "unusable": unusable},
+        "support": [{"proof_id": node.proof_id, "attempt": node.attempt_id,
+                     "method": node.method, "tier": judgement.tier,
+                     "result_ref": node.path}],
+        "context_checks": context,
+    }
+    import consflow_variant
+    record["id"] = consflow_variant.guarantee_id(record)
+    return record, []
+
+
+# ---------------------------------------------------------------------------
+# D3/U3d: the paired experiment, control and treatment, both sides run
+# ---------------------------------------------------------------------------
+
+
+def attempt(job_path, root):
+    """One adapter attempt. The Result path and the Result."""
+    done = subprocess.run(
+        [sys.executable, ADAPTER, "run", "--job", job_path, "--out", root],
+        capture_output=True, text=True, cwd=REPO)
+    if done.returncode != 0 or not done.stdout.strip():
+        raise SystemExit("the adapter exited %d:\n%s"
+                         % (done.returncode, done.stderr[-2000:]))
+    path = done.stdout.strip().split("\t")[-1]
+    with open(path) as handle:
+        return path, json.load(handle)
+
+
+def used_by(result):
+    """What the engine itself says it took, per backend.
+
+    The claim is read out of the backend's own artefacts: the harness sby
+    compiled, and the property list ebmc emitted. A guarantee nobody can
+    show in those is reported as not shown.
+    """
+    engine_dir = os.path.join(result["attempt_dir"], "engine")
+    seen = {"backend": result["config"]["effective"]["name"], "labels": [],
+            "evidence": None}
+    lifted = [p["label"] for p in result.get("premises") or []
+              if p.get("kind") == "lifted-guarantee"]
+    if not os.path.isdir(engine_dir):
+        return seen
+    harness = os.path.join(engine_dir, "top.v")
+    if os.path.exists(harness):
+        text = open(harness).read()
+        seen["labels"] = [l for l in lifted if "%s (assume)" % l in text]
+        seen["evidence"] = os.path.relpath(harness, REPO)
+        return seen
+    for name in sorted(os.listdir(engine_dir)):
+        if not name.endswith(".json"):
+            continue
+        try:
+            emitted = json.load(open(os.path.join(engine_dir, name)))
+        except ValueError:
+            continue
+        states = {row["identifier"].split(".")[-1]: row["status"]
+                  for row in emitted.get("properties") or []}
+        seen["labels"] = [l for l in lifted if states.get(l) == "ASSUMED"]
+        seen["property_states"] = states
+        seen["evidence"] = os.path.relpath(os.path.join(engine_dir, name),
+                                           REPO)
+        break
+    return seen
+
+
+def pair_experiment(manifest, source_entry, target_entry, target_instance,
+                    work_dir):
+    """One case: reuse-control and reuse-treatment, both executed.
+
+    Control is P alone. Treatment is the Q proof, the guarantee built from
+    it, the variant product, and P with that guarantee compiled in. Every
+    attempt is kept. A case with no solving benefit is reported with its
+    numbers, the same as one with a benefit (SPEC-lift D3).
+    """
+    import consflow_variant
+    os.makedirs(work_dir, exist_ok=True)
+    out = manifest["inputs"]["out"]
+    log = manifest["inputs"]["log"]
+    designs = manifest["inputs"]["design"]
+    static = StaticMap(load(os.path.join(log, "graph.json")),
+                       load(os.path.join(log, "discharge.json")))
+    design_under_study = static.design_under_study()
+    index = generate_jobs(manifest, out, log, os.path.join(work_dir, "jobs"),
+                          design_under_study)
+    by_entry = {row["source_entry"]: row for row in index["jobs"]}
+    for name in (source_entry, target_entry):
+        if name not in by_entry:
+            raise SystemExit("no Job for %r; the run has %s"
+                             % (name, sorted(by_entry)))
+
+    def job_path(entry):
+        return os.path.join(work_dir, "jobs", by_entry[entry]["file"])
+
+    record = {"schema": "consflow-lift-pair/1",
+              "case": {"source_entry": source_entry,
+                       "target_entry": target_entry,
+                       "target_instance": target_instance,
+                       "design_under_study": design_under_study},
+              "engine": manifest.get("engine") or {},
+              "control": {}, "treatment": {}, "guarantee": None,
+              "guarantee_ready": False, "guarantee_reasons": []}
+
+    control_path, control = attempt(job_path(target_entry),
+                                    os.path.join(work_dir, "control"))
+    record["control"] = {"arm": "reuse-control", "result_ref": control_path,
+                         "outcome": control["outcome"],
+                         "verdict": control["verdict"],
+                         "elapsed_s": control["timing"]["elapsed_s"],
+                         "premise_kinds": sorted({p["kind"] for p in
+                                                  control["premises"]})}
+
+    source_path, source = attempt(job_path(source_entry),
+                                  os.path.join(work_dir, "source"))
+    nodes = read_proof_nodes("reuse-treatment", [os.path.join(work_dir,
+                                                              "source")])
+    node = next(n for n in nodes if n.entry == source_entry)
+    judgement = evaluate(node, static, Index(nodes))
+    # The product is READ out of the Job the generator wrote, never guessed
+    # from the instance name.
+    with open(job_path(target_entry)) as handle:
+        target_job = json.load(handle)
+    target_product = next(e["path"] for e in target_job["inputs"]
+                          if e["role"] == "product")
+    built, reasons = build_guarantee(node, judgement, target_instance, static,
+                                     designs, "reuse-treatment",
+                                     target_product)
+    record["guarantee_reasons"] = reasons
+    record["treatment"] = {"arm": "reuse-treatment",
+                           "source_result_ref": source_path,
+                           "source_outcome": source["outcome"],
+                           "source_verdict": source["verdict"],
+                           "source_elapsed_s": source["timing"]["elapsed_s"]}
+    if built is None:
+        record["treatment"]["stopped_at"] = "guarantee"
+        return record
+
+    record["guarantee_ready"] = True
+    record["guarantee"] = built
+    label = "g_%s" % node.label
+    variant_dir = os.path.join(work_dir, "variant")
+    if os.path.isdir(variant_dir):
+        shutil.rmtree(variant_dir)
+    shutil.copytree(out, variant_dir)
+    product_name = os.path.basename(target_product)
+    written = consflow_variant.write(target_product, built, label,
+                                     os.path.join(variant_dir, product_name))
+    record["treatment"]["variant"] = written
+
+    vindex = generate_jobs(manifest, variant_dir, log,
+                           os.path.join(work_dir, "jobs-variant"),
+                           design_under_study)
+    vrow = next(r for r in vindex["jobs"] if r["source_entry"] == target_entry)
+    treated_path, treated = attempt(
+        os.path.join(work_dir, "jobs-variant", vrow["file"]),
+        os.path.join(work_dir, "treatment"))
+    record["treatment"].update({
+        "result_ref": treated_path, "outcome": treated["outcome"],
+        "verdict": treated["verdict"],
+        "elapsed_s": treated["timing"]["elapsed_s"],
+        "premise_kinds": sorted({p["kind"] for p in treated["premises"]}),
+        "used_by": used_by(treated)})
+    record["treatment"]["guarantee_compiled"] = (
+        label in (record["treatment"]["used_by"].get("labels") or []))
+    record["comparison"] = {
+        "control_s": control["timing"]["elapsed_s"],
+        "treatment_total_s": (source["timing"]["elapsed_s"]
+                              + treated["timing"]["elapsed_s"]),
+        "treatment_target_only_s": treated["timing"]["elapsed_s"],
+        "control_verdict": control["verdict"],
+        "treatment_verdict": treated["verdict"],
+    }
+    delta = (record["comparison"]["treatment_total_s"]
+             - record["comparison"]["control_s"])
+    record["comparison"]["delta_s"] = delta
+    if control["verdict"] == treated["verdict"]:
+        record["comparison"]["benefit"] = (
+            "none: the control already reached %s, and the treatment cost "
+            "%+.3fs" % (control["verdict"], delta))
+    else:
+        record["comparison"]["benefit"] = (
+            "the control reached %s and the treatment reached %s"
+            % (control["verdict"], treated["verdict"]))
+    return record
+
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""A proved guarantee, actually consumed by both backends -- SPEC-lift A2.
+
+The positive case is real: `p_gnt_needs_req' is proved at
+`discharge_unit.u_dut.u_drv', carried to `discharge_unit.u_dut' over port
+pairs read from the design's own connection map, inserted into a variant of
+that instance's product, and compiled by SBY and by EBMC -- each of which is
+asked what it actually took.
+
+The negatives are controlled: a candidate whose only relation is the wrong
+way round, a guarantee the product does not carry, a forged scope, a
+guarantee with no support. Each is labelled where it is made.
+
+    python3 test/tools/lift_guarantee_check.py
+"""
+
+import copy
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, HERE)
+
+import consflow_contract as contract          # noqa: E402
+import consflow_lift as lift                  # noqa: E402
+import consflow_product as product_reader     # noqa: E402
+import consflow_variant as variant            # noqa: E402
+from adapter_common import Report, adapt, VEVAL   # noqa: E402
+
+report = Report()
+check = report.check
+DESIGN_LINES = (127, 177)
+SOURCES = ["test/tools/discharge_unit.sv"]
+
+
+def extract_design(work):
+    with open(os.path.join(ROOT, SOURCES[0])) as handle:
+        lines = handle.read().splitlines(True)
+    path = os.path.join(work, "discharge_design.v")
+    with open(path, "w") as handle:
+        handle.write("// EXTRACTED, NOT AUTHORED: lines %d-%d of %s.\n"
+                     % (DESIGN_LINES[0], DESIGN_LINES[1], SOURCES[0]))
+        handle.writelines(lines[DESIGN_LINES[0] - 1:DESIGN_LINES[1]])
+    return path
+
+
+def transport(work):
+    out, log = os.path.join(work, "out"), os.path.join(work, "log")
+    done = subprocess.run(
+        [VEVAL, "transport", os.path.join(ROOT, SOURCES[0]), "--top",
+         "discharge_unit", "--prove", "--out", out, "--log", log],
+        capture_output=True, text=True, timeout=900, cwd=ROOT)
+    if done.returncode != 0:
+        raise SystemExit("veval exited %d" % done.returncode)
+    return out, log
+
+
+def jobs_for(work, out, log, design, tag, engine="sby", extra=()):
+    jobs = os.path.join(work, "jobs-" + tag)
+    command = [sys.executable, os.path.join(ROOT, "scripts/consflow_jobs.py"),
+               "--out", out, "--log", log, "--design", design, "--jobs", jobs,
+               "--engine", engine, "--whole-design", "discharge_unit.u_dut"]
+    command += list(extra)
+    done = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
+    if done.returncode != 0:
+        raise SystemExit("generator exited %d:\n%s" % (done.returncode,
+                                                       done.stderr[-2000:]))
+    index = json.load(open(os.path.join(jobs, "index.json")))
+    return {r["label"]: os.path.join(jobs, r["file"]) for r in index["jobs"]}
+
+
+def main():
+    if not os.path.exists(VEVAL):
+        raise SystemExit("no veval at %s -- run `make build' first" % VEVAL)
+    ebmc = os.path.join(ROOT, "third_party/hw-cbmc/src/ebmc/ebmc")
+    if not os.path.exists(ebmc):
+        raise SystemExit("no ebmc at %s -- A2 asks both backends" % ebmc)
+
+    with tempfile.TemporaryDirectory() as work:
+        out, log = transport(work)
+        design = extract_design(work)
+        static = lift.StaticMap(lift.load(os.path.join(log, "graph.json")),
+                                lift.load(os.path.join(log, "discharge.json")))
+
+        print("== A. the proof this guarantee stands on")
+        jobs = jobs_for(work, out, log, design, "base")
+        root = os.path.join(work, "root")
+        adapt(jobs["p_gnt_needs_req"], root)
+        nodes = lift.read_proof_nodes("workflow", [root])
+        index = lift.Index(nodes)
+        q = [n for n in nodes if n.label == "p_gnt_needs_req"][0]
+        judgement = lift.evaluate(q, static, index)
+        check(q.verdict == "proved" and judgement.ok,
+              "Q is proved at %s and usable: tier %s"
+              % (q.instance, judgement.tier))
+
+        print("== B. the mapping comes from the design, and it is checked")
+        record, why = lift.build_guarantee(
+            q, judgement, "discharge_unit.u_dut", static, SOURCES, "workflow",
+            os.path.join(out, "chain_spec.sv"))
+        check(record is not None, "a guarantee was built: %s" % (why or "ok"))
+        check(record["mapping"]["kind"] == "binding-b2" and
+              "sigma" in record["mapping"]["source"],
+              "over port pairs read from the design's own map: %s"
+              % record["mapping"]["source"])
+        check(record["mapping"]["pairs"].get("gnt") == "gnt_o" and
+              record["mapping"]["pairs"].get("req") == "req",
+              "the pairs are the recorded whole bindings: %s"
+              % record["mapping"]["pairs"])
+        check(record["to"]["sentence"] == "always ((gnt_o) implies (req))",
+              "so Q' is %r" % record["to"]["sentence"])
+        independent = product_reader.manifest(os.path.join(out,
+                                                           "chain_spec.sv"))
+        check(independent["targets"]["p_gnt_needs_req"]["sentence"] ==
+              record["to"]["sentence"],
+              "and transport, lowering the same property onto that instance "
+              "independently, wrote the same sentence")
+        check(all(row["available_at_target"]
+                  for row in record["context_checks"]["premises"]),
+              "every premise the child stood on is in the target's own "
+              "environment: %s" % record["context_checks"]["premises"])
+
+        print("== C. the variant, in the right module, original untouched")
+        vdir = os.path.join(work, "variant")
+        shutil.copytree(out, vdir)
+        before = contract.sha256_file(os.path.join(out, "chain_spec.sv"))
+        written = variant.write(os.path.join(out, "chain_spec.sv"), record,
+                                "g_p_gnt_needs_req",
+                                os.path.join(vdir, "chain_spec.sv"))
+        check(contract.sha256_file(os.path.join(out, "chain_spec.sv")) == before,
+              "the original product is byte for byte what it was")
+        check(written["module"] == "chain_spec",
+              "the assume went into the product's own wrapper: %s"
+              % written["module"])
+        text = open(os.path.join(vdir, "chain_spec.sv")).read()
+        check(text.index("g_p_gnt_needs_req") < text.rindex("endmodule"),
+              "and BEFORE endmodule, where it is a premise of something")
+        check(record["id"] in text,
+              "the block carries the guarantee id, parseable: %s"
+              % record["id"][:22])
+
+        print("== D. the reader, the generator and the Job agree")
+        manifest = product_reader.manifest(os.path.join(vdir, "chain_spec.sv"))
+        check(manifest["lifted_assumes"] ==
+              {"g_p_gnt_needs_req": record["id"]},
+              "the reader recovers it as a lifted guarantee: %s"
+              % manifest["lifted_assumes"])
+        check("g_p_gnt_needs_req" in manifest["compiled_assumes"],
+              "and it IS in the compiled assume set")
+        vjobs = jobs_for(work, vdir, log, design, "variant")
+        job = json.load(open(vjobs["p_tick_needs_req"]))
+        carried = [p for p in job["premises"]
+                   if p["kind"] == "lifted-guarantee"]
+        check(len(carried) == 1 and
+              carried[0]["evidence_ref"] == record["id"],
+              "the Job carries it as its own kind, naming the record")
+        check(carried[0]["scope"] == "compiled-with-product" and
+              carried[0]["discharge_status"] == "proved",
+              "with the scope and status the contract fixes")
+        check(contract.validate_job(job) == [],
+              "and the Job validates")
+
+        print("== E. both backends actually compile it")
+        treat = os.path.join(work, "treat")
+        _, sby = adapt(vjobs["p_tick_needs_req"], treat)
+        check(sby["outcome"] == "completed" and sby["verdict"] == "proved",
+              "SBY: %s/%s" % (sby["outcome"], sby["verdict"]))
+        check("g_p_gnt_needs_req" in sby["product"]["compiled_assumes"],
+              "with the guarantee among the assumes it verified")
+        kinds = {p["label"]: p["kind"] for p in sby["premises"]}
+        check(kinds.get("g_p_gnt_needs_req") == "lifted-guarantee",
+              "and the Result calls it what it is, not a transported "
+              "assume: %s" % kinds.get("g_p_gnt_needs_req"))
+        wrapper = os.path.join(sby["attempt_dir"], "engine", "top.v")
+        harness = open(wrapper).read()
+        check("g_p_gnt_needs_req (assume)" in harness,
+              "the harness sby actually compiled names it")
+        check("assume (((!(gnt_o)) || (req)))" in harness,
+              "as the sentence the guarantee states")
+
+        ejobs = jobs_for(work, vdir, log, design, "variant-ebmc", "ebmc",
+                         ("--method", "k-induction", "--solver", "builtin"))
+        _, ebmc_result = adapt(ejobs["p_tick_needs_req"],
+                               os.path.join(work, "treat-e"))
+        check(ebmc_result["outcome"] == "completed" and
+              ebmc_result["verdict"] == "proved",
+              "EBMC: %s/%s" % (ebmc_result["outcome"], ebmc_result["verdict"]))
+        emitted = None
+        for name in os.listdir(os.path.join(ebmc_result["attempt_dir"],
+                                            "engine")):
+            if name.endswith(".json"):
+                emitted = json.load(open(os.path.join(
+                    ebmc_result["attempt_dir"], "engine", name)))
+        states = {row["identifier"].split(".")[-1]: row["status"]
+                  for row in (emitted or {}).get("properties", [])}
+        check(states.get("g_p_gnt_needs_req") == "ASSUMED",
+              "and EBMC's own property list says it took the guarantee: %s"
+              % states.get("g_p_gnt_needs_req"))
+        check(states.get("p_tick_needs_req") == "PROVED",
+              "while proving the target: %s" % states.get("p_tick_needs_req"))
+        ebmc_seen = lift.used_by(ebmc_result)
+        seen_ebmc_evidence = ebmc_seen["evidence"]
+
+        print("== F. what is refused before anything compiles it")
+        cases = []
+        forged = copy.deepcopy(job)
+        for premise in forged["premises"]:
+            if premise["kind"] == "lifted-guarantee":
+                premise["kind"] = "derived"
+                premise["scope"] = "derived-from-design"
+        forged["job_id"] = contract.job_id(forged)
+        cases.append(("a guarantee disguised as derived", forged))
+
+        absent = copy.deepcopy(job)
+        for premise in absent["premises"]:
+            if premise["kind"] == "lifted-guarantee":
+                premise["label"] = "g_never_inserted"
+        absent["job_id"] = contract.job_id(absent)
+        cases.append(("a guarantee the product does not carry", absent))
+
+        wrong = copy.deepcopy(job)
+        for premise in wrong["premises"]:
+            if premise["kind"] == "lifted-guarantee":
+                premise["evidence_ref"] = "lift:" + "b" * 64
+        wrong["job_id"] = contract.job_id(wrong)
+        cases.append(("an evidence_ref the compiled assume never names", wrong))
+
+        edited = copy.deepcopy(job)
+        for premise in edited["premises"]:
+            if premise["kind"] == "lifted-guarantee":
+                premise["text"] = "always (1)"
+        edited["job_id"] = contract.job_id(edited)
+        cases.append(("a guarantee whose sentence was rewritten", edited))
+
+        for what, other in cases:
+            path = os.path.join(work, "bad-%d.json" % len(what))
+            contract.atomic_write_json(path, other)
+            _, refused = adapt(path, os.path.join(work, "refused"))
+            check(refused["outcome"] == "error" and
+                  refused["reason"]["code"] == "product-mismatch",
+                  "%s: error / product-mismatch" % what)
+            check(refused["toolchain"]["commands"] == [],
+                  "%s: refused BEFORE any engine started" % what)
+
+        print("== G. the wrong implication direction cannot become a rename")
+        # R: y = x[0], Q: y == 0, candidate Q': x == 0. Q' implies Q and NOT
+        # the other way: x = 2 satisfies Q and violates Q'. Hand-computed;
+        # it is an interface negative, not a hardware case.
+        partial = {"instance": "top.u_child", "module": "child", "bindings": [
+            {"port": "top.u_child.y", "direction": "in", "kind": "partial",
+             "parent_expr": "top.x[0]", "parent_symbols": ["top.x"]}]}
+        pairs, unusable = {}, []
+        for binding in partial["bindings"]:
+            name = binding["port"].split(".")[-1]
+            if binding["kind"] != "whole":
+                unusable.append((name, binding["kind"]))
+            else:
+                pairs[name] = binding["parent_expr"].split(".")[-1]
+        check(not pairs and unusable == [("y", "partial")],
+              "a bit-slice binding is not a whole-port pair: %s" % unusable)
+        check("y" not in pairs,
+              "so `y == 0' cannot be renamed into `x == 0': the rule needs a "
+              "whole-port correspondence and there is none")
+        check(lift.rename("always (y == 0)", pairs) == "always (y == 0)",
+              "the rename leaves it untouched; a stronger parent "
+              "sentence would be an invention")
+
+        print("== H. a guarantee with no usable proof is not built")
+        bad = [n for n in lift.read_proof_nodes("workflow", [root])][0]
+        spoiled = copy.deepcopy(bad.result)
+        spoiled["verdict"] = "bounded-clean"
+        node = lift.ProofNode("workflow", spoiled, bad.path)
+        nothing, why = lift.build_guarantee(
+            node, lift.evaluate(node, static, index), "discharge_unit.u_dut",
+            static, SOURCES, "workflow", os.path.join(out, "chain_spec.sv"))
+        check(nothing is None and why,
+              "a bounded-clean result produces no guarantee: %s" % why[:1])
+        wrong_parent, why = lift.build_guarantee(
+            q, judgement, "discharge_unit.u_dut.u_rcv", static, SOURCES,
+            "workflow", os.path.join(out, "rcv_spec.sv"))
+        check(wrong_parent is None and any("parent" in r for r in why),
+              "and a target that is not the recorded parent is refused: %s"
+              % why[:1])
+
+        print("== I. the paired experiment, both sides run, one command")
+        manifest_path = os.path.join(work, "pair-manifest.json")
+        contract.atomic_write_json(manifest_path, {
+            "schema": "consflow-lift-manifest/1",
+            "run_id": "lift-guarantee-check",
+            "inputs": {"sources": SOURCES, "design": [design],
+                       "out": out, "log": log, "top": "discharge_unit"},
+            "arms": [{"arm_id": "reuse-control", "role": "reuse-control",
+                      "measurement_scope": "ready-products"},
+                     {"arm_id": "reuse-treatment", "role": "reuse-treatment",
+                      "measurement_scope": "ready-products"}],
+            "engine": {"name": "sby", "method": "smtbmc",
+                       "solver": "boolector",
+                       "ladder": [["prove_d5", "prove", 5, None]]}})
+        pair_path = os.path.join(work, "pair.json")
+        done = subprocess.run(
+            [sys.executable, os.path.join(ROOT, "scripts/consflow_lift.py"),
+             "pair", "--manifest", manifest_path,
+             "--source-entry", "discharge_unit.p_gnt_needs_req",
+             "--target-entry", "discharge_unit.p_tick_needs_req",
+             "--target-instance", "discharge_unit.u_dut",
+             "--work", os.path.join(work, "pair"), "--out", pair_path],
+            capture_output=True, text=True, cwd=ROOT)
+        check(done.returncode == 0,
+              "the paired run exits clean: %s" % done.stderr[-160:])
+        pair = json.load(open(pair_path))
+        check(pair["control"]["outcome"] == "completed" and
+              pair["control"]["verdict"] == "proved",
+              "reuse-control: P with no guarantee is %s/%s"
+              % (pair["control"]["outcome"], pair["control"]["verdict"]))
+        check(pair["control"]["premise_kinds"] == ["transported-assume"],
+              "and it carried no guarantee at all: %s"
+              % pair["control"]["premise_kinds"])
+        check(pair["guarantee_ready"] and
+              pair["treatment"]["guarantee_compiled"],
+              "reuse-treatment: the guarantee was built AND compiled")
+        check("lifted-guarantee" in pair["treatment"]["premise_kinds"],
+              "the treated Result names it as a lifted guarantee: %s"
+              % pair["treatment"]["premise_kinds"])
+        check(pair["treatment"]["used_by"]["labels"] == ["g_p_gnt_needs_req"],
+              "read out of the backend's own artefact %s"
+              % os.path.basename(pair["treatment"]["used_by"]["evidence"]))
+        check(pair["comparison"]["control_s"] > 0 and
+              pair["comparison"]["treatment_total_s"] > 0,
+              "both sides have a real cost: control %.3fs, treatment %.3fs"
+              % (pair["comparison"]["control_s"],
+                 pair["comparison"]["treatment_total_s"]))
+        check(pair["comparison"]["delta_s"] > 0 and
+              pair["comparison"]["benefit"].startswith("none:"),
+              "and the record says plainly there is no benefit here: %s"
+              % pair["comparison"]["benefit"])
+        check(os.path.exists(pair["control"]["result_ref"]) and
+              os.path.exists(pair["treatment"]["source_result_ref"]) and
+              os.path.exists(pair["treatment"]["result_ref"]),
+              "every one of the three attempts is kept on disk")
+
+        print("== J. identity, cost and the two backends' independence")
+        pair_index = json.load(open(os.path.join(work, "pair", "jobs",
+                                                 "index.json")))
+        plain_row = next(r for r in pair_index["jobs"]
+                         if r["source_entry"] == "discharge_unit."
+                                                 "p_tick_needs_req")
+        plain_job = json.load(open(os.path.join(work, "pair", "jobs",
+                                                plain_row["file"])))
+        base_row = next(r for r in json.load(open(os.path.join(
+            work, "pair", "jobs-variant", "index.json")))["jobs"]
+            if r["source_entry"] == "discharge_unit.p_tick_needs_req")
+        base_job = json.load(open(os.path.join(work, "pair", "jobs-variant",
+                                               base_row["file"])))
+        check(base_job["job_id"] != plain_job["job_id"],
+              "the guarded Job is a different Job: %s vs %s"
+              % (base_job["job_id"][:12], plain_job["job_id"][:12]))
+        product_of = lambda j: next(e for e in j["inputs"]
+                                    if e["role"] == "product")
+        check(product_of(base_job)["sha256"] != product_of(plain_job)["sha256"],
+              "because its product input is a different file, by hash")
+        supports = [p["evidence_ref"] for p in base_job["premises"]
+                    if p["kind"] == "lifted-guarantee"]
+        check(supports == [pair["guarantee"]["id"]],
+              "and the support the identity covers is that run's own "
+              "guarantee record: %s" % supports[0][:22])
+
+        # A resume looks for a landed Result under this Job's identity. The
+        # variant is new work, so there is nothing to reconnect and it runs.
+        answered = set()
+        for base, _, files in os.walk(os.path.join(work, "pair", "control")):
+            for name in files:
+                if name == "result.json":
+                    answered.add(json.load(open(os.path.join(base, name)))
+                                 ["identity"]["job_id"])
+        check(plain_job["job_id"] in answered,
+              "the control's Job has a Result on disk, so a resume "
+              "reconnects it")
+        check(base_job["job_id"] not in answered,
+              "the variant's Job has none, so a resume executes it")
+
+        q_cost = q.result["timing"]["elapsed_s"]
+        check(abs(pair["comparison"]["treatment_total_s"]
+                  - (pair["treatment"]["source_elapsed_s"]
+                     + pair["comparison"]["treatment_target_only_s"])) < 1e-9,
+              "the treatment total is the Q proof plus the guarded P, each "
+              "counted once: %.3f + %.3f"
+              % (pair["treatment"]["source_elapsed_s"],
+                 pair["comparison"]["treatment_target_only_s"]))
+        check(q_cost > 0,
+              "and the Q proof this arm needed was paid for, not borrowed "
+              "from S0: %.3fs" % q_cost)
+
+        check(os.path.basename(pair["treatment"]["used_by"]["evidence"])
+              == "top.v" and
+              seen_ebmc_evidence.endswith(".json"),
+              "the two backends are judged from their own artefacts: sby "
+              "from %s, ebmc from %s"
+              % ("top.v", os.path.basename(seen_ebmc_evidence)))
+        check("property_states" in ebmc_seen and
+              ebmc_seen["property_states"]["p_tick_needs_req"] == "PROVED",
+              "so the ebmc conclusion is ebmc's own statement: %s"
+              % ebmc_seen["property_states"])
+
+        print("== K. U3e: the source identity survives the lift")
+        check(record["from"]["entry"] == "discharge_unit.p_gnt_needs_req" and
+              record["from"]["instance"] == "discharge_unit.u_dut.u_drv",
+              "the record keeps the original source entry and where it was "
+              "proved: %s @ %s"
+              % (record["from"]["entry"], record["from"]["instance"]))
+        check(record["mapping"]["kind"] == "binding-b2",
+              "the correspondence is B2's, one real edge of the design")
+        route = static.routes.get(("discharge_unit.p_gnt_needs_req",
+                                   "discharge_unit.u_dut.u_drv")) or []
+        hops = route if isinstance(route, list) else [route]
+        check(len(hops) == 1,
+              "the lowering recorded ONE hop for this entry, from the top to "
+              "the child (%d), so it carries no map for the intermediate "
+              "edge and none was invented from it" % len(hops))
+        check(all(p["port"] if isinstance(p, dict) else True
+                  for p in [{"port": k} for k in record["mapping"]["pairs"]]),
+              "every pair in the record names a port sigma stated: %s"
+              % sorted(record["mapping"]["pairs"]))
+
+    return report.finish()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

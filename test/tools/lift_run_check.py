@@ -187,7 +187,7 @@ def main():
               "and it is the one the ledger lost: %s" % landed[0])
         result = resumed.run_item(item)
         check(result is not None and item.state == "reconnected",
-              "it is reconnected rather than solved again: state=%s"
+              "it is reconnected, with no solver asked twice: state=%s"
               % item.state)
         check(item.attempts == [lost],
               "with no second attempt: %s" % item.attempts)
@@ -229,7 +229,7 @@ def main():
         second.open("resumed")
         second.close()
         check(len(second.rows) == 2,
-              "a resume opens a second epoch rather than restarting the clock")
+              "a resume opens a second epoch, and the clock keeps running")
         check(second.rows[1]["gap_quality"] == "timing-incomplete",
               "the interval between them is marked timing-incomplete: %s"
               % second.rows[1]["gap_quality"])
@@ -258,8 +258,8 @@ def main():
             "properties": [], "work_items": []})
         joined = "\n".join(sum(ready.values(), []))
         check("ready-products" in joined and "null (handed products)" in joined,
-              "and an arm handed existing products says so instead of "
-              "reporting a transport cost of zero")
+              "and an arm handed existing products says so, leaving the "
+              "transport cost null with its reason")
 
     return report.finish()
 

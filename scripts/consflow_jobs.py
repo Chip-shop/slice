@@ -134,6 +134,22 @@ def premises_for(entry, assumes, head, compiled):
     named = set(entry["premises"])
     for label in compiled:
         assume = assumes.get(label)
+        # A LIFTED GUARANTEE IS ITS OWN KIND. It is compiled alongside the
+        # product like any other assume, and what makes it different is that
+        # the product says which proof it stands on -- so the Job says so
+        # too, and never disguises it as one of the other two (SPEC-lift D3).
+        if assume is not None and assume.get("guarantee"):
+            out.append({
+                "label": label, "text": assume["body"],
+                "kind": "lifted-guarantee",
+                "scope": "compiled-with-product",
+                "source_entry": assume["source_entry"],
+                "route": assume["route"], "arrival": assume["arrival"],
+                "clock": assume["clock"], "clock_edge": assume["clock_edge"],
+                "discharge_status": "proved",
+                "evidence_ref": assume["guarantee"],
+            })
+            continue
         scope = "named-by-target" if label in named else "compiled-with-product"
         if assume is None:
             out.append({"label": label, "text": None,

@@ -156,6 +156,12 @@ def parse_product(path, checkpoint=None):
             "arrival": comment_field(block, "arrival"),
             "premises": (comment_field(block, "premises") or "").split(),
             "proof": comment_field(block, "proof"),
+            # A `guarantee:' line marks an assume this tool PROVED at a child
+            # and carried here. It is the reader's half of SPEC-lift D3: the
+            # id is parseable, so the premise's identity in the Job can be
+            # bound to the sentence actually compiled, rather than to a
+            # comment a human would have to read.
+            "guarantee": comment_field(block, "guarantee"),
         })
         comments = []
     return head, entries
@@ -273,7 +279,14 @@ def manifest(path, checkpoint=None):
             "discharge_status": entry["proof"],
             "clock": entry["clock"],
             "clock_edge": entry["clock_edge"],
+            "guarantee": entry["guarantee"],
         } for label, entry in assumes.items()},
+        # The assumes that are lifted guarantees, by label. They are compiled
+        # like any other assume; what distinguishes them is that the file
+        # says which proof they stand on.
+        "lifted_assumes": {label: entry["guarantee"]
+                           for label, entry in assumes.items()
+                           if entry["guarantee"]},
         # AND EVERY DERIVED PREMISE, in the order the product states them.
         # The first cut looked only at the reset line, so a product stating
         # two derived premises had one of them unchecked.
@@ -386,7 +399,12 @@ def _premise_errors(job, manifest_of_product, row):
     # product, so an assume the line does not mention is still in force
     # (review B1-1). The Job has to carry all of them, and say which is
     # which in `scope'.
-    compiled = list(manifest_of_product["compiled_assumes"])
+    # The transported set excludes the lifted ones: a guarantee is not an
+    # assume the boundary transported here, and counting it in that set
+    # would make every Job carrying one look wrong.
+    lifted_labels = set(manifest_of_product.get("lifted_assumes") or {})
+    compiled = [name for name in manifest_of_product["compiled_assumes"]
+                if name not in lifted_labels]
     named = set(row["premises"])
     carried = [p for p in job["premises"]
                if p["kind"] == "transported-assume"]
@@ -402,6 +420,43 @@ def _premise_errors(job, manifest_of_product, row):
         errors.append({"path": "premises",
                        "reason": "a transported premise is carried more than "
                                  "once: %s" % sorted(names)})
+
+    # LIFTED GUARANTEES ARE COMPILED ASSUMES TOO, and they are checked
+    # against the file that carries them: the label has to be there, the
+    # sentence has to match, and the `guarantee:' id in the product has to be
+    # the `evidence_ref' in the Job. Otherwise a Job could name a proof the
+    # inserted assume knows nothing about (SPEC-lift D3).
+    lifted = [p for p in job["premises"] if p["kind"] == "lifted-guarantee"]
+    stated_lifted = manifest_of_product.get("lifted_assumes") or {}
+    for entry in lifted:
+        label = entry.get("label")
+        if label not in stated_lifted:
+            errors.append({
+                "path": "premises[%s]" % label,
+                "reason": "the Job carries a lifted guarantee %r; the product "
+                          "this attempt compiles states no such guarantee "
+                          "(it states %s)"
+                          % (label, sorted(stated_lifted) or "none")})
+            continue
+        if entry.get("evidence_ref") != stated_lifted[label]:
+            errors.append({
+                "path": "premises[%s].evidence_ref" % label,
+                "reason": "the Job names %r; the assume actually compiled "
+                          "names %r" % (entry.get("evidence_ref"),
+                                        stated_lifted[label])})
+        stated = manifest_of_product["assumes"][label]
+        for field in ("text", "clock", "clock_edge"):
+            if entry.get(field) != stated[field]:
+                errors.append({
+                    "path": "premises[%s].%s" % (label, field),
+                    "reason": "the Job says %r; the compiled assume says %r"
+                              % (entry.get(field), stated[field])})
+    for label in sorted(stated_lifted):
+        if not any(p.get("label") == label for p in lifted):
+            errors.append({
+                "path": "premises",
+                "reason": "the product compiles a lifted guarantee %r that "
+                          "the Job does not carry" % label})
 
     by_label = {}
     for entry in carried:
@@ -466,6 +521,14 @@ def verified_premises(manifest_of_product, label):
         entry.update(stated)
         entry["scope"] = ("named-by-target" if name in named
                           else "compiled-with-product")
+        # A LIFTED GUARANTEE IS NOT A TRANSPORTED ASSUME. Both are compiled,
+        # and only one of them was proved by this tool somewhere else; a
+        # Result that called the second one the first would misdescribe what
+        # its verdict stands on (SPEC-lift D3).
+        if stated.get("guarantee"):
+            entry["kind"] = "lifted-guarantee"
+            entry["scope"] = "compiled-with-product"
+            entry["evidence_ref"] = stated["guarantee"]
         out.append(entry)
     return out
 
