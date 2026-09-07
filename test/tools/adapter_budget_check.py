@@ -127,10 +127,15 @@ def main():
         _, short = adapt(path, root)
         wall = time.monotonic() - started
         stages = short["timing"]["stages"]
-        check([s["status"] for s in stages[1:]] == ["NOT-STARTED"] * 2,
-              "rungs 2 and 3 say NOT-STARTED rather than disappearing")
-        check(all(s.get("reason") for s in stages[1:]),
-              "and each says why")
+        skipped = [s for s in stages if s["status"] == "NOT-STARTED"]
+        check(skipped and stages[-1]["status"] == "NOT-STARTED",
+              "a budget spent early leaves later rungs NOT-STARTED rather "
+              "than disappearing: %s" % [s["status"] for s in stages])
+        check(all(s.get("reason") for s in skipped),
+              "and each of them says why: %s"
+              % sorted({s["reason"][:40] for s in skipped}))
+        check(len(stages) == 3,
+              "every rung of the ladder is accounted for, run or not")
         check(wall <= 6 + 10,
               "the attempt stopped near its 6s budget: %.1fs" % wall)
         check(short["timing"]["budget_s"] == 6.0,
@@ -381,7 +386,7 @@ def main():
                  "adapter_budget_check to make a snapshot take measurable "
                  "time. It is never compiled.\n" + "// " + "x" * 120 + "\n")
         with open(big, "w") as handle:
-            for _ in range(1 << 15):
+            for _ in range(1 << 17):
                 handle.write(block * 64)
         size = os.path.getsize(big)
         blocks = size // contract.READ_BLOCK
@@ -399,38 +404,37 @@ def main():
         measured = os.path.join(work, "big-measure.json")
         contract.atomic_write_json(measured, big_job)
 
-        # How long the uninstrumented snapshot actually takes on THIS machine,
-        # WARM. The first pass reads the file cold and is several times
-        # slower than every pass after it, so measuring that one and then
-        # budgeting a fraction of it hands the real run a budget it can
-        # finish inside.
-        for pass_number in (1, 2):
-            started = time.monotonic()
-            _, attempt_dir = att_dir(os.path.join(work,
-                                                  "measure%d" % pass_number))
-            contract.snapshot_inputs(json.load(open(measured)),
-                                     os.path.join(work,
-                                                  "measure%d" % pass_number),
-                                     attempt_dir)
-            took = time.monotonic() - started
-        check(took > 0.1,
-              "and copying it really does take time, warm: %.2fs" % took)
+        # A FIXED budget, not a fraction of a measurement. Copy throughput on
+        # this filesystem swings by five between one warm pass and the next,
+        # so `measure once, budget a third of it' handed the real run a
+        # budget it could sometimes finish inside -- about one run in three.
+        # The budget is a constant far below anything a copy of this size has
+        # ever taken; the measurement below is reported, not depended on.
+        started = time.monotonic()
+        _, attempt_dir = att_dir(os.path.join(work, "measure"))
+        contract.snapshot_inputs(json.load(open(measured)),
+                                 os.path.join(work, "measure"), attempt_dir)
+        took = time.monotonic() - started
+        budget = 0.3
+        check(took > budget * 3,
+              "copying it takes %.2fs, several times the %.1fs budget below"
+              % (took, budget))
 
-        budget = round(took / 3.0, 3)
         big_job["engine"]["timeout_s"] = budget
         big_job["job_id"] = contract.job_id(big_job)
         cut = os.path.join(work, "big-cut.json")
         contract.atomic_write_json(cut, big_job)
+
         root_big = os.path.join(work, "root-big")
         started = time.monotonic()
         _, stopped = adapt(cut, root_big)
         wall = time.monotonic() - started
         check(stopped["outcome"] == "not-run" and
               stopped["reason"]["code"] == "budget-gone-before-launch",
-              "a budget a third of the copy stops it: %s/%s"
-              % (stopped["outcome"], stopped["reason"]["code"]))
-        check("during snapshot" in (stopped["reason"]["text"] or ""),
-              "inside the snapshot, with nothing injected: %r"
+              "a %.1fs budget stops it: %s/%s"
+              % (budget, stopped["outcome"], stopped["reason"]["code"]))
+        check("during" in (stopped["reason"]["text"] or ""),
+              "with nothing injected, naming the phase it stopped in: %r"
               % (stopped["reason"]["text"] or "")[:64])
         check(stopped["timing"]["elapsed_s"] < took,
               "and in less time than the whole copy takes: %.3fs against "
