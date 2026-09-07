@@ -20,6 +20,11 @@ tree that has moved on since would prove the opposite of what it looks like.
 The contract names which path fields are which, and this check follows it.
 
     python3 test/tools/evidence_index_check.py [--evidence DIR]
+                                              [--report FILE]
+
+`--evidence' and `--report' move it to another round's tree: the lift suite
+runs it over `docs/report/evidence/lift' and `docs/report/REPORT-lift.md'
+with the same three refusals.
 """
 
 import argparse
@@ -94,6 +99,9 @@ def referenced_paths(document, prefix=""):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--evidence", default=DEFAULT)
+    parser.add_argument("--report", default=REPORT,
+                        help="the document whose backticked evidence paths "
+                             "must resolve inside --evidence")
     args = parser.parse_args()
     evidence = os.path.abspath(args.evidence)
     if not os.path.isdir(evidence):
@@ -119,13 +127,17 @@ def main():
               "INDEX.md names %s, which is not there" % name)
 
     print("== B. the report names files that are there")
-    if os.path.exists(REPORT):
-        report_text = open(REPORT).read()
+    # The prefix the report writes its evidence paths with, derived from the
+    # evidence directory itself. A round that keeps its files somewhere else
+    # is checked against ITS directory, never against wave 2's.
+    leaf = os.path.basename(evidence)
+    prefixes = ("evidence/%s/" % leaf, "docs/report/evidence/%s/" % leaf)
+    if os.path.exists(args.report):
+        report_text = open(args.report).read()
         in_report = sorted({m for m in BACKTICKED.findall(report_text)
-                            if m.startswith(("evidence/engine-wave2/",
-                                             "docs/report/evidence/"))})
+                            if m.startswith(prefixes)})
         for name in in_report:
-            relative = name.split("evidence/engine-wave2/", 1)[-1]
+            relative = name.split("evidence/%s/" % leaf, 1)[-1]
             check(os.path.exists(os.path.join(evidence, relative)),
                   "the report names %s, which is not there" % name)
 
