@@ -602,6 +602,104 @@ def main():
               "and D2 refuses it for that reason, on its own evidence: %s"
               % [r for r in judged.reasons if "source context" in r][:1])
 
+        print("== O. path C: the direction rule, on a real symeval record")
+        decoder = os.path.join(work, "decoder")
+        os.makedirs(decoder, exist_ok=True)
+        done = subprocess.run(
+            [VEVAL, "transport",
+             os.path.join(ROOT, "test/tools/decoder_reach_unit.sv"),
+             "--top", "decoder_reach_unit", "--prove", "--symeval",
+             "--out", os.path.join(decoder, "out"),
+             "--log", os.path.join(decoder, "log")],
+            capture_output=True, text=True, timeout=900, cwd=ROOT)
+        check(done.returncode == 0,
+              "decoder_reach_unit transports: %s" % done.stderr[-90:])
+        records = lift.symeval_records(os.path.join(decoder, "log"))
+        check(records, "and the run wrote symeval records: %d" % len(records))
+        good = [r for r in records if r["status"] == "full"]
+        check(good, "one of them is a full landing: %s"
+              % [r["id"] for r in good])
+        relation, why = lift.symeval_relation(
+            records, good[0]["instance"], {"unit_en"})
+        check(relation is not None and not why,
+              "the two-way direction rule accepts it: %s" % (why or "no "
+              "reason against it"))
+        check(relation["obligation"]["status"] == "proved" and
+              relation["obligation"]["engine"] == "cvc5",
+              "because the obligation was discharged by %s"
+              % relation["obligation"]["engine"])
+        kinds = {row["kind"]: row["invertible"]
+                 for row in relation["mapping"]}
+        check(kinds.get("forward") and kinds.get("reverse"),
+              "and BOTH directions are invertible: %s" % kinds)
+        check(lift.symeval_pairs(relation) == {"unit_en": "mode"},
+              "the substitution it licenses: %s"
+              % lift.symeval_pairs(relation))
+
+        # CONTROLLED EDITS of that real record, one field each.
+        for what, edit, expect in (
+                ("only the forward direction",
+                 lambda d: d.update({"mapping": [m for m in d["mapping"]
+                                                 if m["kind"] == "forward"]}),
+                 "no reverse mapping"),
+                ("a reverse mapping that is not invertible",
+                 lambda d: [m.update({"invertible": False})
+                            for m in d["mapping"] if m["kind"] == "reverse"],
+                 "not invertible"),
+                ("an obligation nobody discharged",
+                 lambda d: d["obligation"].update({"status": "unknown"}),
+                 "not established"),
+                ("a sequential cone",
+                 lambda d: d["cone"].update({"kind": "sequential"}),
+                 "same-cycle relation only"),
+                ("a partial landing",
+                 lambda d: d.update({"status": "partial"}),
+                 "carries no re-expression"),
+                ("an antecedent at an unusable tier",
+                 lambda d: d["antecedent"].update(
+                     {"tier": "conditional-refuted"}),
+                 "antecedent")):
+            spoiled = copy.deepcopy(records)
+            edit(next(r for r in spoiled if r["status"] == "full"
+                      or r["id"] == good[0]["id"]))
+            got, reasons = lift.symeval_relation(spoiled, good[0]["instance"],
+                                                 {"unit_en"})
+            check(reasons and any(expect in one for one in reasons),
+                  "%s is refused: %s" % (what, reasons[:1]))
+
+        print("== P. the L1 counterexample, through the symeval path")
+        # CONTROLLED: `R: y = x[0]', `Q: y == 0', candidate `Q': x == 0'.
+        # Only `Q' => Q' holds -- x = 2 satisfies Q and violates Q'. The
+        # record for such a relation cannot be invertible, and that is the
+        # field the rule reads.
+        slice_record = {
+            "schema": "consflow-symeval/2", "id": "low:controlled",
+            "instance": "top.u_child", "module": "child",
+            "status": "full", "x": ["top.x"], "y": ["top.u_child.y"],
+            "source_text": "sva_always(top.x == 0)",
+            "target_text": "sva_always(top.u_child.y == 0)",
+            "cone": {"kind": "combinational", "cells": 1},
+            "obligation": {"engine": "cvc5", "status": "proved"},
+            "antecedent": {"property": "top.a", "tier": "unconditional"},
+            "mapping": [{"kind": "forward", "invertible": True,
+                         "src_bits": [0, 1], "tgt_bits": [0, 0]},
+                        {"kind": "reverse", "invertible": False,
+                         "src_bits": [0, 0], "tgt_bits": [0, 1]}]}
+        got, reasons = lift.symeval_relation([slice_record], "top.u_child",
+                                             {"y"})
+        check(got is None or reasons,
+              "a bit-slice relation is refused: %s" % reasons[:1])
+        check(any("invertible" in one for one in reasons),
+              "and the reason is the direction, named: %s" % reasons[:1])
+        widened = copy.deepcopy(slice_record)
+        for row in widened["mapping"]:
+            row["invertible"] = True
+        got, reasons = lift.symeval_relation([widened], "top.u_child", {"y"})
+        check(got is not None and not reasons,
+              "while a record that DOES state both directions is accepted -- "
+              "the rule reads the evidence, and does not guess from the "
+              "shape of the text")
+
     return report.finish()
 
 

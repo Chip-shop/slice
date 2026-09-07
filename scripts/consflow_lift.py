@@ -1720,6 +1720,75 @@ def sigma_map(design_sources, module, instance_leaf):
     return None
 
 
+def symeval_records(log_dir):
+    """The run's own symeval records, as a list."""
+    document = load(os.path.join(log_dir, "symeval.json"), [])
+    if isinstance(document, dict):
+        return [document]
+    return list(document or [])
+
+
+def symeval_relation(records, instance, child_signals):
+    """A relation this round may lift a proved child property over.
+
+    SPEC-lift D3 with review L1's direction: holding a proof of Q over the
+    child's signals, the parent may assume Q' only when `R AND Q => Q''.
+    Claiming a full re-expression needs `R => (Q <-> Q')'. The record says
+    which it is: a mapping that carries BOTH a forward and a reverse entry,
+    each `invertible', with the obligation discharged, is the two-way case.
+    A forward-only record is the `only Q' => Q' candidate, and it is
+    refused by name.
+    """
+    wanted = set(child_signals or ())
+    for record in records:
+        if record.get("instance") != instance:
+            continue
+        reasons = []
+        covered = {name.split(".")[-1] for name in record.get("y") or ()}
+        if wanted and not wanted <= covered:
+            continue
+        if record.get("status") != "full":
+            reasons.append("the symeval landing is %r; a partial one carries "
+                           "no re-expression" % record.get("status"))
+        obligation = record.get("obligation") or {}
+        if obligation.get("status") != "proved":
+            reasons.append("the re-expression obligation is %r, so the "
+                           "relation itself is not established"
+                           % obligation.get("status"))
+        kinds = {row.get("kind"): row for row in record.get("mapping") or ()}
+        for direction in ("forward", "reverse"):
+            row = kinds.get(direction)
+            if row is None:
+                reasons.append("the record states no %s mapping, so only one "
+                               "direction is available and a parent "
+                               "assumption would be stronger than what was "
+                               "proved" % direction)
+            elif not row.get("invertible"):
+                reasons.append("the %s mapping is not invertible, so "
+                               "`R => (Q <-> Q')' does not follow" % direction)
+        cone = record.get("cone") or {}
+        if cone.get("kind") != "combinational":
+            reasons.append("the cone is %r; this round carries a property "
+                           "over a same-cycle relation only"
+                           % cone.get("kind"))
+        antecedent = record.get("antecedent") or {}
+        if antecedent and antecedent.get("tier") not in USABLE_TIERS:
+            reasons.append("the relation's antecedent %s stands at tier %r"
+                           % (antecedent.get("property"),
+                              antecedent.get("tier")))
+        return record, reasons
+    return None, ["no symeval record for %s over %s"
+                  % (instance, sorted(wanted))]
+
+
+def symeval_pairs(record):
+    """The signal-for-signal substitution the relation licenses."""
+    pairs = {}
+    for child, parent in zip(record.get("y") or (), record.get("x") or ()):
+        pairs[child.split(".")[-1]] = parent.split(".")[-1]
+    return pairs
+
+
 def rename(sentence, pairs):
     """Q over the child's ports, restated over the parent's.
 
@@ -1920,7 +1989,8 @@ def context_report(node, pairs, target_manifest, target_setup):
 
 
 def build_guarantee(node, judgement, target_instance, static, design_sources,
-                    arm_id, target_product=None, target_job=None):
+                    arm_id, target_product=None, target_job=None,
+                    symeval=None, path="binding-b2"):
     """One guarantee record, or the reason there is none.
 
     Everything it stands on is named: the proof, the mapping and where the
@@ -1939,23 +2009,53 @@ def build_guarantee(node, judgement, target_instance, static, design_sources,
         return None, ["%s is not the recorded parent of %s"
                       % (target_instance, node.instance)]
 
-    edge = sigma_map(design_sources, target["module"],
-                     node.instance.split(".")[-1])
-    if edge is None:
-        return None, ["sigma states no edge for %s under module %s"
-                      % (node.instance, target["module"])]
-
-    pairs, unusable = {}, []
-    for binding in edge["bindings"]:
-        port = binding["port"].split(".")[-1]
-        if binding["kind"] != "whole":
-            unusable.append((port, binding["kind"]))
-            continue
-        parent = binding["parent_expr"].split(".")[-1]
-        pairs[port] = parent
-
     sentence = node.sentence or ""
     names = set(re.findall(r"[A-Za-z_]\w*", sentence))
+    if path == "symeval-c":
+        # PATH C. The correspondence is a relation the design establishes
+        # and cvc5 discharged, in BOTH directions (review L1, R4).
+        record, why = symeval_relation(symeval or [], node.instance, names)
+        if record is None or why:
+            return None, why or ["no symeval relation for %s" % node.instance]
+        pairs = symeval_pairs(record)
+        unusable = []
+        mapping = {"kind": "symeval-c",
+                   "source": "consflow-symeval/2 record %s" % record["id"],
+                   "pairs": pairs, "unusable": [],
+                   "relation": {"id": record["id"],
+                                "source_text": record.get("source_text"),
+                                "target_text": record.get("target_text"),
+                                "cone": record.get("cone"),
+                                "antecedent": record.get("antecedent"),
+                                "obligation": record.get("obligation"),
+                                "mapping": record.get("mapping")},
+                   "direction": ("R => (Q <-> Q'), from a forward and a "
+                                 "reverse invertible mapping with the "
+                                 "obligation discharged by %s"
+                                 % (record.get("obligation") or {}).get(
+                                     "engine"))}
+    else:
+        edge = sigma_map(design_sources, target["module"],
+                         node.instance.split(".")[-1])
+        if edge is None:
+            return None, ["sigma states no edge for %s under module %s"
+                          % (node.instance, target["module"])]
+
+        pairs, unusable = {}, []
+        for binding in edge["bindings"]:
+            port = binding["port"].split(".")[-1]
+            if binding["kind"] != "whole":
+                unusable.append((port, binding["kind"]))
+                continue
+            parent = binding["parent_expr"].split(".")[-1]
+            pairs[port] = parent
+        mapping = {"kind": "binding-b2",
+                   "source": "veval sigma --top %s --json" % target["module"],
+                   "pairs": pairs, "unusable": unusable,
+                   "direction": ("a whole-port binding: the child's port IS "
+                                 "the parent's signal, so the rename is an "
+                                 "equality the design states")}
+
     missing = [n for n in names
                if n in {p for p, _ in unusable} and n not in pairs]
     if missing:
@@ -2000,9 +2100,7 @@ def build_guarantee(node, judgement, target_instance, static, design_sources,
                "clock": context["clock"]["parent"]["clock"],
                "clock_edge": context["clock"]["parent"]["clock_edge"],
                "sentence": rename(sentence, pairs)},
-        "mapping": {"kind": "binding-b2",
-                    "source": "veval sigma --top %s --json" % target["module"],
-                    "pairs": pairs, "unusable": unusable},
+        "mapping": mapping,
         "support": [{"proof_id": node.proof_id, "attempt": node.attempt_id,
                      "method": node.method, "tier": judgement.tier,
                      "result_ref": node.path,
