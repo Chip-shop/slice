@@ -592,6 +592,20 @@ def main():
     pairs.add_argument("--work", required=True)
     pairs.add_argument("--out", required=True)
 
+    replay = sub.add_parser("replay", help="independent ancestor replay")
+    replay.add_argument("--manifest", required=True)
+    replay.add_argument("--arm", default="workflow")
+    replay.add_argument("--attempts", action="append", default=[],
+                        required=True, metavar="ROOT")
+    replay.add_argument("--work", required=True)
+    replay.add_argument("--out", required=True)
+    replay.add_argument("--level-cap", type=int, default=None,
+                        help="explicit level cap; off unless given")
+    replay.add_argument("--root-context-confirmed", action="store_true",
+                        help="the original source context was checked at "
+                             "the root; without it a root refutation "
+                             "supports refuted-below only")
+
     tables = sub.add_parser("tables", help="read-only views of a ledger")
     tables.add_argument("--ledger", required=True)
 
@@ -620,6 +634,19 @@ def main():
                  record["treatment"].get("verdict"),
                  (record.get("comparison") or {}).get("treatment_total_s")
                  or 0.0, args.out))
+        return 0
+    if args.command == "replay":
+        manifest = load(args.manifest)
+        manifest["path"] = os.path.abspath(args.manifest)
+        cap = {"levels": args.level_cap} if args.level_cap is not None else {}
+        record = replay_run(manifest, args.arm,
+                            [os.path.abspath(r) for r in args.attempts],
+                            args.work, cap, args.root_context_confirmed)
+        contract.atomic_write_json(args.out, record)
+        print("%d candidate(s), %d refused, %d executed, %d reused -> %s"
+              % (record["candidates"], len(record["not_candidates"]),
+                 len(record["executed_jobs"]), len(record["reused_jobs"]),
+                 args.out))
         return 0
     if args.command == "tables":
         for name, rows in render_tables(load(args.ledger)).items():
@@ -1477,6 +1504,312 @@ def pair_experiment(manifest, source_entry, target_entry, target_instance,
             "the control reached %s and the treatment reached %s"
             % (control["verdict"], treated["verdict"]))
     return record
+
+
+
+# ---------------------------------------------------------------------------
+# D4: independent ancestor replay
+# ---------------------------------------------------------------------------
+
+# The six ways a chain stops, plus the one way it keeps going. Every one of
+# them names WHERE it happened, so a reader can go and look.
+STOP_REASONS = ("excluded-at", "conditional-proof-at", "undecided-at",
+                "not-decided-at", "cap-at", "no-landing-at",
+                "root-reached")
+
+# A published refutation already passed the backend's premise audit: the
+# adapter withholds the verdict otherwise (engines/verdict.py apply_audit).
+# This token is what an unaudited one carries, and it never becomes a
+# candidate even when a document claims `refuted' beside it.
+UNAUDITED_TOKEN = "refuted-unaudited"
+
+
+def audited_refutation(node):
+    """Is this attempt a candidate for replay, and why or why not."""
+    if node.outcome != "completed":
+        return False, "outcome is %s" % node.outcome
+    if node.verdict != "refuted":
+        return False, "verdict is %s" % node.verdict
+    token = (node.result.get("evidence") or {}).get("status_token")
+    if token == UNAUDITED_TOKEN:
+        return False, ("the backend's premise audit did not pass: "
+                       "status_token %s" % token)
+    trace = node.result.get("trace") or {}
+    if not trace.get("normalized"):
+        return False, "the refutation carries no normalized Trace/2"
+    return True, "completed/refuted with an audited counterexample"
+
+
+def classify_ancestor(node, judgement):
+    """What one ancestor's own answer does to the chain (SPEC-lift D4)."""
+    if node.outcome != "completed":
+        return "not-decided-at", ("the ancestor attempt is %s, so nothing "
+                                  "about the source is decided here"
+                                  % node.outcome)
+    if node.verdict == "refuted":
+        ok, why = audited_refutation(node)
+        if ok:
+            return None, "the ancestor refutes it too; the chain continues"
+        return "not-decided-at", ("the ancestor refutation is not usable: %s"
+                                  % why)
+    if node.verdict == "proved":
+        if judgement.ok:
+            return "excluded-at", ("the ancestor proves it under a qualifying "
+                                   "D2 proof, so the child counterexample is "
+                                   "outside this ancestor's legal context")
+        return "conditional-proof-at", ("the ancestor proves it, and the "
+                                        "proof does not qualify: %s"
+                                        % judgement.reasons)
+    if node.verdict in ("unknown", "bounded-clean"):
+        return "undecided-at", ("the ancestor answered %s, which decides "
+                                "nothing about the source" % node.verdict)
+    return "not-decided-at", "the ancestor verdict is %r" % node.verdict
+
+
+class AncestorSource(object):
+    """Where an ancestor's answer comes from, and what it cost.
+
+    A Job the ordinary queue already answered in THIS arm is reused, with
+    the reference to the attempt that answered it. Another arm's answer is
+    never borrowed: the arms are the experiment's control and treatment.
+    """
+
+    def __init__(self, arm_id, index, jobs_dir, roots, work_dir):
+        self.arm_id = arm_id
+        self.jobs = {(r["source_entry"], r["instance"]): r
+                     for r in index["jobs"]}
+        self.skipped = {(r["source_entry"], r["instance"]): r
+                        for r in index["skipped"]}
+        self.jobs_dir = jobs_dir
+        self.roots = list(roots)
+        self.work_dir = work_dir
+        self.executed = []
+        self.reused = []
+
+    def landed(self, job_id):
+        for root in self.roots:
+            attempts = os.path.join(root, "attempts")
+            if not os.path.isdir(attempts):
+                continue
+            for name in sorted(os.listdir(attempts)):
+                path = os.path.join(attempts, name, "result.json")
+                if not os.path.exists(path):
+                    continue
+                with open(path) as handle:
+                    result = json.load(handle)
+                if (result.get("identity") or {}).get("job_id") == job_id:
+                    return path, result
+        return None
+
+    def answer(self, entry, instance):
+        """(kind, payload). `kind' is one of no-job / reused / executed."""
+        key = (entry, instance)
+        row = self.jobs.get(key)
+        if row is None:
+            skipped = self.skipped.get(key)
+            reason = (skipped or {}).get("reason") or (
+                "the generator wrote no Job for %s at %s and gave no reason"
+                % (entry, instance))
+            return "no-job", {"reason": reason,
+                              "from_generator": skipped is not None}
+        found = self.landed(row["job_id"])
+        if found is not None:
+            path, result = found
+            self.reused.append(row["job_id"])
+            return "reused", {"job_id": row["job_id"], "result_ref": path,
+                              "result": result,
+                              "note": "the ordinary queue of this arm had "
+                                      "already answered this Job"}
+        root = os.path.join(self.work_dir, "replay-root")
+        path, result = attempt(os.path.join(self.jobs_dir, row["file"]), root)
+        self.executed.append(row["job_id"])
+        if root not in self.roots:
+            self.roots.append(root)
+        return "executed", {"job_id": row["job_id"], "result_ref": path,
+                            "result": result,
+                            "note": "no Result for this Job existed in this "
+                                    "arm, so replay executed it"}
+
+
+def replay_chain(node, static, source, index_nodes, cap=None):
+    """One candidate's own chain, its own ladder, its own stop.
+
+    Each rung is an INDEPENDENT property check at that ancestor. Nothing
+    here claims the child's counterexample values were carried up, and
+    `lifted_trace' stays null for that reason.
+    """
+    record = {
+        "entry": node.entry,
+        "instance": node.instance,
+        "candidate": {"attempt_id": node.attempt_id, "job_id": node.job_id,
+                      "result_ref": node.path,
+                      "trace_ref": (node.result.get("trace") or {}).get(
+                          "normalized")},
+        "ladder": [],
+        "highest_refuted": node.instance,
+        "stopped_at": None,
+        "stop_reason": None,
+        "stop_note": None,
+        "lifted_trace": None,
+        "cap": dict(cap or {}),
+        "cost_s": 0.0,
+    }
+    ancestors = static.ancestors(node.instance)
+    for depth, ancestor in enumerate(ancestors, start=1):
+        if cap and cap.get("levels") is not None and depth > cap["levels"]:
+            record["stopped_at"] = ancestor
+            record["stop_reason"] = "cap-at"
+            record["stop_note"] = ("the configured level cap is %d and this "
+                                   "would be level %d"
+                                   % (cap["levels"], depth))
+            return record
+        kind, payload = source.answer(node.entry, ancestor)
+        rung = {"level": depth, "instance": ancestor, "source": kind}
+        if kind == "no-job":
+            rung.update({"outcome": None, "verdict": None,
+                         "reason": payload["reason"],
+                         "from_generator": payload["from_generator"]})
+            record["ladder"].append(rung)
+            # No complete landing to replay here. The spec says record it and
+            # carry on up; on this corpus the next step is the end of the
+            # chain, and that is reported as it happens.
+            record["stopped_at"] = ancestor
+            record["stop_reason"] = "no-landing-at"
+            record["stop_note"] = payload["reason"]
+            continue
+        result = payload["result"]
+        ancestor_node = ProofNode(source.arm_id, result, payload["result_ref"])
+        judgement = evaluate(ancestor_node, static,
+                             Index(index_nodes + [ancestor_node]))
+        stop, note = classify_ancestor(ancestor_node, judgement)
+        rung.update({"outcome": ancestor_node.outcome,
+                     "verdict": ancestor_node.verdict,
+                     "tier": judgement.tier,
+                     "attempt_id": ancestor_node.attempt_id,
+                     "job_id": payload["job_id"],
+                     "result_ref": payload["result_ref"],
+                     "note": payload["note"],
+                     "elapsed_s": result["timing"]["elapsed_s"]})
+        record["ladder"].append(rung)
+        if kind == "executed":
+            record["cost_s"] += result["timing"]["elapsed_s"]
+        if stop is None:
+            record["highest_refuted"] = ancestor
+            record["stopped_at"] = None
+            record["stop_reason"] = None
+            record["stop_note"] = None
+            continue
+        record["stopped_at"] = ancestor
+        record["stop_reason"] = stop
+        record["stop_note"] = note
+        return record
+
+    if record["stop_reason"] is None:
+        record["stopped_at"] = static.design_under_study()
+        record["stop_reason"] = "root-reached"
+        record["stop_note"] = ("the chain reached the design under study "
+                               "still refuting")
+    return record
+
+
+def source_effect(record, root_context_confirmed):
+    """What one chain does to the source's own state (SPEC-lift D4).
+
+    A refutation that did not finish its way up supports `refuted-below'
+    and nothing stronger. Promoting it to `refuted' needs the root, AND the
+    original source context confirmed there.
+    """
+    reason = record["stop_reason"]
+    if reason == "excluded-at":
+        return {"source_status": "verified",
+                "diagnosis": "excluded",
+                "excluded_at": record["stopped_at"],
+                "basis": ("the ancestor's own legal context; no single "
+                          "premise is blamed without an analysis that "
+                          "names it"),
+                "attributed_premise": None}
+    if reason == "root-reached":
+        if root_context_confirmed:
+            return {"source_status": "refuted", "diagnosis": None,
+                    "basis": "the chain reached the root and the original "
+                             "source context was confirmed there"}
+        return {"source_status": "refuted-below", "diagnosis": None,
+                "basis": "the chain reached the root and the original source "
+                         "context was NOT confirmed, so the source is not "
+                         "promoted"}
+    return {"source_status": "refuted-below", "diagnosis": None,
+            "basis": "the chain stopped at %s (%s), so the local refutation "
+                     "supports refuted-below and nothing stronger"
+                     % (record["stopped_at"], reason)}
+
+
+def merge_source_states(effects, existing=None):
+    """One source, several chains, and the conflict rule.
+
+    A `verified' and a valid source-level `refuted' about the same entry is
+    a `conflict'. The last row written does not win.
+    """
+    states = {}
+    for entry, effect in effects:
+        row = states.setdefault(entry, {"claims": [], "status": None})
+        row["claims"].append(effect)
+    for entry, row in states.items():
+        claimed = {c["source_status"] for c in row["claims"]}
+        if "verified" in claimed and "refuted" in claimed:
+            row["status"] = "conflict"
+            row["why"] = ("a qualifying ancestor proof and a valid source "
+                          "counterexample are both claimed")
+            continue
+        for candidate in ("refuted", "verified", "refuted-below"):
+            if candidate in claimed:
+                row["status"] = candidate
+                row["why"] = "the strongest claim on this entry"
+                break
+    if existing:
+        for entry, prior in existing.items():
+            row = states.setdefault(entry, {"claims": [], "status": prior})
+            if row["status"] is None:
+                row["status"] = prior
+    return states
+
+
+def replay_run(manifest, arm_id, roots, work_dir, cap=None,
+               root_context_confirmed=False):
+    """Every audited refutation in this arm, replayed up its own chain."""
+    out = manifest["inputs"]["out"]
+    log = manifest["inputs"]["log"]
+    static = StaticMap(load(os.path.join(log, "graph.json")),
+                       load(os.path.join(log, "discharge.json")))
+    jobs_dir = os.path.join(work_dir, "jobs")
+    index = generate_jobs(manifest, out, log, jobs_dir,
+                          static.design_under_study())
+    nodes = read_proof_nodes(arm_id, roots)
+    source = AncestorSource(arm_id, index, jobs_dir, roots, work_dir)
+
+    chains, refused, effects = [], [], []
+    for node in nodes:
+        ok, why = audited_refutation(node)
+        if not ok:
+            refused.append({"entry": node.entry, "instance": node.instance,
+                            "attempt_id": node.attempt_id,
+                            "verdict": node.verdict, "reason": why})
+            continue
+        chain = replay_chain(node, static, source, nodes, cap)
+        chain["source_effect"] = source_effect(chain, root_context_confirmed)
+        chains.append(chain)
+        effects.append((node.entry, chain["source_effect"]))
+
+    return {"schema": "consflow-lift-replay/1",
+            "arm_id": arm_id,
+            "design_under_study": static.design_under_study(),
+            "cap": dict(cap or {}),
+            "root_context_confirmed": root_context_confirmed,
+            "candidates": len(chains),
+            "not_candidates": refused,
+            "chains": chains,
+            "source_states": merge_source_states(effects),
+            "reused_jobs": sorted(set(source.reused)),
+            "executed_jobs": sorted(set(source.executed))}
 
 
 if __name__ == "__main__":
