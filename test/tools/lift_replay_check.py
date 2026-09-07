@@ -386,6 +386,87 @@ def main():
                                  False)["source_status"] == "refuted-below",
               "and the source stays at refuted-below")
 
+        print("== A4. a REAL excluded-at: leaf refuted, parent proves it")
+        third = os.path.join(work, "handshake")
+        os.makedirs(third, exist_ok=True)
+        hout, hlog = os.path.join(third, "out"), os.path.join(third, "log")
+        done = subprocess.run(
+            [VEVAL, "transport",
+             os.path.join(ROOT, "test/tools/handshake_valid_unit.sv"),
+             "--top", "handshake_valid_unit", "--prove",
+             "--out", hout, "--log", hlog],
+            capture_output=True, text=True, timeout=900, cwd=ROOT)
+        check(done.returncode == 0, "handshake_valid_unit transports: %s"
+              % done.stderr[-80:])
+        hjobs = os.path.join(third, "jobs")
+        subprocess.run(
+            [sys.executable, os.path.join(ROOT, "scripts/consflow_jobs.py"),
+             "--out", hout, "--log", hlog, "--design",
+             os.path.join(ROOT, "test/tools/handshake_valid_unit_design.v"),
+             "--jobs", hjobs, "--engine", "sby",
+             "--whole-design", "handshake_valid_unit.u_dut"],
+            capture_output=True, text=True, cwd=ROOT, check=True)
+        hindex = json.load(open(os.path.join(hjobs, "index.json")))
+        leaf_row = next(r for r in hindex["jobs"]
+                        if r["instance"].endswith("valid_reg"))
+        harm = os.path.join(third, "arm")
+        _, leaf_result = adapt(os.path.join(hjobs, leaf_row["file"]), harm)
+        check(leaf_result["verdict"] == "refuted",
+              "the leaf `valid_reg' refutes p_holds_while_stalled, as the "
+              "corpus computes by hand: %s" % leaf_result["verdict"])
+
+        hmanifest = os.path.join(third, "manifest.json")
+        contract.atomic_write_json(hmanifest, {
+            "schema": "consflow-lift-manifest/1", "run_id": "replay-check-a3",
+            "inputs": {"sources": ["test/tools/handshake_valid_unit.sv"],
+                       "design": ["test/tools/handshake_valid_unit_design.v"],
+                       "out": hout, "log": hlog,
+                       "top": "handshake_valid_unit"},
+            "arms": [{"arm_id": "workflow", "role": "workflow",
+                      "measurement_scope": "ready-products"}],
+            "engine": {"name": "sby", "method": "smtbmc",
+                       "solver": "boolector",
+                       "ladder": [["prove_d5", "prove", 5, None]]}})
+        hreplay = os.path.join(third, "replay.json")
+        done = subprocess.run(
+            [sys.executable, os.path.join(ROOT, "scripts/consflow_lift.py"),
+             "replay", "--manifest", hmanifest, "--arm", "workflow",
+             "--attempts", harm, "--work", os.path.join(third, "rp"),
+             "--out", hreplay], capture_output=True, text=True, cwd=ROOT)
+        check(done.returncode == 0,
+              "the replay runs: %s" % done.stderr[-140:])
+        third_run = json.load(open(hreplay))
+        hchain = third_run["chains"][0]
+        rung = hchain["ladder"][0]
+        check(rung["source"] == "executed" and rung["verdict"] == "proved",
+              "the parent `handshake_ff' is solved independently and PROVES "
+              "it: %s/%s" % (rung["outcome"], rung["verdict"]))
+        check(rung["tier"] in lift.USABLE_TIERS,
+              "under a qualifying D2 proof, tier %s" % rung["tier"])
+        check(hchain["stop_reason"] == "excluded-at" and
+              hchain["stopped_at"] == "handshake_valid_unit.u_dut",
+              "so the chain stops at excluded-at, and says where: %s at %s"
+              % (hchain["stop_reason"], hchain["stopped_at"]))
+        effect = hchain["source_effect"]
+        check(effect["source_status"] == "verified" and
+              effect["diagnosis"] == "excluded",
+              "the SOURCE is verified and the local violation is diagnosed "
+              "excluded -- two verdicts, two questions")
+        check(effect["attributed_premise"] is None,
+              "with no premise blamed: %s" % effect["basis"][:52])
+        check(hchain["highest_refuted"] ==
+              "handshake_valid_unit.u_dut.valid_reg",
+              "the highest refuted landing is still the leaf: %s"
+              % hchain["highest_refuted"])
+        check(hchain["lifted_trace"] is None and
+              hchain["candidate"]["trace_ref"],
+              "the leaf's own Trace/2 is kept, and nothing claims it was "
+              "carried up")
+        check(third_run["source_states"]
+              ["handshake_valid_unit.p_holds_while_stalled"]["status"] ==
+              "verified",
+              "and the ledger's source row says verified")
+
         print("== B. what does not become a candidate")
         for other in replay["not_candidates"]:
             check(other["verdict"] != "refuted",

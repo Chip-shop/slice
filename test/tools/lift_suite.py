@@ -40,6 +40,8 @@ CHECKS = ("lift_fold_check", "lift_run_check", "lift_guarantee_check",
 
 CORPUS = "test/tools/discharge_unit.sv"
 SECOND_CORPUS = "test/tools/sby_unit.sv"
+THIRD_CORPUS = "test/tools/handshake_valid_unit.sv"
+THIRD_DESIGN = "test/tools/handshake_valid_unit_design.v"
 SECOND_DESIGN = "test/tools/sby_unit_design.v"
 DESIGN_LINES = (127, 177)
 
@@ -203,6 +205,49 @@ def rebuild(evidence, found):
                                                         "replay"),
          "--out", replay_out)
     with open(replay_out) as handle:
+        made["replays"].append(json.load(handle))
+
+    # THE THIRD CORPUS. A leaf refutation an independent parent proof
+    # excludes: the real `excluded-at' A3 asks for.
+    hout = os.path.join(work, "handshake", "out")
+    hlog = os.path.join(work, "handshake", "log")
+    done = subprocess.run(
+        [found["veval"], "transport", os.path.join(ROOT, THIRD_CORPUS),
+         "--top", "handshake_valid_unit", "--prove", "--out", hout,
+         "--log", hlog], capture_output=True, text=True, cwd=ROOT)
+    if done.returncode != 0:
+        raise SystemExit("veval transport on %s exited %d:\n%s"
+                         % (THIRD_CORPUS, done.returncode,
+                            done.stderr[-2000:]))
+    hjobs = os.path.join(work, "handshake", "jobs")
+    subprocess.run(
+        [sys.executable, os.path.join(ROOT, "scripts/consflow_jobs.py"),
+         "--out", hout, "--log", hlog,
+         "--design", os.path.join(ROOT, THIRD_DESIGN), "--jobs", hjobs,
+         "--engine", "sby", "--whole-design", "handshake_valid_unit.u_dut"],
+        capture_output=True, text=True, cwd=ROOT, check=True)
+    hindex = json.load(open(os.path.join(hjobs, "index.json")))
+    harm = os.path.join(work, "handshake", "arm")
+    for row in hindex["jobs"]:
+        if not row["instance"].endswith("valid_reg"):
+            continue
+        done = subprocess.run(
+            [sys.executable, os.path.join(ROOT, "scripts/engine_adapter.py"),
+             "run", "--job", os.path.join(hjobs, row["file"]),
+             "--out", harm], capture_output=True, text=True, cwd=ROOT)
+        if done.returncode != 0:
+            raise SystemExit("the adapter exited %d on the leaf:\n%s"
+                             % (done.returncode, done.stderr[-2000:]))
+    third, _ = manifest_for(work, None, hout, hlog, "sby", [THIRD_CORPUS],
+                            "handshake_valid_unit",
+                            [os.path.join(ROOT, THIRD_DESIGN)])
+    os.rename(third, os.path.join(work, "manifest-handshake.json"))
+    third = os.path.join(work, "manifest-handshake.json")
+    excluded = os.path.join(work, "replay-handshake.json")
+    lift("replay", "--manifest", third, "--arm", "workflow",
+         "--attempts", harm, "--work", os.path.join(work, "handshake", "rp"),
+         "--out", excluded)
+    with open(excluded) as handle:
         made["replays"].append(json.load(handle))
 
     with open(os.path.join(work, "rebuilt.json"), "w") as handle:
