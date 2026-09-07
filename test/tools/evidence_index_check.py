@@ -40,7 +40,7 @@ DEFAULT = os.path.join(ROOT, "docs", "report", "evidence", "engine-wave2")
 # required field in the second round, so those attempts were re-produced and
 # their directories -- which carry a UTC timestamp -- have new names. Editing
 # the document under review to hide that would be the wrong repair.
-REPORT = os.path.join(ROOT, "docs", "report", "wave2-v3.md")
+REPORT = os.path.join(ROOT, "docs", "report", "wave2-v4.md")
 
 # A path field that names where something CAME FROM or what was ASKED FOR,
 # not where the evidence is. These are not required to exist now.
