@@ -941,13 +941,34 @@ def budget_remaining(request: dict):
     return deadline - mono()
 
 
+# Latched once, so a second cancellation in one attempt does not restart the
+# window (review B2.2).
+CLEANUP_DEADLINE = {"at": None}
+
+
 def cleanup_deadline(request: dict) -> float:
-    """The instant cleanup must be done by. The supervisor's, when it gave one."""
+    """The instant cleanup must be done by, from the SAME absolute numbers.
+
+    The supervisor's, when it has latched one. Otherwise -- a rung hitting
+    its own cap while the attempt still has budget -- it is `now + margin'
+    bounded by the total work deadline, which is the rule the plan states
+    for a stage-level reap (PLAN:221-223). It is remembered, so neither this
+    helper nor the adapter restarts it.
+    """
     control = read_control(request)
     given = control.get("cleanup_deadline_monotonic")
     if given is not None:
         return float(given)
-    return mono() + float(request.get("cleanup_margin_s", 2.0))
+    if CLEANUP_DEADLINE["at"] is not None:
+        return CLEANUP_DEADLINE["at"]
+    margin = float(control.get("cleanup_margin_s")
+                   or request.get("cleanup_margin_s") or 2.0)
+    latest = mono() + margin
+    deadline = control.get("deadline_monotonic")
+    if deadline is not None:
+        latest = min(latest, float(deadline))
+    CLEANUP_DEADLINE["at"] = latest
+    return latest
 
 
 def stage_cap(request: dict, stage, supervised: bool = False):
@@ -1014,10 +1035,12 @@ def cancel_stage(proc, request: dict, supervised: bool):
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             return proc.wait(timeout=15), None
-    record = reap_session(os.getsid(0), cleanup_deadline(request),
-                          skip_pid=os.getpid())
+    until = cleanup_deadline(request)
+    record = reap_session(os.getsid(0), until, skip_pid=os.getpid())
     try:
-        return proc.wait(timeout=15), record
+        # BOUNDED BY THE SAME INSTANT. A flat 15 seconds here ran past the
+        # window the reaper had just been told to stop at (review B2.2).
+        return proc.wait(timeout=max(0.0, until - mono())), record
     except subprocess.TimeoutExpired:
         record["status"] = "incomplete: the stage process did not exit"
         return None, record
@@ -1148,12 +1171,23 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
 # ---------------------------------------------------------------------------
 
 
-def read_vcd_bits(path: Path, prefix: str):
-    """Value of every 1-bit signal whose name starts with `prefix', per timeframe."""
+# One deadline check per this many lines of a scan (review B2.1).
+SCAN_LINES = 200
+
+
+def read_vcd_bits(path: Path, prefix: str, checkpoint=None):
+    """Value of every 1-bit signal whose name starts with `prefix', per timeframe.
+
+    `checkpoint' is called INSIDE the walk. A check that only ran before the
+    call proved that entering the audit could be stopped, not that reading a
+    long counterexample could be.
+    """
     ids, series, order = {}, {}, []
     time_seen = False
     with path.open(errors="replace") as fh:
-        for line in fh:
+        for number, line in enumerate(fh):
+            if checkpoint is not None and number % SCAN_LINES == 0:
+                checkpoint()
             line = line.strip()
             if line.startswith("$var"):
                 parts = line.split()
@@ -1206,8 +1240,13 @@ def counterexample_traces(record: dict):
     return keep, skipped
 
 
-def audit_premises(record: dict, witnesses) -> dict:
-    """Every premise witness must be 1 in every timeframe of the trace."""
+def audit_premises(record: dict, witnesses, checkpoint=None) -> dict:
+    """Every premise witness must be 1 in every timeframe of the trace.
+
+    `checkpoint' is passed down into the VCD walk, so the attempt's total
+    limit can stop the audit WHILE IT READS rather than only before it
+    starts (review B2.1).
+    """
     # WHICH HALF FAILED. `mode prove' reports FAIL for a BASE-CASE failure;
     # an induction half that does not close reports UNKNOWN. If a FAIL ever
     # arrives with a basecase that did not fail, this file does not know what
@@ -1233,7 +1272,7 @@ def audit_premises(record: dict, witnesses) -> dict:
                 "traces_audited": [], "traces_skipped": skipped}
     violations, checked = [], 0
     for trace in traces:
-        series = read_vcd_bits(trace, "veval_prem_")
+        series = read_vcd_bits(trace, "veval_prem_", checkpoint)
         by_index = {w["index"]: w["label"] for w in witnesses}
         for name, values in series.items():
             m = re.match(r"veval_prem_(\d+)$", name.split(".")[-1])
@@ -1552,11 +1591,28 @@ def cell(args) -> int:
         stage_record = run_stage(cell_dir, product["module"], read_design, stage, request)
         record["stages"].append(stage_record)
         atomic_json(record_path, record)
+        # NOTHING FROM THIS RUNG MAY STILL BE RUNNING WHEN THE NEXT ONE
+        # STARTS ("已定的事" 5, plan: `survivors == []' 才允许下一阶段). A
+        # survivor would compete with the next rung for the same budget.
+        reaped = stage_record.get("reaped") or {}
+        if reaped.get("survivors"):
+            stopped_early = ("a process of rung %s survived its cleanup "
+                             "window: %s" % (stage_record["stage"],
+                                             reaped["survivors"]))
+            for later in stages_wanted[index + 1:]:
+                record["stages"].append({
+                    "stage": later[0], "mode": later[1], "depth": later[2],
+                    "status": "NOT-STARTED", "reason": stopped_early,
+                    "wall_s": 0.0, "wall_limit_s": None,
+                    "remaining_at_start_s": None,
+                    "engine_detail": {"mode": later[1], "depth": later[2]},
+                })
+            break
         if stage_record["status"] == "FAIL":
             try:
-                phase_checkpoint(request, "audit")
-                audit = audit_premises(stage_record,
-                                       wrapper["premise_witnesses"])
+                audit = audit_premises(
+                    stage_record, wrapper["premise_witnesses"],
+                    lambda: phase_checkpoint(request, "audit"))
             except Interrupted:
                 # THE RAW REFUTATION IS KEPT AND NOT PUBLISHED. An audit that
                 # did not finish is an audit that did not pass, so the

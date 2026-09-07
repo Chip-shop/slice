@@ -45,7 +45,11 @@ CHECKS = (
     "adapter_parity_check",
 )
 
-COUNT = ("checks passed", "of 151 checks as expected")
+# The helper's own regression. It is NOT an adapter check and its count is
+# not added to the adapter total, but this round changed sby_engine.py's
+# timing and cancellation, so the compatibility evidence has to be SAVED
+# rather than quoted (review M2).
+HELPER_CHECKS = ("sby_check",)
 
 
 def sha256(path):
@@ -157,6 +161,30 @@ def main():
 
     total = sum(number for _, _, number, _ in rows if number)
     print("\n%d check(s) run, %d total assertions" % (len(rows), total))
+
+    helper = []
+    if not args.only:
+        for name in HELPER_CHECKS:
+            started = time.monotonic()
+            done = subprocess.run([sys.executable,
+                                   os.path.join(HERE, name + ".py")],
+                                  capture_output=True, text=True, cwd=ROOT)
+            elapsed = round(time.monotonic() - started, 1)
+            number = counted(done.stdout)
+            helper.append((name, done.returncode, number, elapsed))
+            if args.evidence:
+                for suffix, text in (("stdout", done.stdout),
+                                     ("stderr", done.stderr)):
+                    with open(os.path.join(args.evidence, "%s.%s"
+                                           % (name, suffix)), "w") as handle:
+                        handle.write(text)
+            if done.returncode != 0:
+                failed.append(name)
+            print("%-26s exit %d  %s checks  %6.1fs  (helper regression, not "
+                  "in the adapter total)"
+                  % (name, done.returncode,
+                     "%4d" % number if number is not None else "   ?", elapsed))
+
     if failed:
         print("FAILED: %s" % ", ".join(failed))
         return 1
@@ -164,6 +192,8 @@ def main():
         with open(os.path.join(args.evidence, "suite.json"), "w") as handle:
             json.dump({"checks": [{"name": n, "exit": e, "checks": c,
                                    "seconds": s} for n, e, c, s in rows],
+                       "helper": [{"name": n, "exit": e, "checks": c,
+                                   "seconds": s} for n, e, c, s in helper],
                        "total": total}, handle, indent=1)
     return 0
 

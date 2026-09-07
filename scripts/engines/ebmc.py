@@ -91,7 +91,10 @@ def version(budget=None):
         remaining = budget.remaining()
         if remaining is not None and remaining <= 0:
             return "not probed: the attempt's total limit had passed"
-        patience = min(patience, max(0.1, remaining))
+        # EXACTLY WHAT IS LEFT. `max(0.1, remaining)' could still step over
+        # the deadline by up to a tenth of a second (review B2.3); if that
+        # is not enough time to run the probe, the probe does not run.
+        patience = min(patience, remaining)
     try:
         done = subprocess.run([BINARY, "--version"], capture_output=True,
                               text=True, timeout=patience)

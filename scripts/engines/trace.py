@@ -54,12 +54,35 @@ PORT_LINE = re.compile(
 SMT2_CLOCK = re.compile(r"^;\s*yosys-smt2-clock\s+(\S+)\s+(\w+)\s*$")
 
 
-def sha256(path):
+READ_BLOCK = 1 << 20
+
+
+def sha256(path, checkpoint=None):
+    """The raw trace's hash, in bounded blocks with the deadline checked."""
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 16), b""):
+        while True:
+            if checkpoint is not None:
+                checkpoint("normalize")
+            block = handle.read(READ_BLOCK)
+            if not block:
+                break
             digest.update(block)
     return digest.hexdigest()
+
+
+def read_bounded(path, checkpoint=None):
+    """A whole file, in bounded blocks with the deadline checked between."""
+    chunks = []
+    with open(path, "rb") as handle:
+        while True:
+            if checkpoint is not None:
+                checkpoint("normalize")
+            block = handle.read(READ_BLOCK)
+            if not block:
+                break
+            chunks.append(block)
+    return b"".join(chunks).decode("utf-8", "replace")
 
 
 def declared_ports(path):
@@ -96,7 +119,13 @@ def declared_ports(path):
     return ports, "%s:%d" % (path, start + 1)
 
 
-def read_vcd(path):
+# One deadline check per this many lines of a scan. The worst overshoot is
+# that many lines, which is the bounded chunk the spec allows in place of a
+# cancellable worker (review B2.1).
+SCAN_LINES = 200
+
+
+def read_vcd(path, checkpoint=None):
     """(signals, frames) -- every declared signal, and every value change.
 
     `frames` is [(time, {identifier: value})], one entry per `#t' section, in
@@ -108,7 +137,12 @@ def read_vcd(path):
     time = None
     current = None
     with open(path, errors="replace") as handle:
-        for line in handle:
+        for number, line in enumerate(handle):
+            # INSIDE THE SCAN, not before it. A check that only runs before
+            # `read_vcd' proves that the call can be stopped, not that the
+            # walk over a long trace can be (review B2.1).
+            if checkpoint is not None and number % SCAN_LINES == 0:
+                checkpoint("normalize")
             line = line.strip()
             if not line:
                 continue
@@ -327,9 +361,7 @@ def _sby_material(material):
 
 def from_vcd(job, path, material=None):
     checkpoint = (material or {}).get("checkpoint")
-    if checkpoint is not None:
-        checkpoint("normalize")
-    signals, frames = read_vcd(path)
+    signals, frames = read_vcd(path, checkpoint)
     steps, why = vcd_steps(signals, frames)
     if steps is None:
         return None, why
@@ -350,8 +382,10 @@ def from_vcd(job, path, material=None):
 
     described = []
     unrecovered = []
-    for identifier, signal in sorted(signals.items(),
-                                     key=lambda kv: kv[1]["name"]):
+    for number, (identifier, signal) in enumerate(
+            sorted(signals.items(), key=lambda kv: kv[1]["name"])):
+        if checkpoint is not None and number % SCAN_LINES == 0:
+            checkpoint("normalize")
         name = signal["name"]
         if name in ("smt_step", "smt_clock"):
             continue
@@ -460,10 +494,10 @@ def width_of(kind):
 
 def from_ebmc(job, path, material=None):
     checkpoint = (material or {}).get("checkpoint")
-    if checkpoint is not None:
-        checkpoint("normalize")
-    with open(path) as handle:
-        document = json.load(handle)
+    # Bounded read, then one parse. `json.loads' of an already-read string is
+    # the one step here with no interior check; it is bounded by the file,
+    # and the read that fetched the file was not (review B2.1).
+    document = json.loads(read_bounded(path, checkpoint))
     target = job["target"]["label"]
     found = None
     for prop in document.get("properties", []):
@@ -483,7 +517,9 @@ def from_ebmc(job, path, material=None):
     target_signals = set(re.findall(r"[A-Za-z_]\w*",
                                     job["target"].get("sentence") or ""))
     top = job["target"]["top"]
-    for state in states:
+    for number, state in enumerate(states):
+        if checkpoint is not None:
+            checkpoint("normalize")
         for entry in state:
             name = entry.get("display_name") or entry.get("lhs")
             if name is None or name in described:
@@ -643,6 +679,7 @@ def _conditions(signals, steps, sampling, unrecovered, context):
 
 
 def _assemble(job, path, fmt, signals, steps, sampling, unrecovered, material):
+    checkpoint = (material or {}).get("checkpoint")
     context = {
         "premises": [p.get("label") or p.get("kind")
                      for p in job.get("premises", [])],
@@ -659,7 +696,7 @@ def _assemble(job, path, fmt, signals, steps, sampling, unrecovered, material):
         "attempt_id": (material or {}).get("attempt_id") or "unknown",
         "target": job["target"],
         "source": {"format": fmt, "path": os.path.abspath(path),
-                   "sha256": sha256(path)},
+                   "sha256": sha256(path, checkpoint)},
         "signals": signals,
         "steps": steps,
         "context": context,

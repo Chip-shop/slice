@@ -103,8 +103,16 @@ def main():
     index = os.path.join(evidence, "INDEX.md")
     check(os.path.exists(index), "INDEX.md exists")
     text = open(index).read()
+    # EVERY TOP-LEVEL DIRECTORY THE EVIDENCE TREE HAS, not a list written
+    # once and left behind. A hard-coded `S0/, U1/..U4/' silently stopped
+    # checking the whole of `V2/' the moment that directory appeared, while
+    # the report went on saying every reference had been checked (review M2).
+    units = tuple(name + "/" for name in sorted(os.listdir(evidence))
+                  if os.path.isdir(os.path.join(evidence, name)))
+    check(units, "the evidence tree has directories to check: %s"
+          % ", ".join(units))
     named = sorted({m for m in BACKTICKED.findall(text)
-                    if m.startswith(("S0/", "U1/", "U2/", "U3/", "U4/"))})
+                    if m.startswith(units)})
     check(named, "the index names evidence files at all: %d" % len(named))
     for name in named:
         check(os.path.exists(os.path.join(evidence, name)),

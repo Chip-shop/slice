@@ -91,12 +91,19 @@ for _entry in os.environ.get("CONSFLOW_TEST_STALL", "").split(","):
 
 
 def stall_for(phase, expired):
-    """Hold `phase' open for its configured stall. True when `expired' fired.
+    """Hold this turn of `phase' open for its configured stall.
 
     TEST INSTRUMENTATION. It never shortens anything and never runs at all
-    unless CONSFLOW_TEST_STALL names the phase; what it buys is a phase long
-    enough for a deadline to land in the middle of it, which is what A4(d)
-    asks a check to demonstrate.
+    unless CONSFLOW_TEST_STALL names the phase.
+
+    WHERE IT IS CALLED FROM is what makes it worth anything: every call site
+    is now inside a real scanning loop -- after the file is open and the
+    first block or line has been read -- so a deadline that lands during the
+    stall lands with the scan started and unfinished. An earlier cut called
+    the checkpoint once BEFORE the loop, which only ever proved that
+    entering the operation could be stopped (review B2.1). The uninstrumented
+    proof of the same property is the large-input snapshot case, which needs
+    no stall at all.
     """
     seconds = _STALLS.get(phase)
     if not seconds:
@@ -105,7 +112,7 @@ def stall_for(phase, expired):
     while now() < end:
         if expired():
             return True
-        time.sleep(0.02)
+        time.sleep(0.005)
     return expired()
 
 
@@ -151,9 +158,15 @@ class Budget:
         write, counted from the moment work stopped. Calling this again
         returns the same instant: a window that restarts every time somebody
         asks for it is not a window (spec 6.1, review R10).
+
+        With a total limit it may not end later than `deadline + margin'
+        either -- cancelling late does not buy a later window (PLAN:228-230).
         """
         if self._cleanup_deadline is None:
-            self._cleanup_deadline = now() + self.cleanup_margin_s
+            latest = now() + self.cleanup_margin_s
+            if self.deadline is not None:
+                latest = min(latest, self.deadline + self.cleanup_margin_s)
+            self._cleanup_deadline = latest
         return self._cleanup_deadline
 
     def cleanup_deadline(self):
@@ -170,6 +183,14 @@ class Budget:
         the attempt's window IS latched, by that.
         """
         latest = now() + self.cleanup_margin_s
+        # AND NEVER PAST THE WORK DEADLINE. The plan is explicit: a rung's
+        # cleanup is `now + margin' or the total deadline, whichever is
+        # smaller, "因此阶段回收消耗工作时间" (PLAN:221-223). Without this a
+        # rung timing out just before the limit could spend a further two
+        # seconds and the finalizer could then latch a fresh window on top
+        # (review B2.2).
+        if self.deadline is not None:
+            latest = min(latest, self.deadline)
         if self._cleanup_deadline is not None:
             latest = min(latest, self._cleanup_deadline)
         return latest

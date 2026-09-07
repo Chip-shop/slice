@@ -65,8 +65,35 @@ def route_pairs(comments):
     return re.findall(r"^  //   (\S+ -> \S+)$", comments, re.M)
 
 
-def parse_product(path):
-    text = open(path).read()
+# How often a scanning loop asks whether the work deadline has gone. Small
+# enough that the worst overshoot is one block or one hundred lines, large
+# enough that the check itself is not the cost (review B2).
+READ_BLOCK = 1 << 20
+SCAN_LINES = 100
+
+
+def read_text(path, checkpoint=None, phase="read"):
+    """The whole file, read in bounded blocks with the deadline checked.
+
+    `open(path).read()' is one unbounded operation: on a large product it can
+    run past the attempt's total limit with nothing able to stop it (review
+    B2.1). This reads in blocks and checks between them, so the worst
+    overshoot is one block.
+    """
+    chunks = []
+    with open(path, "rb") as handle:
+        while True:
+            if checkpoint is not None:
+                checkpoint(phase)
+            block = handle.read(READ_BLOCK)
+            if not block:
+                break
+            chunks.append(block)
+    return b"".join(chunks).decode("utf-8", "replace")
+
+
+def parse_product(path, checkpoint=None):
+    text = read_text(path, checkpoint, "manifest")
     head = {}
     for name, pattern in HEADER.items():
         match = pattern.search(text)
@@ -82,6 +109,8 @@ def parse_product(path):
     comments = []
     index = 0
     while index < len(lines):
+        if checkpoint is not None and index % SCAN_LINES == 0:
+            checkpoint("manifest")
         line = lines[index]
         if line.lstrip().startswith("//"):
             comments.append(line)
@@ -168,14 +197,14 @@ def sha256_text(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def manifest(path):
+def manifest(path, checkpoint=None):
     """What the product itself says, from the bytes at `path'.
 
     The keys are the ones a Job claims about its target, so that the two can
     be compared field by field rather than by a single opaque digest -- a
     mismatch has to be able to name which field is wrong.
     """
-    head, entries = parse_product(path)
+    head, entries = parse_product(path, checkpoint)
     assumes = {e["label"]: e for e in entries if e["keyword"] == "assume"}
     targets = {}
     for entry in entries:
@@ -201,6 +230,25 @@ def manifest(path):
         "assert_labels": sorted(targets),
         "assume_labels": sorted(assumes),
         "targets": targets,
+        # EVERY ASSUME'S FULL CONTENT, not just its name (review B1). The
+        # parser had these all along and the first cut of `verify' compared
+        # only the label set, so a caller could keep the name and rewrite
+        # what the premise SAYS, where it came from, how it arrived and what
+        # the run recorded about it.
+        "assumes": {label: {
+            "label": label,
+            "text": entry["body"],
+            "source_entry": entry["source_entry"],
+            "route": entry["route"],
+            "arrival": entry["arrival"],
+            "discharge_status": entry["proof"],
+            "clock": entry["clock"],
+            "clock_edge": entry["clock_edge"],
+        } for label, entry in assumes.items()},
+        # AND EVERY DERIVED PREMISE, in the order the product states them.
+        # The first cut looked only at the reset line, so a product stating
+        # two derived premises had one of them unchecked.
+        "derived_premises": list(head["derived_premises"]),
     }
 
 
@@ -261,27 +309,7 @@ def verify(job, manifest_of_product):
                        "reason": "%s is not the hash of the sentence beside "
                                  "it (%s)" % (claimed, own)})
 
-    # THE PREMISES THE PRODUCT PLANTS AT THIS TARGET, by name. The Job may
-    # also carry derived environment conditions, which the product states in
-    # its own `premise:' lines rather than per target.
-    carried = sorted(p["label"] for p in job["premises"]
-                     if p["kind"] == "transported-assume" and p["label"])
-    stated = sorted(row["premises"])
-    if carried != stated:
-        errors.append({"path": "premises",
-                       "reason": "the Job carries %s; the product plants %s "
-                                 "at this target" % (carried or "none",
-                                                     stated or "none")})
-
-    derived = [p for p in job["premises"] if p["kind"] == "derived"]
-    product_derived = ([manifest_of_product["reset"]["text"]]
-                       if manifest_of_product["reset"]["text"] else [])
-    for entry in derived:
-        if entry["text"] not in product_derived and product_derived:
-            errors.append({"path": "premises",
-                           "reason": "the Job carries a derived premise the "
-                                     "product does not state: %r"
-                                     % entry["text"]})
+    errors += _premise_errors(job, manifest_of_product, row)
 
     reset = manifest_of_product["reset"]
     for key in ("kind", "source_entry", "initial_state", "text"):
@@ -291,6 +319,87 @@ def verify(job, manifest_of_product):
                                      % (job["setup"]["reset"][key],
                                         reset[key])})
     return errors
+
+
+# What the product itself states about a transported premise, and can
+# therefore be checked. `evidence_ref' is NOT here: it names where the run
+# recorded the discharge status, which is the caller's provenance and not
+# something the product file says. The contract calls it a caller claim.
+PREMISE_FIELDS = ("text", "source_entry", "route", "arrival",
+                  "discharge_status")
+
+CALLER_CLAIMS = ("evidence_ref",)
+
+
+def _premise_errors(job, manifest_of_product, row):
+    """Both directions, every field, no duplicates (review B1)."""
+    errors = []
+    stated = list(row["premises"])
+    carried = [p for p in job["premises"]
+               if p["kind"] == "transported-assume"]
+
+    names = [p["label"] for p in carried]
+    if sorted(names) != sorted(stated):
+        errors.append({"path": "premises",
+                       "reason": "the Job carries transported premises %s; "
+                                 "the product plants %s at this target"
+                                 % (sorted(names) or "none",
+                                    sorted(stated) or "none")})
+    if len(set(names)) != len(names):
+        errors.append({"path": "premises",
+                       "reason": "a transported premise is carried more than "
+                                 "once: %s" % sorted(names)})
+
+    by_label = {}
+    for entry in carried:
+        by_label.setdefault(entry["label"], entry)
+    for label in stated:
+        entry = by_label.get(label)
+        if entry is None:
+            continue                      # already reported by the set check
+        stated_facts = manifest_of_product["assumes"].get(label)
+        if stated_facts is None:
+            errors.append({"path": "premises",
+                           "reason": "the target names premise %r and the "
+                                     "product states no assume by that name"
+                                     % label})
+            continue
+        for field in PREMISE_FIELDS:
+            if entry.get(field) != stated_facts[field]:
+                errors.append({
+                    "path": "premises[%s].%s" % (label, field),
+                    "reason": "the Job says %r; the product states %r"
+                              % (entry.get(field), stated_facts[field])})
+
+    # DERIVED PREMISES, BOTH WAYS AND IN ORDER. One-directional checking let
+    # a caller delete the product's reset-derived premise without a
+    # mismatch, and a product stating two of them had the second unchecked.
+    job_derived = [p["text"] for p in job["premises"] if p["kind"] == "derived"]
+    product_derived = list(manifest_of_product["derived_premises"])
+    if job_derived != product_derived:
+        errors.append({"path": "premises",
+                       "reason": "the Job's derived premises are %s; the "
+                                 "product states %s, in that order"
+                                 % (job_derived or "none",
+                                    product_derived or "none")})
+    return errors
+
+
+def verified_premises(manifest_of_product, label):
+    """The premise facts the product states, for a Result to be built from."""
+    row = manifest_of_product["targets"].get(label) or {}
+    out = [{"kind": "derived", "label": None, "text": text}
+           for text in manifest_of_product["derived_premises"]]
+    for name in row.get("premises") or []:
+        stated = manifest_of_product["assumes"].get(name)
+        if stated is None:
+            out.append({"kind": "transported-assume", "label": name,
+                        "text": None, "status": "named-but-absent"})
+            continue
+        entry = {"kind": "transported-assume"}
+        entry.update(stated)
+        out.append(entry)
+    return out
 
 
 def summary(manifest_of_product, label):
@@ -309,6 +418,10 @@ def summary(manifest_of_product, label):
         "clock_edge": row.get("clock_edge"),
         "clock_model": row.get("clock_model"),
         "premises": list(row.get("premises") or []),
+        # The verified facts themselves, so a Result is built from what the
+        # product states rather than from the Job's account of it (B1).
+        "verified_premises": verified_premises(manifest_of_product, label),
+        "derived_premises": list(manifest_of_product["derived_premises"]),
         "reset_kind": manifest_of_product["reset"]["kind"],
         "initial_state": manifest_of_product["reset"]["initial_state"],
     }

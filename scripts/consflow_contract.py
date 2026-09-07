@@ -44,7 +44,6 @@ import hashlib
 import json
 import math
 import os
-import shutil
 import time
 
 JOB_SCHEMA = "consflow-job/2"
@@ -627,6 +626,26 @@ def validate_result(result):
         errors.append(_err("identity.job_id_short",
                            "no content identity was established, so there is "
                            "no short form of one"))
+
+    # A COMPLETED ATTEMPT MUST HAVE CHECKED WHAT IT COMPILED (review B1). An
+    # outcome that reports a logical state about a product nobody verified is
+    # a statement about a file this Result cannot vouch for.
+    product = result.get("product")
+    if outcome == "completed":
+        if not product or product.get("verified") is not True:
+            errors.append(_err("product.verified",
+                               "`completed' requires a product that was "
+                               "verified against the Job before the engine "
+                               "started"))
+    if product and product.get("sha256"):
+        snapshots = [entry["sha256"] for entry in (result["verified_inputs"]
+                                                   or [])
+                     if entry["role"] == "product"]
+        if snapshots and product["sha256"] not in snapshots:
+            errors.append(_err("product.sha256",
+                               "%s is not the product this attempt verified "
+                               "and compiled (%s)"
+                               % (product["sha256"], ", ".join(snapshots))))
     return errors
 
 
@@ -686,10 +705,29 @@ def sha256_bytes(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def sha256_file(path):
+# How much a bounded loop does between deadline checks. The worst overshoot
+# is one block, which is the "有明确上界的分块" the spec allows in place of a
+# cancellable worker (review B2.1).
+READ_BLOCK = 1 << 20
+# How many written blocks between flushes, so no single fsync covers more
+# than this much dirty data.
+FSYNC_BLOCKS = 8
+
+
+def sha256_file(path, checkpoint=None, phase="read"):
+    """The file's hash, in bounded blocks, with the deadline checked between.
+
+    Hashing a large file is a long operation like any other: without a check
+    between blocks it runs to the end whatever the budget says.
+    """
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 16), b""):
+        while True:
+            if checkpoint is not None:
+                checkpoint(phase)
+            block = handle.read(READ_BLOCK)
+            if not block:
+                break
             digest.update(block)
     return digest.hexdigest()
 
@@ -781,15 +819,26 @@ def _copy_and_hash(source, target, checkpoint):
     that it spent the whole budget.
     """
     hasher = hashlib.sha256()
+    written = 0
     with open(source, "rb") as reading, open(target, "wb") as writing:
         while True:
             if checkpoint is not None:
                 checkpoint("snapshot")
-            block = reading.read(1 << 20)
+            block = reading.read(READ_BLOCK)
             if not block:
                 break
             hasher.update(block)
             writing.write(block)
+            written += 1
+            # FLUSHED IN BOUNDED STEPS. A single fsync at the end of a
+            # half-gigabyte copy is one unbounded operation: on a machine
+            # whose reads come from the page cache it was the LONGEST part
+            # of the snapshot, and no checkpoint could interrupt it (review
+            # B2.1). Syncing every FSYNC_BLOCKS keeps each flush bounded by
+            # what those blocks wrote.
+            if written % FSYNC_BLOCKS == 0:
+                writing.flush()
+                os.fsync(writing.fileno())
         writing.flush()
         os.fsync(writing.fileno())
     return hasher.hexdigest()
@@ -807,7 +856,7 @@ def _publish_snapshot(source, digest, store, checkpoint=None):
     if os.path.exists(final):
         # Shared across attempts. Re-hash rather than trust the name: a
         # content-addressed store whose content is not checked is a cache.
-        again = sha256_file(final)
+        again = sha256_file(final, checkpoint, "snapshot")
         if again != digest:
             raise SnapshotError(
                 "snapshot-corrupted",
@@ -839,7 +888,7 @@ def _publish_snapshot(source, digest, store, checkpoint=None):
     return final
 
 
-def _link_or_copy(snapshot, target):
+def _link_or_copy(snapshot, target, checkpoint=None):
     os.makedirs(os.path.dirname(target), exist_ok=True)
     if os.path.exists(target):
         return
@@ -848,7 +897,9 @@ def _link_or_copy(snapshot, target):
     except OSError as failure:
         if failure.errno not in (errno.EXDEV, errno.EPERM, errno.EMLINK):
             raise
-        shutil.copyfile(snapshot, target)
+        # The cross-filesystem fallback is a real copy, so it is bounded and
+        # checked like every other one (review B2.1).
+        _copy_and_hash(snapshot, target, checkpoint)
 
 
 def snapshot_inputs(job, root, attempt_dir, checkpoint=None):
@@ -911,7 +962,7 @@ def snapshot_inputs(job, root, attempt_dir, checkpoint=None):
         snapshot = _publish_snapshot(source, entry["sha256"], store,
                                      checkpoint)
         execution = os.path.join(exec_root, os.path.relpath(source, common))
-        _link_or_copy(snapshot, execution)
+        _link_or_copy(snapshot, execution, checkpoint)
         verified.append({"role": entry["role"], "original_path": source,
                          "execution_path": execution,
                          "snapshot_path": snapshot,

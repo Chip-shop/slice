@@ -67,6 +67,9 @@ def write_control(path, budget):
     document = {
         "deadline_monotonic": budget.deadline,
         "cleanup_deadline_monotonic": None,
+        # The instant a stage-level cleanup may not run past, so the helper
+        # derives its own window from the SAME absolute numbers rather than
+        # starting a fresh `now + margin' of its own (review B2.2).
         "cleanup_margin_s": budget.cleanup_margin_s,
         "stop": False,
     }
@@ -164,10 +167,13 @@ def run(context):
                     for name, value in
                     sorted(job["frontend"]["defines"].items())],
         "systemverilog": job["frontend"]["systemverilog"],
-        # null when the Job set no total limit. The helper takes each rung's
-        # cap from the control file and the rung's own cap_s.
-        "wall_limit_s": (None if engine["timeout_s"] is None
-                         else int(engine["timeout_s"])),
+        # NOT SENT UNDER SUPERVISION (review B2.3). `int(timeout_s)' turned
+        # a 0.4-second total limit into a cap of 0 and a 2.5-second one into
+        # 2, and the helper took the minimum of it and the real remaining
+        # time -- so the integer, which is neither the Job's stage cap nor
+        # the live remaining time, silently won. The only total limit the
+        # helper reads is the absolute deadline in the control file.
+        "wall_limit_s": None,
         "address_space_bytes": memory_bytes or 0,
         "oss_cad_bin": oss_bin,
         "engines": line,

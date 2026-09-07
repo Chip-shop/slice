@@ -453,6 +453,84 @@ def main():
                   "%s: and the Result says the product was not verified"
                   % what)
 
+        print("== I2. a premise's CONTENT is bound too, not just its name (B1)")
+        # Comparing only the label set left the rest of the premise free: a
+        # caller could keep `p_clear_not_streaming' and rewrite what it says,
+        # where it came from, how it arrived, or what the run recorded about
+        # it, and the Result would carry that instead of what the product
+        # states.
+        def transported(job):
+            return [entry for entry in job["premises"]
+                    if entry["kind"] == "transported-assume"][0]
+
+        premise_forgeries = []
+        for field, value in (("text", "always (1)"),
+                             ("source_entry", "somewhere.else"),
+                             ("route", "binding(direct)"),
+                             ("arrival", "partial"),
+                             ("discharge_status", "proved")):
+            other = json.loads(json.dumps(base))
+            transported(other)[field] = value
+            premise_forgeries.append(
+                ("the same premise label with a forged %s" % field,
+                 write_job(work, other, "premise-%s.json" % field)))
+
+        other = json.loads(json.dumps(base))
+        other["premises"] = [entry for entry in other["premises"]
+                             if entry["kind"] != "derived"]
+        premise_forgeries.append(("the product's derived premise deleted",
+                                  write_job(work, other, "derived-gone.json")))
+
+        other = json.loads(json.dumps(base))
+        other["premises"].insert(0, json.loads(json.dumps(
+            [e for e in other["premises"] if e["kind"] == "derived"][0])))
+        premise_forgeries.append(("a derived premise carried twice",
+                                  write_job(work, other, "derived-twice.json")))
+
+        other = json.loads(json.dumps(base))
+        other["premises"].insert(0, {
+            "label": None, "text": "an environment condition nobody stated",
+            "kind": "derived", "source_entry": None, "route": None,
+            "arrival": None, "discharge_status": None, "evidence_ref": None})
+        premise_forgeries.append(("a derived premise the product never stated",
+                                  write_job(work, other, "derived-extra.json")))
+
+        other = json.loads(json.dumps(base))
+        other["premises"].append(json.loads(json.dumps(transported(other))))
+        premise_forgeries.append(("a transported premise carried twice",
+                                  write_job(work, other, "prem-twice.json")))
+
+        premise_root = os.path.join(work, "root-premise")
+        for what, path in premise_forgeries:
+            done, refused = adapt(path, premise_root)
+            check(refused["outcome"] == "error" and
+                  refused["reason"]["code"] == "product-mismatch",
+                  "%s: error / product-mismatch" % what)
+            check(no_engine_ran(refused, refused["attempt_dir"]),
+                  "%s: refused BEFORE any engine started" % what)
+
+        # AND THE ONE FIELD THE PRODUCT CANNOT CONFIRM. `evidence_ref' names
+        # where the RUN recorded a discharge status; the product file says
+        # nothing about it, so the contract calls it a caller claim and the
+        # product check leaves it alone.
+        other = json.loads(json.dumps(base))
+        transported(other)["evidence_ref"] = "log/somewhere/verdicts.json"
+        _, claimed = adapt(write_job(work, other, "evidence-ref.json"),
+                           premise_root)
+        check(claimed["outcome"] == "completed",
+              "a Job that only sets `evidence_ref' still runs: the product "
+              "states nothing about it (%s)" % claimed["outcome"])
+        carried = [entry for entry in claimed["premises"]
+                   if entry.get("label") == "p_clear_not_streaming"][0]
+        check(carried["evidence_ref"] == "log/somewhere/verdicts.json" and
+              "caller claim" in carried["evidence_ref_source"],
+              "and the Result carries it as what it is: %r"
+              % carried["evidence_ref_source"])
+        check(carried["verified_against_product"] is True and
+              carried["text"] == transported(base)["text"],
+              "while the rest of that premise comes from the product, not "
+              "from the Job")
+
         print("== J. a Job that does describe it carries the manifest")
         _, bound_ok = adapt(base_path, os.path.join(work, "root-manifest"))
         manifest = bound_ok["product"]
@@ -478,6 +556,25 @@ def main():
                      if p["kind"] == "transported-assume" and p["label"]),
               "and the premises are the ones the product plants at this "
               "target: %s" % manifest["premises"])
+        stated = {entry.get("label"): entry
+                  for entry in manifest["verified_premises"]}
+        check(len(stated) == len(manifest["verified_premises"]),
+              "the manifest keeps every premise's FACTS, not just its name: "
+              "%d entries" % len(manifest["verified_premises"]))
+        one = stated["p_clear_not_streaming"]
+        check(all(one[field] for field in ("text", "source_entry", "route",
+                                           "arrival", "discharge_status")),
+              "each with the text, the route, the arrival and the status the "
+              "product records: %s"
+              % {k: (v or "")[:24] for k, v in one.items() if k != "label"})
+        check(manifest["derived_premises"] and
+              "reset asserted" in manifest["derived_premises"][0],
+              "and the derived premises the product states, in order: %d"
+              % len(manifest["derived_premises"]))
+        check(bound_ok["premises"] and
+              all(entry.get("verified_against_product")
+                  for entry in bound_ok["premises"]),
+              "the Result's premises are built from those verified facts")
 
         print("== K. the include search order is refused, not rewritten (R11)")
         headers = os.path.join(work, "hdrs")

@@ -17,6 +17,7 @@ five-second cap a real interruption rather than a formality.
     python3 test/tools/adapter_budget_check.py
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -30,7 +31,10 @@ sys.path.insert(0, os.path.join(
 
 from adapter_common import (ADAPTER, ROOT, Report, adapt, generate,  # noqa: E402
                             retune, transport, VEVAL)
+import consflow_contract as contract          # noqa: E402
+from consflow_contract import new_attempt_dir as att_dir   # noqa: E402
 from engines import attempt as att            # noqa: E402
+from engines.attempt import Budget, now as mono   # noqa: E402
 
 report = Report()
 check = report.check
@@ -139,12 +143,27 @@ def main():
         _, unlimited = adapt(path, root)
         wall = time.monotonic() - started
         stages = unlimited["timing"]["stages"]
-        check(len(stages) == 3 and all(s["status"] == "TIMEOUT" for s in stages),
-              "all three rungs ran and each hit its own 3s cap")
-        check(all(s["wall_limit_s"] == 3 for s in stages),
+        ran = [s for s in stages if s["status"] != "NOT-STARTED"]
+        check(len(stages) == 3 and ran,
+              "all three rungs are accounted for, and at least the first ran: "
+              "%s" % [s["status"] for s in stages])
+        check(all(s["status"] == "TIMEOUT" for s in ran),
+              "every rung that ran hit its own 3s cap")
+        check(all(s["wall_limit_s"] == 3 for s in ran),
               "the cap is the rung's own, with no total limit to shrink it")
-        check(all(s["remaining_at_start_s"] is None for s in stages),
+        check(all(s["remaining_at_start_s"] is None for s in ran),
               "and `remaining' is null, because there is nothing remaining OF")
+        # A RUNG MAY LEGITIMATELY NOT RUN. Nothing from a rung is allowed to
+        # be alive when the next one starts ("已定的事" 5), so a reap that
+        # does not finish inside its window stops the ladder -- and says so,
+        # rather than letting two rungs compete for one budget.
+        check(all(s.get("reason") for s in stages
+                  if s["status"] == "NOT-STARTED"),
+              "and any rung that did not run says why: %s"
+              % [s.get("reason") for s in stages
+                 if s["status"] == "NOT-STARTED"])
+        check(all((s["reaped"] or {}).get("survivors") == [] for s in ran[:-1]),
+              "no rung handed a survivor to the one after it")
         check(unlimited["timing"]["elapsed_s"] > 3,
               "the cumulative cost exceeds one cap: %.1fs"
               % unlimited["timing"]["elapsed_s"])
@@ -350,6 +369,82 @@ def main():
               "and it stopped at the budget plus one margin, against a 40s "
               "stall: %.3fs" % audit["timing"]["elapsed_s"])
 
+        print("== G2. a REAL long read, with no instrumentation at all")
+        # The stalls above prove the checkpoints inside the scanning loops
+        # fire. This proves the same property with nothing injected: a big
+        # input, a budget measured to be a fraction of what copying and
+        # hashing it takes, and a snapshot that has to stop partway.
+        big_dir = os.path.join(work, "big")
+        os.makedirs(big_dir, exist_ok=True)
+        big = os.path.join(big_dir, "big_unit_design.v")
+        block = ("// TEST DATA, NOT A HARDWARE CASE: bulk written by "
+                 "adapter_budget_check to make a snapshot take measurable "
+                 "time. It is never compiled.\n" + "// " + "x" * 120 + "\n")
+        with open(big, "w") as handle:
+            for _ in range(1 << 15):
+                handle.write(block * 64)
+        size = os.path.getsize(big)
+        blocks = size // contract.READ_BLOCK
+        check(blocks >= 100,
+              "the controlled input is copied in %d bounded blocks, so the "
+              "worst overshoot past the deadline is ONE of them (%d MiB)"
+              % (blocks, size >> 20))
+
+        big_job = json.loads(json.dumps(base))
+        big_job["inputs"].insert(0, {
+            "role": "design", "path": big,
+            "sha256": contract.sha256_file(big), "include_dir_index": None})
+        big_job["engine"]["timeout_s"] = None
+        big_job["job_id"] = contract.job_id(big_job)
+        measured = os.path.join(work, "big-measure.json")
+        contract.atomic_write_json(measured, big_job)
+
+        # How long the uninstrumented snapshot actually takes on THIS machine.
+        started = time.monotonic()
+        attempt_id, attempt_dir = att_dir(os.path.join(work, "measure"))
+        contract.snapshot_inputs(json.load(open(measured)),
+                                 os.path.join(work, "measure"), attempt_dir)
+        took = time.monotonic() - started
+        check(took > 0.1,
+              "and copying it really does take time: %.2fs" % took)
+
+        budget = round(took / 3.0, 3)
+        big_job["engine"]["timeout_s"] = budget
+        big_job["job_id"] = contract.job_id(big_job)
+        cut = os.path.join(work, "big-cut.json")
+        contract.atomic_write_json(cut, big_job)
+        root_big = os.path.join(work, "root-big")
+        started = time.monotonic()
+        _, stopped = adapt(cut, root_big)
+        wall = time.monotonic() - started
+        check(stopped["outcome"] == "not-run" and
+              stopped["reason"]["code"] == "budget-gone-before-launch",
+              "a budget a third of the copy stops it: %s/%s"
+              % (stopped["outcome"], stopped["reason"]["code"]))
+        check("during snapshot" in (stopped["reason"]["text"] or ""),
+              "inside the snapshot, with nothing injected: %r"
+              % (stopped["reason"]["text"] or "")[:64])
+        check(stopped["timing"]["elapsed_s"] < took,
+              "and in less time than the whole copy takes: %.3fs against "
+              "%.2fs" % (stopped["timing"]["elapsed_s"], took))
+        over = stopped["timing"]["overrun"]["seconds"]
+        check(over is not None and over < took / 2,
+              "the overshoot past the deadline is a fraction of the "
+              "operation, which is what `bounded chunks' buys: %.3fs past a "
+              "%.3fs budget on a %.2fs copy" % (over, budget, took))
+        check(wall < took + margin + 4,
+              "the process came back with it: %.2fs" % wall)
+        store = os.path.join(root_big, "inputs",
+                             contract.sha256_file(big))
+        published = os.path.isdir(store) and os.listdir(store)
+        check(not published,
+              "the entry it was copying was NOT published: %s" % published)
+        leftovers = []
+        for base_dir, _, names in os.walk(os.path.join(root_big, "inputs")):
+            leftovers += [n for n in names if n.endswith(".part")]
+        check(not leftovers,
+              "and no half-written file was left behind: %s" % leftovers)
+
         print("== H. a sub-second cap is a sub-second cap (R10)")
         path = retune(base, work, "subsecond", timeout_s=None,
                       ladder=[["tiny", "bmc", DEEP, 0.4]])
@@ -371,6 +466,97 @@ def main():
               % (stage["solving_s"], stage["cleanup_s"], stage["wall_s"]))
         check((stage["reaped"] or {}).get("survivors") == [],
               "and nothing survived that cap")
+
+        print("== H2. a non-integer TOTAL limit is not rounded either (B2.3)")
+        # The supervised request used to carry `int(timeout_s)' as well, and
+        # the helper took the minimum of it and the real remaining time. So
+        # 0.4 became a cap of 0 and 2.5 became 2 -- neither the Job's stage
+        # cap nor the live remaining time. The request no longer carries it:
+        # the only total limit the helper reads is the absolute deadline.
+        reached = None
+        for total in (0.4, 2.5):
+            path = retune(base, work, "total-%s" % total, timeout_s=total,
+                          ladder=[["r1", "bmc", DEEP, None]])
+            _, run = adapt(path, os.path.join(work, "total-%s" % total))
+            check(run["timing"]["budget_s"] == total,
+                  "a %ss total limit is recorded as itself, unrounded" % total)
+            stages = run["timing"]["stages"]
+            if not stages:
+                # Legitimate on a fraction this small: the budget can go on
+                # reading, validating and snapshotting before any rung
+                # starts. What matters is that it is REPORTED, not rounded up
+                # into a rung that never had the time.
+                check(run["outcome"] == "not-run" and
+                      run["reason"]["code"] == "budget-gone-before-launch",
+                      "%ss went before the engine started, and says so: %s/%s"
+                      % (total, run["outcome"], run["reason"]["code"]))
+                continue
+            reached = run
+            stage = stages[0]
+            check(stage["wall_limit_s"] is not None and
+                  0 < stage["wall_limit_s"] < total,
+                  "and the rung's cap is what was actually left, a fraction: "
+                  "%r against %s" % (stage["wall_limit_s"], total))
+            check(stage["wall_limit_s"] != int(total),
+                  "not the integer the request used to smuggle in (%d): %r"
+                  % (int(total), stage["wall_limit_s"]))
+            check(stage["solving_s"] is not None and
+                  stage["solving_s"] <= total,
+                  "the solving fits inside the total limit: %.3fs"
+                  % stage["solving_s"])
+            check(run["timing"]["elapsed_s"] <= total + margin,
+                  "and the attempt is the limit plus one margin: %.3fs"
+                  % run["timing"]["elapsed_s"])
+
+        check(reached is not None,
+              "at least one fractional total limit reached the engine")
+        with open(os.path.join(
+                reached["attempt_dir"], "engine", "request.json")) as handle:
+            request = json.load(handle)
+        check(request["wall_limit_s"] is None and request["supervised"],
+              "the supervised request carries no legacy wall_limit_s at all: "
+              "%r" % request["wall_limit_s"])
+        check(request["control"] and os.path.exists(request["control"]),
+              "only the control file's absolute deadline")
+
+        print("== H3. a rung that ends near the limit cannot borrow a window")
+        # A stage cleanup is `now + margin' OR the total deadline, whichever
+        # is smaller (PLAN:221-223): reaping a rung consumes work time, so a
+        # rung timing out just before the limit cannot spend a further two
+        # seconds and let the finalizer latch a fresh window on top.
+        near = Budget(mono() - 9.9, 10.0, 2.0)
+        stage_window = near.stage_cleanup_deadline()
+        check(stage_window <= near.deadline + 1e-6,
+              "with 0.1s of a 10s budget left, a stage window ends at the "
+              "work deadline, not 2s past it")
+        attempt_window = near.begin_cleanup()
+        check(attempt_window <= near.deadline + near.cleanup_margin_s + 1e-6,
+              "and the attempt window is at most the deadline plus one "
+              "margin, however late the cancellation comes")
+        late = Budget(mono() - 30.0, 10.0, 2.0)
+        check(late.begin_cleanup() <= late.deadline + late.cleanup_margin_s + 1e-6,
+              "cancelling twenty seconds late does not buy a later window")
+        check(late.stage_cleanup_deadline() <= late.begin_cleanup() + 1e-6,
+              "and a stage window never outlives the attempt's")
+
+        # THE SAME NUMBERS ON BOTH SIDES. The helper derives its window from
+        # the control file's absolute deadline and margin, and remembers it,
+        # so neither process starts a fresh `now + margin' of its own.
+        import sby_engine as helper
+        control = os.path.join(work, "control-probe.json")
+        with open(control, "w") as handle:
+            json.dump({"deadline_monotonic": mono() + 0.05,
+                       "cleanup_deadline_monotonic": None,
+                       "cleanup_margin_s": 2.0, "stop": False}, handle)
+        helper.CLEANUP_DEADLINE["at"] = None
+        first = helper.cleanup_deadline({"control": control})
+        time.sleep(0.2)
+        second = helper.cleanup_deadline({"control": control})
+        check(first == second,
+              "the helper latches its window once and does not restart it")
+        check(first <= mono() + 2.0,
+              "and bounds it by the work deadline it was given, not by "
+              "`now + margin'")
 
         print("== I. nothing is still solving after the deadline")
         path = retune(base, work, "after", timeout_s=6.0,

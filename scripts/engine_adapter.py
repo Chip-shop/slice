@@ -196,6 +196,22 @@ class Attempt:
                 "defaults_applied":
                     list(self.job["provenance"]["defaults_applied"])}
 
+    def _premises(self):
+        if self.product and self.product.get("verified"):
+            claims = {}
+            for entry in (self.job or {}).get("premises", []):
+                if entry.get("label"):
+                    claims[entry["label"]] = entry.get("evidence_ref")
+            out = []
+            for entry in self.product["verified_premises"]:
+                row = dict(entry, verified_against_product=True)
+                row["evidence_ref"] = claims.get(entry.get("label"))
+                row["evidence_ref_source"] = "caller claim; the product does "\
+                                             "not state it"
+                out.append(row)
+            return out
+        return self.job["premises"] if self.job else None
+
     def _limits(self):
         # The backend's own record when it returned one; otherwise what it
         # noted before it was cancelled or raised. Only when NOTHING was
@@ -279,7 +295,12 @@ class Attempt:
             "verified_inputs": self.verified_inputs,
             "target": self.job["target"] if self.job else None,
             "product": self.product,
-            "premises": self.job["premises"] if self.job else None,
+            # BUILT FROM WHAT THE PRODUCT STATES, not from the Job's
+            # account of it (review B1). The one field the product cannot
+            # confirm -- `evidence_ref', which names where the RUN recorded a
+            # discharge status -- is carried through and labelled as the
+            # caller's claim.
+            "premises": self._premises(),
             "config": self._config(),
             "toolchain": self._toolchain(),
             "outcome": outcome,
@@ -518,6 +539,8 @@ def _attempt(state, args, root, attempt_dir):
                  "names:\n%s" % contract.describe(mismatches)))
     state.product = product_reader.summary(manifest, job["target"]["label"])
     state.product["verified"] = True
+    contract.atomic_write_json(os.path.join(attempt_dir, "product.json"),
+                               state.product)
 
     # STEP 7. THE COMBINATION DECIDES WHAT RUNS (review R5). Acceptance is
     # decided by what this adapter implements; a program that is missing is a
