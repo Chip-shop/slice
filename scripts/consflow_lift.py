@@ -38,6 +38,7 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -45,6 +46,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import consflow_contract as contract
 
 LIFT_SCHEMA = "consflow-lift/1"
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ADAPTER = os.path.join(REPO, "scripts", "engine_adapter.py")
+GENERATOR = os.path.join(REPO, "scripts", "consflow_jobs.py")
+VEVAL = os.path.join(REPO, "build", "veval")
 
 # D1's source states. `excluded' is deliberately absent: it is a replay
 # diagnosis about one local counterexample in one ancestor context, and a
@@ -568,7 +574,33 @@ def main():
     frozen.add_argument("--log", required=True)
     frozen.add_argument("--out", required=True)
 
+    runner = sub.add_parser("run", help="run one arm of an experiment")
+    runner.add_argument("--manifest", required=True)
+    runner.add_argument("--arm", required=True)
+    runner.add_argument("--work", required=True, help="this arm's work dir")
+    runner.add_argument("--ledger", required=True)
+
+    tables = sub.add_parser("tables", help="read-only views of a ledger")
+    tables.add_argument("--ledger", required=True)
+
     args = parser.parse_args()
+    if args.command == "run":
+        manifest = load(args.manifest)
+        manifest["path"] = os.path.abspath(args.manifest)
+        arm = next(a for a in manifest["arms"] if a["arm_id"] == args.arm)
+        os.makedirs(args.work, exist_ok=True)
+        done = run_arm(manifest, arm, args.ledger, args.work,
+                       manifest.get("targets"))
+        print("arm %s: %d work item(s) -> %s"
+              % (args.arm, len(done.items), args.ledger))
+        return 0
+    if args.command == "tables":
+        for name, rows in render_tables(load(args.ledger)).items():
+            print("== %s" % name)
+            for row in rows:
+                print("   " + row)
+            print()
+        return 0
     if args.command == "frozen":
         contract.atomic_write_json(args.out, frozen_fold(args.log))
         print(args.out)
@@ -588,6 +620,522 @@ def main():
           % (len(nodes), len(ledger["properties"]), args.out))
     return 0
 
+
+
+
+# ---------------------------------------------------------------------------
+# D5: the serial runner, its arms, its clock and its ledger on disk
+# ---------------------------------------------------------------------------
+
+MANIFEST_SCHEMA = "consflow-lift-manifest/1"
+
+# The six feedback events. Each one is a moment somebody could act on, and
+# each carries the work, attempt and epoch it happened in. They are NOT
+# required to form one monotone chain: only the real causal order is checked
+# (SPEC-lift D5).
+EVENTS = ("t_first_local", "t_first_proof_lift", "t_first_guarantee",
+          "t_first_replay", "t_source", "t_direct")
+
+
+def now_monotonic():
+    import time
+    return time.clock_gettime(time.CLOCK_MONOTONIC)
+
+
+def utcnow():
+    import time
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+class Epochs(object):
+    """Accumulated active time across restarts, with the gaps named.
+
+    A resumed run must not rewrite the events of the run before it, and it
+    must not pretend the machine was working while it was stopped. So each
+    stretch of running is an epoch with its own start, and the gap between
+    two epochs is recorded as exactly that: an interval nobody measured
+    (SPEC-lift D5, review L7).
+    """
+
+    def __init__(self, rows=None):
+        self.rows = list(rows or [])
+
+    def open(self, note=None):
+        self.rows.append({"epoch": len(self.rows), "started_utc": utcnow(),
+                          "started_monotonic": now_monotonic(),
+                          "active_s": None, "note": note,
+                          "gap_before_s": None,
+                          "gap_quality": "timing-incomplete" if self.rows
+                                         else None})
+        return self.rows[-1]
+
+    def close(self):
+        if not self.rows:
+            return
+        row = self.rows[-1]
+        if row["active_s"] is None:
+            row["active_s"] = round(now_monotonic() - row["started_monotonic"], 6)
+
+    @property
+    def current(self):
+        return self.rows[-1] if self.rows else None
+
+    def active_total(self):
+        """Only what was measured. A gap is never counted as zero."""
+        measured = [r["active_s"] for r in self.rows if r["active_s"] is not None]
+        return round(sum(measured), 6) if measured else None
+
+    def quality(self):
+        if len(self.rows) <= 1:
+            return "continuous"
+        return "resumed: %d epoch(s), the gaps between them are not measured" \
+               % len(self.rows)
+
+
+class WorkItem(object):
+    """One unit of work in one arm, persisted BEFORE it is started.
+
+    An obligation is not a work item and a Job is not a work item: the same
+    obligation has an original Job and, later, a Job carrying a guarantee,
+    and a resume that treated `this obligation already finished' as `nothing
+    left to do' would skip the second one (review L7).
+    """
+
+    def __init__(self, work_id, arm_id, job_id, obligation, purposes,
+                 job_path, state="pending", attempts=None, note=None):
+        self.work_id = work_id
+        self.arm_id = arm_id
+        self.job_id = job_id
+        self.obligation = obligation
+        self.purposes = list(purposes)
+        self.job_path = job_path
+        self.state = state
+        self.attempts = list(attempts or [])
+        self.note = note
+
+    def as_json(self):
+        return {"work_id": self.work_id, "arm_id": self.arm_id,
+                "job_id": self.job_id, "obligation": self.obligation,
+                "purposes": self.purposes, "job_path": self.job_path,
+                "state": self.state, "attempts": self.attempts,
+                "note": self.note}
+
+    @classmethod
+    def from_json(cls, row):
+        return cls(row["work_id"], row["arm_id"], row["job_id"],
+                   row["obligation"], row["purposes"], row["job_path"],
+                   row["state"], row["attempts"], row.get("note"))
+
+
+def queue_order(obligations, static):
+    """Deepest first, then the recorded bits_bound, instance, source entry.
+
+    Every key is read from the run's own records. When one is missing the
+    fallback is explicit and it is written down, so a reader can tell an
+    ordering decision from an accident.
+    """
+    def key(row):
+        instance = row["instance"]
+        node = static.nodes.get(instance)
+        depth = node["depth"] if node else 0
+        bits = None
+        for edge in static.graph.get("edges", []):
+            if edge["child"] == instance:
+                bits = edge.get("bits_bound")
+                break
+        fallbacks = []
+        if node is None:
+            fallbacks.append("depth: no node record, used 0")
+        if bits is None:
+            fallbacks.append("bits_bound: no edge record, used 0")
+        row["order_fallbacks"] = fallbacks
+        return (-depth, -(bits or 0), instance, row["entry"])
+    return sorted(obligations, key=key)
+
+
+class Runner(object):
+    """One arm, run serially, with its own clock and its own evidence.
+
+    The ledger on disk is the state. A work item is written before it is
+    started and updated after its Result lands, so a crash leaves either
+    `running' with no Result, or a Result with the item still `running' --
+    and `resume' can tell those two apart (SPEC-lift D5).
+    """
+
+    def __init__(self, manifest, arm, output_root, ledger_path):
+        self.manifest = manifest
+        self.arm = arm
+        self.root = output_root
+        self.ledger_path = ledger_path
+        self.state = load(ledger_path, None)
+        if self.state is None:
+            self.state = {
+                "schema": LIFT_SCHEMA,
+                "run": {"id": manifest["run_id"],
+                        "manifest": manifest.get("path"),
+                        "design_under_study": None,
+                        "output_root": os.path.abspath(output_root),
+                        "versions": manifest.get("versions", {})},
+                "arms": [], "work_items": [], "attempts": [],
+                "proof_nodes": [], "guarantee_records": [],
+                "properties": [], "events": {}, "history": {}, "totals": {},
+            }
+        self.arm_row = self._arm_row()
+        self.epochs = Epochs(self.arm_row.get("epochs"))
+        self.items = [WorkItem.from_json(r) for r in self.state["work_items"]
+                      if r["arm_id"] == arm["arm_id"]]
+
+    def _arm_row(self):
+        for row in self.state["arms"]:
+            if row["arm_id"] == self.arm["arm_id"]:
+                return row
+        row = {"arm_id": self.arm["arm_id"], "role": self.arm["role"],
+               "measurement_scope": self.arm.get("measurement_scope",
+                                                 "ready-products"),
+               "input_ready": None, "epochs": [], "policy": {},
+               "totals": {}, "events": {name: None for name in EVENTS}}
+        self.state["arms"].append(row)
+        return row
+
+    # -- the ledger on disk --------------------------------------------------
+
+    def save(self):
+        self.arm_row["epochs"] = self.epochs.rows
+        self.arm_row["totals"] = {
+            "work_items": len(self.items),
+            "attempts": len([a for a in self.state["attempts"]
+                             if a["arm_id"] == self.arm["arm_id"]]),
+            "active_s": self.epochs.active_total(),
+            "timing_quality": self.epochs.quality(),
+        }
+        others = [r for r in self.state["work_items"]
+                  if r["arm_id"] != self.arm["arm_id"]]
+        self.state["work_items"] = others + [i.as_json() for i in self.items]
+        contract.atomic_write_json(self.ledger_path, self.state)
+
+    def event(self, name, **fields):
+        """First occurrence only, with its work, attempt and epoch."""
+        if self.arm_row["events"].get(name):
+            return
+        row = dict(fields)
+        row["utc"] = utcnow()
+        row["monotonic"] = now_monotonic()
+        row["epoch"] = self.epochs.current["epoch"] if self.epochs.current else None
+        row["since_input_ready_s"] = (
+            None if self.arm_row.get("input_ready_monotonic") is None
+            else round(row["monotonic"] - self.arm_row["input_ready_monotonic"], 6))
+        self.arm_row["events"][name] = row
+
+    def miss(self, name, reason):
+        if not self.arm_row["events"].get(name):
+            self.arm_row["events"][name] = {"occurred": False, "reason": reason}
+
+    # -- work ----------------------------------------------------------------
+
+    def find(self, job_id, purpose):
+        for item in self.items:
+            if item.job_id == job_id and purpose in item.purposes:
+                return item
+        return None
+
+    def enqueue(self, job_id, obligation, purpose, job_path):
+        """Same arm, same Job, same purpose is one work item -- and no more.
+
+        A different purpose is a different item even at the same obligation,
+        which is what keeps a guarantee-carrying Job from being swallowed by
+        the original one's completion (review L7).
+        """
+        existing = self.find(job_id, purpose)
+        if existing is not None:
+            return existing
+        item = WorkItem("work:%s:%s:%s" % (self.arm["arm_id"], purpose,
+                                           job_id[:12]),
+                        self.arm["arm_id"], job_id, obligation, [purpose],
+                        job_path)
+        self.items.append(item)
+        self.save()
+        return item
+
+    def landed_result(self, item):
+        """A Result this item's attempt already wrote, that nobody folded in.
+
+        This is the recovery window the review asked for: the Result is on
+        disk and the ledger still says `running'.
+        """
+        attempts = os.path.join(self.root, "attempts")
+        if not os.path.isdir(attempts):
+            return None
+        for name in sorted(os.listdir(attempts)):
+            path = os.path.join(attempts, name, "result.json")
+            if not os.path.exists(path) or name in item.attempts:
+                continue
+            with open(path) as handle:
+                result = json.load(handle)
+            if (result.get("identity") or {}).get("job_id") == item.job_id:
+                return name, path, result
+        return None
+
+    def run_item(self, item, adapter=None):
+        """Start it, or reconnect the Result it already produced.
+
+        Never both. An item whose Result is already on disk is reconnected
+        without asking a solver to answer the same Job twice.
+        """
+        landed = self.landed_result(item)
+        if landed is not None:
+            attempt_id, path, result = landed
+            item.attempts.append(attempt_id)
+            item.state = "reconnected"
+            item.note = "the Result was on disk before this run looked"
+            self.record_attempt(item, attempt_id, path, result)
+            self.save()
+            return result
+        if item.state in ("done", "reconnected"):
+            return None
+        if item.state == "running":
+            # Something started this and did not finish. Whether it is still
+            # alive is not knowable from here, so it is not restarted.
+            item.state = "interrupted"
+            item.note = ("a previous execution of this work item did not "
+                         "record a Result; its state and ownership are "
+                         "unknown, so it was not started again")
+            self.save()
+            return None
+
+        item.state = "running"
+        self.save()
+        done = subprocess.run(
+            [sys.executable, adapter or ADAPTER, "run",
+             "--job", item.job_path, "--out", self.root],
+            capture_output=True, text=True, cwd=REPO)
+        if done.returncode != 0 or not done.stdout.strip():
+            item.state = "failed"
+            item.note = "the adapter exited %d: %s" % (done.returncode,
+                                                       done.stderr[-200:])
+            self.save()
+            return None
+        path = done.stdout.strip().split("\t")[-1]
+        with open(path) as handle:
+            result = json.load(handle)
+        attempt_id = result["identity"]["attempt_id"]
+        item.attempts.append(attempt_id)
+        item.state = "done"
+        self.record_attempt(item, attempt_id, path, result)
+        self.save()
+        return result
+
+    def record_attempt(self, item, attempt_id, path, result):
+        self.state["attempts"] = [a for a in self.state["attempts"]
+                                  if a["attempt_id"] != attempt_id]
+        self.state["attempts"].append({
+            "attempt_id": attempt_id, "arm_id": self.arm["arm_id"],
+            "work_id": item.work_id, "job_id": item.job_id,
+            "result_ref": path, "outcome": result["outcome"],
+            "verdict": result["verdict"],
+            "elapsed_s": result["timing"]["elapsed_s"],
+            "epoch": self.epochs.current["epoch"] if self.epochs.current else None,
+        })
+        # The first local answer of any kind is a feedback event.
+        if result["outcome"] == "completed":
+            self.event("t_first_local", work=item.work_id,
+                       attempt=attempt_id, verdict=result["verdict"],
+                       instance=(result["target"] or {}).get("instance"))
+
+
+def prepare_inputs(manifest, arm, work_dir):
+    """Get this arm to `input ready', and say honestly what that cost.
+
+    An arm whose scope is `full' runs transport itself and measures it. An
+    arm handed existing products measures nothing of the preparation, says
+    `ready-products', and leaves the transport cost null with its reason --
+    it does not call itself an end-to-end result (SPEC-lift D5, report 0.7).
+    """
+    scope = arm.get("measurement_scope", "ready-products")
+    started = now_monotonic()
+    record = {"measurement_scope": scope, "transport_s": None,
+              "transport_reason": None, "out": None, "log": None}
+    if scope == "full":
+        out = os.path.join(work_dir, "out")
+        log = os.path.join(work_dir, "log")
+        command = [VEVAL, "transport"] + manifest["inputs"]["sources"] + \
+                  ["--top", manifest["inputs"]["top"], "--out", out,
+                   "--log", log]
+        if manifest["inputs"].get("prove"):
+            command.append("--prove")
+        done = subprocess.run(command, capture_output=True, text=True, cwd=REPO)
+        if done.returncode != 0:
+            raise SystemExit("transport exited %d:\n%s"
+                             % (done.returncode, done.stderr[-2000:]))
+        record.update(out=out, log=log,
+                      transport_s=round(now_monotonic() - started, 6))
+    else:
+        record.update(out=manifest["inputs"]["products"],
+                      log=manifest["inputs"]["log"],
+                      transport_reason="the arm was handed existing products; "
+                                       "no transport ran here and its cost is "
+                                       "not recoverable from them (report 0.7)")
+    record["ready_monotonic"] = now_monotonic()
+    record["ready_utc"] = utcnow()
+    return record
+
+
+def generate_jobs(manifest, products, log, jobs_dir, whole_design):
+    """The Jobs for one arm. The root instance is READ, never hardcoded."""
+    command = [sys.executable, GENERATOR, "--out", products, "--log", log,
+               "--jobs", jobs_dir]
+    for design in manifest["inputs"]["design"]:
+        command += ["--design", design]
+    engine = manifest.get("engine") or {}
+    command += ["--engine", engine.get("name", "sby")]
+    if engine.get("method"):
+        command += ["--method", engine["method"]]
+    if engine.get("solver") is not None:
+        command += ["--solver", engine["solver"]]
+    if engine.get("timeout_s") is not None:
+        command += ["--timeout", str(engine["timeout_s"])]
+    if engine.get("ladder"):
+        command += ["--ladder", json.dumps(engine["ladder"])]
+    if whole_design:
+        command += ["--whole-design", whole_design]
+    done = subprocess.run(command, capture_output=True, text=True, cwd=REPO)
+    if done.returncode != 0:
+        raise SystemExit("the generator exited %d:\n%s"
+                         % (done.returncode, done.stderr[-2000:]))
+    index = json.load(open(os.path.join(jobs_dir, "index.json")))
+    return index
+
+
+def run_arm(manifest, arm, ledger_path, work_dir, targets=None):
+    """One arm, start to finish, serially."""
+    output_root = os.path.join(work_dir, "root")
+    runner = Runner(manifest, arm, output_root, ledger_path)
+    runner.epochs.open("run_arm")
+    ready = prepare_inputs(manifest, arm, work_dir)
+    runner.arm_row["input_ready"] = {k: ready[k] for k in
+                                     ("measurement_scope", "transport_s",
+                                      "transport_reason", "ready_utc")}
+    runner.arm_row["input_ready_monotonic"] = ready["ready_monotonic"]
+
+    static = StaticMap(load(os.path.join(ready["log"], "graph.json")),
+                       load(os.path.join(ready["log"], "discharge.json")))
+    design = static.design_under_study()
+    runner.state["run"]["design_under_study"] = design
+    index = generate_jobs(manifest, ready["out"], ready["log"],
+                          os.path.join(work_dir, "jobs"), design)
+
+    obligations = [{"entry": row["source_entry"], "instance": row["instance"],
+                    "label": row["label"], "job_id": row["job_id"],
+                    "file": os.path.join(work_dir, "jobs", row["file"])}
+                   for row in index["jobs"]
+                   if targets is None or row["source_entry"] in targets]
+    ordered = queue_order(obligations, static)
+    runner.arm_row["policy"] = {
+        "order": "deepest-first, then bits_bound, instance, source_entry",
+        "queue": [{"entry": o["entry"], "instance": o["instance"],
+                   "fallbacks": o.get("order_fallbacks") or []}
+                  for o in ordered],
+    }
+
+    settled = set()
+    for row in ordered:
+        if row["entry"] in settled:
+            # The source is decided; work that only served it stops. Work
+            # another target still depends on, and every independent arm,
+            # are untouched.
+            item = runner.enqueue(row["job_id"], row, "obligation", row["file"])
+            item.state = "skipped"
+            item.note = "the source was already settled in this arm"
+            runner.save()
+            continue
+        item = runner.enqueue(row["job_id"], row, "obligation", row["file"])
+        runner.run_item(item)
+        nodes = read_proof_nodes(arm["arm_id"], [output_root])
+        ledger = build(runner.state["run"], [runner.arm_row], static, nodes)
+        runner.state["properties"] = ledger["properties"]
+        runner.state["proof_nodes"] = ledger["proof_nodes"]
+        for prop in ledger["properties"]:
+            source = prop["arms"][0]["source"]
+            if source["status"] == "verified":
+                runner.event("t_first_proof_lift", entry=prop["entry"],
+                             attempt=(source["used_landing"] or {}).get("attempt"))
+                runner.event("t_source", entry=prop["entry"], status="verified")
+                settled.add(prop["entry"])
+            elif source["status"] == "refuted":
+                runner.event("t_source", entry=prop["entry"], status="refuted")
+                settled.add(prop["entry"])
+        runner.save()
+
+    for name, why in (("t_first_guarantee", "no guarantee was prepared in "
+                                            "this arm (U3)"),
+                      ("t_first_replay", "no ancestor replay ran in this arm "
+                                         "(U4)"),
+                      ("t_direct", "this arm is not the direct control")):
+        if arm["role"] == "direct" and name == "t_direct":
+            continue
+        runner.miss(name, why)
+    if arm["role"] == "direct":
+        runner.event("t_direct", note="the independent check of the design "
+                                      "under study finished")
+    runner.epochs.close()
+    runner.save()
+    return runner
+
+
+def render_tables(ledger):
+    """Read-only views. The tables compute nothing the ledger does not say."""
+    out = {}
+
+    rows = []
+    for arm in ledger["arms"]:
+        ready = arm.get("input_ready") or {}
+        rows.append("%-18s role=%-16s scope=%-15s transport=%s"
+                    % (arm["arm_id"], arm["role"],
+                       ready.get("measurement_scope"),
+                       ("%.3fs" % ready["transport_s"])
+                       if ready.get("transport_s") is not None
+                       else "null (%s)" % (ready.get("transport_reason") or
+                                           "not measured")))
+        totals = arm.get("totals") or {}
+        rows.append("%-18s active=%-10s quality=%s"
+                    % ("", totals.get("active_s"),
+                       totals.get("timing_quality")))
+    out["arms, and what their clocks cover"] = rows
+
+    rows = []
+    for arm in ledger["arms"]:
+        for name in EVENTS:
+            event = (arm.get("events") or {}).get(name)
+            if event is None:
+                rows.append("%-18s %-20s (not recorded)" % (arm["arm_id"], name))
+            elif event.get("occurred") is False:
+                rows.append("%-18s %-20s null -- %s"
+                            % (arm["arm_id"], name, event["reason"]))
+            else:
+                rows.append("%-18s %-20s +%-9s epoch=%s %s"
+                            % (arm["arm_id"], name,
+                               ("%.3fs" % event["since_input_ready_s"])
+                               if event.get("since_input_ready_s") is not None
+                               else "?",
+                               event.get("epoch"),
+                               event.get("entry") or event.get("note") or ""))
+    out["feedback events, per arm"] = rows
+
+    rows = []
+    for prop in ledger.get("properties", []):
+        for arm in prop["arms"]:
+            source = arm["source"]
+            rows.append("%-26s %-18s %-14s tier=%s"
+                        % (prop["entry"].split(".")[-1], arm["arm_id"],
+                           source["status"], source["tier"]))
+    out["source status, per arm"] = rows
+
+    rows = []
+    for item in ledger.get("work_items", []):
+        rows.append("%-46s %-13s attempts=%d %s"
+                    % (item["work_id"], item["state"], len(item["attempts"]),
+                       item.get("note") or ""))
+    out["work items"] = rows
+    return out
 
 if __name__ == "__main__":
     sys.exit(main())
