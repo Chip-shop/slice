@@ -176,10 +176,24 @@ class ProofNode(object):
         self.product = result.get("product") or {}
         self.inputs = {entry["role"] + ":" + entry["sha256"]
                        for entry in (result["verified_inputs"] or [])}
-        self.setup_clock = None
-        self.setup_edge = None
         config = (result.get("config") or {}).get("requested") or {}
         self.engine = config.get("name")
+        # THE JOB THE ATTEMPT VERIFIED, beside its Result. The adapter keeps
+        # it at `request.json' in the attempt directory, and it is the only
+        # place the clock model, the reset contract and the initial state
+        # this proof was obtained under are written down (review R1).
+        self.job = None
+        directory = result.get("attempt_dir")
+        if directory:
+            kept = os.path.join(directory, "request.json")
+            if os.path.exists(kept):
+                with open(kept) as handle:
+                    self.job = json.load(handle)
+        setup = (self.job or {}).get("setup") or {}
+        self.setup_clock = setup.get("clock")
+        self.setup_edge = setup.get("clock_edge")
+        self.setup_model = setup.get("clock_model")
+        self.setup_reset = setup.get("reset") or {}
 
     @property
     def proof_id(self):
@@ -274,6 +288,71 @@ def premise_tier(node, premise, static, index):
     return _worst_tier(tiers), support
 
 
+def source_context(node):
+    """D2's condition 4, checked here from the saved documents.
+
+    `product.verified' is the adapter's own statement that a Job and the
+    file it compiled agree. Using a proof to settle a SOURCE entry is this
+    module's decision, so this module reads the evidence again: the clock
+    and edge the attempt ran on, the clock model, and whether the premise
+    set the Result reports is the set the product states, by content
+    (review R1).
+    """
+    reasons = []
+    product = node.result.get("product") or {}
+    report = {"clock": {"job": node.setup_clock, "product": product.get("clock"),
+                        "job_edge": node.setup_edge,
+                        "product_edge": product.get("clock_edge"),
+                        "model": product.get("clock_model")},
+              "premises": [], "job_ref": (node.result.get("request")
+                                          or {}).get("path")}
+    if node.job is None:
+        reasons.append("the attempt kept no verified Job, so the conditions "
+                       "it ran under cannot be read back")
+        return False, reasons, report
+    if not product.get("clock") or not product.get("clock_edge"):
+        reasons.append("the product states no clock or no edge")
+    if node.setup_clock != product.get("clock") or \
+            node.setup_edge != product.get("clock_edge"):
+        reasons.append("the Job asked for %s/%s and the product states %s/%s"
+                       % (node.setup_clock, node.setup_edge,
+                          product.get("clock"), product.get("clock_edge")))
+    model = product.get("clock_model")
+    if model not in SUPPORTED_CLOCK_MODELS:
+        reasons.append("the clock model is %r, which this round does not "
+                       "reason about" % model)
+
+    # KEYED BY LABEL, and a row without one keeps its own place: a derived
+    # premise the product states with no label still has to agree, and
+    # collapsing them all onto `None' would hide the disagreement.
+    def key(row, index):
+        return row.get("label") or ("unlabelled#%d" % index)
+
+    stated = {key(row, i): row
+              for i, row in enumerate(compiled_premises(node))}
+    reported = {key(row, i): row
+                for i, row in enumerate(node.premises or [])}
+    for label in sorted(set(stated) | set(reported)):
+        left, right = stated.get(label), reported.get(label)
+        row = {"label": label, "in_product": left is not None,
+               "in_result": right is not None, "agrees": None}
+        if left is None or right is None:
+            row["agrees"] = False
+            reasons.append("premise %s is in %s only" %
+                           (label, "the product" if right is None
+                            else "the Result"))
+        else:
+            row["agrees"] = all(left.get(field) == right.get(field)
+                                for field in ("text", "clock", "clock_edge",
+                                              "kind"))
+            if not row["agrees"]:
+                reasons.append("premise %s differs between the product and "
+                               "the Result: %r against %r"
+                               % (label, left.get("text"), right.get("text")))
+        report["premises"].append(row)
+    return not reasons, reasons, report
+
+
 def evaluate(node, static, index, seen=None):
     """D2's five conditions, each named when it fails."""
     reasons, support = [], []
@@ -316,9 +395,12 @@ def evaluate(node, static, index, seen=None):
     if tier not in USABLE_TIERS:
         reasons.append("a premise leaves this proof at tier %r" % tier)
 
-    # 4. context
-    if node.entry and node.instance and record is not None:
-        pass                      # the route's own clock is checked in U3
+    # 4. context: the conditions this attempt ran under, read back from its
+    # own kept Job and the product it verified (review R1).
+    ok, why, _ = source_context(node)
+    if not ok:
+        reasons += ["the source context is not established: %s" % one
+                    for one in why]
 
     # 5. the chain resolves
     for ref in support:
@@ -601,10 +683,11 @@ def main():
     replay.add_argument("--out", required=True)
     replay.add_argument("--level-cap", type=int, default=None,
                         help="explicit level cap; off unless given")
-    replay.add_argument("--root-context-confirmed", action="store_true",
-                        help="the original source context was checked at "
-                             "the root; without it a root refutation "
-                             "supports refuted-below only")
+    replay.add_argument("--force-root-context",
+                        choices=("confirmed", "unconfirmed"), default=None,
+                        help="state the root context; the default is to check it. "
+                             "Left out, replay reads the run's own records "
+                             "and decides (review R1).")
 
     tables = sub.add_parser("tables", help="read-only views of a ledger")
     tables.add_argument("--ledger", required=True)
@@ -639,9 +722,11 @@ def main():
         manifest = load(args.manifest)
         manifest["path"] = os.path.abspath(args.manifest)
         cap = {"levels": args.level_cap} if args.level_cap is not None else {}
+        forced = (None if args.force_root_context is None
+                  else args.force_root_context == "confirmed")
         record = replay_run(manifest, args.arm,
                             [os.path.abspath(r) for r in args.attempts],
-                            args.work, cap, args.root_context_confirmed)
+                            args.work, cap, forced)
         contract.atomic_write_json(args.out, record)
         print("%d candidate(s), %d refused, %d executed, %d reused -> %s"
               % (record["candidates"], len(record["not_candidates"]),
@@ -1033,7 +1118,17 @@ def prepare_inputs(manifest, arm, work_dir):
     return record
 
 
-def generate_jobs(manifest, products, log, jobs_dir, whole_design):
+# Which arms need the design under study's own Jobs written. An independent
+# root check and an ancestor replay are ABOUT that instance; a workflow arm
+# keeps the historic rule, where a property that also lands below is left to
+# the deeper landing (review R2).
+ROOT_JOB_POLICY = {"workflow": "drop-when-below", "direct": "keep",
+                   "reuse-control": "drop-when-below",
+                   "reuse-treatment": "drop-when-below"}
+
+
+def generate_jobs(manifest, products, log, jobs_dir, whole_design,
+                  policy="drop-when-below"):
     """The Jobs for one arm. The root instance is READ, never hardcoded."""
     command = [sys.executable, GENERATOR, "--out", products, "--log", log,
                "--jobs", jobs_dir]
@@ -1050,12 +1145,14 @@ def generate_jobs(manifest, products, log, jobs_dir, whole_design):
     if engine.get("ladder"):
         command += ["--ladder", json.dumps(engine["ladder"])]
     if whole_design:
-        command += ["--whole-design", whole_design]
+        command += ["--whole-design", whole_design,
+                    "--whole-design-policy", policy]
     done = subprocess.run(command, capture_output=True, text=True, cwd=REPO)
     if done.returncode != 0:
         raise SystemExit("the generator exited %d:\n%s"
                          % (done.returncode, done.stderr[-2000:]))
     index = json.load(open(os.path.join(jobs_dir, "index.json")))
+    index["whole_design_policy"] = policy
     return index
 
 
@@ -1074,20 +1171,38 @@ def run_arm(manifest, arm, ledger_path, work_dir, targets=None):
                        load(os.path.join(ready["log"], "discharge.json")))
     design = static.design_under_study()
     runner.state["run"]["design_under_study"] = design
+    policy = ROOT_JOB_POLICY.get(arm["role"], "drop-when-below")
     index = generate_jobs(manifest, ready["out"], ready["log"],
-                          os.path.join(work_dir, "jobs"), design)
+                          os.path.join(work_dir, "jobs"), design, policy)
 
+    rows = [row for row in index["jobs"]
+            if targets is None or row["source_entry"] in targets]
+    if arm["role"] == "direct":
+        # THE DIRECT CONTROL IS THE ROOT CHECK. It answers each requested
+        # source property AT the design under study, with no local proof
+        # folded in. A queue of deeper obligations under a separate
+        # directory is the workflow path with a different name (review R2).
+        rows = [row for row in rows if row["instance"] == design]
     obligations = [{"entry": row["source_entry"], "instance": row["instance"],
                     "label": row["label"], "job_id": row["job_id"],
                     "file": os.path.join(work_dir, "jobs", row["file"])}
-                   for row in index["jobs"]
-                   if targets is None or row["source_entry"] in targets]
+                   for row in rows]
     ordered = queue_order(obligations, static)
     runner.arm_row["policy"] = {
         "order": "deepest-first, then bits_bound, instance, source_entry",
+        "root_jobs": policy,
+        "selection": ("the design under study only" if arm["role"] == "direct"
+                      else "every obligation this arm was given"),
         "queue": [{"entry": o["entry"], "instance": o["instance"],
                    "fallbacks": o.get("order_fallbacks") or []}
                   for o in ordered],
+        # What the generator left out, split by WHY. A landing the policy
+        # skipped is a different fact from a landing that was never
+        # complete, and a reader can branch on `kind' (review R2).
+        "skipped": [{"entry": s["source_entry"], "instance": s["instance"],
+                     "kind": s.get("kind"), "reason": s["reason"]}
+                    for s in index.get("skipped") or []
+                    if targets is None or s["source_entry"] in targets],
     }
 
     settled = set()
@@ -1231,8 +1346,194 @@ def rename(sentence, pairs):
     return out
 
 
+# ---------------------------------------------------------------------------
+# R1: the conditions a proof was OBTAINED under, and whether they hold where
+# it is about to be used
+# ---------------------------------------------------------------------------
+
+# The clock arrangements this round can reason about. Anything else is an
+# arrangement nobody here checked, and it stops the guarantee by name.
+SUPPORTED_CLOCK_MODELS = ("single-declared-clock",)
+
+
+def compiled_premises(node):
+    """EVERY premise the backend compiled, read from the product it verified.
+
+    The Result's own `premises' list is what the Job asked for. The
+    product's `verified_premises' is what the attempt confirmed against the
+    file it compiled, and that is the set a use of this proof stands on
+    (review R1: no premise kind is skipped here).
+    """
+    product = node.result.get("product") or {}
+    rows = product.get("verified_premises")
+    if rows is None:
+        rows = node.premises or []
+    return list(rows)
+
+
+def _clock_report(node, pairs, parent_clock, parent_edge, parent_model):
+    """Both sides' clock and edge, mapped, with the reason when they differ."""
+    product = node.result.get("product") or {}
+    child_clock = product.get("clock") or node.setup_clock
+    child_edge = product.get("clock_edge") or node.setup_edge
+    child_model = product.get("clock_model") or node.setup_model
+    report = {
+        "child": {"clock": child_clock, "clock_edge": child_edge,
+                  "clock_model": child_model,
+                  "source": "the product this attempt verified, and the Job "
+                            "it was obtained from"},
+        "parent": {"clock": parent_clock, "clock_edge": parent_edge,
+                   "clock_model": parent_model,
+                   "source": "the target product's own header"},
+        "mapped_child_clock": pairs.get(child_clock) if child_clock else None,
+        "ok": None, "reasons": []}
+    reasons = report["reasons"]
+    if not child_clock or not child_edge:
+        reasons.append("the child attempt states no clock or no edge")
+    if not parent_clock or not parent_edge:
+        reasons.append("the target product states no clock or no edge")
+    for side, model in (("child", child_model), ("target", parent_model)):
+        if model is None:
+            reasons.append("the %s states no clock model" % side)
+        elif model not in SUPPORTED_CLOCK_MODELS:
+            reasons.append("the %s clock model is %r, which this round does "
+                           "not reason about" % (side, model))
+    if child_clock and child_clock not in pairs:
+        reasons.append("the child's clock %r has no whole-port pair at the "
+                       "target, so which parent signal it is is unknown"
+                       % child_clock)
+    elif child_clock and parent_clock and pairs.get(child_clock) != parent_clock:
+        reasons.append("the child's clock %r maps to %r, and the target runs "
+                       "on %r" % (child_clock, pairs.get(child_clock),
+                                  parent_clock))
+    if child_edge and parent_edge and child_edge != parent_edge:
+        reasons.append("the child was proved on %s and the target compiles "
+                       "on %s" % (child_edge, parent_edge))
+    report["ok"] = not reasons
+    return report
+
+
+def _reset_report(node, target_setup):
+    """The reset contract and the initial state, on both sides."""
+    child = node.setup_reset or {}
+    parent = (target_setup or {}).get("reset") or {}
+    report = {"child": {"kind": child.get("kind"),
+                        "text": child.get("text"),
+                        "initial_state": child.get("initial_state"),
+                        "source_entry": child.get("source_entry")},
+              "parent": {"kind": parent.get("kind"),
+                         "text": parent.get("text"),
+                         "initial_state": parent.get("initial_state"),
+                         "source_entry": parent.get("source_entry")},
+              "ok": None, "reasons": []}
+    reasons = report["reasons"]
+    if not child:
+        reasons.append("the child attempt records no reset setup, so the "
+                       "conditions it was proved under are not known")
+        report["ok"] = False
+        return report
+    if target_setup is None:
+        reasons.append("no Job for the target was available, so its reset "
+                       "and initial state could not be read")
+        report["ok"] = False
+        return report
+    if child.get("kind") != parent.get("kind"):
+        reasons.append("the child was proved under reset %r and the target "
+                       "compiles under %r" % (child.get("kind"),
+                                              parent.get("kind")))
+    elif (child.get("kind") or "not-provided") != "not-provided" and \
+            child.get("text") != parent.get("text"):
+        reasons.append("both sides state a reset contract and their texts "
+                       "differ: %r against %r"
+                       % (child.get("text"), parent.get("text")))
+    if child.get("initial_state") != parent.get("initial_state"):
+        reasons.append("the child was proved from initial state %r and the "
+                       "target starts from %r"
+                       % (child.get("initial_state"),
+                          parent.get("initial_state")))
+    report["ok"] = not reasons
+    return report
+
+
+def _premise_report(node, pairs, target_manifest):
+    """Every compiled premise of the child, matched at the target by CONTENT.
+
+    A name is not a match. A premise the target carries under the same label
+    with a different sentence, clock or edge is a MISMATCH and it is named
+    (review R1).
+    """
+    available = dict(target_manifest.get("assumes") or {})
+    rows, reasons = [], []
+    for premise in compiled_premises(node):
+        label = premise.get("label")
+        wanted = {"text": rename(premise.get("text") or "", pairs),
+                  "clock": pairs.get(premise.get("clock"),
+                                     premise.get("clock")),
+                  "clock_edge": premise.get("clock_edge")}
+        row = {"premise": premise.get("source_entry"), "label": label,
+               "kind": premise.get("kind"), "child_text": premise.get("text"),
+               "expected_at_target": wanted["text"],
+               "matched_label": None, "available_at_target": False,
+               "why": None}
+        # By content first, over every assume the target carries. The label
+        # is reported when it agrees, and it is never what decides.
+        for other_label, other in available.items():
+            if (other.get("text") == wanted["text"] and
+                    other.get("clock") == wanted["clock"] and
+                    other.get("clock_edge") == wanted["clock_edge"]):
+                row["matched_label"] = other_label
+                row["available_at_target"] = True
+                row["why"] = "same sentence, same clock, same edge"
+                break
+        if not row["available_at_target"]:
+            same_name = available.get(label)
+            if same_name is not None:
+                row["why"] = ("the target carries %r, and its content differs:"
+                              " %r on %s %s against the expected %r on %s %s"
+                              % (label, same_name.get("text"),
+                                 same_name.get("clock"),
+                                 same_name.get("clock_edge"), wanted["text"],
+                                 wanted["clock"], wanted["clock_edge"]))
+            else:
+                row["why"] = ("the target carries nothing with this content, "
+                              "and nothing under this label either")
+            reasons.append("the child's premise %s is not available at the "
+                           "target: %s" % (label, row["why"]))
+        rows.append(row)
+    return {"premises": rows, "ok": not reasons, "reasons": reasons}
+
+
+def context_report(node, pairs, target_manifest, target_setup):
+    """One report: clock, reset, initial state and every compiled premise.
+
+    `ok' is true only when all three parts are true. Nothing here is
+    defaulted: a condition that could not be READ is a reason, the same as
+    one that was read and failed.
+    """
+    if target_setup:
+        # THE TARGET'S OWN JOB IS AUTHORITATIVE. A field it leaves empty is
+        # a field nobody stated; filling it from elsewhere would hide the
+        # thing this check exists to find (review R1).
+        parent_clock = target_setup.get("clock")
+        parent_edge = target_setup.get("clock_edge")
+        parent_model = target_setup.get("clock_model")
+    else:
+        parent_clock = parent_edge = parent_model = None
+        for row in list((target_manifest.get("targets") or {}).values()) + \
+                list((target_manifest.get("assumes") or {}).values()):
+            parent_clock = parent_clock or row.get("clock")
+            parent_edge = parent_edge or row.get("clock_edge")
+    clock = _clock_report(node, pairs, parent_clock, parent_edge, parent_model)
+    reset = _reset_report(node, target_setup)
+    premises = _premise_report(node, pairs, target_manifest)
+    return {"clock": clock, "reset": reset,
+            "premises": premises["premises"],
+            "ok": clock["ok"] and reset["ok"] and premises["ok"],
+            "reasons": clock["reasons"] + reset["reasons"] + premises["reasons"]}
+
+
 def build_guarantee(node, judgement, target_instance, static, design_sources,
-                    arm_id, target_product=None):
+                    arm_id, target_product=None, target_job=None):
     """One guarantee record, or the reason there is none.
 
     Everything it stands on is named: the proof, the mapping and where the
@@ -1283,30 +1584,21 @@ def build_guarantee(node, judgement, target_instance, static, design_sources,
         return None, ["the product %s states instance %r, not %r"
                       % (target_product, target_manifest["instance"],
                          target_instance)]
-    context = {
-        "clock": {"child": None, "parent": None, "ok": None},
-        "premises": [],
-    }
-    # The child's premises have to be available at the target. Anything the
-    # target's own product does not already carry is a gap, and a gap stops
-    # the guarantee (SPEC-lift D3, "本轮不自动生成条件 lemma").
-    parent_premises = set()
-    for row in static.graph.get("nodes", []):
-        if row["instance"] != target_instance:
-            continue
-        parent_premises = {p["assume"] for p in row.get("premises") or []}
-    for premise in node.premises:
-        if premise.get("kind") != "transported-assume":
-            continue
-        name = premise.get("source_entry")
-        available = name in parent_premises
-        context["premises"].append({"premise": name, "available_at_target":
-                                    available})
-        if not available:
-            reasons.append("the child's premise %s is not in the target's own "
-                           "environment" % name)
-    if reasons:
-        return None, reasons
+    # THE CONDITIONS THIS PROOF WAS OBTAINED UNDER, checked where it is about
+    # to be used: both sides' clock and edge, the reset contract, the initial
+    # state, and EVERY premise the backend compiled -- matched by content
+    # through the same port pairs, never by name (review R1). A condition
+    # that could not be read stops the guarantee the same as one that failed;
+    # this round does not synthesise a conditional lemma to cover a gap
+    # (SPEC-lift D3).
+    setup = None
+    if target_job:
+        with open(target_job) as handle:
+            setup = json.load(handle).get("setup")
+    context = context_report(node, pairs, target_manifest, setup)
+    context["target_job"] = target_job
+    if not context["ok"]:
+        return None, context["reasons"]
 
     record = {
         "arm_id": arm_id,
@@ -1316,14 +1608,18 @@ def build_guarantee(node, judgement, target_instance, static, design_sources,
                # The wrapper the engine compiles as top. The guarantee goes
                # inside THIS module.
                "top": top,
-               "clock": pairs.get("clk", "clk"), "clock_edge": "posedge",
+               # READ from the target, and equal to the child's mapped clock
+               # and edge -- the check above refuses the guarantee otherwise.
+               "clock": context["clock"]["parent"]["clock"],
+               "clock_edge": context["clock"]["parent"]["clock_edge"],
                "sentence": rename(sentence, pairs)},
         "mapping": {"kind": "binding-b2",
                     "source": "veval sigma --top %s --json" % target["module"],
                     "pairs": pairs, "unusable": unusable},
         "support": [{"proof_id": node.proof_id, "attempt": node.attempt_id,
                      "method": node.method, "tier": judgement.tier,
-                     "result_ref": node.path}],
+                     "result_ref": node.path,
+                     "job_ref": (node.result.get("request") or {}).get("path")}],
         "context_checks": context,
     }
     import consflow_variant
@@ -1446,7 +1742,7 @@ def pair_experiment(manifest, source_entry, target_entry, target_instance,
                           if e["role"] == "product")
     built, reasons = build_guarantee(node, judgement, target_instance, static,
                                      designs, "reuse-treatment",
-                                     target_product)
+                                     target_product, job_path(target_entry))
     record["guarantee_reasons"] = reasons
     record["treatment"] = {"arm": "reuse-treatment",
                            "source_result_ref": source_path,
@@ -1581,8 +1877,13 @@ class AncestorSource(object):
         self.skipped = {(r["source_entry"], r["instance"]): r
                         for r in index["skipped"]}
         self.jobs_dir = jobs_dir
-        self.roots = list(roots)
         self.work_dir = work_dir
+        # THIS RUN'S OWN OUTPUT ROOT IS SEARCHED TOO. A replay resumed into
+        # the same work directory finds the ancestor Result it already
+        # wrote and reconnects it; asking a solver the same Job twice would
+        # bill the arm twice for one answer (review R3).
+        self.root = os.path.join(work_dir, "replay-root")
+        self.roots = list(roots) + [self.root]
         self.executed = []
         self.reused = []
 
@@ -1620,11 +1921,9 @@ class AncestorSource(object):
                               "result": result,
                               "note": "the ordinary queue of this arm had "
                                       "already answered this Job"}
-        root = os.path.join(self.work_dir, "replay-root")
-        path, result = attempt(os.path.join(self.jobs_dir, row["file"]), root)
+        path, result = attempt(os.path.join(self.jobs_dir, row["file"]),
+                               self.root)
         self.executed.append(row["job_id"])
-        if root not in self.roots:
-            self.roots.append(root)
         return "executed", {"job_id": row["job_id"], "result_ref": path,
                             "result": result,
                             "note": "no Result for this Job existed in this "
@@ -1712,6 +2011,60 @@ def replay_chain(node, static, source, index_nodes, cap=None):
     return record
 
 
+def root_context(node, static):
+    """Is the counterexample at the root one about the ORIGINAL source?
+
+    D4 promotes a source to `refuted' only when the chain reached the root
+    AND the environment the source states is the environment that attempt
+    ran under. This reads it back: the lowering's own premise list for that
+    instance, every entry `full', each one compiled by the attempt, and the
+    attempt's own conditions established (review R1).
+    """
+    reasons, rows = [], []
+    ok, why, _ = source_context(node)
+    if not ok:
+        reasons += why
+    stated = []
+    for row in static.graph.get("nodes", []):
+        if row["instance"] == node.instance:
+            stated = row.get("premises") or []
+    if not stated:
+        reasons.append("the lowering records no environment for %s, so there "
+                       "is nothing to confirm the counterexample against"
+                       % node.instance)
+    compiled = {row.get("source_entry") for row in compiled_premises(node)}
+    for premise in stated:
+        name = premise.get("assume")
+        arrival = premise.get("arrival")
+        present = name in compiled
+        rows.append({"premise": name, "arrival": arrival,
+                     "compiled_by_the_attempt": present})
+        if arrival != "full":
+            reasons.append("the source premise %s arrives %r at %s, so the "
+                           "environment there is not the source's"
+                           % (name, arrival, node.instance))
+        if not present:
+            reasons.append("the source premise %s was not compiled by the "
+                           "attempt that refuted it" % name)
+    # THE RESET CONTRACT IS PART OF THE SOURCE'S ENVIRONMENT. It travels in
+    # the Job's setup, beside the premise list, so it is read from there and
+    # its own source entry is checked against what the lowering knows.
+    reset = dict(node.setup_reset or {})
+    known = {entry for entry, _ in static.ownership}
+    known |= {record["entry"] for record in static.graph.get("records", [])}
+    if reset.get("kind") == "reset-contract":
+        named = reset.get("source_entry")
+        if named not in known:
+            reasons.append("the attempt ran under a reset contract from %r, "
+                           "which the lowering does not record" % named)
+    reset["recognised"] = (reset.get("kind") != "reset-contract" or
+                           reset.get("source_entry") in known)
+    return {"instance": node.instance, "premises": rows, "reset": reset,
+            "clock": {"clock": node.setup_clock, "clock_edge": node.setup_edge,
+                      "clock_model": node.setup_model},
+            "confirmed": not reasons, "reasons": reasons}
+
+
 def source_effect(record, root_context_confirmed):
     """What one chain does to the source's own state (SPEC-lift D4).
 
@@ -1774,15 +2127,18 @@ def merge_source_states(effects, existing=None):
 
 
 def replay_run(manifest, arm_id, roots, work_dir, cap=None,
-               root_context_confirmed=False):
+               force_root_context=None):
     """Every audited refutation in this arm, replayed up its own chain."""
     out = manifest["inputs"]["out"]
     log = manifest["inputs"]["log"]
     static = StaticMap(load(os.path.join(log, "graph.json")),
                        load(os.path.join(log, "discharge.json")))
     jobs_dir = os.path.join(work_dir, "jobs")
+    # Replay ASKS THE ANCESTOR. The design under study is an ancestor like
+    # any other, so its Jobs are written (review R2); a chain that stops
+    # there now stops on the ancestor's own answer.
     index = generate_jobs(manifest, out, log, jobs_dir,
-                          static.design_under_study())
+                          static.design_under_study(), "keep")
     nodes = read_proof_nodes(arm_id, roots)
     source = AncestorSource(arm_id, index, jobs_dir, roots, work_dir)
 
@@ -1795,7 +2151,27 @@ def replay_run(manifest, arm_id, roots, work_dir, cap=None,
                             "verdict": node.verdict, "reason": why})
             continue
         chain = replay_chain(node, static, source, nodes, cap)
-        chain["source_effect"] = source_effect(chain, root_context_confirmed)
+        # THE ROOT CONTEXT IS CHECKED, never asserted. A chain that reached
+        # the root promotes its source only when the attempt there ran under
+        # the source's own environment (review R1).
+        # The rung that refuted highest, found by REREADING its Result. The
+        # record stays a document all the way through; nothing in it is a
+        # live object a later json.dump would choke on.
+        top_node = None
+        for rung in chain["ladder"]:
+            if (rung["instance"] == chain["highest_refuted"] and
+                    rung.get("verdict") == "refuted" and rung.get("result_ref")):
+                with open(rung["result_ref"]) as handle:
+                    top_node = ProofNode(arm_id, json.load(handle),
+                                         rung["result_ref"])
+        if chain["stop_reason"] == "root-reached" and top_node is not None:
+            chain["root_context"] = root_context(top_node, static)
+        elif force_root_context is not None:
+            chain["root_context"] = {"confirmed": force_root_context,
+                                     "reasons": ["stated by the caller"],
+                                     "premises": []}
+        chain["source_effect"] = source_effect(
+            chain, bool((chain.get("root_context") or {}).get("confirmed")))
         chains.append(chain)
         effects.append((node.entry, chain["source_effect"]))
 
@@ -1803,7 +2179,9 @@ def replay_run(manifest, arm_id, roots, work_dir, cap=None,
             "arm_id": arm_id,
             "design_under_study": static.design_under_study(),
             "cap": dict(cap or {}),
-            "root_context_confirmed": root_context_confirmed,
+            "root_context_source": ("checked from the run's own records"
+                                    if force_root_context is None
+                                    else "stated by the caller"),
             "candidates": len(chains),
             "not_candidates": refused,
             "chains": chains,

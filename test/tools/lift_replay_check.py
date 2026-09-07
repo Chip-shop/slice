@@ -68,13 +68,25 @@ CONTROLLED_GRAPH = {
 CONTROLLED_DISCHARGE = {"discharge": [], "premise_tiers": []}
 
 
+CONTROLLED_SETUP = {"clock": "clk", "clock_edge": "posedge",
+                    "clock_model": "single-declared-clock",
+                    "reset": {"kind": "not-provided", "source_entry": None,
+                              "initial_state": "unconstrained", "text": None}}
+
+
 def controlled_result(instance, outcome, verdict, method=None,
                       status_token=None, trace=True, attempt=None,
-                      job=None, elapsed=0.25):
-    """One hand-written Result/2-shaped document. CONTROLLED TEST DATA."""
-    return {
+                      job=None, elapsed=0.25, work=None):
+    """One hand-written Result/2-shaped document. CONTROLLED TEST DATA.
+
+    With `work' it also writes the attempt directory the real adapter
+    writes, so that D2's own context check has a Job to read back. The
+    document is still hand-made and is never presented as engine output.
+    """
+    attempt_id = attempt or ("A-" + instance)
+    document = {
         "schema": "consflow-result/2",
-        "identity": {"attempt_id": attempt or ("A-" + instance),
+        "identity": {"attempt_id": attempt_id,
                      "job_id": job or ("J-" + instance)},
         "target": {"source_entry": "w.p", "instance": instance,
                    "label": "p", "sentence": "always (a implies b)"},
@@ -83,12 +95,25 @@ def controlled_result(instance, outcome, verdict, method=None,
         "verdict_reason": None,
         "evidence": {"method_token": method, "status_token": status_token},
         "premises": [],
-        "product": {"verified": True},
+        "product": {"verified": True, "clock": "clk", "clock_edge": "posedge",
+                    "clock_model": "single-declared-clock",
+                    "verified_premises": []},
         "verified_inputs": [],
         "config": {"requested": {"name": "controlled"}},
         "timing": {"elapsed_s": elapsed},
         "trace": {"normalized": "/controlled/trace.json" if trace else None},
     }
+    if work:
+        directory = os.path.join(work, attempt_id.replace("/", "_"))
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, "request.json"), "w") as handle:
+            json.dump({"schema": "consflow-job/2",
+                       "job_id": document["identity"]["job_id"],
+                       "setup": CONTROLLED_SETUP, "premises": []}, handle)
+        document["attempt_dir"] = directory
+        document["request"] = {"path": os.path.join(directory,
+                                                    "request.json")}
+    return document
 
 
 def node_of(document):
@@ -186,18 +211,36 @@ def main():
               "counterexample values were carried up")
         rung = chain["ladder"][0]
         check(rung["instance"] == "discharge_unit.u_dut" and
-              rung["source"] == "no-job" and rung["from_generator"],
-              "the one ancestor is the design under study, and the reason "
-              "for having no Job is the generator's own words")
-        check("whole-design instance" in rung["reason"],
-              "verbatim: %s" % rung["reason"][:60])
-        check(chain["stop_reason"] == "no-landing-at",
-              "so the chain stops at no-landing-at: %s" % chain["stop_reason"])
-        check(chain["source_effect"]["source_status"] == "refuted-below",
-              "and the source is NOT promoted to refuted: %s"
-              % chain["source_effect"]["source_status"])
-        check(replay["executed_jobs"] == [] and replay["reused_jobs"] == [],
-              "nothing was solved for a chain that had nowhere to go")
+              rung["source"] == "executed",
+              "the ancestor is the design under study, and replay ACTUALLY "
+              "solved it there: %s" % rung["source"])
+        check(rung["outcome"] == "completed" and rung["verdict"] == "refuted",
+              "its own independent answer is %s/%s"
+              % (rung["outcome"], rung["verdict"]))
+        check(rung["attempt_id"] != chain["candidate"]["attempt_id"],
+              "a different attempt from the child's: %s" % rung["attempt_id"])
+        check(chain["stop_reason"] == "root-reached" and
+              chain["highest_refuted"] == "discharge_unit.u_dut",
+              "the chain reaches the root still refuting: %s at %s"
+              % (chain["stop_reason"], chain["highest_refuted"]))
+        confirmed = chain["root_context"]
+        check(confirmed["confirmed"] and confirmed["reasons"] == [],
+              "and the root context is CHECKED from the run's own records, "
+              "with no reason against it")
+        check(all(row["arrival"] == "full" and row["compiled_by_the_attempt"]
+                  for row in confirmed["premises"]) and confirmed["premises"],
+              "every premise the source states arrives full at the root and "
+              "was compiled by the attempt: %s"
+              % [row["premise"] for row in confirmed["premises"]])
+        check(chain["source_effect"]["source_status"] == "refuted",
+              "so THIS source is promoted to refuted, on evidence: %s"
+              % chain["source_effect"]["basis"])
+        check(replay["executed_jobs"] and replay["reused_jobs"] == [],
+              "and the ancestor Job was executed: %d" %
+              len(replay["executed_jobs"]))
+        check(replay["root_context_source"] == "checked from the run's own "
+              "records",
+              "the root context was never taken on the caller's word")
 
         print("== A2. the second corpus with provenance, same walk")
         sout, slog = os.path.join(work, "s-out"), os.path.join(work, "s-log")
@@ -244,13 +287,45 @@ def main():
         check(done.returncode == 0 and second_run["candidates"] == 1,
               "and it enters replay as a candidate")
         schain = second_run["chains"][0]
-        check(schain["stop_reason"] == "no-landing-at" and
-              schain["stopped_at"] == "sby_unit.u_dut",
-              "its only ancestor is the design under study again: %s at %s"
-              % (schain["stop_reason"], schain["stopped_at"]))
-        check(schain["source_effect"]["source_status"] == "refuted-below",
-              "so both provenance-carrying corpora stop the same way, and "
-              "neither promotes its source")
+        check(schain["ladder"][0]["source"] == "executed" and
+              schain["ladder"][0]["instance"] == "sby_unit.u_dut",
+              "its ancestor is solved for real too: %s at %s"
+              % (schain["ladder"][0]["source"],
+                 schain["ladder"][0]["instance"]))
+        check(schain["stop_reason"] == "root-reached",
+              "and this chain also reaches the root: %s"
+              % schain["stop_reason"])
+        check(schain["source_effect"]["source_status"] == "refuted",
+              "and its source is promoted on evidence: %s"
+              % schain["source_effect"]["basis"][:60])
+        sreset = schain["root_context"]["reset"]
+        check(sreset["kind"] == "reset-contract" and sreset["recognised"] and
+              sreset["source_entry"] == "sby_unit.reset_contract_power_on",
+              "including the reset contract the source states, recognised "
+              "by the lowering: %s" % sreset["source_entry"])
+
+        print("== A3. what an unconfirmed root context refuses")
+        # CONTROLLED: one field of the kept root Result changed, so the
+        # attempt no longer stands under the source's own environment.
+        top = json.load(open(schain["ladder"][0]["result_ref"]))
+        stripped = copy.deepcopy(top)
+        stripped["premises"] = []
+        stripped["product"] = dict(stripped["product"], verified_premises=[])
+        got = lift.root_context(lift.ProofNode("workflow", stripped,
+                                               "/controlled"),
+                                lift.StaticMap(
+                                    lift.load(os.path.join(slog,
+                                                           "graph.json")),
+                                    lift.load(os.path.join(slog,
+                                                           "discharge.json"))))
+        check(not got["confirmed"] and
+              any("not compiled" in one for one in got["reasons"]),
+              "an attempt that compiled none of the source's premises does "
+              "not confirm the root context: %s" % got["reasons"][:1])
+        check(lift.source_effect({"stop_reason": "root-reached",
+                                  "stopped_at": "sby_unit.u_dut"},
+                                 False)["source_status"] == "refuted-below",
+              "and the source stays at refuted-below")
 
         print("== B. what does not become a candidate")
         for other in replay["not_candidates"]:
@@ -278,13 +353,14 @@ def main():
               ["w.u_dut.u_mid", "w.u_dut"],
               "the controlled hierarchy has an ancestor BELOW the design "
               "under study: %s" % cstatic.ancestors("w.u_dut.u_mid.u_leaf"))
+        controlled = os.path.join(work, "controlled")
         leaf = node_of(controlled_result("w.u_dut.u_mid.u_leaf", "completed",
-                                         "refuted"))
+                                         "refuted", work=controlled))
 
         branches = [
             ("excluded-at", "verified",
              controlled_result("w.u_dut.u_mid", "completed", "proved",
-                               method="k-induction")),
+                               method="k-induction", work=controlled)),
             ("conditional-proof-at", "refuted-below",
              controlled_result("w.u_dut.u_mid", "completed", "proved",
                                method="bmc")),
@@ -324,7 +400,8 @@ def main():
                                    "result_ref": "/c/mid.json",
                                    "result": controlled_result(
                                        "w.u_dut.u_mid", "completed", "proved",
-                                       method="k-induction"),
+                                       method="k-induction",
+                                       work=controlled),
                                    "note": "controlled"})})
         chain = lift.replay_chain(leaf, cstatic, source, [])
         effect = lift.source_effect(chain, False)
@@ -363,8 +440,8 @@ def main():
               % chain["highest_refuted"])
         check(lift.source_effect(chain, False)["source_status"] ==
               "refuted-below",
-              "with the original source context UNCONFIRMED the source is "
-              "refuted-below, not refuted")
+              "with the original source context UNCONFIRMED the source stays "
+              "refuted-below")
         check(lift.source_effect(chain, True)["source_status"] == "refuted",
               "and only a confirmed source context promotes it to refuted")
         check(len(chain["ladder"]) == 2,

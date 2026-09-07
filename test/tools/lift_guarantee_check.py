@@ -103,7 +103,7 @@ def main():
         print("== B. the mapping comes from the design, and it is checked")
         record, why = lift.build_guarantee(
             q, judgement, "discharge_unit.u_dut", static, SOURCES, "workflow",
-            os.path.join(out, "chain_spec.sv"))
+            os.path.join(out, "chain_spec.sv"), jobs["p_tick_needs_req"])
         check(record is not None, "a guarantee was built: %s" % (why or "ok"))
         check(record["mapping"]["kind"] == "binding-b2" and
               "sigma" in record["mapping"]["source"],
@@ -121,10 +121,41 @@ def main():
               record["to"]["sentence"],
               "and transport, lowering the same property onto that instance "
               "independently, wrote the same sentence")
-        check(all(row["available_at_target"]
-                  for row in record["context_checks"]["premises"]),
-              "every premise the child stood on is in the target's own "
-              "environment: %s" % record["context_checks"]["premises"])
+        context = record["context_checks"]
+        check(context["ok"] and context["reasons"] == [],
+              "the use conditions are established, with nothing defaulted")
+        check(context["clock"]["child"]["clock"] == "clk" and
+              context["clock"]["mapped_child_clock"] ==
+              context["clock"]["parent"]["clock"] and
+              context["clock"]["child"]["clock_edge"] ==
+              context["clock"]["parent"]["clock_edge"] == "posedge",
+              "both clocks were READ and the child's maps to the target's, "
+              "on the same edge: %s -> %s @ %s"
+              % (context["clock"]["child"]["clock"],
+                 context["clock"]["mapped_child_clock"],
+                 context["clock"]["parent"]["clock_edge"]))
+        check(context["clock"]["child"]["clock_model"] ==
+              "single-declared-clock",
+              "under a clock model this round reasons about: %s"
+              % context["clock"]["child"]["clock_model"])
+        check(context["reset"]["child"]["initial_state"] ==
+              context["reset"]["parent"]["initial_state"] and
+              context["reset"]["child"]["kind"] ==
+              context["reset"]["parent"]["kind"],
+              "reset contract and initial state agree: %s / %s"
+              % (context["reset"]["child"]["kind"],
+                 context["reset"]["child"]["initial_state"]))
+        compiled = {row["label"] for row in lift.compiled_premises(q)}
+        checked = {row["label"] for row in context["premises"]}
+        check(compiled == checked and compiled,
+              "EVERY premise the backend compiled was checked, no kind "
+              "skipped: %s" % sorted(checked))
+        check(all(row["available_at_target"] and row["why"] ==
+                  "same sentence, same clock, same edge"
+                  for row in context["premises"]),
+              "each matched at the target by CONTENT after renaming, never "
+              "by name: %s" % [(r["label"], r["expected_at_target"])
+                               for r in context["premises"]])
 
         print("== C. the variant, in the right module, original untouched")
         vdir = os.path.join(work, "variant")
@@ -426,6 +457,137 @@ def main():
                   for p in [{"port": k} for k in record["mapping"]["pairs"]]),
               "every pair in the record names a port sigma stated: %s"
               % sorted(record["mapping"]["pairs"]))
+
+        print("== L. each use condition, refused on its own (CONTROLLED)")
+        # Every manifest and setup below this line is written by hand. They
+        # are interface negatives about the CHECK, not hardware claims, and
+        # they never reach a backend.
+        pairs = record["mapping"]["pairs"]
+        good_manifest = product_reader.manifest(os.path.join(out,
+                                                             "chain_spec.sv"))
+        good_setup = json.load(open(jobs["p_tick_needs_req"]))["setup"]
+
+        MISSING = object()
+
+        def bad(what, manifest=None, setup=MISSING):
+            got = lift.context_report(q, pairs, manifest or good_manifest,
+                                      good_setup if setup is MISSING
+                                      else setup)
+            check(not got["ok"] and got["reasons"],
+                  "%s: refused -- %s" % (what, got["reasons"][0]))
+            return got
+
+        edge = copy.deepcopy(good_setup)
+        edge["clock_edge"] = "negedge"
+        got = bad("the target compiles on the other edge", setup=edge)
+        check(any("edge" in one for one in got["clock"]["reasons"]),
+              "   and the reason is the edge, named: %s"
+              % got["clock"]["reasons"])
+
+        other_clock = copy.deepcopy(good_setup)
+        other_clock["clock"] = "clk_slow"
+        bad("the target runs on another clock", setup=other_clock)
+
+        model = copy.deepcopy(good_setup)
+        model["clock_model"] = "multi-clock"
+        got = bad("a clock model this round does not reason about",
+                  setup=model)
+        check(any("does not reason about" in one
+                  for one in got["clock"]["reasons"]),
+              "   and it says so, without guessing: %s"
+              % got["clock"]["reasons"])
+
+        no_clock = copy.deepcopy(good_setup)
+        no_clock["clock"] = None
+        bad("a target that states no clock at all", setup=no_clock)
+
+        reset = copy.deepcopy(good_setup)
+        reset["reset"] = {"kind": "reset-contract", "text": "always rst",
+                          "initial_state": "unconstrained",
+                          "source_entry": "x.a_reset"}
+        got = bad("a reset contract the child was not proved under",
+                  setup=reset)
+        check(got["reset"]["ok"] is False,
+              "   the reset part is what failed: %s" % got["reset"]["reasons"])
+
+        initial = copy.deepcopy(good_setup)
+        initial["reset"] = dict(good_setup["reset"],
+                                initial_state="reset-asserted")
+        got = bad("an initial state the child was not proved from",
+                  setup=initial)
+        check(any("initial state" in one for one in got["reset"]["reasons"]),
+              "   named as the initial state: %s" % got["reset"]["reasons"])
+
+        got = bad("no Job for the target, so its conditions are unknown",
+                  setup=None)  # noqa: E501 -- the explicit absent case
+        check(got["reset"]["ok"] is False and
+              "could not be read" in " ".join(got["reset"]["reasons"]),
+              "   and unread is refused the same as failed: %s"
+              % got["reset"]["reasons"])
+
+        renamed = copy.deepcopy(good_manifest)
+        renamed["assumes"]["a_gnt_quiet"]["text"] = "always ((rst) implies (1))"
+        got = bad("the target carries the same LABEL with другое content"
+                  .replace("другое", "different"), manifest=renamed)
+        row = [r for r in got["premises"] if r["label"] == "a_gnt_quiet"][0]
+        check(row["available_at_target"] is False and
+              "content differs" in row["why"],
+              "   a name is not a match, and the difference is printed: %s"
+              % row["why"][:80])
+
+        dropped = copy.deepcopy(good_manifest)
+        del dropped["assumes"]["a_no_reset"]
+        got = bad("a compiled premise the target does not carry",
+                  manifest=dropped)
+        row = [r for r in got["premises"] if r["label"] == "a_no_reset"][0]
+        check(row["available_at_target"] is False,
+              "   and it is named: %s" % row["premise"])
+
+        moved = copy.deepcopy(good_manifest)
+        moved["assumes"]["a_gnt_quiet"]["clock_edge"] = "negedge"
+        bad("a premise the target carries on the other edge", manifest=moved)
+
+        print("== M. no ready guarantee when a condition fails")
+        edited = os.path.join(work, "edited-product.sv")
+        text = open(os.path.join(out, "chain_spec.sv")).read()
+        # CONTROLLED EDIT: one premise sentence changed in the product the
+        # guarantee would be inserted into.
+        edited_text = text.replace("always ((rst) implies (!gnt_o))",
+                                   "always ((rst) implies (1))")
+        check(edited_text != text, "the controlled edit landed")
+        open(edited, "w").write(edited_text)
+        nothing, why = lift.build_guarantee(
+            q, judgement, "discharge_unit.u_dut", static, SOURCES, "workflow",
+            edited, jobs["p_tick_needs_req"])
+        check(nothing is None and any("a_gnt_quiet" in one for one in why),
+              "no guarantee is built when a compiled premise no longer "
+              "matches at the target: %s" % why[:1])
+
+        print("== N. D2's own context evidence")
+        ok, why, evidence = lift.source_context(q)
+        check(ok and not why,
+              "the source proof's own conditions read back clean")
+        check(evidence["clock"]["job"] == evidence["clock"]["product"] and
+              evidence["clock"]["job_edge"] ==
+              evidence["clock"]["product_edge"],
+              "the Job asked for the clock the product states: %s/%s"
+              % (evidence["clock"]["job"], evidence["clock"]["job_edge"]))
+        check(evidence["job_ref"] and all(row["agrees"]
+                                          for row in evidence["premises"]),
+              "and the premise set agrees between product and Result, by "
+              "content: %s" % [r["label"] for r in evidence["premises"]])
+        blind = copy.deepcopy(q.result)
+        blind["attempt_dir"] = os.path.join(work, "no-such-attempt")
+        ok, why, _ = lift.source_context(lift.ProofNode("workflow", blind,
+                                                        "/x"))
+        check(not ok and "verified Job" in why[0],
+              "an attempt that kept no Job cannot establish it: %s" % why[0])
+        judged = lift.evaluate(lift.ProofNode("workflow", blind, "/x"),
+                               static, index)
+        check(not judged.ok and
+              any("source context" in one for one in judged.reasons),
+              "and D2 refuses it for that reason, on its own evidence: %s"
+              % [r for r in judged.reasons if "source context" in r][:1])
 
     return report.finish()
 

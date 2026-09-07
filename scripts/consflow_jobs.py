@@ -224,6 +224,7 @@ def jobs_for_product(path, args):
             skipped.append({"label": entry["label"],
                             "source_entry": entry["source_entry"],
                             "instance": head["instance"],
+                            "kind": "not-an-obligation",
                             "reason": "premise, not an obligation: the product "
                                       "plants it as an assumption at this "
                                       "instance"})
@@ -336,10 +337,18 @@ def main():
     parser.add_argument("--verilog", action="store_true")
     parser.add_argument("--binary", default=os.path.join("build", "veval"))
     parser.add_argument("--instance", help="only this instance")
+    parser.add_argument("--whole-design-policy", default="drop-when-below",
+                        choices=("drop-when-below", "keep"),
+                        help="what to do with the whole-design instance's own "
+                             "Jobs. `drop-when-below' is the historic rule: a "
+                             "property that also lands below is not attempted "
+                             "there. `keep' writes that Job, which is what an "
+                             "independent root check and an ancestor replay "
+                             "need (review R2).")
     parser.add_argument("--whole-design", metavar="INSTANCE",
                         help="the design under study, e.g. `sby_unit.u_dut'. "
-                             "A property landing there AND below it gets no "
-                             "job, under the tool's own rule")
+                             "What happens to its own Jobs is decided by "
+                             "--whole-design-policy")
     args = parser.parse_args()
 
     # `--solver none' is how a caller says "this method takes none" without
@@ -379,7 +388,7 @@ def main():
     # with the path it is compared against. A property whose ONLY landing is
     # the whole design keeps its job -- the tool attempts that one, and a
     # silent exclusion would read like a result.
-    if args.whole_design:
+    if args.whole_design and args.whole_design_policy == "drop-when-below":
         elsewhere = {}
         for job in everything:
             if job["target"]["instance"] != args.whole_design:
@@ -393,6 +402,14 @@ def main():
                     "label": job["target"]["label"],
                     "source_entry": job["target"]["source_entry"],
                     "instance": job["target"]["instance"],
+                    # WHY IT IS NOT HERE, in one word a consumer can branch
+                    # on. `skipped-by-policy' says the landing is complete
+                    # and this generator chose to leave it; a caller that
+                    # needs the root check asks for `keep' and gets the Job
+                    # (review R2). It is a different fact from a landing
+                    # that was never complete.
+                    "kind": "skipped-by-policy",
+                    "policy": "drop-when-below",
                     "reason": "whole-design instance; monolithic proof is out "
                               "of scope, and this property lands below it "
                               "(ProductProof.cpp:328)"})
@@ -404,6 +421,7 @@ def main():
         skipped += [{"label": j["target"]["label"],
                      "source_entry": j["target"]["source_entry"],
                      "instance": j["target"]["instance"],
+                     "kind": "not-requested",
                      "reason": "not the requested instance"}
                     for j in everything
                     if j["target"]["instance"] != args.instance]

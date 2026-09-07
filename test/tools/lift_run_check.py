@@ -161,6 +161,37 @@ def main():
               "the two arms share no work item: %d and %d, no overlap"
               % (len(wids), len(dids)))
 
+        print("== E2. the direct arm checks the design under study itself")
+        root = other["run"]["design_under_study"]
+        places = {i["obligation"]["instance"] for i in other["work_items"]}
+        check(places == {root},
+              "every direct target IS the design under study: %s"
+              % sorted(places))
+        check(drow["policy"]["root_jobs"] == "keep",
+              "because this arm asks the generator to keep the root Jobs: %s"
+              % drow["policy"]["root_jobs"])
+        check("design under study only" in drow["policy"]["selection"],
+              "and it selects nothing else: %s" % drow["policy"]["selection"])
+        deeper = {i["obligation"]["instance"] for i in ledger["work_items"]}
+        check(deeper - {root},
+              "while the workflow arm does the local queue: %s"
+              % sorted(deeper))
+        check(arm["policy"]["root_jobs"] == "drop-when-below",
+              "under the historic rule, which is untouched: %s"
+              % arm["policy"]["root_jobs"])
+        kinds = {s.get("kind") for s in arm["policy"]["skipped"]}
+        check("skipped-by-policy" in kinds,
+              "and what that rule left out is recorded by KIND, apart from "
+              "a landing that was never complete: %s" % sorted(kinds))
+        skipped_here = {s["instance"] for s in arm["policy"]["skipped"]
+                        if s.get("kind") == "skipped-by-policy"}
+        check(skipped_here == {root},
+              "every policy skip is at the design under study: %s"
+              % sorted(skipped_here))
+        check(not [s for s in drow["policy"]["skipped"]
+                   if s.get("kind") == "skipped-by-policy"],
+              "and the direct arm has no policy skips at all")
+
         print("== F. a Result on disk that the ledger never folded in")
         # The recovery window: the attempt wrote its Result and the run died
         # before the work item was updated. Built by editing a COPY of the
