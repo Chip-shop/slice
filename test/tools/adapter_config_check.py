@@ -191,6 +191,80 @@ def main():
               "and the ic3 reason names the binary's own message, not "
               "`this adapter has not got round to it'")
 
+        print("== G2. a solver's logical name is not its executable (R12)")
+        # Both back ends mean `yices-smt2' by `yices': yosys-smtbmc runs it
+        # (smtio.py) and HW-CBMC asks for solver_binary_name("yices-smt2")
+        # (smt2_dec.cpp:119-123). Probing for `yices' therefore answered a
+        # question neither engine asks.
+        import shutil as _shutil
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        from engines import config as engine_config
+        check(engine_config.executable_for("yices") == "yices-smt2",
+              "`yices' names the program `yices-smt2'")
+        check(engine_config.executable_for("z3") == "z3" and
+              engine_config.executable_for("builtin") is None,
+              "a name with no mapping is itself, and `builtin' names none")
+
+        def bin_dir(name, programs):
+            """A PATH with exactly these programs in it. Fresh files only."""
+            directory = os.path.join(work, "bin-" + name)
+            os.makedirs(directory, exist_ok=True)
+            for program in programs:
+                full = os.path.join(directory, program)
+                with open(full, "w") as handle:
+                    handle.write("#!/bin/sh\n"
+                                 "# TEST DATA, NOT A HARDWARE CASE: a stand-in "
+                                 "so that a tool lookup finds this name.\n"
+                                 'echo "%s 0.0-stub"\n' % program)
+                os.chmod(full, 0o755)
+            return directory
+
+        real = engine_config.default_oss_bin()
+        only_smt2 = bin_dir("only-smt2", ["ebmc-unused"])
+        _shutil.copyfile(os.path.join(real, "yices-smt2"),
+                         os.path.join(only_smt2, "yices-smt2"))
+        os.chmod(os.path.join(only_smt2, "yices-smt2"), 0o755)
+        only_plain = bin_dir("only-plain", ["yices"])
+
+        path = retune(dbase, work, "ebmc-yices", method="k-induction",
+                      solver="yices", ladder=[["kind_d5", "prove", 5, None]])
+        _, present = adapt(path, droot,
+                           env={"OSS_CAD_BIN": only_smt2,
+                                "PATH": only_smt2 + os.pathsep
+                                        + os.environ["PATH"]})
+        check(present["outcome"] != "not-run",
+              "with only `yices-smt2' on PATH the configuration is NOT "
+              "reported missing: %s/%s"
+              % (present["outcome"], present["reason"]["code"]))
+        check("--yices" in (present["toolchain"]["commands"] or [[]])[0],
+              "it launches, with --yices on the command line")
+
+        _, absent = adapt(path, droot,
+                          env={"OSS_CAD_BIN": only_plain,
+                               "PATH": only_plain})
+        check(absent["outcome"] == "not-run" and
+              absent["reason"]["code"] == "program-missing",
+              "with only a program called `yices' the lookup is honest: "
+              "not-run/program-missing (%s/%s)"
+              % (absent["outcome"], absent["reason"]["code"]))
+        check("yices-smt2" in (absent["reason"]["text"] or ""),
+              "and it names the program that is actually missing: %r"
+              % (absent["reason"]["text"] or "")[:80])
+        check(absent["toolchain"]["commands"] == [],
+              "nothing was launched")
+        check("yices-smt2" in absent["toolchain"]["paths"],
+              "the tool lookup recorded is of the real executable name: %s"
+              % sorted(absent["toolchain"]["paths"]))
+
+        path = retune(base, work, "sby-yices", method="smtbmc", solver="yices")
+        _, sby_absent = adapt(path, root,
+                              env={"OSS_CAD_BIN": only_plain,
+                                   "PATH": only_plain})
+        check("yices-smt2" in sby_absent["toolchain"]["paths"],
+              "sby's lookup uses the same map, so the two back ends cannot "
+              "disagree about what `yices' is: %s"
+              % sorted(sby_absent["toolchain"]["paths"]))
+
         print("== G. bdd, which S0 ran and got a proof from")
         path = retune(dbase, work, "ebmc-bdd", method="bdd", solver=None,
                       ladder=[["bdd_d5", "prove", 5, None]])

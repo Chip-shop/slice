@@ -392,6 +392,162 @@ def main():
               "two same-named headers in two directories stay distinct: the "
               "one the Job names resolves under its own directory")
 
+        print("== I. the Job has to describe the product it names (R9)")
+        # A Job that keeps the LABEL and rewrites everything around it passes
+        # every shape, identity and hash check there was: `job_id' identifies
+        # the description faithfully and says nothing about whether the
+        # description is of the thing being compiled.
+        import hashlib
+        forgeries = []
+
+        stale = json.loads(json.dumps(base))
+        stale["target"]["sentence"] = "always (1)"
+        forgeries.append(("a sentence edited without re-deriving its hash",
+                          write_job(work, stale, "stale-hash.json")))
+
+        forged = json.loads(json.dumps(base))
+        forged["target"]["sentence"] = "always (1)"
+        forged["target"]["sentence_sha256"] = hashlib.sha256(
+            b"always (1)").hexdigest()
+        forgeries.append(("the same label with a different sentence, "
+                          "consistently re-fingerprinted",
+                          write_job(work, forged, "forged-sentence.json")))
+
+        dropped = json.loads(json.dumps(base))
+        dropped["premises"] = [p for p in dropped["premises"]
+                               if p["kind"] != "transported-assume"]
+        forgeries.append(("a premise the product plants, dropped",
+                          write_job(work, dropped, "dropped-premise.json")))
+
+        edge = json.loads(json.dumps(base))
+        edge["setup"]["clock_edge"] = "negedge"
+        forgeries.append(("a clock edge the product does not state",
+                          write_job(work, edge, "forged-edge.json")))
+
+        elsewhere = json.loads(json.dumps(base))
+        elsewhere["target"]["instance"] = "sby_unit.u_dut.u_sink"
+        forgeries.append(("another instance",
+                          write_job(work, elsewhere, "forged-instance.json")))
+
+        other = json.loads(json.dumps(base))
+        other["target"]["module"] = "not_this_module"
+        forgeries.append(("another module",
+                          write_job(work, other, "forged-module.json")))
+
+        reset = json.loads(json.dumps(base))
+        reset["setup"]["reset"]["initial_state"] = "unconstrained"
+        forgeries.append(("an initial state the product does not state",
+                          write_job(work, reset, "forged-reset.json")))
+
+        forge_root = os.path.join(work, "root-forged")
+        for what, path in forgeries:
+            done, refused = adapt(path, forge_root)
+            check(refused["outcome"] == "error" and refused["verdict"] is None,
+                  "%s: error, no verdict" % what)
+            check(refused["reason"]["code"] == "product-mismatch",
+                  "%s: reason product-mismatch (%s)"
+                  % (what, refused["reason"]["code"]))
+            check(no_engine_ran(refused, refused["attempt_dir"]),
+                  "%s: refused BEFORE any engine started" % what)
+            check(refused["product"] and refused["product"]["verified"] is False,
+                  "%s: and the Result says the product was not verified"
+                  % what)
+
+        print("== J. a Job that does describe it carries the manifest")
+        _, bound_ok = adapt(base_path, os.path.join(work, "root-manifest"))
+        manifest = bound_ok["product"]
+        check(manifest and manifest["verified"] is True,
+              "a real Job verifies against the product it names")
+        check(manifest["sha256"] == [entry["sha256"]
+                                     for entry in bound_ok["verified_inputs"]
+                                     if entry["role"] == "product"][0],
+              "and the manifest is of the SNAPSHOT, by content hash, not of "
+              "whatever the source tree holds now")
+        check(manifest["path"].startswith(bound_ok["attempt_dir"]),
+              "read from this attempt's own execution view")
+        for field, want in (("instance", base["target"]["instance"]),
+                            ("module", base["target"]["module"]),
+                            ("top", base["target"]["top"]),
+                            ("label", base["target"]["label"]),
+                            ("clock", base["setup"]["clock"]),
+                            ("clock_edge", base["setup"]["clock_edge"])):
+            check(manifest[field] == want,
+                  "the manifest's %s is the product's own: %r" % (field, want))
+        check(manifest["premises"] ==
+              sorted(p["label"] for p in base["premises"]
+                     if p["kind"] == "transported-assume" and p["label"]),
+              "and the premises are the ones the product plants at this "
+              "target: %s" % manifest["premises"])
+
+        print("== K. the include search order is refused, not rewritten (R11)")
+        headers = os.path.join(work, "hdrs")
+        os.makedirs(os.path.join(headers, "a"), exist_ok=True)
+        os.makedirs(os.path.join(headers, "b"), exist_ok=True)
+        for where in ("a", "b"):
+            with open(os.path.join(headers, where, "h.vh"), "w") as handle:
+                handle.write("// TEST DATA, NOT A HARDWARE CASE: an include "
+                             "tree for path checking. %s\n" % where)
+
+        import consflow_jobs
+        bad_orders = (
+            ("a relative directory", ["hdrs/a"]),
+            ("a `..' in the path", [os.path.join(headers, "a", "..", "b")]),
+            ("a `.' in the path", [os.path.join(headers, ".", "a")]),
+            ("the same directory twice", [os.path.join(headers, "a"),
+                                          os.path.join(headers, "a")]),
+        )
+        for what, order in bad_orders:
+            other = json.loads(json.dumps(base))
+            other["frontend"]["include_order"] = order
+            broken = consflow_jobs.validate(other)
+            check(any("include_order" in message for message in broken),
+                  "%s is refused by the contract: %s" % (what, broken[:1]))
+
+        outside = json.loads(json.dumps(base))
+        outside["frontend"]["include_order"] = [os.path.join(headers, "a")]
+        outside["inputs"].insert(0, {
+            "role": "include", "path": os.path.join(headers, "b", "h.vh"),
+            "sha256": contract.sha256_file(os.path.join(headers, "b", "h.vh")),
+            "include_dir_index": 0})
+        broken = consflow_jobs.validate(outside)
+        check(any("include_dir_index" in message for message in broken),
+              "an include file that is not under the directory it names is "
+              "refused: %s" % broken[:1])
+
+        nested = json.loads(json.dumps(base))
+        nested["frontend"]["include_order"] = [os.path.join(headers, "a"),
+                                               os.path.join(headers, "b")]
+        for where, index in (("a", 0), ("b", 1)):
+            full = os.path.join(headers, where, "h.vh")
+            nested["inputs"].insert(0, {
+                "role": "include", "path": full,
+                "sha256": contract.sha256_file(full),
+                "include_dir_index": index})
+        nested["job_id"] = contract.job_id(nested)
+        check(consflow_jobs.validate(nested) == [],
+              "a correctly nested include order validates: %s"
+              % consflow_jobs.validate(nested)[:1])
+
+        # AND THE SAME JOB MEANS THE SAME THING FROM ANY DIRECTORY. Wave 2's
+        # first cut ran abspath over the order inside snapshot_inputs, so a
+        # relative entry silently became whatever the adapter's cwd was.
+        relative = json.loads(json.dumps(base))
+        relative["frontend"]["include_order"] = ["hdrs/a"]
+        path = os.path.join(work, "relative-include.json")
+        relative["job_id"] = contract.job_id(relative)
+        contract.atomic_write_json(path, relative)
+        for where in (ROOT, work):
+            done = subprocess.run(
+                [sys.executable, ADAPTER, "run", "--job", path,
+                 "--out", os.path.join(work, "root-cwd")],
+                capture_output=True, text=True, timeout=600, cwd=where)
+            refused = json.load(open(done.stdout.strip().split("\t")[-1]))
+            check(refused["outcome"] == "error" and
+                  refused["reason"]["code"] == "contract-violation",
+                  "run from %s, a relative include directory is refused, not "
+                  "resolved against the working directory"
+                  % os.path.basename(where))
+
         print("== H. a wave 2 Result is a wave 2 Result")
         for name, result in (("a proved run", first),
                              ("a refused run", spoiled)):

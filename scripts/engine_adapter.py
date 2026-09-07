@@ -25,6 +25,9 @@ THE ENTRY ORDER, and why the attempt directory comes first (spec §4):
     5  read timeout_s: null = no total deadline, a finite positive number
        = the one deadline, t0 + timeout_s
     6  snapshot every input and verify the copied bytes
+   6b  read the snapshotted product and check that the Job describes IT --
+       the target's label, sentence, premises, clock, reset and initial
+       state, against what the file itself states
     7  check the (name, method, solver, ladder) combination
 
 Everything from step 2 onward reaches the finalizer, so a malformed request
@@ -61,9 +64,11 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import consflow_contract as contract
+import consflow_product as product_reader
 from engines import Context
 from engines import config as engine_config
-from engines.attempt import Budget, Supervisor, now as mono
+from engines.attempt import (Budget, DeadlineExceeded, Supervisor,
+                             now as mono)
 from engines.raw import best_peak, peak_from_time_file
 from engines import verdict as verdicts
 
@@ -130,6 +135,9 @@ class Attempt:
         self.supervisor = Supervisor(self.budget)
         self.effective = None
         self.tools = None
+        # The verified facts about the product this attempt compiles. Set
+        # once the manifest has been checked against the Job (review R9).
+        self.product = None
         # The backend's running record, so a cancelled or raised attempt can
         # still report what it started (review R6).
         self.progress = {"commands": [], "logs": [], "time_files": [],
@@ -270,6 +278,7 @@ class Attempt:
                         "sha256": self.request_sha256},
             "verified_inputs": self.verified_inputs,
             "target": self.job["target"] if self.job else None,
+            "product": self.product,
             "premises": self.job["premises"] if self.job else None,
             "config": self._config(),
             "toolchain": self._toolchain(),
@@ -369,6 +378,15 @@ def run_command(args):
             "not-run", code="cancelled-before-launch",
             text="the attempt was cancelled (%s) before any engine started"
                  % cancellation))
+    except DeadlineExceeded as expiry:
+        launched = bool(state.raw or state.progress["commands"])
+        if launched:
+            # Verification work HAD started and produced nothing usable.
+            return report(state.finish(
+                "completed", "unknown", "timeout", code="budget-exhausted",
+                text=str(expiry)))
+        return report(state.finish(
+            "not-run", code="budget-gone-before-launch", text=str(expiry)))
     except contract.ContractError:
         raise
     except Exception as failure:                       # noqa: BLE001
@@ -441,7 +459,15 @@ def _attempt(state, args, root, attempt_dir):
     # STEP 6. Bind every input to verified content.
     since = mono()
     try:
-        verified, view = contract.snapshot_inputs(job, root, attempt_dir)
+        verified, view = contract.snapshot_inputs(job, root, attempt_dir,
+                                                  state.budget.checkpoint)
+    except DeadlineExceeded as expiry:
+        state.mark("snapshot", since)
+        # THE BUDGET WENT WHILE THE INPUTS WERE BEING BOUND. No engine was
+        # started, so nothing was attempted and there is nothing to be
+        # unknown about (spec 4). The overrun is reported, not rounded away.
+        return report(state.finish(
+            "not-run", code="budget-gone-before-launch", text=str(expiry)))
     except Cancelled:
         state.mark("snapshot", since)
         # Cancelled during snapshotting: nothing was verified, so nothing was
@@ -463,6 +489,35 @@ def _attempt(state, args, root, attempt_dir):
     state.view = view
     contract.atomic_write_json(
         os.path.join(attempt_dir, "verified_inputs.json"), verified)
+
+    # STEP 6b. THE JOB HAS TO DESCRIBE THE PRODUCT THIS ATTEMPT COMPILES
+    # (review R9). Everything above establishes that the request is
+    # well-formed and that its inputs are the bytes it claims. None of it
+    # says the DESCRIPTION matches: a caller can keep the label, rewrite the
+    # sentence, recompute job_id and get a self-consistent Job for a property
+    # the product does not state. So the manifest is read from the
+    # snapshotted product -- the bytes the engine will read -- and compared
+    # field by field before anything starts.
+    since = mono()
+    try:
+        manifest = product_reader.manifest(view["product"])
+    except Exception as failure:                       # noqa: BLE001
+        state.mark("manifest", since)
+        return report(state.finish(
+            "error", code="product-unreadable",
+            text="the product this attempt would compile could not be read: "
+                 "%s: %s" % (type(failure).__name__, failure)))
+    mismatches = product_reader.verify(job, manifest)
+    state.mark("manifest", since)
+    if mismatches:
+        state.product = product_reader.summary(manifest, job["target"]["label"])
+        state.product["verified"] = False
+        return report(state.finish(
+            "error", code="product-mismatch",
+            text="the Job describes a different problem from the product it "
+                 "names:\n%s" % contract.describe(mismatches)))
+    state.product = product_reader.summary(manifest, job["target"]["label"])
+    state.product["verified"] = True
 
     # STEP 7. THE COMBINATION DECIDES WHAT RUNS (review R5). Acceptance is
     # decided by what this adapter implements; a program that is missing is a
@@ -547,7 +602,11 @@ def _attempt(state, args, root, attempt_dir):
         from engines import trace as tracer
         material = {"view": view, "attempt_id": state.attempt_id,
                     "record": raw.record_path,
-                    "engine_version": raw.engine_version or None}
+                    "engine_version": raw.engine_version or None,
+                    # The work deadline reaches into the normalizer too
+                    # (review R10): a long trace is work, and the cleanup
+                    # window is not for it.
+                    "checkpoint": state.budget.checkpoint}
         try:
             normalized, why = tracer.normalize(job, raw.trace_paths[0],
                                                material)
@@ -558,7 +617,12 @@ def _attempt(state, args, root, attempt_dir):
                                      "trace was being normalized")
         state.mark("normalize", since)
         if normalized is None:
-            trace["status"] = "not-normalized"
+            # A VERDICT THAT WAS ALREADY VALID STANDS (spec 8). What is
+            # recorded is that the trace did not finish, and why -- a
+            # deadline reads the same way here as a malformed file does.
+            trace["status"] = ("incomplete: stopped at the attempt's total "
+                               "limit" if "DeadlineExceeded" in (why or "")
+                               else "not-normalized")
             trace["reason"] = why
         else:
             broken = contract.validate_trace(normalized)

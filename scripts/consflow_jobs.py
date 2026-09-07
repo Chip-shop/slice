@@ -59,15 +59,18 @@ jobs and the skipped entries.
 """
 
 import argparse
-import hashlib
 import json
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import consflow_contract as contract
+# ONE PARSER, imported by the generator that writes Jobs and by the adapter
+# that runs them. A second copy is a second thing that can be wrong about the
+# same file format (review R9).
+from consflow_product import (clock_model_of, parse_product,     # noqa: F401
+                              reset_of, sha256, sha256_text)
 
 SCHEMA = contract.JOB_SCHEMA
 GENERATOR = "scripts/consflow_jobs.py"
@@ -78,144 +81,6 @@ DEFAULT_METHOD = {"sby": "smtbmc", "ebmc": "k-induction", "fake": "smtbmc"}
 DEFAULT_SOLVER = {"sby": "boolector", "ebmc": "builtin", "fake": "boolector"}
 # Methods that drive their own engine and accept no separate solver.
 SOLVERLESS = ("abc pdr", "aig", "bdd")
-
-# The product's own header and entry lines. These are the shapes broadcast D5
-# writes; a change there has to change here, which is why the check reads a
-# real product rather than a fixture.
-HEADER = {
-    "module": re.compile(r"^// module:\s+(\S+)", re.M),
-    "instance": re.compile(r"^// instance:\s+(\S+)", re.M),
-    "boundary": re.compile(r"^// boundary:\s+(\S+)(?:\s+\((.*)\))?\s*$", re.M),
-    "depth": re.compile(r"^// depth:\s+(\d+)", re.M),
-    "binary": re.compile(r"^// binary:\s+([0-9a-f]{64})", re.M),
-}
-WRAPPER = re.compile(r"^module\s+(\w+)\s*\(", re.M)
-# The entry's first line. The body is read by scanning to the closing `);',
-# not by a regex: a property is pretty-printed over as many lines as it needs
-# and the last one carries the `);' with it, which no single pattern reads
-# without also swallowing the next entry.
-ENTRY_HEAD = re.compile(
-    r"^  (?P<label>\w+):\s+(?P<keyword>assert|assume)\s+property\s+"
-    r"\(@\((?P<edge>posedge|negedge)\s+(?P<clock>\w+)\)\s*$")
-DERIVED = re.compile(r"^  // premise:\s+(.*)$", re.M)
-
-
-def sha256(path):
-    if not path or not os.path.exists(path):
-        return None
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 16), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def comment_field(comments, name):
-    match = re.search(r"^  // %s:\s*(.*)$" % re.escape(name), comments, re.M)
-    return match.group(1).strip() if match else None
-
-
-def route_pairs(comments):
-    """The `//   a -> b' lines under a `route:' line, in order."""
-    return re.findall(r"^  //   (\S+ -> \S+)$", comments, re.M)
-
-
-def parse_product(path):
-    text = open(path).read()
-    head = {}
-    for name, pattern in HEADER.items():
-        match = pattern.search(text)
-        head[name] = match.group(1) if match else None
-    boundary = HEADER["boundary"].search(text)
-    head["boundary_spec"] = boundary.group(2) if boundary and boundary.group(2) else None
-    wrapper = WRAPPER.search(text)
-    head["wrapper"] = wrapper.group(1) if wrapper else None
-    head["derived_premises"] = DERIVED.findall(text)
-
-    entries = []
-    lines = text.splitlines()
-    comments = []
-    index = 0
-    while index < len(lines):
-        line = lines[index]
-        if line.lstrip().startswith("//"):
-            comments.append(line)
-            index += 1
-            continue
-        match = ENTRY_HEAD.match(line)
-        if match is None:
-            if not line.strip():
-                pass          # a blank line does not end the comment block
-            else:
-                comments = []  # any other code line does
-            index += 1
-            continue
-        body = []
-        index += 1
-        while index < len(lines):
-            body.append(lines[index])
-            if lines[index].rstrip().endswith(");"):
-                index += 1
-                break
-            index += 1
-        block = "\n".join(comments)
-        text_of = " ".join(" ".join(body).split())
-        entries.append({
-            "label": match.group("label"),
-            "keyword": match.group("keyword"),
-            "clock": match.group("clock"),
-            "clock_edge": match.group("edge"),
-            # The sentence as the file states it, minus the closing `);'.
-            "body": text_of[:-2].strip() if text_of.endswith(");") else text_of,
-            "source_entry": comment_field(block, "from"),
-            "route": comment_field(block, "route"),
-            "route_pairs": route_pairs(block),
-            "arrival": comment_field(block, "arrival"),
-            "premises": (comment_field(block, "premises") or "").split(),
-            "proof": comment_field(block, "proof"),
-        })
-        comments = []
-    return head, entries
-
-
-def reset_of(head, entries):
-    """The reset the product states, from the derived-premise line.
-
-    Read, not guessed: the line is written by prove::environment() and names
-    the boundary entry it came from. When there is none the field says so
-    rather than naming a signal nobody stated.
-    """
-    for line in head["derived_premises"]:
-        match = re.search(r"reset asserted at the initial instant, from `(\S+)'", line)
-        if match:
-            return {"kind": "reset-contract", "source_entry": match.group(1),
-                    "initial_state": "reset-asserted-at-0", "text": line}
-    # NOT `none'. The product states a reset contract or it states nothing;
-    # it never states that there is no reset. `not-provided' is the fact,
-    # and the model that follows from it is an unconstrained initial state.
-    return {"kind": "not-provided", "source_entry": None,
-            "initial_state": "unconstrained", "text": None}
-
-
-def clock_model_of(entry, assumes):
-    """What the product DECLARES about clocks at this target.
-
-    The target sentence names one clock; each premise the target carries
-    names its own. When they agree the Job says so and gives U3 the single
-    clock it needs for a sampling relation. When they disagree the Job says
-    that instead. Nothing here is inferred from a waveform.
-    """
-    clocks = {entry["clock"]}
-    for label in entry["premises"]:
-        assume = assumes.get(label)
-        if assume:
-            clocks.add(assume["clock"])
-    clocks.discard(None)
-    if not clocks:
-        return "not-provided"
-    return "single-declared-clock" if len(clocks) == 1 \
-        else "multiple-declared-clocks"
-
 
 def engine_config(args):
     """The engine block, every field explicit, and what was filled in."""
@@ -347,7 +212,7 @@ def jobs_for_product(path, args):
                 "module": head["module"],
                 "top": head["wrapper"],
                 "sentence": entry["body"],
-                "sentence_sha256": contract.sha256_text(entry["body"]),
+                "sentence_sha256": sha256_text(entry["body"]),
             },
             "inputs": inputs_for(path, args),
             "frontend": {

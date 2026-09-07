@@ -10,6 +10,19 @@ system-wide, so an absolute value on it means the same instant in the adapter
 and in the helper it starts -- which is what lets both of them share ONE
 cleanup deadline instead of each restarting its own window.
 
+TWO DEADLINES, NOT ONE (review R10).  The WORK deadline is `t0 + timeout_s'
+and it covers everything: reading, validation, snapshotting, compiling, every
+rung, the audit and normalization.  The CLEANUP deadline is latched at the
+instant work is stopped, and the margin runs from there -- so the window pays
+for TERM, KILL, reaping and the minimum Result write, and never becomes extra
+solver time.  It is latched once so that neither the adapter nor the helper
+can restart it, and every reaper, grace period included, stops at it.
+
+Long operations check the work deadline WHILE THEY RUN.  A copy that hashes
+two hundred megabytes and a normalizer that walks a long trace both call
+`checkpoint()' as they go, and raise `DeadlineExceeded' where they are rather
+than discovering afterwards that the budget went twenty seconds ago.
+
 THE BUDGET IS OPTIONAL.  `timeout_s = null' means there is no total deadline:
 no fabricated one, no fallback to 60 seconds, no `timeout x rungs'.  A stage
 cap is a separate, independent limit.  When a rung starts, its cap is the
@@ -49,6 +62,53 @@ def now():
     return time.clock_gettime(CLOCK)
 
 
+class DeadlineExceeded(Exception):
+    """The work deadline passed while this phase was running."""
+
+    def __init__(self, phase, over_s):
+        Exception.__init__(
+            self, "the attempt's total limit passed during %s, by %.3fs"
+                  % (phase, over_s))
+        self.phase = phase
+        self.over_s = over_s
+
+
+# TEST INSTRUMENTATION, and nothing else. `CONSFLOW_TEST_STALL' names phases
+# and how long to hold them open, e.g. `snapshot:3,normalize:3'. It is read
+# once, it is a no-op when unset, and the only thing it can do when set is
+# make a phase take longer -- which is what a check needs in order to
+# interrupt one. A5/A4(d) ask for controlled blocking in the snapshot, the
+# audit and the normalization; the alternative was a two-hundred-megabyte
+# fixture whose timing depends on the disk.
+_STALLS = {}
+for _entry in os.environ.get("CONSFLOW_TEST_STALL", "").split(","):
+    if ":" in _entry:
+        _name, _, _seconds = _entry.partition(":")
+        try:
+            _STALLS[_name.strip()] = float(_seconds)
+        except ValueError:
+            pass
+
+
+def stall_for(phase, expired):
+    """Hold `phase' open for its configured stall. True when `expired' fired.
+
+    TEST INSTRUMENTATION. It never shortens anything and never runs at all
+    unless CONSFLOW_TEST_STALL names the phase; what it buys is a phase long
+    enough for a deadline to land in the middle of it, which is what A4(d)
+    asks a check to demonstrate.
+    """
+    seconds = _STALLS.get(phase)
+    if not seconds:
+        return False
+    end = now() + seconds
+    while now() < end:
+        if expired():
+            return True
+        time.sleep(0.02)
+    return expired()
+
+
 class Budget:
     """One attempt's clock. `total_s' may be None, and that is a real state."""
 
@@ -57,6 +117,8 @@ class Budget:
         self.total_s = None if total_s is None else float(total_s)
         self.cleanup_margin_s = float(cleanup_margin_s)
         self.deadline = None if self.total_s is None else t0 + self.total_s
+        # Latched the first time work is stopped, never recomputed.
+        self._cleanup_deadline = None
 
     def elapsed(self):
         return now() - self.t0
@@ -82,17 +144,50 @@ class Budget:
                   if limit is not None]
         return min(limits) if limits else None
 
-    def cleanup_deadline(self):
-        """The absolute instant cleanup must be finished by.
+    def begin_cleanup(self):
+        """Latch the cleanup window at THIS instant, and return its end.
 
-        One window per attempt, shared with the helper through the control
-        file, so neither side restarts it. When a total deadline exists,
-        cleanup may not run past it plus the margin.
+        The margin pays for TERM, KILL, reaping and the minimum Result
+        write, counted from the moment work stopped. Calling this again
+        returns the same instant: a window that restarts every time somebody
+        asks for it is not a window (spec 6.1, review R10).
+        """
+        if self._cleanup_deadline is None:
+            self._cleanup_deadline = now() + self.cleanup_margin_s
+        return self._cleanup_deadline
+
+    def cleanup_deadline(self):
+        """The attempt's window: latched, and latching it now if work stops now."""
+        return self.begin_cleanup()
+
+    def stage_cleanup_deadline(self):
+        """A window for reaping ONE rung, when the ladder is going to continue.
+
+        Not latched: a rung that hits its own cap while the attempt still has
+        budget is not the attempt ending, and reusing the attempt's window
+        for it would either extend that window or hand the rung an instant
+        that has already passed. It is still bounded by the margin, and once
+        the attempt's window IS latched, by that.
         """
         latest = now() + self.cleanup_margin_s
-        if self.deadline is not None:
-            latest = min(latest, self.deadline + self.cleanup_margin_s)
+        if self._cleanup_deadline is not None:
+            latest = min(latest, self._cleanup_deadline)
         return latest
+
+    def checkpoint(self, phase):
+        """Stop HERE if the work deadline has gone. Called inside long loops.
+
+        Raising is the point: a phase that discovers afterwards that it ran
+        twenty seconds past the budget has already spent them.
+        """
+        stall_for(phase, lambda: False if self.remaining() is None
+                  else self.remaining() <= 0)
+        self._raise_if_expired(phase)
+
+    def _raise_if_expired(self, phase):
+        remaining = self.remaining()
+        if remaining is not None and remaining <= 0:
+            raise DeadlineExceeded(phase, -remaining)
 
 
 # ---------------------------------------------------------------------------
@@ -197,9 +292,10 @@ def reap_session(sid, cleanup_deadline, skip_pid=None):
         except OSError:
             pass
 
-    # A short grace for the kernel to finish the KILLs, bounded so that a
-    # cleanup window cannot be extended indefinitely by a stuck process.
-    grace = now() + 0.5
+    # A short grace for the kernel to finish the KILLs, AND NOT PAST THE
+    # CLEANUP DEADLINE (review R10): a reaper that adds half a second of its
+    # own to an absolute window is not stopping where its name says it does.
+    grace = min(now() + 0.5, cleanup_deadline)
     while now() < grace:
         if not session_members(sid, skip_pid):
             break
@@ -245,7 +341,9 @@ class Supervisor:
         """Reap the whole session this process leads, then collect it."""
         record = reap_session(proc.pid, cleanup_deadline)
         try:
-            proc.wait(timeout=max(0.1, cleanup_deadline - now() + 0.5))
+            # BOUNDED BY THE SAME INSTANT. The half second this used to add
+            # was half a second past the window it was told to stop at.
+            proc.wait(timeout=max(0.0, cleanup_deadline - now()))
         except subprocess.TimeoutExpired:
             record["status"] = "incomplete: the direct child did not exit"
         self.reaped.append(record)

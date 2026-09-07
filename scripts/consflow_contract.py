@@ -194,6 +194,10 @@ RESULT_FIELDS = [
     f("verified_inputs", "array", True, items=VERIFIED_INPUT_FIELDS),
 
     f("target", "object", True, free=True),
+    # WHAT THE COMPILED PRODUCT ITSELF SAYS, verified against the Job before
+    # any backend started (review R9). null only when no product was ever
+    # read -- a request refused before the snapshot, say.
+    f("product", "object", True, free=True),
     f("premises", "array", True, free_items=True),
     f("config.requested", "object", True, free=True),
     f("config.effective", "object", True, free=True),
@@ -534,7 +538,27 @@ def _job_invariants(job):
         errors.append(_err("setup.reset.text",
                            "a reset-contract must carry the stated text"))
 
+    # THE INCLUDE SEARCH ORDER IS PART OF THE QUESTION (review R11). A
+    # relative or `..' directory means whatever the adapter's working
+    # directory happened to be, so the same Job would compile a different
+    # set of headers depending on where it was run from. It is refused
+    # here, before canonicalization, rather than quietly rewritten later.
     order = job["frontend"]["include_order"]
+    for index, directory in enumerate(order):
+        here = "frontend.include_order[%d]" % index
+        if not os.path.isabs(directory):
+            errors.append(_err(here, "must be an absolute path; %r depends "
+                                     "on the caller's working directory"
+                               % directory))
+        elif os.path.normpath(directory) != directory:
+            errors.append(_err(here,
+                               "must be normalized (no `.', `..' or doubled "
+                               "separators): %r" % directory))
+    if len(set(order)) != len(order):
+        errors.append(_err("frontend.include_order",
+                           "the search order must not repeat a directory: %s"
+                           % ", ".join(order)))
+
     roles = {}
     for index, entry in enumerate(job["inputs"]):
         roles[entry["role"]] = roles.get(entry["role"], 0) + 1
@@ -554,6 +578,17 @@ def _job_invariants(job):
                 errors.append(_err(here + ".include_dir_index",
                                    "%d is past frontend.include_order (%d "
                                    "entries)" % (index_of, len(order))))
+            elif os.path.isabs(entry["path"]):
+                # AND THE FILE HAS TO BE WHERE IT SAYS IT IS. An index that
+                # merely points at an existing row proves nothing about
+                # which directory the header resolves under.
+                directory = order[index_of]
+                if not entry["path"].startswith(directory.rstrip(os.sep)
+                                                + os.sep):
+                    errors.append(_err(
+                        here + ".include_dir_index",
+                        "names %r, and %r is not under it"
+                        % (directory, entry["path"])))
     if roles.get("product", 0) != 1:
         errors.append(_err("inputs",
                            "exactly one input has role `product', found %d"
@@ -738,7 +773,29 @@ class SnapshotError(Exception):
         self.text = text
 
 
-def _publish_snapshot(source, digest, store):
+def _copy_and_hash(source, target, checkpoint):
+    """Copy in blocks, hashing as it goes, checking the deadline as it goes.
+
+    One read rather than two, and -- the point for review R10 -- a long copy
+    stops at the work deadline where it is instead of discovering afterwards
+    that it spent the whole budget.
+    """
+    hasher = hashlib.sha256()
+    with open(source, "rb") as reading, open(target, "wb") as writing:
+        while True:
+            if checkpoint is not None:
+                checkpoint("snapshot")
+            block = reading.read(1 << 20)
+            if not block:
+                break
+            hasher.update(block)
+            writing.write(block)
+        writing.flush()
+        os.fsync(writing.fileno())
+    return hasher.hexdigest()
+
+
+def _publish_snapshot(source, digest, store, checkpoint=None):
     """`store/<sha256>/<basename>', content verified AFTER the copy.
 
     Hashing the source and then trusting the copy checks the wrong bytes: the
@@ -760,8 +817,14 @@ def _publish_snapshot(source, digest, store):
     os.makedirs(directory, exist_ok=True)
     temporary = os.path.join(directory, ".%s.%d.part"
                              % (os.path.basename(source), os.getpid()))
-    shutil.copyfile(source, temporary)
-    copied = sha256_file(temporary)
+    try:
+        copied = _copy_and_hash(source, temporary, checkpoint)
+    except BaseException:
+        # Including a deadline: a half-written entry must not be left where
+        # the next attempt would find it and trust the name.
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
     if copied != digest:
         os.unlink(temporary)
         raise SnapshotError(
@@ -788,7 +851,7 @@ def _link_or_copy(snapshot, target):
         shutil.copyfile(snapshot, target)
 
 
-def snapshot_inputs(job, root, attempt_dir):
+def snapshot_inputs(job, root, attempt_dir, checkpoint=None):
     """Bind every compile input to verified content, and lay out a run tree.
 
     Returns (verified_inputs, view). `view' is what the backends compile:
@@ -804,16 +867,27 @@ def snapshot_inputs(job, root, attempt_dir):
     relative name: flattening the files into content-addressed basenames
     would resolve a different set of files, or none.
 
-    Raises SnapshotError for content that cannot be bound, and ContractError
-    for a reference this adapter does not support.
+    `checkpoint(phase)' is called as the copy runs, so that a long snapshot
+    stops at the attempt's work deadline rather than after it (review R10).
+
+    Raises SnapshotError for content that cannot be bound, ContractError for
+    a reference this adapter does not support, and whatever `checkpoint'
+    raises when the deadline has gone.
     """
     paths = [entry["path"] for entry in job["inputs"]]
-    include_order = [os.path.normpath(os.path.abspath(d))
-                     for d in job["frontend"]["include_order"]]
+    # TAKEN AS WRITTEN, not canonicalized (review R11). `abspath' here would
+    # make the `isabs' check below vacuous and would resolve a relative
+    # directory against whatever cwd this process happens to have. The
+    # contract already refuses anything that is not absolute and normalized,
+    # so by this point there is nothing left to fix up.
+    include_order = list(job["frontend"]["include_order"])
     for directory in include_order:
-        if not os.path.isabs(directory):
-            raise ContractError("include directory %r is not absolute"
-                                % directory)
+        if not os.path.isabs(directory) or \
+                os.path.normpath(directory) != directory:
+            raise ContractError(
+                "include directory %r is not an absolute normalized path; "
+                "this adapter does not resolve it against its own working "
+                "directory" % directory)
     for path in paths:
         if not os.path.isabs(path) or os.path.normpath(path) != path:
             raise ContractError(
@@ -834,7 +908,8 @@ def snapshot_inputs(job, root, attempt_dir):
         if not os.path.exists(source):
             raise SnapshotError("input-missing",
                                 "%s does not exist" % source)
-        snapshot = _publish_snapshot(source, entry["sha256"], store)
+        snapshot = _publish_snapshot(source, entry["sha256"], store,
+                                     checkpoint)
         execution = os.path.join(exec_root, os.path.relpath(source, common))
         _link_or_copy(snapshot, execution)
         verified.append({"role": entry["role"], "original_path": source,

@@ -57,10 +57,16 @@ def version(oss_bin):
 
 
 def write_control(path, budget):
-    """The one window both processes read. Absolute instants, not durations."""
+    """The one window both processes read. Absolute instants, not durations.
+
+    The cleanup deadline is NOT latched here: work has not stopped yet, and a
+    window that starts when the file is written is a window the solver spends
+    (review R10). Until `request_stop', the helper only learns the work
+    deadline and how long the margin will be when it comes.
+    """
     document = {
         "deadline_monotonic": budget.deadline,
-        "cleanup_deadline_monotonic": budget.cleanup_deadline(),
+        "cleanup_deadline_monotonic": None,
         "cleanup_margin_s": budget.cleanup_margin_s,
         "stop": False,
     }
@@ -77,7 +83,9 @@ def request_stop(path, budget):
     except (OSError, ValueError):
         document = {}
     document["stop"] = True
-    document["cleanup_deadline_monotonic"] = budget.cleanup_deadline()
+    # LATCHED HERE, at the instant work stops. Both processes then reap
+    # against the same absolute instant, and neither restarts it.
+    document["cleanup_deadline_monotonic"] = budget.begin_cleanup()
     with open(path, "w") as handle:
         json.dump(document, handle, indent=1)
     return document["cleanup_deadline_monotonic"]
@@ -99,8 +107,8 @@ def _stage_peaks(cell):
 
 def _stage_records(cell):
     keys = ("stage", "mode", "depth", "status", "engines", "wall_limit_s",
-            "remaining_at_start_s", "wall_s", "reason", "reaped",
-            "engine_detail")
+            "sby_timeout_s", "remaining_at_start_s", "wall_s", "solving_s",
+            "cleanup_s", "reason", "reaped", "engine_detail")
     return [{key: stage.get(key) for key in keys}
             for stage in cell.get("stages", [])]
 
@@ -202,13 +210,15 @@ def run(context):
     with open(stdout_path, "w") as out, open(stderr_path, "w") as err:
         proc = context.supervisor.spawn(command, stdout=out, stderr=err,
                                         cwd=os.path.dirname(HELPER))
-        # The helper needs its own cleanup window on top of the attempt's
-        # budget, so that it can reap its rung and write the cell record
-        # instead of being killed mid-write.
-        remaining = context.budget.remaining()
-        cap = (None if remaining is None
-               else max(0.5, remaining + context.budget.cleanup_margin_s))
-        returncode, timed_out = context.supervisor.wait(proc, cap)
+        # THE WAIT ENDS AT THE WORK DEADLINE (review R10). Wave 2's first
+        # cut waited `remaining + cleanup_margin', so the margin -- which
+        # the spec reserves for TERM, KILL, reaping and the minimum Result
+        # write -- was handed to the solver before anybody asked it to stop.
+        # The helper's own room to write its cell record comes out of the
+        # cleanup window that `request_stop' latches below, which is what
+        # that window is for.
+        returncode, timed_out = context.supervisor.wait(
+            proc, context.budget.remaining())
 
     reaped = None
     if timed_out:
@@ -248,6 +258,27 @@ def run(context):
     )
 
     if timed_out:
+        # A REFUTATION WHOSE AUDIT WAS CUT OFF is not a timeout with nothing
+        # in it: the engine produced a counterexample and the check that
+        # would let it be published did not finish. Reporting it as
+        # `refuted-unaudited' keeps the engine's own result in the record and
+        # still refuses to publish the verdict (spec 8, review R10).
+        audit = cell.get("premise_audit") or {}
+        stages = cell.get("stages") or []
+        refuted = any(stage.get("status") == "FAIL" for stage in stages)
+        if refuted and audit and not audit.get("checked"):
+            return RawOutcome(
+                status="refuted-unaudited", adapter_status="deadline",
+                detail="the engine found a counterexample and the attempt's "
+                       "total limit passed before its premise audit "
+                       "finished: %s" % (audit.get("detail") or "no detail"),
+                premise_audit=audit,
+                elapsed_s={"prepare": round(prepared - started, 3),
+                           "total": round(time.time() - started, 3)},
+                extra={"engines_line": line,
+                       "stage_records": _stage_records(cell),
+                       "reaped": reaped, "method": engine["method"]},
+                **common)
         return RawOutcome(
             status="adapter-timeout", adapter_status="deadline",
             detail="the attempt's total limit passed while the sby helper "

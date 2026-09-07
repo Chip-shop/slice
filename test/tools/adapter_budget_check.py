@@ -276,6 +276,119 @@ def main():
         check(not att.session_members(early.pid),
               "either way nothing of that attempt is still running")
 
+        print("== G. the deadline lands INSIDE a long operation (A4(d))")
+        # CONSFLOW_TEST_STALL is test instrumentation in the production code:
+        # it holds a named phase open long enough for a deadline to land in
+        # the middle of it, and it does nothing at all when unset. The
+        # alternative was a fixture whose timing depends on the disk.
+        margin = 2.0
+        # THE BUDGETS HERE ARE COMFORTABLY LARGER THAN PROCESS START-UP and
+        # the stalls are several times the budgets. That is what makes the
+        # time bound below a real assertion under load: `elapsed <= budget +
+        # margin' against a stall five times the budget says the deadline cut
+        # the operation short, and it does not become a statement about how
+        # busy the machine was when the interpreter started.
+        path = retune(base, work, "stall-snapshot", timeout_s=6.0,
+                      ladder=[["r1", "bmc", DEEP, None]])
+        started = time.monotonic()
+        _, snap = adapt(path, os.path.join(work, "stall-snapshot"),
+                        env={"CONSFLOW_TEST_STALL": "snapshot:30"})
+        wall = time.monotonic() - started
+        check(snap["outcome"] == "not-run" and snap["verdict"] is None,
+              "a snapshot cut off by the deadline is not-run with no verdict")
+        check(snap["reason"]["code"] == "budget-gone-before-launch",
+              "and says the budget went before any engine started")
+        check("during snapshot" in (snap["reason"]["text"] or ""),
+              "naming the phase it stopped in: %r"
+              % (snap["reason"]["text"] or "")[:70])
+        check(snap["timing"]["elapsed_s"] <= 6.0 + margin,
+              "it stopped IN the operation, not after it: %.3fs elapsed "
+              "against a 6s budget and a 30s stall"
+              % snap["timing"]["elapsed_s"])
+        check(wall <= 6.0 + margin + 4,
+              "and the process came back with it: %.1fs" % wall)
+        check(snap["toolchain"]["commands"] == [],
+              "no engine was started")
+
+        # p_stream_sets is the refuting target, so there is a trace to
+        # normalize; the stall then holds the normalizer open past the limit.
+        refuting = retune(jobs["p_stream_sets"], work, "stall-normalize-2",
+                          timeout_s=8.0,
+                          ladder=[["prove_d5", "prove", 5, None]])
+        started = time.monotonic()
+        _, norm = adapt(refuting, os.path.join(work, "stall-normalize"),
+                        env={"CONSFLOW_TEST_STALL": "normalize:40"})
+        wall = time.monotonic() - started
+        check(norm["outcome"] == "completed" and norm["verdict"] == "refuted",
+              "a verdict that was already valid SURVIVES a normalizer the "
+              "deadline cut off (%s/%s)" % (norm["outcome"], norm["verdict"]))
+        check(norm["trace"]["status"].startswith("incomplete"),
+              "and the trace says it did not finish: %r"
+              % norm["trace"]["status"])
+        check("DeadlineExceeded" in (norm["trace"]["reason"] or ""),
+              "with the deadline as the reason: %r"
+              % (norm["trace"]["reason"] or "")[:70])
+        check(norm["trace"]["raw"] and norm["trace"]["normalized"] is None,
+              "the raw counterexample is kept and no half-written normalized "
+              "trace was published")
+        check(norm["timing"]["elapsed_s"] <= 8.0 + margin,
+              "the whole attempt is the budget plus one margin, against a "
+              "40s stall: %.3fs" % norm["timing"]["elapsed_s"])
+
+        started = time.monotonic()
+        _, audit = adapt(refuting, os.path.join(work, "stall-audit"),
+                         env={"CONSFLOW_TEST_STALL": "audit:40"})
+        check(audit["outcome"] == "completed" and audit["verdict"] == "unknown",
+              "a refutation whose premise audit the deadline cut off is "
+              "unknown, NOT refuted (%s/%s)"
+              % (audit["outcome"], audit["verdict"]))
+        check(audit["evidence"]["raw_status"] in ("refuted-unaudited",
+                                                  "adapter-timeout"),
+              "the engine's own word is kept: %r"
+              % audit["evidence"]["raw_status"])
+        check(audit["timing"]["elapsed_s"] <= 8.0 + margin,
+              "and it stopped at the budget plus one margin, against a 40s "
+              "stall: %.3fs" % audit["timing"]["elapsed_s"])
+
+        print("== H. a sub-second cap is a sub-second cap (R10)")
+        path = retune(base, work, "subsecond", timeout_s=None,
+                      ladder=[["tiny", "bmc", DEEP, 0.4]])
+        _, tiny = adapt(path, os.path.join(work, "subsecond"))
+        stage = tiny["timing"]["stages"][0]
+        check(abs(stage["wall_limit_s"] - 0.4) < 1e-6,
+              "the rung's cap is the number the Job wrote, not an integer it "
+              "was rounded to: %r" % stage["wall_limit_s"])
+        check(stage["sby_timeout_s"] == 1,
+              "the .sby file still gets whole seconds -- its option takes "
+              "them -- but only as an engine-internal guard: %r"
+              % stage["sby_timeout_s"])
+        check(stage["solving_s"] is not None and stage["solving_s"] <= 1.0,
+              "and the SOLVING stopped at the real cap, not at the rounded "
+              "one: %.3fs" % (stage["solving_s"] or -1))
+        check(stage["cleanup_s"] is not None,
+              "with the cleanup counted separately, so `wall_s' is not read "
+              "as solver time: solving %.3fs + cleanup %.3fs = %.3fs"
+              % (stage["solving_s"], stage["cleanup_s"], stage["wall_s"]))
+        check((stage["reaped"] or {}).get("survivors") == [],
+              "and nothing survived that cap")
+
+        print("== I. nothing is still solving after the deadline")
+        path = retune(base, work, "after", timeout_s=6.0,
+                      ladder=[["r1", "bmc", DEEP, None]])
+        runner = launch(path, os.path.join(work, "after"))
+        sid = backend_session(runner.pid)
+        runner.wait(timeout=120)
+        check(sid is None or att.session_members(sid) == [],
+              "no solver of that attempt is alive once the Result is written")
+        done = result_of(os.path.join(work, "after"))
+        check(done["timing"]["elapsed_s"] <= 6.0 + margin,
+              "and it took its budget plus one margin: %.3fs"
+              % done["timing"]["elapsed_s"])
+        check(done["timing"]["cleanup"]["s"] is None or
+              done["timing"]["cleanup"]["s"] <= margin + 0.5,
+              "the cleanup itself fitted the margin: %s"
+              % done["timing"]["cleanup"]["s"])
+
     return report.finish()
 
 

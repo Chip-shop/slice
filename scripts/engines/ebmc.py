@@ -78,10 +78,23 @@ PROOF_VIA_BOUND = re.compile(r"PROVED up to bound (\d+)")
 REFUTED_BOUND = re.compile(r"REFUTED up to bound (\d+)")
 
 
-def version():
+def version(budget=None):
+    """The binary's own version string, inside the attempt's budget.
+
+    A metadata probe is work like any other (review R10): a fixed 60-second
+    timeout on it is 60 seconds the total limit never authorised. When the
+    budget has already gone, the probe is skipped and says so rather than
+    running anyway.
+    """
+    patience = 60.0
+    if budget is not None and budget.deadline is not None:
+        remaining = budget.remaining()
+        if remaining is not None and remaining <= 0:
+            return "not probed: the attempt's total limit had passed"
+        patience = min(patience, max(0.1, remaining))
     try:
         done = subprocess.run([BINARY, "--version"], capture_output=True,
-                              text=True, timeout=60)
+                              text=True, timeout=patience)
         return (done.stdout or done.stderr).strip().splitlines()[0]
     except Exception as exc:                             # noqa: BLE001
         return "unavailable: %s" % exc
@@ -225,8 +238,10 @@ def run(context):
                 env=environment, preexec_fn=child_limits)
             returncode, rung_timed_out = context.supervisor.wait(proc, cap)
         if rung_timed_out:
+            # A RUNG'S WINDOW, not the attempt's: the ladder may still have
+            # budget and go on to the next rung.
             reaped = context.supervisor.cancel(
-                proc, context.budget.cleanup_deadline())
+                proc, context.budget.stage_cleanup_deadline())
         elapsed = round(time.monotonic() - rung_started, 3)
 
         peak = peak_from_time_file(time_path)
@@ -269,7 +284,7 @@ def run(context):
         log_paths=logs,
         requested_solver=solver,
         effective_solver=solver,
-        engine_version=version(),
+        engine_version=version(context.budget),
         started_at=_iso(started), finished_at=_iso(time.time()),
         limits=_limits(job, memory_bytes, address_space),
         peak_memory=best_peak(peaks),

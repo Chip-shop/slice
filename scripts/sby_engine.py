@@ -88,6 +88,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 import re
 import resource
@@ -103,7 +104,7 @@ from pathlib import Path
 # is the same in all three cases. Nothing else in this file changes for a
 # caller that does not ask to be supervised.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from engines.attempt import now as mono, reap_session   # noqa: E402
+from engines.attempt import now as mono, reap_session, stall_for  # noqa: E402
 
 DEFAULT_OSS_CAD_BIN = Path.home() / ".local/oss-cad-suite/bin"
 
@@ -897,6 +898,29 @@ def engine_detail(output: str, mode: str, depth: int,
 STOP_REQUESTED = {"stop": False, "signal": None}
 
 
+class Interrupted(Exception):
+    """The attempt's total limit passed, or a stop was requested, mid-phase."""
+
+
+def phase_checkpoint(request: dict, phase: str) -> None:
+    """Stop HERE if the work deadline has gone (review R10).
+
+    The audit is work like a rung is work, and the spec's cleanup window may
+    not be spent on it. `stall_for' is the same test instrumentation the
+    adapter uses and is a no-op unless CONSFLOW_TEST_STALL names this phase.
+    """
+    def expired():
+        if STOP_REQUESTED["stop"]:
+            return True
+        remaining = budget_remaining(request)
+        return remaining is not None and remaining <= 0
+
+    if stall_for(phase, expired):
+        raise Interrupted(phase)
+    if expired():
+        raise Interrupted(phase)
+
+
 def read_control(request: dict) -> dict:
     path = request.get("control")
     if not path or not os.path.exists(path):
@@ -926,13 +950,19 @@ def cleanup_deadline(request: dict) -> float:
     return mono() + float(request.get("cleanup_margin_s", 2.0))
 
 
-def stage_cap(request: dict, stage) -> "int | None":
+def stage_cap(request: dict, stage, supervised: bool = False):
     """The smallest limit that exists for this rung, or None if none does.
 
     Three sources, and only the ones that are actually set:
       * the rung's own `cap_s', the fourth element of a wave 2 stage;
       * what is left of the attempt's total limit, when one was configured;
       * `wall_limit_s', which is what every wave 1 caller passes.
+
+    SUPERVISED RUNS GET THE EXACT NUMBER, as a float. Wave 2's first cut
+    returned `max(1, int(min(limits)))', which rounded a remaining 0.1s UP to
+    a whole second and handed the solver time the budget did not have (review
+    R10). A wave 1 caller still gets the integer it has always got, because
+    it is also still on the wave 1 waiting and cancellation path.
     """
     limits = []
     if len(stage) > 3 and stage[3] is not None:
@@ -944,7 +974,23 @@ def stage_cap(request: dict, stage) -> "int | None":
         limits.append(float(request["wall_limit_s"]))
     if not limits:
         return None
-    return max(1, int(min(limits)))
+    smallest = min(limits)
+    if supervised:
+        return max(0.0, smallest)
+    return max(1, int(smallest))
+
+
+def sby_timeout(cap):
+    """The integer `timeout' the .sby file takes, or None for no line.
+
+    sby's option is whole seconds, so a fractional cap has to round SOMEWHERE
+    for the file. It rounds up, and it is an ENGINE-INTERNAL GUARD only: the
+    helper stops the rung at the real cap, so rounding up here cannot buy
+    solving time (review R10).
+    """
+    if cap is None:
+        return None
+    return max(1, int(math.ceil(cap)))
 
 
 def cancel_stage(proc, request: dict, supervised: bool):
@@ -1004,12 +1050,13 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
     # static `wall_remaining_s' out of the request and never decremented it,
     # so three rungs each got the full number and a 60-second attempt could
     # solve for 180.
-    wall = stage_cap(request, stage)
+    wall = stage_cap(request, stage, supervised)
     engines = request.get("engines") or DEFAULT_ENGINES
     remaining_at_start = budget_remaining(request)
     if remaining_at_start is not None:
         remaining_at_start = round(remaining_at_start, 3)
-    config = write_sby(cell_dir, module, read_design, stage, wall, engines)
+    config = write_sby(cell_dir, module, read_design, stage,
+                       sby_timeout(wall), engines)
     work = cell_dir / (name + ".work")
     stdout_path = cell_dir / (name + ".stdout")
     time_path = cell_dir / (name + ".time")
@@ -1032,14 +1079,28 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
                 int(request["address_space_bytes"]), supervised),
         )
         reaped = None
+        # THE WAIT IS THE CAP, under supervision. `wall + 30' was thirty
+        # seconds of solving past a deadline that had already passed (review
+        # R10); it survives only for the wave 1 callers, whose single number
+        # is a stage cap and nothing else.
+        patience = (None if wall is None
+                    else (wall if supervised else wall + 30))
+        cancel_started = None
         try:
-            rc = proc.wait(timeout=None if wall is None else wall + 30)
+            rc = proc.wait(timeout=patience)
         except subprocess.TimeoutExpired:
             external_timeout = True
+            cancel_started = time.monotonic()
             rc, reaped = cancel_stage(proc, request, supervised)
         if supervised and STOP_REQUESTED["stop"] and rc is None:
+            cancel_started = cancel_started or time.monotonic()
             rc, reaped = cancel_stage(proc, request, supervised)
     elapsed = round(time.monotonic() - t0, 3)
+    # SOLVING AND CLEANING UP, SEPARATELY. A rung capped at 0.4s whose
+    # `wall_s' reads 2.4 has not solved for 2.4 seconds; two seconds of that
+    # is the cleanup window, and a reader has to be able to tell (spec 6.1).
+    cleanup_s = (None if cancel_started is None
+                 else round(time.monotonic() - cancel_started, 3))
     status_file = work / "status"
     raw = status_file.read_text(errors="replace").strip() if status_file.exists() else ""
     output = stdout_path.read_text(errors="replace")
@@ -1067,7 +1128,11 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
         "engine_detail": engine_detail(output, mode, depth, engines),
         "config": str(config),
         "engines": engines,
-        "wall_limit_s": wall,
+        "wall_limit_s": (round(wall, 3) if isinstance(wall, float) else wall),
+        "sby_timeout_s": sby_timeout(wall),
+        "cleanup_s": cleanup_s,
+        "solving_s": (elapsed if cleanup_s is None
+                      else round(elapsed - cleanup_s, 3)),
         "command": cmd,
         "stdout": str(stdout_path),
         "time_file": str(time_path),
@@ -1271,7 +1336,14 @@ def emit(fields) -> None:
     sys.stdout.flush()
 
 
-def tool_versions(oss_bin: str) -> dict:
+def tool_versions(oss_bin: str, patience: float = 60.0) -> dict:
+    """The versions of the programs this run uses, inside the attempt's budget.
+
+    A metadata probe is work like any other (review R10). `patience' is what
+    is left of the total limit when there is one, so three probes cannot
+    spend three minutes the caller never authorised; with no total limit it
+    is the old sixty seconds.
+    """
     env = os.environ.copy()
     env["PATH"] = "%s:%s" % (oss_bin, env["PATH"])
     out = {}
@@ -1280,11 +1352,17 @@ def tool_versions(oss_bin: str) -> dict:
         ("yosys", ["yosys", "-V"]),
         ("boolector", ["boolector", "--version"]),
     ):
+        if patience <= 0:
+            out[name] = "not probed: the attempt's total limit had passed"
+            continue
+        started = time.monotonic()
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60)
+            proc = subprocess.run(cmd, capture_output=True, text=True, env=env,
+                                  timeout=patience)
             out[name] = (proc.stdout + proc.stderr).strip().splitlines()[0]
         except Exception as exc:  # pragma: no cover - diagnostic only
             out[name] = "unavailable: %s" % exc
+        patience -= time.monotonic() - started
     return out
 
 
@@ -1434,7 +1512,9 @@ def cell(args) -> int:
             ]
         )
         return 0
-    record["tools"] = tool_versions(oss_bin)
+    remaining = budget_remaining(request)
+    record["tools"] = tool_versions(
+        oss_bin, 60.0 if remaining is None else remaining)
     read_design = read_command(
         request["design_files"],
         bool(request.get("systemverilog", True)),
@@ -1473,7 +1553,19 @@ def cell(args) -> int:
         record["stages"].append(stage_record)
         atomic_json(record_path, record)
         if stage_record["status"] == "FAIL":
-            audit = audit_premises(stage_record, wrapper["premise_witnesses"])
+            try:
+                phase_checkpoint(request, "audit")
+                audit = audit_premises(stage_record,
+                                       wrapper["premise_witnesses"])
+            except Interrupted:
+                # THE RAW REFUTATION IS KEPT AND NOT PUBLISHED. An audit that
+                # did not finish is an audit that did not pass, so the
+                # counterexample stays in the record and the verdict does not
+                # become `refuted' (spec 8, plan A4(d)).
+                audit = {"checked": False, "outcome": None,
+                         "detail": "the attempt's total limit passed while "
+                                   "the premise audit was running"}
+                stopped_early = ("cancelled during the premise audit")
             record["premise_audit"] = audit
             break
         if stage_record["status"] in ("PASS", "ERROR"):

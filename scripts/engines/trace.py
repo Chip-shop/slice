@@ -326,6 +326,9 @@ def _sby_material(material):
 
 
 def from_vcd(job, path, material=None):
+    checkpoint = (material or {}).get("checkpoint")
+    if checkpoint is not None:
+        checkpoint("normalize")
     signals, frames = read_vcd(path)
     steps, why = vcd_steps(signals, frames)
     if steps is None:
@@ -411,6 +414,11 @@ def from_vcd(job, path, material=None):
 
     out_steps = []
     for step in steps:
+        # THE WORK DEADLINE APPLIES HERE TOO (review R10). A long trace is
+        # work like any other, and normalizing past the budget spends the
+        # cleanup window on something the spec says it may not be spent on.
+        if checkpoint is not None:
+            checkpoint("normalize")
         values = {}
         for signal in described:
             value = step["values"].get(signal["engine_id"])
@@ -451,6 +459,9 @@ def width_of(kind):
 
 
 def from_ebmc(job, path, material=None):
+    checkpoint = (material or {}).get("checkpoint")
+    if checkpoint is not None:
+        checkpoint("normalize")
     with open(path) as handle:
         document = json.load(handle)
     target = job["target"]["label"]
@@ -531,6 +542,8 @@ def from_ebmc(job, path, material=None):
 
     out_steps = []
     for index, state in enumerate(states):
+        if checkpoint is not None:
+            checkpoint("normalize")
         values = {}
         for entry in state:
             name = entry.get("display_name") or entry.get("lhs")
@@ -681,5 +694,7 @@ def normalize(job, raw, material=None):
     except Exception as exc:                             # noqa: BLE001
         # A trace that will not convert does not change the verdict: the
         # result keeps the engine's answer and the raw file, and this says
-        # what stopped it (spec 8).
+        # what stopped it (spec 8). A deadline is one of the reasons, and it
+        # reads the same way to a consumer: the trace is not there, and this
+        # is why.
         return None, "%s: %s" % (type(exc).__name__, exc)

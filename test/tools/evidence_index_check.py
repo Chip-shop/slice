@@ -35,8 +35,12 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import consflow_contract as contract              # noqa: E402
 
 DEFAULT = os.path.join(ROOT, "docs", "report", "evidence", "engine-wave2")
-REPORT = os.path.join(ROOT, "docs", "report",
-                      "REPORT-engine-adapeter-wave2.md")
+# THE CURRENT REPORT. The first-round report stays exactly as the reviewer
+# read it, including the attempt paths it names: `consflow-result/2' gained a
+# required field in the second round, so those attempts were re-produced and
+# their directories -- which carry a UTC timestamp -- have new names. Editing
+# the document under review to hide that would be the wrong repair.
+REPORT = os.path.join(ROOT, "docs", "report", "wave2-v2.md")
 
 # A path field that names where something CAME FROM or what was ASKED FOR,
 # not where the evidence is. These are not required to exist now.

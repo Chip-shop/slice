@@ -62,6 +62,30 @@ EBMC_METHODS = {
                     "flags": ["--aig"], "bounded": True},
 }
 
+# THE LOGICAL NAME IS NOT THE EXECUTABLE NAME (review R12). Both back ends
+# shell out by name and both mean the same program by `yices': yosys-smtbmc
+# runs `yices-smt2' (smtio.py) and HW-CBMC's Yices branch asks for
+# `solver_binary_name("yices-smt2")'
+# (third_party/hw-cbmc/lib/cbmc/src/solvers/smt2/smt2_dec.cpp:119-123).
+# Probing for `yices' therefore answered a question neither engine asks: on a
+# machine carrying only `yices-smt2' it reports `program-missing' for a
+# configuration that would have run, and on one carrying only `yices' it
+# passes the probe and then fails at run time.
+#
+# One map, used by every lookup. `builtin' names no executable at all.
+SOLVER_EXECUTABLE = {
+    "yices": "yices-smt2",
+    "builtin": None,
+}
+
+
+def executable_for(solver):
+    """The program a solver name actually starts, or None when it starts none."""
+    if solver is None:
+        return None
+    return SOLVER_EXECUTABLE.get(solver, solver)
+
+
 EBMC_SOLVER_FLAGS = {
     "builtin": [],                  # ebmc's own SAT back end
     "boolector": ["--boolector"],
@@ -200,16 +224,16 @@ def tool_lookup(job, ebmc_binary=None):
         found["yosys"] = look_up("yosys", oss_bin)
         if engine["method"] == "smtbmc":
             found["yosys-smtbmc"] = look_up("yosys-smtbmc", oss_bin)
-            if engine["solver"]:
-                found[engine["solver"]] = look_up(
-                    "yices-smt2" if engine["solver"] == "yices"
-                    else engine["solver"], oss_bin)
+            program = executable_for(engine["solver"])
+            if program:
+                found[program] = look_up(program, oss_bin)
     elif engine["name"] == "ebmc":
         found["ebmc"] = (ebmc_binary
                          if ebmc_binary and os.path.exists(ebmc_binary)
                          else None)
-        if engine["solver"] and engine["solver"] != "builtin":
-            found[engine["solver"]] = look_up(engine["solver"], oss_bin)
+        program = executable_for(engine["solver"])
+        if program:
+            found[program] = look_up(program, oss_bin)
     found["/usr/bin/time"] = ("/usr/bin/time"
                               if os.path.exists("/usr/bin/time") else None)
     return found
