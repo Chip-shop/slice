@@ -572,6 +572,7 @@ LIFT_ATTEMPT_FIELDS = [
     f("verdict", "str", True, enum=VERDICTS),
     f("work_id", "str", True),
     f("elapsed_s", "number", True),
+    f("wall_s", "number", True),
     f("epoch", "int", True),
     # A folded ledger keeps what the attempt was and what it stood on; a
     # runner's ledger keeps the work item and the clock. Both are the same

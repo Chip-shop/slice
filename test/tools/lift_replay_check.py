@@ -51,13 +51,19 @@ def extract_design(work):
 # It is not engine output and is never presented as one.
 # ---------------------------------------------------------------------------
 
+# The environment the source states, carried to every landing. D2.4 and D4
+# both read it, so the fixture has to state one.
+CONTROLLED_PREMISES = [{"assume": "w.a_env", "arrival": "full",
+                        "grade": "claimed-syntactic"}]
+
 CONTROLLED_GRAPH = {
     "nodes": [
-        {"instance": "w.u_dut", "module": "arr", "depth": 0, "parent": None},
+        {"instance": "w.u_dut", "module": "arr", "depth": 0, "parent": None,
+         "premises": CONTROLLED_PREMISES},
         {"instance": "w.u_dut.u_mid", "module": "mid", "depth": 1,
-         "parent": "w.u_dut"},
+         "parent": "w.u_dut", "premises": CONTROLLED_PREMISES},
         {"instance": "w.u_dut.u_mid.u_leaf", "module": "leaf", "depth": 2,
-         "parent": "w.u_dut.u_mid"},
+         "parent": "w.u_dut.u_mid", "premises": CONTROLLED_PREMISES},
     ],
     "records": [
         {"entry": "w.p", "instance": inst, "result": "full",
@@ -67,6 +73,11 @@ CONTROLLED_GRAPH = {
 }
 CONTROLLED_DISCHARGE = {"discharge": [], "premise_tiers": []}
 
+
+PREMISE_ROW = {"label": "a_env", "kind": "transported-assume",
+               "text": "always (env)", "source_entry": "w.a_env",
+               "clock": "clk", "clock_edge": "posedge",
+               "scope": "named-by-target"}
 
 CONTROLLED_SETUP = {"clock": "clk", "clock_edge": "posedge",
                     "clock_model": "single-declared-clock",
@@ -94,10 +105,10 @@ def controlled_result(instance, outcome, verdict, method=None,
         "verdict": verdict,
         "verdict_reason": None,
         "evidence": {"method_token": method, "status_token": status_token},
-        "premises": [],
+        "premises": [PREMISE_ROW],
         "product": {"verified": True, "clock": "clk", "clock_edge": "posedge",
                     "clock_model": "single-declared-clock",
-                    "verified_premises": []},
+                    "verified_premises": [PREMISE_ROW]},
         "verified_inputs": [],
         "config": {"requested": {"name": "controlled"}},
         "timing": {"elapsed_s": elapsed},
@@ -109,7 +120,8 @@ def controlled_result(instance, outcome, verdict, method=None,
         with open(os.path.join(directory, "request.json"), "w") as handle:
             json.dump({"schema": "consflow-job/2",
                        "job_id": document["identity"]["job_id"],
-                       "setup": CONTROLLED_SETUP, "premises": []}, handle)
+                       "setup": CONTROLLED_SETUP,
+                       "premises": [PREMISE_ROW]}, handle)
         document["attempt_dir"] = directory
         document["request"] = {"path": os.path.join(directory,
                                                     "request.json")}

@@ -471,6 +471,63 @@ def main():
               "every pair in the record names a port sigma stated: %s"
               % sorted(record["mapping"]["pairs"]))
 
+        print("== L0. D2.4: the SOURCE environment, not just self-consistency")
+        ok, why, evidence = lift.source_context(q)
+        check(ok, "the attempt is internally consistent with its product")
+        environment = lift.environment_context(q, static)
+        check(environment["confirmed"] and not environment["reasons"],
+              "AND the source environment establishes what it stands on: %s"
+              % (environment["reasons"] or "no reason against it"))
+        check(all(row["arrival"] == "full" and row["compiled_by_the_attempt"]
+                  for row in environment["premises"]) and
+              environment["premises"],
+              "every premise the source states arrives full here and was "
+              "compiled: %s" % [(r["premise"].split(".")[-1], r["arrival"])
+                                for r in environment["premises"]])
+        check(environment["reset"]["recognised"],
+              "the reset it ran under is one the lowering records: %s"
+              % environment["reset"]["kind"])
+        check(environment["symeval_hops"] == [],
+              "and this route crosses no symeval relation")
+
+        # CONTROLLED: an attempt that agrees with its own product and still
+        # does not stand in the source environment.
+        for what, edit, expect in (
+                ("a premise the source states that this attempt never "
+                 "compiled",
+                 lambda d: d.update({"premises": d["premises"][:1],
+                                     "product": dict(
+                                         d["product"],
+                                         verified_premises=d["product"]
+                                         ["verified_premises"][:1])}),
+                 "was not compiled by this attempt"),
+                ("a reset contract the lowering does not record",
+                 lambda d: d.update({"__reset": {
+                     "kind": "reset-contract", "source_entry": "nowhere.a_x",
+                     "initial_state": "reset-asserted", "text": "always rst"}}),
+                 "the lowering does not record"),
+                ("an initial state with no contract behind it",
+                 lambda d: d.update({"__reset": {
+                     "kind": "not-provided", "source_entry": None,
+                     "initial_state": "reset-asserted", "text": None}}),
+                 "with no reset contract behind it")):
+            spoiled = copy.deepcopy(q.result)
+            edit(spoiled)
+            reset = spoiled.pop("__reset", None)
+            node = lift.ProofNode("workflow", spoiled, q.path)
+            if reset is not None:
+                node.setup_reset = reset
+            got = lift.environment_context(node, static)
+            check(not got["confirmed"] and
+                  any(expect in one for one in got["reasons"]),
+                  "%s: refused -- %s" % (what, got["reasons"][:1]))
+            judged = lift.evaluate(node, static, index)
+            check(not judged.ok and
+                  any("source environment" in one for one in judged.reasons),
+                  "   and D2 refuses to promote the source: %s"
+                  % [r for r in judged.reasons
+                     if "source environment" in r][:1])
+
         print("== L. each use condition, refused on its own (CONTROLLED)")
         # Every manifest and setup below this line is written by hand. They
         # are interface negatives about the CHECK, not hardware claims, and
@@ -619,11 +676,15 @@ def main():
         good = [r for r in records if r["status"] == "full"]
         check(good, "one of them is a full landing: %s"
               % [r["id"] for r in good])
+        # THE SENTENCE, not a set of signal names. The record licenses the
+        # pair it was checked on, so the pair is what is offered to it
+        # (review lift-v2 R4.1).
+        proved_sentence = good[0]["target_text"]
         relation, why = lift.symeval_relation(
-            records, good[0]["instance"], {"unit_en"})
+            records, good[0]["instance"], proved_sentence)
         check(relation is not None and not why,
-              "the two-way direction rule accepts it: %s" % (why or "no "
-              "reason against it"))
+              "the two-way direction rule accepts the pair it was checked "
+              "on: %s" % (why or "no reason against it"))
         check(relation["obligation"]["status"] == "proved" and
               relation["obligation"]["engine"] == "cvc5",
               "because the obligation was discharged by %s"
@@ -632,9 +693,16 @@ def main():
                  for row in relation["mapping"]}
         check(kinds.get("forward") and kinds.get("reverse"),
               "and BOTH directions are invertible: %s" % kinds)
-        check(lift.symeval_pairs(relation) == {"unit_en": "mode"},
-              "the substitution it licenses: %s"
-              % lift.symeval_pairs(relation))
+        check(lift.symeval_sentence(relation) == "always (mode)",
+              "and Q' comes OUT OF THE RECORD, verbatim: %r"
+              % lift.symeval_sentence(relation))
+        other, why = lift.symeval_relation(records, good[0]["instance"],
+                                           "always ((unit_en) implies (mode))")
+        check(other is None or why,
+              "a different sentence over the same signals is refused: %s"
+              % why[:1])
+        check(any("licenses the pair it names" in one for one in why),
+              "because a record licenses one pair and no other: %s" % why[:1])
 
         # CONTROLLED EDITS of that real record, one field each.
         for what, edit, expect in (
@@ -662,8 +730,9 @@ def main():
             spoiled = copy.deepcopy(records)
             edit(next(r for r in spoiled if r["status"] == "full"
                       or r["id"] == good[0]["id"]))
-            got, reasons = lift.symeval_relation(spoiled, good[0]["instance"],
-                                                 {"unit_en"})
+            got, reasons = lift.symeval_relation(spoiled,
+                                                 good[0]["instance"],
+                                                 proved_sentence)
             check(reasons and any(expect in one for one in reasons),
                   "%s is refused: %s" % (what, reasons[:1]))
 
@@ -686,7 +755,7 @@ def main():
                         {"kind": "reverse", "invertible": False,
                          "src_bits": [0, 0], "tgt_bits": [0, 1]}]}
         got, reasons = lift.symeval_relation([slice_record], "top.u_child",
-                                             {"y"})
+                                             "always (y == 0)")
         check(got is None or reasons,
               "a bit-slice relation is refused: %s" % reasons[:1])
         check(any("invertible" in one for one in reasons),
@@ -694,11 +763,47 @@ def main():
         widened = copy.deepcopy(slice_record)
         for row in widened["mapping"]:
             row["invertible"] = True
-        got, reasons = lift.symeval_relation([widened], "top.u_child", {"y"})
+        got, reasons = lift.symeval_relation([widened], "top.u_child",
+                                             "always (y == 0)")
         check(got is not None and not reasons,
               "while a record that DOES state both directions is accepted -- "
               "the rule reads the evidence, and does not guess from the "
               "shape of the text")
+
+        print("== Q. the inverted reset: no signal is renamed in a sentence")
+        # CONTROLLED. `R: rst_ni = !rst'. A record checked on the pair
+        # (`always (rst_ni == 0)', `always (rst == 1)') licenses THAT pair.
+        # Renaming rst_ni to rst inside the sentence would write
+        # `always (rst == 0)', which is the opposite claim -- and this is
+        # exactly what review lift-v2 R4.2 asked to be impossible.
+        inverted = {
+            "schema": "consflow-symeval/2", "id": "low:controlled-invert",
+            "instance": "top.u_sink", "module": "sink", "status": "full",
+            "x": ["top.rst"], "y": ["top.u_sink.rst_ni"],
+            "source_text": "sva_always(top.rst == 1)",
+            "target_text": "sva_always(top.u_sink.rst_ni == 0)",
+            "cone": {"kind": "combinational", "cells": 1},
+            "obligation": {"engine": "cvc5", "status": "proved"},
+            "antecedent": {"property": "top.a", "tier": "unconditional"},
+            "mapping": [{"kind": "forward", "invertible": True},
+                        {"kind": "reverse", "invertible": True}]}
+        got, reasons = lift.symeval_relation([inverted], "top.u_sink",
+                                             "always (rst_ni == 0)")
+        check(got is not None and not reasons,
+              "the record's own pair is accepted: %s" % (reasons or "clean"))
+        lifted = lift.symeval_sentence(got)
+        check(lifted == "always (rst == 1)",
+              "and Q' is `%s' -- the record's source side" % lifted)
+        check(lifted != lift.rename("always (rst_ni == 0)",
+                                    {"rst_ni": "rst"}),
+              "a rename would have written `%s', which is the opposite "
+              "claim; the record is what decides"
+              % lift.rename("always (rst_ni == 0)", {"rst_ni": "rst"}))
+        got, reasons = lift.symeval_relation([inverted], "top.u_sink",
+                                             "always (rst_ni == 1)")
+        check(got is None and reasons,
+              "another sentence over the same signal gets no guarantee at "
+              "all: %s" % reasons[:1])
 
     return report.finish()
 

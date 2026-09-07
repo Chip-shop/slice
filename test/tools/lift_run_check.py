@@ -158,6 +158,23 @@ def main():
         check(drow["events"]["t_direct"] and
               drow["events"]["t_direct"].get("occurred") is not False,
               "and it records t_direct on its own clock")
+        per_property = json.load(open(direct_ledger))["events"]
+        arrivals = {entry: rows["direct"]["t_direct"]
+                    for entry, rows in per_property.items()
+                    if "direct" in rows}
+        check(arrivals and all(row.get("occurred") is not False
+                               for row in arrivals.values()),
+              "EVERY requirement has its own direct arrival, not just the "
+              "arm: %s" % {k.split(".")[-1]: round(v["since_input_ready_s"], 3)
+                           for k, v in arrivals.items()})
+        check(all(row.get("attempt") and row.get("instance")
+                  for row in arrivals.values()),
+              "each naming the attempt and the instance it happened at")
+        times = sorted(row["since_input_ready_s"]
+                       for row in arrivals.values())
+        check(times[0] < times[-1],
+              "and they are spread over the arm's clock, %.3fs to %.3fs"
+              % (times[0], times[-1]))
         check(drow["input_ready"]["ready_utc"] != arm["input_ready"]["ready_utc"]
               or drow["totals"]["active_s"] != arm["totals"]["active_s"],
               "its clock is not the workflow arm's")
@@ -337,12 +354,29 @@ def main():
               "the mapping, the context check and the variant preparation "
               "are measured: %.3fs and %.3fs"
               % (cost["mapping_and_context_s"], cost["prepare_s"]))
-        check(cost["path_total_s"] > cost["source_proof_s"] +
+        check(cost["source_proof_wall_s"] is not None and
+              cost["source_proof_wall_s"] >= cost["source_proof_s"],
+              "the Q stage has its OWN wall figure, at least its solver "
+              "time: %.3fs against %.3fs"
+              % (cost["source_proof_wall_s"], cost["source_proof_s"]))
+        check(abs(cost["path_total_wall_s"] -
+                  (cost["source_proof_wall_s"] +
+                   cost["mapping_and_context_s"] + cost["prepare_s"] +
+                   cost["attempt_wall_s"])) < 1e-6,
+              "and the path total is those four WALL figures, one unit "
+              "throughout: %.3fs" % cost["path_total_wall_s"])
+        check("wall clock of every stage" in cost["path_total_basis"],
+              "with the basis stated on the row: %s"
+              % cost["path_total_basis"][:44])
+        check(cost["path_total_wall_s"] > cost["source_proof_s"] +
               (cost["attempt_s"] or 0.0),
-              "so the path total is more than the two attempts: %.3fs "
-              "against %.3fs" % (cost["path_total_s"],
-                                 cost["source_proof_s"] +
-                                 (cost["attempt_s"] or 0.0)))
+              "so the path costs more than the two attempts: %.3fs against "
+              "%.3fs" % (cost["path_total_wall_s"],
+                         cost["source_proof_s"] + (cost["attempt_s"] or 0.0)))
+        check(one["paths_tried"][0]["path"] == "binding-b2" and
+              one["paths_tried"][0]["built"],
+              "the run tried B2 first and it answered: %s"
+              % [p["path"] for p in one["paths_tried"]])
         chains = arm_row_now["replay"]["chains"]
         check(chains and chains[0]["stop_reason"] == "root-reached",
               "and the arm's own refutation was replayed to the root: %s"
@@ -414,6 +448,16 @@ def main():
         replayed = rows[chains[0]["entry"]]
         check(replayed["events"]["t_first_replay"],
               "and the replayed property records its own replay arrival")
+        for row in ledger["attempts"]:
+            check(row["work_id"] and row["epoch"] is not None and
+                  row["elapsed_s"] is not None and row["wall_s"] is not None,
+                  "the final fold KEPT the run fields of %s: work=%s epoch=%s "
+                  "elapsed=%s wall=%s"
+                  % (row["attempt_id"][:22], row["work_id"], row["epoch"],
+                     row["elapsed_s"], row["wall_s"]))
+            check(row["method"] is not None or row["verdict"] != "proved",
+                  "and the fold's own fields are there too: method=%s"
+                  % row["method"])
         check(replayed["source"]["from_landings"] and
               replayed["source"]["replay_claims"],
               "its source row keeps BOTH what the landings said and what the "

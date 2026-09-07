@@ -291,6 +291,108 @@ def premise_tier(node, premise, static, index):
     return _worst_tier(tiers), support
 
 
+def environment_context(node, static, records=None):
+    """Do the conditions this proof was obtained under HOLD at the source?
+
+    SPEC-lift D2.4. `source_context' answers a narrower question: is this
+    one attempt internally consistent with the product it compiled. That is
+    not the same question, and review lift-v2 R1 is right that it cannot
+    stand in for it. This one reads the SOURCE environment out of the
+    lowering and asks whether the attempt ran under it:
+
+      * every premise the source states for this landing arrived `full' and
+        was actually compiled by the attempt;
+      * the reset contract the attempt ran under is one the lowering
+        records, and the initial state came with it;
+      * every symeval hop on the route has its obligation discharged and
+        its antecedent at a usable tier.
+
+    A condition that cannot be established stops the promotion. Nothing
+    here re-solves an existing correspondence: it reads the lowering's own
+    evidence and parses its conditions.
+    """
+    reasons, rows = [], []
+    stated = []
+    for row in static.graph.get("nodes", []):
+        if row["instance"] == node.instance:
+            stated = row.get("premises") or []
+    if not stated:
+        reasons.append("the lowering records no environment for %s, so what "
+                       "this proof stands on at the source is unknown"
+                       % node.instance)
+    compiled = {row.get("source_entry") for row in compiled_premises(node)}
+    for premise in stated:
+        name = premise.get("assume")
+        arrival = premise.get("arrival")
+        present = name in compiled
+        rows.append({"premise": name, "arrival": arrival,
+                     "compiled_by_the_attempt": present})
+        if arrival != "full":
+            reasons.append("the source premise %s arrives %r at %s, so the "
+                           "environment there is not the source's"
+                           % (name, arrival, node.instance))
+        if not present:
+            reasons.append("the source premise %s was not compiled by this "
+                           "attempt" % name)
+
+    # THE RESET CONTRACT AND THE INITIAL STATE, from the Job the attempt
+    # kept. A contract nobody at the source stated is a condition this proof
+    # was given and the source does not have.
+    reset = dict(node.setup_reset or {})
+    known = {entry for entry, _ in static.ownership}
+    known |= {record["entry"] for record in static.graph.get("records", [])}
+    if node.job is None:
+        reasons.append("the attempt kept no verified Job, so the reset and "
+                       "initial state it ran under cannot be read")
+    elif reset.get("kind") == "reset-contract":
+        if reset.get("source_entry") not in known:
+            reasons.append("the attempt ran under a reset contract from %r, "
+                           "which the lowering does not record"
+                           % reset.get("source_entry"))
+        if not reset.get("initial_state"):
+            reasons.append("a reset contract with no initial state stated")
+    elif reset.get("initial_state") not in (None, "unconstrained"):
+        reasons.append("the attempt starts from %r with no reset contract "
+                       "behind it" % reset.get("initial_state"))
+    reset["recognised"] = (reset.get("kind") != "reset-contract" or
+                           reset.get("source_entry") in known)
+
+    # EVERY SYMEVAL HOP ON THE ROUTE. A landing that came down a relation
+    # stands on that relation, and its antecedent is a condition too.
+    route = static.route(node.entry, node.instance) or {}
+    by_id = {row.get("id"): row for row in (records or [])}
+    hops = []
+    for hop in route.get("route") or []:
+        if hop.get("kind") != "symeval":
+            continue
+        found = by_id.get(hop.get("relation"))
+        row = {"relation": hop.get("relation"), "detail": hop.get("detail"),
+               "record": found is not None}
+        if found is None:
+            reasons.append("the route crosses symeval relation %s and this "
+                           "run kept no record of it" % hop.get("relation"))
+        else:
+            obligation = (found.get("obligation") or {}).get("status")
+            antecedent = found.get("antecedent") or {}
+            row["obligation"] = obligation
+            row["antecedent_tier"] = antecedent.get("tier")
+            if obligation != "proved":
+                reasons.append("symeval relation %s has obligation %r"
+                               % (hop.get("relation"), obligation))
+            if antecedent and antecedent.get("tier") not in USABLE_TIERS:
+                reasons.append("symeval relation %s stands on %s at tier %r"
+                               % (hop.get("relation"),
+                                  antecedent.get("property"),
+                                  antecedent.get("tier")))
+        hops.append(row)
+
+    return {"instance": node.instance, "premises": rows, "reset": reset,
+            "symeval_hops": hops,
+            "clock": {"clock": node.setup_clock, "clock_edge": node.setup_edge,
+                      "clock_model": node.setup_model},
+            "confirmed": not reasons, "reasons": reasons}
+
+
 def source_context(node):
     """D2's condition 4, checked here from the saved documents.
 
@@ -398,12 +500,19 @@ def evaluate(node, static, index, seen=None):
     if tier not in USABLE_TIERS:
         reasons.append("a premise leaves this proof at tier %r" % tier)
 
-    # 4. context: the conditions this attempt ran under, read back from its
-    # own kept Job and the product it verified (review R1).
+    # 4. context, in two parts. First: is this attempt internally
+    # consistent with the product it compiled, read back from its own kept
+    # Job (review R1). Second: do the conditions it ran under HOLD at the
+    # source (review lift-v2 R1) -- the source's own premises, the reset
+    # contract and initial state, and every symeval relation on the route.
     ok, why, _ = source_context(node)
     if not ok:
         reasons += ["the source context is not established: %s" % one
                     for one in why]
+    environment = environment_context(node, static, index.symeval)
+    if not environment["confirmed"]:
+        reasons += ["the source environment does not establish this proof's "
+                    "conditions: %s" % one for one in environment["reasons"]]
 
     # 5. the chain resolves
     for ref in support:
@@ -424,8 +533,11 @@ def evaluate(node, static, index, seen=None):
 class Index(object):
     """The dynamic proof index, per arm."""
 
-    def __init__(self, nodes):
+    def __init__(self, nodes, symeval=None):
         self.nodes = list(nodes)
+        # The run's own symeval records, so D2.4 can read the conditions a
+        # relation on the route stands on (review lift-v2 R1).
+        self.symeval = list(symeval or ())
         self.by_proof_id = {n.proof_id: n for n in self.nodes}
         self.by_target = {}
         for node in self.nodes:
@@ -558,9 +670,9 @@ def source_status(entry, arm_id, nodes, static, index):
 ARM_DEFAULTS = {"input_ready": None, "input_ready_monotonic": None,
                 "epochs": [], "policy": {}, "totals": {}, "stages": {},
                 "guarantees": [], "replay": None}
-ATTEMPT_DEFAULTS = {"work_id": None, "elapsed_s": None, "epoch": None,
-                    "method": None, "engine": None, "input_hashes": [],
-                    "premises": []}
+ATTEMPT_DEFAULTS = {"work_id": None, "elapsed_s": None, "wall_s": None,
+                    "epoch": None, "method": None, "engine": None,
+                    "input_hashes": [], "premises": []}
 
 
 def _with_defaults(row, defaults):
@@ -580,9 +692,10 @@ def _with_defaults(row, defaults):
     return out
 
 
-def build(run, arms, static, nodes, history=None, events=None):
+def build(run, arms, static, nodes, history=None, events=None,
+          symeval=None):
     """One consflow-lift/1 document."""
-    index = Index(nodes)
+    index = Index(nodes, symeval)
     events = events or {}
     entries = sorted({n.entry for n in nodes if n.entry})
     properties = []
@@ -1141,10 +1254,12 @@ class Runner(object):
 
         item.state = "running"
         self.save()
+        started = now_monotonic()
         done = subprocess.run(
             [sys.executable, adapter or ADAPTER, "run",
              "--job", item.job_path, "--out", self.root],
             capture_output=True, text=True, cwd=REPO)
+        wall = round(now_monotonic() - started, 6)
         if done.returncode != 0 or not done.stdout.strip():
             item.state = "failed"
             item.note = "the adapter exited %d: %s" % (done.returncode,
@@ -1157,11 +1272,14 @@ class Runner(object):
         attempt_id = result["identity"]["attempt_id"]
         item.attempts.append(attempt_id)
         item.state = "done"
-        self.record_attempt(item, attempt_id, path, result)
+        # THE WALL CLOCK THIS ARM SPENT ON IT, beside what the solver
+        # reported. The two are different numbers and neither substitutes
+        # for the other (review lift-v2 R5).
+        self.record_attempt(item, attempt_id, path, result, wall)
         self.save()
         return result
 
-    def record_attempt(self, item, attempt_id, path, result):
+    def record_attempt(self, item, attempt_id, path, result, wall_s=None):
         self.state["attempts"] = [a for a in self.state["attempts"]
                                   if a["attempt_id"] != attempt_id]
         self.state["attempts"].append(_with_defaults({
@@ -1173,6 +1291,7 @@ class Runner(object):
             "engine": ((result.get("config") or {}).get("requested")
                        or {}).get("name"),
             "elapsed_s": result["timing"]["elapsed_s"],
+            "wall_s": wall_s,
             "epoch": self.epochs.current["epoch"] if self.epochs.current else None,
         }, ATTEMPT_DEFAULTS))
         # The first local answer of any kind is a feedback event.
@@ -1325,6 +1444,17 @@ def run_arm(manifest, arm, ledger_path, work_dir, targets=None):
                                   attempt=result["identity"]["attempt_id"],
                                   verdict=result["verdict"],
                                   instance=row["instance"])
+            if arm["role"] == "direct" and row["instance"] == design:
+                # THE DIRECT CONTROL'S OWN ARRIVAL, per property. The arm
+                # finishing is one moment; each source requirement being
+                # answered independently is what a feedback comparison
+                # needs (review lift-v2 R3).
+                runner.property_event(
+                    row["entry"], "t_direct", work=item.work_id,
+                    attempt=result["identity"]["attempt_id"],
+                    verdict=result["verdict"], instance=row["instance"],
+                    note="the independent check of this requirement at the "
+                         "design under study finished")
         nodes = read_proof_nodes(arm["arm_id"], [output_root])
         ledger = build(runner.state["run"], [runner.arm_row], static, nodes,
                        events=runner.state["events"])
@@ -1369,24 +1499,48 @@ def run_arm(manifest, arm, ledger_path, work_dir, targets=None):
     # what the landings said, inside the document (review R3).
     nodes = read_proof_nodes(arm["arm_id"], [output_root])
     final = build(runner.state["run"], [runner.arm_row], static, nodes,
-                  events=runner.state["events"])
+                  events=runner.state["events"],
+                  symeval=symeval_records(ready["log"]))
     runner.state["properties"] = apply_replay(
         final["properties"], arm["arm_id"],
         ((runner.arm_row.get("replay") or {}).get("chains") or []))
     runner.state["proof_nodes"] = final["proof_nodes"]
+    # MERGE, NEVER REPLACE. The fold's row carries what the attempt proved
+    # and what it stood on; the runner's row carries the work item, the
+    # epoch and the clock. Overwriting one with the other loses the half it
+    # did not have, and it did (review lift-v2 R3).
+    kept = {row["attempt_id"]: row for row in runner.state["attempts"]
+            if row["arm_id"] == arm["arm_id"]}
+    merged = []
+    for row in final["attempts"]:
+        if row["arm_id"] != arm["arm_id"]:
+            continue
+        before = kept.pop(row["attempt_id"], None)
+        if before is None:
+            row["work_id_missing_reason"] = (
+                "this Result was read off disk and no work item in this "
+                "ledger claims its attempt; the run fields are not "
+                "recoverable")
+            merged.append(row)
+            continue
+        for field in ("work_id", "epoch", "elapsed_s", "wall_s"):
+            if before.get(field) is not None:
+                row[field] = before[field]
+        merged.append(row)
     runner.state["attempts"] = [
         row for row in runner.state["attempts"]
-        if row["arm_id"] != arm["arm_id"]] + [
-        row for row in final["attempts"] if row["arm_id"] == arm["arm_id"]]
+        if row["arm_id"] != arm["arm_id"]] + merged + list(kept.values())
     for prop in runner.state.get("properties") or []:
-        for name, why in (("t_first_guarantee",
-                           "no guarantee was prepared for this property in "
-                           "this arm"),
-                          ("t_first_replay",
-                           "no ancestor replay ran for this property in this "
-                           "arm"),
-                          ("t_direct",
-                           "this arm is not the direct control")):
+        misses = [("t_first_guarantee",
+                   "no guarantee was prepared for this property in this arm"),
+                  ("t_first_replay",
+                   "no ancestor replay ran for this property in this arm")]
+        misses.append(("t_direct",
+                       "this arm is not the direct control"
+                       if arm["role"] != "direct" else
+                       "this arm is the direct control, and this "
+                       "requirement had no root check that completed"))
+        for name, why in misses:
             runner.property_miss(prop["entry"], name, why)
     runner.epochs.close()
     runner.save()
@@ -1438,12 +1592,13 @@ def run_guarantee_stage(runner, manifest, ready, static, index, work_dir,
     import consflow_variant
     arm_id = runner.arm["arm_id"]
     nodes = read_proof_nodes(arm_id, [output_root])
+    records = symeval_records(ready["log"])
     by_instance = {}
     for row in index["jobs"]:
         by_instance.setdefault(row["instance"], []).append(row)
     prepared = 0
     for node in nodes:
-        judgement = evaluate(node, static, Index(nodes))
+        judgement = evaluate(node, static, Index(nodes, records))
         if not judgement.ok:
             continue
         parent = (static.nodes.get(node.instance) or {}).get("parent")
@@ -1457,23 +1612,51 @@ def run_guarantee_stage(runner, manifest, ready, static, index, work_dir,
                 product = next(e["path"] for e in json.load(handle)["inputs"]
                                if e["role"] == "product")
             started = now_monotonic()
+            # B2 FIRST, THEN C. The whole-port binding is the cheap and
+            # complete case; when the sentence crosses a binding the design
+            # computes, B2 refuses it and the run asks whether a symeval
+            # record licenses that pair (review lift-v2 R4.3). Both attempts
+            # and their reasons are kept.
             record, why = build_guarantee(node, judgement, parent, static,
                                           manifest["inputs"]["design"], arm_id,
                                           product, target_job)
+            tried = [{"path": "binding-b2", "built": record is not None,
+                      "reasons": why}]
+            if record is None and records:
+                record, why_c = build_guarantee(
+                    node, judgement, parent, static,
+                    manifest["inputs"]["design"], arm_id, product, target_job,
+                    records, "symeval-c")
+                tried.append({"path": "symeval-c",
+                              "built": record is not None,
+                              "reasons": why_c})
+                if record is not None:
+                    why = why_c
             # THE COSTS OUTSIDE THE ATTEMPT, measured. Reading the design's
             # port map, checking the use conditions, writing the variant and
             # generating the guarded Job are work this path pays for, and a
             # comparison that counts only solver time is not a comparison of
             # the two paths (review R5).
             mapping_s = round(now_monotonic() - started, 6)
+            # THE Q STAGE'S OWN WALL CLOCK, from this arm's books. When the
+            # Q Result was read off disk and this arm never ran it, there is
+            # no wall figure to have, and the total says so instead of
+            # silently mixing in a solver number (review lift-v2 R5).
+            source_wall = None
+            for attempt_row in runner.state["attempts"]:
+                if attempt_row["attempt_id"] == node.attempt_id:
+                    source_wall = attempt_row.get("wall_s")
             entry = {"source": node.entry, "target": row["source_entry"],
                      "instance": parent, "ready": record is not None,
                      "reasons": why, "used_by": None,
                      "record": record and record["id"],
+                     "paths_tried": tried,
+                     "path": record and record["mapping"]["kind"],
                      "cost": {"mapping_and_context_s": mapping_s,
                               "prepare_s": None, "attempt_s": None,
                               "source_proof_s":
-                                  node.result["timing"]["elapsed_s"]}}
+                                  node.result["timing"]["elapsed_s"],
+                              "source_proof_wall_s": source_wall}}
             runner.state["guarantee_records"].append(
                 {"record": record, "why": why, "target": row["source_entry"]})
             if record is None:
@@ -1523,10 +1706,25 @@ def run_guarantee_stage(runner, manifest, ready, static, index, work_dir,
                 entry["verdict"] = result["verdict"]
                 entry["elapsed_s"] = result["timing"]["elapsed_s"]
                 entry["cost"]["attempt_s"] = result["timing"]["elapsed_s"]
-            entry["cost"]["path_total_s"] = round(
-                entry["cost"]["source_proof_s"] + mapping_s
-                + (entry["cost"]["prepare_s"] or 0.0)
-                + entry["cost"]["attempt_wall_s"], 6)
+            # ONE UNIT ALL THE WAY THROUGH: wall clock. A stage whose wall
+            # figure is not available leaves the total undefined and names
+            # the gap; it does not get filled with the solver's number.
+            stages = [source_wall, mapping_s, entry["cost"]["prepare_s"],
+                      entry["cost"]["attempt_wall_s"]]
+            if all(value is not None for value in stages):
+                entry["cost"]["path_total_wall_s"] = round(sum(stages), 6)
+                entry["cost"]["path_total_basis"] = (
+                    "wall clock of every stage: the Q proof, the mapping and "
+                    "context check, the variant and Job preparation, and the "
+                    "guarded attempt")
+            else:
+                entry["cost"]["path_total_wall_s"] = None
+                entry["cost"]["path_total_basis"] = (
+                    "undefined: the Q proof has no wall figure in this arm "
+                    "(its Result was read off disk), so the stages cannot be "
+                    "added in one unit")
+            entry["cost"]["recorded_stages_sum_s"] = round(
+                sum(value for value in stages if value is not None), 6)
             runner.arm_row.setdefault("guarantees", []).append(entry)
             prepared += 1
             runner.save()
@@ -1552,6 +1750,7 @@ def run_replay_stage(runner, manifest, ready, static, work_dir, output_root):
     source = AncestorSource(arm_id, index, jobs_dir, [output_root],
                             os.path.join(work_dir, "replay"))
     source.root = output_root          # the arm's own evidence set, no other
+    source.symeval = symeval_records(ready["log"])
     chains = []
     for node in nodes:
         ok, _ = audited_refutation(node)
@@ -1566,7 +1765,7 @@ def run_replay_stage(runner, manifest, ready, static, work_dir, output_root):
                     top = ProofNode(arm_id, json.load(handle),
                                     rung["result_ref"])
         if chain["stop_reason"] == "root-reached" and top is not None:
-            chain["root_context"] = root_context(top, static)
+            chain["root_context"] = root_context(top, static, source.symeval)
         chain["source_effect"] = source_effect(
             chain, bool((chain.get("root_context") or {}).get("confirmed")))
         chains.append(chain)
@@ -1578,10 +1777,19 @@ def run_replay_stage(runner, manifest, ready, static, work_dir, output_root):
                               "job_id": rung["job_id"]}
                 item = runner.enqueue(rung["job_id"], obligation, "replay",
                                       rung.get("job_file"))
-                if rung["source"] == "executed" and rung.get("attempt_id"):
+                if rung.get("attempt_id") and rung.get("result_ref"):
                     if rung["attempt_id"] not in item.attempts:
                         item.attempts.append(rung["attempt_id"])
-                    item.state = "done"
+                    item.state = ("done" if rung["source"] == "executed"
+                                  else "reconnected")
+                    # THE REPLAY'S OWN ATTEMPT GOES IN THE ARM'S BOOKS, with
+                    # its work item, epoch and cost, the same as any other
+                    # (review lift-v2 R3).
+                    with open(rung["result_ref"]) as handle:
+                        runner.record_attempt(item, rung["attempt_id"],
+                                              rung["result_ref"],
+                                              json.load(handle),
+                                              rung.get("wall_s"))
         runner.fire("t_first_replay", entry=node.entry,
                     instance=node.instance,
                     stopped_at=chain["stopped_at"],
@@ -1728,65 +1936,110 @@ def symeval_records(log_dir):
     return list(document or [])
 
 
-def symeval_relation(records, instance, child_signals):
-    """A relation this round may lift a proved child property over.
+def normalise_sentence(text):
+    """One form for two writers, or None when they cannot be compared.
+
+    `symeval' writes `sva_always(a.b.sig)'; a product writes
+    `always (sig)'. Comparing them needs the instance prefixes dropped, the
+    wrapper spelled the same way and the spacing collapsed. Anything this
+    cannot bring into that form comes back None, and the caller refuses --
+    a comparison nobody can make is not a match (review lift-v2 R4).
+    """
+    if not text:
+        return None
+    out = text.strip()
+    out = re.sub(r"\bsva_always\s*\(", "always (", out)
+    if not out.startswith("always"):
+        return None
+    out = re.sub(r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\b",
+                 lambda m: m.group(0).split(".")[-1], out)
+    out = re.sub(r"\s+", " ", out)
+    out = re.sub(r"\(\s+", "(", out)
+    out = re.sub(r"\s+\)", ")", out)
+    return out.strip()
+
+
+def symeval_relation(records, instance, sentence):
+    """A relation this round may carry ONE stated pair of sentences over.
 
     SPEC-lift D3 with review L1's direction: holding a proof of Q over the
     child's signals, the parent may assume Q' only when `R AND Q => Q''.
     Claiming a full re-expression needs `R => (Q <-> Q')'. The record says
-    which it is: a mapping that carries BOTH a forward and a reverse entry,
+    which it is: a mapping carrying BOTH a forward and a reverse entry,
     each `invertible', with the obligation discharged, is the two-way case.
-    A forward-only record is the `only Q' => Q' candidate, and it is
-    refused by name.
+
+    WHAT THE RECORD LICENSES IS THE PAIR IT NAMES, and nothing wider. A
+    record for `R: rst_ni = !rst' that was checked on one pair of sentences
+    does NOT license renaming the signal inside another sentence: under
+    that R, `rst_ni == 0' is `rst == 1', and a rename would write
+    `rst == 0' (review lift-v2 R4.2). So the proved sentence has to BE the
+    record's own target side, and the guarantee is the record's own source
+    side, verbatim.
     """
-    wanted = set(child_signals or ())
+    wanted = normalise_sentence(sentence)
+    reasons = []
     for record in records:
         if record.get("instance") != instance:
             continue
-        reasons = []
-        covered = {name.split(".")[-1] for name in record.get("y") or ()}
-        if wanted and not wanted <= covered:
+        target = normalise_sentence(record.get("target_text"))
+        source = normalise_sentence(record.get("source_text"))
+        if target is None or source is None:
+            reasons = ["the record's sentences are not in a form this round "
+                       "can compare: %r and %r" % (record.get("source_text"),
+                                                   record.get("target_text"))]
             continue
+        if wanted is None:
+            return None, ["the proved sentence is not in a form this round "
+                          "can compare: %r" % sentence]
+        if wanted != target:
+            reasons = ["this record was checked on %r, and the proved "
+                       "sentence is %r; a record licenses the pair it names "
+                       "and no other" % (target, wanted)]
+            continue
+        broken = []
         if record.get("status") != "full":
-            reasons.append("the symeval landing is %r; a partial one carries "
-                           "no re-expression" % record.get("status"))
+            broken.append("the symeval landing is %r; a partial one carries "
+                          "no re-expression" % record.get("status"))
         obligation = record.get("obligation") or {}
         if obligation.get("status") != "proved":
-            reasons.append("the re-expression obligation is %r, so the "
-                           "relation itself is not established"
-                           % obligation.get("status"))
+            broken.append("the re-expression obligation is %r, so the "
+                          "relation itself is not established"
+                          % obligation.get("status"))
         kinds = {row.get("kind"): row for row in record.get("mapping") or ()}
         for direction in ("forward", "reverse"):
             row = kinds.get(direction)
             if row is None:
-                reasons.append("the record states no %s mapping, so only one "
-                               "direction is available and a parent "
-                               "assumption would be stronger than what was "
-                               "proved" % direction)
+                broken.append("the record states no %s mapping, so only one "
+                              "direction is available and a parent "
+                              "assumption would be stronger than what was "
+                              "proved" % direction)
             elif not row.get("invertible"):
-                reasons.append("the %s mapping is not invertible, so "
-                               "`R => (Q <-> Q')' does not follow" % direction)
+                broken.append("the %s mapping is not invertible, so "
+                              "`R => (Q <-> Q')' does not follow" % direction)
         cone = record.get("cone") or {}
         if cone.get("kind") != "combinational":
-            reasons.append("the cone is %r; this round carries a property "
-                           "over a same-cycle relation only"
-                           % cone.get("kind"))
+            broken.append("the cone is %r; this round carries a property "
+                          "over a same-cycle relation only"
+                          % cone.get("kind"))
         antecedent = record.get("antecedent") or {}
         if antecedent and antecedent.get("tier") not in USABLE_TIERS:
-            reasons.append("the relation's antecedent %s stands at tier %r"
-                           % (antecedent.get("property"),
-                              antecedent.get("tier")))
-        return record, reasons
-    return None, ["no symeval record for %s over %s"
-                  % (instance, sorted(wanted))]
+            broken.append("the relation's antecedent %s stands at tier %r"
+                          % (antecedent.get("property"),
+                             antecedent.get("tier")))
+        return record, broken
+    return None, reasons or ["no symeval record at %s states the sentence %r"
+                             % (instance, wanted)]
 
 
-def symeval_pairs(record):
-    """The signal-for-signal substitution the relation licenses."""
-    pairs = {}
-    for child, parent in zip(record.get("y") or (), record.get("x") or ()):
-        pairs[child.split(".")[-1]] = parent.split(".")[-1]
-    return pairs
+def symeval_sentence(record):
+    """Q', taken from the record. Never computed by renaming a signal."""
+    return normalise_sentence(record.get("source_text"))
+
+
+def symeval_signals(record):
+    """The two signal sets the relation names, for the record only."""
+    return {"child": [name.split(".")[-1] for name in record.get("y") or ()],
+            "parent": [name.split(".")[-1] for name in record.get("x") or ()]}
 
 
 def rename(sentence, pairs):
@@ -1911,7 +2164,8 @@ def _reset_report(node, target_setup):
     return report
 
 
-def _premise_report(node, pairs, target_manifest):
+def _premise_report(node, pairs, target_manifest, records=None,
+                    instance=None):
     """Every compiled premise of the child, matched at the target by CONTENT.
 
     A name is not a match. A premise the target carries under the same label
@@ -1922,13 +2176,24 @@ def _premise_report(node, pairs, target_manifest):
     rows, reasons = [], []
     for premise in compiled_premises(node):
         label = premise.get("label")
-        wanted = {"text": rename(premise.get("text") or "", pairs),
+        licensed = None
+        if records:
+            # PATH C. A premise crosses the same relation the property does,
+            # and the same rule applies: the record licenses the pair it was
+            # checked on. Nothing is renamed (review lift-v2 R4.2).
+            found, broken = symeval_relation(records, instance,
+                                             premise.get("text") or "")
+            if found is not None and not broken:
+                licensed = symeval_sentence(found)
+        wanted = {"text": licensed if licensed
+                  else rename(premise.get("text") or "", pairs),
                   "clock": pairs.get(premise.get("clock"),
                                      premise.get("clock")),
                   "clock_edge": premise.get("clock_edge")}
         row = {"premise": premise.get("source_entry"), "label": label,
                "kind": premise.get("kind"), "child_text": premise.get("text"),
                "expected_at_target": wanted["text"],
+               "licensed_by": licensed and "a symeval record",
                "matched_label": None, "available_at_target": False,
                "why": None}
         # By content first, over every assume the target carries. The label
@@ -1959,7 +2224,8 @@ def _premise_report(node, pairs, target_manifest):
     return {"premises": rows, "ok": not reasons, "reasons": reasons}
 
 
-def context_report(node, pairs, target_manifest, target_setup):
+def context_report(node, pairs, target_manifest, target_setup,
+                   records=None, instance=None):
     """One report: clock, reset, initial state and every compiled premise.
 
     `ok' is true only when all three parts are true. Nothing here is
@@ -1981,7 +2247,8 @@ def context_report(node, pairs, target_manifest, target_setup):
             parent_edge = parent_edge or row.get("clock_edge")
     clock = _clock_report(node, pairs, parent_clock, parent_edge, parent_model)
     reset = _reset_report(node, target_setup)
-    premises = _premise_report(node, pairs, target_manifest)
+    premises = _premise_report(node, pairs, target_manifest, records,
+                               instance)
     return {"clock": clock, "reset": reset,
             "premises": premises["premises"],
             "ok": clock["ok"] and reset["ok"] and premises["ok"],
@@ -2011,17 +2278,23 @@ def build_guarantee(node, judgement, target_instance, static, design_sources,
 
     sentence = node.sentence or ""
     names = set(re.findall(r"[A-Za-z_]\w*", sentence))
+    lifted_sentence = None
     if path == "symeval-c":
         # PATH C. The correspondence is a relation the design establishes
-        # and cvc5 discharged, in BOTH directions (review L1, R4).
-        record, why = symeval_relation(symeval or [], node.instance, names)
+        # and cvc5 discharged, in BOTH directions (review L1, R4). The
+        # record licenses the PAIR OF SENTENCES it was checked on, so Q'
+        # comes out of the record; no signal is renamed inside a sentence.
+        record, why = symeval_relation(symeval or [], node.instance, sentence)
         if record is None or why:
             return None, why or ["no symeval relation for %s" % node.instance]
-        pairs = symeval_pairs(record)
-        unusable = []
+        lifted_sentence = symeval_sentence(record)
+        if not lifted_sentence:
+            return None, ["the record states no usable source sentence"]
+        pairs, unusable = {}, []
         mapping = {"kind": "symeval-c",
                    "source": "consflow-symeval/2 record %s" % record["id"],
-                   "pairs": pairs, "unusable": [],
+                   "pairs": {}, "unusable": [],
+                   "signals": symeval_signals(record),
                    "relation": {"id": record["id"],
                                 "source_text": record.get("source_text"),
                                 "target_text": record.get("target_text"),
@@ -2029,9 +2302,12 @@ def build_guarantee(node, judgement, target_instance, static, design_sources,
                                 "antecedent": record.get("antecedent"),
                                 "obligation": record.get("obligation"),
                                 "mapping": record.get("mapping")},
+                   "licensed_pair": {"child": normalise_sentence(sentence),
+                                     "parent": lifted_sentence},
                    "direction": ("R => (Q <-> Q'), from a forward and a "
                                  "reverse invertible mapping with the "
-                                 "obligation discharged by %s"
+                                 "obligation discharged by %s, checked on "
+                                 "THIS pair of sentences"
                                  % (record.get("obligation") or {}).get(
                                      "engine"))}
     else:
@@ -2082,8 +2358,11 @@ def build_guarantee(node, judgement, target_instance, static, design_sources,
     if target_job:
         with open(target_job) as handle:
             setup = json.load(handle).get("setup")
-    context = context_report(node, pairs, target_manifest, setup)
+    context = context_report(node, pairs, target_manifest, setup,
+                             symeval if path == "symeval-c" else None,
+                             node.instance)
     context["target_job"] = target_job
+    context["path"] = path
     if not context["ok"]:
         return None, context["reasons"]
 
@@ -2099,7 +2378,10 @@ def build_guarantee(node, judgement, target_instance, static, design_sources,
                # and edge -- the check above refuses the guarantee otherwise.
                "clock": context["clock"]["parent"]["clock"],
                "clock_edge": context["clock"]["parent"]["clock_edge"],
-               "sentence": rename(sentence, pairs)},
+               # B2 renames over whole-port pairs the design states. Path C
+               # takes the sentence the record was checked on, verbatim.
+               "sentence": (lifted_sentence if lifted_sentence
+                            else rename(sentence, pairs))},
         "mapping": mapping,
         "support": [{"proof_id": node.proof_id, "attempt": node.attempt_id,
                      "method": node.method, "tier": judgement.tier,
@@ -2223,16 +2505,30 @@ def pair_experiment(manifest, source_entry, target_entry, target_instance,
     nodes = read_proof_nodes("reuse-treatment", [os.path.join(work_dir,
                                                               "source")])
     node = next(n for n in nodes if n.entry == source_entry)
-    judgement = evaluate(node, static, Index(nodes))
+    judgement = evaluate(node, static, Index(nodes, symeval_records(log)))
     # The product is READ out of the Job the generator wrote, never guessed
     # from the instance name.
     with open(job_path(target_entry)) as handle:
         target_job = json.load(handle)
     target_product = next(e["path"] for e in target_job["inputs"]
                           if e["role"] == "product")
+    symeval = symeval_records(log)
     built, reasons = build_guarantee(node, judgement, target_instance, static,
                                      designs, "reuse-treatment",
                                      target_product, job_path(target_entry))
+    record["paths_tried"] = [{"path": "binding-b2", "built": built is not None,
+                              "reasons": reasons}]
+    if built is None and symeval:
+        built, other = build_guarantee(
+            node, judgement, target_instance, static, designs,
+            "reuse-treatment", target_product, job_path(target_entry),
+            symeval, "symeval-c")
+        record["paths_tried"].append({"path": "symeval-c",
+                                      "built": built is not None,
+                                      "reasons": other})
+        if built is not None:
+            reasons = other
+    record["path"] = built and built["mapping"]["kind"]
     record["guarantee_reasons"] = reasons
     record["treatment"] = {"arm": "reuse-treatment",
                            "source_result_ref": source_path,
@@ -2292,6 +2588,20 @@ def pair_experiment(manifest, source_entry, target_entry, target_instance,
     }
     record["comparison"]["delta_wall_s"] = round(
         treatment_wall - control_wall, 6)
+    # EVERY FIELD'S UNIT, said once, so a consumer never has to guess which
+    # of the two clocks a number came off (review lift-v2 R5).
+    record["comparison"]["units"] = {
+        "control_s": "solver time the control attempt reported",
+        "control_wall_s": "wall clock of the control path",
+        "treatment_attempts_s": "solver time of the two treatment attempts",
+        "treatment_total_s": "the same sum, kept under its old name",
+        "treatment_target_only_s": "solver time of the guarded attempt",
+        "treatment_wall_s": "wall clock of the treatment path, mapping and "
+                            "context check and variant included",
+        "outside_the_attempts_s": "treatment_wall_s minus the two attempts",
+        "delta_s": "solver-time difference",
+        "delta_wall_s": "wall-clock difference; this is the path comparison",
+    }
     delta = (record["comparison"]["treatment_total_s"]
              - record["comparison"]["control_s"])
     record["comparison"]["delta_s"] = delta
@@ -2391,6 +2701,7 @@ class AncestorSource(object):
         # bill the arm twice for one answer (review R3).
         self.root = os.path.join(work_dir, "replay-root")
         self.roots = list(roots) + [self.root]
+        self.symeval = []
         self.executed = []
         self.reused = []
 
@@ -2430,11 +2741,13 @@ class AncestorSource(object):
                                                        row["file"]),
                               "note": "the ordinary queue of this arm had "
                                       "already answered this Job"}
+        started = now_monotonic()
         path, result = attempt(os.path.join(self.jobs_dir, row["file"]),
                                self.root)
+        wall = round(now_monotonic() - started, 6)
         self.executed.append(row["job_id"])
         return "executed", {"job_id": row["job_id"], "result_ref": path,
-                            "result": result,
+                            "result": result, "wall_s": wall,
                             "job_file": os.path.join(self.jobs_dir,
                                                      row["file"]),
                             "note": "no Result for this Job existed in this "
@@ -2490,7 +2803,8 @@ def replay_chain(node, static, source, index_nodes, cap=None):
         result = payload["result"]
         ancestor_node = ProofNode(source.arm_id, result, payload["result_ref"])
         judgement = evaluate(ancestor_node, static,
-                             Index(index_nodes + [ancestor_node]))
+                             Index(index_nodes + [ancestor_node],
+                                   getattr(source, "symeval", None)))
         stop, note = classify_ancestor(ancestor_node, judgement)
         rung.update({"outcome": ancestor_node.outcome,
                      "verdict": ancestor_node.verdict,
@@ -2499,6 +2813,7 @@ def replay_chain(node, static, source, index_nodes, cap=None):
                      "job_id": payload["job_id"],
                      "result_ref": payload["result_ref"],
                      "job_file": payload.get("job_file"),
+                     "wall_s": payload.get("wall_s"),
                      "note": payload["note"],
                      "elapsed_s": result["timing"]["elapsed_s"]})
         record["ladder"].append(rung)
@@ -2523,58 +2838,20 @@ def replay_chain(node, static, source, index_nodes, cap=None):
     return record
 
 
-def root_context(node, static):
+def root_context(node, static, records=None):
     """Is the counterexample at the root one about the ORIGINAL source?
 
     D4 promotes a source to `refuted' only when the chain reached the root
     AND the environment the source states is the environment that attempt
-    ran under. This reads it back: the lowering's own premise list for that
-    instance, every entry `full', each one compiled by the attempt, and the
-    attempt's own conditions established (review R1).
+    ran under. That is the same question D2.4 asks, so it is the same
+    check, plus this attempt's own internal consistency.
     """
-    reasons, rows = [], []
+    report = environment_context(node, static, records)
     ok, why, _ = source_context(node)
     if not ok:
-        reasons += why
-    stated = []
-    for row in static.graph.get("nodes", []):
-        if row["instance"] == node.instance:
-            stated = row.get("premises") or []
-    if not stated:
-        reasons.append("the lowering records no environment for %s, so there "
-                       "is nothing to confirm the counterexample against"
-                       % node.instance)
-    compiled = {row.get("source_entry") for row in compiled_premises(node)}
-    for premise in stated:
-        name = premise.get("assume")
-        arrival = premise.get("arrival")
-        present = name in compiled
-        rows.append({"premise": name, "arrival": arrival,
-                     "compiled_by_the_attempt": present})
-        if arrival != "full":
-            reasons.append("the source premise %s arrives %r at %s, so the "
-                           "environment there is not the source's"
-                           % (name, arrival, node.instance))
-        if not present:
-            reasons.append("the source premise %s was not compiled by the "
-                           "attempt that refuted it" % name)
-    # THE RESET CONTRACT IS PART OF THE SOURCE'S ENVIRONMENT. It travels in
-    # the Job's setup, beside the premise list, so it is read from there and
-    # its own source entry is checked against what the lowering knows.
-    reset = dict(node.setup_reset or {})
-    known = {entry for entry, _ in static.ownership}
-    known |= {record["entry"] for record in static.graph.get("records", [])}
-    if reset.get("kind") == "reset-contract":
-        named = reset.get("source_entry")
-        if named not in known:
-            reasons.append("the attempt ran under a reset contract from %r, "
-                           "which the lowering does not record" % named)
-    reset["recognised"] = (reset.get("kind") != "reset-contract" or
-                           reset.get("source_entry") in known)
-    return {"instance": node.instance, "premises": rows, "reset": reset,
-            "clock": {"clock": node.setup_clock, "clock_edge": node.setup_edge,
-                      "clock_model": node.setup_model},
-            "confirmed": not reasons, "reasons": reasons}
+        report["reasons"] = list(report["reasons"]) + why
+        report["confirmed"] = False
+    return report
 
 
 def source_effect(record, root_context_confirmed):
@@ -2653,6 +2930,7 @@ def replay_run(manifest, arm_id, roots, work_dir, cap=None,
                           static.design_under_study(), "keep")
     nodes = read_proof_nodes(arm_id, roots)
     source = AncestorSource(arm_id, index, jobs_dir, roots, work_dir)
+    source.symeval = symeval_records(log)
 
     chains, refused, effects = [], [], []
     for node in nodes:
@@ -2677,7 +2955,8 @@ def replay_run(manifest, arm_id, roots, work_dir, cap=None,
                     top_node = ProofNode(arm_id, json.load(handle),
                                          rung["result_ref"])
         if chain["stop_reason"] == "root-reached" and top_node is not None:
-            chain["root_context"] = root_context(top_node, static)
+            chain["root_context"] = root_context(top_node, static,
+                                                 source.symeval)
         elif force_root_context is not None:
             chain["root_context"] = {"confirmed": force_root_context,
                                      "reasons": ["stated by the caller"],
