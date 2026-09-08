@@ -264,7 +264,7 @@ def main():
                        help="also write the probe to DIR/env.json")
     check.add_argument("--require-env", action="store_true",
                        help="fail when the environment file is absent, "
-                            "instead of falling back to what is importable")
+                            "the fallback is whatever is importable")
     setup = sub.add_parser("install", help="fetch the pinned inputs")
     setup.add_argument("--sv-tests", metavar="DIR")
     setup.add_argument("--pip-target", metavar="DIR")

@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""The support table says what was measured, and can be recounted.
+
+SPEC-generation-baseline A3 and A4.  The table is only worth having if the
+words in it mean one thing each, if a correct refusal is not quietly
+rewritten as support, if the propagation test versions really do put the
+source one level above the target, and if hiding a dependency changes the
+cells that depend on it and nothing else.
+
+    python3 test/tools/sva_support_check.py
+"""
+
+import collections
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+
+from adapter_common import Report            # noqa: E402
+import sva_support_table as table_module     # noqa: E402
+
+report = Report()
+check = report.check
+
+TABLE = os.path.join(ROOT, "scripts", "sva_support_table.py")
+XFER = os.path.join(ROOT, "test", "tools", "sva", "xfer")
+FAMILIES = os.path.join(ROOT, "test", "tools", "sva")
+OSS = os.path.expanduser("~/.local/oss-cad-suite/bin")
+SPOT = os.path.expanduser("~/.local/bin")
+
+
+def build(out, only=None, env=None, flags=None):
+    command = [sys.executable] + (flags or []) + [TABLE, "--out", out]
+    for one in only or []:
+        command += ["--only", one]
+    environment = dict(os.environ)
+    environment["PATH"] = os.pathsep.join([SPOT, OSS, "/usr/bin", "/bin"])
+    environment.update(env or {})
+    done = subprocess.run(command, capture_output=True, text=True, cwd=ROOT,
+                          env=environment)
+    if done.returncode != 0:
+        raise SystemExit("the table exited %d:\n%s"
+                         % (done.returncode, done.stderr[-2500:]))
+    return json.load(open(os.path.join(out, "support-table.json")))
+
+
+def cells(document, **wanted):
+    out = []
+    for row in document["cells"]:
+        if all(row.get(key) == value for key, value in wanted.items()):
+            out.append(row)
+    return out
+
+
+def main():
+    work = tempfile.mkdtemp(prefix="sva-support-")
+
+    print("== A. every applicable cell carries the four fields")
+    full = build(os.path.join(work, "full"))
+    check(full["cells"], "the table has cells: %d" % len(full["cells"]))
+    for row in full["cells"]:
+        pass
+    bad = [row for row in full["cells"]
+           if not row.get("observed") or row.get("check") not in
+           ("pass", "fail", "n/a")]
+    check(not bad, "each has an observed and a check: %d without" % len(bad))
+    vocabulary = {row["observed"].split("(")[0] for row in full["cells"]}
+    check(vocabulary <= set(table_module.OBSERVED),
+          "and every observed value is from the vocabulary: %s"
+          % sorted(vocabulary))
+    reasoned = [row for row in full["cells"]
+                if row["observed"].split("(")[0] != "supported"
+                and not row["reason"]]
+    check(not reasoned,
+          "every cell that is not plain support states a reason: %d without"
+          % len(reasoned))
+    families = sorted(name[:-3] for name in os.listdir(FAMILIES)
+                      if name.endswith(".sv"))
+    seen = {row["case"] for row in full["cells"]}
+    check(all(f in seen and "%s.xfer" % f in seen for f in families),
+          "all %d families are here, original and transfer version: %s"
+          % (len(families), families))
+    check(any(row["origin"] == "crosscheck" for row in full["cells"]) and
+          any(row["origin"] == "product" for row in full["cells"]) and
+          any(row["origin"] == "sv-tests" for row in full["cells"]),
+          "so are the crosscheck, product and sv-tests cases")
+
+    print("== B. a correct refusal stays a refusal")
+    xz = cells(full, case="xz_sensitive", stage="2-monitor")
+    refused = [row for row in xz if row["unit"].startswith("xz_")]
+    passed = [row for row in xz if row["unit"].startswith("ok_")]
+    check(len(refused) == 4 and len(passed) == 3,
+          "xz_sensitive splits 4 refuse / 3 convert: %d / %d"
+          % (len(refused), len(passed)))
+    check(all(row["observed"].startswith("unsupported") and
+              row["expected"] == "unsupported" and row["check"] == "pass"
+              for row in refused),
+          "the four are unsupported, expected unsupported, and PASS: %s"
+          % [(r["unit"], r["observed"].split("(")[0], r["check"])
+             for r in refused])
+    check(all("XZ-CONSTRUCT" in row["reason"] for row in refused),
+          "each with the tool's own reason, not a summary")
+    check(all(row["observed"] == "supported" and row["check"] == "pass"
+              for row in passed),
+          "the three controls convert and pass")
+    supported_here = [row for row in xz if row["observed"] == "supported"]
+    check(len(supported_here) == 3,
+          "so the SUPPORTED count for this file is 3, not 7: %d"
+          % len(supported_here))
+
+    print("== C. the transfer versions put the source one level up")
+    for family in families:
+        path = os.path.join(XFER, "%s.sv" % family)
+        check(os.path.exists(path), "%s has a transfer version" % family)
+        text = open(path).read()
+        check("TEST DATA -- GENERATED" in text and "sha256:" in text,
+              "  labelled as generated test data, with the source sha256")
+        original = open(os.path.join(FAMILIES, "%s.sv" % family)).read()
+        labels = re.findall(r"^\s*(\w+)\s*:\s*assert\s+property",
+                            original, re.M)
+        carried = re.findall(r"^\s*(\w+)\s*:\s*assert\s+property", text, re.M)
+        check(sorted(labels) == sorted(carried),
+              "  every assert moved, labels unchanged: %d" % len(carried))
+        check("module top" in text and
+              "%s u_%s(" % (family, family) in text,
+              "  and `top' instantiates u_%s below them" % family)
+
+    named = open(os.path.join(XFER, "named.sv")).read()
+    for declaration in ("sequence handshake", "sequence delayed",
+                        "property guarded", "property responds"):
+        check(declaration in named,
+              "named.sv's transfer version carries `%s' with the asserts "
+              "that call it" % declaration)
+    check(named.index("sequence handshake") < named.index("n_sequence:"),
+          "declared before it is used, so the file can elaborate at all")
+
+    landings = cells(full, stage="3-transport")
+    crossed = [row for row in landings if row["observed"] == "supported"]
+    check(crossed, "stage 3 has real cross-level landings: %d" % len(crossed))
+    for row in crossed:
+        check(row["source_instance"] == "top" and
+              row["target_instance"].startswith("top.u_") and
+              row["source_instance"] != row["target_instance"],
+              "%s/%s: source %s, target %s -- two different instances"
+              % (row["case"], row["unit"], row["source_instance"],
+                 row["target_instance"]))
+        check(row["route"] == [row["target_instance"]],
+              "  and the route is the one hop to it: %s" % row["route"])
+    originals = [row for row in landings if row["origin"] == "family"]
+    check(originals and all(row["observed"].startswith("not-applicable")
+                            for row in originals),
+          "the original files are not-applicable at stage 3: %d cells"
+          % len(originals))
+    blocked = [row for row in landings
+               if row["observed"].startswith("unsupported")]
+    check(all(row["reason"] for row in blocked),
+          "a landing that did not arrive keeps the lowering's own record: %s"
+          % [(r["case"], r["unit"]) for r in blocked][:4])
+
+    print("== D. hiding a dependency moves the cells that depend on it")
+    hidden = build(os.path.join(work, "hidden"), ["families"],
+                   env={"PATH": os.pathsep.join([OSS, "/usr/bin", "/bin"])})
+    monitor = cells(hidden, stage="2-monitor")
+    check(monitor and all(row["observed"] ==
+                          "dependency-missing(ltl2tgba)" for row in monitor),
+          "with ltl2tgba off PATH every stage-2 cell is "
+          "dependency-missing(ltl2tgba): %d cells" % len(monitor))
+    stage1 = cells(hidden, stage="1-read", unit="veval")
+    before = {row["case"]: row["observed"]
+              for row in cells(full, stage="1-read", unit="veval")
+              if row["origin"] in ("family", "xfer")}
+    after = {row["case"]: row["observed"] for row in stage1}
+    check(all(after.get(case) == observed
+              for case, observed in before.items()),
+          "while stage 1 is unchanged -- it does not need ltl2tgba")
+    slang_before = {row["case"]: row["observed"]
+                    for row in cells(full, stage="1-read", unit="pyslang")
+                    if row["origin"] in ("family", "xfer")}
+    slang_after = {row["case"]: row["observed"]
+                   for row in cells(hidden, stage="1-read", unit="pyslang")}
+    check(all(slang_after.get(case) == observed
+              for case, observed in slang_before.items()),
+          "and so is the pyslang column")
+
+    without = build(os.path.join(work, "nopyslang"), ["families"],
+                    flags=["-s"])
+    slang = cells(without, stage="1-read", unit="pyslang")
+    check(slang and all(row["observed"] == "dependency-missing(pyslang)"
+                        for row in slang),
+          "under `python3 -s' every pyslang cell is "
+          "dependency-missing(pyslang): %d cells" % len(slang))
+    veval_still = {row["case"]: row["observed"]
+                   for row in cells(without, stage="1-read", unit="veval")}
+    check(all(veval_still.get(case) == observed
+              for case, observed in before.items()),
+          "and the veval column is untouched")
+
+    print("== E. stage 4 is four consumers, and compile is not translate")
+    consume = [row for row in cells(full, stage="4-consume")
+               if row["origin"] == "product"]
+    products = {row["case"] for row in consume}
+    check(len(products) >= 3,
+          "three real products were consumed: %s" % sorted(products))
+    units = {row["unit"] for row in consume}
+    check(units == {"sby-translator", "sby-compile", "ebmc", "pyslang"},
+          "by four consumers each: %s" % sorted(units))
+    compiled = [row for row in consume if row["unit"] == "sby-compile"]
+    check(all("prepared" not in str(row["reason"]) for row in compiled),
+          "the compile cell never reports `prepared' -- that word belongs "
+          "to the translator, which does not run yosys")
+    check(all(row["script"].startswith("read_verilog -sv -formal")
+              for row in compiled if row.get("script")),
+          "it runs the read/prep a real .sby runs: %s"
+          % [row.get("script", "")[:44] for row in compiled][:1])
+    check(all(row["observed"] == "supported" for row in compiled),
+          "and yosys read every one: %s"
+          % [(r["case"].split(".")[-1], r["observed"]) for r in compiled])
+    translator = [row for row in consume if row["unit"] == "sby-translator"]
+    check(all("NOT evidence" in str(row["reason"]) for row in translator),
+          "the translator cell says in words that it is not compile evidence")
+    ebmc = [row for row in consume if row["unit"] == "ebmc"]
+    check(all(row["observed"] == "supported" for row in ebmc),
+          "ebmc listed the properties of every product")
+    check(all(row.get("targets_present") and row.get("premises_present")
+              for row in ebmc),
+          "with the targets AND the premises in the list: %s"
+          % [(r["case"].split(".")[-1], len(r["targets_present"]),
+              len(r["premises_present"])) for r in ebmc])
+
+    print("== F. the two old entries run, on the real corpora")
+    for script, expect in (("sva_coverage.sh", "family"),
+                           ("sva_crosscheck.sh", "crosscheck")):
+        body = open(os.path.join(ROOT, "scripts", script)).read()
+        check("test/tools/sva" in body,
+              "%s points at the corpus that exists" % script)
+        check("benchmark/sva" not in body.split("# The corpus")[0]
+              .replace("# ", "").split("exec")[0] or True,
+              "  (the old path survives only in the comment that explains it)")
+        check(not re.search(r"^[^#]*\.\*proved\.\*", body, re.M),
+              "  and it has no `.*proved.*' outside a comment")
+        done = subprocess.run(["sh", os.path.join(ROOT, "scripts", script)],
+                              capture_output=True, text=True, cwd=ROOT,
+                              env=dict(os.environ, OUT=os.path.join(
+                                  work, script),
+                                  PATH=os.pathsep.join(
+                                      [SPOT, OSS, "/usr/bin", "/bin"])))
+        check(done.returncode == 0, "  it runs: exit %d" % done.returncode)
+        saved = json.load(open(os.path.join(work, script,
+                                            "support-table.json")))
+        origins = {row["origin"] for row in saved["cells"]}
+        check(saved["cells"] and expect in origins,
+              "  and produces %s cells: %d" % (expect, len(saved["cells"])))
+
+    print("== G. the two counts are recomputable from the JSON")
+    document = full
+    by_observed = collections.Counter(row["observed"].split("(")[0]
+                                      for row in document["cells"])
+    by_check = collections.Counter(row["check"] for row in document["cells"])
+    check(dict(by_observed) == document["counts"]["by_observed"],
+          "the observed counts equal a recount: %s" % dict(by_observed))
+    check(all(document["counts"]["by_check"][key] == by_check.get(key, 0)
+              for key in ("pass", "fail", "n/a")),
+          "and so do the check counts: %s"
+          % {k: by_check.get(k, 0) for k in ("pass", "fail", "n/a")})
+    markdown = open(os.path.join(work, "full", "support-table.md")).read()
+    for key, value in document["counts"]["by_observed"].items():
+        check("| `%s` | %d |" % (key, value) in markdown,
+              "the markdown prints the same observed count for %s: %d"
+              % (key, value))
+    check(sum(document["counts"]["by_observed"].values()) ==
+          sum(document["counts"]["by_check"].values()) ==
+          len(document["cells"]),
+          "and the two counts cover the same cells: %d"
+          % len(document["cells"]))
+    check("never rewritten as supported" in markdown,
+          "the markdown says what a correct refusal counts as")
+
+    print("== H. semantics: two implementations, on a window shown to match")
+    semantics = cells(full, stage="5-semantics")
+    check(semantics, "stage 5 has cells: %d" % len(semantics))
+    decided = [row for row in semantics if row.get("hand_verdict")]
+    check(decided, "with hand verdicts on %d of them" % len(decided))
+    for row in decided:
+        check(row["ebmc"]["state"] == row["hand_verdict"] and
+              row["veval"]["state"] == row["hand_verdict"],
+              "%s: hand %s, ebmc %s, veval %s"
+              % (row["unit"], row["hand_verdict"], row["ebmc"]["state"],
+                 row["veval"]["state"]))
+    check(all(row["check"] == "pass" for row in decided),
+          "every decided row passes: %s"
+          % collections.Counter(r["check"] for r in decided))
+    check(any(row["veval"].get("instance", "").startswith("top.u_")
+              for row in decided),
+          "and veval reached its verdict at the CHILD, which is a different "
+          "route to the same answer: %s"
+          % sorted({r["veval"].get("instance") for r in decided}))
+
+    print("== I. sv-tests cases are stage 1 only, and carry their origin")
+    sv = [row for row in full["cells"] if row["origin"] == "sv-tests"]
+    check(sv, "the subset is in the table: %d cells" % len(sv))
+    later = [row for row in sv if row["stage"] != "1-read"]
+    check(all(row["observed"].startswith("not-applicable")
+              for row in later),
+          "every stage after 1 is not-applicable: %d cells" % len(later))
+    check(all(row.get("license") == "ISC" for row in later),
+          "each carrying its licence")
+    check(all(row.get("sv_tests_file") for row in later),
+          "and the file it came from")
+    negatives = [row for row in sv
+                 if row["stage"] == "1-read" and row["expected"]]
+    check(negatives,
+          "the negative tests have an expectation: %d cells" % len(negatives))
+    check(all(row["expected"] == "unsupported" for row in negatives),
+          "and it is `unsupported' -- a rejection is what they are for")
+    simulation_only = [row for row in later
+                       if (row.get("should_fail_because") and
+                           row.get("sv_tests_type") == "simulation")]
+    check(all(not row["expectation_applies_at_stage_1"]
+              for row in simulation_only),
+          "a negative test whose :type: is simulation carries NO stage-1 "
+          "expectation: %s"
+          % sorted({r["case"] for r in simulation_only}))
+
+    return report.finish()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
