@@ -13,6 +13,22 @@
 // sha256:  0b24a5a90c354576b461d811d9b8bb4ae768e215d6ce645ec2c30fffa5314785
 // carried: no declarations to carry
 
+// Everything the source file declared above the module -- a
+// package, a typedef, an import -- travels with it: the asserts
+// name it, and a file that dropped it would not elaborate.
+// X/Z-sensitive comparisons, which must be REFUSED rather than converted.
+//
+// This file is the odd one in the corpus: every property in it is expected
+// NOT to become a monitor. `a === b' and `a == b' lower to the same
+// expression, so a monitor built from the first checks the second, and the
+// author who wrote `===' was distinguishing X from 0 and 1. Converting it
+// silently is unsound in the quietest possible way -- nothing fails, the
+// answer is just about a different property.
+//
+// The two-valued forms are here as the control. If a change ever makes
+// `a == b' refuse as well, the guard has become a blanket ban and the corpus
+// says so immediately.
+
 // The family module, with its assertions removed and nothing else
 // changed. It is what `top' instantiates.
 module xz_sensitive(input clk, input [3:0] a, input [3:0] b);

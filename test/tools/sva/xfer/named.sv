@@ -13,6 +13,13 @@
 // sha256:  e99550b553f3929707be5049399871bbd1f42f5111580218608ad2ec53bbbbe3
 // carried: handshake, delayed, guarded, responds
 
+// Everything the source file declared above the module -- a
+// package, a typedef, an import -- travels with it: the asserts
+// name it, and a file that dropped it would not elaborate.
+// Named sequences and properties, with arguments and local variables. A
+// generated obligation is more readable when it can be factored this way, so
+// it matters whether the fragment survives the indirection.
+
 // The family module, with its assertions removed and nothing else
 // changed. It is what `top' instantiates.
 module named(input clk, input rst_n, input logic a, b, c, d,

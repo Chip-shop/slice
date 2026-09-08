@@ -13,6 +13,12 @@
 // sha256:  82358e6275609990c25e2233c89eb665e0a5c579645641f3dfb24daaa4e7fda7
 // carried: no declarations to carry
 
+// Everything the source file declared above the module -- a
+// package, a typedef, an import -- travels with it: the asserts
+// name it, and a file that dropped it would not elaborate.
+// Plain boolean properties: the floor of the fragment. If any of these fail
+// to convert, nothing else will.
+
 // The family module, with its assertions removed and nothing else
 // changed. It is what `top' instantiates.
 module boolean(input clk, input rst_n, input logic a, b, c, d,

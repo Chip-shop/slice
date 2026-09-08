@@ -553,6 +553,52 @@ def parse_ebmc_status(status):
     return {"state": status.strip(), "bound": None}
 
 
+HAND = re.compile(r"^//\s+(\w+)\s+(hold|refuted at t=(\d+))\s*$")
+
+
+def hand_verdicts(path):
+    """The corpus's own `:hand-verdicts:' block, read as data.
+
+    The verdicts were written into the file before anything was run, and
+    this reads them back so the table compares against them instead of
+    against its own output.
+    """
+    out, inside = {}, False
+    for line in open(path).read().splitlines():
+        if ":hand-verdicts:" in line:
+            inside = True
+            continue
+        if inside and ":end:" in line:
+            break
+        if not inside:
+            continue
+        match = HAND.match(line)
+        if match:
+            out[match.group(1)] = {
+                "verdict": "bounded-clean" if match.group(2) == "hold"
+                           else "refuted",
+                "tick": int(match.group(3)) if match.group(3) else None}
+    return out
+
+
+def first_refuting_bound(command_for, labels, ceiling):
+    """The smallest bound at which each label flips to refuted.
+
+    That bound is a RECOVERED LOGICAL TICK: below it the window is clean,
+    at it the violation is settled. It is not a trace length and not an
+    engine step, and where a side never flips the field stays null.
+    """
+    found = {}
+    for n in range(0, ceiling + 1):
+        states = command_for(n)
+        for label in labels:
+            if label in found:
+                continue
+            if (states.get(label) or {}).get("state") == "refuted":
+                found[label] = n
+    return {label: found.get(label) for label in labels}
+
+
 def stage5(table, case, origin, path, bound, work):
     """The crosscheck families, on a window whose correspondence is shown."""
     if not os.path.exists(EBMC):
@@ -577,10 +623,13 @@ def stage5(table, case, origin, path, bound, work):
     for row in json.load(open(listing)).get("properties", []):
         ebmc[row["identifier"].split(".")[-1]] = parse_ebmc_status(row["status"])
     ours = parse_veval_prove(right.stdout)
+    hand = hand_verdicts(path)
 
     for label in sorted(set(ebmc) | set(ours)):
-        want = ("bounded-clean" if label.startswith("ok_")
-                else "refuted" if label.startswith("bad_") else None)
+        want = hand.get(label, {}).get("verdict")
+        if want is None:
+            want = ("bounded-clean" if label.startswith("ok_")
+                    else "refuted" if label.startswith("bad_") else None)
         mine, theirs = ours.get(label), ebmc.get(label)
         if mine is None or theirs is None:
             table.cell(case, origin, "5-semantics", label,
@@ -610,6 +659,54 @@ def stage5(table, case, origin, path, bound, work):
                    {"hand_verdict": want, "ebmc": theirs, "veval": mine,
                     "agree": agree,
                     "veval_instance": mine.get("instance")})
+
+    # THE TICK, MEASURED SEPARATELY. A verdict at one bound and the cycle
+    # the violation is settled at are two different facts, and the spec asks
+    # for them apart: a verdict may agree while the tick does not.
+    refuting = sorted(label for label, row in hand.items()
+                      if row["verdict"] == "refuted")
+    if not refuting:
+        return
+
+    def ebmc_at(n):
+        listing_n = os.path.join(work, "%s.ebmc.%d.json" % (case, n))
+        run([EBMC, path, "--top", "top", "--bound", str(n),
+             "--json-result", listing_n])
+        if not os.path.exists(listing_n):
+            return {}
+        return {row["identifier"].split(".")[-1]:
+                parse_ebmc_status(row["status"])
+                for row in json.load(open(listing_n)).get("properties", [])}
+
+    def veval_at(n):
+        return parse_veval_prove(
+            run([VEVAL, "prove", path, "--top", "top",
+                 "--bound", str(n)]).stdout)
+
+    theirs = first_refuting_bound(ebmc_at, refuting, bound)
+    mine = first_refuting_bound(veval_at, refuting, bound)
+    for label in refuting:
+        want = hand[label]["tick"]
+        got_left, got_right = theirs[label], mine[label]
+        if got_left is None or got_right is None:
+            table.cell(case, origin, "5-tick", label,
+                       "not-checked(one side never flipped within the bound)",
+                       "ebmc %s, veval %s, ceiling %d"
+                       % (got_left, got_right, bound), None,
+                       [kept_left, kept_right],
+                       {"hand_tick": want, "ebmc_tick": got_left,
+                        "veval_tick": got_right})
+            continue
+        same = got_left == got_right == want
+        table.cell(case, origin, "5-tick", label,
+                   "supported" if same else "unsupported(tick disagreement)",
+                   "hand computed t=%s; the smallest bound at which ebmc "
+                   "refutes is %d and veval %d"
+                   % (want, got_left, got_right),
+                   "supported", [kept_left, kept_right],
+                   {"hand_tick": want, "ebmc_tick": got_left,
+                    "veval_tick": got_right,
+                    "sides_agree": got_left == got_right})
 
 
 # ---------------------------------------------------------------------------

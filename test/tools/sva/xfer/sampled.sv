@@ -13,6 +13,13 @@
 // sha256:  09cb345c70189e3abd99c7de39d0522f8803dcf57f6713f0ee9be4d161389715
 // carried: no declarations to carry
 
+// Everything the source file declared above the module -- a
+// package, a typedef, an import -- travels with it: the asserts
+// name it, and a file that dropped it would not elaborate.
+// Sampled value functions. These are pervasive in hand-written SVA, and they
+// are not temporal operators -- they lower to extra state, so they exercise a
+// different part of the frontend than the operators above.
+
 // The family module, with its assertions removed and nothing else
 // changed. It is what `top' instantiates.
 module sampled(input clk, input rst_n, input logic a, b, c, d,

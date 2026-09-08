@@ -13,6 +13,12 @@
 // sha256:  bfc994e302abb609d8172d8d6a35e7c15a872599d72b547cec0614683bc61202
 // carried: no declarations to carry
 
+// Everything the source file declared above the module -- a
+// package, a typedef, an import -- travels with it: the asserts
+// name it, and a file that dropped it would not elaborate.
+// Sequence operators. `throughout` and `within` are common in handshake
+// specifications, so their status matters more than the others.
+
 // The family module, with its assertions removed and nothing else
 // changed. It is what `top' instantiates.
 module sequence_ops(input clk, input rst_n, input logic a, b, c, d,

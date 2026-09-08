@@ -46,6 +46,7 @@ scripts/sva_crosscheck.sh
 | `sampled.sv` | `$past`, `$rose`, `$fell`, `$stable`, `$changed`, `$onehot` |
 | `named.sv` | named sequences and properties, sequence arguments, local variables |
 | `xz_sensitive.sv` | `===`, `!==`, `==?`, `!=?` — which must be REFUSED — beside the two-valued controls |
+| `types.sv` | constant bit- and part-select, `+:` / `-:`, `$bits`, `inside`, package constants, signed comparison — each shape naming the boundary specification and line it was copied from |
 
 ## `xfer/`
 

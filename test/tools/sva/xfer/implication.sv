@@ -13,6 +13,11 @@
 // sha256:  a1a1c6ff9ee4425357211fbea42ee444d5b7844957ca0a172ad4608bf6747ba1
 // carried: no declarations to carry
 
+// Everything the source file declared above the module -- a
+// package, a typedef, an import -- travels with it: the asserts
+// name it, and a file that dropped it would not elaborate.
+// Implication is the shape almost every real obligation takes.
+
 // The family module, with its assertions removed and nothing else
 // changed. It is what `top' instantiates.
 module implication(input clk, input rst_n, input logic a, b, c, d,

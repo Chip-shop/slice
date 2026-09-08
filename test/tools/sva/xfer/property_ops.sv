@@ -13,6 +13,13 @@
 // sha256:  56a838a3e40237c26c0f4c524a7bf798f007f40a47a74122e56ed4bd174444b8
 // carried: no declarations to carry
 
+// Everything the source file declared above the module -- a
+// package, a typedef, an import -- travels with it: the asserts
+// name it, and a file that dropped it would not elaborate.
+// Property-level temporal operators, including the liveness ones. A monitor
+// with a liveness part needs more than reachability to discharge, so knowing
+// which of these convert tells us which properties stay in the safety world.
+
 // The family module, with its assertions removed and nothing else
 // changed. It is what `top' instantiates.
 module property_ops(input clk, input rst_n, input logic a, b, c, d,

@@ -328,6 +328,84 @@ def main():
           "expectation: %s"
           % sorted({r["case"] for r in simulation_only}))
 
+    print("== J. the second crosscheck family, and the tick measured apart")
+    families_seen = {row["case"] for row in semantics}
+    check(len(families_seen) >= 2,
+          "two crosscheck families are compared: %s" % sorted(families_seen))
+    implication = [row for row in semantics
+                   if row["case"] == "crosscheck.implication"]
+    check(len(implication) >= 8,
+          "the new one has at least eight properties: %d" % len(implication))
+    shapes = " ".join(row["unit"] for row in implication)
+    for shape in ("impl_now", "impl_1", "nonoverlap", "range", "disable"):
+        check(shape in shapes,
+              "  covering %s" % shape)
+    check(all(row["check"] == "pass" for row in implication),
+          "every one of its verdicts matches the hand verdict: %s"
+          % collections.Counter(r["check"] for r in implication))
+
+    ticks = cells(full, stage="5-tick")
+    check(ticks, "the violation tick is a stage of its own: %d cells"
+          % len(ticks))
+    check(all(row.get("hand_tick") is not None for row in ticks),
+          "each with the tick the corpus computed by hand before the run")
+    check(all(row.get("ebmc_tick") is not None and
+              row.get("veval_tick") is not None for row in ticks),
+          "and the smallest refuting bound each side actually reached")
+    agreeing = [row for row in ticks if row["check"] == "pass"]
+    check(len(agreeing) >= 8,
+          "%d of %d ticks agree three ways" % (len(agreeing), len(ticks)))
+    disagreeing = [row for row in ticks if row["check"] == "fail"]
+    check(len(disagreeing) == 1 and disagreeing[0]["unit"] == "bad_within",
+          "and the one that does not is `bad_within': %s"
+          % [(r["case"].split(".")[-1], r["unit"]) for r in disagreeing])
+    row = disagreeing[0]
+    check(row["hand_tick"] != row["ebmc_tick"] != row["veval_tick"],
+          "three different answers: hand %s, ebmc %s, veval %s"
+          % (row["hand_tick"], row["ebmc_tick"], row["veval_tick"]))
+    verdict_row = [r for r in semantics
+                   if r["case"] == row["case"] and r["unit"] == row["unit"]][0]
+    check(verdict_row["check"] == "pass",
+          "while the VERDICT for the same property agrees -- a verdict and "
+          "the cycle it settles at are two facts, and the table keeps them "
+          "apart")
+    check(any("within" in name for name in os.listdir(os.path.join(
+              ROOT, "docs", "report", "evidence", "generation-baseline",
+              "U3"))),
+          "the minimal example is written out as a finding")
+
+    print("== K. the types family, every shape with its source line")
+    types_path = os.path.join(FAMILIES, "types.sv")
+    check(os.path.exists(types_path), "test/tools/sva/types.sv is there")
+    body = open(types_path).read()
+    labels = re.findall(r"^\s*(t_\w+)\s*:\s*assert", body, re.M)
+    check(len(labels) >= 8,
+          "with at least eight shapes: %d" % len(labels))
+    references = re.findall(r"SHAPE PROVENANCE: (\S+):(\d+)", body)
+    check(len(references) >= 4,
+          "and %d of them name a real boundary specification and line"
+          % len(references))
+    for where, line in references:
+        target = os.path.join(ROOT, where)
+        check(os.path.exists(target), "  %s exists" % where)
+        text = open(target).read().splitlines()
+        check(int(line) <= len(text),
+              "  and has a line %s: %s" % (line, text[int(line) - 1].strip()[:60]))
+    monitored = cells(full, case="types", stage="2-monitor")
+    check(len(monitored) == len(labels),
+          "the table measured every shape at stage 2: %d" % len(monitored))
+    check(all(row["observed"] == "supported" for row in monitored),
+          "and each converted: %s"
+          % collections.Counter(r["observed"].split("(")[0]
+                                for r in monitored))
+    xfer_types = cells(full, case="types.xfer", stage="3-transport")
+    check(xfer_types, "its transfer version was transported: %d cells"
+          % len(xfer_types))
+    landed = [row for row in xfer_types if row["observed"] == "supported"]
+    check(landed and all(row["target_instance"] == "top.u_types"
+                         for row in landed),
+          "%d of them onto top.u_types" % len(landed))
+
     return report.finish()
 
 

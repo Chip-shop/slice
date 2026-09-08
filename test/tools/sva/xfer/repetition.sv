@@ -13,6 +13,12 @@
 // sha256:  2b1614d59996cdc84d3cb8065df14a4a0966b3729eefd7a8a701e35cccc6d7a3
 // carried: no declarations to carry
 
+// Everything the source file declared above the module -- a
+// package, a typedef, an import -- travels with it: the asserts
+// name it, and a file that dropped it would not elaborate.
+// Repetition. The goto and non-consecutive forms are the ones most likely to
+// fall outside the fragment.
+
 // The family module, with its assertions removed and nothing else
 // changed. It is what `top' instantiates.
 module repetition(input clk, input rst_n, input logic a, b, c, d,

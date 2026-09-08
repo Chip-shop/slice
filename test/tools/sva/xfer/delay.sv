@@ -13,6 +13,12 @@
 // sha256:  9708caf97ce60c47c40145a21dd131d34a49282332ffc671edc8b69e72105619
 // carried: no declarations to carry
 
+// Everything the source file declared above the module -- a
+// package, a typedef, an import -- travels with it: the asserts
+// name it, and a file that dropped it would not elaborate.
+// Cycle delay, including the unbounded form. `##[1:$]` is the interesting
+// one: it is where a bounded encoding and an automaton part company.
+
 // The family module, with its assertions removed and nothing else
 // changed. It is what `top' instantiates.
 module delay(input clk, input rst_n, input logic a, b, c, d,

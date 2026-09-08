@@ -196,10 +196,17 @@ class Family(object):
         # Order them the way the file did, so a reader can compare.
         order = [name for name, _ in self.declarations if name in seen]
         unnamed = [body for name, body in self.declarations if name is None]
+        # WHAT THE ASSERTS NAME AND NOBODY DECLARES. A name declared above
+        # the module -- a package, a typedef, an import -- is carried with
+        # the preamble, so it is present; only a name declared nowhere in
+        # the file would make the transfer version fail to elaborate.
+        preamble = "\n".join(self.preamble)
         missing = sorted(name for name in wanted
                          if name not in declared and name not in self.ports
-                         and name not in seen and re.match(r"^[a-z_]", name)
-                         and name in self.text.split("module", 1)[0])
+                         and name not in seen
+                         and re.match(r"^[a-z_]", name)
+                         and name not in preamble
+                         and name not in self.text)
         return order, declared, unnamed, missing
 
 
@@ -228,6 +235,11 @@ def render(family, command):
         "// sha256:  %s" % family.sha256,
         "// carried: %s" % (", ".join(order) if order
                             else "no declarations to carry"),
+        "",
+        "// Everything the source file declared above the module -- a",
+        "// package, a typedef, an import -- travels with it: the asserts",
+        "// name it, and a file that dropped it would not elaborate.",
+    ] + list(family.preamble) + [
         "",
         "// The family module, with its assertions removed and nothing else",
         "// changed. It is what `top' instantiates.",

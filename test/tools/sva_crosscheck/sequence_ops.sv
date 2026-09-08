@@ -17,6 +17,29 @@
 // obligation to the child and discharges it there, so this exercises the
 // whole chain rather than the rewrite alone.
 
+// THE HAND VERDICTS, in one line each, so the table can read them.
+// `hold' means no violation exists within the window; `refuted at t=N'
+// names the LOGICAL cycle the violation is settled at. `cnt' starts at 0,
+// so `a' is high at t=0, `b' at t=2, and `hold' is low at t=3.
+//
+//   bad_range_1  a |-> (one ##[0:1] b): b is needed at t=0 or t=1 and
+//                arrives at t=2, so it is settled at t=1.
+//   bad_thr      hold throughout (one ##1 one ##1 one ##1 one): the
+//                sequence spans t=0..3 and `hold' is low at t=3.
+//   bad_within   (never ##1 one) within ...: `never' is constant 0, so the
+//                inner sequence cannot start; settled as soon as the outer
+//                one completes, at t=2.
+//
+// :hand-verdicts:
+//   ok_range_2   hold
+//   bad_range_1  refuted at t=1
+//   ok_range_0   hold
+//   ok_thr       hold
+//   bad_thr      refuted at t=3
+//   ok_within    hold
+//   bad_within   refuted at t=2
+// :end:
+
 module burst(
   input clk,
   output logic a,     // high one cycle in four
