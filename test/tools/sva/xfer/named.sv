@@ -24,9 +24,21 @@
 // changed. It is what `top' instantiates.
 module named(input clk, input rst_n, input logic a, b, c, d,
              input logic [3:0] v);
+  sequence handshake;
+    a ##1 b;
+  endsequence
 
+  sequence delayed(x, y, n);
+    x ##n y;
+  endsequence
 
+  property guarded(p);
+    disable iff (!rst_n) p;
+  endproperty
 
+  property responds;
+    @(posedge clk) a |=> b;
+  endproperty
 
 endmodule
 

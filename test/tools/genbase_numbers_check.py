@@ -72,10 +72,30 @@ check_fail: 0
 check_n_a: 2
 -->""" % HEAD
 
+# Every field of that block, repeated once in the prose and bound to it.
+# The audit requires the full inventory: a field no marker names is a
+# number nothing compares (review M5).
 REPORT = """# A CONTROLLED REPORT, not a report about anything.
 
 The table has 3 cells<!-- genbase:field cells --> and the probe
 answered 2 shapes directly<!-- genbase:field direct -->.
+
+| what | value |
+| --- | --- |
+| shapes | 3<!-- genbase:field shapes --> |
+| assertions | 26<!-- genbase:field assertions --> |
+| audit | 3<!-- genbase:field assertions_audit --> |
+| devdeps | 7<!-- genbase:field assertions_devdeps --> |
+| probe | 5<!-- genbase:field assertions_probe --> |
+| support | 11<!-- genbase:field assertions_support --> |
+| supported | 2<!-- genbase:field observed_supported --> |
+| unsupported | 1<!-- genbase:field observed_unsupported --> |
+| pass | 1<!-- genbase:field check_pass --> |
+| fail | 0<!-- genbase:field check_fail --> |
+| n/a | 2<!-- genbase:field check_n_a --> |
+
+The syntax of a marker is `<!-- genbase:field NAME -->`, and writing it
+inside a code span like that one is prose about the format.
 
 %s
 
@@ -197,6 +217,114 @@ def main():
                                  "<!-- genbase:field nowhere -->")
         refuses(work, "unknown-field", unknown % BLOCK,
                 "the prose repeats nowhere")
+
+        print("== F2. the marker INVENTORY: every field, once, with a number")
+        # A hyphenated field name is a field name: the block states
+        # observed_not-applicable, and a marker syntax that could not name
+        # it left that number with nothing comparing it (review M5).
+        hyphened = BLOCK.replace("observed_supported: 2",
+                                 "observed_not-applicable: 2")
+        hyphen_report = REPORT.replace(
+            "| 2<!-- genbase:field observed_supported -->",
+            "| 2<!-- genbase:field observed_not-applicable -->")
+        hyphen_table = json.loads(json.dumps(TABLE))
+        hyphen_table["counts"]["by_observed"] = {"not-applicable": 2,
+                                                 "unsupported": 1}
+        evidence = tree(os.path.join(work, "hyphen"), table=hyphen_table)
+        done = audit(evidence, hyphen_report % hyphened)
+        check(done.returncode == 0,
+              "a marker naming a HYPHENATED field is read and matched: %d %s"
+              % (done.returncode, done.stderr.strip()[-120:]))
+        refuses(work, "hyphen-stale",
+                hyphen_report.replace(
+                    "| 2<!-- genbase:field observed_not-applicable -->",
+                    "| 545<!-- genbase:field observed_not-applicable -->")
+                % hyphened,
+                "observed_not-applicable: the prose says 545",
+                table=hyphen_table)
+
+        refuses(work, "no-marker",
+                REPORT.replace("| 1<!-- genbase:field check_pass --> |",
+                               "| 1 |") % BLOCK,
+                "no `genbase:field check_pass' marker")
+        refuses(work, "dangling",
+                REPORT.replace("| 1<!-- genbase:field check_pass --> |",
+                               "| one<!-- genbase:field check_pass --> |")
+                % BLOCK,
+                "have no number in front of them")
+
+        print("== F3. and a marker inside a code span is prose, not a marker")
+        done = audit(good, REPORT % BLOCK)
+        check(done.returncode == 0 and "genbase:field NAME" in REPORT,
+              "the report that spells the syntax out in a code span passes")
+
+        print("== I. a product that is corrupt fails by name, not by raising")
+        cases = []
+
+        directory = tree(os.path.join(work, "directory"))
+        os.remove(os.path.join(directory, "U1", "00-devdeps-check.txt"))
+        os.makedirs(os.path.join(directory, "U1", "00-devdeps-check.txt"))
+        cases.append(("a directory where a saved stdout belongs", directory,
+                      "not a regular file"))
+
+        wrong_count = tree(os.path.join(work, "wrong-count"))
+        with open(os.path.join(wrong_count, "U3", "02-support-check.txt"),
+                  "w") as handle:
+            handle.write("oops checks passed\n")
+        cases.append(("a count line that states no number", wrong_count,
+                      "states no number of assertions"))
+
+        shapeless = json.loads(json.dumps(TABLE))
+        del shapeless["counts"]["by_check"]
+        cases.append(("valid JSON that states no counts.by_check",
+                      tree(os.path.join(work, "shapeless"),
+                           table=shapeless),
+                      "states no `counts.by_check'"))
+
+        listless = tree(os.path.join(work, "listless"))
+        write(os.path.join(listless, "U4", "probe", "probe.json"),
+              {"shape": "one"})
+        cases.append(("a probe result that is an object", listless,
+                      "has to be a list of shapes"))
+
+        rowless = tree(os.path.join(work, "rowless"))
+        write(os.path.join(rowless, "U4", "probe", "probe.json"),
+              [{"shape": "one", "self": "unsat", "wrong": "sat"}])
+        cases.append(("a probe shape that states no error", rowless,
+                      "states no `error'"))
+
+        stampless = tree(os.path.join(work, "stampless"))
+        write(os.path.join(stampless, "devcheck.json"),
+              {"git_head_at_run": 343})
+        cases.append(("a commit stamp that is not a string", stampless,
+                      "as int, and it has to be str"))
+
+        badstamp = tree(os.path.join(work, "badstamp"))
+        with open(os.path.join(badstamp, "U1", "env.json"), "w") as handle:
+            handle.write("{oh dear")
+        cases.append(("a stamp file that is not JSON", badstamp,
+                      "not readable as JSON"))
+
+        for what, evidence, expected in cases:
+            done = audit(evidence, REPORT % BLOCK)
+            said = done.stdout + done.stderr
+            check(done.returncode != 0 and expected in said
+                  and "Traceback" not in said,
+                  "%s: refused by name -- %s"
+                  % (what, expected if expected in said
+                     else "IT SAID %r" % said[-160:]))
+
+        if os.geteuid() != 0:
+            forbidden = tree(os.path.join(work, "forbidden"))
+            path = os.path.join(forbidden, "U5", "00-audit-check.txt")
+            os.chmod(path, 0)
+            done = audit(forbidden, REPORT % BLOCK)
+            said = done.stdout + done.stderr
+            check(done.returncode != 0 and "cannot be read" in said
+                  and "Traceback" not in said,
+                  "a saved product this user may not read: refused by name "
+                  "-- %s" % said.strip()[-110:])
+            os.chmod(path, 0o644)
 
         print("== G. and no block can be WRITTEN from a hole either")
         thin_tree = tree(os.path.join(work, "write"), counts=thin)

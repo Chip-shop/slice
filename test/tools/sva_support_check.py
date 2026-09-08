@@ -602,6 +602,99 @@ def main():
           "and the accepted body import really is written at `top' -- the "
           "scope model and what is generated are the same text")
 
+    print("== N3c. a module-body declaration is COPIED up, and STAYS")
+    # The rest of the design uses it. A body `localparam W' that a
+    # `logic [W-1:0]' reads has to remain in the module that reads it;
+    # moving it to `top' left the family module missing a name of its own,
+    # and no assert had to mention W for that to happen (review B7).
+    def two_scopes(name, body_decl, design, expression, preamble=""):
+        source = os.path.join(made, "%s.sv" % name)
+        open(source, "w").write(
+            "// CONTROLLED TEST DATA\n" + preamble
+            + "module %s(input logic clk, input logic a);\n" % name
+            + body_decl + design
+            + "  p: assert property (@(posedge clk) %s);\n" % expression
+            + "endmodule\n")
+        written = sva_xfer.render(sva_xfer.Family(source), "controlled")
+        child = written[written.index("module %s(" % name):
+                        written.index("module top")]
+        return child, written[written.index("module top"):]
+
+    child, top = two_scopes("width_used", "  localparam W = 1;\n",
+                            "  logic [W-1:0] retained_design_state;\n", "a")
+    check("localparam W = 1;" in child,
+          "a body `localparam' the design reads STAYS in the family module")
+    check("retained_design_state" in child,
+          "  beside the declaration that reads it")
+    check("p: assert" not in child, "  and the asserts are the only thing "
+          "the family module lost")
+
+    child, top = two_scopes("type_used", "  typedef logic [1:0] pair_t;\n",
+                            "  pair_t retained_pair;\n", "a")
+    check("typedef logic [1:0] pair_t;" in child and "retained_pair" in child,
+          "a body `typedef' the design uses stays as well")
+
+    child, top = two_scopes("import_used", "  import pkg_a::*;\n",
+                            "  logic held;\n", "a", preamble=PACKAGES)
+    check("import pkg_a::*;" in child,
+          "and so does a body `import' -- what the design can see is "
+          "unchanged")
+    check("import pkg_a::*;" in top,
+          "  while `top' has its own copy: two module scopes may declare "
+          "the same name")
+
+    child, top = two_scopes("carried_and_kept", "  localparam WIDE = 2;\n",
+                            "  logic [WIDE-1:0] both;\n", "a && (WIDE == 2)")
+    check("localparam WIDE = 2;" in child and "localparam WIDE = 2;" in top,
+          "a declaration BOTH scopes use is in both scopes")
+
+    named_source = os.path.join(made, "kept_sequence.sv")
+    open(named_source, "w").write(
+        "// CONTROLLED TEST DATA\n"
+        "module kept_sequence(input logic clk, input logic a, input logic b);\n"
+        "  sequence unused_by_asserts;\n    a ##1 b;\n  endsequence\n"
+        "  p: assert property (@(posedge clk) a |-> b);\nendmodule\n")
+    written = sva_xfer.render(sva_xfer.Family(named_source), "controlled")
+    check("sequence unused_by_asserts" in
+          written[written.index("module kept_sequence("):
+                  written.index("module top")],
+          "and a named declaration no assert calls is not silently dropped")
+
+    print("== N3d. an import inside a PACKAGE BODY is resolved too")
+    # Removing the package bodies before the import scan hid these
+    # entirely, and the generated file copies the preamble verbatim
+    # (review B8).
+    def packaged(name, body):
+        source = os.path.join(made, "%s.sv" % name)
+        open(source, "w").write(
+            "// CONTROLLED TEST DATA\n"
+            "package other_p;\n"
+            "  typedef enum logic { Fine = 1'b1 } fine_e;\n"
+            "endpackage\n"
+            "package local_p;\n%s  typedef logic local_t;\nendpackage\n"
+            "\nmodule %s(input logic clk, input logic a);\n" % (body, name)
+            + "  p: assert property (@(posedge clk) a);\nendmodule\n")
+        try:
+            sva_xfer.render(sva_xfer.Family(source), "controlled")
+            return None
+        except sva_xfer.PreparationFailure as failure:
+            return str(failure)
+
+    failed = packaged("pkg_import_missing", "  import missing_p::Missing;\n")
+    check(failed and "in package local_p" in failed
+          and "no package `missing_p'" in failed,
+          "an import of a package that is not declared, inside a package "
+          "body, is refused: %s" % (failed or "IT WAS ACCEPTED")[-104:])
+    failed = packaged("pkg_import_absent", "  import other_p::Absent;\n")
+    check(failed and "in package local_p" in failed
+          and "and not `Absent'" in failed,
+          "and so is a member that package does not declare: %s"
+          % (failed or "IT WAS ACCEPTED")[-104:])
+    check(packaged("pkg_import_ok", "  import other_p::Fine;\n") is None,
+          "while an import a declared package DOES declare is accepted")
+    check(packaged("pkg_import_wildcard", "  import other_p::*;\n") is None,
+          "and so is a wildcard import of a declared package")
+
     family_types = sva_xfer.Family(os.path.join(FAMILIES, "types.sv"))
     packages, top_level, imported, refusals = family_types.carried_scopes()
     check(refusals == [],
@@ -690,6 +783,8 @@ def main():
           "a generation that WOULD succeed is refused when the target is "
           "somebody else's file: %s" % done.stdout.strip()[:80])
     check(open(stale).read() == MINE, "and that file is unchanged")
+    check("KEPT" in done.stdout,
+          "  and it says KEPT here too, the same word the refusal path uses")
 
     chain = os.path.join(made, "transitive.sv")
     open(chain, "w").write(

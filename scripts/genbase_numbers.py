@@ -46,44 +46,117 @@ STAMPED = [
 ]
 
 
-def counted(path):
-    """The assertion count a check's saved stdout reported.
-
-    None means the count is NOT KNOWN -- the file is absent, or it carries
-    no total. A missing input is not a zero and is not something to skip
-    over silently (review M4); every caller has to say so.
-    """
-    if not os.path.exists(path):
-        return None
-    rows = [line for line in open(path).read().splitlines()
-            if "checks passed" in line]
-    return int(rows[-1].split()[0]) if rows else None
-
-
 class MissingEvidence(Exception):
-    """A product the numbers are read out of is absent or unreadable."""
-
-
-def load(path, what):
-    if not os.path.exists(path):
-        raise MissingEvidence("%s: not saved, so there is no %s to read"
-                              % (shorten(path), what))
-    try:
-        return json.load(open(path))
-    except ValueError as failure:
-        raise MissingEvidence("%s: not readable as JSON (%s), so there is "
-                              "no %s to read" % (shorten(path), failure, what))
+    """A product the numbers are read out of cannot be read as itself."""
 
 
 def shorten(path):
     return os.path.relpath(path, ROOT) if path.startswith(ROOT) else path
 
 
+def text_of(path, what):
+    """A saved product read as text, or a sentence saying why it was not.
+
+    A directory in the file's place, a mode that forbids reading, bytes
+    that are not text: each is a reason to fail by name, and letting the
+    exception out instead prints a traceback that says nothing about which
+    product is at fault (review M6).
+    """
+    if not os.path.exists(path):
+        return None
+    if not os.path.isfile(path):
+        raise MissingEvidence("%s: not a regular file, so there is no %s to "
+                              "read" % (shorten(path), what))
+    try:
+        with open(path) as handle:
+            return handle.read()
+    except (OSError, UnicodeDecodeError) as failure:
+        raise MissingEvidence("%s: cannot be read (%s), so there is no %s to "
+                              "read" % (shorten(path), failure, what))
+
+
+def counted(path):
+    """The assertion count a check's saved stdout reported.
+
+    None means the count is NOT KNOWN, because the file is absent or
+    carries no total. A missing input is a reason to fail by name, and
+    every caller has to say so (review M4). A total that is there and is
+    not a number is a corrupt product, and says so as one.
+    """
+    body = text_of(path, "assertion count")
+    if body is None:
+        return None
+    rows = [line for line in body.splitlines() if "checks passed" in line]
+    if not rows:
+        return None
+    first = rows[-1].split()[0] if rows[-1].split() else ""
+    if not re.match(r"^\d+$", first):
+        raise MissingEvidence("%s: its last count line reads `%s', which "
+                              "states no number of assertions"
+                              % (shorten(path), rows[-1].strip()[:60]))
+    return int(first)
+
+
+def load(path, what):
+    body = text_of(path, what)
+    if body is None:
+        raise MissingEvidence("%s: not saved, so there is no %s to read"
+                              % (shorten(path), what))
+    try:
+        return json.loads(body)
+    except ValueError as failure:
+        raise MissingEvidence("%s: not readable as JSON (%s), so there is "
+                              "no %s to read" % (shorten(path), failure, what))
+
+
+def field(document, path, what, keys, kind):
+    """One value out of a saved product, refusing a document without it.
+
+    Valid JSON of the wrong SHAPE is as unusable as no JSON at all, and
+    indexing it raises a KeyError that names neither the product nor the
+    field (review M6).
+    """
+    here = document
+    walked = []
+    for key in keys:
+        walked.append(key)
+        if not isinstance(here, dict) or key not in here:
+            raise MissingEvidence("%s: the %s states no `%s'"
+                                  % (shorten(path), what, ".".join(walked)))
+        here = here[key]
+    if not isinstance(here, kind):
+        raise MissingEvidence("%s: the %s states `%s' as %s, and it has to "
+                              "be %s" % (shorten(path), what, ".".join(keys),
+                                         type(here).__name__, kind.__name__))
+    return here
+
+
 def numbers(evidence):
-    table = load(os.path.join(evidence, "U3", "table", "support-table.json"),
-                 "support table")
-    probe = load(os.path.join(evidence, "U4", "probe", "probe.json"),
-                 "probe result")
+    table_path = os.path.join(evidence, "U3", "table", "support-table.json")
+    probe_path = os.path.join(evidence, "U4", "probe", "probe.json")
+    table = load(table_path, "support table")
+    probe = load(probe_path, "probe result")
+    cells = field(table, table_path, "support table", ("cells",), list)
+    by_observed = field(table, table_path, "support table",
+                        ("counts", "by_observed"), dict)
+    by_check = field(table, table_path, "support table",
+                     ("counts", "by_check"), dict)
+    for key in ("pass", "fail", "n/a"):
+        field(table, table_path, "support table", ("counts", "by_check", key),
+              int)
+    if not isinstance(probe, list):
+        raise MissingEvidence("%s: the probe result is %s, and it has to be "
+                              "a list of shapes"
+                              % (shorten(probe_path), type(probe).__name__))
+    for index, row in enumerate(probe):
+        if not isinstance(row, dict):
+            raise MissingEvidence("%s: shape %d is %s, and every shape has "
+                                  "to be an object"
+                                  % (shorten(probe_path), index,
+                                     type(row).__name__))
+        for key in ("error", "self", "wrong"):
+            field(row, probe_path, "probe result shape %d" % index,
+                  (key,), str)
     sources = {
         "devdeps": os.path.join(evidence, "U1", "00-devdeps-check.txt"),
         "support": os.path.join(evidence, "U3", "02-support-check.txt"),
@@ -95,9 +168,9 @@ def numbers(evidence):
                % (name, shorten(sources[name]))
                for name in sorted(checks) if checks[name] is None]
     return {
-        "cells": len(table["cells"]),
-        "by_observed": table["counts"]["by_observed"],
-        "by_check": table["counts"]["by_check"],
+        "cells": len(cells),
+        "by_observed": by_observed,
+        "by_check": by_check,
         "shapes": len(probe),
         "direct": sum(1 for row in probe
                       if not row["error"] and row["self"] == "unsat"
@@ -113,16 +186,21 @@ def numbers(evidence):
 
 
 def stamps(evidence):
-    """What each saved product says about the commit it was produced at."""
+    """What each saved product says about the commit it was produced at.
+
+    Absent is a value here -- the caller reports it as `not saved'. Present
+    and unreadable is not: it goes through the same refusal as every other
+    corrupt product (review M6).
+    """
     out = {}
     for name, keys in STAMPED:
         path = os.path.join(evidence, name)
         if not os.path.exists(path):
             out[name] = None
             continue
-        document = json.load(open(path))
+        document = load(path, "commit stamp")
         for key in keys:
-            out[name] = document.get(key)
+            out[name] = field(document, path, "commit stamp", (key,), str)
     return out
 
 
@@ -176,19 +254,36 @@ def block(report):
 
 # A number repeated in the prose, bound to the block field it repeats:
 #     553 格 <!-- genbase:field cells -->
-# The nearest number before the marker is the one the marker is about.
-FIELD = re.compile(r"(\d+)[^\d\n<]{0,32}?<!-- genbase:field (\w+) -->")
+# The nearest number before the marker is the one the marker is about. A
+# field name may carry a hyphen, because block fields do: an
+# `observed_not-applicable' the marker syntax could not name was a field
+# the prose could repeat with nothing comparing it (review M5).
+FIELD = re.compile(r"(\d+)[^\d\n<]{0,32}?<!-- genbase:field ([\w-]+) -->")
+MARKER = re.compile(r"<!-- genbase:field ([\w-]*) -->")
 
 
 def prose_fields(report):
     """Every current number the prose repeats, with the field it repeats.
 
-    A second copy of a current number in a human-readable section is a
-    second place to be wrong, and editing that copy alone used to leave the
-    audit green (review M4). Each such copy carries a marker naming the
-    block field it repeats, and the audit compares them.
+    Returns (pairs, complaints). A second copy of a current number in a
+    human-readable section is a second place to be wrong, and editing that
+    copy alone used to leave the audit green (review M4). Each such copy
+    carries a marker naming the block field it repeats.
+
+    A marker with no number in front of it compares nothing while looking
+    like it does, so it is refused here; a marker naming no field, and a
+    field the block does not state, are refused by the caller (review M5).
     """
-    return [(name, value) for value, name in FIELD.findall(report)]
+    # A marker inside a `code span' is prose ABOUT the format -- §12.3
+    # spells the syntax out -- so the scan does not see it.
+    report = re.sub(r"`[^`\n]*`", " ", report)
+    marked = FIELD.findall(report)
+    complaints = []
+    dangling = len(MARKER.findall(report)) - len(marked)
+    if dangling > 0:
+        complaints.append("%d `genbase:field' marker(s) have no number in "
+                          "front of them, so they compare nothing" % dangling)
+    return [(name, value) for value, name in marked], complaints
 
 
 def render_block(found, head):
@@ -239,12 +334,19 @@ def main():
                         help="print the block the report should carry")
     args = parser.parse_args()
 
+    # EVERY read of a saved product goes through here, so a product that
+    # is a directory, unreadable, corrupt or of the wrong shape ends as one
+    # sentence naming it (review M6).
     try:
         found = numbers(args.evidence)
+        recorded = stamps(args.evidence)
+        report = text_of(args.report, "report")
+        if report is None:
+            raise MissingEvidence("%s: not there, so there is no report to "
+                                  "check" % shorten(args.report))
     except MissingEvidence as failure:
         sys.stderr.write("the numbers cannot be read: %s\n" % failure)
         return 1
-    report = open(args.report).read()
     declared, malformed = block(report)
     # THE COMMIT THE REPORT IS ABOUT, taken from the report itself. Using
     # `git rev-parse HEAD' makes an unrelated later commit fail this, and
@@ -253,7 +355,6 @@ def main():
     anchor = (declared or {}).get("reviewed_commit")
     live = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"],
                           capture_output=True, text=True).stdout.strip()
-    recorded = stamps(args.evidence)
 
     if args.write_block:
         if found["missing"]:
@@ -300,7 +401,9 @@ def main():
         for key in sorted(set(declared) - set(want)):
             complaints.append("the block states %s, which the evidence has "
                               "no value for" % key)
-        for name, value in prose_fields(report):
+        marked, unbound = prose_fields(report)
+        complaints += unbound
+        for name, value in marked:
             if name not in declared:
                 complaints.append("the prose repeats %s, which the block "
                                   "does not state" % name)
@@ -308,6 +411,16 @@ def main():
                 complaints.append("%s: the prose says %s and the block says "
                                   "%s -- one of the two is stale"
                                   % (name, value, declared[name]))
+        # THE INVENTORY. Every acceptance field is repeated in the prose in
+        # a form a reader takes as current, so every one of them carries a
+        # marker. A field with no marker is a number nothing compares, and
+        # deleting a marker used to shrink the comparison silently
+        # (review M5).
+        for key in sorted(set(want) - {"reviewed_commit"}
+                          - {name for name, _ in marked}):
+            complaints.append("no `genbase:field %s' marker: the block "
+                              "states %s and no place in the prose is bound "
+                              "to it" % (key, key))
 
     if anchor is None:
         complaints.append("the report declares no reviewed_commit, so there "

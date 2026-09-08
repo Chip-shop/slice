@@ -56,7 +56,9 @@ with the family module instantiated below them. A property written in the
 module it is about lands on itself, and a self-landing is not propagation, so
 the original files cannot answer stage 3 of the support table and these can.
 They are generated files; the header records the command and the source
-sha256. Regenerate with:
+sha256. The family module keeps everything it had except the asserts --- a
+declaration an assert needs is COPIED to `top`, and the design below still
+has its own copy. Regenerate with:
 
 ```sh
 python3 scripts/sva_xfer.py --all --out test/tools/sva/xfer

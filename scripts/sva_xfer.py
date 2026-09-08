@@ -63,6 +63,9 @@ BLOCKS = (("sequence", "endsequence"), ("property", "endproperty"),
 STATEMENTS = ("parameter", "localparam", "typedef", "import",
               "default clocking", "default disable")
 
+# `import pkg::member;' or `import pkg::*;', wherever it stands.
+IMPORT = r"\bimport\s+(\w+)::(\w+|\*)\s*;"
+
 # Words that are syntax, so a name matching one of them is not a reference
 # to a declaration.
 KEYWORDS = frozenset("""
@@ -131,6 +134,13 @@ class Family(object):
                    if re.match(r"^\s*endmodule\b", lines[i]))
         body = lines[ports_end + 1:end]
 
+        # `rest' is THE WHOLE BODY WITHOUT THE ASSERTS, in its own order.
+        # A declaration an assert depends on is COPIED to `top'; it also
+        # stays here, because the rest of the design uses it: a body
+        # `localparam W' that a `logic [W-1:0]' reads has to remain in the
+        # module that reads it, and moving it up produced a family module
+        # missing a name of its own (review B7). Two module scopes may
+        # declare the same name, so the copy costs nothing.
         self.asserts, self.declarations, self.rest = [], [], []
         index = 0
         while index < len(body):
@@ -142,6 +152,7 @@ class Family(object):
                     self.declarations.append(
                         (re.match(r"^\s*%s\s+(\w+)" % opener, line).group(1),
                          body[index:stop + 1]))
+                    self.rest += body[index:stop + 1]
                     index = stop + 1
                     matched = True
                     break
@@ -156,6 +167,7 @@ class Family(object):
             if any(re.match(r"^\s*%s\b" % word, line) for word in STATEMENTS):
                 stop = statement_end(body, index)
                 self.declarations.append((None, body[index:stop + 1]))
+                self.rest += body[index:stop + 1]
                 index = stop + 1
                 continue
             self.rest.append(line)
@@ -310,33 +322,51 @@ class Family(object):
 
         # Package bodies first, and then REMOVED, so the file-scope scan
         # below cannot pick their contents up a second time.
-        rest = text
+        bodies = {}
         for match in re.finditer(r"\bpackage\s+(\w+)\s*;(.*?)\bendpackage",
                                  text, re.S):
             packages[match.group(1)] = declared_in(match.group(2))
+            bodies[match.group(1)] = match.group(2)
             top_level.add(match.group(1))
         rest = re.sub(r"\bpackage\s+\w+\s*;.*?\bendpackage", " ", text,
                       flags=re.S)
 
         top_level |= declared_in(rest)
         refusals = []
-        for package, what in re.findall(r"\bimport\s+(\w+)::(\w+|\*)\s*;",
-                                        rest):
-            statement = "import %s::%s" % (package, what)
+
+        def honour(package, what, where=""):
+            """Whether this file can honour one import, and why it cannot."""
+            statement = "%simport %s::%s" % (where, package, what)
             if package not in packages:
                 refusals.append((statement, "no package `%s' is declared in "
                                             "this file" % package))
-                continue
-            top_level.add(package)
-            if what == "*":
-                imported |= packages[package]
-            elif what in packages[package]:
-                imported.add(what)
-            else:
+                return False
+            if what != "*" and what not in packages[package]:
                 refusals.append((statement,
                                  "package `%s' declares %s, and not `%s'"
                                  % (package, sorted(packages[package])
                                     or "nothing", what)))
+                return False
+            return True
+
+        for package, what in re.findall(IMPORT, rest):
+            if not honour(package, what):
+                continue
+            top_level.add(package)
+            if what == "*":
+                imported |= packages[package]
+            else:
+                imported.add(what)
+
+        # An import INSIDE a package body brings names into that package's
+        # own scope, so it changes nothing at file scope -- and it is still
+        # copied verbatim into the generated file, so a package that cannot
+        # be honoured breaks it just the same. Removing the package bodies
+        # before the scan above hid these entirely (review B8).
+        for owner in sorted(bodies):
+            for package, what in re.findall(IMPORT, bodies[owner]):
+                honour(package, what, "in package %s: " % owner)
+
         return packages, top_level, imported, refusals
 
     def needed_declarations(self):
@@ -558,8 +588,14 @@ def main():
         if ((os.path.exists(target) or os.path.islink(target))
                 and not generated_from(target, path)):
             refused += 1
-            print("REFUSED %s: a file this generator did not write is "
-                  "already there; move it, or pass another --out"
+            # The same sentence as the refusal path: an unauthenticated
+            # target is KEPT, whichever path reached it. Overwriting one
+            # loses it as completely as removing it.
+            print("KEPT     %s (this generator did not write it, so it is "
+                  "not written over -- resolve the name collision by hand)"
+                  % os.path.relpath(target, ROOT))
+            print("REFUSED %s: the target is a file this generator did not "
+                  "write; move it, or pass another --out"
                   % os.path.relpath(target, ROOT))
             continue
         with open(target, "w") as handle:
