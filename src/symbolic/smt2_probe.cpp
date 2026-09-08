@@ -41,6 +41,7 @@
 #include <util/symbol_table.h>
 
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -139,10 +140,18 @@ int main(int argc, const char **argv)
     // THE OUTPUT DIRECTORY, MADE HERE. Writing into a directory that is not
     // there fails silently on an ofstream, and every shape then comes back
     // `no output' from a solver handed a file that was never written.
-    if(std::system(("mkdir -p '" + out + "'").c_str()) != 0)
+    // Through the filesystem library, not a shell: a path with a quote in
+    // it would break a shell command, and a command line built from an
+    // argument is a way in (review, minor 2).
     {
-        std::cerr << "smt2_probe: cannot create " << out << "\n";
-        return 2;
+        std::error_code code;
+        std::filesystem::create_directories(out, code);
+        if(code && !std::filesystem::is_directory(out))
+        {
+            std::cerr << "smt2_probe: cannot create " << out << ": "
+                      << code.message() << "\n";
+            return 2;
+        }
     }
 
     const std::vector<Shape> shapes = {

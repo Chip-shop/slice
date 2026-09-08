@@ -197,6 +197,24 @@ def main():
               for case, observed in slang_before.items()),
           "and so is the pyslang column")
 
+    downstream = [row for row in cells(hidden, stage="3-transport")
+                  if row["origin"] == "xfer"]
+    check(downstream,
+          "the xfer stage-3 cells are there: %d" % len(downstream))
+    check(all(row["observed"].startswith("not-checked(upstream")
+              for row in downstream),
+          "and EVERY one is not-checked(upstream ...): %s"
+          % sorted({r["observed"][:44] for r in downstream}))
+    check(any("ltl2tgba missing" in row["reason"] for row in downstream),
+          "naming the dependency that went: %s"
+          % sorted({r["reason"][:40] for r in downstream}))
+    check(not any("full at" in str(row["reason"]) for row in downstream),
+          "and no transport was RUN -- no cell reports a landing")
+    every = {row["case"] for row in downstream}
+    for family in families:
+        check("%s.xfer" % family in every,
+              "  %s.xfer has its stage-3 cells too" % family)
+
     without = build(os.path.join(work, "nopyslang"), ["families"],
                     flags=["-s"])
     slang = cells(without, stage="1-read", unit="pyslang")
@@ -354,16 +372,10 @@ def main():
           "which has both targets and premises: %d and %d"
           % (len(targets), len(premises)))
 
+    # THE PRODUCTION RULE ITSELF, not a copy of it: two conditions that
+    # look alike today can drift apart tomorrow (review, minor 1).
     def score(names):
-        missing_targets = sorted(targets - names)
-        missing_premises = sorted(premises - names)
-        if missing_targets and missing_premises:
-            return "unsupported(missing targets and premises)"
-        if missing_targets:
-            return "unsupported(missing targets)"
-        if missing_premises:
-            return "unsupported(missing premises)"
-        return "supported"
+        return table_module.score_listing(targets, premises, names)[0]
 
     check(score(targets | premises) == "supported",
           "a complete list is supported")
@@ -438,6 +450,61 @@ def main():
               % (name, (failed or "IT WAS WRITTEN")[:96]))
         check(not os.path.exists(os.path.join(made, "out", name)),
               "  and no file was produced")
+
+    ghost = os.path.join(made, "comment_only.sv")
+    open(ghost, "w").write(
+        "// CONTROLLED TEST DATA. `ghost' appears in THIS COMMENT and\n"
+        "// nowhere else -- being mentioned is not being declared.\n"
+        "module comment_only(input logic clk, input logic a);\n"
+        "  p: assert property (@(posedge clk) a |-> ghost);\nendmodule\n")
+    failed = None
+    try:
+        sva_xfer.render(sva_xfer.Family(ghost), "controlled")
+    except sva_xfer.PreparationFailure as failure:
+        failed = str(failure)
+    check(failed and "ghost" in failed,
+          "a name that only appears in a COMMENT is refused: %s"
+          % (failed or "IT WAS WRITTEN")[:90])
+
+    phantom = os.path.join(made, "unresolved_preamble.sv")
+    open(phantom, "w").write(
+        "// CONTROLLED TEST DATA. The preamble REFERS to `phantom' and\n"
+        "// declares nothing of that name.\n"
+        "typedef logic [phantom-1:0] narrow_t;\n\n"
+        "module unresolved_preamble(input logic clk, input logic a);\n"
+        "  p: assert property (@(posedge clk) a |-> phantom);\n"
+        "endmodule\n")
+    failed = None
+    try:
+        sva_xfer.render(sva_xfer.Family(phantom), "controlled")
+    except sva_xfer.PreparationFailure as failure:
+        failed = str(failure)
+    check(failed and "phantom" in failed,
+          "and so is an unresolved reference in the preamble: %s"
+          % (failed or "IT WAS WRITTEN")[:90])
+
+    print("== N2. and the CLI writes no file when it refuses")
+    out = os.path.join(made, "cli-out")
+    done = subprocess.run([sys.executable,
+                           os.path.join(ROOT, "scripts", "sva_xfer.py"),
+                           "--family", ghost, "--out", out],
+                          capture_output=True, text=True, cwd=ROOT)
+    check(done.returncode != 0,
+          "the generator exits non-zero: %d" % done.returncode)
+    check("REFUSED" in done.stdout, "and says REFUSED: %s"
+          % done.stdout.strip().splitlines()[:1])
+    check(not os.path.exists(os.path.join(out, "comment_only.sv")),
+          "no target file was written")
+
+    print("== N3. a package IS a declaration, and its members resolve")
+    family_types = sva_xfer.Family(os.path.join(FAMILIES, "types.sv"))
+    declared = family_types.preamble_declarations()
+    for name in ("types_ref_pkg", "Get", "PutFullData", "op_e"):
+        check(name in declared,
+              "  %s resolves from the package the preamble declares" % name)
+    check("actually" not in declared and "boundary" not in declared,
+          "while ordinary words from the preamble's prose do not: %s"
+          % sorted(n for n in declared if n in ("actually", "boundary")))
 
     chain = os.path.join(made, "transitive.sv")
     open(chain, "w").write(

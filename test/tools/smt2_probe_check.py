@@ -10,9 +10,11 @@ sat.  A probe where both came back the same way would be measuring nothing.
     python3 test/tools/smt2_probe_check.py
 """
 
+import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,6 +35,11 @@ OSS = os.path.expanduser("~/.local/oss-cad-suite/bin")
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--evidence", metavar="DIR",
+                        help="keep the per-shape old-path runs under "
+                             "DIR/oldpath/ so they can be audited later")
+    args = parser.parse_args()
     if not os.path.exists(PROBE):
         raise SystemExit("no build/smt2_probe -- "
                          "`cmake --build build --target smt2_probe'")
@@ -145,51 +152,100 @@ def main():
               "and prints an assignment for x: %s"
               % [l for l in done.stdout.splitlines() if "x" in l][:1])
 
-    print("== F. the old path, shape by shape, where it can answer")
+    print("== F. the old path, shape by shape, and it is KEPT")
     # THROUGH ITS PUBLIC ENTRY ONLY: `veval symeval' standalone, and what it
-    # saved. Nothing is copied out of SymbolicEvaluator. A shape it cannot
-    # express gets "no old-path comparison" with its own reason, which is
-    # what the spec asks for -- not a silent gap (review M5).
+    # saved. Nothing is copied out of SymbolicEvaluator. Every shape's run
+    # is written under <evidence>/oldpath/<shape>/ -- command, stdout,
+    # stderr, symeval.json, and where it answered the obligation files --
+    # so the conclusion can be audited afterwards; living and dying
+    # inside this process is what review E2 was about.
     veval = os.path.join(ROOT, "build", "veval")
-    compared, refused = [], []
+    keep_root = os.path.join(args.evidence, "oldpath") if args.evidence \
+        else os.path.join(work, "oldpath")
+    os.makedirs(keep_root, exist_ok=True)
+    compared, refused, index = [], [], {}
     for shape in sorted(written):
         cell = tempfile.mkdtemp(prefix="oldpath-")
-        done = subprocess.run([veval, "symeval", "--top", shape, CORPUS],
-                              capture_output=True, text=True, cwd=cell,
+        command = [veval, "symeval", "--top", shape, CORPUS]
+        done = subprocess.run(command, capture_output=True, text=True,
+                              cwd=cell,
                               env=dict(os.environ,
                                        PATH=os.pathsep.join(
                                            [OSS,
                                             os.environ.get("PATH", "")])))
+        kept = os.path.join(keep_root, shape)
+        os.makedirs(kept, exist_ok=True)
+        with open(os.path.join(kept, "command.txt"), "w") as handle:
+            handle.write(" ".join(command) + "\n")
+        for name, body in (("stdout.txt", done.stdout),
+                           ("stderr.txt", done.stderr)):
+            with open(os.path.join(kept, name), "w") as handle:
+                handle.write(body)
         record = os.path.join(cell, "symeval.json")
+        if os.path.exists(record):
+            shutil.copy(record, os.path.join(kept, "symeval.json"))
+        obligations = os.path.join(cell, "symeval-obligations")
+        if os.path.isdir(obligations):
+            shutil.copytree(obligations,
+                            os.path.join(kept, "symeval-obligations"),
+                            dirs_exist_ok=True)
+
+        row = {"shape": shape, "command": " ".join(command),
+               "exit": done.returncode, "evidence": "oldpath/%s" % shape}
         if done.returncode != 0 or not os.path.exists(record):
-            refused.append((shape, "symeval wrote no record"))
+            row.update({"status": "no-comparison",
+                        "reason": "symeval wrote no record"})
+            refused.append(row)
+            index[shape] = row
             continue
         rows = json.load(open(record))
         full = [r for r in rows if r.get("status") == "full"]
         if not full:
-            reason = (rows[0].get("reason") if rows else "") or "no reason"
-            refused.append((shape, reason))
+            row.update({"status": "no-comparison",
+                        "reason": (rows[0].get("reason") if rows else "")
+                                  or "no reason stated"})
+            refused.append(row)
+            index[shape] = row
             continue
-        obligations = os.path.join(cell, "symeval-obligations")
-        files = [os.path.join(obligations, n)
-                 for n in os.listdir(obligations) if n.endswith(".smt2")]
-        result = [f[:-len(".smt2")] + ".result.txt" for f in files]
-        verdict = open(result[0]).read().split()[0] if os.path.exists(
-            result[0]) else "no result"
-        compared.append((shape, files[0], verdict,
-                         full[0]["obligation"]["status"]))
+        files = [os.path.join(kept, "symeval-obligations", n)
+                 for n in os.listdir(os.path.join(kept, "symeval-obligations"))
+                 if n.endswith(".smt2")]
+        result = files[0][:-len(".smt2")] + ".result.txt"
+        verdict = open(result).read().split()[0] if os.path.exists(result) \
+            else "no result"
+        row.update({"status": "compared", "verdict": verdict,
+                    "obligation": full[0]["obligation"]["status"],
+                    "smt2": os.path.relpath(files[0], keep_root)})
+        compared.append(row)
+        index[shape] = row
+    with open(os.path.join(keep_root, "b-path.json"), "w") as handle:
+        json.dump({"schema": "veval-b-path/1",
+                   "note": ("one row per probe shape: whether the existing "
+                            "symeval writer could answer for it, and where "
+                            "the run is kept"),
+                   "shapes": [index[name] for name in sorted(index)]},
+                  handle, indent=1)
 
+    check(len(index) == len(written),
+          "every shape has a row in oldpath/b-path.json: %d" % len(index))
+    check(all(os.path.exists(os.path.join(keep_root, row["shape"],
+                                          "stdout.txt"))
+              and os.path.exists(os.path.join(keep_root, row["shape"],
+                                              "command.txt"))
+              for row in index.values()),
+          "and its own directory with the command and both streams")
     check(compared,
           "the old path answered for %d shape(s): %s"
-          % (len(compared), [row[0] for row in compared]))
-    for shape, smt2, verdict, status in compared:
+          % (len(compared), [row["shape"] for row in compared]))
+    for row in compared:
+        shape = row["shape"]
         ours = next(r for r in results if r["shape"] == shape)
-        check(verdict == ours["self"],
+        check(row["verdict"] == ours["self"],
               "%s: same shape, same claim -- old path %s, converter %s"
-              % (shape, verdict, ours["self"]))
-        check(status == "proved",
-              "  and the old path calls its obligation %s" % status)
-        old_text = open(smt2).read()
+              % (shape, row["verdict"], ours["self"]))
+        check(row["obligation"] == "proved",
+              "  and the old path calls its obligation %s" % row["obligation"])
+        old_text = open(os.path.join(keep_root, row["smt2"])).read()
         new_text = open(os.path.join(work, "%s.self.smt2" % shape)).read()
         if ours["type"] == "bool":
             check("(_ BitVec 1)" in old_text and "() Bool" in new_text,
@@ -202,10 +258,10 @@ def main():
         check("(set-logic QF_BV)" in old_text and
               "(set-logic ALL)" in new_text,
               "  and the logic line differs: QF_BV against ALL")
-    check(refused,
-          "%d shape(s) have NO old-path comparison, each with symeval's own "
-          "reason: %s" % (len(refused),
-                          sorted({row[1][:44] for row in refused})))
+    for row in refused:
+        check(row["reason"],
+              "%s has NO old-path comparison, with symeval's own reason: %s"
+              % (row["shape"], row["reason"][:52]))
     check(len(compared) + len(refused) == len(written),
           "every shape is either compared or explicitly not compared: "
           "%d + %d = %d" % (len(compared), len(refused), len(written)))

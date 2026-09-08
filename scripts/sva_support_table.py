@@ -252,7 +252,12 @@ def stage2(table, case, origin, path, top, family):
         table.cell(case, origin, "2-monitor", "-",
                    "dependency-missing(ltl2tgba)",
                    "ltl2tgba is not on PATH; the monitor stage needs it")
-        return None
+        # A STATE, NOT `None'. The caller has to be able to tell "no
+        # monitors because the dependency is gone" from "no monitors
+        # because the file did not elaborate", and the first one has to
+        # stop the stages that depend on it from running at all
+        # (review B2).
+        return {"__upstream__": "ltl2tgba missing"}
     done = run([VEVAL, "automaton", "--top", top, path])
     kept = table.keep("%s.stage2.txt" % case,
                       done.stdout + "\n--- stderr ---\n" + done.stderr)
@@ -261,7 +266,7 @@ def stage2(table, case, origin, path, top, family):
         table.cell(case, origin, "2-monitor", "-",
                    "not-checked(upstream: the file did not elaborate)",
                    first, None, [kept])
-        return None
+        return {"__upstream__": "the file did not elaborate"}
     seen = {}
     for line in done.stdout.splitlines():
         match = HEAD.match(line)
@@ -286,8 +291,14 @@ def stage2(table, case, origin, path, top, family):
 # stage 3: the propagation test version
 # ---------------------------------------------------------------------------
 
-def stage3_original(table, case, origin, labels):
-    for label in labels or ["-"]:
+def stage3_original(table, case, origin, path):
+    """The original family file: one row per DECLARED label, all the same.
+
+    The labels come from the source, never from what an earlier stage
+    happened to return -- a stage that lost its dependency returns a state,
+    and that state is not a property name (review B2, R4).
+    """
+    for label in declared_labels(path) or ["-"]:
         table.cell(case, origin, "3-transport", label,
                    "not-applicable(no hierarchy: the property is written in "
                    "the module it is about, so the only landing is itself)",
@@ -297,8 +308,11 @@ def stage3_original(table, case, origin, labels):
 def stage3_xfer(table, case, origin, path, family, work, upstream=None,
                 monitors=None):
     if upstream:
-        table.cell(case, origin, "3-transport", "-",
-                   "not-checked(upstream: %s)" % upstream, upstream)
+        # ONE ROW PER DECLARED LABEL, even here: a whole case that vanishes
+        # behind a single line is the same silence review R4 was about.
+        for label in declared_labels(path) or ["-"]:
+            table.cell(case, origin, "3-transport", label,
+                       "not-checked(upstream: %s)" % upstream, upstream)
         return
     out = os.path.join(work, case, "out")
     log = os.path.join(work, case, "log")
@@ -403,6 +417,27 @@ def stage3_xfer(table, case, origin, path, family, work, upstream=None,
 # ---------------------------------------------------------------------------
 # stage 4: four consumers of a real product
 # ---------------------------------------------------------------------------
+
+def score_listing(targets, premises, listed):
+    """What a backend's property list is worth: targets AND premises.
+
+    The spec asks for both in the list. Scoring on the targets alone let a
+    product whose premise the backend never listed come out `supported'
+    (review R2). One function, so the check can test the rule the table
+    actually uses and the two cannot drift (review, minor 1).
+    """
+    missing_targets = sorted(set(targets) - set(listed))
+    missing_premises = sorted(set(premises) - set(listed))
+    if missing_targets and missing_premises:
+        observed = "unsupported(missing targets and premises)"
+    elif missing_targets:
+        observed = "unsupported(missing targets)"
+    elif missing_premises:
+        observed = "unsupported(missing premises)"
+    else:
+        observed = "supported"
+    return observed, missing_targets, missing_premises
+
 
 def stage4(table, case, origin, product, design, top, work):
     """sby's translator, yosys compiling, ebmc's list, pyslang reading."""
@@ -531,20 +566,8 @@ def stage4(table, case, origin, product, design, top, work):
             manifest = product_reader.manifest(product)
             targets = set(manifest["assert_labels"])
             premises = set(manifest["assume_labels"])
-            missing_targets = sorted(targets - names)
-            missing_premises = sorted(premises - names)
-            # THE PREMISES DECIDE TOO. The spec asks for the target AND the
-            # premise in ebmc's list; scoring on the targets alone let a
-            # product whose premise ebmc never listed come out `supported'
-            # (review R2).
-            if missing_targets and missing_premises:
-                observed = "unsupported(missing targets and premises)"
-            elif missing_targets:
-                observed = "unsupported(missing targets)"
-            elif missing_premises:
-                observed = "unsupported(missing premises)"
-            else:
-                observed = "supported"
+            observed, missing_targets, missing_premises = score_listing(
+                targets, premises, names)
             table.cell(case, origin, "4-consume", "ebmc", observed,
                        "ebmc listed %d propert(ies); %d target(s) %s; "
                        "%d premise(s) %s"
@@ -833,8 +856,8 @@ def family_cases(table, work, sv_tests=None):
         case = family
         stage1_veval(table, case, "family", path, family)
         stage1_pyslang(table, case, "family", path)
-        labels = stage2(table, case, "family", path, family, family)
-        stage3_original(table, case, "family", sorted(labels or []))
+        stage2(table, case, "family", path, family, family)
+        stage3_original(table, case, "family", path)
 
         xfer = os.path.join(XFER, "%s.sv" % family)
         if not os.path.exists(xfer):
@@ -846,6 +869,12 @@ def family_cases(table, work, sv_tests=None):
                     else "the transfer version did not elaborate: %s"
                          % veval_cell["reason"])
         monitors = stage2(table, xcase, "xfer", xfer, "top", family)
+        # STAGE 3 STANDS ON STAGE 2. Transport carries a monitor, so with
+        # no monitor there is nothing to carry and nothing to run: the
+        # cells say `not-checked(upstream ...)' and no `veval transport'
+        # is started (spec §5's dependency rule; review B2).
+        if monitors and "__upstream__" in monitors:
+            upstream = upstream or monitors["__upstream__"]
         stage3_xfer(table, xcase, "xfer", xfer, family, work, upstream,
                     monitors)
 

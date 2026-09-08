@@ -234,6 +234,46 @@ def main():
           "and the real environment file is byte for byte what it was -- "
           "no test ever wrote to it")
 
+    print("== G0. install fails loudly, and writes no env when it does")
+    broken = json.loads(json.dumps(lock))
+    for row in broken["dependencies"]:
+        if row["kind"] == "pip":
+            row["version"] = "0.0.0-does-not-exist"
+        else:
+            row["source_url"] = "https://example.invalid/nothing.git"
+            row["commit"] = "0" * 40
+    stage = tempfile.mkdtemp(prefix="devdeps-install-")
+    broken_lock = os.path.join(stage, "lock.json")
+    with open(broken_lock, "w") as handle:
+        json.dump(broken, handle, indent=1)
+    # A copy of the entry point pointed at the broken lock, so the real one
+    # is never asked to install anything.
+    runner = os.path.join(stage, "devdeps.py")
+    with open(runner, "w") as handle:
+        handle.write(open(DEVDEPS).read().replace(
+            'LOCK = os.path.join(ROOT, "test", "devdeps.lock.json")',
+            "LOCK = %r" % broken_lock))
+    target_env = os.path.join(stage, "env.json")
+    done = subprocess.run([sys.executable, runner, "install",
+                           "--env", target_env,
+                           "--pip-target", os.path.join(stage, "pip"),
+                           "--sv-tests", os.path.join(stage, "git")],
+                          capture_output=True, text=True, cwd=ROOT,
+                          timeout=600)
+    check(done.returncode != 0,
+          "a version that does not exist and a remote that does not "
+          "resolve: install exits %d" % done.returncode)
+    check("install FAILED" in done.stderr,
+          "saying so: %s" % done.stderr.strip().splitlines()[:1])
+    check("pip install exited" in done.stderr and
+          "git clone" in done.stderr,
+          "and naming BOTH steps that failed, not just the first")
+    check(not os.path.exists(target_env),
+          "and no environment file was written -- a caller cannot be told "
+          "where something is when it is not there")
+    check(not os.path.exists(target_env + ".partial"),
+          "not even a half-written one")
+
     print("== G. the default ctest set is untouched")
     listed = subprocess.run(["ctest", "--test-dir", os.path.join(ROOT, "build"),
                              "-N"], capture_output=True, text=True, cwd=ROOT)

@@ -299,41 +299,82 @@ def verify(args):
 
 
 def install(args):
-    """Put the pinned inputs somewhere of their own. Never the system tree."""
+    """Put the pinned inputs somewhere of their own. Never the system tree.
+
+    EVERY STEP'S EXIT CODE IS THE ANSWER. A `pip install' that could not
+    reach the index, a `git fetch' that failed, a `checkout' that did not
+    land: any of them and this exits non-zero and writes NO environment
+    file. Reporting success and an install location for a tree that is not
+    there leaves the caller to discover it in a later verify, which is the
+    opposite of what an install entry is for (review B3).
+
+    The environment file is written last and only once everything
+    succeeded, through a temporary file and a rename, so an interrupted
+    run cannot leave half of one behind.
+    """
     lock = load(LOCK, "lock file")
-    written = []
+    where = env_path(args)
+    written, failures = [], []
+
     for entry in lock["dependencies"]:
         if entry["kind"] == "pip":
             target = args.pip_target or os.path.expanduser(
                 "~/.local/veval-devdeps/%s" % entry["name"])
             done = run([sys.executable, "-m", "pip", "install", "--target",
                         target, "%s==%s" % (entry["name"], entry["version"])])
-            print("%-12s %s" % (entry["name"],
-                                "installed to %s" % target
-                                if done.returncode == 0
-                                else done.stderr.strip()[-200:]))
+            if done.returncode != 0:
+                failures.append("%s: pip install exited %d: %s"
+                                % (entry["name"], done.returncode,
+                                   (done.stderr or done.stdout).strip()
+                                   .splitlines()[-1:] or ["no message"]))
+                print("%-12s FAILED" % entry["name"])
+                continue
+            print("%-12s installed to %s" % (entry["name"], target))
             written.append({"name": entry["name"], "local_path": target,
                             "interpreter": sys.executable,
                             "recorded_by": "devdeps.py install"})
         elif entry["kind"] == "git":
             target = args.sv_tests or os.path.expanduser("~/.local/%s"
                                                          % entry["name"])
+            steps = []
             if not os.path.isdir(os.path.join(target, ".git")):
-                run(["git", "clone", "--filter=blob:none", "--no-checkout",
-                     entry["source_url"], target])
-            run(["git", "-C", target, "fetch", "--depth", "1", "origin",
-                 entry["commit"]])
-            run(["git", "-C", target, "checkout", entry["commit"]])
+                steps.append(["git", "clone", "--filter=blob:none",
+                              "--no-checkout", entry["source_url"], target])
+            steps.append(["git", "-C", target, "fetch", "--depth", "1",
+                          "origin", entry["commit"]])
+            steps.append(["git", "-C", target, "checkout", entry["commit"]])
+            broke = None
+            for step in steps:
+                done = run(step)
+                if done.returncode != 0:
+                    broke = "%s exited %d: %s" % (
+                        " ".join(step[:3]), done.returncode,
+                        (done.stderr or done.stdout).strip().splitlines()[-1:]
+                        or ["no message"])
+                    break
+            if broke:
+                failures.append("%s: %s" % (entry["name"], broke))
+                print("%-12s FAILED" % entry["name"])
+                continue
             print("%-12s %s at %s"
                   % (entry["name"], entry["commit"][:12], target))
             written.append({"name": entry["name"], "local_path": target,
                             "recorded_by": "devdeps.py install"})
-    if not os.path.exists(ENV):
-        with open(ENV, "w") as handle:
-            json.dump({"schema": "veval-devdeps-env/1",
-                       "note": "where they live HERE; not version controlled",
-                       "dependencies": written}, handle, indent=1)
-        print("wrote %s" % ENV)
+
+    if failures:
+        sys.stderr.write("install FAILED, and no environment file was "
+                         "written:\n  %s\n" % "\n  ".join(failures))
+        return 1
+    if os.path.exists(where):
+        print("%s is already there; leaving it alone" % where)
+        return 0
+    temporary = where + ".partial"
+    with open(temporary, "w") as handle:
+        json.dump({"schema": "veval-devdeps-env/1",
+                   "note": "where they live HERE; not version controlled",
+                   "dependencies": written}, handle, indent=1)
+    os.replace(temporary, where)
+    print("wrote %s" % where)
     return 0
 
 
@@ -352,6 +393,9 @@ def main():
     setup = sub.add_parser("install", help="fetch the pinned inputs")
     setup.add_argument("--sv-tests", metavar="DIR")
     setup.add_argument("--pip-target", metavar="DIR")
+    setup.add_argument("--env", metavar="FILE",
+                       help="write this environment file; the default is "
+                            "test/devdeps.env.json")
     args = parser.parse_args()
     return verify(args) if args.command == "verify" else install(args)
 

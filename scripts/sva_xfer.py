@@ -67,6 +67,12 @@ typedef import package endpackage begin end return void this super null
 """.split())
 
 
+def strip_comments(text):
+    """SystemVerilog comments removed, so a word in one is not a name."""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    return re.sub(r"//[^\n]*", " ", text)
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -178,7 +184,7 @@ class Family(object):
             reference to `b0001';
           * a system function, which is spelled with a leading `$'.
         """
-        text = "\n".join(lines)
+        text = strip_comments("\n".join(lines))
         if drop_label:
             text = re.sub(r"^\s*\w+\s*:", " ", text, count=1)
         text = re.sub(r"\d*'[sS]?[bodhBODH][0-9a-fA-FxXzZ_]+", " ", text)
@@ -218,17 +224,56 @@ class Family(object):
         return names
 
     def preamble_declarations(self):
-        """Names declared above the module: packages, typedefs, enum items."""
-        names = set()
-        text = "\n".join(self.preamble)
-        for pattern in (r"^\s*package\s+(\w+)", r"^\s*typedef\b.*?(\w+)\s*;",
-                        r"^\s*(\w+)\s*=\s*"):
-            names |= set(re.findall(pattern, text, re.M))
-        # Every simple identifier the preamble mentions is reachable from a
-        # file that carries the preamble; the point of this set is only that
-        # such a name is NOT unresolved.
-        names |= {word for word in re.findall(r"[A-Za-z_]\w*", text)
-                  if word not in KEYWORDS}
+        """Names the text ABOVE the module actually declares.
+
+        Not names it mentions. A word in a comment, a name in an
+        unresolved reference, an identifier inside an initialiser -- none
+        of those is a declaration, and treating them as one lets an assert
+        that refers to nothing pass the preparation check and produce a
+        file that does not elaborate (review B1).
+
+        So only these are recognised, and anything else the preamble holds
+        is invisible here:
+
+          package <name>; ... endpackage      the package, and the names
+                                              declared inside it
+          typedef ... <name>;                 the type name
+          import <pkg>::<name>;  or  ::*      what it brings in
+          parameter/localparam <name> = ...   the constant
+        """
+        text = strip_comments("\n".join(self.preamble))
+        names, packages = set(), {}
+        for match in re.finditer(r"\bpackage\s+(\w+)\s*;(.*?)\bendpackage",
+                                 text, re.S):
+            package, body = match.group(1), match.group(2)
+            names.add(package)
+            inside = set()
+            # Enumeration items and constants declared in the package.
+            for enum in re.finditer(r"\benum\b[^{]*\{(.*?)\}", body, re.S):
+                for item in enum.group(1).split(","):
+                    words = re.findall(r"[A-Za-z_]\w*", item.split("=")[0])
+                    if words:
+                        inside.add(words[-1])
+            for name in re.findall(
+                    r"\b(?:parameter|localparam)\b[^;=]*?(\w+)\s*=", body):
+                inside.add(name)
+            for name in re.findall(r"\btypedef\b[^;]*?(\w+)\s*;", body):
+                inside.add(name)
+            packages[package] = inside
+            names |= inside
+        for name in re.findall(r"\btypedef\b[^;]*?(\w+)\s*;", text):
+            names.add(name)
+        for name in re.findall(
+                r"\b(?:parameter|localparam)\b[^;=]*?(\w+)\s*=", text):
+            names.add(name)
+        for package, what in re.findall(r"\bimport\s+(\w+)::(\w+|\*)\s*;",
+                                        text):
+            names.add(package)
+            if what == "*":
+                names |= packages.get(package, set())
+            else:
+                names.add(what)
+        self.packages = packages
         return names
 
     def needed_declarations(self):
