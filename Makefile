@@ -274,6 +274,7 @@ devcheck:
 	python3 test/tools/sva_support_check.py
 	python3 test/tools/smt2_probe_check.py \
 	    --evidence docs/report/evidence/generation-baseline/U4
+	python3 test/tools/genbase_numbers_check.py
 
 # The evidence audit is a SEPARATE target, on purpose.
 #

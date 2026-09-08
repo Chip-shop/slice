@@ -509,11 +509,12 @@ def main():
                 "  typedef enum logic [1:0] { Other = 2'h1 } other_e;\n"
                 "endpackage\n")
 
-    def scoped(name, preamble, body):
+    def scoped(name, preamble, body, decls=""):
         source = os.path.join(made, "%s.sv" % name)
         open(source, "w").write(
             "// CONTROLLED TEST DATA\n" + preamble
             + "\nmodule %s(input logic clk, input logic [2:0] op);\n" % name
+            + decls
             + "  p: assert property (@(posedge clk) %s);\nendmodule\n" % body)
         try:
             sva_xfer.render(sva_xfer.Family(source), "controlled")
@@ -555,8 +556,56 @@ def main():
           "a TOP-LEVEL enum literal is in this file's own scope and is "
           "accepted -- refusing it would be a false rejection")
 
+    print("== N3b. an import is RESOLVED, not taken at its word (CONTROLLED)")
+    # `import pkg::member' put the member in scope on the strength of the
+    # word `import' alone: an import of a package this file does not
+    # declare, or of a member that package does not declare, was accepted
+    # and copied verbatim into a file that cannot elaborate (review B5).
+    failed = scoped("import_absent_member",
+                    PACKAGES + "\nimport pkg_a::Absent;\n", "op == pkg_a::Get")
+    check(failed and "import pkg_a::Absent" in failed
+          and "and not `Absent'" in failed,
+          "`import pkg_a::Absent' is refused -- pkg_a declares no `Absent': "
+          "%s" % (failed or "IT WAS ACCEPTED")[-110:])
+    failed = scoped("import_absent_package",
+                    PACKAGES + "\nimport pkg_z::Get;\n", "op == pkg_a::Get")
+    check(failed and "import pkg_z::Get" in failed
+          and "no package `pkg_z'" in failed,
+          "and so is an import of a package that is not declared here: %s"
+          % (failed or "IT WAS ACCEPTED")[-110:])
+    # Neither assert above names the imported member: the import itself is
+    # what is refused, because the generated file copies it either way.
+
+    # The other direction. A declaration in the MODULE BODY that render()
+    # carries to `top' -- an import, a localparam, a typedef -- is in scope
+    # at `top', and refusing a name it declares is a false rejection.
+    check(scoped("body_wildcard_import", PACKAGES, "op == Get",
+                 "  import pkg_a::*;\n") is None,
+          "a bare member IS accepted after a MODULE-BODY `import pkg_a::*'")
+    check(scoped("body_explicit_import", PACKAGES, "op == Get",
+                 "  import pkg_a::Get;\n") is None,
+          "and after a module-body `import pkg_a::Get'")
+    check(scoped("body_localparam", "", "op == WIDTH",
+                 "  localparam WIDTH = 3;\n") is None,
+          "and a module-body `localparam' is in scope for the same reason")
+    failed = scoped("body_import_absent", PACKAGES, "op == pkg_a::Get",
+                    "  import pkg_a::Absent;\n")
+    check(failed and "import pkg_a::Absent" in failed,
+          "while a BAD module-body import is refused like a preamble one: %s"
+          % (failed or "IT WAS ACCEPTED")[-96:])
+
+    carried = sva_xfer.render(
+        sva_xfer.Family(os.path.join(made, "body_wildcard_import.sv")),
+        "controlled")
+    top = carried[carried.index("module top"):]
+    check("import pkg_a::*;" in top,
+          "and the accepted body import really is written at `top' -- the "
+          "scope model and what is generated are the same text")
+
     family_types = sva_xfer.Family(os.path.join(FAMILIES, "types.sv"))
-    packages, top_level, imported = family_types.preamble_scopes()
+    packages, top_level, imported, refusals = family_types.carried_scopes()
+    check(refusals == [],
+          "types.sv asks for no import it cannot honour: %s" % refusals)
     check(packages.get("types_ref_pkg") and
           {"Get", "PutFullData", "op_e"} <= packages["types_ref_pkg"],
           "types.sv's members stay WITH their package: %s"
@@ -567,23 +616,80 @@ def main():
     check("types_ref_pkg" in top_level,
           "the package name itself is at file scope")
 
-    print("== N4. a refused source leaves no stale target behind")
-    stale_out = os.path.join(made, "stale")
-    os.makedirs(stale_out, exist_ok=True)
-    stale = os.path.join(stale_out, "comment_only.sv")
-    open(stale, "w").write("// an earlier, now unreproducible generation\n")
-    done = subprocess.run([sys.executable,
-                           os.path.join(ROOT, "scripts", "sva_xfer.py"),
-                           "--family", ghost, "--out", stale_out],
-                          capture_output=True, text=True, cwd=ROOT)
-    check(done.returncode != 0, "the generator still refuses: %d"
+    print("== N4. the generator removes ITS OWN stale target, and no other")
+
+    def generate(source, out):
+        return subprocess.run([sys.executable,
+                               os.path.join(ROOT, "scripts", "sva_xfer.py"),
+                               "--family", source, "--out", out],
+                              capture_output=True, text=True, cwd=ROOT)
+
+    # Case one: a target this generator wrote, whose source can no longer be
+    # generated from. Leaving it behind would let a later stage measure a
+    # transfer version that corresponds to nothing (review M3).
+    owned_out = os.path.join(made, "owned")
+    drifting = os.path.join(made, "drifting.sv")
+    open(drifting, "w").write(
+        "// CONTROLLED TEST DATA\n"
+        "module drifting(input logic clk, input logic a, input logic b);\n"
+        "  p: assert property (@(posedge clk) a |-> b);\nendmodule\n")
+    done = generate(drifting, owned_out)
+    target = os.path.join(owned_out, "drifting.sv")
+    check(done.returncode == 0 and os.path.exists(target),
+          "a valid source is generated first: %s" % done.stdout.strip()[:70])
+    open(drifting, "w").write(
+        "// CONTROLLED TEST DATA. The source now names something it does\n"
+        "// not declare, so it can no longer be generated from.\n"
+        "module drifting(input logic clk, input logic a, input logic b);\n"
+        "  p: assert property (@(posedge clk) a |-> gone_missing);\n"
+        "endmodule\n")
+    done = generate(drifting, owned_out)
+    check(done.returncode != 0, "the generator then refuses: %d"
           % done.returncode)
-    check(not os.path.exists(stale),
-          "and the stale target is REMOVED, so no later stage measures a "
+    check(not os.path.exists(target),
+          "and the target IT WROTE is removed, so no later stage measures a "
           "transfer version that corresponds to nothing")
     check("REMOVED" in done.stdout,
           "saying so: %s" % [l for l in done.stdout.splitlines()
                              if "REMOVED" in l])
+
+    # Case two: a file of the same name that this generator did not write.
+    # `--out' is any directory and the target name is the source's name, so
+    # the two cannot be told apart by name. Deleting a user's file because
+    # it collides is data loss, not cleanup (review B6).
+    stale_out = os.path.join(made, "stale")
+    os.makedirs(stale_out, exist_ok=True)
+    stale = os.path.join(stale_out, "comment_only.sv")
+    MINE = "// a hand-written file that happens to share the name\n"
+    open(stale, "w").write(MINE)
+    done = generate(ghost, stale_out)
+    check(done.returncode != 0, "on a refused source it still refuses: %d"
+          % done.returncode)
+    check(os.path.exists(stale) and open(stale).read() == MINE,
+          "and a same-named file THIS GENERATOR DID NOT WRITE is untouched")
+    check("KEPT" in done.stdout and "REMOVED" not in done.stdout,
+          "saying it kept it: %s" % [l for l in done.stdout.splitlines()
+                                     if "KEPT" in l])
+
+    # Case three: the same collision on the WRITE path. Overwriting a file
+    # the tool does not own loses it just as completely as removing it.
+    open(stale, "w").write(MINE)
+    # Same file name as the source that was refused above, so the target it
+    # would write is exactly the file already sitting there.
+    os.makedirs(os.path.join(made, "good"), exist_ok=True)
+    good = os.path.join(made, "good", "comment_only.sv")
+    open(good, "w").write(
+        "// CONTROLLED TEST DATA\n"
+        "module comment_only(input logic clk, input logic a, input logic b);\n"
+        "  p: assert property (@(posedge clk) a |-> b);\nendmodule\n")
+    done = subprocess.run([sys.executable,
+                           os.path.join(ROOT, "scripts", "sva_xfer.py"),
+                           "--family", good, "--out", stale_out],
+                          capture_output=True, text=True, cwd=ROOT)
+    check(done.returncode != 0 and "REFUSED" in done.stdout,
+          "a generation that WOULD succeed is refused when the target is "
+          "somebody else's file: %s" % done.stdout.strip()[:80])
+    check(open(stale).read() == MINE, "and that file is unchanged")
 
     chain = os.path.join(made, "transitive.sv")
     open(chain, "w").write(

@@ -31,6 +31,14 @@ whose asserts name something it did not carry.  A refusal is a TEST
 PREPARATION failure and is reported as one, never as a limitation of the
 front end under test.
 
+WHAT IT WRITES OVER, AND WHAT IT REMOVES.  `--out' is any directory and the
+target name is the source's name, so a target can be a file this generator
+never wrote.  It writes over, and removes, only a file it can authenticate
+as its own product for this source: a regular file whose first line carries
+the generated marker and whose recorded source is this one.  Any other file
+of that name is kept, the collision is reported, and the run exits non-zero
+(review B6).
+
     python3 scripts/sva_xfer.py --family test/tools/sva/boolean.sv --out DIR
     python3 scripts/sva_xfer.py --all --out test/tools/sva/xfer
 """
@@ -238,10 +246,26 @@ class Family(object):
                 names.add(match.group(2))
         return names
 
-    def preamble_scopes(self):
-        """What the text ABOVE the module declares, WITH its scoping.
+    def carried_text(self):
+        """The declarative text the transfer version puts at file scope.
 
-        Returns (packages, top_level, imported):
+        The preamble travels verbatim, and so does every unnamed
+        module-body declaration -- a parameter, a localparam, a typedef, an
+        import: render() writes all of them at `top' ahead of the asserts.
+        A scope model built from the preamble alone refuses a bare name
+        that a module-body `import' does bring in, and never looks at that
+        import at all (review B5). One text, one scope model.
+        """
+        parts = list(self.preamble)
+        for name, body in self.declarations:
+            if name is None:
+                parts += body
+        return strip_comments("\n".join(parts))
+
+    def carried_scopes(self):
+        """What the carried text declares, WITH its scoping.
+
+        Returns (packages, top_level, imported, refusals):
 
           packages   {name: {members}} -- each package's own names, kept
                      with the package they belong to. Flattening them into
@@ -252,12 +276,20 @@ class Family(object):
                      literals of a top-level enum, parameters, and the
                      package names themselves.
           imported   what an `import' brought into this file's scope.
+          refusals   imports this file cannot honour: (text, reason) for a
+                     package it does not declare, and for a member that
+                     package does not declare. Adding the member to the
+                     available set on the strength of the word `import'
+                     alone lets an import of a name nothing declares reach
+                     the front end under test, and the generated file then
+                     fails to elaborate for a reason that has nothing to do
+                     with what stage 3 measures (review B5).
 
         Not names the text merely mentions. A word in a comment, a name in
         an unresolved reference, an identifier inside an initialiser --
         none of those is a declaration (review B1).
         """
-        text = strip_comments("\n".join(self.preamble))
+        text = self.carried_text()
         packages, top_level, imported = {}, set(), set()
 
         def enum_items(body):
@@ -287,14 +319,25 @@ class Family(object):
                       flags=re.S)
 
         top_level |= declared_in(rest)
+        refusals = []
         for package, what in re.findall(r"\bimport\s+(\w+)::(\w+|\*)\s*;",
                                         rest):
+            statement = "import %s::%s" % (package, what)
+            if package not in packages:
+                refusals.append((statement, "no package `%s' is declared in "
+                                            "this file" % package))
+                continue
             top_level.add(package)
             if what == "*":
-                imported |= packages.get(package, set())
-            else:
+                imported |= packages[package]
+            elif what in packages[package]:
                 imported.add(what)
-        return packages, top_level, imported
+            else:
+                refusals.append((statement,
+                                 "package `%s' declares %s, and not `%s'"
+                                 % (package, sorted(packages[package])
+                                    or "nothing", what)))
+        return packages, top_level, imported, refusals
 
     def needed_declarations(self):
         """The declarations the asserts depend on, and what does not resolve.
@@ -303,7 +346,8 @@ class Family(object):
         something an assert refers to that the transfer version could not
         offer it: a name declared nowhere, one declared in the module BODY
         (which stays behind), a package member reached without an import,
-        or a qualified name whose package does not declare it. Any of those
+        a qualified name whose package does not declare it, or an import
+        that names a package or a member this file does not declare. Any
         would make the generated file fail to elaborate for a reason that
         has nothing to do with what stage 3 measures, so the generator
         refuses and calls it a test preparation failure.
@@ -334,12 +378,17 @@ class Family(object):
                     if ")" in head else ""
                 formals |= set(re.findall(r"[A-Za-z_]\w*", inside))
 
-        packages, top_level, imported = self.preamble_scopes()
+        packages, top_level, imported, refusals = self.carried_scopes()
         self.packages = packages
         available = (set(self.ports) | set(declared) | formals | top_level
                      | imported)
         body_only = self.local_declarations()
-        unresolved = []
+        # An import that cannot be honoured is a refusal on its own. The
+        # transfer version copies every import it finds, so one naming a
+        # package this file does not declare, or a member that package does
+        # not declare, breaks the generated file whether or not an assert
+        # happens to reference it (review B5).
+        unresolved = list(refusals)
 
         for package, member in sorted(wanted_pairs):
             if package not in packages:
@@ -378,13 +427,41 @@ class PreparationFailure(Exception):
     """The transfer version could not be built. Not a front-end limitation."""
 
 
+# The first line of everything this generator writes.
+GENERATED = "// TEST DATA -- GENERATED"
+
+
+def generated_from(target, source):
+    """Whether `target' is a file THIS generator wrote for `source'.
+
+    The output directory is whatever `--out' names, and the target name is
+    whatever the source file is called, so a target can be a file the tool
+    never wrote: a hand-authored `foo.sv', a directory, a symlink. Deleting
+    or overwriting one of those because it shares a name with a generated
+    file is data loss (review B6). A file counts as this tool's own when
+    all three hold: it is a regular file, its first line carries the
+    generated marker, and the source it records is the source now being
+    generated from.
+    """
+    if os.path.islink(target) or not os.path.isfile(target):
+        return False
+    try:
+        with open(target) as handle:
+            head = handle.read(4096)
+    except (OSError, UnicodeDecodeError):
+        return False
+    if not head.startswith(GENERATED):
+        return False
+    found = re.search(r"^// source:\s+(\S+)\s*$", head, re.M)
+    return bool(found) and found.group(1) == os.path.relpath(source, ROOT)
+
+
 def render(family, command):
     order, declared, unnamed, unresolved = family.needed_declarations()
     if unresolved:
         raise PreparationFailure(
-            "%s: the asserts name %s; the transfer version would not "
-            "elaborate and that is a TEST PREPARATION FAILURE, not a "
-            "front-end limitation"
+            "%s: %s; the transfer version would not elaborate and that "
+            "is a TEST PREPARATION FAILURE, not a front-end limitation"
             % (family.path,
                ", ".join("`%s' (%s)" % pair for pair in unresolved)))
     ports = family.port_names()
@@ -465,12 +542,25 @@ def main():
             # a file for this source and the source can no longer be
             # generated from, leaving the old one behind would let a later
             # stage measure a transfer version that no longer corresponds
-            # to anything (review M3).
-            if os.path.exists(target):
+            # to anything (review M3). What is removed is this generator's
+            # own product, authenticated as such; any other file of that
+            # name is somebody else's and is kept (review B6).
+            if generated_from(target, path):
                 os.remove(target)
                 print("REMOVED  %s (it no longer corresponds to its source)"
                       % os.path.relpath(target, ROOT))
+            elif os.path.exists(target) or os.path.islink(target):
+                print("KEPT     %s (this generator did not write it, so it "
+                      "is not removed -- resolve the name collision by hand)"
+                      % os.path.relpath(target, ROOT))
             print("REFUSED %s" % failure)
+            continue
+        if ((os.path.exists(target) or os.path.islink(target))
+                and not generated_from(target, path)):
+            refused += 1
+            print("REFUSED %s: a file this generator did not write is "
+                  "already there; move it, or pass another --out"
+                  % os.path.relpath(target, ROOT))
             continue
         with open(target, "w") as handle:
             handle.write(body)
