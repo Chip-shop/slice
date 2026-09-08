@@ -84,18 +84,85 @@ def stamps(evidence):
     return out
 
 
+BLOCK = re.compile(r"<!-- genbase:numbers\s*(.*?)-->", re.S)
+
+
+def block(report):
+    """The report's own machine-readable acceptance block, as a dict.
+
+    Searching the whole document for a bare number cannot tell a correct
+    figure in one section from a stale one in another: the report said 553
+    on its first page and 545 in the A3 row, and a whole-text search passed
+    (review E4). So the current acceptance numbers live in one block, in
+    one place, and every field is compared.
+    """
+    found = BLOCK.search(report)
+    if not found:
+        return None
+    rows = {}
+    for line in found.group(1).splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        rows[key.strip()] = value.strip()
+    return rows
+
+
+def render_block(found, head):
+    lines = ["<!-- genbase:numbers", "reviewed_commit: %s" % head,
+             "cells: %d" % found["cells"], "shapes: %d" % found["shapes"],
+             "direct: %d" % found["direct"],
+             "assertions: %d" % found["assertions"]]
+    for key in sorted(found["checks"]):
+        lines.append("assertions_%s: %s" % (key, found["checks"][key]))
+    for key in sorted(found["by_observed"]):
+        lines.append("observed_%s: %d" % (key, found["by_observed"][key]))
+    for key in ("pass", "fail", "n/a"):
+        lines.append("check_%s: %d" % (key.replace("/", "_"),
+                                       found["by_check"][key]))
+    lines.append("-->")
+    return "\n".join(lines)
+
+
+def expected_fields(found, head):
+    rows = {"reviewed_commit": head, "cells": str(found["cells"]),
+            "shapes": str(found["shapes"]), "direct": str(found["direct"]),
+            "assertions": str(found["assertions"])}
+    for key, value in found["checks"].items():
+        rows["assertions_%s" % key] = str(value)
+    for key, value in found["by_observed"].items():
+        rows["observed_%s" % key] = str(value)
+    for key in ("pass", "fail", "n/a"):
+        rows["check_%s" % key.replace("/", "_")] = str(found["by_check"][key])
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--report", required=True)
     parser.add_argument("--check", action="store_true",
-                        help="fail when the report or the stamps disagree")
+                        help="fail when the report's block or the stamps "
+                             "disagree with the saved evidence")
+    parser.add_argument("--write-block", action="store_true",
+                        help="print the block the report should carry")
     args = parser.parse_args()
 
     found = numbers(args.evidence)
-    head = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"],
+    report = open(args.report).read()
+    declared = block(report)
+    # THE COMMIT THE REPORT IS ABOUT, taken from the report itself. Using
+    # `git rev-parse HEAD' makes an unrelated later commit fail this, and
+    # makes a rerun with a stale report pass it -- neither is the question
+    # (review M1).
+    anchor = (declared or {}).get("reviewed_commit")
+    live = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"],
                           capture_output=True, text=True).stdout.strip()
     recorded = stamps(args.evidence)
+
+    if args.write_block:
+        print(render_block(found, live))
+        return 0
 
     print("cells                %d" % found["cells"])
     print("by observed          %s"
@@ -110,38 +177,56 @@ def main():
           % (" + ".join("%s %s" % (k, v)
                         for k, v in sorted(found["checks"].items())),
              found["assertions"]))
-    print("HEAD                 %s" % head)
+    print("reviewed commit      %s   (the report's own anchor)"
+          % (anchor or "(the report declares none)"))
+    print("HEAD now             %s" % live)
     for name, stamp in sorted(recorded.items()):
         print("  %-28s %s" % (name, stamp or "(absent)"))
 
     if not args.check:
         return 0
 
-    report = open(args.report).read()
     complaints = []
-    wanted = [("cells", found["cells"]), ("shapes", found["shapes"]),
-              ("assertions", found["assertions"])]
-    for key, count in found["checks"].items():
-        wanted.append(("%s assertions" % key, count))
-    for label, value in wanted:
-        if value is None:
-            complaints.append("%s: nothing saved to read it from" % label)
-        elif not re.search(r"\b%d\b" % value, report):
-            complaints.append("%s: the evidence says %d and the report does "
-                              "not contain that number" % (label, value))
-    for name, stamp in sorted(recorded.items()):
-        if stamp is None:
-            complaints.append("%s: not saved" % name)
-        elif stamp != head:
-            complaints.append("%s: produced at %s, and HEAD is %s -- this "
-                              "product cannot support a claim about the "
-                              "commit" % (name, stamp[:12], head[:12]))
+    if declared is None:
+        complaints.append("the report carries no `genbase:numbers' block, "
+                          "so there is nothing to compare field by field")
+    else:
+        want = expected_fields(found, anchor)
+        for key in sorted(want):
+            if key == "reviewed_commit":
+                continue
+            if key not in declared:
+                complaints.append("the block does not state %s" % key)
+            elif declared[key] != want[key]:
+                complaints.append("%s: the evidence says %s and the block "
+                                  "says %s" % (key, want[key], declared[key]))
+        for key in sorted(set(declared) - set(want)):
+            complaints.append("the block states %s, which the evidence has "
+                              "no value for" % key)
+
+    if anchor is None:
+        complaints.append("the report declares no reviewed_commit, so there "
+                          "is no anchor to bind the evidence to")
+    else:
+        for name, stamp in sorted(recorded.items()):
+            if stamp is None:
+                complaints.append("%s: not saved" % name)
+            elif stamp != anchor:
+                complaints.append(
+                    "%s: produced at %s, and the report is about %s -- this "
+                    "product cannot support a claim about that commit"
+                    % (name, stamp[:12], anchor[:12]))
+
     if complaints:
         sys.stderr.write("the report and the saved evidence disagree:\n  %s\n"
                          % "\n  ".join(complaints))
         return 1
-    print("\nthe report contains every number, and every saved product was "
-          "produced at %s" % head[:12])
+    print("\nevery field of the report's acceptance block matches the saved "
+          "evidence, and every saved product was produced at %s"
+          % anchor[:12])
+    if anchor != live:
+        print("(HEAD is now %s; the report is about %s, which is what the "
+              "evidence is bound to)" % (live[:12], anchor[:12]))
     return 0
 
 

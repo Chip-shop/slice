@@ -173,24 +173,39 @@ class Family(object):
                 seen.add(words[-1])
         return names
 
-    def identifiers(self, lines, drop_label=False):
-        """The names a fragment REFERS TO.
+    def references(self, lines, drop_label=False):
+        """What a fragment REFERS TO: qualified pairs, and bare names.
+
+        `pkg::member' is ONE reference, and splitting it into two unrelated
+        words loses the only thing that decides whether it resolves -- that
+        the member belongs to that package (review B4). So the pairs come
+        out first, and the bare names are what is left.
 
         Three things that look like identifiers are not references, and
-        counting them makes every file look broken:
-
-          * the assertion's own label, which is being declared here;
-          * a sized literal's base and digits -- `4'b0001' is not a
-            reference to `b0001';
-          * a system function, which is spelled with a leading `$'.
+        counting them makes every file look broken: the assertion's own
+        label, a sized literal's base and digits, and a system function.
         """
         text = strip_comments("\n".join(lines))
         if drop_label:
             text = re.sub(r"^\s*\w+\s*:", " ", text, count=1)
         text = re.sub(r"\d*'[sS]?[bodhBODH][0-9a-fA-FxXzZ_]+", " ", text)
         text = re.sub(r"\$\w+", " ", text)
-        return {word for word in re.findall(r"[A-Za-z_]\w*", text)
+        qualified = set(re.findall(r"\b([A-Za-z_]\w*)::([A-Za-z_]\w*)\b",
+                                   text))
+        text = re.sub(r"\b[A-Za-z_]\w*::[A-Za-z_]\w*\b", " ", text)
+        bare = {word for word in re.findall(r"[A-Za-z_]\w*", text)
                 if word not in KEYWORDS and not re.match(r"^\d", word)}
+        return qualified, bare
+
+    def identifiers(self, lines, drop_label=False):
+        """Every name a fragment mentions, qualified ones flattened.
+
+        Only for finding which CARRIED declarations a declaration calls,
+        where a package member cannot appear; resolution uses
+        `references()' and its pairs.
+        """
+        qualified, bare = self.references(lines, drop_label)
+        return bare | {member for _, member in qualified}
 
     def local_declarations(self):
         """Names the module body declares that are NOT carried up.
@@ -223,75 +238,83 @@ class Family(object):
                 names.add(match.group(2))
         return names
 
-    def preamble_declarations(self):
-        """Names the text ABOVE the module actually declares.
+    def preamble_scopes(self):
+        """What the text ABOVE the module declares, WITH its scoping.
 
-        Not names it mentions. A word in a comment, a name in an
-        unresolved reference, an identifier inside an initialiser -- none
-        of those is a declaration, and treating them as one lets an assert
-        that refers to nothing pass the preparation check and produce a
-        file that does not elaborate (review B1).
+        Returns (packages, top_level, imported):
 
-        So only these are recognised, and anything else the preamble holds
-        is invisible here:
+          packages   {name: {members}} -- each package's own names, kept
+                     with the package they belong to. Flattening them into
+                     one set makes `pkg_b::Get' resolve because `pkg_a'
+                     declared `Get', and makes a bare `Get' resolve with no
+                     import at all (review B4).
+          top_level  names declared at file scope: typedef names, the
+                     literals of a top-level enum, parameters, and the
+                     package names themselves.
+          imported   what an `import' brought into this file's scope.
 
-          package <name>; ... endpackage      the package, and the names
-                                              declared inside it
-          typedef ... <name>;                 the type name
-          import <pkg>::<name>;  or  ::*      what it brings in
-          parameter/localparam <name> = ...   the constant
+        Not names the text merely mentions. A word in a comment, a name in
+        an unresolved reference, an identifier inside an initialiser --
+        none of those is a declaration (review B1).
         """
         text = strip_comments("\n".join(self.preamble))
-        names, packages = set(), {}
-        for match in re.finditer(r"\bpackage\s+(\w+)\s*;(.*?)\bendpackage",
-                                 text, re.S):
-            package, body = match.group(1), match.group(2)
-            names.add(package)
-            inside = set()
-            # Enumeration items and constants declared in the package.
+        packages, top_level, imported = {}, set(), set()
+
+        def enum_items(body):
+            names = set()
             for enum in re.finditer(r"\benum\b[^{]*\{(.*?)\}", body, re.S):
                 for item in enum.group(1).split(","):
                     words = re.findall(r"[A-Za-z_]\w*", item.split("=")[0])
                     if words:
-                        inside.add(words[-1])
-            for name in re.findall(
-                    r"\b(?:parameter|localparam)\b[^;=]*?(\w+)\s*=", body):
-                inside.add(name)
-            for name in re.findall(r"\btypedef\b[^;]*?(\w+)\s*;", body):
-                inside.add(name)
-            packages[package] = inside
-            names |= inside
-        for name in re.findall(r"\btypedef\b[^;]*?(\w+)\s*;", text):
-            names.add(name)
-        for name in re.findall(
-                r"\b(?:parameter|localparam)\b[^;=]*?(\w+)\s*=", text):
-            names.add(name)
+                        names.add(words[-1])
+            return names
+
+        def declared_in(body):
+            names = enum_items(body)
+            names |= set(re.findall(
+                r"\b(?:parameter|localparam)\b[^;=]*?(\w+)\s*=", body))
+            names |= set(re.findall(r"\btypedef\b[^;]*?(\w+)\s*;", body))
+            return names
+
+        # Package bodies first, and then REMOVED, so the file-scope scan
+        # below cannot pick their contents up a second time.
+        rest = text
+        for match in re.finditer(r"\bpackage\s+(\w+)\s*;(.*?)\bendpackage",
+                                 text, re.S):
+            packages[match.group(1)] = declared_in(match.group(2))
+            top_level.add(match.group(1))
+        rest = re.sub(r"\bpackage\s+\w+\s*;.*?\bendpackage", " ", text,
+                      flags=re.S)
+
+        top_level |= declared_in(rest)
         for package, what in re.findall(r"\bimport\s+(\w+)::(\w+|\*)\s*;",
-                                        text):
-            names.add(package)
+                                        rest):
+            top_level.add(package)
             if what == "*":
-                names |= packages.get(package, set())
+                imported |= packages.get(package, set())
             else:
-                names.add(what)
-        self.packages = packages
-        return names
+                imported.add(what)
+        return packages, top_level, imported
 
     def needed_declarations(self):
         """The declarations the asserts depend on, and what does not resolve.
 
         Returns (order, declared, unnamed, unresolved). `unresolved' names
         something an assert refers to that the transfer version could not
-        offer it: a name declared nowhere, or one declared in the module
-        BODY, which stays behind. Either would make the generated file fail
-        to elaborate for a reason that has nothing to do with what stage 3
-        measures, so the generator refuses and calls it a test preparation
-        failure.
+        offer it: a name declared nowhere, one declared in the module BODY
+        (which stays behind), a package member reached without an import,
+        or a qualified name whose package does not declare it. Any of those
+        would make the generated file fail to elaborate for a reason that
+        has nothing to do with what stage 3 measures, so the generator
+        refuses and calls it a test preparation failure.
         """
         declared = {name: body for name, body in self.declarations if name}
-        wanted, carried, seen = set(), [], set()
+        wanted_pairs, wanted_bare, carried, seen = set(), set(), [], set()
         for _, body in self.asserts:
-            wanted |= self.identifiers(body, drop_label=True)
-        queue = sorted(wanted & set(declared))
+            pairs, bare = self.references(body, drop_label=True)
+            wanted_pairs |= pairs
+            wanted_bare |= bare
+        queue = sorted(wanted_bare & set(declared))
         while queue:
             name = queue.pop(0)
             if name in seen:
@@ -303,9 +326,6 @@ class Family(object):
         order = [name for name, _ in self.declarations if name in seen]
         unnamed = [body for name, body in self.declarations if name is None]
 
-        # Names an assert may use: a port, a declaration that travels with
-        # it, a formal argument of one of those, something the preamble
-        # declares, a system function, or a literal.
         formals = set()
         for name in seen:
             head = "\n".join(declared[name]).split(";", 1)[0]
@@ -313,20 +333,40 @@ class Family(object):
                 inside = head[head.index("(") + 1:head.rindex(")")] \
                     if ")" in head else ""
                 formals |= set(re.findall(r"[A-Za-z_]\w*", inside))
-        # Declarations the asserts do NOT use still declare their own
-        # formals; those never appear in an assert, so they are not added.
-        available = (set(self.ports) | set(declared) | formals
-                     | self.preamble_declarations())
+
+        packages, top_level, imported = self.preamble_scopes()
+        self.packages = packages
+        available = (set(self.ports) | set(declared) | formals | top_level
+                     | imported)
         body_only = self.local_declarations()
         unresolved = []
-        for name in sorted(wanted):
+
+        for package, member in sorted(wanted_pairs):
+            if package not in packages:
+                unresolved.append(("%s::%s" % (package, member),
+                                   "no package `%s' is declared in this file"
+                                   % package))
+            elif member not in packages[package]:
+                unresolved.append(("%s::%s" % (package, member),
+                                   "package `%s' declares %s, and not `%s'"
+                                   % (package, sorted(packages[package])
+                                      or "nothing", member)))
+        for name in sorted(wanted_bare):
             if name in available:
                 continue
             if name.startswith("$") or name in KEYWORDS:
                 continue
             if re.match(r"^\d", name):
                 continue
-            if name in body_only:
+            owners = sorted(p for p, members in packages.items()
+                            if name in members)
+            if owners:
+                unresolved.append(
+                    (name, "a member of package %s, and nothing imports it "
+                           "into this scope -- write %s::%s, or import it"
+                     % (", ".join("`%s'" % p for p in owners), owners[0],
+                        name)))
+            elif name in body_only:
                 unresolved.append((name, "declared in the module body, which "
                                          "stays with the family module"))
             else:
@@ -421,6 +461,15 @@ def main():
             body = render(family, command)
         except PreparationFailure as failure:
             refused += 1
+            # A STALE TARGET IS WORSE THAN NONE. If an earlier run produced
+            # a file for this source and the source can no longer be
+            # generated from, leaving the old one behind would let a later
+            # stage measure a transfer version that no longer corresponds
+            # to anything (review M3).
+            if os.path.exists(target):
+                os.remove(target)
+                print("REMOVED  %s (it no longer corresponds to its source)"
+                      % os.path.relpath(target, ROOT))
             print("REFUSED %s" % failure)
             continue
         with open(target, "w") as handle:

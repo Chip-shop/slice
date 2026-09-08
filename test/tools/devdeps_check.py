@@ -235,44 +235,72 @@ def main():
           "no test ever wrote to it")
 
     print("== G0. install fails loudly, and writes no env when it does")
-    broken = json.loads(json.dumps(lock))
-    for row in broken["dependencies"]:
-        if row["kind"] == "pip":
-            row["version"] = "0.0.0-does-not-exist"
-        else:
-            row["source_url"] = "https://example.invalid/nothing.git"
-            row["commit"] = "0" * 40
+    # A CONTROLLED FAILURE, offline. The runner is replaced, so pip's index,
+    # DNS and retry policy are not part of this regression and `devcheck'
+    # does not need the network to make it (review M2).
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import devdeps
+
     stage = tempfile.mkdtemp(prefix="devdeps-install-")
-    broken_lock = os.path.join(stage, "lock.json")
-    with open(broken_lock, "w") as handle:
-        json.dump(broken, handle, indent=1)
-    # A copy of the entry point pointed at the broken lock, so the real one
-    # is never asked to install anything.
-    runner = os.path.join(stage, "devdeps.py")
-    with open(runner, "w") as handle:
-        handle.write(open(DEVDEPS).read().replace(
-            'LOCK = os.path.join(ROOT, "test", "devdeps.lock.json")',
-            "LOCK = %r" % broken_lock))
-    target_env = os.path.join(stage, "env.json")
-    done = subprocess.run([sys.executable, runner, "install",
-                           "--env", target_env,
-                           "--pip-target", os.path.join(stage, "pip"),
-                           "--sv-tests", os.path.join(stage, "git")],
-                          capture_output=True, text=True, cwd=ROOT,
-                          timeout=600)
-    check(done.returncode != 0,
-          "a version that does not exist and a remote that does not "
-          "resolve: install exits %d" % done.returncode)
-    check("install FAILED" in done.stderr,
-          "saying so: %s" % done.stderr.strip().splitlines()[:1])
-    check("pip install exited" in done.stderr and
-          "git clone" in done.stderr,
-          "and naming BOTH steps that failed, not just the first")
-    check(not os.path.exists(target_env),
+
+    class Ask(object):
+        env = os.path.join(stage, "env.json")
+        sv_tests = os.path.join(stage, "git")
+        pip_target = os.path.join(stage, "pip")
+
+    tried = []
+
+    def refuse(command):
+        tried.append(command)
+        return subprocess.CompletedProcess(command, 1, "",
+                                           "controlled failure")
+
+    code = devdeps.install(Ask(), execute=refuse)
+    check(code != 0, "every step failing: install returns %d" % code)
+    check(not os.path.exists(Ask.env),
           "and no environment file was written -- a caller cannot be told "
           "where something is when it is not there")
-    check(not os.path.exists(target_env + ".partial"),
+    check(not os.path.exists(Ask.env + ".partial"),
           "not even a half-written one")
+    check(any("pip" in " ".join(c) for c in tried) and
+          any("git" in " ".join(c) for c in tried),
+          "both kinds of dependency were attempted: %d command(s)"
+          % len(tried))
+
+    calls = {"n": 0}
+
+    def one_bad(command):
+        calls["n"] += 1
+        # The pip step succeeds; the first git step does not.
+        if "pip" in " ".join(command):
+            return subprocess.CompletedProcess(command, 0, "", "")
+        return subprocess.CompletedProcess(command, 128, "", "controlled")
+
+    class Ask2(Ask):
+        env = os.path.join(stage, "env2.json")
+
+    code = devdeps.install(Ask2(), execute=one_bad)
+    check(code != 0,
+          "ONE step failing is enough: install returns %d" % code)
+    check(not os.path.exists(Ask2.env),
+          "and still writes no env, even though pip succeeded -- a partly "
+          "installed set is not an installation")
+
+    def succeed(command):
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    class Ask3(Ask):
+        env = os.path.join(stage, "env3.json")
+
+    code = devdeps.install(Ask3(), execute=succeed)
+    check(code == 0 and os.path.exists(Ask3.env),
+          "and when every step succeeds it writes one: %s" % code)
+    written = json.load(open(Ask3.env))
+    check({row["name"] for row in written["dependencies"]} == names,
+          "naming every dependency: %s"
+          % sorted(row["name"] for row in written["dependencies"]))
+    check(not os.path.exists(Ask3.env + ".partial"),
+          "and the temporary is gone -- it was renamed, not copied")
 
     print("== G. the default ctest set is untouched")
     listed = subprocess.run(["ctest", "--test-dir", os.path.join(ROOT, "build"),

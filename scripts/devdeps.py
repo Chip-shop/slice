@@ -298,7 +298,8 @@ def verify(args):
     return 0
 
 
-def install(args):
+def install(args, execute=None):
+    """`execute' replaces the subprocess runner, for a controlled test."""
     """Put the pinned inputs somewhere of their own. Never the system tree.
 
     EVERY STEP'S EXIT CODE IS THE ANSWER. A `pip install' that could not
@@ -314,14 +315,15 @@ def install(args):
     """
     lock = load(LOCK, "lock file")
     where = env_path(args)
+    step = execute or run
     written, failures = [], []
 
     for entry in lock["dependencies"]:
         if entry["kind"] == "pip":
             target = args.pip_target or os.path.expanduser(
                 "~/.local/veval-devdeps/%s" % entry["name"])
-            done = run([sys.executable, "-m", "pip", "install", "--target",
-                        target, "%s==%s" % (entry["name"], entry["version"])])
+            done = step([sys.executable, "-m", "pip", "install", "--target",
+                         target, "%s==%s" % (entry["name"], entry["version"])])
             if done.returncode != 0:
                 failures.append("%s: pip install exited %d: %s"
                                 % (entry["name"], done.returncode,
@@ -344,11 +346,11 @@ def install(args):
                           "origin", entry["commit"]])
             steps.append(["git", "-C", target, "checkout", entry["commit"]])
             broke = None
-            for step in steps:
-                done = run(step)
+            for one in steps:
+                done = step(one)
                 if done.returncode != 0:
                     broke = "%s exited %d: %s" % (
-                        " ".join(step[:3]), done.returncode,
+                        " ".join(one[:3]), done.returncode,
                         (done.stderr or done.stdout).strip().splitlines()[-1:]
                         or ["no message"])
                     break

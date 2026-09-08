@@ -496,15 +496,94 @@ def main():
     check(not os.path.exists(os.path.join(out, "comment_only.sv")),
           "no target file was written")
 
-    print("== N3. a package IS a declaration, and its members resolve")
+    print("== N3. package SCOPE, not one flat set of names")
+    # A package member belongs to its package. Flattening every member into
+    # one global set makes `pkg_b::Get' resolve because pkg_a declared
+    # `Get', and makes a bare `Get' resolve with no import at all
+    # (review B4). Six cases, three that must be refused and three that
+    # must be accepted.
+    PACKAGES = ("package pkg_a;\n"
+                "  typedef enum logic [2:0] { Get = 3'h4, Put = 3'h0 } op_e;\n"
+                "endpackage\n\n"
+                "package pkg_b;\n"
+                "  typedef enum logic [1:0] { Other = 2'h1 } other_e;\n"
+                "endpackage\n")
+
+    def scoped(name, preamble, body):
+        source = os.path.join(made, "%s.sv" % name)
+        open(source, "w").write(
+            "// CONTROLLED TEST DATA\n" + preamble
+            + "\nmodule %s(input logic clk, input logic [2:0] op);\n" % name
+            + "  p: assert property (@(posedge clk) %s);\nendmodule\n" % body)
+        try:
+            sva_xfer.render(sva_xfer.Family(source), "controlled")
+            return None
+        except sva_xfer.PreparationFailure as failure:
+            return str(failure)
+
+    failed = scoped("bare_member", PACKAGES, "op == Get")
+    check(failed and "nothing imports it" in failed,
+          "a BARE package member with no import is refused: %s"
+          % (failed or "IT WAS ACCEPTED")[-96:])
+    failed = scoped("wrong_package", PACKAGES, "op == pkg_b::Get")
+    check(failed and "and not `Get'" in failed,
+          "`pkg_b::Get' where pkg_a declares Get is refused: %s"
+          % (failed or "IT WAS ACCEPTED")[-96:])
+    failed = scoped("no_such_package", PACKAGES, "op == pkg_z::Get")
+    check(failed and "no package `pkg_z'" in failed,
+          "and a package that is not declared at all: %s"
+          % (failed or "IT WAS ACCEPTED")[-72:])
+
+    check(scoped("qualified_ok", PACKAGES, "op == pkg_a::Get") is None,
+          "the qualified name with the package that DOES declare it is "
+          "accepted")
+    check(scoped("wildcard_import", PACKAGES + "\nimport pkg_a::*;\n",
+                 "op == Get") is None,
+          "a bare member IS accepted after `import pkg_a::*'")
+    check(scoped("explicit_import", PACKAGES + "\nimport pkg_a::Get;\n",
+                 "op == Get") is None,
+          "and after `import pkg_a::Get'")
+    failed = scoped("explicit_import_other",
+                    PACKAGES + "\nimport pkg_a::Get;\n", "op == Put")
+    check(failed and "nothing imports it" in failed,
+          "while a DIFFERENT member of the same package is still refused: "
+          "%s" % (failed or "IT WAS ACCEPTED")[-72:])
+
+    check(scoped("toplevel_enum",
+                 "typedef enum logic [1:0] { Idle = 2'h0, Busy = 2'h1 } "
+                 "state_e;\n", "op == Busy") is None,
+          "a TOP-LEVEL enum literal is in this file's own scope and is "
+          "accepted -- refusing it would be a false rejection")
+
     family_types = sva_xfer.Family(os.path.join(FAMILIES, "types.sv"))
-    declared = family_types.preamble_declarations()
-    for name in ("types_ref_pkg", "Get", "PutFullData", "op_e"):
-        check(name in declared,
-              "  %s resolves from the package the preamble declares" % name)
-    check("actually" not in declared and "boundary" not in declared,
-          "while ordinary words from the preamble's prose do not: %s"
-          % sorted(n for n in declared if n in ("actually", "boundary")))
+    packages, top_level, imported = family_types.preamble_scopes()
+    check(packages.get("types_ref_pkg") and
+          {"Get", "PutFullData", "op_e"} <= packages["types_ref_pkg"],
+          "types.sv's members stay WITH their package: %s"
+          % sorted(packages.get("types_ref_pkg", ())))
+    check("Get" not in top_level and "Get" not in imported,
+          "and `Get' is NOT a bare name in this file -- types.sv writes "
+          "types_ref_pkg::Get, which is what makes it resolve")
+    check("types_ref_pkg" in top_level,
+          "the package name itself is at file scope")
+
+    print("== N4. a refused source leaves no stale target behind")
+    stale_out = os.path.join(made, "stale")
+    os.makedirs(stale_out, exist_ok=True)
+    stale = os.path.join(stale_out, "comment_only.sv")
+    open(stale, "w").write("// an earlier, now unreproducible generation\n")
+    done = subprocess.run([sys.executable,
+                           os.path.join(ROOT, "scripts", "sva_xfer.py"),
+                           "--family", ghost, "--out", stale_out],
+                          capture_output=True, text=True, cwd=ROOT)
+    check(done.returncode != 0, "the generator still refuses: %d"
+          % done.returncode)
+    check(not os.path.exists(stale),
+          "and the stale target is REMOVED, so no later stage measures a "
+          "transfer version that corresponds to nothing")
+    check("REMOVED" in done.stdout,
+          "saying so: %s" % [l for l in done.stdout.splitlines()
+                             if "REMOVED" in l])
 
     chain = os.path.join(made, "transitive.sv")
     open(chain, "w").write(
