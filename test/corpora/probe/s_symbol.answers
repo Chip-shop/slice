@@ -1,0 +1,17 @@
+{
+ "shape": "s_symbol",
+ "what": "symbol",
+ "relation": "y = x",
+ "module": "s_symbol",
+ "wrong_module": "w_symbol",
+ "wrong_is": "negated",
+ "expect_self": {
+  "verdict": "unsat",
+  "why": "the relation and the negation of the same relation cannot both hold, so the encoding of this shape is consistent with itself"
+ },
+ "expect_wrong": {
+  "verdict": "sat",
+  "why": "the relation and the negation of the WRONG one can both hold, and the model is an input that tells the two apart -- negated",
+  "witness_shape": "an assignment to the module's inputs"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "shape": "s_eq",
+ "what": "equality",
+ "relation": "y = (a == b)",
+ "module": "s_eq",
+ "wrong_module": "w_eq",
+ "wrong_is": "!= for ==",
+ "expect_self": {
+  "verdict": "unsat",
+  "why": "the relation and the negation of the same relation cannot both hold, so the encoding of this shape is consistent with itself"
+ },
+ "expect_wrong": {
+  "verdict": "sat",
+  "why": "the relation and the negation of the WRONG one can both hold, and the model is an input that tells the two apart -- != for ==",
+  "witness_shape": "an assignment to the module's inputs"
+ }
+}

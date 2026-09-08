@@ -1,0 +1,17 @@
+{
+ "shape": "s_trunc",
+ "what": "truncation",
+ "relation": "y = 4'(x)",
+ "module": "s_trunc",
+ "wrong_module": "w_trunc",
+ "wrong_is": "the wrong end of the word",
+ "expect_self": {
+  "verdict": "unsat",
+  "why": "the relation and the negation of the same relation cannot both hold, so the encoding of this shape is consistent with itself"
+ },
+ "expect_wrong": {
+  "verdict": "sat",
+  "why": "the relation and the negation of the WRONG one can both hold, and the model is an input that tells the two apart -- the wrong end of the word",
+  "witness_shape": "an assignment to the module's inputs"
+ }
+}

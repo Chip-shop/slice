@@ -126,6 +126,16 @@ add_executable(veval ${VEVAL_SRC}/main.cpp ${VEVAL_SRC}/Config.cpp)
 target_link_libraries(veval PRIVATE
     veval_transport veval_automaton veval_prove veval_evaluate)
 
+# --- the smt2_convt reuse probe ---------------------------------------------
+#
+# An INVESTIGATION for SPEC-generation-baseline D1: can CBMC's converter
+# encode the shapes the bit-field task will need. It is built, and it is
+# deliberately NOT given an `add_test': `make test' asks a fixed set of
+# questions, this asks a new one, and it belongs to `make devcheck'.
+add_executable(smt2_probe ${VEVAL_SRC}/symbolic/smt2_probe.cpp)
+target_link_libraries(smt2_probe PRIVATE veval_transport)
+target_include_directories(smt2_probe PRIVATE ${VEVAL_SRC})
+
 # --- tests ------------------------------------------------------------------
 enable_testing()
 

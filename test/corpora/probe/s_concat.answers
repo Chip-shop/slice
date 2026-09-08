@@ -1,0 +1,17 @@
+{
+ "shape": "s_concat",
+ "what": "concat with a constant segment",
+ "relation": "y = {4'b0, x}",
+ "module": "s_concat",
+ "wrong_module": "w_concat",
+ "wrong_is": "the segments swapped",
+ "expect_self": {
+  "verdict": "unsat",
+  "why": "the relation and the negation of the same relation cannot both hold, so the encoding of this shape is consistent with itself"
+ },
+ "expect_wrong": {
+  "verdict": "sat",
+  "why": "the relation and the negation of the WRONG one can both hold, and the model is an input that tells the two apart -- the segments swapped",
+  "witness_shape": "an assignment to the module's inputs"
+ }
+}
