@@ -80,6 +80,17 @@ def run(command, **kw):
     return subprocess.run(command, capture_output=True, text=True, **kw)
 
 
+def shorten(text):
+    """Absolute paths cut back to something a reader elsewhere can follow."""
+    out = text.replace(ROOT + "/", "")
+    for root in SHORTEN:
+        out = out.replace(root.rstrip("/") + "/", "<sv-tests>/")
+    return out
+
+
+SHORTEN = []
+
+
 def which(name):
     for base in os.environ.get("PATH", "").split(os.pathsep):
         candidate = os.path.join(base, name)
@@ -147,10 +158,12 @@ def stage1_veval(table, case, origin, path, top, expected=None):
     first = (done.stderr.strip().splitlines() or ["no message"])[0]
     # A STABLE TOKEN, and the front end's own words beside it. Putting the
     # message in the token would make the vocabulary a moving target and put
-    # an absolute path in a counted field.
+    # an absolute path in a counted field. The path is shortened against
+    # both trees: this repository's, and wherever the environment file says
+    # sv-tests lives on this machine.
     return table.cell(case, origin, "1-read", "veval",
                       "unsupported(elaboration)",
-                      first.replace(ROOT + "/", ""), expected, [kept],
+                      shorten(first), expected, [kept],
                       {"exit": done.returncode})
 
 
@@ -892,6 +905,7 @@ def main():
                            "no tree at %r; the environment file says where "
                            "it lives on this machine" % local)
             else:
+                SHORTEN.append(local)
                 sv_tests_cases(table, local, entry["selected_files"])
 
     document = {

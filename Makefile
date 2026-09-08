@@ -272,3 +272,6 @@ devcheck:
 	python3 test/tools/devdeps_check.py
 	python3 test/tools/sva_support_check.py
 	python3 test/tools/smt2_probe_check.py
+	python3 test/tools/evidence_index_check.py \
+	    --evidence docs/report/evidence/generation-baseline \
+	    --report docs/report/REPORT-generation-baseline.md

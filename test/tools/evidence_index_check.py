@@ -147,7 +147,14 @@ def main():
         for name in names:
             if name == "result.json":
                 results.append(os.path.join(base, name))
-    check(results, "there are saved Results to check: %d" % len(results))
+    # A ROUND THAT PRODUCES NO ATTEMPTS HAS NO RESULTS, and that is a fact
+    # about the round, not an empty check. It has to be SAID in the index,
+    # so an evidence tree cannot lose its Results and pass quietly.
+    if results:
+        check(True, "there are saved Results to check: %d" % len(results))
+    else:
+        check("no saved Result/2 in this tree" in text,
+              "no Result/2 here, and INDEX.md says so in those words")
     for path in sorted(results):
         short = os.path.relpath(path, evidence)
         with open(path) as handle:
@@ -217,7 +224,11 @@ def main():
         if os.path.basename(base).startswith("jobs"):
             jobs += [os.path.join(base, n) for n in names
                      if n.endswith(".json") and n != "index.json"]
-    check(jobs, "there are saved Jobs to check: %d" % len(jobs))
+    if jobs:
+        check(True, "there are saved Jobs to check: %d" % len(jobs))
+    else:
+        check("no saved Job/2 in this tree" in text,
+              "no Job/2 here, and INDEX.md says so in those words")
     for path in sorted(jobs):
         with open(path) as handle:
             job = json.load(handle)
