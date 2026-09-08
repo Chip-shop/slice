@@ -145,36 +145,70 @@ def main():
               "and prints an assignment for x: %s"
               % [l for l in done.stdout.splitlines() if "x" in l][:1])
 
-    print("== F. there is an old-path comparison where one exists")
-    # THE OLD PATH, THROUGH ITS PUBLIC ENTRY ONLY: what `veval transport
-    # --symeval' saved. Nothing is copied out of SymbolicEvaluator.
-    old = []
-    for base, _, names in os.walk(os.path.join(
-            ROOT, "docs", "report", "evidence", "generation-baseline")):
-        if os.path.basename(base) != "symeval-obligations":
+    print("== F. the old path, shape by shape, where it can answer")
+    # THROUGH ITS PUBLIC ENTRY ONLY: `veval symeval' standalone, and what it
+    # saved. Nothing is copied out of SymbolicEvaluator. A shape it cannot
+    # express gets "no old-path comparison" with its own reason, which is
+    # what the spec asks for -- not a silent gap (review M5).
+    veval = os.path.join(ROOT, "build", "veval")
+    compared, refused = [], []
+    for shape in sorted(written):
+        cell = tempfile.mkdtemp(prefix="oldpath-")
+        done = subprocess.run([veval, "symeval", "--top", shape, CORPUS],
+                              capture_output=True, text=True, cwd=cell,
+                              env=dict(os.environ,
+                                       PATH=os.pathsep.join(
+                                           [OSS,
+                                            os.environ.get("PATH", "")])))
+        record = os.path.join(cell, "symeval.json")
+        if done.returncode != 0 or not os.path.exists(record):
+            refused.append((shape, "symeval wrote no record"))
             continue
-        old += [os.path.join(base, name) for name in names
-                if name.endswith(".smt2")]
-    check(old,
-          "the existing writer's own .smt2 is saved beside the probe's: %d"
-          % len(old))
-    if old:
-        body = open(old[0]).read()
-        check("(set-logic QF_BV)" in body and "(check-sat)" in body,
-              "it is an SMT2 problem in QF_BV: %s" % os.path.basename(old[0]))
-        check("(_ extract" in body and "declare-fun" in body,
-              "  over declared symbols and extracts, the same fragment")
-        check("(_ BitVec 1)" in body,
-              "  and it writes a one-bit signal as (_ BitVec 1)")
-        ours_bool = open(os.path.join(work, "s_rst_inv.self.smt2")).read()
-        check("() Bool" in ours_bool,
-              "  where the converter writes the SAME width as Bool -- the "
-              "two writers differ on how a one-bit signal is typed, and "
-              "that is a difference the bit-field task has to know about")
-    ours = open(os.path.join(work, "s_extract.self.smt2")).read()
-    check("declare-fun" in ours and "define-fun" in ours,
-          "the converter's file declares its symbols the same way, and "
-          "defines the driven one")
+        rows = json.load(open(record))
+        full = [r for r in rows if r.get("status") == "full"]
+        if not full:
+            reason = (rows[0].get("reason") if rows else "") or "no reason"
+            refused.append((shape, reason))
+            continue
+        obligations = os.path.join(cell, "symeval-obligations")
+        files = [os.path.join(obligations, n)
+                 for n in os.listdir(obligations) if n.endswith(".smt2")]
+        result = [f[:-len(".smt2")] + ".result.txt" for f in files]
+        verdict = open(result[0]).read().split()[0] if os.path.exists(
+            result[0]) else "no result"
+        compared.append((shape, files[0], verdict,
+                         full[0]["obligation"]["status"]))
+
+    check(compared,
+          "the old path answered for %d shape(s): %s"
+          % (len(compared), [row[0] for row in compared]))
+    for shape, smt2, verdict, status in compared:
+        ours = next(r for r in results if r["shape"] == shape)
+        check(verdict == ours["self"],
+              "%s: same shape, same claim -- old path %s, converter %s"
+              % (shape, verdict, ours["self"]))
+        check(status == "proved",
+              "  and the old path calls its obligation %s" % status)
+        old_text = open(smt2).read()
+        new_text = open(os.path.join(work, "%s.self.smt2" % shape)).read()
+        if ours["type"] == "bool":
+            check("(_ BitVec 1)" in old_text and "() Bool" in new_text,
+                  "  ONE BIT is where the texts differ: the old writer "
+                  "types it (_ BitVec 1), the converter Bool")
+        else:
+            check("BitVec" in old_text and "BitVec" in new_text,
+                  "  wider than a bit, and both write BitVec -- the typing "
+                  "difference is about one-bit signals only")
+        check("(set-logic QF_BV)" in old_text and
+              "(set-logic ALL)" in new_text,
+              "  and the logic line differs: QF_BV against ALL")
+    check(refused,
+          "%d shape(s) have NO old-path comparison, each with symeval's own "
+          "reason: %s" % (len(refused),
+                          sorted({row[1][:44] for row in refused})))
+    check(len(compared) + len(refused) == len(written),
+          "every shape is either compared or explicitly not compared: "
+          "%d + %d = %d" % (len(compared), len(refused), len(written)))
 
     print("== G. the probe is not in the default test set")
     listed = subprocess.run(["ctest", "--test-dir",

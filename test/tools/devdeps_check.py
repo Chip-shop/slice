@@ -36,10 +36,34 @@ check = report.check
 
 def verify(*extra, **kw):
     flags = kw.pop("flags", [])
-    done = subprocess.run([sys.executable] + flags + [DEVDEPS, "verify"]
+    return subprocess.run([sys.executable] + flags + [DEVDEPS, "verify"]
                           + list(extra), capture_output=True, text=True,
                           cwd=ROOT)
-    return done
+
+
+def with_env(document, work, name):
+    """Write a controlled environment file OF ITS OWN.
+
+    Overwriting the real one and putting it back leaves a forged file
+    behind whenever a run is interrupted, and two runs at once would fight
+    over it. `verify --env' reads whichever file it is given (review M4).
+    """
+    path = os.path.join(work, "%s.env.json" % name)
+    with open(path, "w") as handle:
+        json.dump(document, handle, indent=1)
+    return path
+
+
+def edited(real, name, **fields):
+    document = json.loads(json.dumps(real))
+    for row in document["dependencies"]:
+        if row["name"] == name:
+            for key, value in fields.items():
+                if value is None:
+                    row.pop(key, None)
+                else:
+                    row[key] = value
+    return document
 
 
 def main():
@@ -79,11 +103,11 @@ def main():
                              capture_output=True, text=True, cwd=ROOT)
     check(not tracked.stdout.strip(),
           "git does not track it: %r" % tracked.stdout.strip())
-    check(subprocess.run(["git", "ls-files", "test/devdeps.lock.json"],
-                         capture_output=True, text=True,
-                         cwd=ROOT).stdout.strip() or True,
-          "while the lock is meant to be tracked (it is added with the "
-          "commit that introduces it)")
+    tracked_lock = subprocess.run(
+        ["git", "ls-files", "test/devdeps.lock.json"],
+        capture_output=True, text=True, cwd=ROOT).stdout.strip()
+    check(tracked_lock == "test/devdeps.lock.json",
+          "while the lock IS tracked: %r" % tracked_lock)
 
     print("== C. verify passes on this machine")
     done = verify()
@@ -130,43 +154,85 @@ def main():
     check(done.returncode != 0 and "pyslang" in done.stderr,
           "`python3 -I' does the same: %d" % done.returncode)
 
-    print("== F. a tree that is not there FAILS, without touching the real one")
-    real = json.load(open(ENV))
-    backup = os.path.join(tempfile.gettempdir(), "devdeps.env.backup.json")
-    shutil.copy(ENV, backup)
-    try:
-        moved = json.loads(json.dumps(real))
-        for row in moved["dependencies"]:
-            if row["name"] == "sv-tests":
-                row["local_path"] = "/tmp/no-such-sv-tests-at-all"
-        with open(ENV, "w") as handle:
-            json.dump(moved, handle, indent=1)
-        done = verify()
-        check(done.returncode != 0 and "sv-tests" in done.stderr,
-              "an env file pointing nowhere: exit %d, named"
-              % done.returncode)
-        check("no directory at" in done.stdout,
-              "with the reason: %s"
-              % [l for l in done.stdout.splitlines() if "sv-tests" in l])
-        check("pyslang      ok" in done.stdout,
-              "and pyslang is still ok")
+    print("== F. a controlled environment file, and the real one untouched")
+    before = open(ENV, "rb").read()
+    real = json.loads(before.decode())
+    work = tempfile.mkdtemp(prefix="devdeps-check-")
 
-        wrong = json.loads(json.dumps(real))
-        for row in wrong["dependencies"]:
-            if row["name"] == "sv-tests":
-                row["local_path"] = ROOT          # a git tree, wrong commit
-        with open(ENV, "w") as handle:
-            json.dump(wrong, handle, indent=1)
-        done = verify()
-        check(done.returncode != 0 and "mismatch" in done.stdout,
-              "a git tree at the WRONG commit is a mismatch, not ok: %s"
-              % [l for l in done.stdout.splitlines() if "sv-tests" in l])
-    finally:
-        shutil.copy(backup, ENV)
-    check(json.load(open(ENV)) == real,
-          "the real environment file is back, byte for byte")
-    check(verify().returncode == 0,
-          "and verify passes again -- nothing was moved or overwritten")
+    nowhere = with_env(edited(real, "sv-tests",
+                              local_path="/tmp/no-such-sv-tests-at-all"),
+                       work, "nowhere")
+    done = verify("--env", nowhere, "--require-env")
+    check(done.returncode != 0 and "sv-tests" in done.stderr,
+          "an env file pointing nowhere: exit %d, named" % done.returncode)
+    check("no directory at" in done.stdout,
+          "with the reason: %s"
+          % [l for l in done.stdout.splitlines() if "sv-tests" in l])
+    check("pyslang      ok" in done.stdout, "and pyslang is still ok")
+
+    wrong = with_env(edited(real, "sv-tests", local_path=ROOT), work, "wrong")
+    done = verify("--env", wrong, "--require-env")
+    check(done.returncode != 0 and "mismatch" in done.stdout,
+          "a git tree at the WRONG commit is a mismatch, not ok: %s"
+          % [l for l in done.stdout.splitlines() if "sv-tests" in l])
+
+    print("== F2. the RECORDED pyslang install is what gets checked")
+    empty = os.path.join(work, "recorded-but-empty")
+    os.makedirs(empty, exist_ok=True)
+    somewhere_else = with_env(edited(real, "pyslang", local_path=empty),
+                              work, "elsewhere")
+    done = verify("--env", somewhere_else, "--require-env")
+    check(done.returncode != 0 and "pyslang" in done.stderr,
+          "an env recording a path with no pyslang in it FAILS, even though "
+          "a copy is importable from the global tree: exit %d"
+          % done.returncode)
+    check("No module named" in done.stdout,
+          "  because the probe is bound to the recorded path: %s"
+          % [l.strip() for l in done.stdout.splitlines() if "pyslang" in l])
+
+    gone = with_env(edited(real, "pyslang",
+                           interpreter="/usr/bin/python-does-not-exist"),
+                    work, "gone")
+    done = verify("--env", gone, "--require-env")
+    check(done.returncode != 0 and "pyslang" in done.stdout,
+          "an env recording an interpreter this machine does not have is "
+          "reported, not a crash: %s"
+          % [l.strip() for l in done.stdout.splitlines() if "pyslang" in l])
+    check("sv-tests     ok" in done.stdout,
+          "  and the other dependency still gets its row")
+
+    nopath = with_env(edited(real, "pyslang", local_path=None), work, "nopath")
+    done = verify("--env", nopath, "--require-env")
+    check(done.returncode != 0 and "no local_path" in done.stdout,
+          "an env that records no path at all is refused: %s"
+          % [l.strip() for l in done.stdout.splitlines() if "pyslang" in l])
+
+    done = verify("--env", os.path.join(work, "not-a-file.json"),
+                  "--require-env")
+    check(done.returncode != 0 and "environment file" in done.stderr,
+          "and --require-env refuses to fall back to whatever is importable "
+          "when there is no env file: %s"
+          % done.stderr.strip().splitlines()[:1])
+
+    probe = os.path.join(work, "probe")
+    done = verify("--env", ENV, "--require-env", "--evidence", probe)
+    written = json.load(open(os.path.join(probe, "env.json")))
+    row = next(r for r in written["probed"] if r["name"] == "pyslang")
+    check(row.get("bound_to_local_path") is True,
+          "the probe records that it was bound to the recorded path")
+    check(row["module_file"].startswith(
+              os.path.realpath(os.path.expanduser(row["local_path"]))),
+          "and that the module which answered lives under it: %s"
+          % row["module_file"])
+    check(row["interpreter"] == next(
+              r["interpreter"] for r in real["dependencies"]
+              if r["name"] == "pyslang"),
+          "through the interpreter the env file names: %s"
+          % row["interpreter"])
+
+    check(open(ENV, "rb").read() == before,
+          "and the real environment file is byte for byte what it was -- "
+          "no test ever wrote to it")
 
     print("== G. the default ctest set is untouched")
     listed = subprocess.run(["ctest", "--test-dir", os.path.join(ROOT, "build"),

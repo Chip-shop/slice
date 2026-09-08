@@ -218,6 +218,34 @@ def stage1_pyslang(table, case, origin, path, expected=None):
 
 HEAD = re.compile(r"^(\w+)\.(\w+): (.*)$")
 
+LABEL = re.compile(r"^\s*(\w+)\s*:\s*(assert|assume|cover)\s+property",
+                   re.M)
+
+
+def declared_labels(path):
+    """Every labelled concurrent assertion the SOURCE states.
+
+    A stage that walks only what a tool printed cannot tell a property the
+    tool refused from one it never mentioned: the second simply vanishes
+    from the table and from both counts. So the expected set comes from the
+    file, and anything the tool did not answer for gets a row of its own
+    (review R4).
+    """
+    return [match.group(1) for match in LABEL.finditer(open(path).read())
+            if match.group(2) == "assert"]
+
+
+def account_for(table, case, origin, stage, expected, answered, why,
+                evidence=None):
+    """One row for every declared label the stage did not answer for."""
+    for label in expected:
+        if label in answered:
+            continue
+        table.cell(case, origin, stage, label,
+                   "not-checked(the tool exited cleanly and said nothing "
+                   "about this label)", why, None, evidence or [])
+    return sorted(set(expected) - set(answered))
+
 
 def stage2(table, case, origin, path, top, family):
     if which("ltl2tgba") is None:
@@ -249,6 +277,8 @@ def stage2(table, case, origin, path, top, family):
         table.cell(case, origin, "2-monitor", label, observed, note,
                    expected, [kept])
         seen[label] = observed
+    account_for(table, case, origin, "2-monitor", declared_labels(path), seen,
+                "`veval automaton' printed no line for it", [kept])
     return seen
 
 
@@ -264,7 +294,8 @@ def stage3_original(table, case, origin, labels):
                    "a self-landing is not propagation")
 
 
-def stage3_xfer(table, case, origin, path, family, work, upstream=None):
+def stage3_xfer(table, case, origin, path, family, work, upstream=None,
+                monitors=None):
     if upstream:
         table.cell(case, origin, "3-transport", "-",
                    "not-checked(upstream: %s)" % upstream, upstream)
@@ -281,6 +312,7 @@ def stage3_xfer(table, case, origin, path, family, work, upstream=None):
                    "unsupported(elaboration)",
                    first.replace(ROOT + "/", ""), None, [kept])
         return
+    answered = set()
     reach = json.load(open(os.path.join(log, "reach.json")))
     graph = json.load(open(os.path.join(log, "graph.json")))
     routes = {(r["entry"], r["instance"]): r for r in graph.get("records", [])}
@@ -305,6 +337,7 @@ def stage3_xfer(table, case, origin, path, family, work, upstream=None):
         if entry["kind"] != "property":
             continue
         label = entry["entry"].split(".", 1)[1]
+        answered.add(label)
         landings = {row["instance"]: row for row in entry["full"]}
         partial = {row["instance"]: row for row in entry.get("partial") or []}
         blocked = {row["instance"]: row for row in entry.get("blocked") or []}
@@ -342,6 +375,28 @@ def stage3_xfer(table, case, origin, path, family, work, upstream=None):
             table.cell(case, origin, "3-transport", label,
                        "unsupported(no landing)",
                        "the lowering records no landing at %s" % target,
+                       None, [kept], {"target_instance": target})
+    # EVERY DECLARED LABEL GETS A ROW. `reach.json' has an entry only for a
+    # property the lowering handled; one it never reached would otherwise
+    # disappear from the table entirely (review R4).
+    for label in declared_labels(path):
+        if label in answered:
+            continue
+        earlier = (monitors or {}).get(label, "")
+        if earlier.startswith("unsupported"):
+            table.cell(case, origin, "3-transport", label,
+                       "not-checked(upstream: it did not become a monitor)",
+                       "stage 2 recorded %s for this label, so there was "
+                       "nothing for the lowering to carry" % earlier,
+                       None, [kept], {"target_instance": target})
+        else:
+            table.cell(case, origin, "3-transport", label,
+                       "not-checked(the tool exited cleanly and said "
+                       "nothing about this label)",
+                       "`reach.json' has no entry for it, and stage 2 "
+                       "recorded %r -- so the lowering never reached it, "
+                       "which is a different fact from a landing that was "
+                       "blocked" % (earlier or "nothing"),
                        None, [kept], {"target_instance": target})
 
 
@@ -476,19 +531,37 @@ def stage4(table, case, origin, product, design, top, work):
             manifest = product_reader.manifest(product)
             targets = set(manifest["assert_labels"])
             premises = set(manifest["assume_labels"])
-            table.cell(case, origin, "4-consume", "ebmc",
-                       "supported" if targets <= names else
-                       "unsupported(missing targets)",
-                       "ebmc listed %d propert(ies); targets %s, premises %s"
-                       % (len(listed),
-                          "all present" if targets <= names else
-                          sorted(targets - names),
-                          "all present" if premises <= names else
-                          sorted(premises - names)),
+            missing_targets = sorted(targets - names)
+            missing_premises = sorted(premises - names)
+            # THE PREMISES DECIDE TOO. The spec asks for the target AND the
+            # premise in ebmc's list; scoring on the targets alone let a
+            # product whose premise ebmc never listed come out `supported'
+            # (review R2).
+            if missing_targets and missing_premises:
+                observed = "unsupported(missing targets and premises)"
+            elif missing_targets:
+                observed = "unsupported(missing targets)"
+            elif missing_premises:
+                observed = "unsupported(missing premises)"
+            else:
+                observed = "supported"
+            table.cell(case, origin, "4-consume", "ebmc", observed,
+                       "ebmc listed %d propert(ies); %d target(s) %s; "
+                       "%d premise(s) %s"
+                       % (len(listed), len(targets),
+                          "all present" if not missing_targets
+                          else "missing %s" % missing_targets,
+                          len(premises),
+                          "all present" if not missing_premises
+                          else "missing %s" % missing_premises),
                        None, [kept, os.path.relpath(listing, table.out)],
                        {"listed": sorted(names),
+                        "targets": sorted(targets),
+                        "premises": sorted(premises),
                         "targets_present": sorted(targets & names),
-                        "premises_present": sorted(premises & names)})
+                        "premises_present": sorted(premises & names),
+                        "missing_targets": missing_targets,
+                        "missing_premises": missing_premises})
 
     # -- pyslang: the product and the design, together --------------------
     try:
@@ -573,8 +646,8 @@ def hand_verdicts(path):
     """The corpus's own `:hand-verdicts:' block, read as data.
 
     The verdicts were written into the file before anything was run, and
-    this reads them back so the table compares against them instead of
-    against its own output.
+    this reads them back, so what the table compares against is the
+    written answer and never its own output.
     """
     out, inside = {}, False
     for line in open(path).read().splitlines():
@@ -600,16 +673,23 @@ def first_refuting_bound(command_for, labels, ceiling):
     That bound is a RECOVERED LOGICAL TICK: below it the window is clean,
     at it the violation is settled. It is not a trace length and not an
     engine step, and where a side never flips the field stays null.
+
+    Returns (ticks, trail). `trail' is every bound's whole state map, so a
+    reader can audit the sequence a tick was read off, with the summary
+    checkable against it (review M2).
     """
-    found = {}
+    found, trail = {}, []
     for n in range(0, ceiling + 1):
         states = command_for(n)
+        trail.append({"bound": n,
+                      "states": {label: (states.get(label) or {}).get("state")
+                                 for label in labels}})
         for label in labels:
             if label in found:
                 continue
             if (states.get(label) or {}).get("state") == "refuted":
                 found[label] = n
-    return {label: found.get(label) for label in labels}
+    return {label: found.get(label) for label in labels}, trail
 
 
 def stage5(table, case, origin, path, bound, work):
@@ -683,8 +763,12 @@ def stage5(table, case, origin, path, bound, work):
 
     def ebmc_at(n):
         listing_n = os.path.join(work, "%s.ebmc.%d.json" % (case, n))
-        run([EBMC, path, "--top", "top", "--bound", str(n),
-             "--json-result", listing_n])
+        command = [EBMC, path, "--top", "top", "--bound", str(n),
+                   "--json-result", listing_n]
+        done = run(command)
+        table.keep("%s.stage5.ebmc.bound%d.txt" % (case, n),
+                   "command: %s\n\n%s\n--- stderr ---\n%s"
+                   % (" ".join(command), done.stdout, done.stderr))
         if not os.path.exists(listing_n):
             return {}
         return {row["identifier"].split(".")[-1]:
@@ -692,12 +776,17 @@ def stage5(table, case, origin, path, bound, work):
                 for row in json.load(open(listing_n)).get("properties", [])}
 
     def veval_at(n):
-        return parse_veval_prove(
-            run([VEVAL, "prove", path, "--top", "top",
-                 "--bound", str(n)]).stdout)
+        command = [VEVAL, "prove", path, "--top", "top", "--bound", str(n)]
+        done = run(command)
+        table.keep("%s.stage5.veval.bound%d.txt" % (case, n),
+                   "command: %s\n\n%s\n--- stderr ---\n%s"
+                   % (" ".join(command), done.stdout, done.stderr))
+        return parse_veval_prove(done.stdout)
 
-    theirs = first_refuting_bound(ebmc_at, refuting, bound)
-    mine = first_refuting_bound(veval_at, refuting, bound)
+    theirs, ebmc_trail = first_refuting_bound(ebmc_at, refuting, bound)
+    mine, veval_trail = first_refuting_bound(veval_at, refuting, bound)
+    ladder = [os.path.join("raw", "%s.stage5.%s.bound%d.txt" % (case, who, n))
+              for who in ("ebmc", "veval") for n in range(0, bound + 1)]
     for label in refuting:
         want = hand[label]["tick"]
         got_left, got_right = theirs[label], mine[label]
@@ -706,9 +795,13 @@ def stage5(table, case, origin, path, bound, work):
                        "not-checked(one side never flipped within the bound)",
                        "ebmc %s, veval %s, ceiling %d"
                        % (got_left, got_right, bound), None,
-                       [kept_left, kept_right],
+                       [kept_left, kept_right] + ladder,
                        {"hand_tick": want, "ebmc_tick": got_left,
-                        "veval_tick": got_right})
+                        "veval_tick": got_right,
+                        "ebmc_trail": [row["states"].get(label)
+                                       for row in ebmc_trail],
+                        "veval_trail": [row["states"].get(label)
+                                        for row in veval_trail]})
             continue
         same = got_left == got_right == want
         table.cell(case, origin, "5-tick", label,
@@ -716,10 +809,16 @@ def stage5(table, case, origin, path, bound, work):
                    "hand computed t=%s; the smallest bound at which ebmc "
                    "refutes is %d and veval %d"
                    % (want, got_left, got_right),
-                   "supported", [kept_left, kept_right],
+                   "supported", [kept_left, kept_right] + ladder,
                    {"hand_tick": want, "ebmc_tick": got_left,
                     "veval_tick": got_right,
-                    "sides_agree": got_left == got_right})
+                    "sides_agree": got_left == got_right,
+                    # THE WHOLE SEQUENCE, bound 0 upward, so a reader can
+                    # see where each side flipped and not just be told.
+                    "ebmc_trail": [row["states"].get(label)
+                                   for row in ebmc_trail],
+                    "veval_trail": [row["states"].get(label)
+                                    for row in veval_trail]})
 
 
 # ---------------------------------------------------------------------------
@@ -746,8 +845,9 @@ def family_cases(table, work, sv_tests=None):
         upstream = (None if veval_cell["observed"] == "supported"
                     else "the transfer version did not elaborate: %s"
                          % veval_cell["reason"])
-        stage2(table, xcase, "xfer", xfer, "top", family)
-        stage3_xfer(table, xcase, "xfer", xfer, family, work, upstream)
+        monitors = stage2(table, xcase, "xfer", xfer, "top", family)
+        stage3_xfer(table, xcase, "xfer", xfer, family, work, upstream,
+                    monitors)
 
 
 def crosscheck_cases(table, work, bound):

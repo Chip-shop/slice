@@ -44,7 +44,28 @@ def load(path, what):
 
 
 def run(command, **kw):
-    return subprocess.run(command, capture_output=True, text=True, **kw)
+    """A subprocess, with a program that is not there reported as a result.
+
+    An environment file may name an interpreter this machine does not have.
+    That is a state to report, and letting it raise would lose every other
+    dependency's row with it (review R1).
+    """
+    try:
+        return subprocess.run(command, capture_output=True, text=True, **kw)
+    except (FileNotFoundError, PermissionError, NotADirectoryError) as failure:
+        return subprocess.CompletedProcess(command, 127, "", str(failure))
+
+
+def env_path(args=None):
+    """The environment file to read. A caller may point somewhere else.
+
+    The absence tests need a file of their own; overwriting the real one
+    and putting it back leaves a forged file behind if the run is
+    interrupted (review M4).
+    """
+    if args is not None and getattr(args, "env", None):
+        return args.env
+    return ENV
 
 
 def isolation_flags():
@@ -65,8 +86,14 @@ def isolation_flags():
     return flags
 
 
-def pip_show(name):
-    done = run([sys.executable, "-m", "pip", "show", name])
+def pip_show(name, interpreter=None, environment=None):
+    """`pip show', THROUGH THE SAME INTERPRETER that ran the import.
+
+    Asking one interpreter to import and another to report the version can
+    synthesise an `ok' out of two different installations (review R1).
+    """
+    done = run([interpreter or sys.executable, "-m", "pip", "show", name],
+               env=environment)
     if done.returncode != 0:
         return None, done.stderr.strip() or done.stdout.strip()
     fields = {}
@@ -78,41 +105,94 @@ def pip_show(name):
 
 
 def check_pip(entry, env):
-    """One pip dependency: is it importable, and is it the pinned version."""
+    """One pip dependency: the RECORDED install, and the pinned version.
+
+    The environment file names an interpreter and a directory. Both are
+    load-bearing here, which is what "moving to another machine edits that
+    file and nothing else" has to mean:
+
+      * the probe runs the recorded interpreter with `-s' -- no user
+        site-packages -- and `PYTHONPATH' set to the recorded directory, so
+        the ONLY way the import can succeed is the installation the file
+        names. A copy that happens to sit in a global tree cannot answer
+        for one that was recorded somewhere else (review R1);
+      * the module that answered has to live under that directory;
+      * `pip show' runs through the same interpreter with the same
+        environment, so the version reported belongs to the install that
+        was imported.
+
+    A caller that isolated ITSELF (`python3 -s' / `-I') is asking what is
+    reachable with nothing added, so the recorded directory is not put back
+    on the path -- that is the spec's way of hiding a dependency and it
+    still works.
+    """
     row = {"name": entry["name"], "kind": "pip", "want": entry["version"]}
-    interpreter = (env or {}).get("interpreter") or sys.executable
+    one = env or {}
+    interpreter = one.get("interpreter") or sys.executable
+    local = one.get("local_path")
     flags = isolation_flags()
     row["interpreter"] = interpreter
+    row["local_path"] = local
     row["isolation"] = flags or None
-    probe = run([interpreter] + flags + [
-        "-c", "import %s, sys; print(getattr(%s, '__file__', '?'))"
-        % (entry["import_name"], entry["import_name"])])
+
+    environment = dict(os.environ)
+    environment.pop("PYTHONPATH", None)
+    probe_flags = list(flags)
+    if flags:
+        row["bound_to_local_path"] = False
+    elif local:
+        environment["PYTHONPATH"] = os.path.expanduser(local)
+        probe_flags = ["-s"]
+        row["bound_to_local_path"] = True
+    else:
+        row["status"] = "missing"
+        row["detail"] = ("the environment file names no local_path for %s, "
+                         "so there is no recorded installation to check"
+                         % entry["name"])
+        return row
+
+    probe = run([interpreter] + probe_flags + [
+        "-c", "import %s; print(getattr(%s, '__file__', '?'))"
+        % (entry["import_name"], entry["import_name"])], env=environment)
     if probe.returncode != 0:
         row["status"] = "missing"
         row["detail"] = (probe.stderr.strip().splitlines() or ["no output"])[-1]
         return row
     row["module_file"] = probe.stdout.strip()
     if flags:
-        # Under isolation the import is the whole answer: `pip show' would
-        # read an installation this caller deliberately cannot see.
+        # Under the caller's own isolation the import is the whole answer.
         row["status"] = "ok"
         row["detail"] = "importable under %s" % " ".join(flags)
         return row
-    fields, raw = pip_show(entry["name"])
+
+    wanted = os.path.realpath(os.path.expanduser(local))
+    found = os.path.realpath(row["module_file"])
+    if not found.startswith(wanted + os.sep):
+        row["status"] = "mismatch"
+        row["detail"] = ("the environment file records %s and the module "
+                         "that answered is %s" % (wanted, found))
+        return row
+
+    fields, raw = pip_show(entry["name"], interpreter, environment)
     row["pip_show"] = raw
     if fields is None:
-        # Importable but pip cannot describe it. That is a real state and it
-        # is reported as one: the version cannot be confirmed.
         row["status"] = "mismatch"
-        row["detail"] = ("importable, and `pip show' does not describe it, so "
-                         "the pinned version cannot be confirmed")
+        row["detail"] = ("importable from the recorded path, and `pip show' "
+                         "through the same interpreter does not describe it, "
+                         "so the pinned version cannot be confirmed")
         return row
     row["have"] = fields.get("Version")
     row["location"] = fields.get("Location")
     if row["have"] != entry["version"]:
         row["status"] = "mismatch"
-        row["detail"] = ("the lock pins %s and this machine has %s"
+        row["detail"] = ("the lock pins %s and the recorded install reports %s"
                          % (entry["version"], row["have"]))
+        return row
+    if row["location"] and os.path.realpath(
+            os.path.expanduser(row["location"])) != wanted:
+        row["status"] = "mismatch"
+        row["detail"] = ("`pip show' locates it at %s and the environment "
+                         "file records %s" % (row["location"], wanted))
         return row
     row["status"] = "ok"
     return row
@@ -174,15 +254,16 @@ def environment(lock, rows):
 
 def verify(args):
     lock = load(LOCK, "lock file")
+    where = env_path(args)
     env = {}
-    if os.path.exists(ENV):
-        env = {row["name"]: row for row in load(ENV, "environment file")
+    if os.path.exists(where):
+        env = {row["name"]: row for row in load(where, "environment file")
                .get("dependencies", [])}
     elif args.require_env:
         raise SystemExit(
             "no environment file at %s. It says where the dependencies live "
             "on THIS machine; the lock says what they are. Copy "
-            "test/devdeps.env.example.json and edit the paths." % ENV)
+            "test/devdeps.env.example.json and edit the paths." % where)
 
     rows = []
     for entry in lock["dependencies"]:
@@ -262,6 +343,9 @@ def main():
     check = sub.add_parser("verify", help="is what the lock names actually here")
     check.add_argument("--evidence", metavar="DIR",
                        help="also write the probe to DIR/env.json")
+    check.add_argument("--env", metavar="FILE",
+                       help="read this environment file; the default is "
+                            "test/devdeps.env.json")
     check.add_argument("--require-env", action="store_true",
                        help="fail when the environment file is absent, "
                             "the fallback is whatever is importable")

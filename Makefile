@@ -268,10 +268,20 @@ test: build
 # number about a run nobody made (SPEC-generation-baseline D2).
 .PHONY: devcheck
 devcheck:
-	python3 scripts/devdeps.py verify --evidence docs/report/evidence/generation-baseline/devcheck
+	python3 scripts/devdeps.py verify --require-env \
+	    --evidence docs/report/evidence/generation-baseline/devcheck
 	python3 test/tools/devdeps_check.py
 	python3 test/tools/sva_support_check.py
 	python3 test/tools/smt2_probe_check.py
+
+# The evidence audit is a SEPARATE target, on purpose.
+#
+# `docs/' is not version controlled (.gitignore), so in a fresh worktree the
+# evidence tree this reads simply is not there -- and a devcheck that failed
+# for that reason would be failing about the checkout, not about the code.
+# Run it where the evidence lives, after regenerating it (review M3).
+.PHONY: audit-generation-baseline
+audit-generation-baseline:
 	python3 test/tools/evidence_index_check.py \
 	    --evidence docs/report/evidence/generation-baseline \
 	    --report docs/report/REPORT-generation-baseline.md

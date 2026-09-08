@@ -167,23 +167,85 @@ class Family(object):
                 seen.add(words[-1])
         return names
 
-    def identifiers(self, lines):
-        return {word for word in re.findall(r"[A-Za-z_]\w*",
-                                            "\n".join(lines))
-                if word not in KEYWORDS}
+    def identifiers(self, lines, drop_label=False):
+        """The names a fragment REFERS TO.
+
+        Three things that look like identifiers are not references, and
+        counting them makes every file look broken:
+
+          * the assertion's own label, which is being declared here;
+          * a sized literal's base and digits -- `4'b0001' is not a
+            reference to `b0001';
+          * a system function, which is spelled with a leading `$'.
+        """
+        text = "\n".join(lines)
+        if drop_label:
+            text = re.sub(r"^\s*\w+\s*:", " ", text, count=1)
+        text = re.sub(r"\d*'[sS]?[bodhBODH][0-9a-fA-FxXzZ_]+", " ", text)
+        text = re.sub(r"\$\w+", " ", text)
+        return {word for word in re.findall(r"[A-Za-z_]\w*", text)
+                if word not in KEYWORDS and not re.match(r"^\d", word)}
+
+    def local_declarations(self):
+        """Names the module body declares that are NOT carried up.
+
+        A `logic', a `wire', a submodule instance: they belong to the design
+        and stay in the family module. An assert that names one cannot be
+        written at `top', and the generator has to say so before it writes
+        a file that would not elaborate (review R3).
+        """
+        names = set()
+        pattern = re.compile(
+            r"^\s*(?:logic|wire|reg|bit|byte|int|integer|shortint|longint|"
+            r"real|time|genvar|var)\b(?:\s+(?:signed|unsigned))?"
+            r"(?:\s*\[[^\]]*\])*\s+(.*?);", re.S)
+        for line in self.rest:
+            match = pattern.match(line)
+            if not match:
+                continue
+            for piece in match.group(1).split(","):
+                piece = re.sub(r"\[[^\]]*\]", " ", piece)
+                piece = piece.split("=")[0]
+                words = re.findall(r"[A-Za-z_]\w*", piece)
+                if words:
+                    names.add(words[-1])
+        # A submodule instantiation: `module_name instance_name(...)'.
+        for line in self.rest:
+            match = re.match(r"^\s*([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(",
+                             line)
+            if match and match.group(1) not in KEYWORDS:
+                names.add(match.group(2))
+        return names
+
+    def preamble_declarations(self):
+        """Names declared above the module: packages, typedefs, enum items."""
+        names = set()
+        text = "\n".join(self.preamble)
+        for pattern in (r"^\s*package\s+(\w+)", r"^\s*typedef\b.*?(\w+)\s*;",
+                        r"^\s*(\w+)\s*=\s*"):
+            names |= set(re.findall(pattern, text, re.M))
+        # Every simple identifier the preamble mentions is reachable from a
+        # file that carries the preamble; the point of this set is only that
+        # such a name is NOT unresolved.
+        names |= {word for word in re.findall(r"[A-Za-z_]\w*", text)
+                  if word not in KEYWORDS}
+        return names
 
     def needed_declarations(self):
-        """The declarations the asserts depend on, transitively.
+        """The declarations the asserts depend on, and what does not resolve.
 
-        Returns (carried, missing). `missing' names something an assert
-        refers to that is declared nowhere in this file -- which would make
-        the transfer version fail to elaborate for a reason that has nothing
-        to do with what stage 3 measures.
+        Returns (order, declared, unnamed, unresolved). `unresolved' names
+        something an assert refers to that the transfer version could not
+        offer it: a name declared nowhere, or one declared in the module
+        BODY, which stays behind. Either would make the generated file fail
+        to elaborate for a reason that has nothing to do with what stage 3
+        measures, so the generator refuses and calls it a test preparation
+        failure.
         """
         declared = {name: body for name, body in self.declarations if name}
         wanted, carried, seen = set(), [], set()
         for _, body in self.asserts:
-            wanted |= self.identifiers(body)
+            wanted |= self.identifiers(body, drop_label=True)
         queue = sorted(wanted & set(declared))
         while queue:
             name = queue.pop(0)
@@ -193,30 +255,53 @@ class Family(object):
             carried.append(name)
             queue += sorted(self.identifiers(declared[name]) & set(declared)
                             - seen)
-        # Order them the way the file did, so a reader can compare.
         order = [name for name, _ in self.declarations if name in seen]
         unnamed = [body for name, body in self.declarations if name is None]
-        # WHAT THE ASSERTS NAME AND NOBODY DECLARES. A name declared above
-        # the module -- a package, a typedef, an import -- is carried with
-        # the preamble, so it is present; only a name declared nowhere in
-        # the file would make the transfer version fail to elaborate.
-        preamble = "\n".join(self.preamble)
-        missing = sorted(name for name in wanted
-                         if name not in declared and name not in self.ports
-                         and name not in seen
-                         and re.match(r"^[a-z_]", name)
-                         and name not in preamble
-                         and name not in self.text)
-        return order, declared, unnamed, missing
+
+        # Names an assert may use: a port, a declaration that travels with
+        # it, a formal argument of one of those, something the preamble
+        # declares, a system function, or a literal.
+        formals = set()
+        for name in seen:
+            head = "\n".join(declared[name]).split(";", 1)[0]
+            if "(" in head:
+                inside = head[head.index("(") + 1:head.rindex(")")] \
+                    if ")" in head else ""
+                formals |= set(re.findall(r"[A-Za-z_]\w*", inside))
+        # Declarations the asserts do NOT use still declare their own
+        # formals; those never appear in an assert, so they are not added.
+        available = (set(self.ports) | set(declared) | formals
+                     | self.preamble_declarations())
+        body_only = self.local_declarations()
+        unresolved = []
+        for name in sorted(wanted):
+            if name in available:
+                continue
+            if name.startswith("$") or name in KEYWORDS:
+                continue
+            if re.match(r"^\d", name):
+                continue
+            if name in body_only:
+                unresolved.append((name, "declared in the module body, which "
+                                         "stays with the family module"))
+            else:
+                unresolved.append((name, "declared nowhere in this file"))
+        return order, declared, unnamed, unresolved
+
+
+class PreparationFailure(Exception):
+    """The transfer version could not be built. Not a front-end limitation."""
 
 
 def render(family, command):
-    order, declared, unnamed, missing = family.needed_declarations()
-    if missing:
-        raise SystemExit("%s: the asserts name %s, which this file does not "
-                         "declare; the transfer version would not elaborate "
-                         "and that is a test preparation failure, not a "
-                         "front-end limitation" % (family.path, missing))
+    order, declared, unnamed, unresolved = family.needed_declarations()
+    if unresolved:
+        raise PreparationFailure(
+            "%s: the asserts name %s; the transfer version would not "
+            "elaborate and that is a TEST PREPARATION FAILURE, not a "
+            "front-end limitation"
+            % (family.path,
+               ", ".join("`%s' (%s)" % pair for pair in unresolved)))
     ports = family.port_names()
     header = "\n".join(family.header)
     lines = [
@@ -280,19 +365,24 @@ def main():
         raise SystemExit("nothing to do: pass --family or --all")
 
     os.makedirs(args.out, exist_ok=True)
-    written = []
+    refused = 0
     for path in families:
         family = Family(path)
         command = ("python3 scripts/sva_xfer.py --family %s --out %s"
                    % (os.path.relpath(path, ROOT),
                       os.path.relpath(args.out, ROOT)))
         target = os.path.join(args.out, os.path.basename(path))
+        try:
+            body = render(family, command)
+        except PreparationFailure as failure:
+            refused += 1
+            print("REFUSED %s" % failure)
+            continue
         with open(target, "w") as handle:
-            handle.write(render(family, command))
-        written.append((target, len(family.asserts)))
+            handle.write(body)
         print("%-46s %d assert(s)" % (os.path.relpath(target, ROOT),
                                       len(family.asserts)))
-    return 0
+    return 1 if refused else 0
 
 
 if __name__ == "__main__":

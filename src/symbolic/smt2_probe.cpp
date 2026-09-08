@@ -136,6 +136,15 @@ int main(int argc, const char **argv)
     const std::string only =
         cmdline.isset("shape") ? cmdline.get_value("shape") : "";
 
+    // THE OUTPUT DIRECTORY, MADE HERE. Writing into a directory that is not
+    // there fails silently on an ofstream, and every shape then comes back
+    // `no output' from a solver handed a file that was never written.
+    if(std::system(("mkdir -p '" + out + "'").c_str()) != 0)
+    {
+        std::cerr << "smt2_probe: cannot create " << out << "\n";
+        return 2;
+    }
+
     const std::vector<Shape> shapes = {
         {"s_symbol", "w_symbol"},         {"s_const0", "w_const0"},
         {"s_const1", "w_const1"},         {"s_const_wide", "w_const_wide"},

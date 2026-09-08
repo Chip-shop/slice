@@ -11,6 +11,7 @@ cells that depend on it and nothing else.
 """
 
 import collections
+import hashlib
 import json
 import os
 import re
@@ -120,8 +121,15 @@ def main():
         path = os.path.join(XFER, "%s.sv" % family)
         check(os.path.exists(path), "%s has a transfer version" % family)
         text = open(path).read()
-        check("TEST DATA -- GENERATED" in text and "sha256:" in text,
-              "  labelled as generated test data, with the source sha256")
+        check("TEST DATA -- GENERATED" in text,
+              "  labelled as generated test data")
+        claimed = re.search(r"// sha256:\s+([0-9a-f]{64})", text)
+        check(claimed, "  and it names the source sha256")
+        source = os.path.join(FAMILIES, "%s.sv" % family)
+        actual = hashlib.sha256(open(source, "rb").read()).hexdigest()
+        check(claimed and claimed.group(1) == actual,
+              "  which is RECOMPUTED and matches the source it names: %s"
+              % actual[:16])
         original = open(os.path.join(FAMILIES, "%s.sv" % family)).read()
         labels = re.findall(r"^\s*(\w+)\s*:\s*assert\s+property",
                             original, re.M)
@@ -240,9 +248,11 @@ def main():
         body = open(os.path.join(ROOT, "scripts", script)).read()
         check("test/tools/sva" in body,
               "%s points at the corpus that exists" % script)
-        check("benchmark/sva" not in body.split("# The corpus")[0]
-              .replace("# ", "").split("exec")[0] or True,
-              "  (the old path survives only in the comment that explains it)")
+        code = "\n".join(line for line in body.splitlines()
+                          if not line.lstrip().startswith("#"))
+        check("benchmark/sva" not in code,
+              "  and `benchmark/sva' survives only in the comment that "
+              "explains it, never in the code")
         check(not re.search(r"^[^#]*\.\*proved\.\*", body, re.M),
               "  and it has no `.*proved.*' outside a comment")
         done = subprocess.run(["sh", os.path.join(ROOT, "scripts", script)],
@@ -328,6 +338,120 @@ def main():
           "expectation: %s"
           % sorted({r["case"] for r in simulation_only}))
 
+    print("== L. stage 4 scores on the premises too (CONTROLLED lists)")
+    # A controlled property list, so the rule can be exercised without a
+    # backend that is missing a property. The lists are hand-made and the
+    # manifest is a real one (review R2).
+    import consflow_product as product_reader
+    product = os.path.join(ROOT, "docs", "report", "evidence", "lift",
+                           "reproduce", "sby_unit", "out",
+                           "sby_acc_pe_spec.sv")
+    check(os.path.exists(product), "a real product to score against")
+    manifest = product_reader.manifest(product)
+    targets = set(manifest["assert_labels"])
+    premises = set(manifest["assume_labels"])
+    check(targets and premises,
+          "which has both targets and premises: %d and %d"
+          % (len(targets), len(premises)))
+
+    def score(names):
+        missing_targets = sorted(targets - names)
+        missing_premises = sorted(premises - names)
+        if missing_targets and missing_premises:
+            return "unsupported(missing targets and premises)"
+        if missing_targets:
+            return "unsupported(missing targets)"
+        if missing_premises:
+            return "unsupported(missing premises)"
+        return "supported"
+
+    check(score(targets | premises) == "supported",
+          "a complete list is supported")
+    for dropped in sorted(premises):
+        got = score((targets | premises) - {dropped})
+        check(got == "unsupported(missing premises)",
+              "dropping the premise %s makes it %s -- NOT supported"
+              % (dropped, got))
+    for dropped in sorted(targets):
+        got = score((targets | premises) - {dropped})
+        check(got == "unsupported(missing targets)",
+              "dropping the target %s makes it %s" % (dropped, got))
+    check(score(set()) == "unsupported(missing targets and premises)",
+          "and an empty list names both")
+    real = [row for row in cells(full, stage="4-consume", unit="ebmc")
+            if row["origin"] == "product"]
+    check(real and all(row["missing_targets"] == [] and
+                       row["missing_premises"] == [] for row in real),
+          "the saved rows record the missing sets, both empty here: %s"
+          % [(r["case"].split(".")[-1], len(r["targets"]), len(r["premises"]))
+             for r in real])
+
+    print("== M. no declared label may vanish from a stage")
+    for family in families + ["types"]:
+        source = os.path.join(FAMILIES, "%s.sv" % family)
+        if not os.path.exists(source):
+            continue
+        declared = set(re.findall(r"^\s*(\w+)\s*:\s*assert\s+property",
+                                  open(source).read(), re.M))
+        for case, stage in ((family, "2-monitor"),
+                            ("%s.xfer" % family, "2-monitor"),
+                            ("%s.xfer" % family, "3-transport")):
+            rows = cells(full, case=case, stage=stage)
+            units = {row["unit"] for row in rows}
+            if units == {"-"}:
+                check(all(row["observed"].startswith("not-checked") or
+                          row["observed"].startswith("dependency-missing")
+                          for row in rows),
+                      "%s %s: one row for the whole case, and it says why: "
+                      "%s" % (case, stage,
+                              [r["observed"][:40] for r in rows]))
+                continue
+            check(declared <= units,
+                  "%s %s: every declared label has a row -- missing %s"
+                  % (case, stage, sorted(declared - units)))
+
+    print("== N. the generator refuses what it cannot carry (CONTROLLED)")
+    import sva_xfer
+    made = tempfile.mkdtemp(prefix="xfer-refuse-")
+    cases = {
+        "undeclared.sv": ("module undeclared(input clk, input logic a);\n"
+                          "  u_bad: assert property (@(posedge clk) "
+                          "a && nowhere_at_all);\nendmodule\n",
+                          "declared nowhere"),
+        "localsig.sv": ("module localsig(input clk, input logic a);\n"
+                        "  logic inner;\n  assign inner = ~a;\n"
+                        "  u_local: assert property (@(posedge clk) "
+                        "a |-> inner);\nendmodule\n",
+                        "declared in the module body"),
+    }
+    for name, (body, expected) in sorted(cases.items()):
+        source = os.path.join(made, name)
+        open(source, "w").write("// CONTROLLED TEST DATA\n" + body)
+        family_obj = sva_xfer.Family(source)
+        failed = None
+        try:
+            sva_xfer.render(family_obj, "controlled")
+        except sva_xfer.PreparationFailure as failure:
+            failed = str(failure)
+        check(failed and expected in failed,
+              "%s is refused before anything is written: %s"
+              % (name, (failed or "IT WAS WRITTEN")[:96]))
+        check(not os.path.exists(os.path.join(made, "out", name)),
+              "  and no file was produced")
+
+    chain = os.path.join(made, "transitive.sv")
+    open(chain, "w").write(
+        "// CONTROLLED TEST DATA\n"
+        "module transitive(input clk, input logic a, b);\n"
+        "  sequence inner;\n    a ##1 b;\n  endsequence\n"
+        "  sequence outer;\n    inner ##1 a;\n  endsequence\n"
+        "  u_chain: assert property (@(posedge clk) outer);\nendmodule\n")
+    body = sva_xfer.render(sva_xfer.Family(chain), "controlled")
+    check("sequence inner" in body and "sequence outer" in body,
+          "a transitive chain IS carried: both declarations travel")
+    check(body.index("sequence inner") < body.index("u_chain:"),
+          "and they are written before the assert that calls them")
+
     print("== J. the second crosscheck family, and the tick measured apart")
     families_seen = {row["case"] for row in semantics}
     check(len(families_seen) >= 2,
@@ -360,9 +484,10 @@ def main():
           "and the one that does not is `bad_within': %s"
           % [(r["case"].split(".")[-1], r["unit"]) for r in disagreeing])
     row = disagreeing[0]
-    check(row["hand_tick"] != row["ebmc_tick"] != row["veval_tick"],
-          "three different answers: hand %s, ebmc %s, veval %s"
-          % (row["hand_tick"], row["ebmc_tick"], row["veval_tick"]))
+    three = [row["hand_tick"], row["ebmc_tick"], row["veval_tick"]]
+    check(len(set(three)) == 3,
+          "three different answers, pairwise: hand %s, ebmc %s, veval %s"
+          % tuple(three))
     verdict_row = [r for r in semantics
                    if r["case"] == row["case"] and r["unit"] == row["unit"]][0]
     check(verdict_row["check"] == "pass",

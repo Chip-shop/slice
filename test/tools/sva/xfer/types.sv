@@ -10,14 +10,14 @@
 //
 // command: python3 scripts/sva_xfer.py --family test/tools/sva/types.sv --out test/tools/sva/xfer
 // source:  test/tools/sva/types.sv
-// sha256:  7dfbae8b5b395e009e45b1d44191102b098f28b64581a75cb2e2a0e57b5a9208
+// sha256:  7a333d1e00b919c6bee4eeb1b98098a8233200868c87d368715cc877f35ec1dd
 // carried: no declarations to carry
 
 // Everything the source file declared above the module -- a
 // package, a typedef, an import -- travels with it: the asserts
 // name it, and a file that dropped it would not elaborate.
 // Types, widths and constant selects: the shapes a boundary specification
-// actually uses when it names a FIELD rather than a whole signal.
+// actually uses when it names a FIELD of a signal.
 //
 // Every property here is one shape, and each carries the file and line of a
 // real boundary specification it was copied from. The shape is what is
