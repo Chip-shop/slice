@@ -369,50 +369,49 @@ class Family(object):
 
         return packages, top_level, imported, refusals
 
+    def formals_of(self, body):
+        """The formal arguments of one named declaration, if it takes any.
+
+        A formal is in scope INSIDE ITS OWN DECLARATION. Merging every
+        carried declaration's formals into one set let a
+        `property guarded(p)' lend the name `p' to a top-level assert, and
+        to a different declaration, neither of which can see it (review B9).
+        """
+        head = "\n".join(body).split(";", 1)[0]
+        if "(" not in head or ")" not in head:
+            return set()
+        inside = head[head.index("(") + 1:head.rindex(")")]
+        return set(re.findall(r"[A-Za-z_]\w*", inside))
+
     def needed_declarations(self):
         """The declarations the asserts depend on, and what does not resolve.
 
         Returns (order, declared, unnamed, unresolved). `unresolved' names
-        something an assert refers to that the transfer version could not
-        offer it: a name declared nowhere, one declared in the module BODY
-        (which stays behind), a package member reached without an import,
-        a qualified name whose package does not declare it, or an import
-        that names a package or a member this file does not declare. Any
-        would make the generated file fail to elaborate for a reason that
-        has nothing to do with what stage 3 measures, so the generator
+        something the transfer version WOULD COPY TO `top' and could not
+        offer it there: a name declared nowhere, one declared in the module
+        BODY (which stays behind), a package member reached without an
+        import, a qualified name whose package does not declare it, or an
+        import that names a package or a member this file does not declare.
+        Any would make the generated file fail to elaborate for a reason
+        that has nothing to do with what stage 3 measures, so the generator
         refuses and calls it a test preparation failure.
+
+        EVERY COPIED SCOPE IS CHECKED, not only the asserts. A carried
+        `sequence' that calls a child-local `logic' loses that name when it
+        moves up, and checking the asserts alone let exactly that through:
+        the assert named only the sequence, and the sequence was there
+        (review B9). So the check walks what is actually copied -- the
+        asserts, the unnamed declarations render() always copies, and
+        transitively each named declaration those reach -- and resolves
+        each in ITS OWN scope: the top scope, plus that declaration's own
+        formals.
         """
         declared = {name: body for name, body in self.declarations if name}
-        wanted_pairs, wanted_bare, carried, seen = set(), set(), [], set()
-        for _, body in self.asserts:
-            pairs, bare = self.references(body, drop_label=True)
-            wanted_pairs |= pairs
-            wanted_bare |= bare
-        queue = sorted(wanted_bare & set(declared))
-        while queue:
-            name = queue.pop(0)
-            if name in seen:
-                continue
-            seen.add(name)
-            carried.append(name)
-            queue += sorted(self.identifiers(declared[name]) & set(declared)
-                            - seen)
-        order = [name for name, _ in self.declarations if name in seen]
         unnamed = [body for name, body in self.declarations if name is None]
-
-        formals = set()
-        for name in seen:
-            head = "\n".join(declared[name]).split(";", 1)[0]
-            if "(" in head:
-                inside = head[head.index("(") + 1:head.rindex(")")] \
-                    if ")" in head else ""
-                formals |= set(re.findall(r"[A-Za-z_]\w*", inside))
-
         packages, top_level, imported, refusals = self.carried_scopes()
         self.packages = packages
-        available = (set(self.ports) | set(declared) | formals | top_level
-                     | imported)
         body_only = self.local_declarations()
+        available = set(self.ports) | set(declared) | top_level | imported
         # An import that cannot be honoured is a refusal on its own. The
         # transfer version copies every import it finds, so one naming a
         # package this file does not declare, or a member that package does
@@ -420,37 +419,72 @@ class Family(object):
         # happens to reference it (review B5).
         unresolved = list(refusals)
 
-        for package, member in sorted(wanted_pairs):
-            if package not in packages:
-                unresolved.append(("%s::%s" % (package, member),
-                                   "no package `%s' is declared in this file"
-                                   % package))
-            elif member not in packages[package]:
-                unresolved.append(("%s::%s" % (package, member),
-                                   "package `%s' declares %s, and not `%s'"
-                                   % (package, sorted(packages[package])
-                                      or "nothing", member)))
-        for name in sorted(wanted_bare):
-            if name in available:
-                continue
-            if name.startswith("$") or name in KEYWORDS:
-                continue
-            if re.match(r"^\d", name):
-                continue
-            owners = sorted(p for p, members in packages.items()
-                            if name in members)
-            if owners:
-                unresolved.append(
-                    (name, "a member of package %s, and nothing imports it "
+        def refuse(name, where, reason):
+            unresolved.append((name, where + reason))
+
+        def resolve(lines, where, extra=frozenset(), drop_label=False):
+            """Resolve one copied scope, and report what it cannot reach.
+
+            Returns the declarations it calls, so the walk can follow them.
+            """
+            pairs, bare = self.references(lines, drop_label=drop_label)
+            for package, member in sorted(pairs):
+                if package not in packages:
+                    refuse("%s::%s" % (package, member), where,
+                           "no package `%s' is declared in this file"
+                           % package)
+                elif member not in packages[package]:
+                    refuse("%s::%s" % (package, member), where,
+                           "package `%s' declares %s, and not `%s'"
+                           % (package, sorted(packages[package]) or "nothing",
+                              member))
+            for name in sorted(bare):
+                if name in available or name in extra:
+                    continue
+                if name.startswith("$") or name in KEYWORDS:
+                    continue
+                if re.match(r"^\d", name):
+                    continue
+                owners = sorted(p for p, members in packages.items()
+                                if name in members)
+                if owners:
+                    refuse(name, where,
+                           "a member of package %s, and nothing imports it "
                            "into this scope -- write %s::%s, or import it"
-                     % (", ".join("`%s'" % p for p in owners), owners[0],
-                        name)))
-            elif name in body_only:
-                unresolved.append((name, "declared in the module body, which "
-                                         "stays with the family module"))
-            else:
-                unresolved.append((name, "declared nowhere in this file"))
-        return order, declared, unnamed, unresolved
+                           % (", ".join("`%s'" % p for p in owners),
+                              owners[0], name))
+                elif name in body_only:
+                    refuse(name, where, "declared in the module body, which "
+                                        "stays with the family module")
+                else:
+                    refuse(name, where, "declared nowhere in this file")
+            return {name for name in bare if name in declared}
+
+        queue = []
+        for _, body in self.asserts:
+            queue += sorted(resolve(body, "", drop_label=True))
+        for body in unnamed:
+            head = " ".join(line.strip() for line in body).strip()
+            queue += sorted(resolve(body, "in the copied `%s': "
+                                    % head[:48]))
+        seen = set()
+        while queue:
+            name = queue.pop(0)
+            if name in seen:
+                continue
+            seen.add(name)
+            body = declared[name]
+            called = resolve(body, "called from `%s': " % name,
+                             extra=self.formals_of(body))
+            queue += sorted(called - seen)
+
+        order = [name for name, _ in self.declarations if name in seen]
+        kept, said = [], set()
+        for pair in unresolved:
+            if pair not in said:
+                said.add(pair)
+                kept.append(pair)
+        return order, declared, unnamed, kept
 
 
 class PreparationFailure(Exception):

@@ -709,6 +709,120 @@ def main():
     check("types_ref_pkg" in top_level,
           "the package name itself is at file scope")
 
+    print("== N3e. what is COPIED is resolved, not only what the asserts say")
+    # A carried `sequence' that calls a child-local `logic' loses that name
+    # when it moves up. Checking the asserts alone let exactly that
+    # through: the assert named only the sequence, and the sequence was
+    # there (review B9).
+    def copied(name, body, ports="input logic clk, input logic a, "
+                              "input logic b"):
+        source = os.path.join(made, "%s.sv" % name)
+        open(source, "w").write(
+            "// CONTROLLED TEST DATA\n"
+            "module %s(%s);\n" % (name, ports) + body + "endmodule\n")
+        try:
+            return None, sva_xfer.render(sva_xfer.Family(source),
+                                         "controlled")
+        except sva_xfer.PreparationFailure as failure:
+            return str(failure), None
+
+    failed, _ = copied("nested_local",
+                       "  logic inner;\n"
+                       "  sequence uses_inner;\n    inner ##1 a;\n"
+                       "  endsequence\n"
+                       "  p: assert property (@(posedge clk) uses_inner);\n")
+    check(failed and "called from `uses_inner'" in failed
+          and "declared in the module body" in failed,
+          "a carried sequence that calls a CHILD-LOCAL name is refused, "
+          "though the assert names only the sequence: %s"
+          % (failed or "IT WAS ACCEPTED")[-104:])
+
+    failed, _ = copied("deep_local",
+                       "  logic inner;\n"
+                       "  sequence low;\n    inner ##1 a;\n  endsequence\n"
+                       "  sequence high;\n    low ##1 a;\n  endsequence\n"
+                       "  p: assert property (@(posedge clk) high);\n")
+    check(failed and "called from `low'" in failed,
+          "and so is one reached two calls deep: %s"
+          % (failed or "IT WAS ACCEPTED")[-96:])
+
+    failed, _ = copied("nested_package",
+                       "  sequence uses_member;\n    (a == pkg_z::Get) ##1 "
+                       "b;\n  endsequence\n"
+                       "  p: assert property (@(posedge clk) uses_member);\n")
+    check(failed and "called from `uses_member'" in failed
+          and "no package `pkg_z'" in failed,
+          "a qualified name inside a carried declaration is resolved too: "
+          "%s" % (failed or "IT WAS ACCEPTED")[-96:])
+
+    failed, _ = copied("formal_leak",
+                       "  property guarded(p);\n    a |-> p;\n"
+                       "  endproperty\n"
+                       "  q: assert property (@(posedge clk) guarded(a) "
+                       "and p);\n")
+    check(failed and "`p'" in failed and "declared nowhere" in failed
+          and "called from" not in failed,
+          "a declaration's FORMAL does not lend its name to the assert: %s"
+          % (failed or "IT WAS ACCEPTED")[-96:])
+
+    failed, _ = copied("formal_cross",
+                       "  property guarded(pp);\n    a |-> pp;\n"
+                       "  endproperty\n"
+                       "  sequence uses_pp;\n    pp ##1 a;\n  endsequence\n"
+                       "  q: assert property (@(posedge clk) guarded(a) "
+                       "and uses_pp);\n")
+    check(failed and "called from `uses_pp'" in failed,
+          "nor to a different declaration: %s"
+          % (failed or "IT WAS ACCEPTED")[-96:])
+
+    failed, _ = copied("unnamed_dep",
+                       "  logic [3:0] inner;\n"
+                       "  localparam N = $bits(inner);\n"
+                       "  p: assert property (@(posedge clk) a);\n")
+    check(failed and "in the copied `localparam N" in failed
+          and "declared in the module body" in failed,
+          "an unnamed declaration render() always copies is resolved as "
+          "well: %s" % (failed or "IT WAS ACCEPTED")[-104:])
+
+    failed, written = copied("legal_chain",
+                             "  sequence low;\n    a ##1 b;\n  endsequence\n"
+                             "  sequence high;\n    low ##1 b;\n"
+                             "  endsequence\n"
+                             "  property wrapped(x);\n    x |-> b;\n"
+                             "  endproperty\n"
+                             "  p: assert property (@(posedge clk) "
+                             "wrapped(high));\n")
+    check(failed is None, "while a legal multi-level call is still accepted: "
+          "%s" % (failed or "accepted")[-96:])
+    if written:
+        top = written[written.index("module top"):]
+        check(all(what in top for what in ("sequence low", "sequence high",
+                                           "property wrapped")),
+              "  with every declaration it reaches written at `top'")
+        check("wrapped(high)" in top,
+              "  and the assert that calls them beside it")
+
+    failed, written = copied("kept_dep",
+                             "  localparam WIDE = 2;\n"
+                             "  logic [WIDE-1:0] held;\n"
+                             "  p: assert property (@(posedge clk) a);\n")
+    check(failed is None and written
+          and written.count("localparam WIDE = 2;") == 2,
+          "and a copied declaration whose dependencies are all in scope is "
+          "kept in BOTH scopes")
+
+    print("== N4b. a refusal from a copied scope writes no file either")
+    b9_out = os.path.join(made, "b9-out")
+    done = subprocess.run([sys.executable,
+                           os.path.join(ROOT, "scripts", "sva_xfer.py"),
+                           "--family", os.path.join(made, "nested_local.sv"),
+                           "--out", b9_out],
+                          capture_output=True, text=True, cwd=ROOT)
+    check(done.returncode != 0 and "REFUSED" in done.stdout,
+          "the CLI refuses it: %d" % done.returncode)
+    check(not os.path.exists(os.path.join(b9_out, "nested_local.sv")),
+          "and leaves no file that a later stage would read as a product")
+
     print("== N4. the generator removes ITS OWN stale target, and no other")
 
     def generate(source, out):

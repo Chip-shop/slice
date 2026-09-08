@@ -141,6 +141,19 @@ def numbers(evidence):
                         ("counts", "by_observed"), dict)
     by_check = field(table, table_path, "support table",
                      ("counts", "by_check"), dict)
+    # Every count is a NUMBER. A dict of the right shape whose values are
+    # strings or nulls formats as a traceback three functions later, and a
+    # bool passes `isinstance(v, int)' while counting nothing (review M7).
+    for which, counts in (("by_observed", by_observed),
+                          ("by_check", by_check)):
+        for key in sorted(counts):
+            value = counts[key]
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise MissingEvidence(
+                    "%s: the support table states counts.%s.%s as %s, and a "
+                    "count has to be a whole number"
+                    % (shorten(table_path), which, key,
+                       type(value).__name__))
     for key in ("pass", "fail", "n/a"):
         field(table, table_path, "support table", ("counts", "by_check", key),
               int)

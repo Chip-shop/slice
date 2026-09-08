@@ -293,6 +293,18 @@ def main():
         cases.append(("a probe shape that states no error", rowless,
                       "states no `error'"))
 
+        stringy = json.loads(json.dumps(TABLE))
+        stringy["counts"]["by_observed"]["supported"] = "2"
+        cases.append(("a count that is a string",
+                      tree(os.path.join(work, "stringy"), table=stringy),
+                      "counts.by_observed.supported as str"))
+
+        booly = json.loads(json.dumps(TABLE))
+        booly["counts"]["by_check"]["fail"] = False
+        cases.append(("a count that is a bool",
+                      tree(os.path.join(work, "booly"), table=booly),
+                      "counts.by_check.fail as bool"))
+
         stampless = tree(os.path.join(work, "stampless"))
         write(os.path.join(stampless, "devcheck.json"),
               {"git_head_at_run": 343})
