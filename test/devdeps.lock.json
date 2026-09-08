@@ -1,0 +1,243 @@
+{
+ "schema": "veval-devdeps/1",
+ "note": "Development-only dependencies. `make test' does not need them; `make devcheck' does. This file is the INPUT IDENTITY -- what was used -- and it is version controlled. Where those inputs live on one machine is in test/devdeps.env.json, which is not.",
+ "dependencies": [
+  {
+   "name": "pyslang",
+   "kind": "pip",
+   "version": "10.0.0",
+   "source_url": "https://pypi.org/project/pyslang/",
+   "license": "MIT (Copyright (c) 2015-2026 Michael Popoloski)",
+   "why": "a second front end for stage 1 and stage 4 of the support table: names, types and parameter instances checked by something that is not veval",
+   "import_name": "pyslang",
+   "selected_files": []
+  },
+  {
+   "name": "sv-tests",
+   "kind": "git",
+   "commit": "c4229f3bd5220e6d3ba8f390e5d09c87e462e9c7",
+   "source_url": "https://github.com/chipsalliance/sv-tests.git",
+   "license": "ISC (LICENSE: Copyright (C) 2020 The Symbiflow Authors)",
+   "why": "language micro-tests with per-file metadata, for the stage-1 columns only. These are LANGUAGE tests, not hardware cases, and never a lowering-semantics oracle",
+   "metadata_format": "a block comment of `:key: value' lines; at this commit the keys in use are name, description, tags, type, unsynthesizable, timeout, should_fail_because, top_module, runner_verilator_flags, defines",
+   "selected_files": [
+    {
+     "file": "tests/chapter-6/6.9.1--logic_vector.sv",
+     "name": "logic_vector",
+     "tags": "6.9.1",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-6"
+    },
+    {
+     "file": "tests/chapter-6/6.9.2--vector_vectored.sv",
+     "name": "vector_vectored",
+     "tags": "6.9.2",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-6"
+    },
+    {
+     "file": "tests/chapter-6/6.9.2--vector_vectored_inv.sv",
+     "name": "vector_vectored_inv",
+     "tags": "6.9.2",
+     "type": null,
+     "should_fail_because": "bit selects are not permitted on vectored vector nets",
+     "top_module": "top",
+     "subject": "chapter-6"
+    },
+    {
+     "file": "tests/chapter-6/6.20.4--localparam_logic.sv",
+     "name": "localparam_logic",
+     "tags": "6.20.4",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-6"
+    },
+    {
+     "file": "tests/chapter-6/6.20.4--localparam_unsigned_int.sv",
+     "name": "localparam_uint",
+     "tags": "6.20.4",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-6"
+    },
+    {
+     "file": "tests/chapter-11/11.5.1--idx_select.sv",
+     "name": "idx_select",
+     "tags": "11.5.1",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-11"
+    },
+    {
+     "file": "tests/chapter-11/11.5.1--idx_pos_part_select.sv",
+     "name": "idx_pos_part_select",
+     "tags": "11.5.1",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-11"
+    },
+    {
+     "file": "tests/chapter-11/11.5.1--idx_neg_part_select.sv",
+     "name": "idx_neg_part_select",
+     "tags": "11.5.1",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-11"
+    },
+    {
+     "file": "tests/chapter-11/11.5.1--non_idx_part_select.sv",
+     "name": "non_idx_part_select",
+     "tags": "11.5.1",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-11"
+    },
+    {
+     "file": "tests/chapter-11/11.4.12--concat_op-bit_select.sv",
+     "name": "concat_op-bit_select",
+     "tags": "11.4.12",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-11"
+    },
+    {
+     "file": "tests/chapter-20/20.6--bits.sv",
+     "name": "bits_function",
+     "tags": "20.6",
+     "type": "simulation elaboration parsing",
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-20"
+    },
+    {
+     "file": "tests/chapter-20/20.6--bits_type.sv",
+     "name": "bits_type_function",
+     "tags": "20.6",
+     "type": "simulation elaboration parsing",
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-20"
+    },
+    {
+     "file": "tests/chapter-26/26.2--package-decl.sv",
+     "name": "package_decl",
+     "tags": "26.2",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-26"
+    },
+    {
+     "file": "tests/chapter-26/26.3--package-ref.sv",
+     "name": "package_ref",
+     "tags": "26.3",
+     "type": "simulation elaboration parsing",
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-26"
+    },
+    {
+     "file": "tests/chapter-16/16.7--sequence.sv",
+     "name": "sequence_test",
+     "tags": "16.7",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-16"
+    },
+    {
+     "file": "tests/chapter-16/16.9--sequence-cons-repetition.sv",
+     "name": "sequence_consecutive_repetition_test",
+     "tags": "16.9",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-16"
+    },
+    {
+     "file": "tests/chapter-16/16.9--sequence-goto-repetition.sv",
+     "name": "sequence_goto_repetition_test",
+     "tags": "16.9",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-16"
+    },
+    {
+     "file": "tests/chapter-16/16.9--sequence-noncons-repetition.sv",
+     "name": "sequence_nonconsecutive_repetition_test",
+     "tags": "16.9",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-16"
+    },
+    {
+     "file": "tests/chapter-16/16.12--property.sv",
+     "name": "property_test",
+     "tags": "16.12",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-16"
+    },
+    {
+     "file": "tests/chapter-16/16.12--property-disable-iff.sv",
+     "name": "property_disable_iff_min_test",
+     "tags": "16.12",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-16"
+    },
+    {
+     "file": "tests/chapter-16/16.12--property-disj.sv",
+     "name": "property_disj_test",
+     "tags": "16.12",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-16"
+    },
+    {
+     "file": "tests/chapter-16/16.12--property-iff.sv",
+     "name": "property_iff_test",
+     "tags": "16.12",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-16"
+    },
+    {
+     "file": "tests/chapter-16/16.14--assume-property.sv",
+     "name": "assume_property_test",
+     "tags": "16.14",
+     "type": null,
+     "should_fail_because": null,
+     "top_module": "top",
+     "subject": "chapter-16"
+    },
+    {
+     "file": "tests/chapter-16/16.15--property-disable-iff-fail.sv",
+     "name": "property_disable_iff_fail_test",
+     "tags": "16.15",
+     "type": "simulation",
+     "should_fail_because": "disable iff uses wrong reset polarity",
+     "top_module": "top",
+     "subject": "chapter-16"
+    }
+   ]
+  }
+ ]
+}

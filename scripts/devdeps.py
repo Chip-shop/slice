@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""The development-only dependencies: install them, and verify what is here.
+
+`make test' does not need pyslang or sv-tests.  `make devcheck' does, and it
+refuses to print a total when one of them is missing -- a support table with
+a silently skipped column has reported a number about a run nobody made.
+
+Two files, on purpose:
+
+  test/devdeps.lock.json   WHAT was used: name, version or commit, source
+                           URL, licence, and the selected file list. Version
+                           controlled, because it is the identity of the
+                           inputs a reader has to be able to reproduce.
+  test/devdeps.env.json    WHERE it lives on this machine: paths and the
+                           interpreter. Not version controlled. Moving to
+                           another machine edits this file and nothing else.
+
+    python3 scripts/devdeps.py verify [--evidence DIR]
+    python3 scripts/devdeps.py install [--sv-tests DIR]
+
+`verify' exits non-zero when any dependency is missing or does not match the
+lock, and names which. With `--evidence' it also writes what it probed to
+`<DIR>/env.json', so a report's numbers can be read back against the
+installation that produced them.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+LOCK = os.path.join(ROOT, "test", "devdeps.lock.json")
+ENV = os.path.join(ROOT, "test", "devdeps.env.json")
+
+
+def load(path, what):
+    if not os.path.exists(path):
+        raise SystemExit("no %s at %s" % (what, path))
+    with open(path) as handle:
+        return json.load(handle)
+
+
+def run(command, **kw):
+    return subprocess.run(command, capture_output=True, text=True, **kw)
+
+
+def isolation_flags():
+    """The isolation THIS process was started under, passed to the probe.
+
+    `python3 -s scripts/devdeps.py verify' has to see what `python3 -s' sees.
+    Probing with a bare interpreter would report the user site-packages copy
+    and call it present, which is the opposite of what the caller asked
+    (SPEC-generation-baseline §7).
+    """
+    flags = []
+    if getattr(sys.flags, "isolated", 0):
+        flags.append("-I")
+    elif getattr(sys.flags, "no_user_site", 0):
+        flags.append("-s")
+    if getattr(sys.flags, "no_site", 0):
+        flags.append("-S")
+    return flags
+
+
+def pip_show(name):
+    done = run([sys.executable, "-m", "pip", "show", name])
+    if done.returncode != 0:
+        return None, done.stderr.strip() or done.stdout.strip()
+    fields = {}
+    for line in done.stdout.splitlines():
+        if ": " in line:
+            key, value = line.split(": ", 1)
+            fields.setdefault(key.strip(), value.strip())
+    return fields, done.stdout
+
+
+def check_pip(entry, env):
+    """One pip dependency: is it importable, and is it the pinned version."""
+    row = {"name": entry["name"], "kind": "pip", "want": entry["version"]}
+    interpreter = (env or {}).get("interpreter") or sys.executable
+    flags = isolation_flags()
+    row["interpreter"] = interpreter
+    row["isolation"] = flags or None
+    probe = run([interpreter] + flags + [
+        "-c", "import %s, sys; print(getattr(%s, '__file__', '?'))"
+        % (entry["import_name"], entry["import_name"])])
+    if probe.returncode != 0:
+        row["status"] = "missing"
+        row["detail"] = (probe.stderr.strip().splitlines() or ["no output"])[-1]
+        return row
+    row["module_file"] = probe.stdout.strip()
+    if flags:
+        # Under isolation the import is the whole answer: `pip show' would
+        # read an installation this caller deliberately cannot see.
+        row["status"] = "ok"
+        row["detail"] = "importable under %s" % " ".join(flags)
+        return row
+    fields, raw = pip_show(entry["name"])
+    row["pip_show"] = raw
+    if fields is None:
+        # Importable but pip cannot describe it. That is a real state and it
+        # is reported as one: the version cannot be confirmed.
+        row["status"] = "mismatch"
+        row["detail"] = ("importable, and `pip show' does not describe it, so "
+                         "the pinned version cannot be confirmed")
+        return row
+    row["have"] = fields.get("Version")
+    row["location"] = fields.get("Location")
+    if row["have"] != entry["version"]:
+        row["status"] = "mismatch"
+        row["detail"] = ("the lock pins %s and this machine has %s"
+                         % (entry["version"], row["have"]))
+        return row
+    row["status"] = "ok"
+    return row
+
+
+def check_git(entry, env):
+    """One git dependency: is the tree there, and at the pinned commit."""
+    row = {"name": entry["name"], "kind": "git", "want": entry["commit"]}
+    local = (env or {}).get("local_path")
+    row["local_path"] = local
+    if not local:
+        row["status"] = "missing"
+        row["detail"] = ("the environment file names no local_path for %s"
+                         % entry["name"])
+        return row
+    local = os.path.expanduser(local)
+    if not os.path.isdir(local):
+        row["status"] = "missing"
+        row["detail"] = "no directory at %s" % local
+        return row
+    done = run(["git", "-C", local, "rev-parse", "HEAD"])
+    if done.returncode != 0:
+        row["status"] = "missing"
+        row["detail"] = ("not a git tree: %s"
+                         % (done.stderr.strip() or "git said nothing"))
+        return row
+    row["have"] = done.stdout.strip()
+    if row["have"] != entry["commit"]:
+        row["status"] = "mismatch"
+        row["detail"] = ("the lock pins %s and this tree is at %s"
+                         % (entry["commit"][:12], row["have"][:12]))
+        return row
+    # EVERY SELECTED FILE, not just the tree. A subset chosen at one commit
+    # and read at another is a different set of inputs.
+    missing = [item["file"] for item in entry.get("selected_files") or ()
+               if not os.path.exists(os.path.join(local, item["file"]))]
+    row["selected"] = len(entry.get("selected_files") or ())
+    row["missing_files"] = missing
+    if missing:
+        row["status"] = "mismatch"
+        row["detail"] = ("%d of %d selected files are not in this tree, "
+                         "starting with %s"
+                         % (len(missing), row["selected"], missing[0]))
+        return row
+    row["status"] = "ok"
+    return row
+
+
+def environment(lock, rows):
+    return {
+        "schema": "veval-devdeps-env-probe/1",
+        "git_head": run(["git", "-C", ROOT, "rev-parse", "HEAD"]).stdout.strip(),
+        "python": sys.version.split()[0],
+        "interpreter": sys.executable,
+        "lock": lock,
+        "probed": rows,
+    }
+
+
+def verify(args):
+    lock = load(LOCK, "lock file")
+    env = {}
+    if os.path.exists(ENV):
+        env = {row["name"]: row for row in load(ENV, "environment file")
+               .get("dependencies", [])}
+    elif args.require_env:
+        raise SystemExit(
+            "no environment file at %s. It says where the dependencies live "
+            "on THIS machine; the lock says what they are. Copy "
+            "test/devdeps.env.example.json and edit the paths." % ENV)
+
+    rows = []
+    for entry in lock["dependencies"]:
+        one = env.get(entry["name"])
+        if entry["kind"] == "pip":
+            rows.append(check_pip(entry, one))
+        elif entry["kind"] == "git":
+            rows.append(check_git(entry, one))
+        else:
+            rows.append({"name": entry["name"], "kind": entry["kind"],
+                         "status": "mismatch",
+                         "detail": "unknown kind %r" % entry["kind"]})
+
+    for row in rows:
+        print("%-12s %-10s %s"
+              % (row["name"], row["status"], row.get("detail", "")))
+    if args.evidence:
+        os.makedirs(args.evidence, exist_ok=True)
+        with open(os.path.join(args.evidence, "env.json"), "w") as handle:
+            json.dump(environment(lock, rows), handle, indent=1)
+
+    bad = [row for row in rows if row["status"] != "ok"]
+    if bad:
+        # NO TOTAL. A count over a set that skipped a dependency is a count
+        # about a run nobody made.
+        sys.stderr.write("MISSING or MISMATCHED: %s\n"
+                         % ", ".join("%s (%s)" % (r["name"], r["status"])
+                                     for r in bad))
+        return 1
+    print("\n%d development dependenc%s verified against the lock"
+          % (len(rows), "y" if len(rows) == 1 else "ies"))
+    return 0
+
+
+def install(args):
+    """Put the pinned inputs somewhere of their own. Never the system tree."""
+    lock = load(LOCK, "lock file")
+    written = []
+    for entry in lock["dependencies"]:
+        if entry["kind"] == "pip":
+            target = args.pip_target or os.path.expanduser(
+                "~/.local/veval-devdeps/%s" % entry["name"])
+            done = run([sys.executable, "-m", "pip", "install", "--target",
+                        target, "%s==%s" % (entry["name"], entry["version"])])
+            print("%-12s %s" % (entry["name"],
+                                "installed to %s" % target
+                                if done.returncode == 0
+                                else done.stderr.strip()[-200:]))
+            written.append({"name": entry["name"], "local_path": target,
+                            "interpreter": sys.executable,
+                            "recorded_by": "devdeps.py install"})
+        elif entry["kind"] == "git":
+            target = args.sv_tests or os.path.expanduser("~/.local/%s"
+                                                         % entry["name"])
+            if not os.path.isdir(os.path.join(target, ".git")):
+                run(["git", "clone", "--filter=blob:none", "--no-checkout",
+                     entry["source_url"], target])
+            run(["git", "-C", target, "fetch", "--depth", "1", "origin",
+                 entry["commit"]])
+            run(["git", "-C", target, "checkout", entry["commit"]])
+            print("%-12s %s at %s"
+                  % (entry["name"], entry["commit"][:12], target))
+            written.append({"name": entry["name"], "local_path": target,
+                            "recorded_by": "devdeps.py install"})
+    if not os.path.exists(ENV):
+        with open(ENV, "w") as handle:
+            json.dump({"schema": "veval-devdeps-env/1",
+                       "note": "where they live HERE; not version controlled",
+                       "dependencies": written}, handle, indent=1)
+        print("wrote %s" % ENV)
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command", required=True)
+    check = sub.add_parser("verify", help="is what the lock names actually here")
+    check.add_argument("--evidence", metavar="DIR",
+                       help="also write the probe to DIR/env.json")
+    check.add_argument("--require-env", action="store_true",
+                       help="fail when the environment file is absent, "
+                            "instead of falling back to what is importable")
+    setup = sub.add_parser("install", help="fetch the pinned inputs")
+    setup.add_argument("--sv-tests", metavar="DIR")
+    setup.add_argument("--pip-target", metavar="DIR")
+    args = parser.parse_args()
+    return verify(args) if args.command == "verify" else install(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

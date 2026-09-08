@@ -258,3 +258,17 @@ test: build
 	python3 test/tools/verdict_cost_check.py
 	python3 test/tools/oneclick_artifact_check.py
 	python3 test/tools/consflow_report_check.py
+
+# ---------------------------------------------------------------------------
+# devcheck: the checks that need the development-only dependencies.
+#
+# `make test' does not need pyslang or sv-tests and its set is unchanged.
+# This target does need them, and it stops at the first step when one is
+# missing -- a support table with a silently skipped column has reported a
+# number about a run nobody made (SPEC-generation-baseline D2).
+.PHONY: devcheck
+devcheck:
+	python3 scripts/devdeps.py verify --evidence docs/report/evidence/generation-baseline/devcheck
+	python3 test/tools/devdeps_check.py
+	python3 test/tools/sva_support_check.py
+	python3 test/tools/smt2_probe_check.py
