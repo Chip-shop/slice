@@ -9,16 +9,18 @@ No package parser, enum evaluator, or benchmark transport is used here.
 import argparse
 import copy
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'scripts/experiments'))
 import consflow_contract as contract
 import sby_engine as sby
+import evaluation_measurement as m
 
 
 def read(p):
@@ -36,17 +38,29 @@ def sha(p):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', required=True)
+    parser.add_argument('--runtime-root', required=True)
+    parser.add_argument('--input-root', required=True)
+    parser.add_argument('--evidence-bundle', required=True)
     args = parser.parse_args()
+    if Path(args.runtime_root).resolve() != ROOT:
+        raise SystemExit('runtime root must match executing checkout')
+    input_root = Path(args.input_root).resolve()
+    bundle = Path(args.evidence_bundle).resolve()
+    m.configure(ROOT, bundle)
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=False)
     corpus = ROOT / 'test/corpora/evaluation-readiness'
     package = corpus / 'package-consumption-tl_pkg.sv'
     source = corpus / 'package_constant_consumption_unit.sv'
     design = corpus / 'package-constant-design.v'
-    helper = ROOT / 'docs/report/evidence/evaluation-isca/E1-preparation/e1_driver_v5.py'
-    spec = importlib.util.spec_from_file_location('measurement', helper)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
+    helper = ROOT / 'scripts/experiments/evaluation_measurement.py'
+    inventory = bundle / 'S0/identity.json'
+    declared = next(x for x in read(inventory)['designs'] if x['design'] == 'PLENA_full')
+    original_package = input_root / declared['prelude'][0]
+    expected_package = next(x['sha256'] for x in declared['input_hashes']
+                            if x['path'] == declared['prelude'][0])
+    if sha(original_package) != expected_package:
+        raise SystemExit('original package differs from frozen input inventory')
     env = os.environ.copy()
     env['OSS_CAD_BIN'] = env.get('OSS_CAD_BIN', str(Path.home() / '.local/oss-cad-suite/bin'))
     env['PATH'] = env['OSS_CAD_BIN'] + ':' + env['PATH']
@@ -55,7 +69,8 @@ def main():
     def check(ok, name, detail=None):
         checks.append({'name': name, 'passed': bool(ok), 'detail': detail})
         write(out / 'checks.json', checks)
-        assert ok, name
+        if not ok:
+            raise RuntimeError(name)
 
     def command(name, argv):
         record = m.run([str(x) for x in argv], out / name, 30, 8, env)
@@ -65,7 +80,9 @@ def main():
 
     write(out / 'expectations.json', {'source': str(source), 'source_sha256': sha(source),
           'package': str(package), 'package_sha256': sha(package),
-          'original_package': str(ROOT / 'benchmark/PLENA_full/netlist/tl_pkg.sv'),
+          'original_package': str(original_package), 'original_package_sha256': sha(original_package),
+          'input_inventory': {'path': str(inventory), 'sha256': sha(inventory)},
+          'measurement_runtime': {'path': str(helper), 'sha256': sha(helper)},
           'known_values': {'tl_pkg::AccessAck': "3'h0", 'tl_pkg::AccessAckData': "3'h1"},
           'valid': 'proved', 'false-driver': 'refuted with original assume retained',
           'unknown-package': 'not proved; actual wrapper frontend error',
@@ -73,7 +90,7 @@ def main():
           'missing-package': 'not proved; actual wrapper frontend error',
           'plain-unknown': 'translator-refused; ordinary guard unchanged',
           'budget': '20s/8GiB Job within 30s/8GiB outer command; serial'})
-    check(package.read_bytes() == (ROOT / 'benchmark/PLENA_full/netlist/tl_pkg.sv').read_bytes(), 'original package bytes copied exactly')
+    check(package.read_bytes() == original_package.read_bytes(), 'original package bytes copied exactly')
     command('transport', [ROOT / 'build/veval', 'transport', package, source, design,
             '--top', 'package_constant_consumption_unit', '--out', out / 'products', '--log', out / 'log'])
     command('jobs', [sys.executable, ROOT / 'scripts/consflow_jobs.py', '--out', out / 'products',
@@ -146,7 +163,7 @@ def main():
     write(out / 'summary.json', {'passed': sum(x['passed'] for x in checks), 'failed': sum(not x['passed'] for x in checks),
           'actual_results': results, 'runtime': {str(x.relative_to(ROOT)): sha(x) for x in [ROOT / 'build/veval', ROOT / 'scripts/sby_engine.py', Path(__file__)]},
           'scope': 'one sourced consumer fixture and labelled failure variants; no PLENA formal retry'})
-    print(json.dumps({'passed': len(checks), 'failed': 0}))
+    print(json.dumps({'passed': sum(x['passed'] for x in checks), 'failed': sum(not x['passed'] for x in checks)}))
 
 
 if __name__ == '__main__':
