@@ -527,29 +527,18 @@ struct Transport {
         symbol_exprt name;
         symbol_exprt port;
         std::vector<Segment> segments;
-        // The port carries this signal ENTIRE, as one member of a
-        // concatenation of whole signals (`port = {s_k, ..., s_0}',
-        // PLAN-2c milestone 1). Then a read of the signal AS A WHOLE is a
-        // read of one contiguous field of the port, and that is how it was
-        // rewritten.
-        //
-        // Not something a reader could re-derive from the segments, which is
-        // why it is recorded. A sign extension `{signed_exp_a[6],
-        // signed_exp_a}' also has a run covering all of `signed_exp_a', and a
-        // whole read of THAT must stay refused: bit 6 arrives twice, so which
-        // copy the rewritten property should read is not determined by the
-        // binding. The flag says which of the two licences was used.
+        // The fixed layout covers every source bit. A read can use a
+        // contiguous field or concatenate several fields, with a deterministic
+        // lowest-position choice for duplicated bits. This is coverage, not
+        // a bijection or proof that a signed whole expression is printable.
         bool wholeSignal = false;
         // ... and a read of the signal as a whole was in fact rewritten that
         // way, rather than every read of it naming bits explicitly.
         //
-        // The licence above is about the BINDING; this is about what this
-        // property did with it, and undoing the rewrite needs the second, not
-        // the first. `s' and `s[|s|-1:0]' both become the same select of the
-        // port, so which of the two to put back is not recoverable from the
-        // segments: it is recorded. A property that reads the signal BOTH ways
-        // is the one case the record cannot separate, and its round trip
-        // fails rather than being talked round.
+        // Coverage above is about the binding; this records whether an
+        // actual whole-value read was rebuilt. Exact unsigned contiguous reads
+        // are normalized during the inverse check. Signed values/selects are
+        // kept distinct, and unsupported signing is refused.
         bool wholeRead = false;
     };
     std::vector<ClaimedRebase> claimedRebases;

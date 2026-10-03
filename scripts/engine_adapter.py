@@ -394,7 +394,7 @@ def run_command(args):
             return report(state.finish(
                 "completed", "unknown", "cancelled", code="cancelled",
                 text="the attempt was cancelled (%s) after the engine "
-                     "started; the whole session was reaped" % cancellation))
+                     "started; cleanup status is recorded" % cancellation))
         return report(state.finish(
             "not-run", code="cancelled-before-launch",
             text="the attempt was cancelled (%s) before any engine started"
@@ -609,7 +609,7 @@ def _attempt(state, args, root, attempt_dir):
             "completed", "unknown", "cancelled",
             code="cancelled",
             text="the attempt was cancelled (%s) after the engine started; "
-                 "the whole session was reaped" % cancellation))
+                 "cleanup status is recorded" % cancellation))
     except Exception as failure:                       # noqa: BLE001
         # The backend raising is an adapter-level error WITH a Result, not a
         # traceback and no record (review R4). Whatever the engine already

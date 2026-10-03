@@ -67,6 +67,7 @@ target_link_libraries(ebmc_engine INTERFACE
     ${CBMC_SRC}/solvers/solvers.a
     ${CBMC_SRC}/langapi/langapi.a
     ${CBMC_SRC}/goto-programs/xml_expr.o
+    ${CBMC_SRC}/json/json.a
     ${CBMC_SRC}/util/util.a
     ${CBMC_SRC}/big-int/big-int.a
     -Wl,--end-group)
@@ -74,6 +75,7 @@ target_link_libraries(ebmc_engine INTERFACE
 # --- one library per role ---------------------------------------------------
 add_library(veval_frontend STATIC
     ${VEVAL_SRC}/frontend/ElaboratedDesign.cpp
+    ${VEVAL_SRC}/frontend/TypedPrint.cpp
     ${VEVAL_SRC}/frontend/InstanceHarness.cpp
     ${VEVAL_SRC}/frontend/FreeDontCare.cpp)
 target_link_libraries(veval_frontend PUBLIC ebmc_engine)
@@ -83,6 +85,7 @@ add_library(veval_automaton STATIC ${VEVAL_SRC}/automaton/BuechiMonitor.cpp)
 target_link_libraries(veval_automaton PUBLIC veval_frontend)
 
 add_library(veval_transport STATIC
+    ${VEVAL_SRC}/symbolic/FieldLowering.cpp
     ${VEVAL_SRC}/symbolic/SymbolicEvaluator.cpp
     ${VEVAL_SRC}/transport/Certificate.cpp
     ${VEVAL_SRC}/transport/ConnectionMap.cpp
@@ -136,8 +139,22 @@ add_executable(smt2_probe ${VEVAL_SRC}/symbolic/smt2_probe.cpp)
 target_link_libraries(smt2_probe PRIVATE veval_transport)
 target_include_directories(smt2_probe PRIVATE ${VEVAL_SRC})
 
+# Re-elaborated original R versus actual supplied printed APs, for devcheck.
+add_executable(field_query_probe ${VEVAL_SRC}/symbolic/field_query_probe.cpp)
+target_link_libraries(field_query_probe PRIVATE veval_transport)
+target_include_directories(field_query_probe PRIVATE ${VEVAL_SRC})
+
 # --- tests ------------------------------------------------------------------
 enable_testing()
+
+# Exact negative-only tie-component prefilter against the original BFS.
+add_executable(test_field_products ${VEVAL_SRC}/symbolic/test_field_products.cpp)
+target_link_libraries(test_field_products PRIVATE veval_transport)
+add_test(NAME field_products COMMAND test_field_products)
+
+add_executable(test_field_boundary ${VEVAL_SRC}/symbolic/test_field_boundary.cpp)
+target_link_libraries(test_field_boundary PRIVATE veval_transport)
+add_test(NAME field_boundary COMMAND test_field_boundary)
 
 add_executable(test_connection_map
     ${VEVAL_SRC}/transport/test_connection_map.cpp)

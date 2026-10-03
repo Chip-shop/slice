@@ -5,11 +5,13 @@
 #include "Discharge.h"
 
 #include "../frontend/ElaboratedDesign.h"
+#include "../frontend/TypedPrint.h"
 
 #include <util/bitvector_types.h>
 #include <util/namespace.h>
 #include <util/std_expr.h>
 #include <util/symbol.h>
+#include <util/json_irep.h>
 #include <verilog/expr2verilog.h>
 
 #include <algorithm>
@@ -152,11 +154,13 @@ struct Port {
     std::string name;
     bool isOutput;
     std::size_t width;
+    bool isSigned = false;
 };
 
 std::string portDeclaration(const Port& port) {
     std::ostringstream out;
     out << (port.isOutput ? "output" : "input") << " logic";
+    if (port.isSigned) out << " signed";
     if (port.width > 1) out << " [" << port.width - 1 << ":0]";
     out << " " << port.name;
     return out.str();
@@ -177,16 +181,26 @@ std::string clockPort(const InstanceEdge& edge) {
 // Rewrite every symbol under this instance to its bare port name, so the
 // printed property reads over the wrapper's ports. Symbols outside the
 // instance are left alone -- a Full transport has none.
-exprt bare(exprt expr, const std::string& instanceDisplay) {
+exprt bare(exprt expr, const std::string& instanceDisplay,
+           const namespacet& ns) {
     if (expr.id() == ID_symbol) {
         auto name = display(to_symbol_expr(expr).get_identifier());
         if (name.compare(0, instanceDisplay.size() + 1,
                          instanceDisplay + ".") == 0)
-            return symbol_exprt{name.substr(instanceDisplay.size() + 1),
+        {
+            const auto relative = name.substr(instanceDisplay.size() + 1);
+            const symbolt* symbol = nullptr;
+            const bool port = !ns.lookup(to_symbol_expr(expr).get_identifier(), symbol)
+                && (symbol->is_input || symbol->is_output)
+                && relative.find('.') == std::string::npos;
+            // Only ports are wrapper variables. Internal objects retain a
+            // real DUT reference; a bare declaration would be a free wire.
+            return symbol_exprt{port ? relative : "u_dut." + relative,
                                 expr.type()};
+        }
         return expr;
     }
-    for (auto& op : expr.operands()) op = bare(std::move(op), instanceDisplay);
+    for (auto& op : expr.operands()) op = bare(std::move(op), instanceDisplay, ns);
     return expr;
 }
 
@@ -691,7 +705,7 @@ bool printsDirectly(const exprt& expr) {
 std::optional<std::string> propertyText(const exprt& expr,
                                         const namespacet* ns) {
     if (printsDirectly(expr))
-        return ns ? expr2verilog(expr, *ns) : std::string("<boolean>");
+        return ns ? expr2verilog(frontend::prepareTypedPrint(expr), *ns) : std::string("<boolean>");
 
     auto sub = [&](const exprt& op) { return propertyText(op, ns); };
 
@@ -739,7 +753,7 @@ std::optional<std::string> propertyText(const exprt& expr,
         auto rhs = sub(binary.rhs());
         if (!rhs) return std::nullopt;
         return "disable iff (" +
-               (ns ? expr2verilog(binary.lhs(), *ns) : std::string("<boolean>")) +
+               (ns ? expr2verilog(frontend::prepareTypedPrint(binary.lhs()), *ns) : std::string("<boolean>")) +
                ") (" + *rhs + ")";
     }
     if (id == ID_sva_s_eventually) {
@@ -764,11 +778,32 @@ std::optional<std::string> propertyText(const exprt& expr,
         if (!rhs) return std::nullopt;
         std::string arrow =
             id == ID_sva_overlapped_implication ? " |-> " : " |=> ";
-        return (ns ? expr2verilog(binary.lhs(), *ns) : std::string("<seq>")) +
+        return (ns ? expr2verilog(frontend::prepareTypedPrint(binary.lhs()), *ns) : std::string("<seq>")) +
                arrow + "(" + *rhs + ")";
     }
 
     return std::nullopt;
+}
+
+// Concurrent assertions already sample their body at every declared event.
+// splitAbort keeps that implicit sampling G in the carried monitor, under
+// the preserved abort head. Reprinting it there as an explicit authored G
+// changes the lifetime of an attempt (notably in native EBMC). Only undo
+// that frontend-inserted wrapper when the original body was not itself G.
+exprt productExpression(exprt carried, exprt original) {
+    if (original.id() == ID_sva_assume && original.operands().size() == 1)
+        original = original.operands()[0];
+    if (original.id() != ID_sva_always || original.operands().size() != 1)
+        return carried;
+    const auto& head = original.operands()[0];
+    if (head.id() != ID_sva_disable_iff || head.operands().size() != 2 ||
+        head.operands()[1].id() == ID_sva_always ||
+        carried.id() != ID_sva_disable_iff || carried.operands().size() != 2)
+        return carried;
+    auto& body = carried.operands()[1];
+    if (body.id() == ID_sva_always && body.operands().size() == 1)
+        body = body.operands()[0];
+    return carried;
 }
 
 // Can this landing be written out as SVA over the wrapper's ports?
@@ -803,7 +838,56 @@ bool tier1(const Transport& transport) {
 std::optional<std::string> printedProperty(const Transport& transport,
                                            const namespacet& ns) {
     return propertyText(
-        bare(transport.monitor.sourceProperty, transport.edge.instance), &ns);
+        bare(productExpression(transport.monitor.sourceProperty,
+                               transport.monitor.originalProperty),
+             transport.edge.instance, ns), &ns);
+}
+
+// Describe exact internal references to consumers. The product itself keeps
+// legal hierarchical reads; a backend may expose these read-only objects.
+void observations(const exprt& expression, const InstanceEdge& edge,
+                  const namespacet& ns, std::map<std::string, std::string>& found) {
+    if (expression.id() == ID_symbol) {
+        const auto id = to_symbol_expr(expression).get_identifier();
+        const auto name = display(id), prefix = edge.instance + ".";
+        const symbolt* symbol = nullptr;
+        if (name.compare(0, prefix.size(), prefix) == 0 && !ns.lookup(id, symbol)) {
+            const auto relative = name.substr(prefix.size());
+            if (!((symbol->is_input || symbol->is_output) &&
+                  relative.find('.') == std::string::npos)) {
+                const auto& type = symbol->type;
+                const auto width = type.id() == ID_bool ? 1u :
+                    can_cast_type<bitvector_typet>(type) ?
+                    to_bitvector_type(type).get_width() : 0u;
+                if (width) {
+                    const auto rawOffset = id2string(type.get(ID_C_offset));
+                    const auto offset = rawOffset.empty() ? "0" : rawOffset;
+                    std::ostringstream record;
+                    record << "{\"schema\":\"consflow-observation/1\",\"symbol\":"
+                           << std::quoted(id2string(id)) << ",\"instance\":"
+                           << std::quoted(edge.instance) << ",\"module\":"
+                           << std::quoted(edge.module) << ",\"relative\":"
+                           << std::quoted(relative) << ",\"reference\":"
+                           << std::quoted("u_dut." + relative) << ",\"width\":"
+                           << width << ",\"signed\":"
+                           << (type.id() == ID_signedbv ? "true" : "false")
+                           << ",\"offset\":" << offset << ",\"increasing\":"
+                           << (type.get_bool(ID_C_increasing) ? "true" : "false")
+                           << ",\"parameters\":{";
+                    bool first = true;
+                    for (const auto& [parameter, value] : edge.parameters) {
+                        if (!first) record << ',';
+                        first = false;
+                        record << std::quoted(parameter) << ':' << std::quoted(value);
+                    }
+                    record << "}}";
+                    found.emplace(id2string(id), record.str());
+                }
+            }
+        }
+    }
+    for (const auto& operand : expression.operands())
+        observations(operand, edge, ns, found);
 }
 
 // The DECLARED ports of the module, from the symbol table, deduplicated.
@@ -834,7 +918,8 @@ std::vector<Port> declaredPorts(const InstanceEdge& edge,
             width = to_unsignedbv_type(type).get_width();
         else if (type.id() == ID_signedbv)
             width = to_signedbv_type(type).get_width();
-        declared.push_back({bareName(binding.port), symbol->is_output, width});
+        declared.push_back({bareName(binding.port), symbol->is_output, width,
+                            type.id() == ID_signedbv});
     }
     return declared;
 }
@@ -842,6 +927,7 @@ std::vector<Port> declaredPorts(const InstanceEdge& edge,
 struct DesignContract {
     std::string port;
     std::string value;
+    exprt relation;
 };
 
 // The printable form of the tie-offs, from the one reader of the edge.
@@ -850,7 +936,8 @@ std::vector<DesignContract> designContracts(const InstanceEdge& edge,
     std::vector<DesignContract> contracts;
     for (const auto& binding : constantInputBindings(edge, ns))
         contracts.push_back(
-            {bareName(binding.port), expr2verilog(binding.value, ns)});
+            {bareName(binding.port), expr2verilog(binding.value, ns),
+             equal_exprt{binding.port, binding.value}});
     return contracts;
 }
 
@@ -1022,31 +1109,11 @@ void writePartialNote(std::ostream& out, const ModuleSpecOptions& options,
     }
 
     if (!row.rebasePrintable) {
-        // WHY it could not be printed, and the two answers are not
-        // interchangeable. More than one run is the sign-extension shape: the
-        // bits themselves are ambiguous. A whole-member concatenation has
-        // exactly one run per member, so the bits are not in question and what
-        // stopped the printing is the printed tree. Saying the first about the
-        // second sends the reader to look for an ambiguity that is not there.
-        bool multiRun = false, wholeMember = false;
-        for (const auto& rebase : row.claimedRebases) {
-            if (rebase.segments.size() > 1) multiRun = true;
-            if (rebase.wholeSignal) wholeMember = true;
-        }
-
-        if (wholeMember && !multiRun)
-            out << "Stopped by: a bit-select rebase the printed form cannot\n"
-                   "express. Each run is one contiguous field of the port -- a\n"
-                   "whole member of a concatenation -- so the bits are decided;\n"
-                   "what did not rewrite is the printed tree. The carried "
-                   "runs:\n\n";
-        else
-            out << "Stopped by: a bit-select rebase the printed form cannot\n"
-                   "express. The port carries the signal in more than one run\n"
-                   "-- a sign extension carries one bit twice -- so which "
-                   "select\n"
-                   "the property should read is not decided by the transport.\n"
-                   "The carried runs:\n\n";
+        // A known physical layout does not promise a printable expression:
+        // every actual read and its signing/type semantics must be preserved.
+        out << "Stopped by: the complete typed source expression could not be\n"
+               "reconstructed for printing from the fixed carried layout.\n"
+               "No weakened sentence is emitted. The carried runs:\n\n";
 
         for (const auto& rebase : row.claimedRebases) {
             out << "  - " << display(rebase.name.get_identifier()) << " -> "
@@ -1161,6 +1228,17 @@ void writeAggregateBreakdown(std::ostream& out,
 }
 
 }  // namespace
+
+std::optional<std::string> renderProperty(const exprt& expression,
+                                          const namespacet& ns) {
+    return propertyText(expression, &ns);
+}
+std::optional<std::string> renderProperty(const exprt& expression,
+                                          const exprt& original,
+                                          const namespacet& ns) {
+    return propertyText(productExpression(expression, original), &ns);
+}
+std::string productClockPort(const InstanceEdge& edge) { return clockPort(edge); }
 
 std::string proofKey(const std::string& instance,
                      const std::string& property) {
@@ -1566,6 +1644,11 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         // Where the prerequisite block goes when there is one: the last line
         // of the header comment, before the blank line that opens the module.
         const auto headerEnd = static_cast<std::size_t>(out.tellp());
+        std::map<std::string, std::string> observed;
+        for (const auto* row : carried)
+            observations(row->monitor.sourceProperty, edge, ns, observed);
+        for (const auto& [id, record] : observed)
+            out << "// observation: " << record << "\n";
         out << "\n" << "module " << wrapper << "(\n";
 
         auto ports = declaredPorts(edge, ns);
@@ -1609,7 +1692,16 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         for (std::size_t i = 0; i < contracts.size(); i++) {
             const auto label = "sigma_tie_" + std::to_string(i);
             usedLabels.insert(label);
-            out << "\n  " << label << ": assume property (@(posedge " << clock
+            std::ostringstream raw;
+            raw << json_irept(false).convert_from_irep(contracts[i].relation);
+            auto relation = raw.str();
+            relation.erase(std::remove(relation.begin(), relation.end(), '\n'), relation.end());
+            out << "\n  // design-binding: {\"schema\":\"consflow-design-binding/1\","
+                << "\"instance\":" << std::quoted(edge.instance)
+                << ",\"module\":" << std::quoted(module)
+                << ",\"port\":" << std::quoted(contracts[i].port)
+                << ",\"relation\":" << relation << "}\n"
+                << "  " << label << ": assume property (@(posedge " << clock
                 << ")\n      " << contracts[i].port << " == "
                 << contracts[i].value << ");\n";
             stats.designStated++;
@@ -1698,6 +1790,12 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                                                             row->property)) {
                 out << "\n  // omitted environment assumption from: "
                     << row->property << "\n";
+                for (const auto& hop : row->flowEdges)
+                    if (hop.kind == "symeval" &&
+                        hop.record.compare(0, 6, "field:") == 0)
+                        stats.fieldOmissions.push_back({hop.record, row->instance,
+                            row->property, row->evidenceOrigin, path.string(),
+                            options.environmentProfile.name()});
                 continue;
             }
 
@@ -1705,6 +1803,13 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                    "depth "
                 << row->routeDepth << "\n"
                 << "  // from: " << row->property << "\n";
+            if (!row->evidenceOrigin.empty() &&
+                std::any_of(row->flowEdges.begin(), row->flowEdges.end(),
+                            [](const Transport::FlowEdge& edge) {
+                                return edge.kind == "symeval" &&
+                                       edge.record.compare(0, 6, "field:") == 0;
+                            }))
+                out << "  // original-source-entry: " << row->evidenceOrigin << "\n";
             // HOW IT GOT HERE, hop by hop, from the same function
             // `graph.json' uses -- one reader of the landing, so the file
             // and the graph cannot tell two stories about one route.

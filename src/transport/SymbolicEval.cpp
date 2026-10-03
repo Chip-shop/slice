@@ -1,7 +1,9 @@
 #include "SymbolicEval.h"
+#include "../profile/GenerationProfile.h"
 
 #include "../frontend/ElaboratedDesign.h"
 #include "../symbolic/SymbolicEvaluator.h"
+#include "../symbolic/FieldLowering.h"
 
 #include <ebmc/transition_system.h>
 #include <util/bitvector_types.h>
@@ -12,6 +14,7 @@
 #include <cctype>
 #include <iomanip>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -98,6 +101,8 @@ void annotateBlocked(std::vector<Transport>& transports,
 bool hasBlockedConsumer(const std::vector<Transport>& transports,
                         const std::string& property,
                         const irep_idt& output) {
+    profile::Measure scan("legacy.blocked-consumer-scan");
+    profile::count("legacy.blocked-consumer-row-upper-bound", transports.size());
     for (const auto& transport : transports) {
         if (transport.property != property ||
             transport.result != TransportResult::Blocked)
@@ -159,13 +164,38 @@ SymEvalSummary fuseSymEval(
 
     std::set<std::string> seen;
     std::set<std::string> recovered;
-    std::vector<symbolic::Record> records;
+    std::set<std::string> fieldRecovered;
+    symbolic::Options fieldOptions;
+    fieldOptions.inputFiles = options.inputFiles;
+    fieldOptions.includePaths = options.includePaths;
+    fieldOptions.defines = options.defines;
+    fieldOptions.top = options.top;
+    fieldOptions.systemVerilog = options.systemVerilog;
+    fieldOptions.coneCap = options.coneCap;
+    fieldOptions.timeoutSeconds = options.timeoutSeconds;
+    fieldOptions.evidenceDirectory = options.evidenceDirectory;
+    auto records = symbolic::lowerFields(system, set, transports, edges, fieldOptions);
+    for (const auto& record : records) {
+        ++summary.candidates;
+        if (record.status == "full") {
+            ++summary.full;
+            ++summary.recovered;
+            recovered.insert(record.sourceProperty + '\0' + record.instance);
+            fieldRecovered.insert(record.sourceProperty + '\0' + record.instance);
+        }
+        else { ++summary.failed; ++summary.reasons[record.reason]; }
+    }
+    profile::Phase legacyPhase("symeval.legacy");
     std::size_t symEvalId = 1;
     for (std::size_t pass = 0; pass != 3 && !frontier.empty(); pass++) {
         std::vector<Candidate> candidates;
         for (const auto& item : frontier) {
+            profile::Phase sourcePhase("legacy.source-discovery", item.origin);
+            profile::Measure discovery("legacy.discovery");
+            profile::count("legacy.edge-scans", edges.size());
             for (const auto& edge : edges) {
                 for (const auto& inputBinding : edge.bindings) {
+                    profile::count("legacy.input-bindings");
                     if (inputBinding.isOutput ||
                         inputBinding.kind != BindingKind::Whole)
                         continue;
@@ -176,6 +206,7 @@ SymEvalSummary fuseSymEval(
                     const auto inputWidth = widthOf(inputBinding.port.type());
                     if (inputWidth == 0) continue;
                     for (const auto& outputBinding : edge.bindings) {
+                        profile::count("legacy.output-bindings");
                         if (!outputBinding.isOutput ||
                             outputBinding.kind != BindingKind::Whole)
                             continue;
@@ -206,13 +237,23 @@ SymEvalSummary fuseSymEval(
                         candidates.push_back(std::move(candidate));
                     }
                 }
+                sourcePhase.progress();
             }
         }
         if (candidates.empty()) break;
+        profile::count("legacy.candidates", candidates.size());
         summary.candidates += candidates.size();
 
         std::vector<WorkItem> next;
+        std::unique_ptr<profile::Phase> sourceEvaluation;
+        std::string sourceEvaluationName;
         for (const auto& candidate : candidates) {
+            if (profile::enabled() && candidate.source.origin != sourceEvaluationName) {
+                sourceEvaluation.reset();
+                sourceEvaluationName = candidate.source.origin;
+                sourceEvaluation = std::make_unique<profile::Phase>("legacy.source-evaluation", sourceEvaluationName);
+            }
+            if (sourceEvaluation) sourceEvaluation->progress();
             symbolic::Request request;
             request.sourceProperty = candidate.source.origin;
             request.antecedentProperty = candidate.source.monitor.property;
@@ -232,8 +273,9 @@ SymEvalSummary fuseSymEval(
             symbolicOptions.timeoutSeconds = options.timeoutSeconds;
             symbolicOptions.crosscheck = options.crosscheck;
             symbolicOptions.evidenceDirectory = options.evidenceDirectory;
-            auto record = symbolic::evaluateEdge(system, *candidate.edge, request,
-                                                 symbolicOptions);
+            profile::Measure evaluationTimer("legacy.evaluate");
+            auto record = symbolic::evaluateEdge(system, *candidate.edge, request, symbolicOptions);
+            evaluationTimer.stop();
             records.push_back(record);
             if (record.status != "full") {
                 if (record.status == "partial") summary.partial++;
@@ -257,11 +299,18 @@ SymEvalSummary fuseSymEval(
 
             automaton::MonitorSet one;
             one.monitors.push_back(evaluated);
-            auto added = transportAll(one, edges, aliases, attribution,
-                                      blackboxes);
+            auto added = profile::timed("transport.legacy-recovery", [&] {
+                return transportAll(one, edges, aliases, attribution, blackboxes);
+            });
             const auto routeDetail = detail(*candidate.edge, record);
             for (auto& transport : added) {
                 if (transport.result == TransportResult::Blocked) continue;
+                // A checked field route already supplies this exact source
+                // entry at this instance. Preserve the legacy relation record,
+                // but do not print or count a second full landing.
+                if (fieldRecovered.count(candidate.source.origin + '\0' +
+                                    transport.instance))
+                    continue;
                 transport.flowEdges = candidate.source.flow;
                 transport.flowEdges.push_back(
                     {"symeval", record.id, routeDetail});

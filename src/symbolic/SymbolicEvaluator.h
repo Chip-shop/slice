@@ -7,6 +7,7 @@
 #define VEVAL_SYMBOLIC_SYMBOLICEVALUATOR_H
 
 #include <util/irep.h>
+#include <util/json.h>
 
 #include <cstddef>
 #include <filesystem>
@@ -52,6 +53,19 @@ struct Antecedent {
 };
 
 struct Record {
+    std::string schema = "consflow-symeval/2";
+    // Property-level typed field evidence. Kept separate from the /2 map.
+    std::string fieldEvidence;
+    // Same-producer projection for product export only. Full evidence stays
+    // serialized unchanged; both blobs are content-bound before consumption.
+    struct ProductProjection {
+        jsont values;
+        std::string fieldSha256, projectionSha256;
+    };
+    std::optional<ProductProjection> productProjection;
+    std::string targetLabel;
+    std::string targetClock;
+    std::string targetRole;
     std::string id;
     std::string sourceProperty;
     std::string module;
@@ -72,6 +86,10 @@ struct Record {
 };
 
 struct Options {
+    std::vector<std::string> inputFiles;
+    std::vector<std::string> includePaths, defines;
+    std::string top;
+    bool systemVerilog = true;
     std::size_t coneCap = 2000;
     double timeoutSeconds = 60;
     bool crosscheck = false;
@@ -128,6 +146,7 @@ std::vector<StandaloneConstraint> readConstraints(
 
 // Stable, sorted-key JSON for symeval.json and standalone output.
 std::string writeRecords(const std::vector<Record>&);
+std::string evidenceDigest(const std::string&);
 
 }  // namespace symbolic
 }  // namespace veval

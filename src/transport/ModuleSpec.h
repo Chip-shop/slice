@@ -82,7 +82,20 @@ class namespacet;
 namespace veval {
 namespace transport {
 
+// The product writer's exact SVA body printer, shared with typed readback.
+std::optional<std::string> renderProperty(const exprt&, const namespacet&);
+std::optional<std::string> renderProperty(const exprt& expression,
+                                          const exprt& original,
+                                          const namespacet& ns);
+std::string productClockPort(const InstanceEdge&);
+
 struct DischargeReport;
+
+// Receipt of the actual writer branch that omitted a checked field premise.
+// This is adoption metadata, not another relation or a compiled target.
+struct FieldProductOmission {
+    std::string recordId, instance, property, sourceProperty, productFile, profile;
+};
 
 struct ModuleSpecStats {
     std::size_t files = 0;         // <module>_spec.sv written
@@ -144,6 +157,7 @@ struct ModuleSpecStats {
     // Additive: nothing else reads it, no count changes, and a caller that
     // ignores it sees the struct it always saw.
     std::vector<std::string> specFiles;
+    std::vector<FieldProductOmission> fieldOmissions;
 };
 
 // One engine answer about one landing, in the words the product prints.

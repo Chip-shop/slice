@@ -612,6 +612,17 @@ def guards():
                     "engine_detail": {}}], broken, 600)[0] == "DROPPED-PREMISE",
               "and the verdict is WITHHELD -- never reported as a refutation")
 
+        empty_path = os.path.join(work, "empty_trace.vcd")
+        open(empty_path, "w").write(trace([("1", "1")]))
+        check(sby_engine.audit_premises({"traces": [empty_path]}, [],
+                    compiled_empty=True)["outcome"] == "all-premises-hold",
+              "known compiled empty premise set passes a zero-item audit")
+        check(sby_engine.audit_premises({"traces": [empty_path]}, [])
+                    ["outcome"] == "witnesses-absent-from-trace",
+              "an empty witness list without compiled-empty evidence is refused")
+        check(sby_engine.audit_premises({"traces": [empty_path]}, None,
+                    compiled_empty=True)["outcome"] == "witnesses-absent-from-trace",
+              "unknown witness metadata never passes the empty premise audit")
         check(sby_engine.audit_premises({"traces": []}, witnesses)["outcome"]
               == "no-trace",
               "a FAIL with no trace at all cannot be audited")

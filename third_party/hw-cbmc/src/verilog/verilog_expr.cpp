@@ -199,6 +199,19 @@ static exprt lower(const verilog_non_indexed_part_select_exprt &part_select)
   mp_integer src_width = get_width(src.type());
   mp_integer src_offset = string2integer(src.type().get_string(ID_C_offset));
 
+  // Normalize declaration endpoints before applying the padding rules.
+  if(src.type().get_bool(ID_C_increasing))
+  {
+    op1 = src_width + src_offset - 1 - op1;
+    op2 = src_width + src_offset - 1 - op2;
+  }
+  else
+  {
+    op1 -= src_offset;
+    op2 -= src_offset;
+  }
+  src_offset = 0;
+
   // 1800-2017 sec 11.5.1: out-of-bounds bit-select is
   // x for 4-state and 0 for 2-state values. We
   // achieve that by padding the operand from either end,
@@ -315,11 +328,15 @@ lower(const verilog_indexed_part_select_plus_or_minus_exprt &part_select)
 
     if(part_select.id() == ID_verilog_indexed_part_select_plus)
     {
-      bottom = index_int - src_offset;
+      bottom = src.type().get_bool(ID_C_increasing)
+                 ? src_width + src_offset - index_int - width
+                 : index_int - src_offset;
     }
     else // ID_verilog_indexed_part_select_minus
     {
-      bottom = index_int - src_offset - width + 1;
+      bottom = src.type().get_bool(ID_C_increasing)
+                 ? src_width + src_offset - 1 - index_int
+                 : index_int - src_offset - width + 1;
     }
 
     // A select that starts below the operand is out of bounds at the bottom;
@@ -343,12 +360,20 @@ lower(const verilog_indexed_part_select_plus_or_minus_exprt &part_select)
     if(part_select.id() == ID_verilog_indexed_part_select_plus)
     {
       index_adjusted =
-        minus_exprt{index, from_integer(src_offset, index.type())};
+        src.type().get_bool(ID_C_increasing)
+          ? minus_exprt{from_integer(src_width + src_offset - width,
+                                     index.type()),
+                        index}
+          : minus_exprt{index, from_integer(src_offset, index.type())};
     }
     else // ID_verilog_indexed_part_select_minus
     {
       index_adjusted =
-        minus_exprt{index, from_integer(src_offset + width - 1, index.type())};
+        src.type().get_bool(ID_C_increasing)
+          ? minus_exprt{from_integer(src_width + src_offset - 1, index.type()),
+                        index}
+          : minus_exprt{index,
+                        from_integer(src_offset + width - 1, index.type())};
     }
 
     // The shift brings zeros in from above, which is the same answer the

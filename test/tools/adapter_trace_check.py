@@ -335,6 +335,32 @@ def main():
         check(all(row["ok"] for row in conditions.values()),
               "giving it its declaration back makes all six true again")
 
+        print("== F0. actual EBMC vector trace range metadata")
+        vout, vlog = transport(work, "vector", ["test/tools/adapter_trace_vector_unit.sv"],
+                               "adapter_trace_vector_unit")
+        vjobs, _ = generate(work, "vector", vout, vlog,
+                            ["test/tools/adapter_trace_vector_unit.sv"],
+                            ("--engine", "ebmc", "--timeout", "120",
+                             "--whole-design", "adapter_trace_vector_unit.u_reg"))
+        _, vresult = adapt(retune(vjobs["p_bad"], work, "trace-vector",
+                                  method="bmc", solver="builtin",
+                                  ladder=[["bmc_d2", "bmc", 2, None]]),
+                            os.path.join(work, "vector-attempt"))
+        check(vresult["verdict"] == "refuted" and
+              vresult["trace"]["status"] == "normalized",
+              "real false vector observation refutes and normalizes")
+        vtrace = read_normalized(vresult)
+        check(contract.validate_trace(vtrace) == [],
+              "actual vector trace including declared_range validates")
+        vectors = [row for row in vtrace["signals"]
+                   if row["width"] == 8 and row["declared_range"] is not None]
+        check(bool(vectors) and all(row["declared_range"]["msb"] == 7 and
+                                   row["declared_range"]["lsb"] == 0 and
+                                   row["declared_range"]["source"] for row in vectors),
+              "actual EBMC 8-bit vectors preserve exact declaration endpoints/source")
+        check(vtrace["sampling"]["status"] == "unknown" and not vtrace["liftable"],
+              "vector format compatibility does not invent clock sampling")
+
         print("== F. ebmc: widths kept, sampling unknown, verdict unchanged")
         dout, dlog = transport(work, "dis", ["test/tools/discharge_unit.sv"],
                                "discharge_unit")

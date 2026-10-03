@@ -268,32 +268,30 @@ def main():
                               ladder=[["bmc_d10", "bmc", 10]]),
             }
         agree = both["p_stream_sets"]
-        check(agree["sby"]["verdict"] == agree["ebmc"]["verdict"] == "refuted",
-              "p_stream_sets: BOTH backends refute it, independently -- sby "
-              "%r, ebmc %r" % (agree["sby"]["verdict"],
-                               agree["ebmc"]["verdict"]))
+        check(agree["sby"]["verdict"] == "refuted" and
+              agree["ebmc"]["outcome"] == "unsupported" and
+              't0-only setup.reset' in agree["ebmc"]["reason"]["text"],
+              "p_stream_sets: SBY refutes in its actual reset context; EBMC "
+              "explicitly refuses the t0 setup it cannot consume")
         differ = both["p_clear_zeroes"]
         check(differ["sby"]["verdict"] == "proved",
               "p_clear_zeroes: sby proves it unbounded (%s)"
               % differ["sby"]["evidence"]["method_token"])
-        check(differ["ebmc"]["verdict"] == "bounded-clean",
-              "and ebmc gives bounded-clean on the same property (%s, bound "
-              "%s)" % (differ["ebmc"]["verdict"],
-                       differ["ebmc"]["evidence"]["bound"]["value"]))
+        check(differ["ebmc"]["outcome"] == "unsupported" and
+              differ["ebmc"]["verdict"] is None and
+              't0-only setup.reset' in differ["ebmc"]["reason"]["text"],
+              "and EBMC cannot claim bounded-clean while omitting that setup")
         kind = adapt(work, sbyJobs[("p_clear_zeroes", pe)], "ebmc-kind",
                      name="ebmc", method="k-induction", solver="builtin",
                      ladder=[["prove_d5", "prove", 5]])
         check(kind["outcome"] == "unsupported",
-              "because ebmc's k-induction REFUSES this shape outright: %r"
+              "EBMC k-induction also refuses the unimplemented reset context: %r"
               % kind["reason"]["text"])
         check(True,
-              "THE DIFFERENCE, NAMED: it is not a disagreement about truth. "
-              "`always (X or (always [1:1] Y))' is inside sby's translated "
-              "subset and outside ebmc's k-induction; ebmc's BMC can still "
-              "refute on that shape, which is why the two AGREE on the "
-              "refutable one and differ only on the provable one. Each "
-              "backend's compatibility is a column of measurable numbers "
-              "rather than a silence (plan S7)")
+              "THE DIFFERENCE, NAMED: these Jobs require initial-only reset. "
+              "SBY consumes it; EBMC is explicitly unsupported until its "
+              "adapter installs that exact context. The earlier EBMC answers "
+              "without that setup are not comparable contextual conclusions.")
 
         print("\n== G. the resource envelope (checkpoint 3)")
         envelope = adapt(work, jobs[("p_gnt_needs_req", drv)], "envelope",

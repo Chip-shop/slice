@@ -313,15 +313,30 @@ def read_stat(pid):
     try:
         with open("/proc/%d/stat" % pid, "rb") as handle:
             raw = handle.read().decode("latin-1")
-    except OSError:
+    except (FileNotFoundError, ProcessLookupError):
         return None
     try:
         rest = raw[raw.rindex(")") + 2:].split()
-    except ValueError:
-        return None
+    except ValueError as exc:
+        raise ValueError("malformed /proc stat for %d" % pid) from exc
     if len(rest) < 4:
-        return None
+        raise ValueError("incomplete /proc stat for %d" % pid)
     return rest[0], int(rest[1]), int(rest[2]), int(rest[3])
+
+
+def process_identity(pid):
+    """The kernel birth token as well as PID/session; never a name match."""
+    try:
+        with open("/proc/%d/stat" % pid, "rb") as handle:
+            raw = handle.read().decode("latin-1")
+    except FileNotFoundError:
+        return None
+    rest = raw[raw.rindex(")") + 2:].split()
+    if len(rest) < 20:
+        raise ValueError("incomplete /proc identity for %d" % pid)
+    return {"pid": pid, "state": rest[0], "ppid": int(rest[1]),
+            "pgid": int(rest[2]), "sid": int(rest[3]),
+            "starttime_ticks": int(rest[19])}
 
 
 def session_members(sid, skip_pid=None, include_zombies=False):
@@ -359,8 +374,16 @@ def process_table(sid):
                 command = handle.read().decode("latin-1").replace("\0", " ")
         except OSError:
             command = ""
+        try:
+            identity = process_identity(pid)
+            identity_error = None
+        except (OSError, ValueError) as exc:
+            identity = None
+            identity_error = str(exc)
         rows.append({"pid": pid, "state": stat[0], "ppid": stat[1],
                      "pgid": stat[2], "sid": stat[3],
+                     "starttime_ticks": (identity or {}).get("starttime_ticks"),
+                     "identity_error": identity_error,
                      "command": command.strip()[:160]})
     return rows
 
@@ -380,44 +403,85 @@ def reap_session(sid, cleanup_deadline, skip_pid=None):
     started = now()
     record = {"sid": sid, "termed": [], "killed": [], "survivors": [],
               "s": None, "status": None}
-    before = process_table(sid)
+    try:
+        before = process_table(sid)
+    except (OSError, ValueError) as exc:
+        record.update(s=now()-started, status="incomplete: session snapshot unavailable",
+                      snapshot_error=str(exc), before=[], after=[])
+        return record
 
-    for pid in session_members(sid, skip_pid):
+    # Reserve kernel KILL completion and direct-child wait inside THIS
+    # absolute window. Waiting for TERM to the very end left zero wait time.
+    remaining = max(0.0, cleanup_deadline - started)
+    kill_at = cleanup_deadline - min(0.5, remaining / 2)
+    record["cleanup_deadline_monotonic"] = cleanup_deadline
+    record["kill_at_monotonic"] = kill_at
+    def members(phase):
         try:
-            os.kill(pid, signal.SIGTERM)
-            record["termed"].append(pid)
-        except OSError:
-            pass
+            return session_members(sid, skip_pid)
+        except (OSError, ValueError) as exc:
+            record.setdefault("scan_errors", []).append({"phase": phase, "reason": str(exc)})
+            # This empty work list is NOT a confirmation of absence.
+            # The record stays incomplete until a later verified snapshot.
+            return []
+    def signal_owned(pid, sig):
+        identity = process_identity(pid)
+        if identity is None or identity["sid"] != sid:
+            return False
+        again = process_identity(pid)
+        if again is None or again["starttime_ticks"] != identity["starttime_ticks"]:
+            return False
+        os.kill(pid, sig)
+        return True
 
-    while now() < cleanup_deadline:
-        if not session_members(sid, skip_pid):
+    for pid in members("term-list"):
+        try:
+            if signal_owned(pid, signal.SIGTERM):
+                record["termed"].append(pid)
+        except (OSError, ValueError) as exc:
+            record.setdefault("signal_errors", []).append({"pid": pid, "signal": "TERM", "reason": str(exc)})
+
+    while now() < kill_at:
+        if not members("term-wait"):
             break
         time.sleep(0.02)
 
-    for pid in session_members(sid, skip_pid):
+    for pid in members("kill-list"):
         try:
-            os.kill(pid, signal.SIGKILL)
-            record["killed"].append(pid)
-        except OSError:
-            pass
+            if signal_owned(pid, signal.SIGKILL):
+                record["killed"].append(pid)
+        except (OSError, ValueError) as exc:
+            record.setdefault("signal_errors", []).append({"pid": pid, "signal": "KILL", "reason": str(exc)})
 
     # A short grace for the kernel to finish the KILLs, AND NOT PAST THE
     # CLEANUP DEADLINE (review R10): a reaper that adds half a second of its
     # own to an absolute window is not stopping where its name says it does.
     grace = min(now() + 0.5, cleanup_deadline)
     while now() < grace:
-        if not session_members(sid, skip_pid):
+        if not members("kill-wait"):
             break
         time.sleep(0.01)
 
-    record["survivors"] = session_members(sid, skip_pid)
+    record["survivors"] = members("final-survivors")
     record["s"] = round(now() - started, 3)
-    record["status"] = ("reaped" if not record["survivors"]
+    record["status"] = ("incomplete: member scan unavailable" if record.get("scan_errors")
+                        else "reaped" if not record["survivors"]
                         else "incomplete: %d process(es) still alive"
                              % len(record["survivors"]))
     record["before"] = before
-    record["after"] = process_table(sid)
+    try:
+        record["after"] = process_table(sid)
+    except (OSError, ValueError) as exc:
+        record["after"] = []
+        record["snapshot_error"] = str(exc)
+        record["status"] = "incomplete: final session snapshot unavailable"
+    record["final_snapshot_monotonic"] = now()
     return record
+
+
+def cleanup_confirmed(record):
+    """No cancellation needed, or a positively verified empty final session."""
+    return record is None or (record.get("status") == "reaped" and not record.get("survivors"))
 
 
 class Supervisor:
@@ -432,11 +496,26 @@ class Supervisor:
         self.budget = budget
         self.sessions = []           # session ids, which are the leaders' pids
         self.reaped = []
+        self.children = {}
+        self.identities = {}
 
     def spawn(self, command, **kwargs):
+        for sid in self.sessions:
+            expected = self.identities.get(sid)
+            actual = process_identity(sid)
+            if actual and expected and actual["starttime_ticks"] != expected["starttime_ticks"]:
+                raise RuntimeError("previous session identity cannot be verified; refusing next launch")
+            try:
+                live = session_members(sid)
+            except (OSError, ValueError) as exc:
+                raise RuntimeError("previous member ownership unavailable; refusing next launch") from exc
+            if live:
+                raise RuntimeError("previous owned session still live; refusing next launch: %s" % sid)
         kwargs.setdefault("stdin", subprocess.DEVNULL)
         proc = subprocess.Popen(command, start_new_session=True, **kwargs)
         self.sessions.append(proc.pid)
+        self.children[proc.pid] = proc
+        self.identities[proc.pid] = process_identity(proc.pid)
         return proc
 
     def wait(self, proc, cap_s):
@@ -448,6 +527,21 @@ class Supervisor:
 
     def cancel(self, proc, cleanup_deadline):
         """Reap the whole session this process leads, then collect it."""
+        expected = self.identities.get(proc.pid)
+        try:
+            actual = process_identity(proc.pid)
+        except (OSError, ValueError) as exc:
+            record = {"sid": proc.pid, "s": 0.0, "survivors": [],
+                      "status": "incomplete: owner identity unavailable",
+                      "snapshot_error": str(exc), "owner_identity": expected}
+            self.reaped.append(record)
+            return record
+        if actual and expected and actual["starttime_ticks"] != expected["starttime_ticks"]:
+            record = {"sid": proc.pid, "s": 0.0, "survivors": [],
+                      "status": "incomplete: session identity changed; no signals sent",
+                      "owner_identity": expected, "observed_identity": actual}
+            self.reaped.append(record)
+            return record
         record = reap_session(proc.pid, cleanup_deadline)
         try:
             # BOUNDED BY THE SAME INSTANT. The half second this used to add
@@ -455,25 +549,86 @@ class Supervisor:
             proc.wait(timeout=max(0.0, cleanup_deadline - now()))
         except subprocess.TimeoutExpired:
             record["status"] = "incomplete: the direct child did not exit"
+        self._refresh(record)
         self.reaped.append(record)
         return record
 
     def reap_all(self, cleanup_deadline):
         """Every session this attempt started. Called on every end path."""
         for sid in self.sessions:
-            if session_members(sid):
-                self.reaped.append(reap_session(sid, cleanup_deadline))
+            old = next((r for r in reversed(self.reaped) if r["sid"] == sid), None)
+            try:
+                actual = process_identity(sid)
+            except (OSError, ValueError) as exc:
+                record = {"sid": sid, "s": 0.0, "survivors": [],
+                          "status": "incomplete: owner identity unavailable",
+                          "snapshot_error": str(exc)}
+                if old is not None:
+                    self.reaped.remove(old)
+                self.reaped.append(record)
+                continue
+            expected = self.identities.get(sid)
+            if actual and expected and actual["starttime_ticks"] != expected["starttime_ticks"]:
+                record = {"sid": sid, "s": 0.0, "survivors": [],
+                          "status": "incomplete: session identity changed; no signals sent",
+                          "owner_identity": expected, "observed_identity": actual}
+                if old is not None:
+                    self.reaped.remove(old)
+                self.reaped.append(record)
+                continue
+            try:
+                live = session_members(sid)
+            except (OSError, ValueError) as exc:
+                record = {"sid": sid, "s": 0.0, "survivors": [],
+                          "status": "incomplete: member snapshot unavailable",
+                          "snapshot_error": str(exc), "owner_identity": expected}
+                if old is not None:
+                    self.reaped.remove(old)
+                self.reaped.append(record)
+                continue
+            if live:
+                current = reap_session(sid, cleanup_deadline)
+                if old is not None:
+                    current["prior_reap"] = old
+                    self.reaped.remove(old)
+                self._refresh(current)
+                self.reaped.append(current)
+            elif old is not None:
+                # Refresh even the empty session: prior survivors are history,
+                # not the final state written by finish().
+                old["prior_survivors"] = list(old["survivors"])
+                self._refresh(old)
         return self.reaped
+
+    def _refresh(self, record):
+        sid = record["sid"]
+        proc = self.children.get(sid)
+        if proc is not None:
+            record["direct_child_returncode"] = proc.poll()
+        record["owner_identity"] = self.identities.get(sid)
+        try:
+            record["after"] = process_table(sid)
+            snapshot_error = any(r.get("identity_error") for r in record["after"])
+        except (OSError, ValueError) as exc:
+            record["after"] = []
+            record["snapshot_error"] = str(exc)
+            snapshot_error = True
+        record["survivors"] = [r["pid"] for r in record["after"] if r["state"] != "Z"]
+        record["final_snapshot_monotonic"] = now()
+        record["status"] = ("reaped" if not record["survivors"] and not snapshot_error and
+                            (proc is None or proc.returncode is not None)
+                            else "incomplete: owned process or direct wait remains")
 
     def summary(self):
         survivors = [pid for record in self.reaped
                      for pid in record["survivors"]]
+        incomplete = any(record["status"].startswith("incomplete") for record in self.reaped)
         return {
             "s": round(sum(record["s"] or 0 for record in self.reaped), 3)
                  if self.reaped else None,
             "status": ("not-needed: every process exited on its own"
                        if not self.reaped
-                       else ("reaped" if not survivors
-                             else "incomplete: %d survivor(s)" % len(survivors))),
+                       else ("reaped" if not survivors and not incomplete
+                             else "incomplete: %d survivor(s) or unverified wait/ownership" % len(survivors))),
             "reaped": self.reaped or None,
         }

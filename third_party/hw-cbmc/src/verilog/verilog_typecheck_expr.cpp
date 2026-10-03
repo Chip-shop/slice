@@ -4032,8 +4032,9 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
     mp_integer msb = convert_integer_constant_expression(part_select.msb());
     mp_integer lsb = convert_integer_constant_expression(part_select.lsb());
 
-    if(msb < lsb)
-      std::swap(msb, lsb); // now msb>=lsb
+    if(msb != lsb && (msb < lsb) != src.type().get_bool(ID_C_increasing))
+      throw errort().with_location(expr.source_location())
+        << "part-select direction disagrees with packed declaration";
 
     // store these back onto the expression
     expr.op1() = from_integer(msb, integer_typet())
@@ -4043,16 +4044,15 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
 
     // Part-select expressions are unsigned, even if the
     // op0 is signed and the entire expression is selected!
-    auto expr_type =
-      unsignedbv_typet{numeric_cast_v<std::size_t>(msb - lsb + 1)};
+    auto expr_type = unsignedbv_typet{
+      numeric_cast_v<std::size_t>(msb >= lsb ? msb - lsb + 1 : lsb - msb + 1)};
 
     expr.type() = expr_type;
 
     return std::move(expr);
   }
-  else if(
-    expr.id() == ID_verilog_indexed_part_select_plus ||
-    expr.id() == ID_verilog_indexed_part_select_minus)
+  else if(expr.id() == ID_verilog_indexed_part_select_plus ||
+          expr.id() == ID_verilog_indexed_part_select_minus)
   {
     auto &part_select = to_verilog_indexed_part_select_plus_or_minus_expr(expr);
     exprt &src = part_select.src();

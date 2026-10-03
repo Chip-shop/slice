@@ -478,7 +478,7 @@ SELECT_PRINT_ANSWERS = [
     "host_a_o[288:286]",
     # (2) the index does not fold: the general form, which the grammar has a
     # production for.
-    "3'(host_a_o >> lane_sel_i * 3",
+    "3'(host_a_o >> 32'(lane_sel_i) * unsigned'(3) - 0)",
     # (3) the bit select `$rose' leaves on a function call.
     "1'($past(system_break_o, 1))",
     # (4) the signed literal, above the 256 where the printer goes to hex.
@@ -782,6 +782,21 @@ def countedRows(design, top):
         shutil.rmtree(log, ignore_errors=True)
 
 
+# T16 named semantic changes, independently checked in fixed_layout_check.
+# Frozen pre2d files are retained. No other row may disappear from comparison.
+T16_PRINTABLE = {
+    "partial_unit": {"p_exp": ("exp_add", "partial_unit.u_exp", "always exp_a[3:0] != 4'b0101")},
+    "reason_unit": {"p_outside": ("leaf__reason_unit_u_agg", "reason_unit.u_agg", "disable iff(rst) (a[3:2] != 2'b11)")},
+    "concat_refused_unit": {
+        "p_inst_top": ("sink9", "concat_refused_unit.u_slicemem", "always d[8:5] != 4'b1111"),
+        "p_evstart_mid": ("sink9", "concat_refused_unit.u_slicemem", "always d[4:2] != 3'b111"),
+        "p_exp_low": ("sink16", "concat_refused_unit.u_signext", "always d[11:8] != 4'b0101"),
+        "p_evl_in_bundle": ("sink16", "concat_refused_unit.u_signext", "always d[3:0] != 4'b0000"),
+        "p_csr": ("sink8", "concat_refused_unit.u_pad", "always d[3:0] != 4'b0101"),
+    },
+}
+
+
 def equivalence(record=False):
     print("\n== C. the two files carry what the one file carried")
     for design, top in CORPORA:
@@ -817,7 +832,17 @@ def equivalence(record=False):
             listedNow = {label for label, _ in NEW_HEADING.findall(notes)}
             listedThen = {last(one) for one in OLD_NOTICE.findall(text)} | \
                 {last(one) for one in OLD_PARTIAL.findall(text)}
-            collapsed = listedThen - listedNow
+            promoted = set()
+            for label, keyword, clock, body in BODY.findall(files.get(stem+"_spec.sv", "")):
+                expected = T16_PRINTABLE.get(top, {}).get(label)
+                if expected and expected[0] == stem:
+                    exact = (keyword == "assume" and clock == "clk" and
+                             canonical(body) == canonical(expected[2]) and
+                             "// instance: "+expected[1]+"\n" in now and
+                             "// from: "+top+"."+label+"\n" in now)
+                    check(exact, f"{top}/{stem}: named T16 {label} has exact source/instance/field/type-preserving body and assume role")
+                    if exact: promoted.add(label)
+            collapsed = listedThen - listedNow - promoted
             stray = collapsed - counted.get(stem, set())
             check(not stray,
                   f"{top}/{stem}: every entry that is no longer written out "
@@ -827,7 +852,7 @@ def equivalence(record=False):
             def collapsedBlock(block):
                 head = re.match(r"\s*//\s*(?:NOT carried:|claim: partial --)"
                                 r"\s*(\S+)", block)
-                return head is not None and last(head.group(1)) in collapsed
+                return head is not None and last(head.group(1)) in (collapsed | promoted)
 
             text = "\n\n".join(block for block in text.split("\n\n")
                                if not collapsedBlock(block))
@@ -855,6 +880,37 @@ def equivalence(record=False):
                       if "* type:" in body}
             was = {atom for atom in was
                    if not (atom[0] == "body" and atom[1] in broken)}
+            if top == "reason_unit" and stem == "leaf__reason_unit_u_agg":
+                check("reason: WIDTH-TYPE/read-outside" in notes and
+                      "reason_unit.wide refused: WIDTH-TYPE/read-outside" in notes,
+                      "T16 fixed aggregate layout exposes the genuinely missing wide[1:0], still refused")
+                was = {atom for atom in was if not (atom[0]=="refused" and atom[1]=="wide" and atom[2]=="MULTI-SIGNAL-AGGREGATE")}
+            # T17 restores implicit per-sample checks under disable from the
+            # real author AST. These exact source/instance/body pairs are
+            # intentional emitter changes; do not flatten arbitrary G.
+            if top == "reason_unit":
+                guarded = {
+                    "leaf2": ("reason_unit.u_slice", {"p_aggregate": "a[1:0] != 2'b11"}),
+                    "leaf__reason_unit_u_whole": ("reason_unit.u_whole", {
+                        "p_aggregate": "a[1:0] != 2'b11",
+                        "p_outside": "a[3:2] != 2'b11",
+                        "p_whole": "a != 4'b1111"}),
+                }.get(stem)
+                if guarded:
+                    instance, bodies = guarded
+                    for label, predicate in bodies.items():
+                        actual = [(kw, clock, body) for name, kw, clock, body
+                                  in BODY.findall(files.get(stem + "_spec.sv", ""))
+                                  if name == label]
+                        wanted = "disable iff (rst) (" + predicate + ")"
+                        exact = (len(actual) == 1 and actual[0][:2] == ("assume", "clk") and
+                                 canonical(actual[0][2]) == canonical(wanted) and
+                                 "// instance: " + instance + "\n" in now and
+                                 "// from: reason_unit." + label + "\n" in now)
+                        check(exact, f"reason_unit/{stem}/{label}: exact original abort and implicit sampling body")
+                        if exact:
+                            was.discard(("body", label, canonical("always rst || " + predicate)))
+                            was.add(("body", label, canonical(wanted)))
             missing = was - atoms(files.get(stem + "_spec.sv", "")) - \
                 atoms(files.get(stem + "_notes.md", ""), markdown=True)
             check(not missing,
@@ -2036,8 +2092,8 @@ def filtering():
           "word to itself")
     aggregate = products("reason_unit.sv", "reason_unit")["leaf__reason_unit"
                                                           "_u_agg_notes.md"]
-    check("refused: MULTI-SIGNAL-AGGREGATE" in aggregate,
-          "and so is the refused concatenation, the other shape-level class")
+    check("refused: WIDTH-TYPE/read-outside" in aggregate and "[3:2] -> [3:2]" in aggregate,
+          "the known fixed concatenation remains refused because the requested low bits are absent")
 
     # 2. THE ZERO-RELATION ROWS ARE NOT WRITTEN OUT, AND ARE COUNTED. At
     #    `u_const' every property of the boundary observes `wide', which no
@@ -2990,10 +3046,10 @@ def d5Product():
     #    ownership path, and rewriting or dropping it would lose the step.
     inside = products("ownership_path_unit.sv", "ownership_path_unit")
     mid = inside["mid_spec.sv"]
-    check("always !u_inner.q" in mid,
-          "mid_spec.sv keeps the sentence that names a signal `mid' does not "
-          "declare: rewriting it into mid's ports would be a different "
-          "sentence, and dropping it would lose the step")
+    check("always !u_dut.u_inner.q" in mid,
+          "mid_spec.sv retains the exact nested DUT object at the ownership "
+          "step with its legal wrapper hierarchy; no free wrapper alias or "
+          "rewrite into mid ports replaces it")
     check("name a signal INSIDE a sub-instance" in mid and
           "ownership path" in mid,
           "and the header says so, and says it is a step on the ownership "

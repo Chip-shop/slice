@@ -219,13 +219,41 @@ def main():
             table = json.load(handle)
         with open(os.path.join(nothing, "symeval_summary.json")) as handle:
             counts = json.load(handle)
-        check(table == [] and counts["enabled"] is True,
-              "and writes an empty table with the counts beside it: %s"
-              % counts)
-        check(counts["candidate_edges"] == 0 and
+        # T17 also inspects partial field observations. These exact pairs
+        # lack other read atoms, so they must remain diagnostic failures.
+        expected = {
+            ("p_gnt_needs_req", "u_snk"),
+            ("p_gnt_holds", "u_snk"),
+            ("p_tick_needs_req", "u_drv"),
+            ("p_tick_needs_req", "u_rcv"),
+            ("p_done_needs_gnt", "u_drv"),
+        }
+        observed = {(r["source_property"].rsplit(".", 1)[-1],
+                     r["instance"].rsplit(".", 1)[-1]) for r in table}
+        check(observed == expected and len(table) == 5 and
+              all(r["schema"] == "consflow-symeval/3" and
+                  r["status"] == "failed" and
+                  r["reason"] == "field: incomplete readset or unsupported relation"
+                  for r in table) and counts["enabled"] is True,
+              "only the five named incomplete-readset pairs are inspected "
+              "and refused: %s" % counts)
+        check(counts["candidate_edges"] == 5 and counts["failed"] == 5 and
+              counts["obligations_proved"] == 0 and
               counts["landings_recovered"] == 0,
-              "zero is written as zero -- `looked and found none' is not the "
-              "same file as `never looked'")
+              "new diagnostic attempts do not manufacture any recovered landing")
+        control_out = os.path.join(work, "nothing-control-out")
+        control = subprocess.run(
+            [VEVAL, "transport",
+             os.path.join(ROOT, "test", "tools", "discharge_unit.sv"),
+             "--top", "discharge_unit", "--out", control_out,
+             "--log", os.path.join(work, "nothing-control-log"), "--no-symeval"],
+            capture_output=True, text=True, timeout=900, cwd=ROOT)
+        def products(directory):
+            return {name: open(os.path.join(directory, name)).read()
+                    for name in os.listdir(directory) if name.endswith("_spec.sv")}
+        check(control.returncode == 0 and
+              products(control_out) == products(os.path.join(work, "nothing-out")),
+              "failed field diagnostics add no products or local sentences")
 
     print("\n%d checks passed, %d failed" % (passes, len(failures)))
     for what in failures:

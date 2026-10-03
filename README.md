@@ -79,6 +79,13 @@ the automaton path (`--buechi`) and the engines built on it. Spot is GPL-3 and
 is invoked as a separate program; it is not part of this repository and nothing
 here links against it.
 
+The SBY adapter optionally uses `pyslang` to resolve compilation-unit enum
+constants (`$unit::name`) from the recorded original source context. This
+bounded subprocess is needed only for that input shape; without the library
+the adapter reports it as unsupported. Ordinary properties and `make test`
+do not require it. Consumer evidence records the library version and Python
+extension hash.
+
 ## Licence and attribution
 
 This project builds on **hw-cbmc/EBMC** and **CBMC** by Daniel Kroening and

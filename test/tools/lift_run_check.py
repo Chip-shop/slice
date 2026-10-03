@@ -42,6 +42,12 @@ def extract_design(work):
                      "test/tools/discharge_unit.sv, the design modules only.\n"
                      % DESIGN_LINES)
         handle.writelines(lines[DESIGN_LINES[0] - 1:DESIGN_LINES[1]])
+    # The frontend and solver must consume the same actual RTL bytes.
+    # Keep the original boundary module verbatim in a separate source, so
+    # both files enter the public transport invocation's input identity.
+    text = ''.join(lines)
+    with open(os.path.join(work, "discharge_boundary.sv"), "w") as handle:
+        handle.write(text[text.index('\nmodule discharge_unit('):])
     return path
 
 
@@ -49,7 +55,7 @@ def manifest_for(work, design, arms, targets=None, scope="full"):
     document = {
         "schema": lift.MANIFEST_SCHEMA,
         "run_id": "lift-run-check",
-        "inputs": {"sources": ["test/tools/discharge_unit.sv"],
+        "inputs": {"sources": [os.path.join(work, "discharge_boundary.sv"), design],
                    "design": [design], "top": "discharge_unit", "prove": True},
         "targets": targets,
         "arms": [{"arm_id": a, "role": r, "measurement_scope": scope}

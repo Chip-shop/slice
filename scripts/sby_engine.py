@@ -104,7 +104,7 @@ from pathlib import Path
 # is the same in all three cases. Nothing else in this file changes for a
 # caller that does not ask to be supervised.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from engines.attempt import now as mono, reap_session, stall_for  # noqa: E402
+from engines.attempt import now as mono, reap_session, stall_for, cleanup_confirmed  # noqa: E402
 
 DEFAULT_OSS_CAD_BIN = Path.home() / ".local/oss-cad-suite/bin"
 
@@ -204,17 +204,19 @@ def parse_product(path: Path) -> dict:
         raise Unsupported("%s: no module header" % path)
     module = m.group(1)
 
-    ports = {}
+    ports, signed_ports = {}, set()
     header_end = balanced_end(text, m.end() - 1)
     for line in text[m.end() - 1 : header_end].splitlines():
         line = line.split("//")[0].strip().rstrip(",")
         pm = re.match(
-            r"(input|output|inout)\s+(?:logic|wire|reg)?\s*(?:\[(\d+):(\d+)\])?\s*(\w+)$",
+            r"(input|output|inout)\s+(?:logic|wire|reg)?\s*(?:signed\s+)?(?:\[(\d+):(\d+)\])?\s*(\w+)$",
             line,
         )
         if pm:
             width = 1 if pm.group(2) is None else int(pm.group(2)) - int(pm.group(3)) + 1
             ports[pm.group(4)] = width
+            if re.search(r"\bsigned\b", line):
+                signed_ports.add(pm.group(4))
 
     blocks = []
     first = None
@@ -239,6 +241,10 @@ def parse_product(path: Path) -> dict:
         "instance": instance,
         "module": module,
         "ports": ports,
+        "signed_ports": signed_ports,
+        "observations": [json.loads(line.split(":", 1)[1])
+                         for line in text.splitlines()
+                         if line.startswith("// observation:")],
         "blocks": blocks,
         "premises": premises,
         "prelude": prelude,
@@ -334,8 +340,9 @@ def flatten_disjuncts(s: str):
 class Encoder:
     """Turns product properties into yosys-parsable immediate assertions."""
 
-    def __init__(self, ports):
+    def __init__(self, ports, signed_ports=()):
         self.ports = ports
+        self.signed_ports = set(signed_ports)
         self.decls = []
         self.past = {}
         self.delays = 0
@@ -363,7 +370,8 @@ class Encoder:
         if key in self.past:
             return self.past[key]
         width = self.width_of(expr)
-        rng = "" if width == 1 else "[%d:0] " % (width - 1)
+        rng = ("signed " if expr in self.signed_ports else "") + (
+            "" if width == 1 else "[%d:0] " % (width - 1))
         prev = expr
         name = ""
         for step in range(k):
@@ -415,6 +423,58 @@ class Encoder:
     def delay_reg(self, expr: str, k: int) -> str:
         names = self.delay_chain(expr, k)
         return names[-1] if names else ""
+
+    def weak_until(self, terms, abort):
+        """Only G(P or X(L W R)), the sourced PLENA rc_* shape.
+
+        Each launch shares L/R: one outstanding bit represents all launches.
+        W permits L forever, and R discharges without requiring L at that edge.
+        """
+        if not any(re.search(r"\b(?:s_until(?:_with)?|until(?:_with)?)\b", e)
+                   for _, _, e in terms):
+            return None
+        plain = [e for kind, _, e in terms if kind == "plain"]
+        nxt = [(k, e) for kind, k, e in terms if kind == "next"]
+        if abort is not None or len(plain) != 1 or len(nxt) != 1 or nxt[0][0] != 1:
+            raise Unsupported("weak until requires one Boolean guard and one [1:1] term, without disable iff")
+        inner = strip_outer_parens(nxt[0][1])
+        depth, operators = 0, []
+        for token in re.finditer(r"[()]|\b(?:s_until_with|until_with|s_until|until)\b", inner):
+            word = token.group(0)
+            if word == "(":
+                depth += 1
+            elif word == ")":
+                depth -= 1
+            elif depth == 0:
+                operators.append(token)
+        if len(operators) != 1 or operators[0].group(0) != "until":
+            raise Unsupported("only top-level weak until is supported in this [1:1] shape")
+        operator = operators[0]
+        leaves = [plain[0], inner[:operator.start()], inner[operator.end():]]
+        boolean = []
+        for leaf in leaves:
+            if not leaf.strip() or "$past" in leaf:
+                raise Unsupported("weak until requires nonempty Boolean leaves without history")
+            expr = to_verilog(leaf)
+            if dotted_name(expr) is not None:
+                raise Unsupported("hierarchical name in weak until leaf")
+            offender = undeclared_name(expr, set(self.ports) | self.generated)
+            if offender is not None:
+                raise Unsupported("undeclared name %r in weak until leaf" % offender)
+            boolean.append(expr)
+        guard, left, right = boolean
+        pending = "veval_until_pending_%d" % (self.delays + 1)
+        start_name = "veval_d%d" % (self.delays + 1)
+        if pending in self.ports or pending in self.generated or start_name in self.ports:
+            raise Unsupported("weak until helper name collides with a product port or helper")
+        start = self.delay_reg("!(%s)" % guard, 1)
+        self.generated.add(pending)
+        active = "(%s || %s)" % (pending, start)
+        self.decls.append("  reg %s; initial %s = 1'b0;" % (pending, pending))
+        self.decls.append("  always @(posedge clk) %s <= %s && !(%s);" %
+                          (pending, active, right))
+        return {"guard": "veval_started", "expr": "!(%s) || (%s) || (%s)" %
+                (active, right, left), "delay": 1}
 
     def encode(self, body: str) -> dict:
         """body is the text inside `property (...)'."""
@@ -475,6 +535,9 @@ class Encoder:
             rest = rest[len("always") :].strip()
 
         terms = flatten_disjuncts(rest)
+        weak = self.weak_until(terms, abort)
+        if weak is not None:
+            return weak
         plain = [self.expand_past(to_verilog(e)) for kind, _, e in terms if kind == "plain"]
         nexted = [(k, self.expand_past(to_verilog(e))) for kind, k, e in terms if kind == "next"]
         depths = {k for k, _ in nexted}
@@ -517,6 +580,14 @@ class Encoder:
 # that what is left is names.
 LITERAL_RE = re.compile(r"\d*'[sS]?[bodhBODH][0-9a-fA-FxXzZ?_]+")
 NUMBER_RE = re.compile(r"\b\d[\d_]*\b")
+
+# Keep package-qualified expressions intact for the same SV frontend.
+# The generated wrapper is read with -noautowire, so unresolved qualified
+# names are hard errors rather than silently introduced free wires.
+QUALIFIED_NAME_RE = re.compile(
+    r"(?<![\w$:.])[A-Za-z_][A-Za-z_0-9$]*\s*::\s*"
+    r"[A-Za-z_][A-Za-z_0-9$]*(?![\w$]|\s*::)"
+)
 NAME_RE = re.compile(r"[A-Za-z_][A-Za-z_0-9$]*")
 
 
@@ -574,6 +645,10 @@ def undeclared_name(expr: str, declared):
     """
     text = LITERAL_RE.sub(" ", expr)
     text = NUMBER_RE.sub(" ", text)
+    text = QUALIFIED_NAME_RE.sub(" ", text)
+    # Explicit SV signing casts have no value identifier at the keyword.
+    # Their operands remain subject to the ordinary declared-name guard.
+    text = re.sub(r"(?<![$.\w])(?:signed|unsigned)\s*'\s*(?=\()", " ", text)
     for match in NAME_RE.finditer(text):
         if match.group(0) not in declared:
             return match.group(0)
@@ -642,7 +717,7 @@ def detect_reset(product: dict):
 
 def build_wrapper(product: dict, targets) -> dict:
     """One wrapper: the product's instantiation, its assumes, the given asserts."""
-    enc = Encoder(product["ports"])
+    enc = Encoder(product["ports"], product.get("signed_ports", ()))
     reset = detect_reset(product)
     derived = derived_premises(product)
     stmts, premise_wires, kept, dropped = [], [], [], []
@@ -700,14 +775,21 @@ def build_wrapper(product: dict, targets) -> dict:
             premise_wires.append((label, "!(%s) || (%s)" % (code["guard"], code["expr"])))
 
     lines = [product["prelude"].rstrip(), ""]
-    if reset:
+    # Temporal sampling age exists independently of a reset contract. Without
+    # this declaration a reset-free delayed property compiled veval_started
+    # as an arbitrary implicit wire and could fail at time zero.
+    sampling_started = bool(reset) or any("veval_started" in stmt for stmt in stmts)
+    if sampling_started:
         lines += [
-            "  // reset contract, carried by the product as a `premise:' line only",
+            "  // sampling starts after the first clock edge",
             "  reg veval_started; initial veval_started = 1'b0;",
             "  always @(posedge clk) veval_started <= 1'b1;",
-            "  always @* assume (%s);" % reset["assume"],
-            "",
         ]
+    if reset:
+        lines += ["  // reset contract, carried by the product as a `premise:' line only",
+                  "  always @* assume (%s);" % reset["assume"]]
+    if sampling_started:
+        lines.append("")
     lines += enc.decls
     lines.append("")
     lines += stmts
@@ -719,7 +801,7 @@ def build_wrapper(product: dict, targets) -> dict:
     lines.append("endmodule")
     generated = sorted(enc.generated)
     generated += ["veval_prem_%d" % i for i in range(len(premise_wires))]
-    if reset:
+    if sampling_started:
         generated.append("veval_started")
     return {
         "text": "\n".join(lines) + "\n",
@@ -760,6 +842,316 @@ def read_command(design_files, systemverilog: bool, include_paths, defines) -> s
     )
 
 
+def expose_nested_observations(product, request, cell_dir, module, observations):
+    """Compile, route actual hierarchy outputs, then compile/read back JSON."""
+    from observation_binding import BindingError, instrument, verify_readback, route_rtlil
+    before_path = cell_dir / "observation-before.json"
+    expected_path = cell_dir / "observation-routed.json"
+    after_path = cell_dir / "observation-after.json"
+    design_path = cell_dir / "observation-design.v"
+    before_il = cell_dir / "observation-before.il"
+    routed_il = cell_dir / "observation-routed.il"
+    oss_bin = request.get("oss_cad_bin") or str(DEFAULT_OSS_CAD_BIN)
+    executable = shutil.which("yosys", path=oss_bin + os.pathsep + os.environ.get("PATH", ""))
+    if executable is None:
+        raise Unsupported("nested observation compilation requires yosys")
+    preprocess = {"scope": "all phases share the attempt absolute deadline and RLIMIT_AS",
+                  "address_space_bytes": request.get("address_space_bytes", 0), "phases": []}
+    def phase(name, source):
+        remaining = budget_remaining(request)
+        cap = remaining if remaining is not None else request.get("wall_limit_s")
+        if cap is not None and cap <= 0:
+            raise Interrupted("nested observation preprocessing")
+        script = cell_dir / (name + ".ys")
+        script.write_text(source)
+        time_path = cell_dir / (name + ".time")
+        command = ["/usr/bin/time", "-v", "-o", str(time_path), executable, "-Q", "-T", "-s", str(script)]
+        row = {"phase": name, "command": command, "script_sha256": sha256(script),
+               "remaining_at_start_s": remaining, "wall_limit_s": cap,
+               "address_space_bytes": preprocess["address_space_bytes"], "time_file": str(time_path)}
+        preprocess["phases"].append(row)
+        atomic_json(cell_dir / "observation-preprocess.json", preprocess)
+        started = time.monotonic()
+        supervised = bool(request.get("supervised"))
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True, preexec_fn=child_limits_factory(
+                                       preprocess["address_space_bytes"], supervised))
+        try:
+            stdout, _ = process.communicate(timeout=cap)
+        except subprocess.TimeoutExpired as exc:
+            _, reaped = cancel_stage(process, request, supervised)
+            row.update(status="budget-hit", wall_s=time.monotonic() - started, reaped=reaped)
+            atomic_json(cell_dir / "observation-preprocess.json", preprocess)
+            raise Interrupted("nested observation compilation exhausted attempt budget") from exc
+        (cell_dir / (name + ".stdout")).write_text(stdout)
+        row.update(status="completed", exit_code=process.returncode,
+                   wall_s=time.monotonic() - started, peak=parse_time_file(time_path))
+        atomic_json(cell_dir / "observation-preprocess.json", preprocess)
+        if process.returncode:
+            raise Unsupported("nested observation compilation failed; see " + name + ".stdout")
+    source = read_command(request["design_files"], bool(request.get("systemverilog", True)),
+                          request.get("include_paths", []), request.get("defines", []))
+    phase("observation-read", source + "\nhierarchy -check -top %s\nproc\nwrite_json %s\nwrite_rtlil %s\n" % (module, before_path, before_il))
+    try:
+        before = json.loads(before_path.read_text())
+        expected, routing = instrument(before, module, observations)
+        atomic_json(expected_path, expected)
+        routed_il.write_text(route_rtlil(before_il.read_text(), before, expected, routing["additions"]))
+        phase("observation-route", "read_rtlil %s\nhierarchy -check -top %s\nwrite_json %s\nwrite_verilog -noattr %s\n" % (
+            routed_il, module, after_path, design_path))
+        maps = verify_readback(expected, json.loads(after_path.read_text()))
+    except BindingError as exc:
+        raise Unsupported(str(exc)) from exc
+    if budget_remaining(request) is not None and budget_remaining(request) <= 0:
+        raise Interrupted("nested observation JSON audit exhausted attempt budget")
+    declarations, connections = [], []
+    for index, item in enumerate(routing["mapping"]):
+        alias, actual = "veval_observe_%d" % index, item["actual"]
+        if alias in product["ports"] or re.search(r"\b%s\b" % alias, product["prelude"]):
+            raise Unsupported("observation alias collides with wrapper: " + alias)
+        lo = actual["offset"]; hi = lo + actual["width"] - 1
+        left, right = (lo, hi) if actual["increasing"] else (hi, lo)
+        rng = " [%d:%d]" % (left, right) if actual["width"] > 1 or lo else ""
+        declarations.append("  wire%s%s %s;" % (" signed" if actual["signed"] else "", rng, alias))
+        connections.append(".%s(%s)" % (item["output"], alias))
+        product["ports"][alias] = actual["width"]
+        if actual["signed"]:
+            product["signed_ports"].add(alias)
+        for block in product["blocks"]:
+            block["body"] = replace_observation_reference(block["body"], item["reference"], alias)
+        item["alias"] = alias
+    instances = list(re.finditer(r"(?m)^\s*\\?%s\s+u_dut\s*\(" % re.escape(module), product["prelude"]))
+    if len(instances) != 1:
+        raise Unsupported("nested observation DUT instance is absent or ambiguous")
+    inst = instances[0]
+    close = balanced_end(product["prelude"], inst.end() - 1)
+    product["prelude"] = (product["prelude"][:inst.start()] + "\n".join(declarations) + "\n" +
+        product["prelude"][inst.start():close] + ",\n    " + ",\n    ".join(connections) + product["prelude"][close:])
+    audit = dict(routing, schema="consflow-observation-audit/2", module=module,
+                 instance=product["instance"], preprocess=preprocess,
+                 original_json_rtlil_wire_types="all original named wires: exact width/signed/offset/upto coverage",
+                 json_bit_bijections_by_module=maps,
+                 preserved="every original module wire/type/port/cell/state/parameter/connection; only enumerated output chains added")
+    for key, path in (("before", before_path), ("routed", expected_path), ("before_rtlil", before_il),
+                      ("routed_rtlil", routed_il), ("after", after_path), ("design", design_path)):
+        audit[key], audit[key + "_sha256"] = str(path), sha256(path)
+    atomic_json(cell_dir / "observation-audit.json", audit)
+    return audit
+
+
+
+def replace_observation_reference(body, reference, alias):
+    return re.sub(r"(?<![\w.$])%s(?![\w.$])" % re.escape(reference), alias, body)
+
+
+def needed_observation_references(body):
+    """Whole typed references; terminal selects stay in the original body."""
+    needed = set()
+    for token in DOTTED_NAME_RE.findall(LITERAL_RE.sub(" ", body)):
+        if not token.startswith("u_dut."):
+            continue
+        # Instance indices must be static decimal tokens. Only terminal leaf
+        # selects can be arbitrary expressions already handled by translation.
+        match = re.fullmatch(
+            r"(?P<whole>u_dut\.(?:[A-Za-z_][\w$]*(?:\[[0-9]+\])?\.)*[A-Za-z_][\w$]*)"
+            r"(?:\s*\[[^\]]*\])*", token)
+        if match is None:
+            raise Unsupported("dynamic/unsupported internal observation reference: " + token)
+        needed.add(match.group("whole"))
+    return needed
+
+
+def expose_observations(product, request, cell_dir, labels=None):
+    """Add read-only DUT outputs, checking the actual compiled objects first.
+
+    This is instrumentation, not a port-binding approximation. No driver is
+    cut and no input is created. Before/after JSON contains identical cells,
+    original wire bits and original ports. Only the selected output ports
+    change. Unsupported nested objects are never matched by a basename.
+    """
+    observations = product.get("observations", [])
+    if labels is not None:
+        # Exact hierarchical lexical tokens from the selected assertion and
+        # every source assumption, including guards/$past operands. Other
+        # assertions in the product are not compiled by this attempt.
+        needed = set()
+        for block in product["blocks"]:
+            if block["kind"] == "assume" or block["label"] in labels:
+                needed.update(needed_observation_references(block["body"]))
+        references = [item.get("reference") for item in observations]
+        if any(references.count(name) != 1 for name in needed):
+            raise Unsupported("needed internal reference has no unique typed observation mapping")
+        observations = [item for item in observations if item.get("reference") in needed]
+    if not observations:
+        return None
+    module_match = re.search(r"^// module:\s+(\S+)", product["prelude"], re.M)
+    module = module_match.group(1) if module_match else None
+    if not module or not re.fullmatch(r"[A-Za-z_][\w.$]*", module):
+        raise Unsupported("observation DUT module is absent or unsupported")
+    names = set()
+    for item in observations:
+        relative = item.get("relative", "")
+        if (item.get("schema") != "consflow-observation/1" or
+                item.get("module") != module or
+                item.get("instance") != product["instance"] or
+                item.get("symbol") != "Verilog::$root." + product["instance"] + "." + relative or
+                item.get("reference") != "u_dut." + relative):
+            raise Unsupported("observation identity disagrees with actual product instance/module")
+        if not re.fullmatch(r"(?:[A-Za-z_][\w$]*(?:\[[0-9]+\])?\.)*[A-Za-z_][\w$]*", relative):
+            raise Unsupported("dynamic/unsupported observation object: " + relative)
+        if relative in names or relative in product["ports"]:
+            raise Unsupported("observation object duplicated or a wrapper port: " + relative)
+        names.add(relative)
+    if any("." in item["relative"] for item in observations):
+        return expose_nested_observations(product, request, cell_dir, module, observations)
+    # Explicit filenames and selected names are quoted in Yosys's command
+    # language. The object grammar above excludes selection wildcards.
+    before_path, after_path = cell_dir / "observation-before.json", cell_dir / "observation-after.json"
+    design_path = cell_dir / "observation-design.v"
+    command = read_command(request["design_files"], bool(request.get("systemverilog", True)),
+                           request.get("include_paths", []), request.get("defines", []))
+    command += "\nhierarchy -check -top %s\nproc\nwrite_json %s\n" % (module, before_path)
+    command += "select -clear\nselect %s\nexpose\n" % " ".join(
+        module + "/w:" + name for name in sorted(names))
+    command += "write_json %s\nwrite_verilog -noattr %s\n" % (after_path, design_path)
+    script = cell_dir / "observation.ys"
+    script.write_text(command)
+    oss_bin = request.get("oss_cad_bin") or str(DEFAULT_OSS_CAD_BIN)
+    executable = shutil.which("yosys", path=oss_bin + os.pathsep + os.environ.get("PATH", ""))
+    if executable is None:
+        raise Unsupported("read-only observation compilation requires yosys")
+    remaining = budget_remaining(request)
+    cap = remaining if remaining is not None else request.get("wall_limit_s")
+    if cap is not None and cap <= 0:
+        raise Interrupted("observation compilation")
+    time_path = cell_dir / "observation.time"
+    started = time.monotonic()
+    preprocess = {"command": ["/usr/bin/time", "-v", "-o", str(time_path), executable, "-Q", "-T", "-s", str(script)],
+                  "remaining_at_start_s": remaining, "wall_limit_s": cap,
+                  "address_space_bytes": request.get("address_space_bytes", 0),
+                  "time_file": str(time_path)}
+    atomic_json(cell_dir / "observation-preprocess.json", preprocess)
+    supervised = bool(request.get("supervised"))
+    proc = subprocess.Popen(preprocess["command"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, preexec_fn=child_limits_factory(request.get("address_space_bytes", 0), supervised))
+    try:
+        stdout, _ = proc.communicate(timeout=cap)
+    except subprocess.TimeoutExpired as exc:
+        _, reaped = cancel_stage(proc, request, supervised)
+        preprocess.update(status="budget-hit", wall_s=time.monotonic() - started, reaped=reaped)
+        atomic_json(cell_dir / "observation-preprocess.json", preprocess)
+        raise Interrupted("observation compilation exhausted attempt budget") from exc
+    preprocess.update(status="completed", exit_code=proc.returncode, wall_s=time.monotonic() - started,
+                      peak=parse_time_file(time_path))
+    atomic_json(cell_dir / "observation-preprocess.json", preprocess)
+    (cell_dir / "observation.stdout").write_text(stdout)
+    if proc.returncode:
+        raise Unsupported("observation compilation failed; see observation.stdout")
+    before_modules = json.loads(before_path.read_text())["modules"]
+    after_modules = json.loads(after_path.read_text())["modules"]
+    before = before_modules.get(module)
+    after = after_modules.get(module)
+    if before is None or after is None:
+        raise Unsupported("observation selected module missing from compiled design")
+    if set(before_modules) != set(after_modules) or any(
+            before_modules[name] != after_modules[name] for name in before_modules if name != module):
+        raise Unsupported("observation instrumentation changed another compiled module")
+    # JSON's bit numbers are serialization-local: new ports change their
+    # enumeration order. Recover one consistent bijection from every named
+    # original wire; never compare these numeric IDs as stable identities.
+    bit_map, inverse = {}, {}
+    for name, wire in before["netnames"].items():
+        other = after["netnames"].get(name, {})
+        if (len(wire["bits"]) != len(other.get("bits", [])) or
+                any(wire.get(key) != other.get(key) for key in ("signed", "offset", "upto"))):
+            raise Unsupported("observation instrumentation changed original wire " + name)
+        for old, new in zip(wire["bits"], other["bits"]):
+            if isinstance(old, str) or isinstance(new, str):
+                if old != new:
+                    raise Unsupported("observation instrumentation changed a constant bit")
+            elif bit_map.get(old, new) != new or inverse.get(new, old) != old:
+                raise Unsupported("observation instrumentation changed original bit alias/order")
+            else:
+                bit_map[old], inverse[new] = new, old
+    def remap(bits):
+        try:
+            return [bit_map[bit] if isinstance(bit, int) else bit for bit in bits]
+        except KeyError as exc:
+            raise Unsupported("observation cell has an unaccounted original bit") from exc
+    if set(before["cells"]) != set(after["cells"]):
+        raise Unsupported("observation instrumentation changed original cell set")
+    for name, cell in before["cells"].items():
+        mapped = dict(cell, connections={p: remap(bits) for p, bits in cell["connections"].items()})
+        if mapped != after["cells"][name]:
+            raise Unsupported("observation instrumentation changed original driver/state cell " + name)
+    for name, port in before["ports"].items():
+        if after["ports"].get(name) != dict(port, bits=remap(port["bits"])):
+            raise Unsupported("observation instrumentation changed original port " + name)
+    if set(after["ports"]) - set(before["ports"]) != names:
+        raise Unsupported("observation instrumentation did not add exactly the selected outputs")
+    driven = {bit for port in before["ports"].values() if port["direction"] == "input"
+              for bit in port["bits"]}
+    for cell in before["cells"].values():
+        for port, direction in cell.get("port_directions", {}).items():
+            if direction == "output":
+                driven.update(cell["connections"][port])
+    mappings, declarations, connections = [], [], []
+    for index, item in enumerate(observations):
+        name = item["relative"]
+        wire = before["netnames"].get(name)
+        if wire is None or name in before["ports"]:
+            raise Unsupported("observation is not a real internal object: " + name)
+        if any(isinstance(bit, int) and bit not in driven for bit in wire["bits"]):
+            raise Unsupported("observation has an undriven original bit: " + name)
+        actual = {"width": len(wire["bits"]), "signed": bool(wire.get("signed", 0)),
+                  "offset": wire.get("offset", 0), "increasing": bool(wire.get("upto", 0))}
+        if any(item.get(key) != value for key, value in actual.items()):
+            raise Unsupported("observation elaborated type/range disagrees with compiled object: " + name)
+        for parameter, value in item.get("parameters", {}).items():
+            bits = before.get("parameter_default_values", {}).get(parameter)
+            if bits is None:
+                raise Unsupported("observation instance parameter cannot be verified in compiled module: " + parameter)
+            if not re.fullmatch(r"[01]+", bits) or int(bits, 2) != int(value) % (1 << len(bits)):
+                raise Unsupported("observation module parameter differs from actual instance: " + parameter)
+        added = after["ports"].get(name, {})
+        if added.get("direction") != "output" or added.get("bits") != remap(wire["bits"]):
+            raise Unsupported("observation output is not connected to original object bits: " + name)
+        alias = "veval_observe_%d" % index
+        if alias in product["ports"] or re.search(r"\b%s\b" % alias, product["prelude"]):
+            raise Unsupported("observation alias collides with existing wrapper declaration")
+        lo = actual["offset"]; hi = lo + actual["width"] - 1
+        left, right = (lo, hi) if actual["increasing"] else (hi, lo)
+        rng = " [%d:%d]" % (left, right) if actual["width"] > 1 or lo else ""
+        declarations.append("  wire%s%s %s;" % (" signed" if actual["signed"] else "", rng, alias))
+        connections.append(".%s(%s)" % (name, alias))
+        product["ports"][alias] = actual["width"]
+        if actual["signed"]:
+            product["signed_ports"].add(alias)
+        for block in product["blocks"]:
+            block["body"] = replace_observation_reference(block["body"], item["reference"], alias)
+        mappings.append(dict(item, alias=alias, actual=actual, before_bits=wire["bits"], after_bits=added["bits"]))
+    inst = re.search(r"(?m)^\s*\\?%s\s+u_dut\s*\(" % re.escape(module), product["prelude"])
+    if inst is None:
+        raise Unsupported("observation DUT instantiation is absent or ambiguous")
+    close = balanced_end(product["prelude"], inst.end() - 1)
+    product["prelude"] = (product["prelude"][:inst.start()] + "\n".join(declarations) + "\n" +
+        product["prelude"][inst.start():close] + ",\n    " + ",\n    ".join(connections) +
+        product["prelude"][close:])
+    audit = {"schema": "consflow-observation-audit/1", "module": module,
+             "instance": product["instance"], "mapping": mappings,
+             "preprocess": preprocess,
+             "json_bit_bijection": bit_map,
+             "json_bit_bijection_scope": module,
+             "unchanged_other_modules": sorted(name for name in before_modules if name != module),
+             "preserved": "all original target-module cells, wire bits/types/ranges, and ports; other modules unchanged; added only outputs",
+             "script": str(script), "script_sha256": sha256(script),
+             "before": str(before_path), "before_sha256": sha256(before_path),
+             "after": str(after_path), "after_sha256": sha256(after_path),
+             "design": str(design_path), "design_sha256": sha256(design_path)}
+    atomic_json(cell_dir / "observation-audit.json", audit)
+    return audit
+
+
 # The `[engines]' line, and the two shapes it has.
 #
 #   smtbmc <solver>   a bounded/inductive SMT run through yosys-smtbmc, with
@@ -792,9 +1184,9 @@ def write_sby(cell_dir: Path, module: str, read_design: str, stage,
         "[engines]\n"
         "%s\n\n"
         "[script]\n"
-        "read_verilog -sv -formal top.v\n"
         "%s\n"
-        "prep -top %s\n\n"
+        "read_verilog -sv -formal -noautowire top.v\n"
+        "prep -top %s -flatten\n\n"
         "[files]\n"
         "%s\n" % (mode, depth, timeout_line, engines, read_design, module,
                    cell_dir / "top.v")
@@ -1260,7 +1652,7 @@ def counterexample_traces(record: dict):
     return keep, skipped
 
 
-def audit_premises(record: dict, witnesses, checkpoint=None) -> dict:
+def audit_premises(record: dict, witnesses, checkpoint=None, compiled_empty=False) -> dict:
     """Every premise witness must be 1 in every timeframe of the trace.
 
     `checkpoint' is passed down into the VCD walk, so the attempt's total
@@ -1290,6 +1682,15 @@ def audit_premises(record: dict, witnesses, checkpoint=None) -> dict:
     if not traces:
         return {"outcome": "no-trace", "checked": 0, "violations": [],
                 "traces_audited": [], "traces_skipped": skipped}
+    if compiled_empty is True and witnesses == []:
+        return {"outcome": "all-premises-hold", "checked": 0,
+                "violations": [], "traces_audited": audited,
+                "traces_skipped": skipped,
+                "basis": "actual wrapper contains no source, derived, or reset assumptions"}
+    if not isinstance(witnesses, list) or not witnesses:
+        return {"outcome": "witnesses-absent-from-trace", "checked": 0,
+                "violations": [], "traces_audited": audited,
+                "traces_skipped": skipped, "basis": "witness metadata unknown"}
     violations, checked = [], 0
     for trace in traces:
         series = read_vcd_bits(trace, "veval_prem_", checkpoint)
@@ -1425,6 +1826,64 @@ def tool_versions(oss_bin: str, patience: float = 60.0) -> dict:
     return out
 
 
+def source_constants(product, request, cell_dir, label):
+    """Resolve exact $unit tokens in selected target and all compiled assumes."""
+    pattern = re.compile(r"(?<![A-Za-z0-9_$:])\$unit::[A-Za-z_]\w*(?![A-Za-z0-9_$:])")
+    blocks = [b for b in product['blocks'] if b['kind'] == 'assume' or b['label'] == label]
+    names = sorted({m.group(0) for b in blocks for m in pattern.finditer(b['body'])})
+    if not names:
+        return None
+    remaining = budget_remaining(request)
+    cap = remaining if remaining is not None else request.get('wall_limit_s')
+    if cap is None or cap <= 0:
+        raise Interrupted('compilation-unit constant preprocessing lacks remaining bounded attempt budget')
+    input_path, output_path = cell_dir / 'source-constants-request.json', cell_dir / 'source-constants.json'
+    atomic_json(input_path, {'names': names, 'job': request.get('job')})
+    helper = Path(__file__).with_name('source_constants.py')
+    time_path = cell_dir / 'source-constants.time'
+    command = ['/usr/bin/time', '-v', '-o', str(time_path), sys.executable, str(helper),
+               '--request', str(input_path), '--out', str(output_path)]
+    started = time.monotonic()
+    supervised = bool(request.get('supervised'))
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, preexec_fn=child_limits_factory(request.get('address_space_bytes', 0), supervised))
+    try:
+        stdout, _ = process.communicate(timeout=cap)
+    except subprocess.TimeoutExpired as exc:
+        _, reaped = cancel_stage(process, request, supervised)
+        atomic_json(cell_dir / 'source-constants-phase.json', {'status': 'budget-hit',
+            'command': command, 'wall_s': time.monotonic()-started, 'reaped': reaped})
+        raise Interrupted('compilation-unit constant preprocessing exhausted attempt budget') from exc
+    (cell_dir / 'source-constants.stdout').write_text(stdout)
+    phase = {'command': command, 'exit_code': process.returncode,
+             'remaining_at_start_s': remaining, 'wall_cap_s': cap,
+             'address_space_bytes': request.get('address_space_bytes', 0),
+             'wall_s': time.monotonic()-started, 'peak': parse_time_file(time_path)}
+    atomic_json(cell_dir / 'source-constants-phase.json', phase)
+    if not output_path.is_file():
+        raise Unsupported('typed compilation-unit constant helper failed: ' + stdout[-500:])
+    audit = json.loads(output_path.read_text())
+    if process.returncode or audit.get('status') != 'checked':
+        raise Unsupported('compilation-unit constants: ' + audit.get('reason', 'helper failed'))
+    values = {b['name']: b['literal'] for b in audit['bindings']}
+    if set(values) != set(names):
+        raise Unsupported('typed compilation-unit constant binding is incomplete')
+    bodies = []
+    for block in blocks:
+        original = block['body']
+        translated = pattern.sub(lambda m: values[m.group(0)], original)
+        bodies.append({'label': block['label'], 'kind': block['kind'],
+                      'original_body': original, 'translated_body': translated,
+                      'original_body_sha256': hashlib.sha256(original.encode()).hexdigest(),
+                      'translated_body_sha256': hashlib.sha256(translated.encode()).hexdigest()})
+        block['body'] = translated
+    if budget_remaining(request) is not None and budget_remaining(request) <= 0:
+        raise Interrupted('compilation-unit constant audit exhausted attempt budget')
+    audit.update(phase=phase, bodies=bodies, product_sha256=product['sha256'])
+    atomic_json(cell_dir / 'source-constants-audit.json', audit)
+    return audit
+
+
 def cell(args) -> int:
     request = json.loads(Path(args.request).read_text())
     # ABSOLUTE BEFORE ANYTHING ELSE IS DERIVED FROM IT.
@@ -1481,8 +1940,25 @@ def cell(args) -> int:
     }
 
     try:
+        constant_audit = source_constants(product, request, cell_dir, label)
+        if constant_audit:
+            record['source_constants'] = constant_audit
+        observation_audit = expose_observations(product, request, cell_dir, [label])
+        if observation_audit:
+            record["observations"] = observation_audit
         wrapper = build_wrapper(product, [label])
+    except Interrupted as exc:
+        pre = cell_dir / "observation-preprocess.json"
+        if pre.exists():
+            record["observation_preprocess"] = json.loads(pre.read_text())
+        record.update(sby_verdict="adapter-timeout", sby_detail=str(exc))
+        atomic_json(record_path, record)
+        emit([("sby_verdict", "adapter-timeout"), ("sby_detail", str(exc)), ("record", record_path)])
+        return 0
     except Unsupported as exc:
+        pre = cell_dir / "observation-preprocess.json"
+        if pre.exists():
+            record["observation_preprocess"] = json.loads(pre.read_text())
         detail = "unencodable: %s" % exc
         record.update({"sby_verdict": "refused-by-translator", "sby_detail": detail})
         atomic_json(record_path, record)
@@ -1575,7 +2051,7 @@ def cell(args) -> int:
     record["tools"] = tool_versions(
         oss_bin, 60.0 if remaining is None else remaining)
     read_design = read_command(
-        request["design_files"],
+        [observation_audit["design"]] if observation_audit else request["design_files"],
         bool(request.get("systemverilog", True)),
         request.get("include_paths", []),
         request.get("defines", []),
@@ -1614,11 +2090,10 @@ def cell(args) -> int:
         # NOTHING FROM THIS RUNG MAY STILL BE RUNNING WHEN THE NEXT ONE
         # STARTS ("已定的事" 5, plan: `survivors == []' 才允许下一阶段). A
         # survivor would compete with the next rung for the same budget.
-        reaped = stage_record.get("reaped") or {}
-        if reaped.get("survivors"):
+        reaped = stage_record.get("reaped")
+        if not cleanup_confirmed(reaped):
             stopped_early = ("a process of rung %s survived its cleanup "
-                             "window: %s" % (stage_record["stage"],
-                                             reaped["survivors"]))
+                             "window or cleanup is unconfirmed: %s" % (stage_record["stage"], reaped))
             for later in stages_wanted[index + 1:]:
                 record["stages"].append({
                     "stage": later[0], "mode": later[1], "depth": later[2],
@@ -1632,7 +2107,11 @@ def cell(args) -> int:
             try:
                 audit = audit_premises(
                     stage_record, wrapper["premise_witnesses"],
-                    lambda: phase_checkpoint(request, "audit"))
+                    lambda: phase_checkpoint(request, "audit"),
+                    compiled_empty=(wrapper["assumes"] == [] and
+                                    wrapper["derived_premises"] == [] and
+                                    wrapper["reset"] is None and
+                                    wrapper["premise_witnesses"] == []))
             except Interrupted:
                 # THE RAW REFUTATION IS KEPT AND NOT PUBLISHED. An audit that
                 # did not finish is an audit that did not pass, so the
@@ -1645,6 +2124,11 @@ def cell(args) -> int:
             record["premise_audit"] = audit
             break
         if stage_record["status"] in ("PASS", "ERROR"):
+            if stage_record["status"] == "ERROR" and STOP_REQUESTED["stop"]:
+                # Keep the interrupted rung's raw ERROR/-signal evidence.
+                # The existing stop guard accounts for the remaining rungs
+                # without launching them or granting another budget.
+                continue
             break
 
     ran = [s for s in record["stages"] if s["status"] != "NOT-STARTED"]

@@ -43,6 +43,9 @@ def extract_design(work):
         handle.write("// EXTRACTED, NOT AUTHORED: lines %d-%d of %s.\n"
                      % (DESIGN_LINES[0], DESIGN_LINES[1], SOURCES[0]))
         handle.writelines(lines[DESIGN_LINES[0] - 1:DESIGN_LINES[1]])
+    text = ''.join(lines)
+    with open(os.path.join(work, "discharge_boundary.sv"), "w") as handle:
+        handle.write(text[text.index('\nmodule discharge_unit('):])
     return path
 
 
@@ -120,6 +123,7 @@ def controlled_result(instance, outcome, verdict, method=None,
         with open(os.path.join(directory, "request.json"), "w") as handle:
             json.dump({"schema": "consflow-job/2",
                        "job_id": document["identity"]["job_id"],
+                       "target": document["target"],
                        "setup": CONTROLLED_SETUP,
                        "premises": [PREMISE_ROW]}, handle)
         document["attempt_dir"] = directory
@@ -193,13 +197,14 @@ def main():
 
     with tempfile.TemporaryDirectory() as work:
         out, log = os.path.join(work, "out"), os.path.join(work, "log")
+        design = extract_design(work)
+        boundary = os.path.join(work, "discharge_boundary.sv")
         done = subprocess.run(
-            [VEVAL, "transport", os.path.join(ROOT, SOURCES[0]), "--top",
+            [VEVAL, "transport", boundary, design, "--top",
              "discharge_unit", "--prove", "--out", out, "--log", log],
             capture_output=True, text=True, timeout=900, cwd=ROOT)
         if done.returncode != 0:
             raise SystemExit("veval exited %d" % done.returncode)
-        design = extract_design(work)
         static = lift.StaticMap(lift.load(os.path.join(log, "graph.json")),
                                 lift.load(os.path.join(log, "discharge.json")))
 
@@ -207,7 +212,7 @@ def main():
         contract.atomic_write_json(manifest_path, {
             "schema": "consflow-lift-manifest/1",
             "run_id": "lift-replay-check",
-            "inputs": {"sources": SOURCES, "design": [design], "out": out,
+            "inputs": {"sources": [boundary, design], "design": [design], "out": out,
                        "log": log, "top": "discharge_unit"},
             "arms": [{"arm_id": "workflow", "role": "workflow",
                       "measurement_scope": "ready-products"}],

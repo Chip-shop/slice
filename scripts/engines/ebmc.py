@@ -38,6 +38,7 @@ import subprocess
 import time
 
 from . import config
+from .attempt import cleanup_confirmed
 from .raw import RawOutcome, best_peak, limits_record, peak_from_time_file
 
 # The vendored binary. `EBMC_BINARY' overrides it so that a check can point
@@ -181,6 +182,22 @@ def run(context):
     method, solver = engine["method"], engine["solver"]
     os.makedirs(context.work_dir, exist_ok=True)
 
+    # The ordinary EBMC product path has no instrumentation that binds
+    # read-only internal observations, and does not install the Job's t0-only
+    # reset setup. Refuse those contexts rather than silently checking an
+    # unconstrained initial state or a hierarchy the frontend cannot bind.
+    setup = (job.get("setup") or {}).get("reset") or {}
+    if setup.get("kind") == "reset-contract":
+        return RawOutcome(status="UNSUPPORTED", detail="EBMC adapter does not implement t0-only setup.reset; no run was started",
+                          requested_solver=solver, effective_solver=solver,
+                          elapsed_s={"setup_refusal": time.time() - started})
+    with open(context.view["product"]) as product_file:
+        has_observations = any(line.startswith("// observation:") for line in product_file)
+    if has_observations:
+        return RawOutcome(status="UNSUPPORTED", detail="EBMC adapter does not implement read-only internal observation binding; no run was started",
+                          requested_solver=solver, effective_solver=solver,
+                          elapsed_s={"observation_refusal": time.time() - started})
+
     top = job["target"]["top"]
     target = "%s.%s" % (top, job["target"]["label"])
     memory_bytes = context.memory_bytes()
@@ -281,9 +298,9 @@ def run(context):
             # ebmc could start the next rung while the last one's processes
             # were still running against the same budget.
             survivors = (reaped or {}).get("survivors") or []
-            if survivors:
+            if not cleanup_confirmed(reaped):
                 stopped_early = ("a process of rung %s survived its cleanup "
-                                 "window: %s" % (name, survivors))
+                                 "window or cleanup is unconfirmed: %s" % (name, reaped))
                 for later in engine["ladder"][index + 1:]:
                     stage_records.append({
                         "stage": later[0], "mode": later[1], "depth": later[2],

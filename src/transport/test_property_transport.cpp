@@ -8,6 +8,7 @@
 // these tests skip rather than fail: Spot is GPL-3 and deliberately not part
 // of this repository, so a checkout without it is a normal state.
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -495,8 +496,8 @@ void testRebasePrintsTheRightBits() {
 
     check(high->rebasePrintable && low->rebasePrintable,
           "a single contiguous run is printable");
-    check(!ext->rebasePrintable,
-          "a sign extension -- two runs, one bit arriving twice -- is not");
+    check(ext->rebasePrintable,
+          "T16 prints the exact low read despite an unrelated duplicate sign bit");
 
     std::string outDir = "/tmp/veval_modulespec_t2";
     namespacet ns(design.transitionSystem().symbol_table);
@@ -506,8 +507,8 @@ void testRebasePrintsTheRightBits() {
     product.boundarySpecPath = corpusPath("partial_unit.sv");
     auto stats =
         veval::transport::writeModuleSpecs(transports, aliases, ns, product);
-    check(stats.tier1 == 2 && stats.tier2Partial == 1,
-          "two properties are written out and one becomes a Tier-2 pointer");
+    check(stats.tier1 == 3 && stats.tier2Partial == 0,
+          "all three complete expressions are printed, with no Tier-2 partial");
 
     auto lane = slurp(outDir + "/lane_spec.sv");
     // Hand-computed in the corpus header: the run is portLo 0, sigLo 16,
@@ -537,41 +538,13 @@ void testRebasePrintsTheRightBits() {
           "and the parent's name is in no line of the file that is not a "
           "provenance comment: " + offending);
 
-    // THE SPLIT (PLAN-2d D2). The multi-run landing is Tier-2: it moves to
-    // the notes file whole, and the module -- which has nothing else -- gets
-    // no .sv at all rather than a wrapper stating nothing. The notes file is
-    // one level down, in `Tier2/', where every notes file goes.
-    auto exponent = slurp(outDir + "/Tier2/exp_add_notes.md");
-    check(exponent.find("Should read spec from") != std::string::npos &&
-              exponent.find("partial_unit.sv (p_exp)") != std::string::npos,
-          "the Tier-2 entry points at the boundary specification and the "
-          "property in it");
-    check(exponent.find("2 run(s)") != std::string::npos,
-          "and still prints the runs that stopped it");
-    check(exponent.find("NOTHING IN THIS FILE IS ASSERTED OR ASSUMED") !=
-              std::string::npos,
-          "the notes file says outright that it states nothing");
-    check(slurp(outDir + "/exp_add_spec.sv").empty(),
-          "a module with only Tier-2 entries gets no .sv: an empty wrapper "
-          "would be a specification stating nothing");
-    // `assume-only', not `unknown' (Leiqi, 2026-08-10). The landing was never
-    // a proof obligation, so it must not read as one nobody got to: the same
-    // word prove::proveProducts writes into verdicts.json for it, so a reader
-    // of the product and a reader of the record count the same rows.
-    check(occurrences(lane, "// proof: ") == 2 &&
-              lane.find("proof: assume-only (not attempted: assumed here, "
-                        "discharged where it is asserted)") !=
-                  std::string::npos,
-          "every Tier-1 entry carries a proof line, and an entry assumed "
-          "here says `assume-only' and why no engine was asked");
-    check(lane.find("proof: unknown (not attempted: assumed here") ==
-              std::string::npos,
-          "and never `unknown', which would put a non-obligation in the "
-          "undecided column");
-    check(lane.find("claim:") == std::string::npos &&
-              lane.find("equivalent") == std::string::npos &&
-              lane.find("notice") == std::string::npos,
-          "and the retired vocabulary is gone from the product");
+    auto exponent = slurp(outDir + "/exp_add_spec.sv");
+    check(exponent.find("exp_a[3:0] != 4'b0101") != std::string::npos,
+          "T16 prints the original low-bit read, not a repeated sign copy");
+    check(exponent.find("input logic signed [7:0] exp_a") != std::string::npos,
+          "the actual signed DUT port retains its signed declaration");
+    check(ext->roundTrips && ext->claimedRebases.front().segments.size() == 2,
+          "the inverse check retains both recorded source-bit runs");
 }
 
 // Constant input bindings are design-stated contracts, not transported
@@ -1023,129 +996,181 @@ void testWholeMemberConcatPrints() {
 
 // PLAN-2c MILESTONE 1, THE OTHER HALF -- what must stay refused.
 //
-// Milestone 1 admits whole members and nothing else. test/tools/
-// concat_refused_unit.sv holds the three shapes it does not admit, each
-// copied off a netlist: members that are slices (coral design.v:339733), a
-// repeated bit (PLENA_full design.v:660085, in a bundle), and constant
-// padding (coral design.v:339726 / 314632).
-//
-// The refusal is of the WHOLE BINDING. `p_evl_in_bundle' is the case that
-// earns this test: `evl' IS a whole member of u_signext's port, and it still
-// must not carry, because it shares that port with a bit that has two homes.
-// Admitting the good members of a bad bundle is milestone 2 done without its
-// per-bit certificates, and it would be invisible in any count.
-void testRefusedConcatShapesStayRefused() {
+// T16 explicitly supersedes five named milestone-1 refusals. Original
+// hardware/SVA stays untouched; independent raw-bit evidence is exercised by
+// fixed_layout_check.py, while these checks pin the production layout/product.
+void testFixedConcatLayouts() {
     ElaborateOptions options;
     options.files.push_back(corpusPath("concat_refused_unit.sv"));
     options.top = "concat_refused_unit";
     options.verbosity = 0;
-
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(),
-                                               design.messageHandler());
+    auto monitors = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
-    auto transports =
-        veval::transport::transportAll(monitors, edges, aliases);
-
-    struct Refused {
-        const char* property;
-        const char* instance;
-        const char* signal;
-    };
-    const Refused cases[] = {
-        {"p_inst_top", "u_slicemem", "inst"},
-        {"p_evstart_mid", "u_slicemem", "evstart"},
-        {"p_exp_low", "u_signext", "signed_exp_a"},
-        {"p_evl_in_bundle", "u_signext", "evl"},
-        {"p_csr", "u_pad", "csr_vstart"},
-    };
-
-    for (const auto& one : cases) {
-        const auto* transport = find(transports, one.property, one.instance);
-        std::string label =
-            std::string(one.property) + " @ " + one.instance;
-        check(transport != nullptr &&
-                  transport->result != TransportResult::Full,
-              label + ": the shape is not admitted");
-        if (transport == nullptr) continue;
-        check(transport->claimedRebases.empty(),
-              label + ": and nothing is claimed about its bits");
-
-        bool aggregate = false, witnessed = false;
-        for (const auto& fate : transport->fates) {
-            if (fate.parentSignal.find(one.signal) == std::string::npos)
-                continue;
-            for (auto reason : fate.reasons())
-                if (reason == veval::transport::ReasonCode::
-                                  MultiSignalAggregate)
-                    aggregate = true;
-            witnessed = !fate.witness.empty();
-        }
-        check(aggregate, label + ": refused as MULTI-SIGNAL-AGGREGATE");
-        check(witnessed, label + ": with a witness saying where it stuck");
+    auto transports = veval::transport::transportAll(monitors, edges, aliases);
+    struct Case { const char* property; const char* instance; const char* signal;
+                  int portLow; int sourceLow; int width; };
+    for (const auto& one : {Case{"p_inst_top","u_slicemem","inst",5,5,4},
+                           Case{"p_evstart_mid","u_slicemem","evstart",2,0,3},
+                           Case{"p_exp_low","u_signext","signed_exp_a",8,0,7},
+                           Case{"p_evl_in_bundle","u_signext","evl",0,0,8},
+                           Case{"p_csr","u_pad","csr_vstart",0,0,7}}) {
+        const auto* row = find(transports, one.property, one.instance);
+        const std::string label = std::string(one.property)+" @ "+one.instance;
+        check(row && row->result == TransportResult::Full && row->roundTrips &&
+              row->rebasePrintable && row->isAssumptionHere,
+              label+": complete printable input property; exact inverse checked");
+        const auto* mapping = row ? rebaseOf(*row, one.signal) : nullptr;
+        bool expected = false;
+        if (mapping) for (const auto& run : mapping->segments)
+            expected |= run.portLo == one.portLow && run.sigLo == one.sourceLow && run.width == one.width;
+        check(expected, label+": source and target segment offsets match independent manual tiling");
     }
-
-    // The sharp one: the blocking member is not the observed signal, so a
-    // witness that merely echoes what was asked about does not pass.
-    const auto* good = find(transports, "p_evl_in_bundle", "u_signext");
-    bool namesTheBlocker = false;
-    if (good != nullptr)
-        for (const auto& fate : good->fates)
-            if (fate.witness.find("signed_exp_a") != std::string::npos)
-                namesTheBlocker = true;
-    check(namesTheBlocker,
-          "a whole member of a bad bundle is refused, and the witness names "
-          "the member that blocked it rather than the one asked about");
-
-    std::string outDir = "/tmp/veval_modulespec_concat_refused";
     namespacet ns(design.transitionSystem().symbol_table);
     veval::transport::ModuleSpecOptions product;
-    product.outDir = outDir;
+    product.outDir = "/tmp/veval_modulespec_fixed_layout";
     product.boundary = options.top;
     product.boundarySpecPath = corpusPath("concat_refused_unit.sv");
-    auto stats =
-        veval::transport::writeModuleSpecs(transports, aliases, ns, product);
-    check(stats.files == 0 && stats.notes == 3 && stats.tier1 == 0 &&
-              stats.tier2Partial == 0 && stats.designStated == 0 &&
-              stats.tier2Blocked == 5,
-          "three notes files, five Tier-2 entries, and not one .sv written");
-    auto signext = slurp(outDir + "/Tier2/sink16_notes.md");
-    check(signext.find("MULTI-SIGNAL-AGGREGATE") != std::string::npos,
-          "the Tier-2 entry states the code");
-    check(signext.find("Should read spec from") != std::string::npos &&
-              signext.find("concat_refused_unit.sv (p_evl_in_bundle)") !=
-                  std::string::npos,
-          "and sends the reader to the boundary specification by path and "
-          "property");
-    check(slurp(outDir + "/sink16_spec.sv").empty(),
-          "nothing is asserted or assumed: there is no .sv to assert it in");
+    auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns, product);
+    check(stats.files == 3 && stats.tier1 == 5 && stats.tier2Partial == 0 && stats.tier2Blocked == 0,
+          "five newly printable assumptions in three normal products");
+    check(slurp(product.outDir+"/sink9_spec.sv").find("d[4:2] != 3'b111") != std::string::npos,
+          "nonzero target offset is printed, not just recorded in a monitor");
+}
 
-    // The same sign extension ALONE is a different route and must not have
-    // moved: test/tools/partial_unit.sv's `.exp_a({signed_exp_a[6],
-    // signed_exp_a})' mentions one signal, so it still carries as a monitor
-    // over two runs with the printed form withheld (PLAN-2c definition 4). If
-    // milestone 1 swept single-signal concatenations into the new path, this
-    // is where it shows.
-    ElaborateOptions single;
-    single.files.push_back(corpusPath("partial_unit.sv"));
-    single.top = "partial_unit";
-    single.verbosity = 0;
-    auto old = ElaboratedDesign::elaborate(single);
-    auto oldMonitors = veval::automaton::monitors(old.transitionSystem(),
-                                                  old.messageHandler());
-    auto oldEdges = veval::transport::connectionMap(old.transitionSystem());
-    auto oldAliases = veval::transport::signalAliases(old.transitionSystem());
-    auto oldTransports =
-        veval::transport::transportAll(oldMonitors, oldEdges, oldAliases);
-    const auto* ext = find(oldTransports, "p_exp", "u_exp");
-    check(ext != nullptr && ext->result == TransportResult::Full &&
-              !ext->rebasePrintable,
-          "the single-signal sign extension still carries with its printed "
-          "form withheld");
-    const auto* runs = ext == nullptr ? nullptr : rebaseOf(*ext, "signed_exp_a");
-    check(runs != nullptr && runs->segments.size() == 2,
-          "and is still two runs of one signal, not a member of a bundle");
+void testFixedLayoutCoverage() {
+    ElaborateOptions options;
+    options.files.push_back(corpusPath("fixed_layout_probes.sv"));
+    options.top = "fixed_layout_probes";
+    options.verbosity = 0;
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto rows = veval::transport::transportAll(monitors, edges, aliases);
+    for (const auto& instance : {"u_cross", "u_cross.u_inner"})
+        for (const auto& property : {"p_cross", "p_both", "p_guard"}) {
+            const auto* row = find(rows, property, instance);
+            check(row && row->result == TransportResult::Full && row->roundTrips && row->rebasePrintable,
+                  std::string(property)+" @ "+instance+": all required runs and guard preserved");
+        }
+    options.files = {corpusPath("fixed_layout_missing.sv")};
+    options.top = "fixed_layout_missing";
+    auto missing = ElaboratedDesign::elaborate(options);
+    auto m = veval::automaton::monitors(missing.transitionSystem(), missing.messageHandler());
+    auto e = veval::transport::connectionMap(missing.transitionSystem());
+    auto a = veval::transport::signalAliases(missing.transitionSystem());
+    auto mr = veval::transport::transportAll(m,e,a);
+    const auto* gap = find(mr,"p_missing","u_slicemem");
+    check(gap && gap->result == TransportResult::Blocked,
+          "actual absent inst[4:2] cannot be rebuilt or zero filled");
+    const auto* duplicate = find(mr,"p_repeat","u_signext");
+    check(duplicate && duplicate->result == TransportResult::Full && duplicate->roundTrips && duplicate->rebasePrintable,
+          "one deterministic legitimate repeated-bit copy is fully printable");
+}
+
+void testFixedLayoutCastBoundaries() {
+    ElaborateOptions options;
+    options.files = {corpusPath("signed_layout_unit.sv")};
+    options.top = "signed_layout_unit";
+    options.verbosity = 0;
+    auto design = ElaboratedDesign::elaborate(options);
+    auto m = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto e = veval::transport::connectionMap(design.transitionSystem());
+    auto a = veval::transport::signalAliases(design.transitionSystem());
+    auto rows = veval::transport::transportAll(m,e,a);
+    const auto* low = find(rows,"p_exp","u_exp");
+    check(low && low->result == TransportResult::Full && low->roundTrips && low->rebasePrintable,
+          "known exact outer signed-port concat assignment cast preserves low select");
+    const auto* cast = find(rows,"p_cast","u_exp");
+    check(cast && cast->result == TransportResult::Full && cast->roundTrips && !cast->rebasePrintable && cast->monitor.sourceProperty.is_nil(),
+          "typed source signing cast monitor stays exact, but no unrebased printable tree propagates");
+    options.files = {corpusPath("cast_layout_unit.sv")}; options.top = "cast_layout_unit";
+    auto rejected = ElaboratedDesign::elaborate(options);
+    m = veval::automaton::monitors(rejected.transitionSystem(), rejected.messageHandler());
+    e = veval::transport::connectionMap(rejected.transitionSystem());
+    a = veval::transport::signalAliases(rejected.transitionSystem());
+    rows = veval::transport::transportAll(m,e,a);
+    const auto* nested = find(rows,"p_inst_top","u_slicemem");
+    check(nested && nested->result == TransportResult::Blocked && !nested->certified,
+          "nested sign-changing member cast provides no supported fixed layout");
+}
+
+void testPreparedEdgesKeepMonitorAndCallContext() {
+    // The existing two-child chain, with an explicit alias and two different
+    // authored guards/roles. These are transport-mechanism controls, not new
+    // architecture claims. Child drivers and state updates stay unchanged.
+    const std::string source = R"(
+      module child(input clk, input rst_n, input logic v_i, output logic v_o);
+        always_ff @(posedge clk) v_o <= (!rst_n) ? 1'b0 : v_i;
+      endmodule
+      module parent(input clk, input rst_n, input logic go, output logic done);
+        wire routed; assign routed = go;
+        logic mid;
+        child u_c0(.clk(clk), .rst_n(rst_n), .v_i(routed), .v_o(mid));
+        child u_c1(.clk(clk), .rst_n(rst_n), .v_i(mid), .v_o(done));
+        p_guard: assert property (@(posedge clk) disable iff (!rst_n) go |=> mid);
+        a_guard: assume property (@(posedge clk) disable iff (!go) rst_n |=> mid);
+      endmodule
+    )";
+    auto elaborate = [&](const std::string& name, const std::string& text) {
+        ElaborateOptions options;
+        options.files = {writeTemp(name, text)};
+        options.top = "parent"; options.verbosity = 0;
+        return ElaboratedDesign::elaborate(options);
+    };
+    auto comparePublic = [&](const auto& monitors, const auto& edges,
+                             const auto& aliases, const auto& rows,
+                             const veval::transport::BlackboxSet& policy) {
+        bool equal = rows.size() == monitors.monitors.size() * edges.size();
+        for (const auto& monitor : monitors.monitors)
+            for (const auto& edge : edges) {
+                auto direct = veval::transport::transportDown(
+                    monitor, edge, aliases, {}, {}, nullptr, policy);
+                direct.depth = std::count(edge.instance.begin(), edge.instance.end(), '.');
+                const auto* row = find(rows, monitor.property, edge.instance);
+                std::ostringstream a, b;
+                veval::transport::writeJson({direct}, a);
+                if (row) veval::transport::writeJson({*row}, b);
+                equal &= row && a.str() == b.str() &&
+                         direct.monitor.sourceProperty == row->monitor.sourceProperty;
+            }
+        return equal;
+    };
+    auto design = elaborate("prepared_alias_go", source);
+    auto m = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto e = veval::transport::connectionMap(design.transitionSystem());
+    auto a = veval::transport::signalAliases(design.transitionSystem());
+    auto rows = veval::transport::transportAll(m, e, a);
+    check(comparePublic(m,e,a,rows,{}),
+          "prepared multi-source routes exactly match standalone transportDown, including guards/roles");
+    const auto* assertion = find(rows,"p_guard","u_c0");
+    const auto* assumption = find(rows,"a_guard","u_c0");
+    check(assertion && assumption && assertion->result == TransportResult::Full &&
+          assumption->result == TransportResult::Full && !assertion->isAssumption &&
+          assumption->isAssumption && assertion->monitor.sourceProperty != assumption->monitor.sourceProperty,
+          "same prepared edge keeps distinct abort expressions and authored roles");
+    auto changed = source;
+    changed.replace(changed.find("assign routed = go;"),
+                    std::string("assign routed = go;").size(), "assign routed = rst_n;");
+    auto other = elaborate("prepared_alias_reset", changed);
+    auto m2 = veval::automaton::monitors(other.transitionSystem(), other.messageHandler());
+    auto e2 = veval::transport::connectionMap(other.transitionSystem());
+    auto a2 = veval::transport::signalAliases(other.transitionSystem());
+    auto rows2 = veval::transport::transportAll(m2,e2,a2);
+    const auto* lost = find(rows2,"p_guard","u_c0");
+    check(lost && lost->result != TransportResult::Full && a != a2 &&
+          comparePublic(m2,e2,a2,rows2,{}),
+          "second call with identical instance names and changed actual binding/aliases uses fresh indices");
+    veval::transport::BlackboxSet policy{e.front().instance};
+    auto marked = veval::transport::transportAll(m,e,a,{},policy);
+    bool sawMarked = false;
+    for (const auto& row : marked)
+        if (row.instance == e.front().instance)
+            for (const auto& fate : row.fates) sawMarked |= fate.edge.blackboxTarget;
+    check(sawMarked && comparePublic(m,e,a,marked,policy),
+          "changed blackbox policy is local to this call and agrees with public standalone path");
 }
 
 }  // namespace
@@ -1171,7 +1196,10 @@ int main() {
     testBlackboxCriterion();
     testWholeMemberConcatCarries();
     testWholeMemberConcatPrints();
-    testRefusedConcatShapesStayRefused();
+    testFixedConcatLayouts();
+    testFixedLayoutCoverage();
+    testFixedLayoutCastBoundaries();
+    testPreparedEdgesKeepMonitorAndCallContext();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

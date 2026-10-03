@@ -5,15 +5,22 @@
 // directories, not here.
 
 #include "Config.h"
+#include "profile/GenerationProfile.h"
+
+namespace generation = veval::profile;
 #include "automaton/BuechiMonitor.h"
 #include <ebmc/transition_system.h>
 #include <util/format_expr.h>
 #include <util/namespace.h>
+#include <util/message.h>
+#include <util/json.h>
+#include <json/json_parser.h>
 
 #include "frontend/ElaboratedDesign.h"
 #include "frontend/FreeDontCare.h"
 #include "frontend/InstanceHarness.h"
 #include "symbolic/SymbolicEvaluator.h"
+#include "symbolic/FieldLowering.h"
 #include "transport/Certificate.h"
 #include "transport/ConnectionMap.h"
 #include "transport/Discharge.h"
@@ -83,6 +90,7 @@ void usage() {
            "  --json           emit JSON instead of text\n"
            "  --certificate F  write a transport certificate to F, for the\n"
            "                   independent checker (transport only)\n"
+           "  --certificate-hops N  bounded evidence closure (default 3)\n"
            "  --json-out FILE  also write the JSON report to FILE, so one run\n"
            "                   serves both a reader and the manifest\n"
            "  -I PATH          Verilog include path (repeatable)\n"
@@ -117,6 +125,7 @@ void usage() {
            "                   The FILE WINS over the flags -- see src/Config.h\n"
            "                   -- and the merged values are written to\n"
            "                   <log>/effective_config.json\n"
+           "  --generation-profile PATH  transport: flushed diagnostic phase JSONL\n"
            "  --symeval        transport: enable checked through-logic symbolic\n"
            "                   evaluation\n"
            "  --no-symeval     transport: keep binding-only transport (default)\n"
@@ -263,6 +272,7 @@ struct Invocation {
     std::string outPath;
     bool unifiedResultLayout = false;
     bool symEval = false;
+    std::string generationProfile;
     std::size_t symEvalConeCap = 2000;
     double symEvalTimeoutSeconds = 60;
     bool symEvalCrosscheck = false;
@@ -274,6 +284,7 @@ struct Invocation {
     std::string freeXList;
     std::string taintList;
     std::string certificate;
+    std::size_t certificateHops = veval::transport::defaultEvidenceHops;
     std::string jsonOut;
     double timeoutSeconds = 0;
     double memoryLimitGb = 0;
@@ -438,6 +449,10 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.taintList = next();
         } else if (arg == "--certificate") {
             invocation.certificate = next();
+        } else if (arg == "--certificate-hops") {
+            invocation.certificateHops = std::stoul(next());
+            if (invocation.certificateHops == 0)
+                throw std::invalid_argument("--certificate-hops must be positive");
         } else if (arg == "--json-out") {
             invocation.jsonOut = next();
         } else if (arg == "--hops") {
@@ -487,6 +502,8 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.outPath = next();
         } else if (arg == "--result-layout") {
             invocation.unifiedResultLayout = true;
+        } else if (arg == "--generation-profile") {
+            invocation.generationProfile = next();
         } else if (arg == "--symeval") {
             invocation.symEval = true;
         } else if (arg == "--no-symeval") {
@@ -1049,6 +1066,40 @@ void writeEffectiveConfig(const Invocation& invocation) {
         out << "{\"path\": \"" << jsonEscape(invocation.configPath)
             << "\", \"sha256\": \"" << sha256(invocation.configPath)
             << "\"}";
+    json_objectt frontend;
+    frontend["top"] = json_stringt(invocation.options.top);
+    frontend["system_verilog"] = jsont::json_boolean(invocation.options.systemVerilog);
+    json_arrayt files, includes, defines;
+    for (const auto& file : invocation.options.files)
+        files.push_back(json_stringt(std::filesystem::absolute(file).lexically_normal().string()));
+    for (const auto& path : invocation.options.includePaths)
+        includes.push_back(json_stringt(std::filesystem::absolute(path).lexically_normal().string()));
+    for (const auto& define : invocation.options.defines) defines.push_back(json_stringt(define));
+    frontend["file_order"] = files;
+    frontend["include_paths"] = includes;
+    frontend["defines"] = defines;
+    // Bind later source-sigma audits to this invocation's input bytes. The
+    // include inventory is a conservative superset of search-root files,
+    // not a claim that every header was opened by the preprocessor.
+    std::set<std::string> identityPaths;
+    for (const auto& file : invocation.options.files)
+        identityPaths.insert(std::filesystem::absolute(file).lexically_normal().string());
+    for (const auto& directory : invocation.options.includePaths) {
+        if (!std::filesystem::is_directory(directory)) continue;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(directory))
+            if (entry.is_regular_file())
+                identityPaths.insert(std::filesystem::absolute(entry.path()).lexically_normal().string());
+    }
+    json_arrayt identities;
+    for (const auto& path : identityPaths) {
+        json_objectt identity;
+        identity["path"] = json_stringt(path);
+        identity["sha256"] = json_stringt(sha256(path));
+        identities.push_back(identity);
+    }
+    frontend["input_identities"] = identities;
+    frontend["input_identity_scope"] = json_stringt("explicit files and all regular files under declared include search roots");
+    out << ",\n  \"frontend\": "; frontend.output(out);
     out << ",\n  \"argv\": [";
     for (std::size_t i = 0; i < invocation.argv.size(); i++)
         out << (i ? ", " : "") << "\"" << jsonEscape(invocation.argv[i])
@@ -1451,50 +1502,37 @@ int runExplain(const Invocation& invocation) {
                    ? match[1].str()
                    : std::string();
     };
-    std::size_t at = 0;
+    jsont parsed;
+    std::istringstream input(records);
+    stream_message_handlert messages(std::cerr);
+    if (parse_json(input, (log / "symeval.json").string(), messages, parsed) ||
+        !parsed.is_array())
+        throw std::runtime_error("invalid symeval JSON array");
     std::size_t found = 0;
-    while ((at = records.find(needle, at)) != std::string::npos) {
-        auto begin = records.rfind("\n  {", at);
-        if (begin != std::string::npos) begin++;
-        else begin = records.rfind("{", at);
-        const auto end = records.find("\n  }", at);
-        const auto object = records.substr(
-            begin, end == std::string::npos ? std::string::npos : end - begin);
-        const auto id = field(object, "id");
-        const auto module = field(object, "module");
-        const std::regex topInstance(
-            "\\n    \\\"instance\\\": (null|\\\"([^\\\"]*)\\\")");
-        std::smatch instanceMatch;
-        std::regex_search(object, instanceMatch, topInstance);
-        const auto instance = instanceMatch.size() > 2 && instanceMatch[2].matched
-                                  ? instanceMatch[2].str()
-                                  : std::string();
-        const std::regex obligation(
-            "\\\"obligation\\\": \\{[\\s\\S]*?\\\"status\\\": \\\"([^\\\"]*)\\\",\\s*\\\"time_s\\\": ([0-9.]+)");
-        const std::regex antecedent(
-            "\\\"antecedent\\\": \\{\\\"instance\\\": (null|\\\"([^\\\"]*)\\\"), \\\"property\\\": \\\"([^\\\"]*)\\\", \\\"role\\\": \\\"([^\\\"]*)\\\", \\\"status\\\": \\\"([^\\\"]*)\\\", \\\"tier\\\": \\\"([^\\\"]*)\\\"\\}");
-        std::smatch obligationStatus;
-        std::smatch antecedentStatus;
-        std::regex_search(object, obligationStatus, obligation);
-        std::regex_search(object, antecedentStatus, antecedent);
-        std::cout << "  binding -> symeval(" << id << " @ " << instance
-                  << " : " << module << ", cvc5 "
-                  << (obligationStatus.empty() ? "unchecked"
-                                               : obligationStatus[1].str());
-        if (!obligationStatus.empty())
-            std::cout << " " << obligationStatus[2].str() << " s";
-        std::cout << ") -> binding\n";
-        if (!antecedentStatus.empty())
-            std::cout << "    antecedent: " << antecedentStatus[3].str()
-                      << " @ "
-                      << (antecedentStatus[2].matched
-                              ? antecedentStatus[2].str()
-                              : std::string("(top)"))
-                      << " (" << antecedentStatus[4].str() << ", "
-                      << antecedentStatus[5].str() << "/"
-                      << antecedentStatus[6].str() << ")\n";
-        at += needle.size();
-        found++;
+    const auto value = [](const jsont& object, const std::string& key) {
+        const auto& fields = to_json_object(object);
+        const auto it = fields.find(key);
+        return it == fields.end() ? std::string() : it->second.value;
+    };
+    for (const auto& object : to_json_array(parsed)) {
+        const auto schema = value(object, "schema");
+        if (schema != "consflow-symeval/2" && schema != "consflow-symeval/3")
+            throw std::runtime_error("unsupported symeval schema: " + schema);
+        if (value(object, "source_property") != invocation.explainProperty) continue;
+        const auto& proof = object["obligation"];
+        const auto& antecedent = object["antecedent"];
+        std::cout << "  binding -> symeval(" << value(object, "id") << " @ "
+                  << value(object, "instance") << " : " << value(object, "module")
+                  << ", cvc5 " << value(proof, "status") << " "
+                  << value(proof, "time_s") << " s) -> binding\n"
+                  << "    antecedent: " << value(antecedent, "property") << " @ "
+                  << value(antecedent, "instance") << " (" << value(antecedent, "role")
+                  << ", " << value(antecedent, "status") << "/"
+                  << value(antecedent, "tier") << ")\n";
+        if (schema == "consflow-symeval/3")
+            std::cout << "    field AP equivalence: " << value(object, "status")
+                      << "; source proof remains " << value(antecedent, "status") << "\n";
+        ++found;
     }
     if (found == 0) std::cout << "no checked symeval edge for this source\n";
 
@@ -1539,11 +1577,34 @@ int runExplain(const Invocation& invocation) {
 }
 
 int runTransport(const Invocation& invocation) {
+    if (!invocation.generationProfile.empty()) {
+        const auto destination = std::filesystem::weakly_canonical(
+            std::filesystem::absolute(invocation.generationProfile));
+        const auto same = [&](const std::string& path) {
+            return !path.empty() && destination == std::filesystem::weakly_canonical(
+                std::filesystem::absolute(path));
+        };
+        const auto inside = [&](const std::string& directory) {
+            if (directory.empty()) return false;
+            const auto root = std::filesystem::weakly_canonical(std::filesystem::absolute(directory));
+            auto d = destination.begin();
+            for (auto part = root.begin(); part != root.end(); ++part, ++d)
+                if (d == destination.end() || *part != *d) return false;
+            return true;
+        };
+        if (inside(invocation.outPath) || inside(invocation.logDir) ||
+            same(invocation.jsonOut) || same(invocation.certificate) ||
+            std::any_of(invocation.options.files.begin(), invocation.options.files.end(), same))
+            throw std::runtime_error("generation profile must be separate from input/product/log/report targets");
+    }
+    generation::Sink timing(invocation.generationProfile);
+    generation::Phase whole("generation");
     // Checked before a single edge is walked, for the same reason ruling 8's
     // gate is: a bad escalation invocation should cost an elaboration, not an
     // evening.
     auto sby = sbyOptions(invocation);
     const auto profile = environmentProfile(invocation);
+    std::vector<veval::transport::FieldProductOmission> fieldProductOmissions;
     // The premise-validation record needs a home before anything runs, for
     // the same reason the sby cells do: evidence a verdict points at has to
     // be written somewhere a reader can find it.
@@ -1557,37 +1618,48 @@ int runTransport(const Invocation& invocation) {
     if (invocation.unifiedResultLayout && invocation.outPath.empty())
         throw std::runtime_error("--result-layout needs --out Result/<bench>");
 
-    auto design =
-        veval::frontend::ElaboratedDesign::elaborate(invocation.options);
-    auto set = veval::automaton::filter(
-        veval::automaton::monitors(design.transitionSystem(),
-                                   design.messageHandler()),
-        invocation.propertyFilters);
+    auto design = generation::timed("frontend.elaborate", [&] {
+        return veval::frontend::ElaboratedDesign::elaborate(invocation.options);
+    });
+    auto set = generation::timed("frontend.monitors", [&] {
+        return veval::automaton::filter(
+            veval::automaton::monitors(design.transitionSystem(), design.messageHandler()),
+            invocation.propertyFilters);
+    });
     reportRefusals(set);
     // Ruling 8: before a single edge is walked, so a mislabelled entry costs
     // one elaboration and never reaches a product, a log or an engine.
     if (reportReservedLabels(set) != 0) return 2;
-    auto edges = veval::transport::connectionMap(design.transitionSystem());
-    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto edges = generation::timed("design.connection-map", [&] {
+        return veval::transport::connectionMap(design.transitionSystem());
+    });
+    auto aliases = generation::timed("design.aliases", [&] {
+        return veval::transport::signalAliases(design.transitionSystem());
+    });
     // Attribution only: see DelayedDrives. `--blind' withholds it, which is
     // how the CI check that transport cannot see it is written -- the two
     // runs must produce identical landings.
-    auto attribution =
-        invocation.blind
-            ? veval::transport::Attribution{}
-            : veval::transport::attributionInputs(design.transitionSystem(),
-                                                  edges, aliases);
+    auto attribution = generation::timed("design.attribution", [&] {
+        return invocation.blind ? veval::transport::Attribution{}
+            : veval::transport::attributionInputs(design.transitionSystem(), edges, aliases);
+    });
     // Which instances have no body, computed once. Read from the symbol
     // table, not from trans(), so it is a sigma-side fact and `--blind' does
     // not withhold it.
     auto blackboxes = veval::transport::blackboxInstances(
         design.transitionSystem(), edges);
-    auto transports = veval::transport::transportAll(set, edges, aliases,
-                                                     attribution, blackboxes);
+    auto transports = generation::timed("transport.initial", [&] {
+        return veval::transport::transportAll(set, edges, aliases, attribution, blackboxes);
+    });
     veval::transport::SymEvalSummary symEval;
     if (invocation.symEval) {
         veval::transport::SymEvalOptions symEvalOptions;
         symEvalOptions.enabled = true;
+        symEvalOptions.inputFiles = invocation.options.files;
+        symEvalOptions.includePaths = invocation.options.includePaths;
+        symEvalOptions.defines = invocation.options.defines;
+        symEvalOptions.top = invocation.options.top;
+        symEvalOptions.systemVerilog = invocation.options.systemVerilog;
         symEvalOptions.coneCap = invocation.symEvalConeCap;
         symEvalOptions.timeoutSeconds = invocation.symEvalTimeoutSeconds;
         symEvalOptions.crosscheck = invocation.symEvalCrosscheck;
@@ -1596,6 +1668,7 @@ int runTransport(const Invocation& invocation) {
                                       : std::filesystem::path(invocation.logDir);
         symEvalOptions.evidenceDirectory = std::filesystem::absolute(
             symEvalRoot / "symeval-obligations").string();
+        generation::Phase symbolicPhase("symeval.fusion");
         symEval = veval::transport::fuseSymEval(
             design.transitionSystem(), set, transports, edges, aliases, attribution,
             blackboxes,
@@ -1625,6 +1698,7 @@ int runTransport(const Invocation& invocation) {
                   << " landing(s) now reachable\n";
     }
 
+    generation::Phase preparation("products.prepare");
     // THE GUARD, at transport time and before anything is written: an
     // authored `assume' over a net the design itself drives. It changes
     // nothing -- the landing stays an assumption everywhere -- and it is said
@@ -1654,8 +1728,10 @@ int runTransport(const Invocation& invocation) {
     // reader is told it stood on). One computation, so the three can never
     // describe different environments.
     namespacet environmentNs(design.transitionSystem().symbol_table);
-    auto environment = veval::prove::environment(
-        transports, edges, design.transitionSystem(), environmentNs);
+    auto environment = generation::timed("environment", [&] {
+        return veval::prove::environment(
+            transports, edges, design.transitionSystem(), environmentNs);
+    });
 
     std::map<std::string, std::string> environmentFingerprint;
     std::map<std::string, std::vector<std::string>> environmentShown;
@@ -1918,9 +1994,11 @@ int runTransport(const Invocation& invocation) {
     veval::transport::writeText(discharge, std::cerr,
                                 !invocation.logDir.empty());
 
+    preparation.stop();
     // The PRODUCT: two files per module that received anything -- the Tier-1
     // specification and the Tier-2 notes beside it.
     if (!invocation.outPath.empty()) {
+        generation::Phase productPhase("products.export");
         namespacet ns(design.transitionSystem().symbol_table);
         veval::transport::ModuleSpecOptions productOptions;
         const auto resultRoot = std::filesystem::path(invocation.outPath);
@@ -1963,6 +2041,7 @@ int runTransport(const Invocation& invocation) {
 
         auto stats = veval::transport::writeModuleSpecs(transports, aliases, ns,
                                                         productOptions);
+        fieldProductOmissions = stats.fieldOmissions;
         // THE HEADLINE STAYS RAW (ruling D3). `Tier-2 not carried' is the
         // number of (property, instance) pairs that did not carry, which is
         // what report.md's 66,152 and every chip table count; the filter
@@ -2043,6 +2122,7 @@ int runTransport(const Invocation& invocation) {
     // execution that wrote the product writes it, so the two can never
     // disagree.
     if (!invocation.logDir.empty()) {
+        generation::Phase logPhase("logs.export");
         std::filesystem::create_directories(invocation.logDir);
         writeEffectiveConfig(invocation);
         if (invocation.symEval) {
@@ -2052,6 +2132,13 @@ int runTransport(const Invocation& invocation) {
                 std::filesystem::path(invocation.logDir) / "symeval.json";
             std::ofstream symevalFile(symevalPath);
             symevalFile << symEval.recordsJson;
+            symevalFile.close();
+            if (!invocation.outPath.empty()) {
+                const auto products = std::filesystem::path(invocation.outPath) /
+                    (invocation.unifiedResultLayout ? "products" : "");
+                veval::symbolic::writeFieldProductManifest(
+                    symEval.records, products, invocation.logDir, fieldProductOmissions);
+            }
             std::cerr << "wrote symeval record to " << symevalPath.string()
                       << "\n";
 
@@ -2197,7 +2284,8 @@ int runTransport(const Invocation& invocation) {
     if (!invocation.certificate.empty()) {
         std::ofstream file(invocation.certificate);
         veval::transport::writeCertificates(transports,
-                                            design.transitionSystem(), file);
+                                            design.transitionSystem(), file,
+                                            invocation.certificateHops);
         std::cerr << "wrote certificate to " << invocation.certificate << "\n";
     }
 
@@ -2405,6 +2493,9 @@ int main(int argc, char** argv) {
     try {
         auto invocation = parseArgs(argc, argv);
         applyConfig(invocation);
+
+        if (!invocation.generationProfile.empty() && invocation.command != "transport")
+            throw std::runtime_error("--generation-profile belongs to transport");
 
         // `--escalate' belongs to `transport --prove' and to nothing else.
         // The separate `prove' command writes no record and no product, so an

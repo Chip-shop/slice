@@ -4,6 +4,7 @@
 
 #include <util/bitvector_types.h>
 #include <util/std_expr.h>
+#include <util/json_irep.h>
 
 #include <algorithm>
 #include <map>
@@ -128,6 +129,11 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
         std::set<std::string> ports;
         for (const auto& binding : edge.bindings) {
             const auto name = display(binding.port.get_identifier());
+            const auto prefix = edge.instance + ".";
+            if (binding.kind == BindingKind::Constant && !binding.isOutput &&
+                name.compare(0, prefix.size(), prefix) == 0 &&
+                name.find('.', prefix.size()) == std::string::npos)
+                node.fixedBindings.push_back(equal_exprt{binding.port, binding.parentExpr});
             // A port bound in both directions -- an inout, or the same net
             // read back -- is ONE port. Counting the bindings instead would
             // make a design's port count depend on how its nets are read.
@@ -254,6 +260,11 @@ void writeGraphJson(const DesignGraph& graph, std::ostream& out) {
             if (!node.premises[p].grade.empty())
                 out << ", \"grade\": \"" << node.premises[p].grade << "\"";
             out << "}";
+        }
+        out << "], \"fixed_bindings\": [";
+        for (std::size_t b = 0; b < node.fixedBindings.size(); ++b) {
+            if (b) out << ',';
+            out << json_irept(false).convert_from_irep(node.fixedBindings[b]);
         }
         out << "]}" << (i + 1 == graph.nodes.size() ? "\n" : ",\n");
     }

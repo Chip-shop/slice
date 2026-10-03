@@ -96,6 +96,13 @@ def request_stop(path, budget):
 
 def _stage_peaks(cell):
     records = []
+    preprocessing = ((cell.get("observations") or {}).get("preprocess") or
+                     cell.get("observation_preprocess") or {})
+    times = [row.get("time_file") for row in preprocessing.get("phases", [])]
+    if preprocessing.get("time_file"):
+        times.append(preprocessing["time_file"])
+    for time_file in filter(None, times):
+        records.append(peak_from_time_file(time_file, "observation preprocessing: /usr/bin/time -v"))
     for stage in cell.get("stages", []):
         time_file = stage.get("time_file")
         if time_file is None and stage.get("stdout"):
@@ -179,6 +186,8 @@ def run(context):
         "engines": line,
         "stages": [list(rung) for rung in engine["ladder"]],
         "job_id": job["job_id"],
+        # The optional typed $unit bridge binds to this exact validated Job.
+        "job": job,
         # THE HELPER IS NOT ITS OWN OWNER any more (review R2).
         "supervised": True,
         "control": control_path,
@@ -288,7 +297,7 @@ def run(context):
         return RawOutcome(
             status="adapter-timeout", adapter_status="deadline",
             detail="the attempt's total limit passed while the sby helper "
-                   "ran; the whole session was reaped",
+                   "ran; cleanup status: %s" % reaped["status"],
             elapsed_s={"prepare": round(prepared - started, 3),
                        "total": round(time.time() - started, 3)},
             extra={"engines_line": line, "stage_records": _stage_records(cell),

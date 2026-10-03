@@ -150,6 +150,22 @@ def premises_for(entry, assumes, head, compiled):
                 "evidence_ref": assume["guarantee"],
             })
             continue
+        if assume is not None and assume.get("environment_relation"):
+            out.append({"label": label, "text": assume["body"],
+                        "kind": "environment-relation", "scope": "compiled-with-product",
+                        "source_entry": assume["source_entry"], "route": assume["route"],
+                        "arrival": assume["arrival"], "clock": assume["clock"],
+                        "clock_edge": assume["clock_edge"], "discharge_status": assume["proof"],
+                        "evidence_ref": assume["environment_relation"]})
+            continue
+        if assume is not None and assume.get("design_binding"):
+            from consflow_product import design_binding_ref
+            out.append({"label": label, "text": assume["body"], "kind": "design-binding",
+                        "scope": "derived-from-design", "source_entry": None,
+                        "route": None, "arrival": None, "clock": assume["clock"],
+                        "clock_edge": assume["clock_edge"], "discharge_status": "design-fixed",
+                        "evidence_ref": design_binding_ref(assume["design_binding"])})
+            continue
         scope = "named-by-target" if label in named else "compiled-with-product"
         if assume is None:
             out.append({"label": label, "text": None,

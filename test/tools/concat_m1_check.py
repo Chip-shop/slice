@@ -232,64 +232,34 @@ INSTANCES = ("u_slicemem", "u_signext", "u_pad")
 
 
 def negative():
-    print("\n== B. test/tools/concat_refused_unit.sv -- and what stays refused")
+    # T16 explicitly supersedes these five named historical refusals; the
+    # immutable corpus and pre2d baselines still document their original state.
+    print("\n== B. T16 fixed-layout extension of concat_refused_unit")
     seen = census("test/tools/concat_refused_unit.sv", "concat_refused_unit")
-
-    for (prop, instance, signal), blocker in REFUSED.items():
+    for prop, instance, signal in REFUSED:
         fate = seen.get((prop, instance, signal))
         label = f"{prop} @ {instance} : {signal}"
-        if fate is None:
-            check(False, f"{label} -- no such triple")
-            continue
-        check(not fate["reached"] and
-              fate["code"] == "MULTI-SIGNAL-AGGREGATE",
-              f"{label} stays MULTI-SIGNAL-AGGREGATE")
-        check(bool(fate["witness"]),
-              f"{label} has a witness saying which member blocked it")
-        if blocker:
-            check(blocker in fate["witness"],
-                  f"{label} names `{blocker}', the blocking member, and not "
-                  f"merely the signal asked about")
-
-    # C: the cross-instance triples. Each property mentions one signal, and
-    # two of the three instances have nothing to do with it. reason_check
-    # cannot distinguish these from a landing; here they are pinned by
-    # `reached' rather than by the absent code.
+        check(fate is not None and fate["reached"] and fate["code"] is None and
+              fate["result"] == "full" and fate["round_trip"],
+              label + " is now complete with an exact fixed-layout inverse")
     for prop, instance, signal in REFUSED:
         for other in INSTANCES:
-            if other == instance:
-                continue
+            if other == instance: continue
             fate = seen.get((prop, other, signal))
-            check(fate is not None and not fate["reached"] and
-                  fate["code"] is None,
-                  f"{prop} @ {other} : {signal} -- no relation, no code")
-    check(len(seen) == len(REFUSED) * len(INSTANCES),
-          f"the corpus produces exactly {len(REFUSED) * len(INSTANCES)} "
-          f"triples (found {len(seen)})")
-
-    out = tempfile.mkdtemp(prefix="veval_m1_refused_")
+            check(fate is not None and not fate["reached"] and fate["code"] is None,
+                  f"{prop} @ {other} : {signal} -- no relation remains no relation")
+    check(len(seen) == len(REFUSED) * len(INSTANCES), "same original property/instance triples retained")
+    out = tempfile.mkdtemp(prefix="veval_fixed_layout_")
     try:
-        _, summary = run("test/tools/concat_refused_unit.sv",
-                         "concat_refused_unit", outDir=out)
-        # PLAN-2d reworded this summary and split the file it counts; the
-        # COUNTS are the same counts. `0 Tier-1' was `0 equivalent' and
-        # `5 Tier-2 not carried' was `5 notice(s)'.
-        check("0 Tier-1" in summary and "5 Tier-2 not carried" in summary,
-              "five Tier-2 entries and not one certified entry")
-        # Every notes file lives one level down, under `Tier2/' (ruling,
-        # Leiqi, 2026-08-05); the Tier-1 root holds the `_spec.sv' files.
-        product = slurp(os.path.join(out, "Tier2", "sink16_notes.md"))
-        for line in product.splitlines():
-            if "refused: MULTI-SIGNAL-AGGREGATE" not in line:
-                continue
-            check("[" in line,
-                  "the Tier-2 entry carries its witness into the notes: " +
-                  line.strip()[:100])
-        check("p_evl_in_bundle: assume" not in product and
-              "p_evl_in_bundle: assert" not in product,
-              "and asserts and assumes nothing")
-        check(not os.path.exists(os.path.join(out, "sink16_spec.sv")),
-              "and there is no .sv for a module with nothing to state")
+        _, summary = run("test/tools/concat_refused_unit.sv", "concat_refused_unit", outDir=out)
+        check("5 Tier-1" in summary and "0 Tier-2 not carried" in summary,
+              "only the five named complete sentences move to Tier-1")
+        for name, label, field in [("sink9", "p_evstart_mid", "d[4:2]"),
+                                   ("sink16", "p_exp_low", "d[11:8]"),
+                                   ("sink8", "p_csr", "d[3:0]")]:
+            text = slurp(os.path.join(out, name+"_spec.sv"))
+            check(label+": assume" in text and field in text,
+                  name+": actual printed field and assume-only role retained")
     finally:
         shutil.rmtree(out, ignore_errors=True)
 
@@ -446,12 +416,18 @@ def stability(record=False):
                 print("\n".join("    " + line for line in diff[:40]))
         headCounts = HEAD_COUNTS.search(before.get("### summary", ""))
         nowCounts = NOW_COUNTS.search(after.get("### summary", ""))
-        check(headCounts is not None and nowCounts is not None and
-              headCounts.groups() == nowCounts.groups(),
-              f"{top}: the split reworded the summary and changed none of "
-              f"its four counts "
+        expected_counts = headCounts.groups() if headCounts else None
+        if top == "partial_unit":
+            # Precisely one authorized printability change, not a new landing:
+            # p_exp's full monitor already existed, and now has a Tier-1 SVA.
+            check(expected_counts == ("2", "0", "1", "0"),
+                  "partial_unit original summary remains the frozen baseline")
+            expected_counts = ("3", "0", "0", "0")
+        check(nowCounts is not None and nowCounts.groups() == expected_counts,
+              f"{top}: only the named T16 p_exp printability change is allowed "
               f"({headCounts.groups() if headCounts else None} -> "
               f"{nowCounts.groups() if nowCounts else None})")
+
 
 
 def main():

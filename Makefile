@@ -266,15 +266,17 @@ test: build
 # This target does need them, and it stops at the first step when one is
 # missing -- a support table with a silently skipped column has reported a
 # number about a run nobody made (SPEC-generation-baseline D2).
+DEV_EVIDENCE ?= docs/report/evidence/generation-devcheck/current
 .PHONY: devcheck
 devcheck:
 	python3 scripts/devdeps.py verify --require-env \
-	    --evidence docs/report/evidence/generation-baseline/devcheck
+	    --evidence $(DEV_EVIDENCE)/dependencies
 	python3 test/tools/devdeps_check.py
 	python3 test/tools/sva_support_check.py
 	python3 test/tools/smt2_probe_check.py \
-	    --evidence docs/report/evidence/generation-baseline/U4
+	    --evidence $(DEV_EVIDENCE)/typed-converter
 	python3 test/tools/genbase_numbers_check.py
+	python3 test/tools/field_lowering_check.py --evidence $(DEV_EVIDENCE)/field-lowering
 
 # The evidence audit is a SEPARATE target, on purpose.
 #

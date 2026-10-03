@@ -41,8 +41,9 @@ VEVAL = os.path.join(ROOT, "build/veval")
 CORPORA = [
     ("test/tools/reason_unit.sv", "reason_unit", {
         ("p_whole", "u_whole", "wide"): (None, []),
+        # T16 knows this fixed layout; wide[1:0] really is absent.
         ("p_aggregate", "u_agg", "wide"):
-            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+            ("WIDTH-TYPE/read-outside", ["WIDTH-TYPE/read-outside"]),
         ("p_outside", "u_slice", "wide"):
             ("WIDTH-TYPE/read-outside", ["WIDTH-TYPE/read-outside"]),
         # A tied-off port mentions no parent signal, so no observation can
@@ -238,23 +239,23 @@ CORPORA = [
     # distinguishes them from landings by `reached'.
     ("test/tools/concat_refused_unit.sv", "concat_refused_unit", {
         ("p_inst_top", "u_slicemem", "inst"):
-            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+            (None, []),
         ("p_inst_top", "u_signext", "inst"): (None, []),
         ("p_inst_top", "u_pad", "inst"): (None, []),
         ("p_evstart_mid", "u_slicemem", "evstart"):
-            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+            (None, []),
         ("p_evstart_mid", "u_signext", "evstart"): (None, []),
         ("p_evstart_mid", "u_pad", "evstart"): (None, []),
         ("p_exp_low", "u_signext", "signed_exp_a"):
-            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+            (None, []),
         ("p_exp_low", "u_slicemem", "signed_exp_a"): (None, []),
         ("p_exp_low", "u_pad", "signed_exp_a"): (None, []),
         ("p_evl_in_bundle", "u_signext", "evl"):
-            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+            (None, []),
         ("p_evl_in_bundle", "u_slicemem", "evl"): (None, []),
         ("p_evl_in_bundle", "u_pad", "evl"): (None, []),
         ("p_csr", "u_pad", "csr_vstart"):
-            ("MULTI-SIGNAL-AGGREGATE", ["MULTI-SIGNAL-AGGREGATE"]),
+            (None, []),
         ("p_csr", "u_slicemem", "csr_vstart"): (None, []),
         ("p_csr", "u_signext", "csr_vstart"): (None, []),
     }),

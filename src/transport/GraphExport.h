@@ -64,6 +64,9 @@ struct DesignGraph {
         // an isolation run's list is empty BY CONFIGURATION rather than
         // because nothing arrived.
         std::string environmentProfile;
+        // Original constant input equalities from invar(), kept separately
+        // from authored/transported assumptions for consumer qualification.
+        std::vector<exprt> fixedBindings;
     };
 
     struct Edge {

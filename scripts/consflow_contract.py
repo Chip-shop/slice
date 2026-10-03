@@ -68,7 +68,7 @@ INPUT_ROLES = ("design", "harness", "product", "include")
 # compatible extension -- the two older kinds keep their meaning exactly, and
 # a consumer that does not know this one refuses it rather than guessing
 # (SPEC-lift D3).
-PREMISE_KINDS = ("derived", "transported-assume", "lifted-guarantee")
+PREMISE_KINDS = ("derived", "transported-assume", "lifted-guarantee", "environment-relation", "design-binding")
 
 # THE FOUR-WAY DISTINCTIONS spec §3.1 asks for. "Not provided" is not the
 # same fact as "explicitly none", and neither is "this generator could not
@@ -304,6 +304,9 @@ SIGNAL_FIELDS = [
     # null with `scalar: true' is complete; null on a vector is a gap and is
     # listed in unrecovered. A width is never turned into `[width-1:0]'.
     f("declared_range", "object", True),
+    f("declared_range.msb", "int"),
+    f("declared_range.lsb", "int"),
+    f("declared_range.source", "str", nonempty=True),
     f("original_type", "str", True),
     f("value_encoding", "str", nonempty=True),
     f("role", "str", nonempty=True),
@@ -587,6 +590,8 @@ LIFT_FIELDS = [
     f("schema", "str", enum=(LIFT_SCHEMA,)),
     f("run.id", "str", nonempty=True),
     f("run.manifest", "str", True),
+    f("run.log", "str", True),
+    f("run.attempt_roots", "array", True, item_kind="str"),
     f("run.design_under_study", "str", True),
     f("run.output_root", "str", True),
     f("run.versions", "object", True, free=True),
@@ -740,6 +745,17 @@ def _job_invariants(job):
             errors.append(_err(here + ".text",
                                "a lifted guarantee has to state what it "
                                "guarantees"))
+
+    for index, entry in enumerate(job["premises"]):
+        if entry["kind"] != "environment-relation":
+            continue
+        here = "premises[%d]" % index
+        if entry["scope"] != "compiled-with-product" or not entry["text"]:
+            errors.append(_err(here, "environment relation needs a compiled sentence and scope"))
+        if not re.fullmatch(r"env:[0-9a-f]{64}", entry.get("evidence_ref") or ""):
+            errors.append(_err(here + ".evidence_ref", "must name env:<64 hex> relation evidence"))
+        if entry["discharge_status"] not in ("checked-conditional", "assumed-conditional"):
+            errors.append(_err(here + ".discharge_status", "environment context must be checked-conditional or explicitly assumed-conditional"))
 
     names = [rung[0] for rung in job["engine"]["ladder"]]
     if len(set(names)) != len(names):

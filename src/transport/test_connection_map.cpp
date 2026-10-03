@@ -12,6 +12,13 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <util/arith_tools.h>
+#include <util/bitvector_expr.h>
+#include <util/bitvector_types.h>
+#include <util/namespace.h>
+#include <verilog/verilog_lowering.h>
+#include <util/simplify_expr.h>
+#include <util/symbol_table.h>
 
 #include "../frontend/ElaboratedDesign.h"
 #include "ConnectionMap.h"
@@ -190,6 +197,59 @@ void testLeafModule() {
     check(edges.empty(), "a leaf module has no edges");
 }
 
+// Original packed indices must lower to physical bit positions. Independent
+// known value 8'hA6 has bit2=1 and bits[4:2]=001 for every declaration below.
+void testPackedDirections() {
+    for (bool ascending : {false, true}) for (int low : {0, 8, -5}) {
+        const int high = low + 7;
+        const auto range = ascending ? std::to_string(low) + ":" + std::to_string(high)
+                                     : std::to_string(high) + ":" + std::to_string(low);
+        const int bit = ascending ? high - 2 : low + 2;
+        const int msb = ascending ? high - 4 : low + 4;
+        const int lsb = ascending ? high - 2 : low + 2;
+        const int plus = ascending ? high - 4 : low + 2;
+        const int minus = ascending ? high - 2 : low + 4;
+        const auto text = "module sink(input b,input[2:0] p,x,y); endmodule\n"
+            "module top(input[" + range + "] v); sink u(.b(v[" + std::to_string(bit) +
+            "]),.p(v[" + std::to_string(msb) + ":" + std::to_string(lsb) +
+            "]),.x(v[" + std::to_string(plus) + " +:3]),.y(v[" +
+            std::to_string(minus) + " -:3])); endmodule";
+        const auto edges = sigmaOf("packed_direction", text, "top");
+        for (const auto& name : {".b", ".p", ".x", ".y"}) {
+            const auto* binding = edges.empty() ? nullptr : findBinding(edges[0], name);
+            symbol_tablet symbols;
+            namespacet ns(symbols);
+            exprt expression = binding ? binding->parentExpr : nil_exprt{};
+            std::cout << "raw packed " << range << " " << name << "\n"
+                      << expression.pretty() << "\n";
+            expression = verilog_lowering(expression);
+            const auto substitute = [&](auto&& self, exprt& value) -> void {
+                if (value.id() == ID_symbol) {
+                    value = from_integer(0xA6, value.type());
+                    return;
+                }
+                for (auto& operand : value.operands()) self(self, operand);
+            };
+            substitute(substitute, expression);
+            expression = simplify_expr(expression, ns);
+            const auto value = expression.type().id() == ID_bool
+                ? std::optional<mp_integer>{expression.is_true() ? 1 : 0}
+                : numeric_cast<mp_integer>(expression);
+            check(value == mp_integer{1},
+                  "packed " + range + " " + name +
+                  " Verilog-lowered A6 gives " + (std::string(name) == ".b" ? "1'b1" : "3'b001"));
+        }
+        const auto illegal = ascending ? std::to_string(high - 2) + ":" + std::to_string(high - 4)
+                                       : std::to_string(low + 2) + ":" + std::to_string(low + 4);
+        bool rejected = false;
+        try {
+            sigmaOf("packed_illegal", "module top(input[" + range +
+                    "] v,output[2:0] o); assign o=v[" + illegal + "]; endmodule", "top");
+        } catch (const std::runtime_error&) { rejected = true; }
+        check(rejected, "packed " + range + " reversed part-select rejected");
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -197,6 +257,7 @@ int main() {
     testBindingKinds();
     testParentSymbols();
     testLeafModule();
+    testPackedDirections();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

@@ -374,7 +374,6 @@ void foldSymEvalPremiseTiers(
             landing.emplace(proofKey(transport.instance, transport.property),
                             &transport);
         const auto key = proofKey(transport.instance, transport.property);
-        if (report.premiseTier.count(key) == 0) continue;
         for (const auto& edge : transport.flowEdges)
             if (edge.kind == "symeval" && !edge.record.empty())
                 destinations[edge.record].push_back(&transport);
@@ -392,8 +391,16 @@ void foldSymEvalPremiseTiers(
                                         antecedent.property);
         auto source = landing.find(sourceKey);
         if (source == landing.end()) {
-            antecedent.role = "assert";
-            antecedent.status = "unknown";
+            if (entry.schema == "consflow-symeval/3" &&
+                antecedent.role == "authored-root-assume") {
+                antecedent.status = kHostPromise;
+                antecedent.tier = kConditionalGranted;
+                return antecedent.tier;
+            }
+            const bool authored = entry.schema == "consflow-symeval/3" &&
+                (antecedent.role == "assume" || antecedent.role == "authored-assume");
+            antecedent.role = authored ? "authored-assume" : "assert";
+            antecedent.status = authored ? "assume-only" : "unknown";
             antecedent.tier = kConditionalUndecided;
             return antecedent.tier;
         }
@@ -470,6 +477,29 @@ void foldSymEvalPremiseTiers(
             const auto contribution = settleAntecedent(*found->second);
             for (const auto* row : rows) {
                 const auto key = proofKey(row->instance, row->property);
+                if (found->second->schema == "consflow-symeval/3" &&
+                    usableAsAssumption(*row)) {
+                    auto debt = report.records.find(key);
+                    if (debt != report.records.end()) {
+                        const auto& antecedent = found->second->antecedent;
+                        const auto classification = contribution == kConditionalRefuted ? kRefuted
+                            : contribution == kConditionalUndecided ? kUndecided
+                            : antecedent.status == kProved ? kProved : kHostPromise;
+                        if (debt->second.classification != classification) {
+                            debt->second.classification = classification;
+                            changed = true;
+                        }
+                        if (classification != kHostPromise) {
+                            debt->second.discharge = {{
+                                antecedent.instance.empty()
+                                    ? found->second->sourceProperty.substr(0, found->second->sourceProperty.rfind('.'))
+                                    : antecedent.instance,
+                                antecedent.status,
+                                "original source dependency; typed AP equivalence is not a hardware proof",
+                                antecedent.property}};
+                        }
+                    }
+                }
                 auto tier = report.premiseTier.find(key);
                 if (tier == report.premiseTier.end()) continue;
                 const auto folded = weakerTier(tier->second, contribution);
@@ -478,7 +508,31 @@ void foldSymEvalPremiseTiers(
                 changed = true;
             }
         }
+        // A /3 assumed field landing carries its source debt into every
+        // actual assertion consumer, even though the premise has no verdict
+        // tier of its own. Keep /2's settled behavior unchanged.
+        for (const auto& consumer : transports) {
+            const auto key = proofKey(consumer.instance, consumer.property);
+            auto tier = report.premiseTier.find(key);
+            if (tier == report.premiseTier.end()) continue;
+            for (const auto& [id, rows] : destinations) {
+                const auto relation = record.find(id);
+                if (relation == record.end() || relation->second->schema != "consflow-symeval/3") continue;
+                for (const auto* premise : rows) {
+                    if (premise->instance != consumer.instance || !usableAsAssumption(*premise)) continue;
+                    const auto folded = weakerTier(tier->second, relation->second->antecedent.tier);
+                    if (folded != tier->second) { tier->second = folded; changed = true; }
+                }
+            }
+        }
         if (!changed) break;
+    }
+    report.proved = report.refuted = report.undecided = report.hostPromise = 0;
+    for (const auto& [key, debt] : report.records) {
+        if (debt.classification == kProved) ++report.proved;
+        else if (debt.classification == kRefuted) ++report.refuted;
+        else if (debt.classification == kUndecided) ++report.undecided;
+        else ++report.hostPromise;
     }
 
     // Re-read each edge once from the fixed point so symeval.json names the

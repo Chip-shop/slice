@@ -1,4 +1,5 @@
 #include "SymbolicEvaluator.h"
+#include "../profile/GenerationProfile.h"
 
 #include "../frontend/ElaboratedDesign.h"
 #include "../transport/ConnectionMap.h"
@@ -251,8 +252,9 @@ public:
             }
         }
         cone.cells = cells.size();
-        cone.sequential = containsNextSymbol(system.trans_expr.trans(),
-                                             request.coneOutput);
+        profile::Measure transTimer("legacy.trans-classification");
+        cone.sequential = containsNextSymbol(system.trans_expr.trans(), request.coneOutput);
+        transTimer.stop();
         std::ostringstream material;
         material << edge.module << '\n';
         for (const auto& cell : cells) material << cell << '\n';
@@ -485,6 +487,7 @@ public:
         const auto smt = directory / (stem + ".smt2");
         const auto answer = directory / (stem + ".result.txt");
         {
+            profile::Measure encodeTimer("legacy.query-encode");
             std::ofstream out(smt);
             if (!out) throw std::runtime_error("cannot write symeval obligation " +
                                                smt.string());
@@ -510,7 +513,9 @@ public:
         const auto command = "cvc5 --lang smt2 --tlimit=" +
             std::to_string(milliseconds) + " " + shellQuote(smt.string()) +
             " > " + shellQuote(answer.string()) + " 2>&1";
+        profile::Measure solverTimer("legacy.query-solver");
         std::system(command.c_str());
+        solverTimer.stop();
         std::ifstream result(answer);
         std::string line;
         std::string verdict;
@@ -562,7 +567,9 @@ Record evaluate(const Cone& cone, const Request& request, const Options& options
         record.reason = "symeval: cone over cap";
         return record;
     }
+    profile::Measure evaluationTimer("legacy.cone-evaluate");
     const auto result = ConeEvaluator(request).evaluate(cone);
+    evaluationTimer.stop();
     if (!result.complete) {
         record.status = "partial";
         record.reason = result.reason;
@@ -629,7 +636,10 @@ void writeMapping(std::ostream& out, const Mapping& mapping) {
 
 Record evaluateEdge(const transition_systemt& system, const transport::InstanceEdge& edge,
                     const Request& request, const Options& options) {
-    return evaluate(ConeExtractor(system).fromEdge(edge, request), request, options);
+    profile::Measure extraction("legacy.cone-extract");
+    const auto cone = ConeExtractor(system).fromEdge(edge, request);
+    extraction.stop();
+    return evaluate(cone, request, options);
 }
 
 Record standalone(const transition_systemt& system, const std::string& module,
@@ -784,7 +794,7 @@ std::string writeRecords(const std::vector<Record>& records) {
         else out << "\"" << jsonEscape(record.obligation.witness) << "\"";
         out << "},\n"
             << "    \"reason\": \"" << jsonEscape(record.reason) << "\",\n"
-            << "    \"schema\": \"consflow-symeval/2\",\n"
+            << "    \"schema\": \"" << jsonEscape(record.schema) << "\",\n"
             << "    \"source_property\": \""
             << jsonEscape(record.sourceProperty) << "\",\n"
             << "    \"source_text\": \"" << jsonEscape(record.sourceText)
@@ -808,11 +818,16 @@ std::string writeRecords(const std::vector<Record>& records) {
             if (y != 0) out << ", ";
             out << "\"" << jsonEscape(record.y[y]) << "\"";
         }
-        out << "]\n  }" << (i + 1 == records.size() ? "\n" : ",\n");
+        out << "]";
+        if (!record.fieldEvidence.empty())
+            out << ",\n    \"field\": " << record.fieldEvidence;
+        out << "\n  }" << (i + 1 == records.size() ? "\n" : ",\n");
     }
     out << "]\n";
     return out.str();
 }
+
+std::string evidenceDigest(const std::string& text) { return sha256(text); }
 
 }  // namespace symbolic
 }  // namespace veval

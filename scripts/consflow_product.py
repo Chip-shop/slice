@@ -24,6 +24,7 @@ and it does not decide whether the property holds.
 """
 
 import hashlib
+import json
 import os
 import re
 
@@ -162,6 +163,9 @@ def parse_product(path, checkpoint=None):
             # bound to the sentence actually compiled, rather than to a
             # comment a human would have to read.
             "guarantee": comment_field(block, "guarantee"),
+            "environment_relation": comment_field(block, "environment-relation"),
+            "design_binding": (json.loads(comment_field(block, "design-binding"))
+                               if comment_field(block, "design-binding") else None),
         })
         comments = []
     return head, entries
@@ -210,6 +214,70 @@ def clock_model_of(entry, assumes):
 
 def sha256_text(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def design_binding_ref(binding):
+    if not binding:
+        return None
+    return "design-binding:" + sha256_text(json.dumps(binding, sort_keys=True, separators=(",", ":")))
+
+
+def check_design_binding(stated, landing):
+    """Check the actual sentence against the original typed input equality.
+
+    Graph fixed_bindings are the frontend's original invar port relations,
+    not property-derived promises. The finite checker independently parses
+    the printed constraint; a name/comment or self-hash cannot establish it.
+    """
+    import local_contracts as relations
+    binding = stated.get("design_binding") or {}
+    if (binding.get("schema") != "consflow-design-binding/1" or
+            binding.get("instance") != landing.get("instance") or
+            binding.get("module") != landing.get("module") or
+            binding.get("relation") not in landing.get("fixed_bindings", [])):
+        return False, "design binding has no matching original instance input equality"
+    equality = binding["relation"]
+    expected_id = "Verilog::$root." + binding["instance"] + "." + binding.get("port", "")
+    if (equality.get("id") != "=" or len(equality.get("sub", [])) != 2 or
+            relations.identifier(equality["sub"][0]) != expected_id):
+        return False, "design binding does not identify the exact input port"
+    try:
+        r = relations.Relations({"format": "veval-transport-certificate/1",
+                                 "evidence": {"equalities": [equality]}})
+        # All RHS dimensions must be constants. A computed/open relation is
+        # not promoted to a fixed design fact by this interface.
+        if any(bit[0] != "$constant" for bit in r.bits(equality["sub"][1])):
+            return False, "design binding is not a constant input relation"
+        # The only fixed-fact sentence is whole-input == a defined integer
+        # literal. Handle SV's unsized decimal (at least signed 32 bits)
+        # separately from sized literals, including comparison extension.
+        match = re.fullmatch(r"\s*%s\s*==\s*(-?\d+|\d+'[sS]?[bBhHdD][0-9a-fA-F_]+)\s*" %
+                             re.escape(binding["port"]), stated["text"])
+        if not match:
+            return False, "design binding sentence is outside whole-port constant equality grammar"
+        literal = match.group(1)
+        lhs = r.bits(equality["sub"][1]); lhs_width = len(lhs)
+        lhs_value = sum(bit[1] << i for i, bit in enumerate(lhs))
+        lhs_signed = relations.typename(equality["sub"][0])["id"] == "signedbv"
+        if "'" in literal:
+            sized = re.fullmatch(r"(\d+)'([sS]?)([bBhHdD])([0-9a-fA-F_]+)", literal)
+            rhs_width = int(sized.group(1)); rhs_signed = bool(sized.group(2))
+            rhs_value = int(sized.group(4).replace("_", ""), {"b": 2, "h": 16, "d": 10}[sized.group(3).lower()])
+        else:
+            rhs_value = int(literal); rhs_width = max(32, rhs_value.bit_length() + 1); rhs_signed = True
+        if not lhs_width or not rhs_width:
+            return False, "design binding has unresolved literal/port width"
+        rhs_value %= 1 << rhs_width
+        if lhs_signed and rhs_signed:
+            if lhs_value & (1 << (lhs_width - 1)):
+                lhs_value -= 1 << lhs_width
+            if rhs_value & (1 << (rhs_width - 1)):
+                rhs_value -= 1 << rhs_width
+        if lhs_value != rhs_value:
+            return False, "compiled design binding contradicts original constant equality"
+    except (relations.Unsupported, ValueError, KeyError) as exc:
+        return False, "design binding check unsupported: %s" % exc
+    return True, None
 
 
 def manifest(path, checkpoint=None):
@@ -280,6 +348,8 @@ def manifest(path, checkpoint=None):
             "clock": entry["clock"],
             "clock_edge": entry["clock_edge"],
             "guarantee": entry["guarantee"],
+            "environment_relation": entry["environment_relation"],
+            "design_binding": entry["design_binding"],
         } for label, entry in assumes.items()},
         # The assumes that are lifted guarantees, by label. They are compiled
         # like any other assume; what distinguishes them is that the file
@@ -402,7 +472,9 @@ def _premise_errors(job, manifest_of_product, row):
     # The transported set excludes the lifted ones: a guarantee is not an
     # assume the boundary transported here, and counting it in that set
     # would make every Job carrying one look wrong.
-    lifted_labels = set(manifest_of_product.get("lifted_assumes") or {})
+    environment_labels = {label for label, p in manifest_of_product["assumes"].items() if p.get("environment_relation")}
+    fixed_labels = {label for label, p in manifest_of_product["assumes"].items() if p.get("design_binding")}
+    lifted_labels = set(manifest_of_product.get("lifted_assumes") or {}) | environment_labels | fixed_labels
     compiled = [name for name in manifest_of_product["compiled_assumes"]
                 if name not in lifted_labels]
     named = set(row["premises"])
@@ -419,7 +491,20 @@ def _premise_errors(job, manifest_of_product, row):
     if len(set(names)) != len(names):
         errors.append({"path": "premises",
                        "reason": "a transported premise is carried more than "
-                                 "once: %s" % sorted(names)})
+                                   "once: %s" % sorted(names)})
+
+    fixed = [p for p in job["premises"] if p["kind"] == "design-binding"]
+    if {p.get("label") for p in fixed} != fixed_labels or len(fixed) != len(fixed_labels):
+        errors.append({"path": "premises", "reason": "design binding premise set differs from actual product"})
+    for entry in fixed:
+        stated = manifest_of_product["assumes"].get(entry.get("label"), {})
+        expected = design_binding_ref(stated.get("design_binding"))
+        for field, value in (("text", stated.get("text")), ("clock", stated.get("clock")),
+                             ("clock_edge", stated.get("clock_edge")), ("source_entry", None),
+                             ("scope", "derived-from-design"), ("evidence_ref", expected)):
+            if entry.get(field) != value:
+                errors.append({"path": "premises[%s].%s" % (entry.get("label"), field),
+                               "reason": "design binding differs from compiled product"})
 
     # LIFTED GUARANTEES ARE COMPILED ASSUMES TOO, and they are checked
     # against the file that carries them: the label has to be there, the
@@ -457,6 +542,18 @@ def _premise_errors(job, manifest_of_product, row):
                 "path": "premises",
                 "reason": "the product compiles a lifted guarantee %r that "
                           "the Job does not carry" % label})
+
+    environment = [p for p in job["premises"] if p["kind"] == "environment-relation"]
+    if sorted(p["label"] for p in environment) != sorted(environment_labels):
+        errors.append({"path": "premises", "reason": "environment relation set differs from compiled product"})
+    for entry in environment:
+        label = entry.get("label")
+        stated = manifest_of_product["assumes"].get(label) or {}
+        for field in ("text", "clock", "clock_edge", "source_entry", "discharge_status", "route", "arrival"):
+            if entry.get(field) != stated.get(field):
+                errors.append({"path": "premises[%s].%s" % (label, field), "reason": "environment relation differs from compiled product"})
+        if entry.get("evidence_ref") != stated.get("environment_relation"):
+            errors.append({"path": "premises[%s].evidence_ref" % label, "reason": "environment relation evidence differs from compiled product"})
 
     by_label = {}
     for entry in carried:
@@ -519,6 +616,11 @@ def verified_premises(manifest_of_product, label):
             continue
         entry = {"kind": "transported-assume"}
         entry.update(stated)
+        if stated.get("design_binding"):
+            entry.update(kind="design-binding", scope="derived-from-design",
+                         evidence_ref=design_binding_ref(stated["design_binding"]))
+            out.append(entry)
+            continue
         entry["scope"] = ("named-by-target" if name in named
                           else "compiled-with-product")
         # A LIFTED GUARANTEE IS NOT A TRANSPORTED ASSUME. Both are compiled,
@@ -529,6 +631,10 @@ def verified_premises(manifest_of_product, label):
             entry["kind"] = "lifted-guarantee"
             entry["scope"] = "compiled-with-product"
             entry["evidence_ref"] = stated["guarantee"]
+        if stated.get("environment_relation"):
+            entry["kind"] = "environment-relation"
+            entry["scope"] = "compiled-with-product"
+            entry["evidence_ref"] = stated["environment_relation"]
         out.append(entry)
     return out
 

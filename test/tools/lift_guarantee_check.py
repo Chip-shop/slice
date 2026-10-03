@@ -499,14 +499,14 @@ def main():
         # CONTROLLED: an attempt that agrees with its own product and still
         # does not stand in the source environment.
         for what, edit, expect in (
-                ("a premise the source states that this attempt never "
+                ("premise metadata falsely omits a premise the product actually "
                  "compiled",
                  lambda d: d.update({"premises": d["premises"][:1],
                                      "product": dict(
                                          d["product"],
                                          verified_premises=d["product"]
                                          ["verified_premises"][:1])}),
-                 "was not compiled by this attempt"),
+                 "actually compiled product premise set differs"),
                 ("a reset contract the product it compiled does not state",
                  lambda d: d.update({"__reset": {
                      "kind": "reset-contract", "source_entry": "nowhere.a_x",
@@ -783,6 +783,16 @@ def main():
               "decoder_reach_unit transports: %s" % done.stderr[-90:])
         records = lift.symeval_records(os.path.join(decoder, "log"))
         check(records, "and the run wrote symeval records: %d" % len(records))
+        # This section exercises the legacy /2 reverse-mapping contract.
+        # /3 exact field pairs explicitly refuse reverse lift.
+        field = [r for r in records if r.get("schema") == "consflow-symeval/3" and r["status"] == "full"]
+        if field:
+            got, reasons = lift.symeval_relation(field, field[0]["instance"], field[0]["target_text"])
+            check(got is not None and got["id"] == field[0]["id"] and
+                  any("/3 field reverse lift" in r for r in reasons),
+                  "actual /3 record refuses reverse lift without /2 fallback")
+        all_records = records
+        records = [r for r in records if r.get("schema") == "consflow-symeval/2"]
         good = [r for r in records if r["status"] == "full"]
         check(good, "one of them is a full landing: %s"
               % [r["id"] for r in good])
@@ -791,10 +801,44 @@ def main():
         # (review lift-v2 R4.1).
         proved_sentence = good[0]["target_text"]
         relation, why = lift.symeval_relation(
-            records, good[0]["instance"], proved_sentence)
+            all_records, good[0]["instance"], proved_sentence)
         check(relation is not None and not why,
               "the two-way direction rule accepts the pair it was checked "
               "on: %s" % (why or "no reason against it"))
+        check(relation.get("schema") == "consflow-symeval/2" and
+              relation["id"] == good[0]["id"],
+              "mixed actual ledger selects the independent /2 record schema and id")
+        # CONTROLLED ordering-only collision: the /3 record is not offered
+        # as a proof. Both orders must select the same original native /2
+        # evidence and fully validate its own exact pair/direction/context.
+        collision = copy.deepcopy(field[0])
+        collision.update({"id": "field:controlled-same-pair",
+                          "instance": good[0]["instance"],
+                          "source_property": good[0]["source_property"],
+                          "source_text": good[0]["source_text"],
+                          "target_text": good[0]["target_text"]})
+        for ordered in ([collision, good[0]], [good[0], collision]):
+            chosen, reasons = lift.symeval_relation(
+                ordered, good[0]["instance"], proved_sentence,
+                requested_schema="consflow-symeval/2")
+            check(not reasons and chosen["schema"] == "consflow-symeval/2" and
+                  chosen["id"] == good[0]["id"],
+                  "same exact pair in either record order selects checked /2 identity")
+        chosen, reasons = lift.symeval_relation(
+            [collision, good[0]], good[0]["instance"], proved_sentence,
+            requested_schema="consflow-symeval/3")
+        check(chosen["id"] == collision["id"] and
+              any("/3 field reverse lift" in r for r in reasons),
+              "an explicit /3 reverse request refuses despite independent /2 evidence")
+        for spoiled, sentence in ((None, proved_sentence),
+                                  (dict(good[0], obligation={"status": "unknown"}), proved_sentence),
+                                  (dict(good[0], target_text="always (1)"), proved_sentence)):
+            choices = [collision] + ([spoiled] if spoiled else [])
+            chosen, reasons = lift.symeval_relation(
+                choices, good[0]["instance"], sentence,
+                requested_schema="consflow-symeval/2")
+            check(bool(reasons),
+                  "only /3, invalid /2 or different exact sentence supplies no reverse authorization")
         check(relation["obligation"]["status"] == "proved" and
               relation["obligation"]["engine"] == "cvc5",
               "because the obligation was discharged by %s"
