@@ -1176,6 +1176,19 @@ def write_sby(cell_dir: Path, module: str, read_design: str, stage,
     # with an invented value would be a policy this file made up. Every
     # existing caller passes an integer, so their .sby text is unchanged.
     timeout_line = "" if wall_limit_s is None else "timeout %d\n" % wall_limit_s
+    # Pure mux feedback represents a same-frame design relation. Convert only
+    # actual standard SCC members, inside this supervised task and its budget.
+    # The helper dispatches an empty script for an acyclic graph; full snapshots
+    # and strict readback are needed only when there are actual cycle cells.
+    if not re.fullmatch(r"/[A-Za-z0-9_./+\-]+", sys.executable):
+        raise Unsupported("unsupported interpreter path for Yosys relation handoff")
+    relation_script = (
+        "select -assert-none a:veval_relation_component\n"
+        "scc -set_attr veval_relation_component {} -select\n"
+        "select -write veval_relation-members.txt\n"
+        "select *\n"
+        "exec -expect-return 0 -- %s -E relational_mux.py dispatch\n"
+        "script veval_relation-handoff.ys\n" % sys.executable)
     path.write_text(
         "[options]\n"
         "mode %s\n"
@@ -1186,10 +1199,16 @@ def write_sby(cell_dir: Path, module: str, read_design: str, stage,
         "[script]\n"
         "%s\n"
         "read_verilog -sv -formal -noautowire top.v\n"
-        "prep -top %s -flatten\n\n"
+        "prep -top %s -flatten\n"
+        "%s\n"
         "[files]\n"
-        "%s\n" % (mode, depth, timeout_line, engines, read_design, module,
-                   cell_dir / "top.v")
+        "%s\n"
+        "relational_mux.py %s\n"
+        "observation_binding.py %s\n" % (
+            mode, depth, timeout_line, engines, read_design, module,
+            relation_script, cell_dir / "top.v",
+            Path(__file__).with_name("relational_mux.py"),
+            Path(__file__).with_name("observation_binding.py"))
     )
     return path
 
@@ -1575,6 +1594,11 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
         "traces": sorted(str(p) for p in work.rglob("*.vcd")),
     }
     record.update(parse_time_file(time_path))
+    relation_audit = work / "src" / "veval_relation-audit.json"
+    if relation_audit.is_file():
+        record["internal_design_relations"] = json.loads(relation_audit.read_text())
+        record["internal_design_relations"]["audit_ref"] = {
+            "path": str(relation_audit), "sha256": sha256(relation_audit)}
     return record
 
 
@@ -2086,6 +2110,12 @@ def cell(args) -> int:
             break
         stage_record = run_stage(cell_dir, product["module"], read_design, stage, request)
         record["stages"].append(stage_record)
+        relations = stage_record.get("internal_design_relations", {})
+        if relations.get("status") == "checked":
+            # Only actual newly declared wires are gadgets. The original mux
+            # output retains its RTL identity despite being relationally driven.
+            record["wrapper"]["generated"] = sorted(set(
+                record["wrapper"]["generated"] + relations["generated_wire_names"]))
         atomic_json(record_path, record)
         # NOTHING FROM THIS RUNG MAY STILL BE RUNNING WHEN THE NEXT ONE
         # STARTS ("已定的事" 5, plan: `survivors == []' 才允许下一阶段). A
