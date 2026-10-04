@@ -4,7 +4,7 @@
     "name": "sby",
     "method": "smtbmc",
     "solver": "boolector",
-    "ladder": [["prove_d5", "prove", 5, null]]
+    "ladder": [["prove_d5", "prove", 5, null], ["prove_d10", "prove", 10, null], ["prove_d20", "prove", 20, null]]
   },
   "generation": {"symeval_cone_cap": 2000, "symeval_timeout": 60},
   "reserve_gb": 30,
@@ -14,7 +14,7 @@
     "local": {"timeout_s": 60, "memory_gb": 32},
     "retry": {"timeout_s": 600, "memory_gb": 128},
     "direct": {"timeout_s": 3600, "memory_gb": 190},
-    "replay": {"timeout_s": 60, "memory_gb": 32, "stage_timeout_s": 14400},
+    "replay": {"timeout_s": 600, "memory_gb": 128, "stage_timeout_s": 14400},
     "qualification": {"timeout_s": 1800, "memory_gb": 32, "read_cap_s": 60}
   },
   "designs": [
@@ -30,7 +30,7 @@
       "spec": "benchmark/coral-npu/spec/rvvcore_spec.sv",
       "sources": ["benchmark/coral-npu/spec/rvvcore_spec.sv", "benchmark/coral-npu/netlist/design.v"],
       "design": ["benchmark/coral-npu/netlist/design.v"], "includes": [],
-      "generation": {"timeout_s": 600, "memory_gb": 32}
+      "generation": {"timeout_s": 1200, "memory_gb": 32}
     },
     {
       "name": "PLENA_full", "top": "plena_spec", "root_instance": "plena_spec.u_plena",

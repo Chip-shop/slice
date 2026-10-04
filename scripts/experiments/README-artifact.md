@@ -35,12 +35,26 @@ paths; the entry point rejects them before launching a long experiment.
 Edit a **copy** of the config before `init` to change budgets, engine or designs.
 The defaults are an experiment protocol, not a restriction in the tool: local
 60 s / 32 GiB; one optional 600 s / 128 GiB retry after an actual attempt budget
-timeout; direct 3600 s / 190 GiB. Set `budgets.retry` to `null` to disable retry.
-Generation, preparation, source qualification and replay have separate caps.
+timeout; direct 3600 s / 190 GiB; replay **600 s / 128 GiB per ancestor attempt**.
+Set `budgets.retry` to `null` to disable retry. Coral generation has a 1200 s /
+32 GiB cap. Generation, preparation, source qualification and replay have
+separate caps; the replay batch cap remains 14400 s, so an unfinished batch
+is not a completed E4 result even if individual ancestor attempts finished.
 The 30 GiB host reserve is also explicit and editable. Memory limits are
 per-process `RLIMIT_AS`, **not** a hard sum over the process tree. The runner
 records sampled descendant RSS and stops when available memory falls below the
 reserve; shared pages can be double-counted and sampling can miss short peaks.
+
+The default proof ladder is **`prove_d5` → `prove_d10` → `prove_d20`**, using
+SBY `smtbmc boolector` in every arm, including replay. All three rungs share
+the **single attempt budget**, including setup; a rung does not restart the
+60/600/3600 s clock. An inconclusive rung proceeds to the next depth after
+cleanup. A rung reporting PASS, FAIL or ERROR stops the ladder; FAIL is
+published as a refutation only after the premise audit passes. Stage caps
+are `null`: an earlier rung may use all remaining time, in which case
+later rungs are explicitly not started. Exhausting the configured depths
+without a decision is not itself a timeout and does not trigger a retry.
+PDR is not part of this protocol; testing it requires a separate method Job.
 
 ## Start a new run
 
@@ -59,6 +73,28 @@ one design with `--design tiny-tpu`; repeat `--design` for several. Omit it for
 all configured designs. The output directory must be new. Tool directories are
 explicit so that, for example, OSS CAD Suite's cvc5 wrapper cannot silently
 replace the cvc5 used for generation.
+
+Release **`isca-eval-20261004-v1`** includes the runner and the protocol above.
+The older `isca-eval-20261003-v1` tag predates the runner. On the development
+host, use both explicit directories:
+
+```bash
+python3 scripts/run_evaluation.py init \
+  --out /absolute/path/to/runs/experiment-01 \
+  --config config/evaluation-isca.json \
+  --oss-cad-bin /home/magna/.local/oss-cad-suite/bin \
+  --tool-dir /usr/local/bin
+```
+
+This selects generation cvc5 **1.2.0**, SBY **v0.53-1-gb47d282**, Yosys
+**0.53+81 (c21cd300a)** and Boolector **3.2.4**. T17's frozen
+`checkpoint2-freeze-v3/external-tool-identities.json` records `/usr/local/bin/cvc5`
+(SHA-256 `fae0038f9cbd1be5f5b32ff74a016b202fb6a2253374fc2e84451f9aa1af6261`).
+The OSS cvc5 **1.0.1-dev.2.77d0bec48** was used in the later evaluation
+readiness runs, not that T17 freeze. This new release uses the T17 cvc5 identity;
+historical measurements using the other version are not interchangeable.
+On another host, substitute the installation directories of those same tools;
+inspect the recorded `manifest.json` paths, versions and hashes before `prepare`.
 
 A formal artifact run should use a clean, committed checkout and a release tag.
 `--allow-dirty` is available for development and marks that fact in the manifest;
@@ -111,8 +147,12 @@ measurement; its duplicated targets are not free reuse of local-arm results.
 An adapter returning `error`/`unsupported` is a measured result, not a runner
 crash or a proof. It is retained without automatic retry. A bounded clean result
 is never promoted to `proved`. The retry rule uses the adapter's actual timeout
-classification, not an arbitrary outer command deadline. Changing budgets after
-initialization requires a new run and produces new Job identities.
+classification (`adapter-timeout` or `budget-exhausted`), including a
+`bounded-clean` result with explicit total-budget exhaustion. A generic helper
+`timeout` without that evidence is not enough: it may only mean individual rung
+caps expired. An arbitrary outer command deadline is not a solver timeout.
+Changing budgets after initialization requires a new run and produces new
+Job identities.
 
 ## Interrupt and resume
 
@@ -196,3 +236,7 @@ The second command uses the repository's provenance-bearing `discharge_unit`
 corpus, extracted by the existing unit helper. It runs real engines in a fresh
 temporary directory, tests resume and hash rejection, and does not run any chip
 benchmark. Missing tools fail the check rather than being reported as a pass.
+The integration check explicitly selects `OSS_CAD_BIN` (default
+`~/.local/oss-cad-suite/bin`) and `CONSFLOW_CVC5_BIN` (default `/usr/local/bin`),
+matching the release tools above on the development host. These environment
+variables accept installation directories for reproduction on another host.

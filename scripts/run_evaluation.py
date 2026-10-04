@@ -572,8 +572,13 @@ def result_in(directory, job_ref, tools=None):
 
 
 def hit_budget(result):
-    return (result['outcome'] == 'completed' and result['verdict'] == 'unknown'
-            and (result.get('verdict_reason') == 'timeout' or result.get('reason', {}).get('code') == 'budget-exhausted'))
+    # A completed prefix survives an attempt timeout as bounded-clean. Only
+    # explicit total-budget evidence qualifies: generic helper TIMEOUT can
+    # mean that individual rung caps expired while attempt time remained.
+    return (result['outcome'] == 'completed'
+            and result['verdict'] in ('unknown', 'bounded-clean')
+            and ((result.get('reason') or {}).get('code') == 'budget-exhausted'
+                 or (result.get('evidence') or {}).get('status_token') == 'adapter-timeout'))
 
 
 def solve(run, arm, max_jobs=None):

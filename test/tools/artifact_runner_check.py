@@ -31,9 +31,33 @@ class RunnerChecks(unittest.TestCase):
     def test_only_budget_timeout_retries(self):
         for verdict in ('proved', 'refuted', 'bounded-clean', 'unknown', None):
             for outcome in ('completed', 'error', 'unsupported', 'not-run'):
+                for marker in (dict(reason={'code': 'budget-exhausted'}),
+                               dict(evidence={'status_token': 'adapter-timeout'})):
+                    r = dict(outcome=outcome, verdict=verdict, **marker)
+                    self.assertEqual(runner.hit_budget(r), outcome == 'completed'
+                                     and verdict in ('unknown', 'bounded-clean'))
+                # An unqualified timeout message alone is not total-budget evidence.
                 r = dict(outcome=outcome, verdict=verdict, verdict_reason='timeout')
-                self.assertEqual(runner.hit_budget(r), outcome == 'completed' and verdict == 'unknown')
+                self.assertFalse(runner.hit_budget(r))
         self.assertFalse(runner.hit_budget(dict(outcome='completed', verdict='unknown', verdict_reason='inconclusive')))
+
+    def test_adapter_prefix_timeout_and_stage_cap_are_distinct(self):
+        from engines.raw import RawOutcome
+        from engines.verdict import decide_sby
+        # Controlled backend records exercise the public verdict mapper; these
+        # are not hardware results or experiment evidence.
+        for prefix in (False, True):
+            stages = [dict(stage='prove_d5', mode='prove', depth=5, status='TIMEOUT',
+                           engine_detail={'basecase_completed': prefix})]
+            for token in ('timeout', 'adapter-timeout', 'unknown-after-escalation'):
+                decision = decide_sby(RawOutcome(status=token, extra={'stage_records': stages}), 'sby')
+                result = dict(outcome=decision.outcome, verdict=decision.verdict,
+                              verdict_reason=decision.verdict_reason,
+                              evidence={'status_token': decision.status_token})
+                before = copy.deepcopy(result)
+                self.assertEqual(decision.verdict, 'bounded-clean' if prefix else 'unknown')
+                self.assertEqual(runner.hit_budget(result), token == 'adapter-timeout')
+                self.assertEqual(result, before, 'retry eligibility changed the original verdict')
 
     def test_unsafe_native_paths_rejected(self):
         for path in ('/tmp/space here', '/tmp/a;id', '/tmp/$(id)', '/tmp/`id`'):
@@ -131,7 +155,10 @@ def integration():
                 raise AssertionError('command failed: %s\n%s\n%s' % (cmd, result.stderr, logs))
             return result
 
-        cli('init', '--config', path, '--out', out, '--allow-dirty', '--tool-dir', '/usr/local/bin')
+        oss = Path(os.environ.get('OSS_CAD_BIN', '~/.local/oss-cad-suite/bin')).expanduser()
+        cvc5 = Path(os.environ.get('CONSFLOW_CVC5_BIN', '/usr/local/bin')).expanduser()
+        cli('init', '--config', path, '--out', out, '--allow-dirty',
+            '--oss-cad-bin', oss, '--tool-dir', cvc5)
         cli('prepare', '--run', out)
         for arm in ('local', 'all-depth', 'ablation', 'direct'):
             cli('run', '--run', out, '--arm', arm)
