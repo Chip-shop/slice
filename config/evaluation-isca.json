@@ -1,0 +1,44 @@
+{
+  "schema": "consflow-experiment/1",
+  "engine": {
+    "name": "sby",
+    "method": "smtbmc",
+    "solver": "boolector",
+    "ladder": [["prove_d5", "prove", 5, null]]
+  },
+  "generation": {"symeval_cone_cap": 2000, "symeval_timeout": 60},
+  "reserve_gb": 30,
+  "cleanup_s": 10,
+  "budgets": {
+    "prepare": {"timeout_s": 600, "memory_gb": 32},
+    "local": {"timeout_s": 60, "memory_gb": 32},
+    "retry": {"timeout_s": 600, "memory_gb": 128},
+    "direct": {"timeout_s": 3600, "memory_gb": 190},
+    "replay": {"timeout_s": 60, "memory_gb": 32, "stage_timeout_s": 14400},
+    "qualification": {"timeout_s": 1800, "memory_gb": 32, "read_cap_s": 60}
+  },
+  "designs": [
+    {
+      "name": "tiny-tpu", "top": "tpu_spec", "root_instance": "tpu_spec.u_dut",
+      "spec": "benchmark/tiny-tpu/spec/tpu_spec.sv",
+      "sources": ["benchmark/tiny-tpu/spec/tpu_spec.sv", "benchmark/tiny-tpu/netlist/design.v"],
+      "design": ["benchmark/tiny-tpu/netlist/design.v"], "includes": [],
+      "generation": {"timeout_s": 120, "memory_gb": 8}
+    },
+    {
+      "name": "coral-npu", "top": "rvvcore_spec", "root_instance": "rvvcore_spec.u_dut",
+      "spec": "benchmark/coral-npu/spec/rvvcore_spec.sv",
+      "sources": ["benchmark/coral-npu/spec/rvvcore_spec.sv", "benchmark/coral-npu/netlist/design.v"],
+      "design": ["benchmark/coral-npu/netlist/design.v"], "includes": [],
+      "generation": {"timeout_s": 600, "memory_gb": 32}
+    },
+    {
+      "name": "PLENA_full", "top": "plena_spec", "root_instance": "plena_spec.u_plena",
+      "spec": "benchmark/PLENA_full/spec/plena_spec.sv",
+      "sources": ["benchmark/PLENA_full/netlist/tl_pkg.sv", "benchmark/PLENA_full/spec/plena_spec.sv", "benchmark/PLENA_full/netlist/design.v"],
+      "design": ["benchmark/PLENA_full/netlist/tl_pkg.sv", "benchmark/PLENA_full/netlist/design.v"],
+      "includes": ["benchmark/PLENA_full/rtl/src/include", "benchmark/PLENA_full/rtl/src/src/definitions", "benchmark/PLENA_full/rtl/src/src/memory/HBM/TileLink_Lib"],
+      "generation": {"timeout_s": 2400, "memory_gb": 128}
+    }
+  ]
+}
