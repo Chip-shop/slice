@@ -387,17 +387,17 @@ def annotate(log_dir, products, certificate, sigma, source):
     return rows
 
 
-def legacy_root_target(source, scope, instance, target, design=(), sigma=None):
+def legacy_root_target(source, scope, instance, target, design=(), sigma=None, job=None, audit_out=None):
     """Legacy root checks still bind the actual original sentence and port map.
 
     A cached raw sigma export suffices for plain whole-wire roots. Unsupported
     layouts require the opt-in typed certificate workflow instead.
     """
-    return _legacy_root(source,scope,instance,target['source_entry'],target['body'],target['clock'],target['clock_edge'],tuple(design),sigma)
+    return _legacy_root(source,scope,instance,target['source_entry'],target['body'],target['clock'],target['clock_edge'],tuple(design),sigma,job,audit_out)
 
 
 from functools import lru_cache
-def _legacy_root(source, scope, instance, entry, body, clock, edge, design, sigma=None):
+def _legacy_root(source, scope, instance, entry, body, clock, edge, design, sigma=None, job=None, audit_out=None):
     import subprocess
     executable=Path(__file__).resolve().parents[1]/'build/veval'
     # The frontend reads the source as supplied, including elaborated ports.
@@ -412,6 +412,19 @@ def _legacy_root(source, scope, instance, entry, body, clock, edge, design, sigm
         if sigma is None:return False,audit['reason']
     try:
         src=source_entries(source)[entry.split('.')[-1]]
+        if re.search(r'[A-Za-z_]\w*\.[A-Za-z_]', src['text']+' '+body):
+            import root_hierarchy
+            report = audit_out if audit_out is not None else {}
+            if job is None:
+                raise Unsupported('hierarchical correspondence requires an identity-verified actual Job')
+            try:
+                root_hierarchy.shape(src['text'])
+                root_hierarchy.shape(body)
+                return root_hierarchy.check(source,scope,instance,entry,body,clock,edge,
+                                            job,sigma,sampling_equal,report)
+            except (ValueError,KeyError,OSError,TypeError) as exc:
+                report.update(status='unsupported',reason=str(exc))
+                raise Unsupported('hierarchical correspondence unavailable: '+str(exc))
         pairs={}
         for e in sigma['edges']:
             if e['instance'] != instance: continue

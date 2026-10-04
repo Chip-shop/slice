@@ -1,0 +1,490 @@
+[
+  {
+    "job": {
+      "schema": "consflow-job/2",
+      "job_id": "33048b9b6e78cfbac88860c0d431c902790ed41b6b79d5b6981bb1465ca308f1",
+      "target": {
+        "source_entry": "tpu_spec.tpu_weight_read_pointer_in_range",
+        "instance": "tpu_spec.u_dut",
+        "label": "tpu_weight_read_pointer_in_range",
+        "module": "tpu",
+        "top": "tpu_spec",
+        "sentence": "disable iff (rst) (u_dut.ub_inst.rd_weight_ptr < 128)",
+        "sentence_sha256": "c2529b6b1cfe730e7d76c053401f2f84c622df19d0634ced63c6eb198cbb1f34"
+      },
+      "inputs": [
+        {
+          "role": "design",
+          "path": "/home/magna/Projects/research/veval/benchmark/tiny-tpu/netlist/design.v",
+          "sha256": "cbbf2efa1745f056e5c3a77c817ca7c14f29ef6af46466d14a45477272708ac1",
+          "include_dir_index": null
+        },
+        {
+          "role": "product",
+          "path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/nine-fresh-points-v3/tiny-tpu/full/result/products/tpu_spec.sv",
+          "sha256": "54efc8fe16c79d00cc62903f049e8c70de2bc1ebe540eef70aa44e62c81780e4",
+          "include_dir_index": null
+        }
+      ],
+      "frontend": {
+        "include_order": [],
+        "defines": {},
+        "systemverilog": true
+      },
+      "premises": [
+        {
+          "label": null,
+          "text": "reset asserted at the initial instant, from `tpu_spec.reset_contract_power_on'",
+          "kind": "derived",
+          "scope": "derived-from-design",
+          "source_entry": null,
+          "route": null,
+          "arrival": null,
+          "clock": null,
+          "clock_edge": null,
+          "discharge_status": "derived-from-design",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_host_write_not_dropped",
+          "text": "disable iff (rst) ((ub_wr_host_valid_in & { u_dut.vpu_valid_out_1, u_dut.vpu_valid_out_2 }) == 2'b00)",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_host_write_not_dropped",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_inv_batch_size_in_range",
+          "text": "disable iff (rst) (inv_batch_size_times_two_in != 0 && inv_batch_size_times_two_in <= 16'h200)",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_inv_batch_size_in_range",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_leak_factor_is_a_fraction",
+          "text": "disable iff (rst) (vpu_leak_factor_in < 16'h100)",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_leak_factor_is_a_fraction",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_learning_rate_stable_while_updating",
+          "text": "disable iff (rst) ((!(u_dut.ub_inst.grad_descent_valid_in != 2'b00)) or (always [1:1] learning_rate_in == $past(learning_rate_in, 1)))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_learning_rate_stable_while_updating",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_loss_needs_activation",
+          "text": "disable iff (rst) ((vpu_data_pathway[1]) implies (vpu_data_pathway[2]))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_loss_needs_activation",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_no_host_write_in_reset",
+          "text": "always ((rst) implies (ub_wr_host_valid_in == 2'b00))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_no_host_write_in_reset",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_no_read_cmd_in_reset",
+          "text": "always ((rst) implies (!ub_rd_start_in))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_no_read_cmd_in_reset",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_no_weight_switch_in_reset",
+          "text": "always ((rst) implies (!sys_switch_in))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_no_weight_switch_in_reset",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_pathway_is_declared",
+          "text": "disable iff (rst) (vpu_data_pathway == 4'b0000 || vpu_data_pathway == 4'b1100 || vpu_data_pathway == 4'b1111 || vpu_data_pathway == 4'b0001)",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_pathway_is_declared",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_ptr_select_defined",
+          "text": "disable iff (rst) ((ub_rd_start_in) implies (ub_ptr_select <= 6))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_ptr_select_defined",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_rd_addr_in_range",
+          "text": "disable iff (rst) ((ub_rd_start_in) implies (ub_rd_addr_in < 128))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_rd_addr_in_range",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_systolic_shape_fits",
+          "text": "disable iff (rst) ((ub_rd_start_in && (ub_ptr_select == 0 || ub_ptr_select == 1)) implies (ub_rd_transpose && ub_rd_row_size <= 2 || !ub_rd_transpose && ub_rd_col_size <= 2))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_systolic_shape_fits",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        }
+      ],
+      "setup": {
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "clock_model": "single-declared-clock",
+        "reset": {
+          "kind": "reset-contract",
+          "source_entry": "tpu_spec.reset_contract_power_on",
+          "initial_state": "reset-asserted-at-0",
+          "text": "reset asserted at the initial instant, from `tpu_spec.reset_contract_power_on'"
+        }
+      },
+      "engine": {
+        "name": "sby",
+        "method": "smtbmc",
+        "solver": "boolector",
+        "ladder": [
+          [
+            "prove_d5",
+            "prove",
+            5,
+            null
+          ]
+        ],
+        "timeout_s": 60.0,
+        "memory_gb": 32.0
+      },
+      "provenance": {
+        "veval_binary_sha256": "07cec9e082b833aa549370c937af81cd6fa627e6a5abfece488a120c7b181e23",
+        "effective_config": {
+          "path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/nine-fresh-points-v3/tiny-tpu/full/log/effective_config.json",
+          "sha256": "1d302c03f46a7a90bd970e147e18cfb2be295985f2021ca0479589348990a58a"
+        },
+        "generator": "scripts/consflow_jobs.py",
+        "defaults_applied": []
+      }
+    },
+    "original_job_path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/post-E1-preparation/E4-tiny-paths-v1/first-work/jobs/33048b9b6e78cfbac88860c0d431c902790ed41b6b79d5b6981bb1465ca308f1.json",
+    "original_job_sha256": "15de6602bb3a80da50a980c37c4917d7ff41f87cf6774bc4bb42d3fdab4ca5a8",
+    "original_result_path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/post-E1-preparation/E4-tiny-paths-v1/first-work/replay-root/attempts/20261004T013736Z-2552026-d005bd/result.json",
+    "original_result_sha256": "181cd2fd7e06555770827266769de28259c3243c1ec0c622b6a58804d4ee4139"
+  },
+  {
+    "job": {
+      "schema": "consflow-job/2",
+      "job_id": "40074e1fd75c30822ea5c37259a63bdf6b4cb03482f701fc92f5e69ca1eb42fe",
+      "target": {
+        "source_entry": "tpu_spec.tpu_input_read_pointer_in_range",
+        "instance": "tpu_spec.u_dut",
+        "label": "tpu_input_read_pointer_in_range",
+        "module": "tpu",
+        "top": "tpu_spec",
+        "sentence": "disable iff (rst) (u_dut.ub_inst.rd_input_ptr < 128)",
+        "sentence_sha256": "df6e068ac394cb73f49c8024d50b83c789770bd84ee20efe4a6531fa7cbf3bf9"
+      },
+      "inputs": [
+        {
+          "role": "design",
+          "path": "/home/magna/Projects/research/veval/benchmark/tiny-tpu/netlist/design.v",
+          "sha256": "cbbf2efa1745f056e5c3a77c817ca7c14f29ef6af46466d14a45477272708ac1",
+          "include_dir_index": null
+        },
+        {
+          "role": "product",
+          "path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/nine-fresh-points-v3/tiny-tpu/full/result/products/tpu_spec.sv",
+          "sha256": "54efc8fe16c79d00cc62903f049e8c70de2bc1ebe540eef70aa44e62c81780e4",
+          "include_dir_index": null
+        }
+      ],
+      "frontend": {
+        "include_order": [],
+        "defines": {},
+        "systemverilog": true
+      },
+      "premises": [
+        {
+          "label": null,
+          "text": "reset asserted at the initial instant, from `tpu_spec.reset_contract_power_on'",
+          "kind": "derived",
+          "scope": "derived-from-design",
+          "source_entry": null,
+          "route": null,
+          "arrival": null,
+          "clock": null,
+          "clock_edge": null,
+          "discharge_status": "derived-from-design",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_host_write_not_dropped",
+          "text": "disable iff (rst) ((ub_wr_host_valid_in & { u_dut.vpu_valid_out_1, u_dut.vpu_valid_out_2 }) == 2'b00)",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_host_write_not_dropped",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_inv_batch_size_in_range",
+          "text": "disable iff (rst) (inv_batch_size_times_two_in != 0 && inv_batch_size_times_two_in <= 16'h200)",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_inv_batch_size_in_range",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_leak_factor_is_a_fraction",
+          "text": "disable iff (rst) (vpu_leak_factor_in < 16'h100)",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_leak_factor_is_a_fraction",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_learning_rate_stable_while_updating",
+          "text": "disable iff (rst) ((!(u_dut.ub_inst.grad_descent_valid_in != 2'b00)) or (always [1:1] learning_rate_in == $past(learning_rate_in, 1)))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_learning_rate_stable_while_updating",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_loss_needs_activation",
+          "text": "disable iff (rst) ((vpu_data_pathway[1]) implies (vpu_data_pathway[2]))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_loss_needs_activation",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_no_host_write_in_reset",
+          "text": "always ((rst) implies (ub_wr_host_valid_in == 2'b00))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_no_host_write_in_reset",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_no_read_cmd_in_reset",
+          "text": "always ((rst) implies (!ub_rd_start_in))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_no_read_cmd_in_reset",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_no_weight_switch_in_reset",
+          "text": "always ((rst) implies (!sys_switch_in))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_no_weight_switch_in_reset",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_pathway_is_declared",
+          "text": "disable iff (rst) (vpu_data_pathway == 4'b0000 || vpu_data_pathway == 4'b1100 || vpu_data_pathway == 4'b1111 || vpu_data_pathway == 4'b0001)",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_pathway_is_declared",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_ptr_select_defined",
+          "text": "disable iff (rst) ((ub_rd_start_in) implies (ub_ptr_select <= 6))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_ptr_select_defined",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_rd_addr_in_range",
+          "text": "disable iff (rst) ((ub_rd_start_in) implies (ub_rd_addr_in < 128))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_rd_addr_in_range",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        },
+        {
+          "label": "tpu_systolic_shape_fits",
+          "text": "disable iff (rst) ((ub_rd_start_in && (ub_ptr_select == 0 || ub_ptr_select == 1)) implies (ub_rd_transpose && ub_rd_row_size <= 2 || !ub_rd_transpose && ub_rd_col_size <= 2))",
+          "kind": "transported-assume",
+          "scope": "named-by-target",
+          "source_entry": "tpu_spec.tpu_systolic_shape_fits",
+          "route": "binding",
+          "arrival": "full",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "evidence_ref": null
+        }
+      ],
+      "setup": {
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "clock_model": "single-declared-clock",
+        "reset": {
+          "kind": "reset-contract",
+          "source_entry": "tpu_spec.reset_contract_power_on",
+          "initial_state": "reset-asserted-at-0",
+          "text": "reset asserted at the initial instant, from `tpu_spec.reset_contract_power_on'"
+        }
+      },
+      "engine": {
+        "name": "sby",
+        "method": "smtbmc",
+        "solver": "boolector",
+        "ladder": [
+          [
+            "prove_d5",
+            "prove",
+            5,
+            null
+          ]
+        ],
+        "timeout_s": 60.0,
+        "memory_gb": 32.0
+      },
+      "provenance": {
+        "veval_binary_sha256": "07cec9e082b833aa549370c937af81cd6fa627e6a5abfece488a120c7b181e23",
+        "effective_config": {
+          "path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/nine-fresh-points-v3/tiny-tpu/full/log/effective_config.json",
+          "sha256": "1d302c03f46a7a90bd970e147e18cfb2be295985f2021ca0479589348990a58a"
+        },
+        "generator": "scripts/consflow_jobs.py",
+        "defaults_applied": []
+      }
+    },
+    "original_job_path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/post-E1-preparation/E4-tiny-paths-v1/first-work/jobs/40074e1fd75c30822ea5c37259a63bdf6b4cb03482f701fc92f5e69ca1eb42fe.json",
+    "original_job_sha256": "a1c10b26ad2b3435bfe8bb1c25b0a8abc81f78594cb9b31ed3c0e6f79b2d8643",
+    "original_result_path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/post-E1-preparation/E4-tiny-paths-v1/first-work/replay-root/attempts/20261004T013743Z-2552140-c2e823/result.json",
+    "original_result_sha256": "840ba5c1b38e3c14b66ab2afe6c504c7981332bcfc77f85692e99075eab241a5"
+  }
+]
