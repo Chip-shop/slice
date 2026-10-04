@@ -1,0 +1,287 @@
+{
+  "provenance": {
+    "result_path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/post-E1-preparation/formal-plena-commands-v1/E2-full-first/attempts/attempts/20261003T215402Z-2474996-50e9e5/result.json",
+    "result_sha256": "55e1488145834a209b0b700169a112c831707b96fd23dfe02f77e23957e3e92b",
+    "product_origin": "the snapshot the attempt kept",
+    "description": "Two actual compiled PLENA stride_mode/stride_offset constant bindings; scheduler/read boundary tests only, no invented RTL",
+    "compiled_product": {
+      "path": "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/post-E1-preparation/formal-plena-commands-v1/E2-full-first/attempts/attempts/20261003T215402Z-2474996-50e9e5/exec/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/nine-fresh-points-v3/PLENA_full/full/result/products/tl_master_plena_instr_mem_inst_tl_master_inst_spec.sv",
+      "sha256": "62c63f3517d731fd2849d27a5b505eb016867868ff0daf1879aae855410158ba"
+    },
+    "compiled_product_fact_lines": {
+      "sigma_tie_0": [
+        120
+      ],
+      "sigma_tie_1": [
+        124
+      ]
+    }
+  },
+  "instance": "plena_spec.u_plena.instr_mem_inst.tl_master_inst",
+  "module": "tl_master$plena.instr_mem_inst.tl_master_inst",
+  "job_id": "1e0fbfa4c0c980e810142f30c7816f8b408717820191760ec31c2390f105d457",
+  "premises": [
+    {
+      "kind": "design-binding",
+      "label": "sigma_tie_0",
+      "text": "stride_mode == 1'b0",
+      "source_entry": null,
+      "route": null,
+      "arrival": null,
+      "discharge_status": null,
+      "clock": "clk",
+      "clock_edge": "posedge",
+      "guarantee": null,
+      "environment_relation": null,
+      "design_binding": {
+        "schema": "consflow-design-binding/1",
+        "instance": "plena_spec.u_plena.instr_mem_inst.tl_master_inst",
+        "module": "tl_master$plena.instr_mem_inst.tl_master_inst",
+        "port": "stride_mode",
+        "relation": {
+          "id": "=",
+          "namedSub": {
+            "type": {
+              "id": "bool"
+            }
+          },
+          "sub": [
+            {
+              "id": "symbol",
+              "namedSub": {
+                "identifier": {
+                  "id": "Verilog::$root.plena_spec.u_plena.instr_mem_inst.tl_master_inst.stride_mode"
+                },
+                "type": {
+                  "id": "bool",
+                  "namedSub": {}
+                }
+              }
+            },
+            {
+              "id": "typecast",
+              "namedSub": {
+                "type": {
+                  "id": "bool",
+                  "namedSub": {}
+                }
+              },
+              "sub": [
+                {
+                  "id": "constant",
+                  "namedSub": {
+                    "type": {
+                      "id": "unsignedbv",
+                      "namedSub": {
+                        "width": {
+                          "id": "1"
+                        }
+                      }
+                    },
+                    "value": {
+                      "id": "0"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "scope": "derived-from-design",
+      "evidence_ref": "design-binding:f63caef2840c1b11431960e688930eb5232648e97e6c1774089dc58d3150daa8"
+    },
+    {
+      "kind": "design-binding",
+      "label": "sigma_tie_1",
+      "text": "stride_offset == 0",
+      "source_entry": null,
+      "route": null,
+      "arrival": null,
+      "discharge_status": null,
+      "clock": "clk",
+      "clock_edge": "posedge",
+      "guarantee": null,
+      "environment_relation": null,
+      "design_binding": {
+        "schema": "consflow-design-binding/1",
+        "instance": "plena_spec.u_plena.instr_mem_inst.tl_master_inst",
+        "module": "tl_master$plena.instr_mem_inst.tl_master_inst",
+        "port": "stride_offset",
+        "relation": {
+          "id": "=",
+          "namedSub": {
+            "type": {
+              "id": "bool"
+            }
+          },
+          "sub": [
+            {
+              "id": "symbol",
+              "namedSub": {
+                "identifier": {
+                  "id": "Verilog::$root.plena_spec.u_plena.instr_mem_inst.tl_master_inst.stride_offset"
+                },
+                "type": {
+                  "id": "unsignedbv",
+                  "namedSub": {
+                    "width": {
+                      "id": "16"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "constant",
+              "namedSub": {
+                "type": {
+                  "id": "unsignedbv",
+                  "namedSub": {
+                    "width": {
+                      "id": "16"
+                    }
+                  }
+                },
+                "value": {
+                  "id": "0"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "scope": "derived-from-design",
+      "evidence_ref": "design-binding:c89f6188c59df085d8b9e257d109d850e3faf95ad86654d5ba3e1de8aab9e501"
+    }
+  ],
+  "facts": {
+    "sigma_tie_0": {
+      "label": "sigma_tie_0",
+      "text": "stride_mode == 1'b0",
+      "source_entry": null,
+      "route": null,
+      "arrival": null,
+      "discharge_status": null,
+      "clock": "clk",
+      "clock_edge": "posedge",
+      "guarantee": null,
+      "environment_relation": null,
+      "design_binding": {
+        "schema": "consflow-design-binding/1",
+        "instance": "plena_spec.u_plena.instr_mem_inst.tl_master_inst",
+        "module": "tl_master$plena.instr_mem_inst.tl_master_inst",
+        "port": "stride_mode",
+        "relation": {
+          "id": "=",
+          "namedSub": {
+            "type": {
+              "id": "bool"
+            }
+          },
+          "sub": [
+            {
+              "id": "symbol",
+              "namedSub": {
+                "identifier": {
+                  "id": "Verilog::$root.plena_spec.u_plena.instr_mem_inst.tl_master_inst.stride_mode"
+                },
+                "type": {
+                  "id": "bool",
+                  "namedSub": {}
+                }
+              }
+            },
+            {
+              "id": "typecast",
+              "namedSub": {
+                "type": {
+                  "id": "bool",
+                  "namedSub": {}
+                }
+              },
+              "sub": [
+                {
+                  "id": "constant",
+                  "namedSub": {
+                    "type": {
+                      "id": "unsignedbv",
+                      "namedSub": {
+                        "width": {
+                          "id": "1"
+                        }
+                      }
+                    },
+                    "value": {
+                      "id": "0"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "sigma_tie_1": {
+      "label": "sigma_tie_1",
+      "text": "stride_offset == 0",
+      "source_entry": null,
+      "route": null,
+      "arrival": null,
+      "discharge_status": null,
+      "clock": "clk",
+      "clock_edge": "posedge",
+      "guarantee": null,
+      "environment_relation": null,
+      "design_binding": {
+        "schema": "consflow-design-binding/1",
+        "instance": "plena_spec.u_plena.instr_mem_inst.tl_master_inst",
+        "module": "tl_master$plena.instr_mem_inst.tl_master_inst",
+        "port": "stride_offset",
+        "relation": {
+          "id": "=",
+          "namedSub": {
+            "type": {
+              "id": "bool"
+            }
+          },
+          "sub": [
+            {
+              "id": "symbol",
+              "namedSub": {
+                "identifier": {
+                  "id": "Verilog::$root.plena_spec.u_plena.instr_mem_inst.tl_master_inst.stride_offset"
+                },
+                "type": {
+                  "id": "unsignedbv",
+                  "namedSub": {
+                    "width": {
+                      "id": "16"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "constant",
+              "namedSub": {
+                "type": {
+                  "id": "unsignedbv",
+                  "namedSub": {
+                    "width": {
+                      "id": "16"
+                    }
+                  }
+                },
+                "value": {
+                  "id": "0"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

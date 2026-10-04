@@ -453,6 +453,7 @@ def environment_context(node, static, records=None, require_source_environment=F
     actual compiled-product audit and symeval conditions apply in both cases.
     """
     reasons, rows = compiled_premise_audit(node), []
+    sigma_snapshot, sigma_audit, sigma_reads = None, None, []
     landing = static.nodes.get(node.instance)
     stated = (landing or {}).get("premises")
     if landing is None or "premises" not in landing or not isinstance(stated, list):
@@ -500,19 +501,42 @@ def environment_context(node, static, records=None, require_source_environment=F
             valid, reason = reader.check_design_binding(stated_fact, landing or {})
             if valid:
                 import source_sigma
-                sigma, audit = source_sigma.from_job(node.job, require_identity=True)
-                row["source_sigma"] = audit
+                # One verified snapshot belongs only to this environment call.
+                # Failed reads are also retained; later facts cannot hide them.
+                stage = source_sigma._ACTIVE_STAGE.get()
+                reused = sigma_audit is not None
+                try:
+                    if stage is not None:
+                        stage.check()
+                    if not reused:
+                        sigma_snapshot, sigma_audit = source_sigma.from_job(node.job, require_identity=True)
+                        sigma_reads.append(sigma_audit)
+                    if stage is not None:
+                        stage.check()
+                except ValueError as exc:
+                    valid, reason = False, str(exc)
+                row["source_sigma"] = {"snapshot_read_index": 0 if sigma_reads else None,
+                                       "reused_within_environment": sigma_audit is not None and reused,
+                                       "job_id": (node.job or {}).get("job_id")}
+                sigma, audit = (sigma_snapshot if valid else None), (sigma_audit or {})
                 binding = stated_fact["design_binding"]
                 edge = next((e for e in (sigma or {}).get("edges", [])
                              if e["instance"] == node.instance and e["module"] == binding["module"]), None)
                 bindings = [b for b in (edge or {}).get("bindings", [])
                             if b.get("port") == node.instance + "." + binding["port"]
                             and b.get("direction") == "in" and b.get("kind") == "constant"]
-                if len(bindings) != 1:
+                if not valid:
+                    pass
+                elif len(bindings) != 1:
                     valid, reason = False, "original input re-read has no unique constant binding: " + str(audit.get("reason"))
                 else:
                     actual_fact = dict(stated_fact, text=binding["port"] + " == " + bindings[0]["parent_expr"])
                     valid, reason = reader.check_design_binding(actual_fact, landing or {})
+                if stage is not None:
+                    try:
+                        stage.check()
+                    except ValueError as exc:
+                        valid, reason = False, str(exc)
             row["design_binding_checked"] = valid
             if not valid:
                 reasons.append("actually compiled fixed premise %s: %s" % (actual.get("label"), reason))
@@ -581,7 +605,7 @@ def environment_context(node, static, records=None, require_source_environment=F
         hops.append(row)
 
     return {"instance": node.instance, "premises": rows, "reset": reset,
-            "symeval_hops": hops,
+            "source_sigma_reads": sigma_reads, "symeval_hops": hops,
             "clock": {"clock": node.setup_clock, "clock_edge": node.setup_edge,
                       "clock_model": node.setup_model},
             "confirmed": not reasons, "reasons": reasons}
