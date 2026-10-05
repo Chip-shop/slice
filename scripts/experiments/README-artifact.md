@@ -14,12 +14,60 @@ open or use your own `tmux` session.
 
 ## Before running
 
-Use Linux with `/proc` and cgroup v2, Python 3, a built `build/veval`, Spot's
+Use Linux with `/proc` and cgroup v2, Python 3, built `build/veval` and
+`build/consflow_qualify` executables, Spot's
 `ltl2tgba`, cvc5, and OSS CAD Suite (`sby`, `yosys`, `yosys-smtbmc`, `boolector`).
 EBMC can be selected in the config if the vendored binary is built. Install/build
 dependencies and generate netlists separately using the repository's build
 instructions. The runner refuses missing inputs; it never synthesizes a subtree
 with a different top or substitutes another netlist.
+
+Completed-result qualification uses SQLite and runs entirely in C++. Build
+with the SQLite development library installed (`sqlite3.h` and `libsqlite3`).
+Each new lowering invocation writes `log/consflow.sqlite` directly from its
+in-memory graph, premises, routes and original port bindings, in one transaction.
+Regeneration can replace a database containing only static lowering data.
+Once attempts or qualification results have been recorded, use a fresh log
+directory; the generator refuses before rewriting its outputs.
+The existing JSON logs remain compatibility exports for other consumers.
+The checker queries indexed tables and reads saved Results,
+checks the target and actual environment, resolves proof dependencies, and
+writes the ledger. It does not run a property solver or recalculate/validate
+hashes. Generated records and saved solver answers are trusted inputs; hashes
+already present in them remain provenance only. New databases contain original
+port bindings, so qualification can reuse them without elaboration. A necessary
+legacy RTL read is cached per frontend configuration, including failed reads;
+successful bindings persist in SQLite. The legacy
+`python3 scripts/consflow_lift.py fold ...` command now immediately executes
+the same native binary. The experiment runner's existing release manifest is
+separate from this semantic checker; do not silently substitute this binary
+into an old release's manifest.
+
+For qualification-only work on saved Results, without the experiment runner:
+
+```bash
+# Once, only for an old run that did not write a database:
+build/consflow_qualify import --log /path/to/transport/log \
+  --inputs /path/to/inputs.json --arm local --database /new/path/consflow.sqlite
+
+# Subsequent checks use the indexed database; no giant log scans:
+build/consflow_qualify --database /new/path/consflow.sqlite --arm local \
+  --qualification-budget-s 1800 --qualification-read-cap-s 180 --memory-gb 128
+
+sqlite3 /new/path/consflow.sqlite \
+  'SELECT run_id,status,count(*) FROM source_status GROUP BY run_id,status;'
+```
+
+`inputs.json` is a list of Result paths (old `{path, sha256}` references also
+work; hashes are ignored). Each check appends a qualification run atomically.
+An optional `--out /new/path/lift.json` exports the legacy ledger and audit;
+existing exports are never overwritten. To add new Results, pass `--inputs` to
+the qualification command; omitting it selects the arm's recorded attempts.
+Full typed field certificates retain their existing encoding in a separate
+evidence table and are decoded only when used. Results/Jobs and product SV
+remain original evidence files; this change does not rewrite the engine adapter.
+Budgets are configurable; the example's 180-second frontend cap does not
+change the protocol recorded by a previous experiment.
 
 The default [evaluation-isca.json](../../config/evaluation-isca.json) names Tiny-TPU, Coral NPU and
 PLENA_full, preserving ordered package/design sources and includes. Paths in
@@ -75,6 +123,9 @@ explicit so that, for example, OSS CAD Suite's cvc5 wrapper cannot silently
 replace the cvc5 used for generation.
 
 Release **`isca-eval-20261004-v1`** includes the runner and the protocol above.
+The SQLite/native qualification changes are subsequent development; use a new
+release containing them for a new formal campaign. That historical tag does
+not contain `consflow_qualify` or the database producer.
 The older `isca-eval-20261003-v1` tag predates the runner. On the development
 host, use both explicit directories:
 

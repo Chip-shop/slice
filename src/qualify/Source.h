@@ -1,0 +1,32 @@
+#pragma once
+#include "Product.h"
+#include <functional>
+#include <memory>
+#include <unordered_map>
+
+namespace veval::qualify {
+class Database;
+struct SourceView {
+    std::unordered_map<std::string, J> edges;
+    J audit = object();
+    bool good = false;
+    bool stored = false;
+    std::function<bool(const std::string &, const std::string &)> clocksEqual;
+};
+class SourceReader {
+    Files &files;
+    Budget &budget;
+    fs::path work, executable;
+    double cap, memory;
+    std::unordered_map<std::string, std::unique_ptr<SourceView>> cache;
+
+  public:
+    Database *database = nullptr;
+    J reads = list();
+    SourceReader(Files &f, Budget &b, fs::path w, fs::path exe, double c, double m)
+        : files(f), budget(b), work(std::move(w)), executable(std::move(exe)), cap(c), memory(m) {}
+    const SourceView &get(const J &job, const Product &product);
+};
+bool legacyRoot(const std::string &entry, const J &target, const Product &product,
+                const SourceView &source, Files &files, std::string &reason);
+} // namespace veval::qualify

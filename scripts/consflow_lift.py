@@ -34,6 +34,18 @@ path.  A proof obtained in the `direct' arm is not free evidence for the
 evidence that arm actually has.
 """
 
+import os
+import sys
+
+# Completed-result qualification is native. Dispatch before importing the
+# legacy run/pair/replay machinery; Python only forwards the command line.
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "fold":
+    executable = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "build", "consflow_qualify")
+    if not os.path.isfile(executable):
+        raise SystemExit("Build the native checker: cmake --build build --target consflow_qualify")
+    os.execv(executable, [executable, *sys.argv[2:]])
+
 import argparse
 import hashlib
 import json

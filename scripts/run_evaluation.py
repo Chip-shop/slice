@@ -87,7 +87,7 @@ def tool_path(path):
 
 
 def runtime_refs():
-    files = [ROOT / 'build/veval', Path(sys.executable)]
+    files = [ROOT / 'build/veval', ROOT / 'build/consflow_qualify', Path(sys.executable)]
     files += sorted((ROOT / 'scripts').rglob('*.py'))
     # The optional elaborator participates in qualification on some designs.
     spec = importlib.util.find_spec('pyslang')
@@ -694,12 +694,10 @@ def qualify(run, arm):
 
         def command(dest):
             save(dest / 'inputs.json', [r['result'] for r in roots])
-            argv = py('consflow_lift.py', 'fold', '--log', log, '--arm', arm,
-                      '--role', 'direct' if arm == 'direct' else 'workflow', '--out', dest / 'lift.json',
-                      '--qualification-budget-s', b['timeout_s'], '--qualification-read-cap-s', b['read_cap_s'])
-            for r in roots:
-                argv += ['--attempts', r['path']]
-            return argv
+            return [str(ROOT / 'build/consflow_qualify'), '--log', str(log), '--arm', arm,
+                    '--role', 'direct' if arm == 'direct' else 'workflow', '--out', str(dest / 'lift.json'),
+                    '--inputs', str(dest / 'inputs.json'), '--qualification-budget-s', str(b['timeout_s']),
+                    '--qualification-read-cap-s', str(b['read_cap_s']), '--memory-gb', str(b['memory_gb'])]
 
         run.command(key, command, b, ('lift.json', 'lift.json.qualification.json', 'inputs.json'), extra_s=30)
 

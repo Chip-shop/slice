@@ -5,6 +5,7 @@
 // directories, not here.
 
 #include "Config.h"
+#include "qualify/Export.h"
 #include "profile/GenerationProfile.h"
 
 namespace generation = veval::profile;
@@ -1577,6 +1578,8 @@ int runExplain(const Invocation& invocation) {
 }
 
 int runTransport(const Invocation& invocation) {
+    if (!invocation.logDir.empty())
+        veval::qualify::checkDatabaseDestination(invocation.logDir);
     if (!invocation.generationProfile.empty()) {
         const auto destination = std::filesystem::weakly_canonical(
             std::filesystem::absolute(invocation.generationProfile));
@@ -2206,10 +2209,10 @@ int runTransport(const Invocation& invocation) {
         auto graphPath =
             std::filesystem::path(invocation.logDir) / "graph.json";
         std::ofstream graphFile(graphPath);
+        const auto graph = veval::transport::designGraph(
+            edges, transports, invocation.environmentProfile);
         veval::transport::writeGraphJson(
-            veval::transport::designGraph(edges, transports,
-                                          invocation.environmentProfile),
-            graphFile);
+            graph, graphFile);
         std::cerr << "wrote design graph to " << graphPath.string() << "\n";
 
         // AND THE PAIRING, beside it. Written on every run that keeps a log,
@@ -2223,6 +2226,10 @@ int runTransport(const Invocation& invocation) {
         veval::transport::writeJson(discharge, dischargeFile);
         std::cerr << "wrote discharge report to " << dischargePath.string()
                   << "\n";
+        veval::qualify::writeDatabase(invocation.logDir, graph, transports,
+                                     discharge, edges, symEval.records);
+        std::cerr << "wrote indexed lowering database to "
+                  << (std::filesystem::path(invocation.logDir) / "consflow.sqlite") << "\n";
     }
 
     // THE PREMISE VALIDATION (ruling, Leiqi, 2026-08-12): a formal proof

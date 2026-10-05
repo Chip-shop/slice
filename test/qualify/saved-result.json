@@ -1,0 +1,497 @@
+{
+  "result": {
+    "schema": "consflow-result/2",
+    "identity": {
+      "job_id": "e092ad208228f98b858840a10330a3feb63ec57d0f20fdd9e5b69e7153e9e966",
+      "job_id_short": "e092ad208228",
+      "attempt_id": "20261004T155739Z-2806604-e69225"
+    },
+    "request": {
+      "path": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/queue/try-000/queue/b83ebab45c7aa4a0b6242b1f.json",
+      "sha256": "b018c7e566a99c3de0aeb5a652e193fd4b5c2fbc0e36c58290e2b9a1d51d0298"
+    },
+    "verified_inputs": [
+      {
+        "role": "design",
+        "original_path": "/home/magna/Projects/research/veval/benchmark/tiny-tpu/netlist/design.v",
+        "execution_path": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225/exec/veval/benchmark/tiny-tpu/netlist/design.v",
+        "snapshot_path": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/inputs/cbbf2efa1745f056e5c3a77c817ca7c14f29ef6af46466d14a45477272708ac1/design.v",
+        "sha256": "cbbf2efa1745f056e5c3a77c817ca7c14f29ef6af46466d14a45477272708ac1"
+      },
+      {
+        "role": "product",
+        "original_path": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/full/transport/try-000/products/unified_buffer_tpu_ub_inst_spec.sv",
+        "execution_path": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225/exec/veval-runs/isca-20261004-01/commands/tiny-tpu/full/transport/try-000/products/unified_buffer_tpu_ub_inst_spec.sv",
+        "snapshot_path": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/inputs/f72069aa7d899d743177332da5be87a99023788ade961313ff858501f7a3dc0f/unified_buffer_tpu_ub_inst_spec.sv",
+        "sha256": "f72069aa7d899d743177332da5be87a99023788ade961313ff858501f7a3dc0f"
+      }
+    ],
+    "target": {
+      "source_entry": "tpu_spec.tpu_reset_no_streams",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "label": "tpu_reset_no_streams",
+      "module": "unified_buffer$tpu.ub_inst",
+      "top": "unified_buffer_tpu_ub_inst_spec",
+      "sentence": "always ((!rst) or (always [1:1] !ub_rd_input_valid_out_0 && !ub_rd_input_valid_out_1 && !ub_rd_weight_valid_out_0 && !ub_rd_weight_valid_out_1))",
+      "sentence_sha256": "5ffe0d65da103c1694dbbf771606baf4408323a7471fe928a63c19b304fbc13c"
+    },
+    "product": {
+      "path": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225/exec/veval-runs/isca-20261004-01/commands/tiny-tpu/full/transport/try-000/products/unified_buffer_tpu_ub_inst_spec.sv",
+      "sha256": "f72069aa7d899d743177332da5be87a99023788ade961313ff858501f7a3dc0f",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "module": "unified_buffer$tpu.ub_inst",
+      "top": "unified_buffer_tpu_ub_inst_spec",
+      "label": "tpu_reset_no_streams",
+      "source_entry": "tpu_spec.tpu_reset_no_streams",
+      "sentence_sha256": "5ffe0d65da103c1694dbbf771606baf4408323a7471fe928a63c19b304fbc13c",
+      "clock": "clk",
+      "clock_edge": "posedge",
+      "clock_model": "single-declared-clock",
+      "premises": [
+        "tpu_learning_rate_stable_while_updating",
+        "tpu_no_host_write_in_reset",
+        "tpu_no_read_cmd_in_reset",
+        "tpu_ptr_select_defined",
+        "tpu_rd_addr_in_range",
+        "tpu_systolic_shape_fits"
+      ],
+      "compiled_assumes": [
+        "tpu_learning_rate_stable_while_updating",
+        "tpu_no_host_write_in_reset",
+        "tpu_no_read_cmd_in_reset",
+        "tpu_ptr_select_defined",
+        "tpu_rd_addr_in_range",
+        "tpu_systolic_shape_fits"
+      ],
+      "verified_premises": [
+        {
+          "kind": "derived",
+          "label": null,
+          "text": "reset asserted at the initial instant, from `tpu_spec.reset_contract_power_on'",
+          "scope": "derived-from-design"
+        },
+        {
+          "kind": "transported-assume",
+          "label": "tpu_learning_rate_stable_while_updating",
+          "text": "disable iff (rst) ((!(u_dut.grad_descent_valid_in != 2'b00)) or (always [1:1] learning_rate_in == $past(learning_rate_in, 1)))",
+          "source_entry": "tpu_spec.tpu_learning_rate_stable_while_updating",
+          "route": "binding(composite, 2 level(s))",
+          "arrival": "full",
+          "discharge_status": "assumed here; trusted",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "guarantee": null,
+          "environment_relation": null,
+          "design_binding": null,
+          "scope": "named-by-target"
+        },
+        {
+          "kind": "transported-assume",
+          "label": "tpu_no_host_write_in_reset",
+          "text": "always ((rst) implies (ub_wr_host_valid_in == 2'b00))",
+          "source_entry": "tpu_spec.tpu_no_host_write_in_reset",
+          "route": "binding(composite, 2 level(s))",
+          "arrival": "full",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "guarantee": null,
+          "environment_relation": null,
+          "design_binding": null,
+          "scope": "named-by-target"
+        },
+        {
+          "kind": "transported-assume",
+          "label": "tpu_no_read_cmd_in_reset",
+          "text": "always ((rst) implies (!ub_rd_start_in))",
+          "source_entry": "tpu_spec.tpu_no_read_cmd_in_reset",
+          "route": "binding(composite, 2 level(s))",
+          "arrival": "full",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "guarantee": null,
+          "environment_relation": null,
+          "design_binding": null,
+          "scope": "named-by-target"
+        },
+        {
+          "kind": "transported-assume",
+          "label": "tpu_ptr_select_defined",
+          "text": "disable iff (rst) ((ub_rd_start_in) implies (ub_ptr_select <= 6))",
+          "source_entry": "tpu_spec.tpu_ptr_select_defined",
+          "route": "binding(composite, 2 level(s))",
+          "arrival": "full",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "guarantee": null,
+          "environment_relation": null,
+          "design_binding": null,
+          "scope": "named-by-target"
+        },
+        {
+          "kind": "transported-assume",
+          "label": "tpu_rd_addr_in_range",
+          "text": "disable iff (rst) ((ub_rd_start_in) implies (ub_rd_addr_in < 128))",
+          "source_entry": "tpu_spec.tpu_rd_addr_in_range",
+          "route": "binding(composite, 2 level(s))",
+          "arrival": "full",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "guarantee": null,
+          "environment_relation": null,
+          "design_binding": null,
+          "scope": "named-by-target"
+        },
+        {
+          "kind": "transported-assume",
+          "label": "tpu_systolic_shape_fits",
+          "text": "disable iff (rst) ((ub_rd_start_in && (ub_ptr_select == 0 || ub_ptr_select == 1)) implies (ub_rd_transpose && ub_rd_row_size <= 2 || !ub_rd_transpose && ub_rd_col_size <= 2))",
+          "source_entry": "tpu_spec.tpu_systolic_shape_fits",
+          "route": "binding(composite, 2 level(s))",
+          "arrival": "full",
+          "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "guarantee": null,
+          "environment_relation": null,
+          "design_binding": null,
+          "scope": "named-by-target"
+        }
+      ],
+      "derived_premises": [
+        "reset asserted at the initial instant, from `tpu_spec.reset_contract_power_on'"
+      ],
+      "reset_kind": "reset-contract",
+      "initial_state": "reset-asserted-at-0",
+      "verified": true
+    },
+    "premises": [
+      {
+        "kind": "derived",
+        "label": null,
+        "text": "reset asserted at the initial instant, from `tpu_spec.reset_contract_power_on'",
+        "scope": "derived-from-design",
+        "verified_against_product": true,
+        "evidence_ref": null,
+        "evidence_ref_source": "caller claim; the product does not state it"
+      },
+      {
+        "kind": "transported-assume",
+        "label": "tpu_learning_rate_stable_while_updating",
+        "text": "disable iff (rst) ((!(u_dut.grad_descent_valid_in != 2'b00)) or (always [1:1] learning_rate_in == $past(learning_rate_in, 1)))",
+        "source_entry": "tpu_spec.tpu_learning_rate_stable_while_updating",
+        "route": "binding(composite, 2 level(s))",
+        "arrival": "full",
+        "discharge_status": "assumed here; trusted",
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "guarantee": null,
+        "environment_relation": null,
+        "design_binding": null,
+        "scope": "named-by-target",
+        "verified_against_product": true,
+        "evidence_ref": null,
+        "evidence_ref_source": "caller claim; the product does not state it"
+      },
+      {
+        "kind": "transported-assume",
+        "label": "tpu_no_host_write_in_reset",
+        "text": "always ((rst) implies (ub_wr_host_valid_in == 2'b00))",
+        "source_entry": "tpu_spec.tpu_no_host_write_in_reset",
+        "route": "binding(composite, 2 level(s))",
+        "arrival": "full",
+        "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "guarantee": null,
+        "environment_relation": null,
+        "design_binding": null,
+        "scope": "named-by-target",
+        "verified_against_product": true,
+        "evidence_ref": null,
+        "evidence_ref_source": "caller claim; the product does not state it"
+      },
+      {
+        "kind": "transported-assume",
+        "label": "tpu_no_read_cmd_in_reset",
+        "text": "always ((rst) implies (!ub_rd_start_in))",
+        "source_entry": "tpu_spec.tpu_no_read_cmd_in_reset",
+        "route": "binding(composite, 2 level(s))",
+        "arrival": "full",
+        "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "guarantee": null,
+        "environment_relation": null,
+        "design_binding": null,
+        "scope": "named-by-target",
+        "verified_against_product": true,
+        "evidence_ref": null,
+        "evidence_ref_source": "caller claim; the product does not state it"
+      },
+      {
+        "kind": "transported-assume",
+        "label": "tpu_ptr_select_defined",
+        "text": "disable iff (rst) ((ub_rd_start_in) implies (ub_ptr_select <= 6))",
+        "source_entry": "tpu_spec.tpu_ptr_select_defined",
+        "route": "binding(composite, 2 level(s))",
+        "arrival": "full",
+        "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "guarantee": null,
+        "environment_relation": null,
+        "design_binding": null,
+        "scope": "named-by-target",
+        "verified_against_product": true,
+        "evidence_ref": null,
+        "evidence_ref_source": "caller claim; the product does not state it"
+      },
+      {
+        "kind": "transported-assume",
+        "label": "tpu_rd_addr_in_range",
+        "text": "disable iff (rst) ((ub_rd_start_in) implies (ub_rd_addr_in < 128))",
+        "source_entry": "tpu_spec.tpu_rd_addr_in_range",
+        "route": "binding(composite, 2 level(s))",
+        "arrival": "full",
+        "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "guarantee": null,
+        "environment_relation": null,
+        "design_binding": null,
+        "scope": "named-by-target",
+        "verified_against_product": true,
+        "evidence_ref": null,
+        "evidence_ref_source": "caller claim; the product does not state it"
+      },
+      {
+        "kind": "transported-assume",
+        "label": "tpu_systolic_shape_fits",
+        "text": "disable iff (rst) ((ub_rd_start_in && (ub_ptr_select == 0 || ub_ptr_select == 1)) implies (ub_rd_transpose && ub_rd_row_size <= 2 || !ub_rd_transpose && ub_rd_col_size <= 2))",
+        "source_entry": "tpu_spec.tpu_systolic_shape_fits",
+        "route": "binding(composite, 2 level(s))",
+        "arrival": "full",
+        "discharge_status": "assumed here; trusted (host promise, no internal owner)",
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "guarantee": null,
+        "environment_relation": null,
+        "design_binding": null,
+        "scope": "named-by-target",
+        "verified_against_product": true,
+        "evidence_ref": null,
+        "evidence_ref_source": "caller claim; the product does not state it"
+      }
+    ],
+    "config": {
+      "requested": {
+        "name": "sby",
+        "method": "smtbmc",
+        "solver": "boolector",
+        "ladder": [
+          [
+            "prove_d5",
+            "prove",
+            5,
+            null
+          ],
+          [
+            "prove_d10",
+            "prove",
+            10,
+            null
+          ],
+          [
+            "prove_d20",
+            "prove",
+            20,
+            null
+          ]
+        ],
+        "timeout_s": 60,
+        "memory_gb": 32
+      },
+      "effective": {
+        "name": "sby",
+        "method": "smtbmc",
+        "solver": "boolector",
+        "ladder": [
+          [
+            "prove_d5",
+            "prove",
+            5,
+            null
+          ],
+          [
+            "prove_d10",
+            "prove",
+            10,
+            null
+          ],
+          [
+            "prove_d20",
+            "prove",
+            20,
+            null
+          ]
+        ],
+        "timeout_s": 60,
+        "memory_gb": 32,
+        "engines_line": "smtbmc boolector",
+        "tool_paths": {
+          "sby": "/home/magna/.local/oss-cad-suite/bin/sby",
+          "yosys": "/home/magna/.local/oss-cad-suite/bin/yosys",
+          "yosys-smtbmc": "/home/magna/.local/oss-cad-suite/bin/yosys-smtbmc",
+          "boolector": "/home/magna/.local/oss-cad-suite/bin/boolector",
+          "/usr/bin/time": "/usr/bin/time"
+        }
+      },
+      "defaults_applied": []
+    },
+    "toolchain": {
+      "paths": {
+        "sby": "/home/magna/.local/oss-cad-suite/bin/sby",
+        "yosys": "/home/magna/.local/oss-cad-suite/bin/yosys",
+        "yosys-smtbmc": "/home/magna/.local/oss-cad-suite/bin/yosys-smtbmc",
+        "boolector": "/home/magna/.local/oss-cad-suite/bin/boolector",
+        "/usr/bin/time": "/usr/bin/time"
+      },
+      "versions": {
+        "engine": "{\"boolector\": \"3.2.4\", \"sby\": \"SBY v0.53-1-gb47d282\", \"yosys\": \"Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)\"}",
+        "solver": "3.2.4"
+      },
+      "sha256": {},
+      "commands": [
+        [
+          "/usr/bin/python3",
+          "/home/magna/Projects/research/veval/scripts/sby_engine.py",
+          "cell",
+          "--request",
+          "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225/engine/request.json"
+        ]
+      ],
+      "path_prefix": "/home/magna/.local/oss-cad-suite/bin"
+    },
+    "outcome": "completed",
+    "verdict": "proved",
+    "verdict_reason": null,
+    "reason": {
+      "code": null,
+      "text": null
+    },
+    "evidence": {
+      "status_token": "proved-by-induction",
+      "method_token": "temporal-induction",
+      "raw_status": "proved-by-induction",
+      "raw_detail": "temporal induction at depth 5, k=4",
+      "bound": {
+        "value": null,
+        "unit": null,
+        "source": null
+      },
+      "after_deadline": false
+    },
+    "timing": {
+      "started_utc": "2026-10-04T15:57:39Z",
+      "finished_utc": "2026-10-04T15:57:50Z",
+      "t0_monotonic": 5026782.542823,
+      "budget_s": 60.0,
+      "elapsed_s": 10.935911,
+      "phases": {
+        "read": 0.098795,
+        "validate": 0.00017,
+        "snapshot": 0.051067,
+        "manifest": 0.003244,
+        "backend": 10.7095
+      },
+      "stages": [
+        {
+          "stage": "prove_d5",
+          "mode": "prove",
+          "depth": 5,
+          "status": "PASS",
+          "engines": "smtbmc boolector",
+          "wall_limit_s": 58.419,
+          "sby_timeout_s": 59,
+          "remaining_at_start_s": 58.419,
+          "wall_s": 9.128,
+          "solving_s": 9.128,
+          "cleanup_s": null,
+          "reason": null,
+          "reaped": null,
+          "engine_detail": {
+            "mode": "prove",
+            "depth": 5,
+            "engine": "smtbmc boolector",
+            "induction_closed": true,
+            "basecase_completed": true,
+            "induction": "pass",
+            "induction_k": 4,
+            "induction_last_step": 4,
+            "basecase": "pass",
+            "last_checked_step": 4
+          }
+        }
+      ],
+      "cleanup": {
+        "s": null,
+        "status": "not-needed: every process exited on its own",
+        "reaped": null
+      },
+      "overrun": {
+        "seconds": null,
+        "reason": null
+      }
+    },
+    "limits": {
+      "memory_bytes": {
+        "requested": 34359738368,
+        "applied": "applied: RLIMIT_AS on every engine process",
+        "error": null
+      },
+      "wall_s": 60.0
+    },
+    "resources": {
+      "peak_memory": {
+        "value_kb": 251672,
+        "measure": "max-single-process",
+        "source": "/usr/bin/time -v (Maximum resident set size); largest of 2 rung(s)",
+        "time_file": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225/engine/prove_d5.time",
+        "status": "measured"
+      },
+      "tree_rss": {
+        "status": "not-measured"
+      }
+    },
+    "raw": {
+      "record": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225/engine/cell.json",
+      "logs": [
+        "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225/engine/prove_d5.stdout",
+        "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225/engine/helper.stdout",
+        "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225/engine/helper.stderr"
+      ]
+    },
+    "trace": {
+      "raw": [],
+      "normalized": null,
+      "status": "no-trace",
+      "liftable": null,
+      "reason": null
+    },
+    "attempt_dir": "/home/magna/Projects/research/veval-runs/isca-20261004-01/commands/tiny-tpu/local/b83ebab45c7aa4a0b6242b1f/first/try-000/adapter/attempts/20261004T155739Z-2806604-e69225"
+  },
+  "target": {
+    "source_entry": "tpu_spec.tpu_reset_no_streams",
+    "instance": "tpu_spec.u_dut.ub_inst",
+    "label": "tpu_reset_no_streams",
+    "module": "unified_buffer$tpu.ub_inst",
+    "top": "unified_buffer_tpu_ub_inst_spec",
+    "sentence": "always ((!rst) or (always [1:1] !ub_rd_input_valid_out_0 && !ub_rd_input_valid_out_1 && !ub_rd_weight_valid_out_0 && !ub_rd_weight_valid_out_1))",
+    "sentence_sha256": "5ffe0d65da103c1694dbbf771606baf4408323a7471fe928a63c19b304fbc13c"
+  },
+  "reset": null
+}

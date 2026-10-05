@@ -1,0 +1,305 @@
+{
+  "transports": [
+    {
+      "property": "tpu_spec.reset_contract_power_on",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_active_weight_stable_without_switch",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_array_result_needs_operand",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_rd_input_valid_out_1"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_buffer_write_paths_disjoint",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_inst.grad_descent_done_out",
+        "tpu_spec.u_dut.ub_inst.grad_descent_ptr",
+        "tpu_spec.u_dut.ub_inst.wr_ptr",
+        "tpu_spec.ub_wr_host_valid_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_column_enable_is_a_prefix",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_disabled_column_is_quiet",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_empty_input_cmd_quiet",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_rd_input_valid_out_0",
+        "tpu_spec.u_dut.ub_rd_input_valid_out_1",
+        "tpu_spec.ub_ptr_select",
+        "tpu_spec.ub_rd_col_size",
+        "tpu_spec.ub_rd_row_size",
+        "tpu_spec.ub_rd_start_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_empty_weight_cmd_quiet",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.ub_ptr_select",
+        "tpu_spec.ub_rd_col_size",
+        "tpu_spec.ub_rd_row_size",
+        "tpu_spec.ub_rd_start_in",
+        "tpu_spec.ub_rd_transpose"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_full_weight_cmd_enables_both_columns",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.ub_ptr_select",
+        "tpu_spec.ub_rd_col_size",
+        "tpu_spec.ub_rd_row_size",
+        "tpu_spec.ub_rd_start_in",
+        "tpu_spec.ub_rd_transpose"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_grad_pointer_moves_only_on_done",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_inst.grad_descent_done_out",
+        "tpu_spec.u_dut.ub_inst.grad_descent_ptr",
+        "tpu_spec.ub_ptr_select",
+        "tpu_spec.ub_rd_start_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_host_write_in_range",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_inst.wr_ptr",
+        "tpu_spec.ub_wr_host_valid_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_host_write_not_dropped",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.ub_wr_host_valid_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_input_cmd_is_accepted",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_rd_input_valid_out_0",
+        "tpu_spec.u_dut.ub_rd_input_valid_out_1",
+        "tpu_spec.ub_ptr_select",
+        "tpu_spec.ub_rd_col_size",
+        "tpu_spec.ub_rd_row_size",
+        "tpu_spec.ub_rd_start_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_input_read_pointer_in_range",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_inst.rd_input_ptr"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_inv_batch_size_in_range",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_leak_factor_is_a_fraction",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_learning_rate_stable_while_updating",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.learning_rate_in",
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_inst.grad_descent_valid_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_loss_needs_activation",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_no_host_write_in_reset",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.ub_wr_host_valid_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_no_read_cmd_in_reset",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.ub_rd_start_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_no_weight_switch_in_reset",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_pathway_is_declared",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_pe12_weight_stable_without_propagated_switch",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_ptr_select_defined",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.ub_ptr_select",
+        "tpu_spec.ub_rd_start_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_rd_addr_in_range",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.ub_rd_addr_in",
+        "tpu_spec.ub_rd_start_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_reset_no_array_result",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_reset_no_launch_pulse",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_rd_col_size_valid_out"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_reset_no_streams",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_rd_input_valid_out_0",
+        "tpu_spec.u_dut.ub_rd_input_valid_out_1",
+        "tpu_spec.u_dut.ub_rd_weight_valid_out_0",
+        "tpu_spec.u_dut.ub_rd_weight_valid_out_1"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_reset_no_writeback",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_shadow_weight_stable_without_load",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_rd_weight_valid_out_0"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_systolic_shape_fits",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.ub_ptr_select",
+        "tpu_spec.ub_rd_col_size",
+        "tpu_spec.ub_rd_row_size",
+        "tpu_spec.ub_rd_start_in",
+        "tpu_spec.ub_rd_transpose"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_weight_cmd_is_accepted",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_rd_weight_valid_out_0",
+        "tpu_spec.u_dut.ub_rd_weight_valid_out_1",
+        "tpu_spec.ub_ptr_select",
+        "tpu_spec.ub_rd_col_size",
+        "tpu_spec.ub_rd_row_size",
+        "tpu_spec.ub_rd_start_in"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_weight_read_pointer_in_range",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_inst.rd_weight_ptr"
+      ]
+    },
+    {
+      "property": "tpu_spec.tpu_write_pointer_moves_only_on_write",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "arrived": [
+        "tpu_spec.rst",
+        "tpu_spec.u_dut.ub_inst.wr_ptr",
+        "tpu_spec.ub_wr_host_valid_in"
+      ]
+    }
+  ]
+}

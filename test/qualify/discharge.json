@@ -1,0 +1,56 @@
+{
+  "discharge": [
+    {
+      "property": "tpu_spec.tpu_learning_rate_stable_while_updating",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "classification": "host-promise",
+      "discharge": [],
+      "internally_driven": [
+        "tpu_spec.u_dut",
+        "tpu_spec.u_dut.ub_inst"
+      ],
+      "granted_over_driven": true
+    },
+    {
+      "property": "tpu_spec.tpu_no_host_write_in_reset",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "classification": "host-promise",
+      "discharge": [],
+      "internally_driven": [],
+      "granted_over_driven": false
+    },
+    {
+      "property": "tpu_spec.tpu_no_read_cmd_in_reset",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "classification": "host-promise",
+      "discharge": [],
+      "internally_driven": [],
+      "granted_over_driven": false
+    },
+    {
+      "property": "tpu_spec.tpu_ptr_select_defined",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "classification": "host-promise",
+      "discharge": [],
+      "internally_driven": [],
+      "granted_over_driven": false
+    },
+    {
+      "property": "tpu_spec.tpu_rd_addr_in_range",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "classification": "host-promise",
+      "discharge": [],
+      "internally_driven": [],
+      "granted_over_driven": false
+    },
+    {
+      "property": "tpu_spec.tpu_systolic_shape_fits",
+      "instance": "tpu_spec.u_dut.ub_inst",
+      "classification": "host-promise",
+      "discharge": [],
+      "internally_driven": [],
+      "granted_over_driven": false
+    }
+  ],
+  "premise_tiers": []
+}

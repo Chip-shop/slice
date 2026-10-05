@@ -1,0 +1,361 @@
+#include "qualify/Database.h"
+#include "qualify/ProofGraph.h"
+#include "qualify/Source.h"
+#include <chrono>
+#include <fstream>
+#include <iostream>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
+
+using namespace veval::qualify;
+namespace veval::qualify {
+bool validateField(const J &, const fs::path &, Files &, Budget &, J &, std::string &);
+}
+static size_t checks = 0;
+static const J &first(const J &rows) {
+    return *items(rows).begin();
+}
+static const J &last(const J &rows) {
+    return *std::prev(items(rows).end());
+}
+static void check(bool ok, const std::string &why) {
+    if (!ok)
+        throw std::runtime_error(why);
+    ++checks;
+}
+static Node proof(const std::string &id, std::initializer_list<J> support = {}, bool local = true) {
+    Node n;
+    n.proof = id;
+    n.support = list(support);
+    n.local = local;
+    n.outcome = "completed";
+    n.verdict = "proved";
+    return n;
+}
+static int command(const std::vector<std::string> &args) {
+    auto child = fork();
+    if (child == 0) {
+        std::vector<char *> av;
+        for (auto &a : args)
+            av.push_back(const_cast<char *>(a.c_str()));
+        av.push_back(nullptr);
+        execv(av[0], av.data());
+        _exit(127);
+    }
+    if (child < 0)
+        throw std::runtime_error("test fork failed");
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+}
+static void graphTests() {
+    Budget budget(30);
+    std::vector<Node> diamond{proof("a", {str("b"), str("c")}), proof("b", {str("d")}),
+                              proof("c", {str("d")}), proof("d")};
+    resolve(diamond, budget);
+    for (auto &n : diamond)
+        check(n.eligible, "shared acyclic support must qualify");
+    std::vector<Node> cycle{proof("a", {str("b")}), proof("b", {str("c")}), proof("c", {str("b")}),
+                            proof("independent")};
+    resolve(cycle, budget);
+    check(!cycle[0].eligible && !cycle[1].eligible && !cycle[2].eligible && cycle[3].eligible,
+          "reject cycle and its dependants without rejecting independent proof");
+    std::vector<Node> missing{proof("a", {str("missing")})};
+    resolve(missing, budget);
+    check(!missing[0].eligible, "missing owner rejected");
+    std::vector<Node> failed{proof("a", {str("b")}), proof("b", {}, false)};
+    resolve(failed, budget);
+    check(!failed[0].eligible, "failed owner's dependent rejected");
+    std::vector<Node> shared;
+    // Each layer has two references to the previous layer: path enumeration
+    // is exponential even though the actual dependency graph is small.
+    for (size_t i = 0; i < 20000; ++i)
+        shared.push_back(i == 0 ? proof("0")
+                                : proof(std::to_string(i),
+                                        {str(std::to_string(i - 1)), str(std::to_string(i - 1))}));
+    resolve(shared, budget);
+    check(shared.back().eligible, "long shared support graph");
+    Budget expired(1);
+    expired.deadline = monotonic() - 1;
+    bool refused = false;
+    try {
+        resolve(shared, expired);
+    } catch (const Expired &) {
+        refused = true;
+    }
+    check(refused, "graph obeys continuous deadline");
+}
+static void inputTests(const fs::path &fixture, const fs::path &work) {
+    Files files;
+    Budget budget(30);
+    files.budget = &budget;
+    Product p(fixture / "unified_buffer_spec.sv", files);
+    auto saved = files.json(fixture / "saved-result.json")["result"];
+    auto label = text(saved["target"]["label"]);
+    check(equal(p.targets[label]["sentence"], saved["target"]["sentence"]),
+          "real product target readback");
+    check(items(p.premises(label)).size() == items(saved["premises"]).size(),
+          "all real product premises read back");
+    check(text(p.reset["source_entry"]) == "tpu_spec.reset_contract_power_on",
+          "real reset source recovered");
+    auto json = work / "stream.json";
+    J rows = list();
+    for (size_t i = 0; i < 1000; ++i)
+        append(rows, object({{"n", num(i)}, {"s", str("\\\"[{test}]")}}));
+    save(json, object({{"rows", rows}, {"meta", str("done")}}));
+    size_t count = 0;
+    std::string meta;
+    streamObject(
+        json, budget, [&](const std::string &, J &&v) { meta = text(v); },
+        [&](const std::string &, J &&v) {
+            check(text(v["n"]) == std::to_string(count++), "stream row order");
+        });
+    check(count == 1000 && meta == "done", "stream preserves scalar metadata");
+    {
+        std::ofstream bad(work / "bad.json");
+        bad << "{\"rows\":[{},]}";
+    }
+    bool refused = false;
+    try {
+        streamObject(
+            work / "bad.json", budget, [](const std::string &, J &&) {},
+            [](const std::string &, J &&) {});
+    } catch (const std::exception &) {
+        refused = true;
+    }
+    check(refused, "trailing comma refused");
+    std::string large(8 * 1024 * 1024, 'a');
+    check(text(parse("\"" + large + "\"")) == large,
+          "multi-megabyte JSON string decoded in one pass");
+    check(text(parse("\"\\u4e2d\\u6587\\ud83d\\ude00\"")) == "中文😀",
+          "JSON unicode and surrogate pair");
+    for (auto invalid : {"01", "1.", "1e", "true false", "{\"a\":1,\"a\":2}", "\"\\ud800\""}) {
+        bool rejected = false;
+        try {
+            parse(invalid);
+        } catch (const std::exception &) {
+            rejected = true;
+        }
+        check(rejected, std::string("malformed JSON rejected: ") + invalid);
+    }
+}
+static void sourceCacheTests(const fs::path &fixture, const fs::path &work, const fs::path &self) {
+    Files files;
+    Budget budget(10);
+    files.budget = &budget;
+    Product product(fixture / "unified_buffer_spec.sv", files);
+    auto boundary = fixture / "unified_buffer_spec.sv";
+    put(product.head, "boundary_spec", str(boundary.string()));
+    J front = object({{"top", product.head["boundary"]},
+                      {"file_order", list({str(boundary.string())})},
+                      {"include_paths", list()},
+                      {"defines", list()},
+                      {"system_verilog", boolean(true)}});
+    auto config = work / "config.json";
+    save(config, object({{"schema", str("consflow-config/1")},
+                         {"frontend", front},
+                         {"argv", list({str(self.string()), str("transport"),
+                                        str(boundary.string()), str("--top"), front["top"]})}}));
+    J job = object(
+        {{"provenance", object({{"effective_config", object({{"path", str(config.string())}})}})},
+         {"frontend", object({{"defines", object()},
+                              {"include_order", list()},
+                              {"systemverilog", boolean(true)}})},
+         {"inputs", list({object({{"role", str("product")}, {"path", str(boundary.string())}})})}});
+    SourceReader success(files, budget, work / "successful-read", self, 1, 1);
+    check(success.get(job, product).good && success.get(job, product).good,
+          "successful source cache");
+    check(items(success.reads).size() == 2 && last(success.reads)["cache_hit"].is_true(),
+          "one successful invocation");
+    SourceReader failure(files, budget, work / "failed-read", "/bin/false", 1, 1);
+    check(!failure.get(job, product).good && !failure.get(job, product).good,
+          "failed source cache");
+    check(items(failure.reads).size() == 2 && last(failure.reads)["cached_failure"].is_true(),
+          "one failed invocation");
+    setenv("QUALIFICATION_TEST_SLOW", "1", 1);
+    SourceReader timeout(files, budget, work / "timed-read", self, 0.05, 1);
+    check(!timeout.get(job, product).good && !timeout.get(job, product).good,
+          "source timeout cached");
+    unsetenv("QUALIFICATION_TEST_SLOW");
+    check(first(timeout.reads)["timed_out"].is_true() &&
+              last(timeout.reads)["cached_failure"].is_true(),
+          "one timed invocation");
+}
+static void foldTests(const fs::path &fixture, const fs::path &work, const fs::path &binary) {
+    Files files;
+    auto original = files.json(fixture / "saved-result.json")["result"];
+    auto job = files.json(fixture / "saved-job.json");
+    auto log = work / "log";
+    fs::create_directories(log);
+    for (auto name : {"graph.json", "discharge.json", "transport.json"})
+        fs::copy_file(fixture / name, log / name);
+    {
+        Budget migration(10);
+        Database database(log / "consflow.sqlite", true);
+        importLog(database, log, migration);
+        auto plan = database.rows("EXPLAIN QUERY PLAN SELECT * FROM routes WHERE entry=? AND "
+                                  "instance=? ORDER BY row_id DESC LIMIT 1",
+                                  {str("p"), str("i")});
+        check(!plan.empty() && text(plan.front()["detail"]).find("INDEX") != std::string::npos,
+              "route uses SQLite index");
+        database.begin();
+        database.meta("rollback-test", "present");
+        database.rollback();
+        check(database.meta("rollback-test").empty(),
+              "failed transaction leaves no partial update");
+    }
+    // Qualification must now work with no legacy graph/transport/discharge.
+    for (auto name : {"graph.json", "discharge.json", "transport.json"})
+        fs::rename(log / name, log / (std::string(name) + ".imported"));
+    auto run = [&](std::string name, J result, J request, std::string seconds, bool expected) {
+        auto dir = work / name;
+        fs::create_directories(dir);
+        put(result, "attempt_dir", str(dir.string()));
+        put(result, "verified_inputs",
+            list(
+                {object({{"role", str("product")},
+                         {"snapshot_path", str((fixture / "unified_buffer_spec.sv").string())}})}));
+        save(dir / "request.json", request);
+        save(dir / "result.json", result);
+        save(dir / "inputs.json", list({str((dir / "result.json").string())}));
+        int code = command({binary.string(), "--log", log.string(), "--inputs",
+                            (dir / "inputs.json").string(), "--out", (dir / "lift.json").string(),
+                            "--qualification-budget-s", seconds});
+        check(code == 0, name + " emitted a complete or explicitly incomplete ledger");
+        auto ledger = files.json(dir / "lift.json");
+        check(items(ledger["attempts"]).size() == 1 && items(ledger["proof_nodes"]).size() == 1,
+              name + " raw membership retained");
+        check(first(ledger["proof_nodes"])["d2"]["eligible"].is_true() == expected,
+              name + " eligibility");
+        check(text(first(first(ledger["properties"])["arms"])["source"]["status"]) ==
+                  (expected ? "verified" : "unknown"),
+              name + " source status");
+    };
+    run("positive", original, job, "10", true);
+    auto changed = original;
+    put(changed.make_object()["target"], "sentence", str("always (1'b1)"));
+    run("wrong-target", changed, job, "10", false);
+    changed = original;
+    put(changed, "premises", list());
+    run("missing-premises", changed, job, "10", false);
+    auto request = job;
+    put(request.make_object()["setup"], "clock_edge", str("negedge"));
+    run("wrong-clock", original, request, "10", false);
+    request = job;
+    put(request.make_object()["setup"].make_object()["reset"], "initial_state",
+        str("unconstrained"));
+    run("wrong-reset", original, request, "10", false);
+    changed = original;
+    put(changed.make_object()["evidence"], "method_token", str("bmc"));
+    run("bounded-proof", changed, job, "10", false);
+    run("expired", original, job, "0.000001", false);
+}
+int main(int argc, char **argv) {
+    if (argc > 1 && std::string(argv[1]) == "sigma") {
+        if (getenv("QUALIFICATION_TEST_SLOW"))
+            std::this_thread::sleep_for(std::chrono::seconds(10));
+        std::cout << "{\"edges\":[]}\n";
+        return 0;
+    }
+    try {
+        if (argc == 4 && std::string(argv[1]) == "--databases") {
+            Database db(argv[2]);
+            db.exec("ATTACH DATABASE ? AS imported", {str(argv[3])});
+            for (auto &pair : std::vector<std::pair<std::string, std::string>>{
+                     {"instances", "*"},
+                     {"routes", "*"},
+                     {"fixed_bindings", "*"},
+                     {"transport_landings", "*"},
+                     {"arrival_signals", "*"},
+                     {"premise_tiers", "*"},
+                     {"node_premises", "instance,ordinal,entry,arrival,coalesce(grade,'')"},
+                     {"route_hops", "route_id,ordinal,edge,kind,relation_id,coalesce(composite,0),"
+                                    "coalesce(span,0),coalesce(detail,'')"},
+                     {"discharge_records",
+                      "entry,instance,classification,coalesce(granted_over_driven,0)"},
+                     // Legacy JSON omitted the owner property; native DB additionally retains it.
+                     {"discharge_sites", "entry,consumer,ordinal,instance,status"}}) {
+                auto a = "SELECT " + pair.second + " FROM main." + pair.first;
+                auto b = "SELECT " + pair.second + " FROM imported." + pair.first;
+                check(db.rows(a + " EXCEPT " + b).empty() && db.rows(b + " EXCEPT " + a).empty(),
+                      "producer/import parity: " + pair.first);
+            }
+            check(db.clocksEqual("sby_unit.clk", "sby_unit.u_dut.u_pe.clk"),
+                  "real multihop clock binding");
+            check(db.clocksEqual("sby_unit.u_dut.u_pe.clk", "sby_unit.clk"),
+                  "clock binding symmetric");
+            check(!db.clocksEqual("sby_unit.clk", "sby_unit.clear_accumulator"),
+                  "unrelated signal is not same clock");
+            check(!db.clocksEqual("sby_unit.clk", "wrong_scope.clk"), "different scope refused");
+            check(text(db.readBinding("sby_unit.u_dut")["module"]) == "sby_acc_array",
+                  "per-instance binding lookup");
+            check(db.readBinding("missing").is_null(), "missing binding lookup");
+            auto plan = db.rows("EXPLAIN QUERY PLAN SELECT port FROM source_bindings WHERE "
+                                "kind='whole' AND parent_expr=?",
+                                {str("sby_unit.clk")});
+            check(text(plan.front()["detail"]).find("clock_by_parent") != std::string::npos,
+                  "clock traversal uses index");
+            std::cout << checks << " native producer/database checks passed\n";
+            return 0;
+        }
+        if (argc == 3 && std::string(argv[1]) == "--fields") {
+            Database db(argv[2]);
+            Budget budget(180);
+            Files files;
+            files.budget = &budget;
+            size_t count = 0;
+            for (auto &r : db.readRelations())
+                if (text(r["schema"]) == "consflow-symeval/3" && text(r["status"]) == "full") {
+                    put(r, "field", db.field(text(r["id"])));
+                    J adopted;
+                    std::string why;
+                    bool valid = validateField(r, db.meta("log"), files, budget, adopted, why);
+                    check(valid, text(r["id"]) + ": " + why);
+                    if (count == 0) {
+                        for (auto name : {"clock", "coverage", "relation", "body", "conditions"}) {
+                            J bad = r;
+                            auto &field = bad.make_object()["field"];
+                            if (std::string(name) == "clock")
+                                put(field.make_object()["sampling"], "target_clock",
+                                    str("wrong_scope.clk"));
+                            if (std::string(name) == "coverage")
+                                put(field.make_object()["coverage"], "complete", boolean(false));
+                            if (std::string(name) == "relation")
+                                put(field, "relation_complete", boolean(false));
+                            if (std::string(name) == "body")
+                                put(bad, "target_text", str("always (1'b1)"));
+                            if (std::string(name) == "conditions")
+                                put(field, "conditions", list({str("extra premise")}));
+                            why.clear();
+                            check(
+                                !validateField(bad, db.meta("log"), files, budget, adopted, why) &&
+                                    !why.empty(),
+                                std::string("field refuses changed ") + name);
+                        }
+                    }
+                    ++count;
+                }
+            check(count > 0, "full field certificate positive coverage");
+            std::cout << count
+                      << " real field certificates accepted; 5 changed-field controls refused\n";
+            return 0;
+        }
+        if (argc != 3)
+            throw std::runtime_error("usage: test_qualification FIXTURE_DIR QUALIFIER");
+        char temp[] = "/tmp/consflow-qualification-test-XXXXXX";
+        if (!mkdtemp(temp))
+            throw std::runtime_error("mkdtemp failed");
+        fs::path work = temp, fixture = fs::absolute(argv[1]);
+        graphTests();
+        inputTests(fixture, work);
+        sourceCacheTests(fixture, work, fs::canonical(argv[0]));
+        foldTests(fixture, work, fs::absolute(argv[2]));
+        std::cout << checks << " native qualification checks passed; evidence " << work << '\n';
+        return 0;
+    } catch (const std::exception &e) {
+        std::cerr << "FAIL: " << e.what() << '\n';
+        return 1;
+    }
+}

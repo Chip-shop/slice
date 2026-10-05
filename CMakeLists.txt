@@ -15,6 +15,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 project(veval CXX)
+find_package(SQLite3 REQUIRED)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,7 +24,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 set(VEVAL_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-set(HW_CBMC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/hw-cbmc)
+set(HW_CBMC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/hw-cbmc CACHE PATH
+    "Built hw-cbmc dependency tree (may be shared read-only by worktrees)")
 set(EBMC_SRC ${HW_CBMC}/src)
 set(CBMC_SRC ${HW_CBMC}/lib/cbmc/src)
 set(MINISAT ${HW_CBMC}/lib/cbmc/minisat-2.2.1)
@@ -125,9 +127,26 @@ add_library(veval_evaluate STATIC
 target_link_libraries(veval_evaluate PUBLIC veval_transport veval_prove)
 
 # --- executables ------------------------------------------------------------
-add_executable(veval ${VEVAL_SRC}/main.cpp ${VEVAL_SRC}/Config.cpp)
+add_library(veval_qualification STATIC
+    ${VEVAL_SRC}/qualify/Database.cpp
+    ${VEVAL_SRC}/qualify/Json.cpp
+    ${VEVAL_SRC}/qualify/Product.cpp
+    ${VEVAL_SRC}/qualify/Source.cpp
+    ${VEVAL_SRC}/qualify/Field.cpp
+    ${VEVAL_SRC}/qualify/Legacy.cpp
+    ${VEVAL_SRC}/qualify/ProofGraph.cpp)
+target_link_libraries(veval_qualification PUBLIC ebmc_engine ${SQLite3_LIBRARIES})
+target_include_directories(veval_qualification PUBLIC ${SQLite3_INCLUDE_DIRS})
+target_include_directories(veval_qualification PUBLIC ${VEVAL_SRC})
+add_executable(consflow_qualify ${VEVAL_SRC}/qualify/Qualification.cpp)
+target_link_libraries(consflow_qualify PRIVATE veval_qualification)
+add_executable(test_qualification test/TestQualification.cpp)
+target_link_libraries(test_qualification PRIVATE veval_qualification)
+add_dependencies(test_qualification consflow_qualify)
+
+add_executable(veval ${VEVAL_SRC}/main.cpp ${VEVAL_SRC}/Config.cpp ${VEVAL_SRC}/qualify/Export.cpp)
 target_link_libraries(veval PRIVATE
-    veval_transport veval_automaton veval_prove veval_evaluate)
+    veval_transport veval_automaton veval_prove veval_evaluate veval_qualification)
 
 # --- the smt2_convt reuse probe ---------------------------------------------
 #
@@ -146,6 +165,8 @@ target_include_directories(field_query_probe PRIVATE ${VEVAL_SRC})
 
 # --- tests ------------------------------------------------------------------
 enable_testing()
+add_test(NAME qualification COMMAND test_qualification
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/qualify $<TARGET_FILE:consflow_qualify>)
 
 # Exact negative-only tie-component prefilter against the original BFS.
 add_executable(test_field_products ${VEVAL_SRC}/symbolic/test_field_products.cpp)
