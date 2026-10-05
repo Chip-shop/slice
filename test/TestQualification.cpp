@@ -65,6 +65,23 @@ static void replayRuleTests(const fs::path &fixture) {
           "conflict is order independent");
     check(mergeReplayState("verified", "refuted-below") == "verified",
           "local trace does not erase qualified proof");
+    // Controlled process receipts test recovery, not hardware correctness.
+    J receipt = object({{"status", str("failed")},
+                        {"reason", str("outer command deadline (not a solver verdict)")},
+                        {"cleanup_confirmed", boolean(true)}, {"survivors", list()},
+                        {"cleanup_error", J()}, {"ownership_error", J()},
+                        {"wall_s", num(98.68)}, {"timeout_s", num(98.12)}});
+    check(replayDeadlineRetryable(receipt, 600), "cleaned stage cancellation is retryable");
+    for (auto &edit : std::vector<std::pair<std::string, J>>{
+             {"status", str("running")}, {"reason", str("unrelated failure")},
+             {"cleanup_confirmed", boolean(false)}, {"survivors", list({num(123)})},
+             {"survivors", J()}, {"cleanup_error", str("failed")},
+             {"ownership_error", str("unknown")}, {"wall_s", J()}, {"wall_s", num(-1)},
+             {"timeout_s", num(0)}, {"timeout_s", num(630)}}) {
+        auto bad = receipt;
+        put(bad, edit.first, edit.second);
+        check(!replayDeadlineRetryable(bad, 600), "unsafe or full-budget failure is not retried");
+    }
 }
 static Node proof(const std::string &id, std::initializer_list<J> support = {}, bool local = true) {
     Node n;

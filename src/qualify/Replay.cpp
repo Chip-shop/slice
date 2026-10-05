@@ -86,12 +86,14 @@ int replayMain(int argc, char **argv) {
     auto manifest = reread(options["--manifest"]), initial = reread(options["--initial-ledger"]);
     need(text(initial["schema"]) == "consflow-lift/1" && text(initial["run"]["id"]) == arm,
          "initial ledger arm/schema differs");
-    double stageCap = number(manifest["config"]["budgets"]["replay"]["stage_timeout_s"]);
     double attemptCap = number(manifest["config"]["budgets"]["replay"]["timeout_s"]);
     double memory = number(manifest["config"]["budgets"]["replay"]["memory_gb"]);
-    need(stageCap > 0 && (attemptCap > 0 || (reuseOnly && attemptCap == 0)) && memory > 0,
+    need((attemptCap > 0 || (reuseOnly && attemptCap == 0)) && memory > 0,
          "replay budgets unavailable");
-    Budget stage(stageCap);
+    const double started = monotonic();
+    auto checkCancellation = [] { need(!cancelled(), "replay interrupted"); };
+    std::cout << "Replay has no overall time limit; ancestor budget " << attemptCap
+              << " s / " << memory << " GiB" << std::endl;
     Database db(database);
     need(db.meta("complete") == "1", "incomplete lowering database");
     auto roots = db.rows("SELECT instance FROM instances ORDER BY depth,instance LIMIT 1");
@@ -108,6 +110,8 @@ int replayMain(int argc, char **argv) {
     db.exec("CREATE TABLE IF NOT EXISTS replay_chains(session TEXT,attempt_id TEXT,entry "
             "TEXT,instance TEXT,stop_reason TEXT,stopped_at TEXT,source_status TEXT,cost_s "
             "REAL,PRIMARY KEY(session,attempt_id))");
+    db.exec("CREATE TABLE IF NOT EXISTS replay_interruptions(session TEXT,command_dir TEXT,"
+            "job_id TEXT,reason TEXT,wall_s REAL,PRIMARY KEY(session,command_dir))");
     auto session = work.string();
     auto prior = db.rows("SELECT * FROM replay_sessions WHERE name=?", {str(session)});
     if (prior.empty()) {
@@ -167,9 +171,30 @@ int replayMain(int argc, char **argv) {
                             str("not a completed audited refutation with normalized trace")}}));
     }
     for (auto &row : db.rows("SELECT * FROM replay_jobs WHERE session=?", {str(session)})) {
+        if (text(row["status"]) == "pending")
+            continue;
         if (text(row["status"]) != "complete") {
+            need(text(row["status"]) == "running", "unknown saved replay Job status");
             fs::path directory = text(row["command_dir"]);
             auto receipt = reread(directory / "command.json");
+            if (replayDeadlineRetryable(receipt, attemptCap)) {
+                db.begin();
+                try {
+                    db.exec("INSERT OR IGNORE INTO replay_interruptions VALUES(?,?,?,?,?)",
+                            {str(session), row["command_dir"], row["job_id"], receipt["reason"],
+                             receipt["wall_s"]});
+                    db.exec("UPDATE replay_jobs SET status='pending',result_path=NULL,wall_s=NULL "
+                            "WHERE session=? AND job_id=?", {str(session), row["job_id"]});
+                    db.commit();
+                } catch (...) {
+                    db.rollback();
+                    throw;
+                }
+                std::cout << "Retained interrupted command " << directory << " ("
+                          << number(receipt["wall_s"]) << " s); Job queued for full-budget retry"
+                          << std::endl;
+                continue;
+            }
             need(text(receipt["status"]) == "success" && receipt["cleanup_confirmed"].is_true(),
                  "previous replay command did not finish; inspect " + directory.string());
             Files files;
@@ -190,6 +215,51 @@ int replayMain(int argc, char **argv) {
         for (auto &a : items(p["arms"]))
             if (text(a["arm_id"]) == arm)
                 states[text(p["entry"])] = text(a["source"]["status"]);
+    // Resume complete chains without re-running either the solver or the qualifier.
+    // The small compatibility export holds their evidence; SQLite owns completion.
+    std::map<std::string, J> savedChains;
+    if (fs::exists(work / "replay.json")) {
+        auto saved = reread(work / "replay.json");
+        need(text(saved["arm_id"]) == arm && text(saved["design_under_study"]) == root,
+             "saved replay belongs to another arm/design");
+        std::map<std::string, J> recorded;
+        for (auto &row : db.rows("SELECT * FROM replay_chains WHERE session=?", {str(session)}))
+            recorded.emplace(text(row["attempt_id"]), row);
+        for (auto &chain : items(saved["chains"])) {
+            auto id = text(chain["candidate"]["attempt_id"]);
+            auto found = recorded.find(id);
+            need(found != recorded.end(), "saved chain has no completion record");
+            const auto &row = found->second;
+            for (auto key : {"entry", "instance", "stop_reason", "stopped_at"})
+                need(equal(chain[key], row[key]), std::string("saved chain differs: ") + key);
+            need(chain["cost_s"].is_number() && row["cost_s"].is_number() &&
+                     number(chain["cost_s"]) == number(row["cost_s"]), "saved chain cost differs");
+            need(equal(chain["source_effect"]["source_status"], row["source_status"]),
+                 "saved chain source conclusion differs");
+            auto resultPath = text(chain["candidate"]["result_ref"]);
+            auto original = results.find(resultPath);
+            need(original != results.end() && replayCandidate(original->second) &&
+                     text(original->second["identity"]["attempt_id"]) == id &&
+                     equal(original->second["target"]["source_entry"], chain["entry"]) &&
+                     equal(original->second["target"]["instance"], chain["instance"]),
+                 "saved chain candidate differs");
+            need(savedChains.emplace(id, chain).second, "duplicate saved chain");
+        }
+        // Existing checkpoints contain a prefix, so preserve that order and reject gaps.
+        auto candidate = items(candidates).begin();
+        for (auto &chain : items(saved["chains"])) {
+            need(candidate != items(candidates).end() &&
+                     equal(chain["candidate"]["result_ref"], *candidate),
+                 "saved chains are not the original candidate prefix");
+            ++candidate;
+            append(chains, chain);
+            auto entry = text(chain["entry"]);
+            states[entry] = mergeReplayState(states[entry], text(chain["source_effect"]["source_status"]));
+        }
+    }
+    const size_t resumedChains = savedChains.size();
+    if (resumedChains)
+        std::cout << "Resuming after " << resumedChains << " completed chains" << std::endl;
     double qualificationLeft =
         number(manifest["config"]["budgets"]["qualification"]["timeout_s"], 1800);
     std::string failure;
@@ -203,8 +273,7 @@ int replayMain(int argc, char **argv) {
     };
     auto supervise = [&](const std::vector<std::string> &command, const fs::path &directory,
                          double cap) {
-        stage.check();
-        double allowed = std::min(cap, stage.left());
+        checkCancellation();
         std::vector<std::string> args{text(manifest["environment"]["PYTHON"], "/usr/bin/python3"),
                                       options["--process-helper"],
                                       "--runtime",
@@ -214,7 +283,7 @@ int replayMain(int argc, char **argv) {
                                       "--directory",
                                       directory.string(),
                                       "--timeout",
-                                      std::to_string(allowed),
+                                      std::to_string(cap),
                                       "--memory",
                                       std::to_string(memory),
                                       "--"};
@@ -242,7 +311,7 @@ int replayMain(int argc, char **argv) {
                    (output / "lift.json").string(), "--qualification-budget-s",
                    std::to_string(qualificationLeft), "--qualification-read-cap-s", "180",
                    "--memory-gb", std::to_string(memory)},
-                  output / "process", std::min(qualificationLeft + 30, stage.left()));
+                  output / "process", qualificationLeft + 30);
         auto audit = reread(output / "lift.json.qualification.json");
         for (auto &s : items(audit["stages"]))
             qualificationLeft -= number(s["wall_s"]);
@@ -260,8 +329,18 @@ int replayMain(int argc, char **argv) {
         for (auto &s : states)
             put(merged, s.first, object({{"status", str(s.second)}}));
         auto costs =
-            db.rows("SELECT coalesce(sum(wall_s),0) AS total FROM replay_jobs WHERE session=?",
+            db.rows("SELECT coalesce(sum(wall_s),0) AS total FROM replay_jobs "
+                    "WHERE session=? AND status='complete'",
                     {str(session)});
+        auto interruptions = db.rows("SELECT command_dir,job_id,reason,wall_s FROM "
+                                     "replay_interruptions WHERE session=? ORDER BY command_dir",
+                                     {str(session)});
+        J interrupted = list();
+        double interruptedWall = 0;
+        for (auto &row : interruptions) {
+            append(interrupted, row);
+            interruptedWall += number(row["wall_s"]);
+        }
         save(work / "replay.json",
              object({{"schema", str("consflow-lift-replay/1")},
                      {"implementation", str("native-sqlite/1")},
@@ -269,33 +348,41 @@ int replayMain(int argc, char **argv) {
                      {"design_under_study", str(root)},
                      {"complete", boolean(complete)},
                      {"reason", failure.empty() ? J() : str(failure)},
-                     {"cap", object({{"stage_timeout_s", num(stageCap)},
+                     {"cap", object({{"stage_timeout_s", J()},
                                      {"ancestor_timeout_s", num(attemptCap)},
                                      {"memory_gb", num(memory)}})},
-                     {"budget_scope", str("per invocation/design; qualification cumulative within "
-                                          "invocation; prior receipts retained on resume")},
+                     {"budget_scope", str("no overall replay deadline; per-ancestor solver budget; "
+                                          "qualification cumulative within invocation; prior "
+                                          "receipts and interrupted costs retained on resume")},
                      {"root_context_source",
                       str("native qualification against original lowering database")},
                      {"candidates", num(items(candidates).size())},
                      {"completed_chains", num(items(chains).size())},
+                     {"resumed_chains", num(resumedChains)},
                      {"not_candidates", refused},
                      {"chains", chains},
                      {"source_states", merged},
                      {"executed_jobs", executed},
                      {"reused_jobs", reused},
-                     {"wall_s", num(monotonic() - stage.started)},
-                     {"cumulative_ancestor_wall_s", costs.front()["total"]},
+                     {"wall_s", num(monotonic() - started)},
+                     {"completed_ancestor_wall_s", costs.front()["total"]},
+                     {"interrupted_ancestor_wall_s", num(interruptedWall)},
+                     {"interrupted_commands", interrupted},
+                     {"cumulative_ancestor_wall_s", num(number(costs.front()["total"]) + interruptedWall)},
                      {"qualification_remaining_s", num(std::max(0.0, qualificationLeft))}}));
     };
+    db.exec("UPDATE replay_sessions SET status='running' WHERE name=?", {str(session)});
     emit(false);
     try {
         for (auto &candidate : items(candidates)) {
-            stage.check();
+            checkCancellation();
             auto path = text(candidate);
             auto r = results.at(path);
             auto entry = text(r["target"]["source_entry"]),
                  instance = text(r["target"]["instance"]),
                  candidateId = text(r["identity"]["attempt_id"]);
+            if (savedChains.count(candidateId))
+                continue;
             std::cout << "replay " << items(chains).size() + 1 << "/" << items(candidates).size()
                       << " " << entry << " @ " << instance << std::endl;
             J chain = object({{"entry", str(entry)},
@@ -323,7 +410,7 @@ int replayMain(int argc, char **argv) {
                 current = text(parent.front()["parent"]);
                 need(visited.insert(current).second, "cycle in hardware hierarchy");
                 ++depth;
-                stage.check();
+                checkCancellation();
                 J rung = object({{"level", num(depth)}, {"instance", str(current)}});
                 auto f = jobs.find({entry, current});
                 if (f == jobs.end()) {
@@ -364,7 +451,7 @@ int replayMain(int argc, char **argv) {
                     auto command = fresh("attempt");
                     auto adapter = work / "adapter";
                     db.exec(
-                        "INSERT INTO replay_jobs VALUES(?,?,?,?,?,?)",
+                        "INSERT OR REPLACE INTO replay_jobs VALUES(?,?,?,?,?,?)",
                         {str(session), str(id), str("running"), J(), str(command.string()), J()});
                     std::cout << "  ancestor " << current << " [" << attemptCap << " s, " << memory
                               << " GiB]" << std::endl;

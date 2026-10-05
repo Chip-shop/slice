@@ -1,5 +1,19 @@
 #include "Replay.h"
+#include <cmath>
 namespace veval::qualify {
+bool replayDeadlineRetryable(const J &r, double attemptSeconds) {
+    if (text(r["status"]) != "failed" ||
+        text(r["reason"]) != "outer command deadline (not a solver verdict)" ||
+        !r["cleanup_confirmed"].is_true() || !r["survivors"].is_array() ||
+        !items(r["survivors"]).empty() || !r["cleanup_error"].is_null() ||
+        !r["ownership_error"].is_null() || !r["wall_s"].is_number() ||
+        !r["timeout_s"].is_number())
+        return false;
+    auto wall = std::stod(r["wall_s"].value), timeout = std::stod(r["timeout_s"].value);
+    // Only recover commands shortened by the retired stage deadline.
+    return std::isfinite(wall) && wall >= 0 && std::isfinite(timeout) && timeout > 0 &&
+           timeout < attemptSeconds + 30;
+}
 bool replayCandidate(const J &r) {
     return text(r["outcome"]) == "completed" && text(r["verdict"]) == "refuted" &&
            text(r["evidence"]["status_token"]) != "refuted-unaudited" &&
