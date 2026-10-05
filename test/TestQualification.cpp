@@ -1,5 +1,6 @@
 #include "qualify/Database.h"
 #include "qualify/ProofGraph.h"
+#include "qualify/Replay.h"
 #include "qualify/Source.h"
 #include <chrono>
 #include <fstream>
@@ -23,6 +24,47 @@ static void check(bool ok, const std::string &why) {
     if (!ok)
         throw std::runtime_error(why);
     ++checks;
+}
+static void replayRuleTests(const fs::path &fixture) {
+    Files files;
+    J result = files.json(fixture / "saved-result.json")["result"];
+    // Controlled changes to a real Result exercise classification only.
+    J eligible = object({{"eligible", boolean(true)}}),
+      ineligible = object({{"eligible", boolean(false)}});
+    check(replayStop(result, eligible) == "excluded-at", "qualified ancestor proof excludes");
+    check(replayStop(result, ineligible) == "conditional-proof-at",
+          "unqualified proof is not exclusion");
+    put(result, "verdict", str("refuted"));
+    put(result, "trace", object({{"normalized", str("CONTROLLED trace reference")}}));
+    check(replayCandidate(result) && replayStop(result, ineligible).empty(),
+          "audited ancestor refutation continues");
+    put(result.make_object()["evidence"], "status_token", str("refuted-unaudited"));
+    check(!replayCandidate(result) && replayStop(result, eligible) == "not-decided-at",
+          "unaudited refutation refused");
+    put(result.make_object()["evidence"], "status_token", str("refuted"));
+    put(result, "trace", J());
+    check(!replayCandidate(result), "missing trace refused");
+    for (auto verdict : {"unknown", "bounded-clean"}) {
+        put(result, "verdict", str(verdict));
+        check(replayStop(result, eligible) == "undecided-at",
+              "inconclusive ancestor stops only its chain");
+    }
+    for (auto outcome : {"timeout", "error", "unsupported"}) {
+        put(result, "outcome", str(outcome));
+        check(replayStop(result, eligible) == "not-decided-at",
+              "noncompleted ancestor cannot confirm");
+    }
+    check(replayEffect("excluded-at", false) == "verified", "exclusion supports source proof");
+    check(replayEffect("root-reached", true) == "refuted",
+          "confirmed root supports source refutation");
+    check(replayEffect("root-reached", false) == "refuted-below", "unconfirmed root remains below");
+    check(replayEffect("no-landing-at", false) == "refuted-below",
+          "missing landing cannot decide source");
+    check(mergeReplayState("verified", "refuted") == "conflict" &&
+              mergeReplayState("refuted", "verified") == "conflict",
+          "conflict is order independent");
+    check(mergeReplayState("verified", "refuted-below") == "verified",
+          "local trace does not erase qualified proof");
 }
 static Node proof(const std::string &id, std::initializer_list<J> support = {}, bool local = true) {
     Node n;
@@ -349,6 +391,7 @@ int main(int argc, char **argv) {
             throw std::runtime_error("mkdtemp failed");
         fs::path work = temp, fixture = fs::absolute(argv[1]);
         graphTests();
+        replayRuleTests(fixture);
         inputTests(fixture, work);
         sourceCacheTests(fixture, work, fs::canonical(argv[0]));
         foldTests(fixture, work, fs::absolute(argv[2]));

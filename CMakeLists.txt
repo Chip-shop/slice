@@ -134,12 +134,15 @@ add_library(veval_qualification STATIC
     ${VEVAL_SRC}/qualify/Source.cpp
     ${VEVAL_SRC}/qualify/Field.cpp
     ${VEVAL_SRC}/qualify/Legacy.cpp
+    ${VEVAL_SRC}/qualify/ReplayRules.cpp
     ${VEVAL_SRC}/qualify/ProofGraph.cpp)
 target_link_libraries(veval_qualification PUBLIC ebmc_engine ${SQLite3_LIBRARIES})
 target_include_directories(veval_qualification PUBLIC ${SQLite3_INCLUDE_DIRS})
 target_include_directories(veval_qualification PUBLIC ${VEVAL_SRC})
 add_executable(consflow_qualify ${VEVAL_SRC}/qualify/Qualification.cpp)
 target_link_libraries(consflow_qualify PRIVATE veval_qualification)
+add_executable(consflow_replay ${VEVAL_SRC}/qualify/Replay.cpp)
+target_link_libraries(consflow_replay PRIVATE veval_qualification)
 add_executable(test_qualification test/TestQualification.cpp)
 target_link_libraries(test_qualification PRIVATE veval_qualification)
 add_dependencies(test_qualification consflow_qualify)

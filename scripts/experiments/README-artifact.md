@@ -69,6 +69,21 @@ remain original evidence files; this change does not rewrite the engine adapter.
 Budgets are configurable; the example's 180-second frontend cap does not
 change the protocol recorded by a previous experiment.
 
+The native independent ancestor coordinator is `build/consflow_replay`.
+For a separately recorded continuation of an existing experiment, pass
+`--database DB --jobs JOB_DIR --work NEW_WORK --arm local
+--initial-ledger LIFT --runtime FROZEN_REPO --manifest EXPERIMENT_MANIFEST
+--qualifier /absolute/path/consflow_qualify
+--process-helper /absolute/path/scripts/experiments/replay_process.py`.
+Prepare the ancestor Jobs with the public generator's `--whole-design-policy
+keep` and the manifest's replay budgets/engine settings. A work directory is
+one persistent replay session. Repeating the command reuses its saved results;
+it does not discard failed process-ownership records or silently restart them.
+The report's `complete` field distinguishes finished chains from infrastructure
+interruption. `--reuse-only true` supports saved-evidence acceptance without
+launching new solver attempts. The older Python replay CLI is unchanged;
+use this native entry for the continuation, not the frozen runner's replay CLI.
+
 The default [evaluation-isca.json](../../config/evaluation-isca.json) names Tiny-TPU, Coral NPU and
 PLENA_full, preserving ordered package/design sources and includes. Paths in
 configs are relative to the repository root, even when the config itself is
