@@ -1,0 +1,91 @@
+// Explicit saved-input acceptance, not a default benchmark campaign.
+// Shapes are the real tiny-tpu source/product: pointer bounds, writeback
+// disjointness and stalled pointer stability. Mutations are negative controls.
+#include "qualify/Database.h"
+#include "qualify/Source.h"
+#include <fstream>
+#include <iostream>
+using namespace veval::qualify;
+static size_t checks = 0;
+static void check(bool ok, const std::string &why) {
+    if (!ok) throw std::runtime_error(why);
+    ++checks;
+}
+static std::string replaceOne(std::string s, const std::string &a, const std::string &b) {
+    auto at = s.find(a);
+    check(at != s.npos && s.find(a, at + a.size()) == s.npos, "unique negative-control token: " + a);
+    s.replace(at, a.size(), b);
+    return s;
+}
+int main(int argc, char **argv) {
+    try {
+        if (argc != 4) throw std::runtime_error("usage: test_root_readback JOB PRODUCT FRESH_WORK");
+        fs::path work = fs::absolute(argv[3]);
+        check(!fs::exists(work), "fresh test output");
+        fs::create_directories(work);
+        Budget budget(180);
+        Files files;
+        files.budget = &budget;
+        auto job = files.json(argv[1]);
+        Product original(argv[2], files);
+        check(text(original.head["boundary"]) == "tpu_spec", "real Tiny input required");
+        SourceReader reader(files, budget, work / "reads", {}, 60, 32);
+        const auto &view = reader.get(job, original);
+        check(view.good, "original frontend read");
+        auto test = [&](const Product &product, const std::string &label, bool expected) {
+            auto target = product.targets[label];
+            check(!target.is_null(), "target present: " + label);
+            std::string reason;
+            auto matched = reader.root(job, text(target["source_entry"]), target, product, view, reason);
+            check(matched == expected, label + (expected ? " rejected: " : " incorrectly accepted: ") + reason);
+            check(matched || !reason.empty(), "refusal has reason");
+            std::cout << label << ": " << (matched ? "matched" : reason) << '\n';
+        };
+        const std::string weight = "tpu_weight_read_pointer_in_range",
+                          stable = "tpu_write_pointer_moves_only_on_write";
+        for (auto &label : {weight, std::string("tpu_input_read_pointer_in_range"),
+                            std::string("tpu_buffer_write_paths_disjoint"), stable})
+            test(original, label, true);
+        size_t typedRuns = 0, hits = 0;
+        for (auto &r : items(reader.reads)) if (text(r["stage"]) == "typed-root-readback") {
+            if (r["cache_hit"].is_true()) ++hits; else ++typedRuns;
+        }
+        check(typedRuns == 1 && hits == 3, "one batched typed read plus three cache hits");
+        auto raw = files.read(original.path);
+        size_t mutation = 0;
+        auto change = [&](const std::string &label, const std::string &from, const std::string &to) {
+            auto content = raw;
+            bool edited = false;
+            for (const auto &range : original.propertyRanges) if (range.label == label) {
+                auto body = replaceOne(content.substr(range.begin, range.end - range.begin), from, to);
+                content.replace(range.begin, range.end - range.begin, body);
+                edited = true;
+            }
+            check(edited, "negative-control property span present");
+            auto path = work / ("changed-" + std::to_string(mutation++) + ".sv");
+            std::ofstream(path) << content;
+            Product changed(path, files);
+            test(changed, label, false);
+        };
+        change(weight, "< 128", "< 129");
+        change(weight, "< 128", "=== 128");
+        change(weight, "u_dut.ub_inst.rd_weight_ptr", "u_dut.ub_inst.rd_input_ptr");
+        change(weight, "u_dut.ub_inst.rd_weight_ptr", "u_dut.ub_inst.rd_weight_ptr[14:0]");
+        change(weight, "u_dut.ub_inst.rd_weight_ptr", "$signed(u_dut.ub_inst.rd_weight_ptr)");
+        change(weight, "disable iff (rst)", "disable iff (!rst)");
+        change(weight, "posedge clk", "negedge clk");
+        change(stable, "$past(u_dut.ub_inst.wr_ptr, 1)", "$past(u_dut.ub_inst.wr_ptr, 2)");
+        change(stable, "always [1:1]", "always [2:2]");
+        auto badPorts = replaceOne(raw, ".ub_rd_addr_in(ub_rd_addr_in)", ".ub_rd_addr_in(ub_rd_row_size)");
+        auto portPath = work / "changed-port.sv";
+        std::ofstream(portPath) << badPorts;
+        Product changedPort(portPath, files);
+        test(changedPort, weight, false);
+        save(work / "reads.json", reader.reads);
+        std::cout << checks << " saved-input root readback checks passed\n";
+        return 0;
+    } catch (const std::exception &e) {
+        std::cerr << "FAIL: " << e.what() << '\n';
+        return 1;
+    }
+}

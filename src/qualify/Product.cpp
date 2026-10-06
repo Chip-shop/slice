@@ -32,8 +32,13 @@ Product::Product(const fs::path &p, Files &files) : path(p) {
     std::string content = files.read(p);
     std::istringstream in(content);
     std::vector<std::string> lines;
-    for (std::string line; std::getline(in, line);)
+    std::vector<size_t> offsets;
+    size_t offset = 0;
+    for (std::string line; std::getline(in, line);) {
+        offsets.push_back(offset);
+        offset += line.size() + 1;
         lines.push_back(line);
+    }
     std::regex entry(
         R"(^  (\w+):\s+(assert|assume)\s+property\s+\(@\((posedge|negedge)\s+(\w+)\)\s*$)");
     std::regex header(R"(^// (module|instance|binary|boundary|depth):\s+(.*)$)");
@@ -80,6 +85,7 @@ Product::Product(const fs::path &p, Files &files) : path(p) {
             continue;
         }
         std::string label = match[1], kind = match[2], edge = match[3], clock = match[4], body;
+        const auto begin = offsets[i];
         bool ended = false;
         while (++i < lines.size()) {
             if (files.budget)
@@ -93,6 +99,8 @@ Product::Product(const fs::path &p, Files &files) : path(p) {
         }
         if (!ended)
             throw std::runtime_error("unterminated product property: " + label);
+        propertyRanges.push_back({begin, std::min(content.size(), offsets[i] + lines[i].size() + 1),
+                                  label, kind == "assert"});
         body = spaces(body);
         body = trim(body.substr(0, body.size() - 2));
         J row = object({{"label", str(label)},

@@ -262,4 +262,68 @@ const SourceView &SourceReader::get(const J &job, const Product &product) {
     }
     return result;
 }
+bool SourceReader::root(const J &job, const std::string &entry, const J &target,
+                        const Product &product, const SourceView &view, std::string &reason) {
+    if (legacyRoot(entry, target, product, view, files, reason)) return true;
+    // The legacy path checks exact source label and sampling before parsing the
+    // expression. Only its expression limitations may use typed readback.
+    bool expressionFailure = false;
+    for (auto marker : {"unsupported expression token:", "unresolved expression name:",
+                        "legacy lane supports single-bit atoms only",
+                        "actual target does not check original source sentence",
+                        "trailing expression tokens", "unbalanced expression"})
+        if (reason.find(marker) != std::string::npos) expressionFailure = true;
+    if (!expressionFailure) return false;
+    const auto helper = fs::canonical("/proc/self/exe").parent_path() / "consflow_root_readback";
+    if (!fs::is_regular_file(helper)) {
+        reason += "; typed root reader unavailable";
+        return false;
+    }
+    auto cfg = files.json(text(job["provenance"]["effective_config"]["path"]));
+    // Compare content directly in-process. No file digests or stale persistent
+    // answers: a new qualification invocation reads the source and product anew.
+    auto key = canonical(cfg["frontend"]) + canonical(job["frontend"]) +
+               files.read(text(product.head["boundary_spec"])) + files.read(product.path);
+    auto found = rootCache.find(key);
+    if (found == rootCache.end()) {
+        auto folder = work / ("root-" + std::to_string(rootCache.size()));
+        fs::create_directories(folder);
+        save(folder / "job.json", job);
+        auto out = folder / "readback.sqlite";
+        auto audit = run({helper.string(), "--job", (folder / "job.json").string(), "--product",
+                          product.path.string(), "--out", out.string()}, folder / "process",
+                         std::min(cap, budget.left()), memory);
+        put(audit, "stage", str("typed-root-readback"));
+        put(audit, "cache_hit", boolean(false));
+        put(audit, "database", str(out.string()));
+        append(reads, audit);
+        J answer = object({{"reason", audit["reason"]}, {"rows", object()}});
+        if (!truth(audit["reason"])) {
+            Database typed(out);
+            require(typed.meta("complete") == "1", "incomplete typed root readback");
+            for (auto &row : typed.rows("SELECT entry,label,checked,reason,sentence FROM root_readback"))
+                put(answer.make_object()["rows"], text(row["entry"]) + "\t" + text(row["label"]), row);
+        }
+        found = rootCache.emplace(std::move(key), std::move(answer)).first;
+    } else {
+        append(reads, object({{"stage", str("typed-root-readback")}, {"cache_hit", boolean(true)},
+                              {"wall_s", num(0)}}));
+    }
+    const auto &answer = found->second;
+    if (truth(answer["reason"])) {
+        reason = "typed root readback unavailable: " + text(answer["reason"]);
+        return false;
+    }
+    const auto &row = answer["rows"][entry + "\t" + text(target["label"])];
+    if (row.is_null() || !equal(row["sentence"], target["sentence"])) {
+        reason = "typed root readback target absent or changed";
+        return false;
+    }
+    if (text(row["checked"], "0") != "1") {
+        reason = "typed root correspondence: " + text(row["reason"]);
+        return false;
+    }
+    reason.clear();
+    return true;
+}
 } // namespace veval::qualify

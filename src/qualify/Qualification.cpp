@@ -227,7 +227,7 @@ class Qualifier {
             const auto &view = source.get(n.job, *n.product);
             std::string why;
             if (!view.good ||
-                !legacyRoot(n.entry, n.product->targets[n.label], *n.product, view, files, why))
+                !source.root(n.job, n.entry, n.product->targets[n.label], *n.product, view, why))
                 reason(errors,
                        view.good ? why : text(view.audit["reason"], "source relation unavailable"));
         }

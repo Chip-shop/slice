@@ -46,6 +46,10 @@ class transition_systemt;
 namespace veval {
 namespace automaton {
 
+// The first four-state-sensitive construct, or empty for the supported
+// two-state subset. This inspection never builds a monitor or starts Spot.
+std::string xzConstruct(const exprt&);
+
 struct Monitor {
     // The property this monitor came from, as the design names it.
     std::string property;

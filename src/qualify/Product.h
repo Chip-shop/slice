@@ -2,6 +2,12 @@
 #include "Json.h"
 namespace veval::qualify {
 struct Product {
+    struct PropertyRange {
+        size_t begin, end;
+        std::string label;
+        bool assertion;
+    };
+    std::vector<PropertyRange> propertyRanges;
     J head = object(), targets = object(), assumes = object(), reset;
     J derived = list(), order = list();
     fs::path path;
