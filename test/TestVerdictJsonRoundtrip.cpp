@@ -2,6 +2,9 @@
 #include "../src/prove/ProductProof.h"
 #include "../src/transport/ModuleSpec.h"
 #include <iostream>
+#include <fstream>
+#include <filesystem>
+#include <unistd.h>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -103,7 +106,42 @@ int main() {
         try { (void)read(bad); } catch (const std::exception&) { rejected = true; }
         need(rejected, "damaged document returned a partial/promoted verdict map");
     }
+    auto pattern = (std::filesystem::temp_directory_path() / "veval-verdict-path-XXXXXX").string();
+    const int descriptor = ::mkstemp(pattern.data());
+    need(descriptor >= 0, "path diagnostic fixture create failed");
+    ::close(descriptor);
+    struct RemoveFixture {
+        std::string path;
+        ~RemoveFixture() { ::unlink(path.c_str()); }
+    } fixture{pattern};
+    for (const auto& bad : damaged) {
+        { std::ofstream output(pattern, std::ios::binary); output << bad; }
+        std::ifstream input(pattern, std::ios::binary);
+        bool pathReported = false;
+        try { (void)veval::prove::readVerdicts(input, pattern); }
+        catch (const std::exception& error) {
+            pathReported = std::string(error.what()).find(pattern) != std::string::npos;
+        }
+        need(pathReported, "malformed on-disk ledger failure omitted source path");
+    }
+    // The legacy raw-tab writer output is intentionally rejected, never migrated.
+    { std::ofstream output(pattern, std::ios::binary);
+      output << "{\"verdicts\":[{\"instance\":\"unit\",\"property\":\"p\",\"status\":\"proved\",\"detail\":\"raw\tcontrol\"}]}"; }
+    std::ifstream rawTab(pattern, std::ios::binary);
+    bool rawRejected = false;
+    try { (void)veval::prove::readVerdicts(rawTab, pattern); }
+    catch (const std::exception& error) {
+        rawRejected = std::string(error.what()).find(pattern) != std::string::npos;
+    }
+    need(rawRejected, "legacy raw-tab ledger accepted or error omitted path");
+    std::istringstream failedInput("{}"); failedInput.setstate(std::ios::badbit);
+    bool readFailurePath = false;
+    try { (void)veval::prove::readVerdicts(failedInput, pattern); }
+    catch (const std::exception& error) {
+        readFailurePath = std::string(error.what()).find(pattern) != std::string::npos;
+    }
+    need(readFailurePath, "stream read failure omitted path");
     std::cout << "real verdict write/read scalar/array/control/Unicode roundtrip, legacy defaults and "
-              << damaged.size() << " whole-document rejection controls: PASS\n";
+              << damaged.size() << " whole-document rejection controls, real-file error paths and strict raw-tab rejection: PASS\n";
 
 }

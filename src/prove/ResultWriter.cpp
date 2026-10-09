@@ -1,4 +1,5 @@
 #include "ResultWriter.h"
+#include "../util/AtomicOutput.h"
 
 #include <algorithm>
 #include <cctype>
@@ -340,9 +341,9 @@ std::map<std::string, std::size_t> writeByVerdict(
 
         const auto filename = sanitize(property) + "__" + sanitize(instance) + ".sv";
         const auto path = output / verdict.status / filename;
-        std::ofstream file(path);
-        if (!file) throw std::runtime_error("cannot write " + path.string());
-        file << entryText(property, instance, verdict, module, product, block, options);
+        util::writeAtomic(path.string(), [&](std::ostream& file) {
+            file << entryText(property, instance, verdict, module, product, block, options);
+        });
 
         std::string extra;
         if (verdict.status == "refuted") extra = verdict.trace;
@@ -354,9 +355,9 @@ std::map<std::string, std::size_t> writeByVerdict(
                           relativeTo(path, options.repositoryRoot), extra);
     }
 
-    std::ofstream summary(output / "INDEX.md");
-    if (!summary) throw std::runtime_error("cannot write " + (output / "INDEX.md").string());
-    summary << indexText(options, buckets, counts, rows);
+    util::writeAtomic((output / "INDEX.md").string(), [&](std::ostream& summary) {
+        summary << indexText(options, buckets, counts, rows);
+    });
     return counts;
 }
 

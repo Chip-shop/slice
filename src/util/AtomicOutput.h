@@ -88,9 +88,15 @@ public:
 };
 
 // Publish one complete file, then make its directory entry durable. Final
-// symlinks are rejected rather than silently replacing them; parent symlinks
+// targets must be absent or regular files. Symlinks and special files are
+// rejected rather than silently replacing them; parent symlinks
 // are allowed. This is neither a multi-file transaction nor protection against
 // concurrent path replacement. Interruption can leave an unused temporary.
+// Directory fsync failures remain fatal (published=true), including EINVAL/
+// ENOTSUP: this helper does not claim durability on unsupported filesystems.
+// Replacement preserves only ordinary permission bits, not ownership, ACLs,
+// extended attributes or setuid/setgid/sticky bits; the new inode belongs to
+// the writing process under the destination directory's usual group policy.
 inline void writeAtomic(const std::string& path,
                         const std::function<void(std::ostream&)>& writer) {
     using namespace atomic_output_detail;
@@ -99,13 +105,14 @@ inline void writeAtomic(const std::string& path,
     auto fail = [&](const char* operation, int code) {
         throw AtomicOutputError(code, operation, path, published);
     };
-    auto rejectSymlink = [&] {
+    auto rejectNonregular = [&] {
         struct stat status{};
         if (::lstat(path.c_str(), &status) == 0) {
             if (S_ISLNK(status.st_mode)) fail("reject symlink output", ELOOP);
+            if (!S_ISREG(status.st_mode)) fail("reject nonregular output", EINVAL);
         } else if (errno != ENOENT) fail("inspect output", errno);
     };
-    rejectSymlink();
+    rejectNonregular();
     const auto slash = path.find_last_of('/');
     const std::string parent = slash == std::string::npos ? "." :
         (slash == 0 ? "/" : path.substr(0, slash));
@@ -121,6 +128,7 @@ inline void writeAtomic(const std::string& path,
     struct stat previous{};
     if (::lstat(path.c_str(), &previous) == 0) {
         if (S_ISLNK(previous.st_mode)) fail("reject symlink output", ELOOP);
+        if (!S_ISREG(previous.st_mode)) fail("reject nonregular output", EINVAL);
         if (::fchmod(temporary.fd, previous.st_mode & 0777) < 0)
             fail("set output permissions", errno);
     } else {
@@ -144,7 +152,7 @@ inline void writeAtomic(const std::string& path,
     const int descriptor = temporary.fd;
     temporary.fd = -1;
     if (::close(descriptor) < 0) fail("close output", errno);
-    rejectSymlink();
+    rejectNonregular();
     if (::rename(temporary.path.c_str(), path.c_str()) < 0) fail("publish output", errno);
     temporary.created = false;
     published = true;

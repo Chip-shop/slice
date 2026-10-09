@@ -7,6 +7,8 @@
 #include <poll.h>
 #include <stdexcept>
 #include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 
 static void require(bool condition, const char* message) {
@@ -157,6 +159,44 @@ int main() {
                 "existing/dangling symlink mutated");
         ::unlink(link.c_str());
     }
+    auto rejectsSpecial = [&](const std::string& path) {
+        struct stat before{}, after{};
+        require(::lstat(path.c_str(), &before) == 0, "special target missing");
+        bool called = false, rejected = false;
+        try { writeAtomic(path, [&](std::ostream&) { called = true; }); }
+        catch (const AtomicOutputError& error) {
+            rejected = !error.published() && error.code().value() == EINVAL &&
+                std::string(error.what()).find(path) != std::string::npos;
+        }
+        require(rejected && !called && ::lstat(path.c_str(), &after) == 0 &&
+                before.st_ino == after.st_ino && before.st_mode == after.st_mode,
+                "nonregular target replaced or callback invoked");
+    };
+    const auto fifo = dir.path + "/fifo";
+    require(::mkfifo(fifo.c_str(), 0600) == 0, "mkfifo failed");
+    rejectsSpecial(fifo);
+    rejectsSpecial(blocked);
+    rejectsSpecial("/dev/null");
+    const auto socketPath = dir.path + "/socket";
+    const int socketFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    sockaddr_un address{}; address.sun_family = AF_UNIX;
+    require(socketFd >= 0 && socketPath.size() < sizeof(address.sun_path), "socket setup failed");
+    socketPath.copy(address.sun_path, socketPath.size());
+    require(::bind(socketFd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0,
+            "socket bind failed");
+    rejectsSpecial(socketPath); ::close(socketFd);
+    // Recheck after the callback: a replaced destination must not be published over.
+    const auto changed = dir.path + "/changed";
+    bool rechecked = false;
+    try { writeAtomic(changed, [&](std::ostream& out) {
+        out << "new bytes";
+        require(::mkfifo(changed.c_str(), 0600) == 0, "callback fifo failed");
+    }); } catch (const AtomicOutputError& error) {
+        rechecked = !error.published() && error.code().value() == EINVAL;
+    }
+    struct stat changedStatus{};
+    require(rechecked && ::lstat(changed.c_str(), &changedStatus) == 0 &&
+            S_ISFIFO(changedStatus.st_mode), "prepublish nonregular recheck missing");
     // A controlled descriptor fault invokes the real fsync(EBADF) AFTER rename.
     // No syscall is mocked; the newly published complete file must remain.
     bool publishedFailure = false;
@@ -177,5 +217,5 @@ int main() {
     }
     require(publishedFailure && read(target) == "published despite durability fault\n",
             "post-rename failure misreported or publication lost");
-    std::cout << "atomic output: three creation umasks, existing permissions, bytes, writer/stream/OS errors, interruption, rename, retry, symlinks, post-publication durability failure passed\n";
+    std::cout << "atomic output: three creation umasks, existing permissions, bytes, writer/stream/OS errors, interruption, rename, retry, symlinks, nonregular targets/recheck, post-publication durability failure passed\n";
 }

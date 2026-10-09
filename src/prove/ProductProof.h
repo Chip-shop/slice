@@ -182,7 +182,8 @@ bool useEnvironmentAssumption(const ProductProofOptions&,
 // command: a later `veval transport --out' with no `--prove' reads this back
 // and prints the same `proof:' lines rather than resetting them to unknown.
 void writeVerdicts(const VerdictMap&, std::ostream&);
-VerdictMap readVerdicts(std::istream&);
+// File-backed callers supply the source path for strict read/schema diagnostics.
+VerdictMap readVerdicts(std::istream&, const std::string& sourcePath = {});
 
 }  // namespace prove
 }  // namespace veval

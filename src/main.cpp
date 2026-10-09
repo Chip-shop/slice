@@ -1780,7 +1780,7 @@ int runTransport(const Invocation& invocation) {
         } else {
             std::ifstream previous(verdictsPath);
             if (previous) {
-                verdicts = veval::prove::readVerdicts(previous);
+                verdicts = veval::prove::readVerdicts(previous, verdictsPath);
                 std::cerr << "read " << verdicts.size() << " previous verdict(s) "
                           << "from " << verdictsPath << "\n";
             }
