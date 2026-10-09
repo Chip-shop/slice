@@ -14,8 +14,8 @@ open or use your own `tmux` session.
 
 ## Before running
 
-Use Linux with `/proc` and cgroup v2, Python 3, built `build/veval` and
-`build/consflow_qualify` executables, Spot's
+Use Linux with `/proc` and cgroup v2, Python 3, built `build/veval`,
+`build/consflow_qualify`, and `build/consflow_replay` executables, Spot's
 `ltl2tgba`, cvc5, and OSS CAD Suite (`sby`, `yosys`, `yosys-smtbmc`, `boolector`).
 EBMC can be selected in the config if the vendored binary is built. Install/build
 dependencies and generate netlists separately using the repository's build
@@ -81,8 +81,9 @@ one persistent replay session. Repeating the command reuses its saved results;
 it does not discard failed process-ownership records or silently restart them.
 The report's `complete` field distinguishes finished chains from infrastructure
 interruption. `--reuse-only true` supports saved-evidence acceptance without
-launching new solver attempts. The older Python replay CLI is unchanged;
-use this native entry for the continuation, not the frozen runner's replay CLI.
+launching new solver attempts. The artifact runner uses this native entry for
+replay. The older Python replay CLI remains available for legacy work, but it
+repeats qualification and JSON loading and is not the runner path.
 
 The default [evaluation-isca.json](../../config/evaluation-isca.json) names Tiny-TPU, Coral NPU and
 PLENA_full, preserving ordered package/design sources and includes. Paths in
@@ -100,9 +101,12 @@ The defaults are an experiment protocol, not a restriction in the tool: local
 60 s / 32 GiB; one optional 600 s / 128 GiB retry after an actual attempt budget
 timeout; direct 3600 s / 190 GiB; replay **600 s / 128 GiB per ancestor attempt**.
 Set `budgets.retry` to `null` to disable retry. Coral generation has a 1200 s /
-32 GiB cap. Generation, preparation, source qualification and replay have
-separate caps; the replay batch cap remains 14400 s, so an unfinished batch
-is not a completed E4 result even if individual ancestor attempts finished.
+32 GiB cap. Preparation has a 2400 s cap; qualification has an 1800 s / 128 GiB
+budget and 180 s read cap. Replay has no whole-batch deadline: its native
+coordinator resumes a persistent SQLite session, and each ancestor solver keeps
+its 600 s / 128 GiB attempt budget. The outer runner still enforces memory
+availability and owned-process cleanup. Host loss or incomplete cleanup needs
+inspection before resuming.
 The 30 GiB host reserve is also explicit and editable. Memory limits are
 per-process `RLIMIT_AS`, **not** a hard sum over the process tree. The runner
 records sampled descendant RSS and stops when available memory falls below the
@@ -137,10 +141,12 @@ all configured designs. The output directory must be new. Tool directories are
 explicit so that, for example, OSS CAD Suite's cvc5 wrapper cannot silently
 replace the cvc5 used for generation.
 
-Release **`isca-eval-20261004-v1`** includes the runner and the protocol above.
-The SQLite/native qualification changes are subsequent development; use a new
-release containing them for a new formal campaign. That historical tag does
-not contain `consflow_qualify` or the database producer.
+Release **`isca-eval-20261009-v1`** includes the protocol above, native SQLite
+qualification and replay, and the runtime correctness fixes. Start a fresh run
+with newly generated products, Jobs and ledgers on local XFS. Build from the
+tag in an independent clean checkout.
+The historical `isca-eval-20261004-v1` includes the original runner but lacks
+the native qualification/database producer and current runtime fixes.
 The older `isca-eval-20261003-v1` tag predates the runner. On the development
 host, use both explicit directories:
 
@@ -161,6 +167,13 @@ readiness runs, not that T17 freeze. This new release uses the T17 cvc5 identity
 historical measurements using the other version are not interchangeable.
 On another host, substitute the installation directories of those same tools;
 inspect the recorded `manifest.json` paths, versions and hashes before `prepare`.
+
+Accepted runtime limits: a cleanup system error conservatively makes a cell
+`adapterFailed`, even if cleanup later succeeds; this is not a refutation. A
+retained process leader can add up to about 100 ms of cleanup retry to later
+cells. Interrupted atomic writes can leave `<name>.tmp.XXXXXX` files; `seal`
+excludes them from its checksum manifest. Published output paths must name
+ordinary files, and directory fsync must work (the release host uses local XFS).
 
 A formal artifact run should use a clean, committed checkout and a release tag.
 `--allow-dirty` is available for development and marks that fact in the manifest;

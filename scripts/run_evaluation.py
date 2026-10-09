@@ -87,7 +87,7 @@ def tool_path(path):
 
 
 def runtime_refs():
-    files = [ROOT / 'build/veval', ROOT / 'build/consflow_qualify', Path(sys.executable)]
+    files = [ROOT / 'build/veval', ROOT / 'build/consflow_qualify', ROOT / 'build/consflow_replay', Path(sys.executable)]
     # Native adapters and Yosys plugins participate in the executed semantics.
     # Record the installed build artifacts alongside the main executable.
     files += sorted(p for p in (ROOT / 'build').glob('consflow_*') if p.is_file())
@@ -179,7 +179,9 @@ def normalize_config(config, names):
     positive(c['generation']['symeval_timeout'], 'symeval_timeout')
     positive(c['generation']['symeval_cone_cap'], 'symeval_cone_cap')
     engine = dict(c['engine'], **c['budgets']['local'])
-    positive(c['budgets']['replay']['stage_timeout_s'], 'replay.stage_timeout_s')
+    stage_timeout = c['budgets']['replay'].get('stage_timeout_s')
+    if stage_timeout is not None:
+        positive(stage_timeout, 'replay.stage_timeout_s')
     from engines.config import check_combination
     issue = check_combination({'engine': engine})
     if issue:
@@ -345,8 +347,9 @@ class Run:
         history.append(row)
         self.flush()
         print('[%s] %s -> %s' % (time.strftime('%H:%M:%S'), key, directory), flush=True)
+        timeout_s = budget['timeout_s'] + extra_s if budget['timeout_s'] is not None else None
         result = artifact_process.execute(argv, directory, ROOT, self.manifest['environment'],
-                                          budget['timeout_s'] + extra_s, budget['memory_gb'],
+                                          timeout_s, budget['memory_gb'],
                                           self.config['reserve_gb'], self.config['cleanup_s'], save)
         row.update(status=result['status'], cleanup_confirmed=result['cleanup_confirmed'], wall_s=result['wall_s'])
         row['reason'] = result.get('reason')
@@ -388,7 +391,7 @@ def py(script, *args):
     return [sys.executable, str(ROOT / 'scripts' / script), *map(str, args)]
 
 
-def job_args(design, out, log, jobs, config):
+def job_args(design, out, log, jobs, config, budget=None):
     argv = py('consflow_jobs.py', '--out', out, '--log', log, '--jobs', jobs,
               '--whole-design', design['root_instance'], '--whole-design-policy', 'keep')
     for p in design['design']:
@@ -402,7 +405,7 @@ def job_args(design, out, log, jobs, config):
     if not design['systemverilog']:
         argv += ['--verilog']
     e = config['engine']
-    b = config['budgets']['local']
+    b = budget or config['budgets']['local']
     return argv + ['--engine', e['name'], '--method', e['method'], '--solver', e['solver'] or 'none',
                    '--timeout', str(b['timeout_s']), '--memory', str(b['memory_gb']), '--ladder', json.dumps(e['ladder'])]
 
@@ -715,27 +718,34 @@ def replay(run, arm):
             continue
         version = digest([r['result'] for r in roots])[:24]
         key = d['name'] + '/' + arm + '/replay/' + version
-        generation = run.operation_path(d['name'] + '/full/transport')
+        side = 'isolation' if arm == 'ablation' else 'full'
+        generation = run.operation_path(d['name'] + '/' + side + '/transport')
+        qualification_key = d['name'] + '/' + arm + '/qualify/' + version
+        qualification_history = run.state['operations'].get(qualification_key, [])
+        if not qualification_history or qualification_history[-1]['status'] != 'success':
+            raise ValueError('native replay requires successful qualification for exact input population: ' + qualification_key)
+        qualification_dir = Path(qualification_history[-1]['directory'])
+        check_refs(qualification_history[-1]['outputs'])
         b = run.config['budgets']['replay']
-        q = run.config['budgets']['qualification']
+        jobs_key = d['name'] + '/' + arm + '/replay-jobs/' + version
+
+        def generate_jobs(dest):
+            return job_args(d, generation / 'products', generation / 'log', dest / 'jobs', run.config, budget=b)
+
+        jobs_dir = run.command(jobs_key, generate_jobs, run.config['budgets']['prepare'],
+                               lambda dest: [dest / 'jobs/index.json', *sorted((dest / 'jobs').glob('*.json'))])
+        session = run.path / 'replay-work' / d['name'] / arm / version
 
         def command(dest):
-            manifest = dict(schema='consflow-lift-manifest/1', run_id=run.path.name,
-                            inputs=dict(out=str(generation / 'products'), log=str(generation / 'log'),
-                                        design=d['design'], include_files=d['include_files']),
-                            frontend=dict(include_order=d['includes'], defines=d['defines'], systemverilog=d['systemverilog']),
-                            engine=dict(run.config['engine'], **{k: b[k] for k in ('timeout_s', 'memory_gb')}))
-            save(dest / 'replay-manifest.json', manifest)
             save(dest / 'inputs.json', [r['result'] for r in roots])
-            argv = py('consflow_lift.py', 'replay', '--manifest', dest / 'replay-manifest.json', '--arm', arm,
-                      '--work', dest / 'work', '--out', dest / 'replay.json',
-                      '--qualification-budget-s', q['timeout_s'], '--qualification-read-cap-s', q['read_cap_s'])
-            for r in roots:
-                argv += ['--attempts', r['path']]
-            return argv
+            return [str(ROOT / 'build/consflow_replay'), '--database', str(generation / 'log/consflow.sqlite'),
+                    '--jobs', str(jobs_dir / 'jobs'), '--work', str(session), '--arm', arm,
+                    '--initial-ledger', str(qualification_dir / 'lift.json'), '--runtime', str(ROOT),
+                    '--manifest', str(run.path / 'manifest.json'), '--qualifier', str(ROOT / 'build/consflow_qualify'),
+                    '--process-helper', str(ROOT / 'scripts/experiments/replay_process.py')]
 
-        run.command(key, command, dict(timeout_s=b['stage_timeout_s'], memory_gb=b['memory_gb']),
-                    ('replay.json', 'replay.json.qualification.json', 'inputs.json', 'replay-manifest.json'))
+        run.command(key, command, dict(timeout_s=b.get('stage_timeout_s'), memory_gb=b['memory_gb']),
+                    lambda dest: [session / 'replay.json', dest / 'inputs.json'])
 
 
 def report(run):
@@ -784,8 +794,9 @@ def report(run):
         if '/qualify/' in key or '/replay/' in key:
             check_refs(history[-1]['outputs'])
             dest = qualified if '/qualify/' in key else replays
-            dest.append(dict(operation=key, inputs=load(directory / 'inputs.json'),
-                             artifact=ref(directory / ('lift.json' if dest is qualified else 'replay.json'))))
+            artifact_path = directory / 'lift.json' if dest is qualified else next(
+                Path(row['path']) for row in history[-1]['outputs'] if Path(row['path']).name == 'replay.json')
+            dest.append(dict(operation=key, inputs=load(directory / 'inputs.json'), artifact=ref(artifact_path)))
     for design in run.config['designs']:
         for arm in ARMS:
             roots = attempt_roots(run, design, arm)
@@ -862,7 +873,7 @@ def seal(run):
     report(run)
     lines = []
     for path in sorted(run.path.rglob('*')):
-        if path.name in ('.runner.lock', 'SHA256SUMS'):
+        if path.name in ('.runner.lock', 'SHA256SUMS') or re.search(r'\.tmp\.[A-Za-z0-9_-]+$', path.name):
             continue
         if path.is_symlink() and not path.resolve().is_relative_to(run.path):
             raise ValueError('external symlink cannot be archived self-contained: ' + str(path))

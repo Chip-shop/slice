@@ -10,12 +10,12 @@
   "reserve_gb": 30,
   "cleanup_s": 10,
   "budgets": {
-    "prepare": {"timeout_s": 600, "memory_gb": 32},
+    "prepare": {"timeout_s": 2400, "memory_gb": 32},
     "local": {"timeout_s": 60, "memory_gb": 32},
     "retry": {"timeout_s": 600, "memory_gb": 128},
     "direct": {"timeout_s": 3600, "memory_gb": 190},
-    "replay": {"timeout_s": 600, "memory_gb": 128, "stage_timeout_s": 14400},
-    "qualification": {"timeout_s": 1800, "memory_gb": 32, "read_cap_s": 60}
+    "replay": {"timeout_s": 600, "memory_gb": 128, "stage_timeout_s": null},
+    "qualification": {"timeout_s": 1800, "memory_gb": 128, "read_cap_s": 180}
   },
   "designs": [
     {

@@ -141,7 +141,7 @@ def execute(argv, directory, cwd, env, timeout_s, memory_gb, reserve_gb,
                 if proc.poll() is not None:
                     record['status'] = 'success' if proc.returncode == 0 else 'failed'
                     break
-                if elapsed >= timeout_s:
+                if timeout_s is not None and elapsed >= timeout_s:
                     record.update(status='failed', reason='outer command deadline (not a solver verdict)')
                     break
                 if available.get('controller_gap') or available['effective_available_bytes'] < reserve_gb * 1024**3:

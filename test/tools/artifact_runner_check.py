@@ -64,6 +64,30 @@ class RunnerChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 runner.tool_path(path)
 
+    def test_unbounded_outer_timeout_is_a_valid_batch_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'unit.sv'
+            source.write_text('module unit; endmodule\n')
+            config = runner.load(ROOT / 'config/evaluation-isca.json')
+            config['designs'] = [dict(name='unit', top='unit', root_instance='unit.u_dut',
+                                      spec=str(source), sources=[str(source)], design=[str(source)],
+                                      includes=[], generation=dict(timeout_s=1, memory_gb=1))]
+            normalized = runner.normalize_config(config, [])
+        self.assertIsNone(normalized['budgets']['replay']['stage_timeout_s'])
+
+    def test_seal_excludes_atomic_temp_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = object.__new__(runner.Run)
+            run.path = Path(tmp)
+            run.state = {'operations': {}}
+            (run.path / 'artifact').write_text('published')
+            (run.path / 'artifact.tmp.A1b2C3').write_text('partial')
+            with patch.object(runner, 'report'):
+                runner.seal(run)
+            sums = (run.path / 'SHA256SUMS').read_text()
+            self.assertIn('artifact\n', sums)
+            self.assertNotIn('artifact.tmp.A1b2C3', sums)
+
     def test_pid_exit_race_not_permission_error(self):
         for err in (FileNotFoundError(errno.ENOENT, 'gone'), ProcessLookupError(errno.ESRCH, 'gone')):
             with patch.object(Path, 'read_text', side_effect=err):
@@ -139,7 +163,7 @@ def integration():
         config['budgets']['retry'] = None
         for k in ('local', 'direct', 'replay', 'prepare', 'qualification'):
             config['budgets'][k].update(timeout_s=30, memory_gb=2)
-        config['budgets']['replay']['stage_timeout_s'] = 90
+        config['budgets']['replay']['stage_timeout_s'] = None
         config['budgets']['qualification']['read_cap_s'] = 10
         path = work / 'config.json'
         runner.save(path, config)
