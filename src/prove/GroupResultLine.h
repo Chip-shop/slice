@@ -66,7 +66,7 @@ inline bool groupEscaped(const std::string& text) {
 inline std::optional<GroupResultLine> parseGroupResultLine(
     const std::string& line, bool terminated,
     const std::set<std::size_t>& members, std::size_t resultFields = 4) {
-    if (!terminated || line.find('\n') != std::string::npos) return std::nullopt;
+    if (!terminated || line.find('\n') != std::string::npos || (!line.empty() && line.back() == '\r')) return std::nullopt;
     std::vector<std::string> fields;
     std::size_t start = 0;
     for (;;) {
@@ -110,7 +110,7 @@ struct GroupReceiptReader {
     std::set<std::size_t> members, completed;
     std::size_t fields;
     std::string partial, escapedGroupFailure, receiptFailure;
-    bool sawGroupFailure = false, sawDeadline = false;
+    bool sawGroupFailure = false, sawDeadline = false, sawElaboration = false, terminal = false;
     explicit GroupReceiptReader(std::set<std::size_t> own, std::size_t width = 4)
         : members(std::move(own)), fields(width) {}
     void read(std::istream& input, bool final,
@@ -126,11 +126,26 @@ struct GroupReceiptReader {
                 if (receiptFailure.empty()) receiptFailure = "invalid context group receipt";
                 continue;
             }
-            if (parsed->groupFailure) {
-                if (!sawGroupFailure) escapedGroupFailure = parsed->escapedDetail;
-                sawGroupFailure = true;
-            } else if (parsed->deadline) sawDeadline = true;
-            else if (!parsed->elaboration && !completed.insert(parsed->index).second) {
+            if (terminal) {
+                if (receiptFailure.empty()) receiptFailure = "context group record after terminal control";
+                continue;
+            }
+            if (parsed->elaboration) {
+                if (sawElaboration || !completed.empty()) {
+                    if (receiptFailure.empty()) receiptFailure = "duplicate or late context ELAB record";
+                    continue;
+                }
+                sawElaboration = true;
+            } else if (parsed->groupFailure) {
+                escapedGroupFailure = parsed->escapedDetail;
+                sawGroupFailure = true; terminal = true;
+            } else if (parsed->deadline) {
+                if (completed.count(parsed->index)) {
+                    if (receiptFailure.empty()) receiptFailure = "context DEADLINE names completed member";
+                    continue;
+                }
+                sawDeadline = true; terminal = true;
+            } else if (!completed.insert(parsed->index).second) {
                 if (receiptFailure.empty()) receiptFailure = "duplicate context group receipt";
                 continue;
             }
@@ -151,6 +166,8 @@ inline std::string groupReceiptDiagnostic(const std::string& actualFailure,
                   !receiptFailure.empty() ? receiptFailure : fallback;
     if (!receiptFailure.empty() && result != receiptFailure)
         result += "; receipt: " + receiptFailure;
+    if (!receiptFailure.empty() && result == receiptFailure && !fallback.empty())
+        result += "; exit: " + fallback;
     if (!cleanupFailure.empty()) result += "; cleanup: " + cleanupFailure;
     return result;
 }

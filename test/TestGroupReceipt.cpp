@@ -102,6 +102,36 @@ int main() {
     std::istringstream failedStream; failedStream.setstate(std::ios::badbit);
     failedRead.read(failedStream, true, [](const auto&) {});
     require(!failedRead.receiptFailure.empty() && failedRead.completed.empty(), "failed production stream accepted");
+    // Strict real writer ordering: ELAB precedes results; GROUPFAIL/DEADLINE
+    // terminate the stream and cannot retroactively invalidate completed rows.
+    for (const auto& scenario : {
+        std::string("ELAB\t0\t0\nELAB\t1\t1\n0\tproved\tvalid\t0\t0\t\t\n"),
+        std::string("0\tproved\tvalid\t0\t0\t\t\nELAB\t0\t0\n"),
+        std::string("0\tproved\tvalid\t0\t0\t\t\nDEADLINE\t0\n")}) {
+        veval::prove::GroupReceiptReader order(members, 7);
+        std::istringstream source(scenario); order.read(source, true, [](const auto&) {});
+        require(order.completed == std::set<std::size_t>{0} && !order.receiptFailure.empty() && !order.sawDeadline,
+                "ELAB/DEADLINE order accepted or completed result lost");
+    }
+    for (const char* terminal : {"GROUPFAIL\tactual failure", "DEADLINE\t2"}) {
+        veval::prove::GroupReceiptReader order(members, 7);
+        std::istringstream source(std::string("0\tproved\tfirst\t0\t0\t\t\n") + terminal +
+                                  "\n2\tproved\tafter terminal\t0\t0\t\t\n");
+        order.read(source, true, [](const auto&) {});
+        require(order.completed == std::set<std::size_t>{0} && order.terminal && !order.receiptFailure.empty(),
+                "post-terminal verdict was accepted");
+    }
+    for (const char* line : {"0\tproved\twhy\t0\t0\t\t\r", "GROUPFAIL\tfailure\r", "ELAB\t0\t0\r", "DEADLINE\t2\r"})
+        require(!parseGroupResultLine(line, true, members, 7), "CRLF receipt accepted");
+    veval::prove::GroupReceiptReader afterBad(members, 7);
+    std::istringstream badThenGood("garbage\n2\tproved\tindependent valid\t0\t0\t\t\n");
+    afterBad.read(badThenGood, true, [](const auto&) {});
+    require(afterBad.completed == std::set<std::size_t>{2}, "bad nonterminal row blocked independent valid result");
+    for (const char* death : {"died on signal 9", "context receipt writer failed: stage.results"}) {
+        const auto diagnosed = veval::prove::groupReceiptDiagnostic("", "", death, "truncated receipt: stage.results", "");
+        require(diagnosed.rfind("truncated receipt", 0) == 0 && diagnosed.find(death) != std::string::npos,
+                "receipt diagnosis erased actual signal/writer exit");
+    }
     require(veval::util::groupMemoryKb(1.5) == 1572864,
             "valid context cap units changed");
     for (double invalid : {std::numeric_limits<double>::infinity(),

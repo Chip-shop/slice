@@ -861,7 +861,9 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
             job.status = "unknown";
             job.seconds = 0;
             std::string budgetReason, fallback;
-            if (sawDeadline || (options.deadlineEpoch > 0 && nowEpoch() >= options.deadlineEpoch))
+            // Budget attribution requires observed worker DEADLINE or the
+            // group watchdog timeout; later bookkeeping time proves neither.
+            if (sawDeadline)
                 budgetReason = "not attempted in redemption: wall cap reached before this obligation ran";
             else if (killedGroup) {
                 std::ostringstream detail;
