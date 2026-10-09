@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <fcntl.h>
 #include <ostream>
 #include <streambuf>
 #include <stdexcept>
@@ -18,10 +19,12 @@ namespace atomic_output_detail {
 class FileBuffer : public std::streambuf {
     int fd;
     char buffer[8192];
+    int error_ = 0;
 public:
     explicit FileBuffer(int descriptor) : fd(descriptor) {
         setp(buffer, buffer + sizeof(buffer));
     }
+    int error() const { return error_; }
 protected:
     int sync() override {
         auto remaining = pptr() - pbase();
@@ -29,7 +32,10 @@ protected:
         while (remaining > 0) {
             const auto written = ::write(fd, next, remaining);
             if (written < 0 && errno == EINTR) continue;
-            if (written <= 0) return -1;
+            if (written <= 0) {
+                if (!error_) error_ = written < 0 ? errno : EIO;
+                return -1;
+            }
             remaining -= written;
             next += written;
         }
@@ -70,44 +76,83 @@ inline mode_t atomicOutputCreationMode() {
     return mode;
 }
 
-// Publish one complete file. All failures before rename preserve the old
-// destination; interruption can leave a uniquely named, unused temporary.
-// This is not a multi-file transaction or protection against concurrent writers.
+class AtomicOutputError : public std::system_error {
+    bool published_;
+public:
+    AtomicOutputError(int code, const std::string& operation,
+                      const std::string& path, bool published)
+        : std::system_error(code, std::generic_category(), operation + ": " + path +
+              (published ? " (published but directory durability unconfirmed)" : "")),
+          published_(published) {}
+    bool published() const noexcept { return published_; }
+};
+
+// Publish one complete file, then make its directory entry durable. Final
+// symlinks are rejected rather than silently replacing them; parent symlinks
+// are allowed. This is neither a multi-file transaction nor protection against
+// concurrent path replacement. Interruption can leave an unused temporary.
 inline void writeAtomic(const std::string& path,
                         const std::function<void(std::ostream&)>& writer) {
     using namespace atomic_output_detail;
     const mode_t creationMode = atomicOutputCreationMode();
-    auto fail = [&](const char* operation) {
-        throw std::system_error(errno, std::generic_category(),
-                                std::string(operation) + ": " + path);
+    bool published = false;
+    auto fail = [&](const char* operation, int code) {
+        throw AtomicOutputError(code, operation, path, published);
     };
+    auto rejectSymlink = [&] {
+        struct stat status{};
+        if (::lstat(path.c_str(), &status) == 0) {
+            if (S_ISLNK(status.st_mode)) fail("reject symlink output", ELOOP);
+        } else if (errno != ENOENT) fail("inspect output", errno);
+    };
+    rejectSymlink();
+    const auto slash = path.find_last_of('/');
+    const std::string parent = slash == std::string::npos ? "." :
+        (slash == 0 ? "/" : path.substr(0, slash));
+    struct Directory {
+        int fd;
+        ~Directory() { if (fd >= 0) ::close(fd); }
+    } directory{::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
+    if (directory.fd < 0) fail("open output directory", errno);
     TemporaryFile temporary{path + ".tmp.XXXXXX"};
-    temporary.fd = ::mkstemp(temporary.path.data());
-    if (temporary.fd < 0) fail("create temporary output");
+    temporary.fd = ::mkostemp(temporary.path.data(), O_CLOEXEC);
+    if (temporary.fd < 0) fail("create temporary output", errno);
     temporary.created = true;
     struct stat previous{};
-    if (::stat(path.c_str(), &previous) == 0) {
+    if (::lstat(path.c_str(), &previous) == 0) {
+        if (S_ISLNK(previous.st_mode)) fail("reject symlink output", ELOOP);
         if (::fchmod(temporary.fd, previous.st_mode & 0777) < 0)
-            fail("set output permissions");
+            fail("set output permissions", errno);
     } else {
-        if (errno != ENOENT) fail("stat output");
+        if (errno != ENOENT) fail("inspect output", errno);
         if (::fchmod(temporary.fd, creationMode) < 0)
-            fail("set new output permissions");
+            fail("set new output permissions", errno);
     }
     FileBuffer buffer(temporary.fd);
     std::ostream output(&buffer);
     output.exceptions(std::ios::failbit | std::ios::badbit);
-    writer(output);
-    output.flush();
-    if (!output) throw std::runtime_error("could not write output: " + path);
+    try {
+        writer(output);
+        output.flush();
+    } catch (const std::ios_base::failure&) {
+        fail("write output", buffer.error() ? buffer.error() : EIO);
+    }
+    if (!output) fail("write output", buffer.error() ? buffer.error() : EIO);
     int synced;
     do { synced = ::fsync(temporary.fd); } while (synced < 0 && errno == EINTR);
-    if (synced < 0) fail("flush output");
+    if (synced < 0) fail("flush output", errno);
     const int descriptor = temporary.fd;
     temporary.fd = -1;
-    if (::close(descriptor) < 0) fail("close output");
-    if (::rename(temporary.path.c_str(), path.c_str()) < 0) fail("publish output");
+    if (::close(descriptor) < 0) fail("close output", errno);
+    rejectSymlink();
+    if (::rename(temporary.path.c_str(), path.c_str()) < 0) fail("publish output", errno);
     temporary.created = false;
+    published = true;
+    do { synced = ::fsync(directory.fd); } while (synced < 0 && errno == EINTR);
+    if (synced < 0) fail("flush output directory", errno);
+    const int directoryDescriptor = directory.fd;
+    directory.fd = -1;
+    if (::close(directoryDescriptor) < 0) fail("close output directory", errno);
 }
 
 } // namespace veval::util

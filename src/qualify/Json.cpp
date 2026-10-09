@@ -1,4 +1,5 @@
 #include "Json.h"
+#include "../util/AtomicOutput.h"
 #include <algorithm>
 #include <cmath>
 #include <csignal>
@@ -526,15 +527,9 @@ void streamArray(const fs::path &path, Budget &b, const std::function<void(J &&)
 void save(const fs::path &p, const J &j) {
     if (!p.parent_path().empty())
         fs::create_directories(p.parent_path());
-    auto temp = p.string() + ".tmp." + std::to_string(getpid());
-    {
-        std::ofstream out(temp, std::ios::binary);
+    util::writeAtomic(p.string(), [&](std::ostream& out) {
         output(j, out);
         out << '\n';
-        out.close();
-        if (!out)
-            throw std::runtime_error("output write failed: " + temp);
-    }
-    fs::rename(temp, p);
+    });
 }
 } // namespace veval::qualify

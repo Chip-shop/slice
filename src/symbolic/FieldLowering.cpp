@@ -1,4 +1,5 @@
 #include "FieldLowering.h"
+#include "../util/AtomicOutput.h"
 #include "../profile/GenerationProfile.h"
 
 #include "../frontend/ElaboratedDesign.h"
@@ -1266,7 +1267,9 @@ void writeFieldProductManifest(const std::vector<Record>& records,
     // Preserve old full-mode manifest bytes when no adoption differs.
     if (!omittedTargets.empty()) manifest["omitted_targets"] = omittedTargets;
     profile::timed("logs.field-manifest-write", [&] {
-        std::ofstream(log / "symeval-products.json") << json(manifest) << '\n';
+        util::writeAtomic((log / "symeval-products.json").string(), [&](std::ostream& out) {
+            out << json(manifest) << '\n';
+        });
     });
 }
 }  // namespace symbolic

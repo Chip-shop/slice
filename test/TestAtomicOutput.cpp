@@ -92,7 +92,11 @@ int main() {
         const rlimit cap{1024, 1024};
         if (::setrlimit(RLIMIT_FSIZE, &cap) != 0) ::_exit(3);
         try { writeAtomic(target, [&](std::ostream& out) { out << large; }); }
-        catch (...) { ::_exit(0); }
+        catch (const veval::util::AtomicOutputError& error) {
+            ::_exit(!error.published() && error.code().value() == EFBIG &&
+                std::string(error.what()).find(target) != std::string::npos ? 0 : 7);
+        }
+        catch (...) { ::_exit(8); }
         ::_exit(4);
     }
     int status;
@@ -133,5 +137,45 @@ int main() {
     require(failed && std::filesystem::is_directory(blocked), "rename failure ignored");
     writeAtomic(target, [&](std::ostream& out) { out << "new complete ledger\n"; });
     require(read(target) == "new complete ledger\n", "retry failed");
-    std::cout << "atomic output: three creation umasks, existing permissions, bytes, writer/stream/OS errors, interruption, rename, retry passed\n";
+    using veval::util::AtomicOutputError;
+    bool streamError = false;
+    try { writeAtomic(target, [](std::ostream& out) { out.setstate(std::ios::badbit); }); }
+    catch (const AtomicOutputError& error) {
+        streamError = !error.published() && error.code().value() == EIO &&
+            std::string(error.what()).find(target) != std::string::npos;
+    }
+    require(streamError, "stream failure lacks path/errno/publication state");
+    for (const auto& destination : {target, dir.path + "/missing"}) {
+        const auto link = dir.path + "/link";
+        require(::symlink(destination.c_str(), link.c_str()) == 0, "symlink failed");
+        bool called = false, rejected = false;
+        try { writeAtomic(link, [&](std::ostream&) { called = true; }); }
+        catch (const AtomicOutputError& error) {
+            rejected = !error.published() && error.code().value() == ELOOP;
+        }
+        require(rejected && !called && std::filesystem::is_symlink(link),
+                "existing/dangling symlink mutated");
+        ::unlink(link.c_str());
+    }
+    // A controlled descriptor fault invokes the real fsync(EBADF) AFTER rename.
+    // No syscall is mocked; the newly published complete file must remain.
+    bool publishedFailure = false;
+    try {
+        writeAtomic(target, [&](std::ostream& out) {
+            int parentFd = -1;
+            for (const auto& entry : std::filesystem::directory_iterator("/proc/self/fd")) {
+                std::error_code error;
+                if (std::filesystem::read_symlink(entry.path(), error) == dir.path)
+                    parentFd = std::stoi(entry.path().filename().string());
+            }
+            require(parentFd >= 0 && ::close(parentFd) == 0, "directory FD fault failed");
+            out << "published despite durability fault\n";
+        });
+    } catch (const AtomicOutputError& error) {
+        publishedFailure = error.published() && error.code().value() == EBADF &&
+            std::string(error.what()).find("published but directory durability unconfirmed") != std::string::npos;
+    }
+    require(publishedFailure && read(target) == "published despite durability fault\n",
+            "post-rename failure misreported or publication lost");
+    std::cout << "atomic output: three creation umasks, existing permissions, bytes, writer/stream/OS errors, interruption, rename, retry, symlinks, post-publication durability failure passed\n";
 }

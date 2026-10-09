@@ -6,6 +6,7 @@
 
 #include "util/JsonEscape.h"
 #include "util/AtomicOutput.h"
+#include "util/ChildProcess.h"
 #include "Config.h"
 #include "qualify/Export.h"
 #include "profile/GenerationProfile.h"
@@ -1047,103 +1048,104 @@ void writeEffectiveConfig(const Invocation& invocation) {
     const auto path =
         std::filesystem::path(invocation.logDir) / "effective_config.json";
     std::filesystem::create_directories(invocation.logDir);
-    std::ofstream out(path);
-    out << "{\n"
-        << "  \"schema\": \"consflow-config/1\",\n"
-        << "  \"timestamp\": \"" << utcTimestamp() << "\",\n"
-        << "  \"binary\": {\"path\": \"" << jsonEscape(invocation.program)
-        << "\", \"sha256\": \"" << sha256(invocation.program)
-        << "\", \"revision\": \""
-        << jsonEscape(commandOutput("git rev-parse HEAD 2>/dev/null"))
-        << "\"},\n"
-        << "  \"config\": ";
-    if (invocation.configPath.empty())
-        out << "null";
-    else
-        out << "{\"path\": \"" << jsonEscape(invocation.configPath)
-            << "\", \"sha256\": \"" << sha256(invocation.configPath)
-            << "\"}";
-    json_objectt frontend;
-    frontend["top"] = json_stringt(invocation.options.top);
-    frontend["system_verilog"] = jsont::json_boolean(invocation.options.systemVerilog);
-    json_arrayt files, includes, defines;
-    for (const auto& file : invocation.options.files)
-        files.push_back(json_stringt(std::filesystem::absolute(file).lexically_normal().string()));
-    for (const auto& path : invocation.options.includePaths)
-        includes.push_back(json_stringt(std::filesystem::absolute(path).lexically_normal().string()));
-    for (const auto& define : invocation.options.defines) defines.push_back(json_stringt(define));
-    frontend["file_order"] = files;
-    frontend["include_paths"] = includes;
-    frontend["defines"] = defines;
-    // Bind later source-sigma audits to this invocation's input bytes. The
-    // include inventory is a conservative superset of search-root files,
-    // not a claim that every header was opened by the preprocessor.
-    std::set<std::string> identityPaths;
-    for (const auto& file : invocation.options.files)
-        identityPaths.insert(std::filesystem::absolute(file).lexically_normal().string());
-    for (const auto& directory : invocation.options.includePaths) {
-        if (!std::filesystem::is_directory(directory)) continue;
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(directory))
-            if (entry.is_regular_file())
-                identityPaths.insert(std::filesystem::absolute(entry.path()).lexically_normal().string());
-    }
-    json_arrayt identities;
-    for (const auto& path : identityPaths) {
-        json_objectt identity;
-        identity["path"] = json_stringt(path);
-        identity["sha256"] = json_stringt(sha256(path));
-        identities.push_back(identity);
-    }
-    frontend["input_identities"] = identities;
-    frontend["input_identity_scope"] = json_stringt("explicit files and all regular files under declared include search roots");
-    out << ",\n  \"frontend\": "; frontend.output(out);
-    out << ",\n  \"argv\": [";
-    for (std::size_t i = 0; i < invocation.argv.size(); i++)
-        out << (i ? ", " : "") << "\"" << jsonEscape(invocation.argv[i])
-            << "\"";
-    out << "],\n"
-        << "  \"effective\": {\n"
-        << "    \"symeval\": " << (invocation.symEval ? "true" : "false")
-        << ",\n    \"symeval_cone_cap\": " << invocation.symEvalConeCap
-        << ",\n    \"symeval_timeout\": "
-        << invocation.symEvalTimeoutSeconds
-        << ",\n    \"environment_profile\": \""
-        << jsonEscape(invocation.environmentProfile) << "\"\n  },\n"
-        << "  \"from\": {\n"
-        << "    \"symeval\": \""
-        << from(config.symEval.has_value(),
-                flagGiven("--symeval") || flagGiven("--no-symeval"))
-        << "\",\n    \"symeval_cone_cap\": \""
-        << from(config.symEvalConeCap.has_value(),
-                flagGiven("--symeval-cone-cap"))
-        << "\",\n    \"symeval_timeout\": \""
-        << from(config.symEvalTimeoutSeconds.has_value(),
-                flagGiven("--symeval-timeout"))
-        << "\",\n    \"environment_profile\": \""
-        << from(config.environmentProfile.has_value(),
-                flagGiven("--environment-profile"))
-        << "\"\n  },\n";
-    // Declared, recorded, not applied. `applied: false' is part of the
-    // record: a reader who finds an engine here and no engine in the run has
-    // the answer in the same file.
-    out << "  \"engine\": ";
-    if (!config.engineName && !config.engineTimeoutSeconds &&
-        !config.engineMemoryGb && !config.engineLadder) {
-        out << "null\n";
-    } else {
-        out << "{\"applied\": false";
-        if (config.engineName)
-            out << ", \"name\": \"" << jsonEscape(*config.engineName) << "\"";
-        if (config.engineTimeoutSeconds)
-            out << ", \"timeout\": " << *config.engineTimeoutSeconds;
-        if (config.engineMemoryGb)
-            out << ", \"memory\": " << *config.engineMemoryGb;
-        if (config.engineLadder)
-            out << ", \"ladder\": \"" << jsonEscape(*config.engineLadder)
+    veval::util::writeAtomic(path.string(), [&](std::ostream& out) {
+        out << "{\n"
+            << "  \"schema\": \"consflow-config/1\",\n"
+            << "  \"timestamp\": \"" << utcTimestamp() << "\",\n"
+            << "  \"binary\": {\"path\": \"" << jsonEscape(invocation.program)
+            << "\", \"sha256\": \"" << sha256(invocation.program)
+            << "\", \"revision\": \""
+            << jsonEscape(commandOutput("git rev-parse HEAD 2>/dev/null"))
+            << "\"},\n"
+            << "  \"config\": ";
+        if (invocation.configPath.empty())
+            out << "null";
+        else
+            out << "{\"path\": \"" << jsonEscape(invocation.configPath)
+                << "\", \"sha256\": \"" << sha256(invocation.configPath)
+                << "\"}";
+        json_objectt frontend;
+        frontend["top"] = json_stringt(invocation.options.top);
+        frontend["system_verilog"] = jsont::json_boolean(invocation.options.systemVerilog);
+        json_arrayt files, includes, defines;
+        for (const auto& file : invocation.options.files)
+            files.push_back(json_stringt(std::filesystem::absolute(file).lexically_normal().string()));
+        for (const auto& path : invocation.options.includePaths)
+            includes.push_back(json_stringt(std::filesystem::absolute(path).lexically_normal().string()));
+        for (const auto& define : invocation.options.defines) defines.push_back(json_stringt(define));
+        frontend["file_order"] = files;
+        frontend["include_paths"] = includes;
+        frontend["defines"] = defines;
+        // Bind later source-sigma audits to this invocation's input bytes. The
+        // include inventory is a conservative superset of search-root files,
+        // not a claim that every header was opened by the preprocessor.
+        std::set<std::string> identityPaths;
+        for (const auto& file : invocation.options.files)
+            identityPaths.insert(std::filesystem::absolute(file).lexically_normal().string());
+        for (const auto& directory : invocation.options.includePaths) {
+            if (!std::filesystem::is_directory(directory)) continue;
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(directory))
+                if (entry.is_regular_file())
+                    identityPaths.insert(std::filesystem::absolute(entry.path()).lexically_normal().string());
+        }
+        json_arrayt identities;
+        for (const auto& path : identityPaths) {
+            json_objectt identity;
+            identity["path"] = json_stringt(path);
+            identity["sha256"] = json_stringt(sha256(path));
+            identities.push_back(identity);
+        }
+        frontend["input_identities"] = identities;
+        frontend["input_identity_scope"] = json_stringt("explicit files and all regular files under declared include search roots");
+        out << ",\n  \"frontend\": "; frontend.output(out);
+        out << ",\n  \"argv\": [";
+        for (std::size_t i = 0; i < invocation.argv.size(); i++)
+            out << (i ? ", " : "") << "\"" << jsonEscape(invocation.argv[i])
                 << "\"";
+        out << "],\n"
+            << "  \"effective\": {\n"
+            << "    \"symeval\": " << (invocation.symEval ? "true" : "false")
+            << ",\n    \"symeval_cone_cap\": " << invocation.symEvalConeCap
+            << ",\n    \"symeval_timeout\": "
+            << invocation.symEvalTimeoutSeconds
+            << ",\n    \"environment_profile\": \""
+            << jsonEscape(invocation.environmentProfile) << "\"\n  },\n"
+            << "  \"from\": {\n"
+            << "    \"symeval\": \""
+            << from(config.symEval.has_value(),
+                    flagGiven("--symeval") || flagGiven("--no-symeval"))
+            << "\",\n    \"symeval_cone_cap\": \""
+            << from(config.symEvalConeCap.has_value(),
+                    flagGiven("--symeval-cone-cap"))
+            << "\",\n    \"symeval_timeout\": \""
+            << from(config.symEvalTimeoutSeconds.has_value(),
+                    flagGiven("--symeval-timeout"))
+            << "\",\n    \"environment_profile\": \""
+            << from(config.environmentProfile.has_value(),
+                    flagGiven("--environment-profile"))
+            << "\"\n  },\n";
+        // Declared, recorded, not applied. `applied: false' is part of the
+        // record: a reader who finds an engine here and no engine in the run has
+        // the answer in the same file.
+        out << "  \"engine\": ";
+        if (!config.engineName && !config.engineTimeoutSeconds &&
+            !config.engineMemoryGb && !config.engineLadder) {
+            out << "null\n";
+        } else {
+            out << "{\"applied\": false";
+            if (config.engineName)
+                out << ", \"name\": \"" << jsonEscape(*config.engineName) << "\"";
+            if (config.engineTimeoutSeconds)
+                out << ", \"timeout\": " << *config.engineTimeoutSeconds;
+            if (config.engineMemoryGb)
+                out << ", \"memory\": " << *config.engineMemoryGb;
+            if (config.engineLadder)
+                out << ", \"ladder\": \"" << jsonEscape(*config.engineLadder)
+                    << "\"";
+            out << "}\n";
+        }
         out << "}\n";
-    }
-    out << "}\n";
+    });
     std::cerr << "wrote effective settings to " << path.string() << "\n";
 }
 
@@ -1154,52 +1156,54 @@ void writeUnifiedResultMetadata(
     const auto bench = root.filename().string();
     std::filesystem::create_directories(root);
 
-    std::ofstream readme(root / "README.md");
-    readme << "# " << bench << " result\n\n"
-           << "- `products/` contains the Tier-1 module products.\n"
-           << "- `tier2/` contains the unchanged Tier-2 notes.\n"
-           << "- `by-verdict/` contains one rendered file per landing.\n"
-           << "- `manifest.json` records this run's inputs and budgets.\n\n"
-           << "The machine-readable ledger is under `log/" << bench
-           << "/`.\n";
+    veval::util::writeAtomic((root / "README.md").string(), [&](std::ostream& readme) {
+        readme << "# " << bench << " result\n\n"
+               << "- `products/` contains the Tier-1 module products.\n"
+               << "- `tier2/` contains the unchanged Tier-2 notes.\n"
+               << "- `by-verdict/` contains one rendered file per landing.\n"
+               << "- `manifest.json` records this run's inputs and budgets.\n\n"
+               << "The machine-readable ledger is under `log/" << bench
+               << "/`.\n";
 
+    });
     const auto netlist = invocation.options.files.empty()
                              ? std::string()
                              : invocation.options.files.back();
     const auto revision = commandOutput("git rev-parse HEAD 2>/dev/null");
-    std::ofstream manifest(root / "manifest.json");
-    manifest << "{\n"
-             << "  \"schema\": \"consflow-result/1\",\n"
-             << "  \"binary_revision\": \"" << jsonEscape(revision)
-             << "\",\n"
-             << "  \"timestamp\": \"" << utcTimestamp() << "\",\n"
-             << "  \"inputs\": {\"spec\": \"" << jsonEscape(boundaryFile)
-             << "\", \"spec_sha256\": \"" << sha256(boundaryFile)
-             << "\", \"netlist\": \"" << jsonEscape(netlist)
-             << "\", \"netlist_sha256\": \"" << sha256(netlist)
-             << "\"},\n"
-             << "  \"budgets\": {\"prove_timeout_s\": "
-             << invocation.proveTimeoutSeconds << ", \"prove_memory_gb\": "
-             << invocation.proveMemoryGb << ", \"scout_bound\": "
-             << invocation.scoutBound << ", \"symeval_cone_cap\": "
-             << invocation.symEvalConeCap << ", \"symeval_timeout_s\": "
-             << invocation.symEvalTimeoutSeconds << "},\n"
-             << "  \"flags\": {\"prove\": "
-             << (invocation.prove ? "true" : "false")
-             << ", \"escalate\": \"" << jsonEscape(invocation.escalate)
-             << "\", \"validate_premises\": "
-             << (invocation.validatePremises ? "true" : "false")
-             << ", \"symeval\": " << (invocation.symEval ? "true" : "false")
-             << "},\n"
-             << "  \"counts\": {";
-    bool first = true;
-    for (const auto& [verdict, count] : counts) {
-        if (!first) manifest << ", ";
-        manifest << "\"" << jsonEscape(verdict) << "\": " << count;
-        first = false;
-    }
-    manifest << "}\n}\n";
+    veval::util::writeAtomic((root / "manifest.json").string(), [&](std::ostream& manifest) {
+        manifest << "{\n"
+                 << "  \"schema\": \"consflow-result/1\",\n"
+                 << "  \"binary_revision\": \"" << jsonEscape(revision)
+                 << "\",\n"
+                 << "  \"timestamp\": \"" << utcTimestamp() << "\",\n"
+                 << "  \"inputs\": {\"spec\": \"" << jsonEscape(boundaryFile)
+                 << "\", \"spec_sha256\": \"" << sha256(boundaryFile)
+                 << "\", \"netlist\": \"" << jsonEscape(netlist)
+                 << "\", \"netlist_sha256\": \"" << sha256(netlist)
+                 << "\"},\n"
+                 << "  \"budgets\": {\"prove_timeout_s\": "
+                 << invocation.proveTimeoutSeconds << ", \"prove_memory_gb\": "
+                 << invocation.proveMemoryGb << ", \"scout_bound\": "
+                 << invocation.scoutBound << ", \"symeval_cone_cap\": "
+                 << invocation.symEvalConeCap << ", \"symeval_timeout_s\": "
+                 << invocation.symEvalTimeoutSeconds << "},\n"
+                 << "  \"flags\": {\"prove\": "
+                 << (invocation.prove ? "true" : "false")
+                 << ", \"escalate\": \"" << jsonEscape(invocation.escalate)
+                 << "\", \"validate_premises\": "
+                 << (invocation.validatePremises ? "true" : "false")
+                 << ", \"symeval\": " << (invocation.symEval ? "true" : "false")
+                 << "},\n"
+                 << "  \"counts\": {";
+        bool first = true;
+        for (const auto& [verdict, count] : counts) {
+            if (!first) manifest << ", ";
+            manifest << "\"" << jsonEscape(verdict) << "\": " << count;
+            first = false;
+        }
+        manifest << "}\n}\n";
 
+    });
     const auto legacy = root.parent_path() / (bench + "Spec");
     std::error_code error;
     if (std::filesystem::is_symlink(legacy, error))
@@ -1462,10 +1466,9 @@ int runSymEval(const Invocation& invocation) {
     std::filesystem::create_directories(output.parent_path().empty()
                                             ? std::filesystem::path(".")
                                             : output.parent_path());
-    std::ofstream recordFile(output);
-    if (!recordFile)
-        throw std::runtime_error("cannot write symeval record " + output.string());
-    recordFile << veval::symbolic::writeRecords(records);
+    veval::util::writeAtomic(output.string(), [&](std::ostream& recordFile) {
+        recordFile << veval::symbolic::writeRecords(records);
+    });
     const auto full = std::count_if(records.begin(), records.end(),
                                     [](const auto& record) {
                                         return record.status == "full";
@@ -2131,9 +2134,9 @@ int runTransport(const Invocation& invocation) {
                 veval::symbolic::writeRecords(symEval.records);
             auto symevalPath =
                 std::filesystem::path(invocation.logDir) / "symeval.json";
-            std::ofstream symevalFile(symevalPath);
-            symevalFile << symEval.recordsJson;
-            symevalFile.close();
+            veval::util::writeAtomic(symevalPath.string(), [&](std::ostream& symevalFile) {
+                symevalFile << symEval.recordsJson;
+            });
             if (!invocation.outPath.empty()) {
                 const auto products = std::filesystem::path(invocation.outPath) /
                     (invocation.unifiedResultLayout ? "products" : "");
@@ -2156,34 +2159,35 @@ int runTransport(const Invocation& invocation) {
             // not.
             auto summaryPath = std::filesystem::path(invocation.logDir) /
                                "symeval_summary.json";
-            std::ofstream summaryFile(summaryPath);
-            summaryFile << "{\n  \"schema\": \"consflow-symeval-run/1\",\n"
-                        << "  \"enabled\": true,\n"
-                        << "  \"cone_cap\": " << invocation.symEvalConeCap
-                        << ",\n  \"timeout_s\": "
-                        << invocation.symEvalTimeoutSeconds << ",\n"
-                        << "  \"candidate_edges\": " << symEval.candidates
-                        << ",\n  \"obligations_proved\": " << symEval.full
-                        << ",\n  \"partial\": " << symEval.partial
-                        << ",\n  \"failed\": " << symEval.failed
-                        << ",\n  \"landings_recovered\": "
-                        << symEval.recovered << ",\n  \"records\": "
-                        << symEval.records.size() << ",\n  \"reasons\": {";
-            bool firstReason = true;
-            for (const auto& [reason, count] : symEval.reasons) {
-                summaryFile << (firstReason ? "" : ", ") << "\""
-                            << jsonEscape(reason) << "\": " << count;
-                firstReason = false;
-            }
-            summaryFile << "}\n}\n";
+            veval::util::writeAtomic(summaryPath.string(), [&](std::ostream& summaryFile) {
+                summaryFile << "{\n  \"schema\": \"consflow-symeval-run/1\",\n"
+                            << "  \"enabled\": true,\n"
+                            << "  \"cone_cap\": " << invocation.symEvalConeCap
+                            << ",\n  \"timeout_s\": "
+                            << invocation.symEvalTimeoutSeconds << ",\n"
+                            << "  \"candidate_edges\": " << symEval.candidates
+                            << ",\n  \"obligations_proved\": " << symEval.full
+                            << ",\n  \"partial\": " << symEval.partial
+                            << ",\n  \"failed\": " << symEval.failed
+                            << ",\n  \"landings_recovered\": "
+                            << symEval.recovered << ",\n  \"records\": "
+                            << symEval.records.size() << ",\n  \"reasons\": {";
+                bool firstReason = true;
+                for (const auto& [reason, count] : symEval.reasons) {
+                    summaryFile << (firstReason ? "" : ", ") << "\""
+                                << jsonEscape(reason) << "\": " << count;
+                    firstReason = false;
+                }
+                summaryFile << "}\n}\n";
+            });
             std::cerr << "wrote symeval summary to " << summaryPath.string()
                       << "\n";
         }
         auto path =
             std::filesystem::path(invocation.logDir) / "transport.json";
-        std::ofstream file(path);
-        veval::transport::writeJson(transports, file, set.unsupported,
-                                    authoredOverDriven);
+        veval::util::writeAtomic(path.string(), [&](std::ostream& file) {
+            veval::transport::writeJson(transports, file, set.unsupported, authoredOverDriven);
+        });
         std::cerr << "wrote log to " << path.string() << "\n";
 
         // THE SAME RECORDS, PER AUTHORED ENTRY (SPEC-broadcast D3). Written
@@ -2192,9 +2196,10 @@ int runTransport(const Invocation& invocation) {
         // whose buckets do not add up throws rather than being read.
         auto reachPath =
             std::filesystem::path(invocation.logDir) / "reach.json";
-        std::ofstream reachFile(reachPath);
-        veval::transport::writeJson(
-            veval::transport::reachReport(transports), reachFile);
+        veval::util::writeAtomic(reachPath.string(), [&](std::ostream& reachFile) {
+            veval::transport::writeJson(
+                veval::transport::reachReport(transports), reachFile);
+        });
         std::cerr << "wrote reach report to " << reachPath.string() << "\n";
 
         // AND THE DESIGN ITSELF (SPEC-broadcast D4). Every question about
@@ -2206,11 +2211,11 @@ int runTransport(const Invocation& invocation) {
         // read this rather than the ledger.
         auto graphPath =
             std::filesystem::path(invocation.logDir) / "graph.json";
-        std::ofstream graphFile(graphPath);
         const auto graph = veval::transport::designGraph(
             edges, transports, invocation.environmentProfile);
-        veval::transport::writeGraphJson(
-            graph, graphFile);
+        veval::util::writeAtomic(graphPath.string(), [&](std::ostream& graphFile) {
+            veval::transport::writeGraphJson(graph, graphFile);
+        });
         std::cerr << "wrote design graph to " << graphPath.string() << "\n";
 
         // AND THE PAIRING, beside it. Written on every run that keeps a log,
@@ -2220,8 +2225,9 @@ int runTransport(const Invocation& invocation) {
         // product's `proof:' lines pointing at a file that is not there.
         auto dischargePath =
             std::filesystem::path(invocation.logDir) / "discharge.json";
-        std::ofstream dischargeFile(dischargePath);
-        veval::transport::writeJson(discharge, dischargeFile);
+        veval::util::writeAtomic(dischargePath.string(), [&](std::ostream& dischargeFile) {
+            veval::transport::writeJson(discharge, dischargeFile);
+        });
         std::cerr << "wrote discharge report to " << dischargePath.string()
                   << "\n";
         veval::qualify::writeDatabase(invocation.logDir, graph, transports,
@@ -2262,8 +2268,9 @@ int runTransport(const Invocation& invocation) {
 
         auto path = std::filesystem::path(invocation.logDir) /
                     "premise_validation.json";
-        std::ofstream file(path);
-        veval::prove::writeJson(validated, file);
+        veval::util::writeAtomic(path.string(), [&](std::ostream& file) {
+            veval::prove::writeJson(validated, file);
+        });
         veval::prove::writeSummary(validated, std::cerr, path.string());
     }
 
@@ -2276,9 +2283,10 @@ int runTransport(const Invocation& invocation) {
     // pair is accounted for exactly once; it should not be reading a
     // different execution from the one a human checked.
     if (!invocation.jsonOut.empty()) {
-        std::ofstream file(invocation.jsonOut);
-        veval::transport::writeJson(transports, file, set.unsupported,
-                                    authoredOverDriven);
+        veval::util::writeAtomic(invocation.jsonOut, [&](std::ostream& file) {
+            veval::transport::writeJson(transports, file, set.unsupported,
+                                        authoredOverDriven);
+        });
         std::cerr << "wrote JSON report to " << invocation.jsonOut << "\n";
     }
 
@@ -2287,10 +2295,11 @@ int runTransport(const Invocation& invocation) {
     // much larger than the report; writing it into the ordinary output would
     // make every run pay for a check almost no run performs.
     if (!invocation.certificate.empty()) {
-        std::ofstream file(invocation.certificate);
-        veval::transport::writeCertificates(transports,
-                                            design.transitionSystem(), file,
-                                            invocation.certificateHops);
+        veval::util::writeAtomic(invocation.certificate, [&](std::ostream& file) {
+            veval::transport::writeCertificates(transports,
+                                                design.transitionSystem(), file,
+                                                invocation.certificateHops);
+        });
         std::cerr << "wrote certificate to " << invocation.certificate << "\n";
     }
 
@@ -2489,7 +2498,6 @@ int runEvaluate(const Invocation& invocation) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    veval::util::atomicOutputCreationMode();
     if (argc < 2 || std::strcmp(argv[1], "-h") == 0 ||
         std::strcmp(argv[1], "--help") == 0) {
         usage();
@@ -2497,6 +2505,10 @@ int main(int argc, char** argv) {
     }
 
     try {
+        veval::util::atomicOutputCreationMode();
+        std::string childError;
+        if (!veval::util::ensureWaitableChildren(childError))
+            throw std::runtime_error(childError);
         auto invocation = parseArgs(argc, argv);
         applyConfig(invocation);
 
