@@ -10,15 +10,14 @@ through Job -> adapter -> sby and checks the Result against those answers.
 
 FIVE SECTIONS.
 
-  A  the two DECIDED answers: one proved, one refuted.  These are A2.
+  A  safety and response-liveness decisions, with their actual methods.
   B  the evidence a Result has to carry: the command, the versions, the
      timestamps, the budget, the peak memory WITH ITS MEASURE, and log paths
      that point at files which exist.
-  C  the two NON-VERDICTS.  A shape the translator refuses is `unsupported'
-     with NO verdict -- it must not land in `unknown', because a ledger
-     counting unknowns is counting undecided obligations and "this engine
-     does not accept this input" is not one (Astra R2).
-  D  the refutation stands on its premise audit, and the raw engine words
+  C  response liveness keeps its method and checked lasso in the Result;
+     a bounded-clean recurrence prefix is never a proof of the source
+     property, and a prefix trace is never a lasso.
+  D  refutations stand on their premise audits, and the raw engine words
      survive into the Result whatever the adapter published.
   E  a solver this backend does not accept is REFUSED, not substituted.
 
@@ -121,8 +120,11 @@ def main():
               % sorted(jobs))
         results = {label: adapt(path, root)
                    for label, path in jobs.items()}
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        from engines import verdict as verdicts
+        from engines.raw import RawOutcome
 
-        print("\n== A. the two completed answers (A2)")
+        print("\n== A. completed safety and response-liveness answers (A2)")
         proved = results["p_clear_zeroes"]
         check(proved["outcome"] == "completed" and
               proved["verdict"] == "proved",
@@ -134,6 +136,16 @@ def main():
               % proved["evidence"]["method_token"])
         check(proved["evidence"]["bound"]["value"] is None,
               "with no bound, because an unbounded proof does not have one")
+
+        delayed = results["p_hold_two"]
+        check(delayed["outcome"] == "completed" and
+              delayed["verdict"] == "proved",
+              "p_hold_two: both admitted response offsets are safe -- outcome "
+              "%s, verdict %s" % (delayed["outcome"], delayed["verdict"]))
+        check(delayed["evidence"]["method_token"] == "temporal-induction" and
+              delayed["evidence"]["bound"]["value"] is None,
+              "p_hold_two: the unbounded method is explicitly recorded: %r"
+              % delayed["evidence"])
 
         refuted = results["p_stream_sets"]
         check(refuted["outcome"] == "completed" and
@@ -147,9 +159,62 @@ def main():
               % (refuted["trace"]["raw"][0]["path"]
                  if refuted["trace"]["raw"] else None))
 
+        live_bad = results["p_stream_eventually"]
+        check(live_bad["outcome"] == "completed" and
+              live_bad["verdict"] == "refuted",
+              "p_stream_eventually: an input stream can fail to produce an "
+              "eventual response -- outcome %s, verdict %s"
+              % (live_bad["outcome"], live_bad["verdict"]))
+        live_stages = live_bad["timing"]["stages"]
+        live_failures = [stage for stage in live_stages
+                         if stage.get("status") == "FAIL"]
+        check(len(live_failures) == 1 and
+              live_failures[0].get("liveness_reduction", {}).get("status") ==
+              "compiled" and
+              live_failures[0]["liveness_reduction"].get("schema") ==
+              "consflow-live2safety/1",
+              "p_stream_eventually: a real full-state response-liveness "
+              "reduction is recorded")
+        loop = (live_failures[0].get("liveness_trace", {})
+                if len(live_failures) == 1 else {})
+        reduction = (live_failures[0].get("liveness_reduction", {})
+                     if len(live_failures) == 1 else {})
+        audit = reduction.get("audit_ref", {})
+        loop_audit = loop.get("audit_ref", {})
+        trace_path = loop.get("trace")
+        if isinstance(trace_path, dict):
+            trace_path = trace_path.get("path")
+        check(loop.get("status") == "checked" and
+              loop.get("kind") == "lasso" and
+              isinstance(loop.get("loop_start"), int) and
+              isinstance(loop.get("loop_end"), int) and
+              loop["loop_start"] < loop["loop_end"] and
+              loop.get("state_bits", 0) > 0 and
+              loop.get("state_bits") == reduction.get("state_bits") and
+              audit.get("path") and loop_audit.get("path") == audit.get("path")
+              and os.path.exists(audit["path"]) and trace_path and
+              os.path.exists(trace_path),
+              "p_stream_eventually: the saved nonempty lasso is checked against "
+              "the same full-state audit: %s" % loop)
+        normalized_path = live_bad["trace"].get("normalized")
+        normalized = {}
+        if normalized_path and os.path.exists(normalized_path):
+            with open(normalized_path) as handle:
+                normalized = json.load(handle)
+        live_evidence = (normalized.get("sampling", {})
+                         .get("evidence", {}).get("liveness", {}))
+        check(live_evidence.get("status") == "checked" and
+              live_evidence.get("kind") == "lasso" and
+              live_evidence.get("loop_start") == loop.get("loop_start") and
+              live_evidence.get("loop_end") == loop.get("loop_end"),
+              "p_stream_eventually: the Result's saved trace retains the same "
+              "checked loop rather than flattening it to a prefix")
+
         print("\n== B. the evidence a Result carries")
         for label, result in (("p_clear_zeroes", proved),
-                              ("p_stream_sets", refuted)):
+                              ("p_stream_sets", refuted),
+                              ("p_hold_two", delayed),
+                              ("p_stream_eventually", live_bad)):
             check(result["toolchain"]["commands"] and
                   "sby_engine.py" in " ".join(
                       result["toolchain"]["commands"][0]),
@@ -186,32 +251,50 @@ def main():
                   result["identity"]["attempt_id"] in result["attempt_dir"],
                   "%s: the result is bound to its attempt directory" % label)
 
-        print("\n== C. the two non-verdicts (Astra R2)")
-        for label, quote in (("p_hold_two", "##"),
-                             ("p_stream_eventually", "s_eventually")):
-            result = results[label]
-            check(result["outcome"] == "unsupported",
-                  "%s: outcome is `unsupported' -- the translator refused the "
-                  "shape" % label)
-            check(result["verdict"] is None,
-                  "%s: and there is NO verdict; it must not be counted as an "
-                  "undecided obligation" % label)
-            check(quote in (result["reason"]["text"] or ""),
-                  "%s: the refusal quotes the construct by name: %r"
-                  % (label, (result["reason"]["text"] or "")[:60]))
-            check(result["evidence"]["raw_status"] == "refused-by-translator",
-                  "%s: and the backend's own word survives in `evidence'"
-                  % label)
+        print("\n== C. bounded recurrence is not a liveness verdict")
+        live_prefix = RawOutcome(
+            status="bounded-clean-to-K=8", detail="bounded recurrence only",
+            extra={"stage_records": [{"stage": "bmc", "mode": "prove",
+                                      "depth": 8, "status": "PASS",
+                                      "engines": "smtbmc boolector",
+                                      "engine_detail": {},
+                                      "liveness_reduction": {
+                                          "status": "compiled",
+                                          "schema": "consflow-live2safety/1",
+                                          "state_bits": 4,
+                                          "audit_ref": {"path": "/tmp/audit"}}}]})
+        live_decision = verdicts.decide("sby", live_prefix)
+        check(live_decision.verdict == "unknown" and
+              live_decision.bound["value"] is None,
+              "a clean recurrence prefix is not promoted to a source-property "
+              "verdict or bound")
 
-        print("\n== D. the refutation stands on its audit")
+        live_proof = RawOutcome(
+            status="proved-by-induction", detail="induction closed",
+            extra={"stage_records": [{"stage": "prove", "mode": "prove",
+                                      "depth": 8, "status": "PASS",
+                                      "engines": "smtbmc boolector",
+                                      "engine_detail": {
+                                          "induction_closed": True,
+                                          "induction": "pass"},
+                                      "liveness_reduction": {
+                                          "status": "compiled",
+                                          "schema": "consflow-live2safety/1",
+                                          "state_bits": 4,
+                                          "audit_ref": {"path": "/tmp/audit"}}}]})
+        live_proof_decision = verdicts.decide("sby", live_proof)
+        check(live_proof_decision.verdict == "proved" and
+              live_proof_decision.method_token == "temporal-induction" and
+              live_proof_decision.bound["value"] is None,
+              "response liveness is proved only by an audited unbounded method "
+              "on its compiled reduction")
+
+        print("\n== D. refutations stand on their audits")
         check(refuted["evidence"]["raw_status"] == "refuted",
               "the backend's own word is kept beside the published one")
         # THE WITHHOLDING RULE, exercised on the mapping rather than by
         # breaking a corpus: an audit that did not pass turns the same raw
         # answer into an unknown, and the raw answer is not deleted.
-        sys.path.insert(0, os.path.join(ROOT, "scripts"))
-        from engines import verdict as verdicts
-        from engines.raw import RawOutcome
         for audit in (None, {"checked": False, "outcome": None},
                       {"checked": True, "outcome": "premise-false-on-trace"}):
             raw = RawOutcome(status="refuted", detail="...",
@@ -226,6 +309,23 @@ def main():
                   decision.verdict_reason == "inconclusive" and withheld,
                   "an audit that says %r withholds the refutation: %s"
                   % (audit, withheld))
+
+        no_lasso = RawOutcome(
+            status="refuted", detail="response recurrence hit",
+            premise_audit={"checked": True, "outcome": "all-premises-hold"},
+            extra={"stage_records": [{"stage": "bmc", "mode": "prove",
+                                      "depth": 8, "status": "FAIL",
+                                      "engines": "smtbmc boolector",
+                                      "engine_detail": {},
+                                      "liveness_reduction": {
+                                          "status": "compiled",
+                                          "schema": "consflow-live2safety/1",
+                                          "state_bits": 4,
+                                          "audit_ref": {"path": "/tmp/audit"}}}]})
+        no_lasso_decision = verdicts.decide("sby", no_lasso)
+        check(no_lasso_decision.verdict == "unknown",
+              "a liveness refutation without a checked lasso is withheld even "
+              "when its premise audit passed")
 
         print("\n== E. an unaccepted solver is refused, not substituted")
         with open(jobs["p_clear_zeroes"]) as handle:

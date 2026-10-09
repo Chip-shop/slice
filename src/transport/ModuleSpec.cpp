@@ -8,6 +8,7 @@
 #include "../frontend/TypedPrint.h"
 
 #include <util/bitvector_types.h>
+#include <util/arith_tools.h>
 #include <util/namespace.h>
 #include <util/std_expr.h>
 #include <util/symbol.h>
@@ -847,6 +848,49 @@ std::optional<std::string> printedProperty(const Transport& transport,
 // legal hierarchical reads; a backend may expose these read-only objects.
 void observations(const exprt& expression, const InstanceEdge& edge,
                   const namespacet& ns, std::map<std::string, std::string>& found) {
+    if (auto element = frontend::staticArrayElement(expression)) {
+        const auto& base = expression.operands()[0];
+        if (base.id() == ID_symbol) {
+            const auto id = to_symbol_expr(base).get_identifier();
+            const auto name = display(id), prefix = edge.instance + ".";
+            const symbolt* symbol = nullptr;
+            if (name.compare(0, prefix.size(), prefix) == 0 && !ns.lookup(id, symbol)) {
+                const auto relativeBase = name.substr(prefix.size());
+                const auto relative = relativeBase + "[" + integer2string(element->declaredIndex) + "]";
+                const auto& type = expression.type();
+                const auto width = type.id() == ID_bool ? 1u :
+                    can_cast_type<bitvector_typet>(type) ? to_bitvector_type(type).get_width() : 0u;
+                if (width) {
+                    const auto rawOffset = id2string(type.get(ID_C_offset));
+                    std::ostringstream record;
+                    record << "{\"schema\":\"consflow-observation/2\",\"symbol\":"
+                           << std::quoted(id2string(id)) << ",\"instance\":"
+                           << std::quoted(edge.instance) << ",\"module\":"
+                           << std::quoted(edge.module) << ",\"base_relative\":"
+                           << std::quoted(relativeBase) << ",\"relative\":"
+                           << std::quoted(relative) << ",\"reference\":"
+                           << std::quoted("u_dut." + relative) << ",\"width\":" << width
+                           << ",\"signed\":" << (type.id() == ID_signedbv ? "true" : "false")
+                           << ",\"offset\":" << (rawOffset.empty() ? "0" : rawOffset)
+                           << ",\"increasing\":" << (type.get_bool(ID_C_increasing) ? "true" : "false")
+                           << ",\"array\":{\"offset\":" << element->offset
+                           << ",\"size\":" << element->size
+                           << ",\"increasing\":" << (element->increasing ? "true" : "false")
+                           << ",\"internal_index\":" << element->internalIndex
+                           << ",\"declared_index\":" << element->declaredIndex
+                           << "},\"parameters\":{";
+                    bool first = true;
+                    for (const auto& [parameter, value] : edge.parameters) {
+                        if (!first) record << ',';
+                        first = false;
+                        record << std::quoted(parameter) << ':' << std::quoted(value);
+                    }
+                    record << "}}";
+                    found.emplace(id2string(id) + "[" + integer2string(element->declaredIndex) + "]", record.str());
+                }
+            }
+        }
+    }
     if (expression.id() == ID_symbol) {
         const auto id = to_symbol_expr(expression).get_identifier();
         const auto name = display(id), prefix = edge.instance + ".";

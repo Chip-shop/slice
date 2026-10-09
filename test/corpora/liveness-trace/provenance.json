@@ -1,0 +1,35 @@
+{
+  "scope": "actual native-backend/live-bad cell and full-state phase-bit reduction; metadata variants controlled; no new solver execution",
+  "refs": [
+    {
+      "name": "cell.json",
+      "source_path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/cell.json",
+      "sha256": "904a50a08c86cc1be36aa98b96b7ea38e568d9bd401fd20dd7973557dcd28800",
+      "bytes": 8757
+    },
+    {
+      "name": "trace.vcd",
+      "source_path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/engine_0/trace.vcd",
+      "sha256": "151a381aa4abfa7c3984b69d6bdfb4ced92a86fd36164d0190361b761f83a43f",
+      "bytes": 1852
+    },
+    {
+      "name": "top.v",
+      "source_path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/top.v",
+      "sha256": "d451cafec1435dd936ac88760bb6b292b00fda41c2cc3bcbc46bcc0a48ba23e5",
+      "bytes": 976
+    },
+    {
+      "name": "audit.tsv",
+      "source_path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/src/veval_live-audit.tsv",
+      "sha256": "08ea81be0b03e4583651e4965ee7664bb034490f3cbc937138c6afcd0ceb6f30",
+      "bytes": 405
+    },
+    {
+      "name": "design_smt2.smt2",
+      "source_path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/model/design_smt2.smt2",
+      "sha256": "403d59efc208f9a79641fbdd4b53662bfb051fdd413cf13be36946bc22e271ac",
+      "bytes": 13390
+    }
+  ]
+}

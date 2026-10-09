@@ -359,6 +359,51 @@ def _sby_material(material):
     return cell, work_dir, wrapper
 
 
+def _sby_liveness(cell, path, steps, checkpoint=None):
+    """Keep checked recurrence evidence; never turn a lasso into a prefix."""
+    stages = cell.get("stages") or []
+    reduced = [stage for stage in stages if stage.get("liveness_reduction")]
+    if not (cell.get("wrapper") or {}).get("liveness") and not reduced:
+        return None
+    candidates = []
+    for stage in reduced:
+        loop = stage.get("liveness_trace") or {}
+        trace = loop.get("trace")
+        if isinstance(trace, dict):
+            trace = trace.get("path")
+        if trace and os.path.realpath(trace) == os.path.realpath(path):
+            candidates.append(stage)
+    if len(candidates) != 1:
+        raise ValueError("liveness trace has no unique checked reduction/loop record")
+    stage = candidates[0]
+    reduction, loop = stage["liveness_reduction"], stage["liveness_trace"]
+    if stage.get("status") != "FAIL" or loop.get("status") != "checked" or loop.get("kind") != "lasso":
+        raise ValueError("liveness counterexample lacks a checked full-state lasso")
+    start, end, bits = (loop.get(key) for key in ("loop_start", "loop_end", "state_bits"))
+    numbers = {step["step"] for step in steps}
+    typed_bounds = all(isinstance(v, int) and not isinstance(v, bool)
+                       for v in (start, end, bits))
+    valid_bounds = typed_bounds and 0 <= start < end and bits > 0
+    if not valid_bounds or start not in numbers or end not in numbers:
+        raise ValueError("liveness loop bounds/state width invalid or absent from normalized steps")
+    audit = loop.get("audit_ref") or {}
+    audit_path = audit.get("path")
+    reduction_audit = reduction.get("audit_ref") or {}
+    same_audit = bool(audit_path) and os.path.isfile(audit_path) and (
+        os.path.realpath(audit_path) == os.path.realpath(reduction_audit.get("path") or ""))
+    valid_reduction = (reduction.get("schema") == "consflow-live2safety/1" and
+                       reduction.get("state_bits") == bits)
+    if not same_audit or not valid_reduction:
+        raise ValueError("liveness loop is not bound to its full-state reduction audit")
+    audit_hash = sha256(audit_path, checkpoint)
+    if audit.get("sha256") not in (None, audit_hash) or reduction_audit.get("sha256") not in (None, audit_hash):
+        raise ValueError("liveness reduction audit identity changed")
+    return {"status": "checked", "kind": "lasso", "loop_start": start,
+            "loop_end": end, "state_bits": bits, "trace": os.path.abspath(path),
+            "audit_ref": dict(audit, sha256=audit_hash),
+            "reduction_schema": reduction["schema"]}
+
+
 def from_vcd(job, path, material=None):
     checkpoint = (material or {}).get("checkpoint")
     signals, frames = read_vcd(path, checkpoint)
@@ -368,6 +413,9 @@ def from_vcd(job, path, material=None):
 
     cell, work_dir, wrapper = _sby_material(material)
     generated = set(wrapper.get("generated") or [])
+    for stage in cell.get("stages") or []:
+        generated.update((stage.get("liveness_reduction") or {}).get("generated") or [])
+    liveness = _sby_liveness(cell, path, steps, checkpoint)
     witnesses = {"veval_prem_%d" % row["index"]
                  for row in (wrapper.get("premise_witnesses") or [])}
     ports, header = declared_ports(wrapper.get("path"))
@@ -376,6 +424,8 @@ def from_vcd(job, path, material=None):
 
     sampling = sby_sampling(job, signals, frames, steps, work_dir,
                             tool_version)
+    if liveness is not None:
+        sampling["evidence"] = dict(sampling.get("evidence") or {}, liveness=liveness)
     top = job["target"]["top"]
     target_signals = set(re.findall(r"[A-Za-z_]\w*",
                                     job["target"].get("sentence") or ""))
@@ -690,6 +740,9 @@ def _assemble(job, path, fmt, signals, steps, sampling, unrecovered, material):
         "clock_model": job["setup"]["clock_model"],
     }
     conditions = _conditions(signals, steps, sampling, unrecovered, context)
+    if (sampling.get("evidence") or {}).get("liveness") is not None:
+        conditions["lasso_replay_supported"] = {
+            "ok": False, "evidence": "downstream replay has no lasso semantics; this is not a finite-prefix counterexample"}
     return {
         "schema": SCHEMA,
         "job_id": job["job_id"],

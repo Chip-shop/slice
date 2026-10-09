@@ -1,0 +1,2 @@
+# Preserve the recorded solver artifact byte-for-byte, including its whitespace.
+test/corpora/liveness-trace/design_smt2.smt2 -whitespace

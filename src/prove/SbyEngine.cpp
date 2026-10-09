@@ -82,6 +82,20 @@ bool startsWith(const std::string& text, const std::string& prefix) {
 // to attempt. Named once: it is written into the cell's request.json, printed
 // on the progress line, and is what the whole-design split below counts.
 const char* const kWholeDesignReason = "whole-design-not-attempted";
+const char* const kResponseLivenessReason = "explicit-response-liveness";
+
+// ProductProof's exact fail-closed sentence for a monitor whose negated
+// property is not co-safety. Under an explicit --escalate sby request, only
+// this specific refusal may reach the native response-fragment compiler;
+// other unsupported rows remain out of scope.
+bool isExplicitLivenessCandidate(const std::string& status,
+                                 const std::string& detail) {
+    static const std::string prefix =
+        "liveness: no finite-trace violation; safety fragment only -- the "
+        "negated property's Buechi automaton is not co-safety "
+        "(isSafetyOnly false),";
+    return status == "unsupported" && startsWith(detail, prefix);
+}
 
 // WHY THIS ROW IS A CANDIDATE, or nothing when it is out of the escalation's
 // scope. The same partition the external pass used, and it is a partition of
@@ -328,10 +342,16 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                << options.stages[i].depth;
 
     for (auto& [key, line] : verdicts) {
-        // RULE 1. Only an unknown is ever looked at, so nothing this engine
-        // does can downgrade anything.
-        if (line.status != "unknown") continue;
-        const auto reason = escalationReason(line.detail);
+        // RULE 1. Ordinary candidates are unknown. The one explicit exception
+        // is ProductProof's exact non-co-safety refusal: --escalate sby asks
+        // the native helper to accept its supported response fragment. No
+        // other unsupported/errored/retired row crosses this boundary.
+        const bool livenessCandidate =
+            isExplicitLivenessCandidate(line.status, line.detail);
+        if (line.status != "unknown" && !livenessCandidate) continue;
+        const auto reason = livenessCandidate
+                                ? std::string(kResponseLivenessReason)
+                                : escalationReason(line.detail);
         if (reason.empty()) continue;
 
         auto found = byKey.find(key);
@@ -362,20 +382,6 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
         progress << "escalate " << property << " -> " << instance << " : "
                  << transport.module << "  [" << reason << "]  ";
         progress.flush();
-
-        // RULE 4, before a single file is written: a liveness property has no
-        // safety encoding, and the adapter's encoding is a safety encoding.
-        // Proving it there would be proving something the encoding never
-        // expressed.
-        if (!transport.monitor.isSafetyOnly()) {
-            tally(&SbyStats::Outcomes::refusedLiveness);
-            line.detail +=
-                "; sby escalation REFUSED: this property has a liveness part "
-                "(isSafetyOnly false) and the sby adapter encodes safety only "
-                "-- proving it there would be vacuous";
-            progress << "refused (liveness)\n";
-            continue;
-        }
 
         // The product for this instance, rendered into scratch. NOT the run's
         // own product: that one is written later, from the verdicts this pass
@@ -519,6 +525,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
         if (!answer.failure.empty()) {
             tally(&SbyStats::Outcomes::adapterFailed);
             line.detail += "; sby escalation failed: " + answer.failure;
+            if (livenessCandidate) line.status = "unknown";
             progress << "adapter failed (" << answer.failure << ")\n";
             continue;
         }
@@ -528,6 +535,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
         const auto record = answer.fields["record"];
         const auto trace = answer.fields["trace"];
         const auto audit = answer.fields["audit"];
+        const auto livenessAudit = answer.fields["liveness_audit"];
 
         // AND THE ADAPTER DOES NOT GET TO CERTIFY ITS OWN REFUTATION EITHER.
         //
@@ -543,7 +551,10 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
         const bool auditCertifies = audit == "all-premises-hold";
         const bool untrustedRefutation =
             verdict == "DROPPED-PREMISE" || verdict == "refuted-unaudited" ||
-            (verdict == "refuted" && !auditCertifies);
+            (verdict == "refuted" &&
+             (!auditCertifies ||
+              (!transport.monitor.isSafetyOnly() &&
+               livenessAudit != "checked")));
 
         // WHAT THE ADAPTER'S WORD IS WORTH, in this tool's four. The mapping
         // is here and not in the adapter on purpose: it is the soundness
@@ -588,25 +599,39 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                                               "unaudited")
                                 : audit) +
                            ")";
+            if (!transport.monitor.isSafetyOnly())
+                line.detail += "; native lasso audit: " +
+                               (livenessAudit.empty() ? "ABSENT" : livenessAudit);
             if (!record.empty()) line.detail += "; record: " + record;
+            if (livenessCandidate) line.status = "unknown";
             progress << "withheld (" << verdict
                      << (audit.empty() ? ", no audit" : "") << ")\n";
             continue;
         } else if (verdict == "refused-by-translator") {
-            // The cell never reached an engine: the product used a shape
-            // outside the checked grammar. Counted apart from an undecided,
-            // because a refusal is a statement about this adapter and an
-            // undecided is a statement about the question.
-            tally(&SbyStats::Outcomes::refusedTranslator);
-            line.detail += "; sby escalation REFUSED: " + detail;
+            // The native helper is the liveness whitelist. Keep a liveness
+            // rejection distinct from an ordinary syntax/translation refusal;
+            // neither reached a solver and neither is an undecided result.
+            if (!transport.monitor.isSafetyOnly()) {
+                tally(&SbyStats::Outcomes::refusedLiveness);
+                line.detail +=
+                    std::string("; sby escalation REFUSED: unsupported liveness ") +
+                    "shape: " + detail;
+            } else {
+                tally(&SbyStats::Outcomes::refusedTranslator);
+                line.detail += "; sby escalation REFUSED: " + detail;
+            }
             if (!record.empty()) line.detail += "; record: " + record;
-            progress << "refused (translator)\n";
+            if (livenessCandidate) line.status = "unknown";
+            progress << (!transport.monitor.isSafetyOnly()
+                             ? "refused (liveness)\n"
+                             : "refused (translator)\n");
             continue;
         } else {
             tally(&SbyStats::Outcomes::undecided);
             line.detail += "; sby escalation also failed: " + verdict +
                            (detail.empty() ? std::string() : " (" + detail + ")");
             if (!record.empty()) line.detail += "; record: " + record;
+            if (livenessCandidate) line.status = "unknown";
             progress << verdict << "\n";
             continue;
         }
@@ -624,6 +649,9 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                       "; escalated from " + previous + " (" + previousDetail +
                       ")";
         if (!audit.empty()) line.detail += "; premise audit: " + audit;
+        if (!transport.monitor.isSafetyOnly())
+            line.detail += "; native lasso audit: " +
+                           (livenessAudit.empty() ? "ABSENT" : livenessAudit);
         if (!record.empty()) line.detail += "; record: " + record;
         if (status == "refuted" && !trace.empty()) {
             line.trace = trace;

@@ -29,6 +29,7 @@ all.  Nothing is guessed from a word nobody parsed.
 """
 
 import re
+import os
 
 # ---------------------------------------------------------------------------
 # the audited unbounded methods, as TOKENS
@@ -141,7 +142,62 @@ def _sby_bound(stages):
     return best
 
 
+def _compiled_liveness(stage):
+    reduction = stage.get("liveness_reduction")
+    if not isinstance(reduction, dict):
+        return False
+    bits = reduction.get("state_bits")
+    return (reduction.get("status") == "compiled" and
+            reduction.get("schema") == "consflow-live2safety/1" and
+            isinstance(bits, int) and not isinstance(bits, bool) and bits > 0 and
+            isinstance(reduction.get("audit_ref"), dict) and
+            bool(reduction["audit_ref"].get("path")))
+
+
+def _checked_liveness_failure(stages, raw):
+    failures = [stage for stage in stages if stage.get("status") == "FAIL"]
+    if len(failures) != 1 or not _compiled_liveness(failures[0]):
+        return False
+    stage = failures[0]
+    loop = stage.get("liveness_trace") or {}
+    if not isinstance(loop, dict):
+        return False
+    start, end, bits = (loop.get(k) for k in ("loop_start", "loop_end", "state_bits"))
+    if (loop.get("status") != "checked" or loop.get("kind") != "lasso" or
+            any(isinstance(v, bool) or not isinstance(v, int) for v in (start, end, bits)) or
+            not (0 <= start < end and bits > 0) or bits != stage["liveness_reduction"]["state_bits"]):
+        return False
+    audit = loop.get("audit_ref") or {}
+    valid_audit = (isinstance(audit, dict) and bool(audit.get("path")) and
+                   os.path.realpath(audit["path"]) ==
+                   os.path.realpath(stage["liveness_reduction"]["audit_ref"]["path"]))
+    if not valid_audit:
+        return False
+    trace = loop.get("trace")
+    if isinstance(trace, dict):
+        trace = trace.get("path")
+    return bool(trace) and any(os.path.realpath(r.get("path") or "") == os.path.realpath(trace) for r in raw.trace_paths)
+
+
 def decide_sby(raw, engine_name):
+    stages = _sby_stages(raw)
+    decision = _decide_sby(raw, engine_name)
+    if not any("liveness_reduction" in stage for stage in stages):
+        return decision
+    if decision.outcome != "completed":
+        return decision
+    if decision.verdict == "proved":
+        stage, token = _proving_rung(stages)
+        if stage is not None and token in UNBOUNDED_TOKENS and _compiled_liveness(stage):
+            return decision
+    elif decision.verdict == "refuted" and _checked_liveness_failure(stages, raw):
+        decision.bound = {"value": None, "unit": None, "source": None}
+        return decision
+    return Decision("completed", "unknown", status_token=raw.status,
+                    verdict_reason="inconclusive", reason_text="liveness requires an audited unbounded reduction proof or checked full-state lasso; bounded recurrence prefix is not a source-property bound")
+
+
+def _decide_sby(raw, engine_name):
     stages = _sby_stages(raw)
     status = raw.status
 

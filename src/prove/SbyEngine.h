@@ -18,15 +18,12 @@
 // rather than in the adapter, because a rule that lives in the thing being
 // driven is a rule the driver can be talked out of:
 //
-//   1. NOTHING IS EVER DOWNGRADED. An escalation is attempted only on a row
-//      whose status is `unknown', and the row is written only if it still is.
-//      A proof cannot become a refutation here, or a bounded-clean an
-//      unknown, because the code never looks at a row that is not unknown.
-//      The two NON-VERDICT words are out of reach for the same reason and
-//      with no rule of their own: `unsupported' (liveness, refused before any
-//      engine) and `assume-only' (the property is assumed at that instance,
-//      so it was never an obligation) are not `unknown', so this pass never
-//      reads them.
+//   1. NOTHING IS EVER DOWNGRADED. An escalation is attempted on `unknown'
+//      rows and, only after the explicit flag, the exact upstream liveness
+//      fail-closed refusal. Other `unsupported' rows and `assume-only' rows
+//      stay out of scope. An uncertain liveness attempt becomes `unknown'; a
+//      final decision records its original `unsupported' source in the
+//      escalated-from field.
 //   2. A REFUTATION IS ONLY A REFUTATION IF THE PREMISES HELD ON THE TRACE.
 //      Every premise is emitted as a kept 1-bit witness wire and the
 //      counterexample VCD is read back; a premise false anywhere on the trace
@@ -36,12 +33,12 @@
 //      trace, or with a trace that carries no witness, is recorded as an
 //      unknown with that reason -- never as a refutation. An unaudited
 //      refutation is the one failure mode that puts a false bug in a table.
-//   4. LIVENESS IS REFUSED, LOUDLY. The encoding below is a safety encoding:
-//      it checks an obligation at a bounded offset. Handing it a property
-//      with a liveness part would produce a `proof' of something the encoding
-//      never expressed -- vacuously, which is the pending in-process defect
-//      this must not reproduce. `isSafetyOnly() == false' stops the cell with
-//      a stated reason before any file is written.
+//   4. LIVENESS GOES ONLY THROUGH THE NATIVE RESPONSE REDUCTION. The native
+//      typed helper recognizes the exact response fragment and the adapter
+//      reduces its pending-state recurrence to safety. Other liveness shapes
+//      are explicitly refused by that helper. A liveness refutation is only
+//      accepted when the adapter reports a checked nonempty full-state lasso,
+//      in addition to the ordinary premise audit.
 //   5. THE PREMISE SET IS THE IN-PROCESS ONE OR THE CELL IS REFUSED. The
 //      wrapper carries every same-instance assume the product carries, the
 //      reset-contract gadget, and the derived-premise lines; an assume the
@@ -147,8 +144,9 @@ struct SbyStats {
         std::size_t proved = 0;
         std::size_t refuted = 0;
         std::size_t boundedClean = 0;
-        // Refused before an engine ran: a liveness property, or a translator
-        // that will not encode the shape. Kept apart from `undecided' because
+        // Refused before an engine ran: a native liveness shape outside the
+        // exact response fragment, or a translator that will not encode the
+        // shape. Kept apart from `undecided' because
         // a refusal is a statement about this adapter and an undecided is a
         // statement about the question.
         std::size_t refusedLiveness = 0;
@@ -195,8 +193,10 @@ std::string resolveSbyAdapter(const std::string& argv0);
 //
 // The one-instance products the cells are built from are rendered here, from
 // `transports' and the same ModuleSpecOptions the run's own product uses, so
-// the sentence sby is given is the sentence the product prints. One render
-// per distinct instance, not per landing.
+// the sentence sby is given is the sentence the product prints. The explicit
+// escalation also forwards only ProductProof's exact liveness refusal to the
+// native response-fragment adapter. One render per distinct instance, not per
+// landing.
 SbyStats escalate(const std::vector<transport::Transport>& transports,
                   const std::map<irep_idt, irep_idt>& aliases,
                   const namespacet& ns,

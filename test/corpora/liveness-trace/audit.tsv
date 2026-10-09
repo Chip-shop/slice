@@ -1,0 +1,14 @@
+schema	consflow-live2safety/1
+state_bits	3
+clock	clk
+cycle	nonempty; full synchronous state; no GF predicate on cycle
+state_cell	$flatten\u_dut.$procdff$32
+state_cell	$procdff$31
+state_cell	explicit initial-state phase
+generated	veval_live_current
+generated	veval_live_saved
+generated	veval_live_armed
+generated	veval_live_save
+generated	veval_live_ok
+generated	veval_live_loop
+generated	veval_live_phase

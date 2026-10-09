@@ -88,6 +88,9 @@ def tool_path(path):
 
 def runtime_refs():
     files = [ROOT / 'build/veval', ROOT / 'build/consflow_qualify', Path(sys.executable)]
+    # Native adapters and Yosys plugins participate in the executed semantics.
+    # Record the installed build artifacts alongside the main executable.
+    files += sorted(p for p in (ROOT / 'build').glob('consflow_*') if p.is_file())
     files += sorted((ROOT / 'scripts').rglob('*.py'))
     # The optional elaborator participates in qualification on some designs.
     spec = importlib.util.find_spec('pyslang')

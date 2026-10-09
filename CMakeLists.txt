@@ -229,9 +229,42 @@ add_test(NAME coral_cast_print COMMAND test_coral_cast_print)
 # Exact identifier boundary for the legacy SBY orchestration shell.
 add_executable(consflow_yosys_identifier ${VEVAL_SRC}/qualify/YosysIdentifier.cpp)
 add_dependencies(veval consflow_yosys_identifier)
+add_executable(consflow_sva_monitor ${VEVAL_SRC}/frontend/SvaMonitor.cpp)
+target_link_libraries(consflow_sva_monitor PRIVATE veval_automaton)
+add_dependencies(veval consflow_sva_monitor)
+add_executable(consflow_array_observation ${VEVAL_SRC}/qualify/ArrayObservation.cpp)
+target_link_libraries(consflow_array_observation PRIVATE veval_qualification)
+add_dependencies(veval consflow_array_observation)
+add_executable(test_array_typed_print test/TestArrayTypedPrint.cpp)
+target_link_libraries(test_array_typed_print PRIVATE veval_frontend)
+add_executable(consflow_live_trace ${VEVAL_SRC}/qualify/LiveTrace.cpp)
+add_dependencies(veval consflow_live_trace)
+find_path(VEVAL_YOSYS_INCLUDE kernel/yosys.h
+    HINTS "$ENV{HOME}/.local/oss-cad-suite/share/yosys/include")
+if(VEVAL_YOSYS_INCLUDE)
+    add_library(consflow_live2safety MODULE ${VEVAL_SRC}/yosys/LiveToSafety.cpp)
+    target_include_directories(consflow_live2safety PRIVATE ${VEVAL_YOSYS_INCLUDE})
+    target_compile_definitions(consflow_live2safety PRIVATE _YOSYS_)
+    set_target_properties(consflow_live2safety PROPERTIES PREFIX "")
+    add_dependencies(veval consflow_live2safety)
+endif()
 find_program(YOSYS_IDENTIFIER_TEST_YOSYS yosys
     HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
 if(YOSYS_IDENTIFIER_TEST_YOSYS)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME native_sva_vectors COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_sva_check.py)
+    add_test(NAME native_sva_guards COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_sva_guard_check.py
+        --out ${CMAKE_CURRENT_BINARY_DIR}/test-output/native-sva-guards)
+    add_test(NAME liveness_trace_consumer COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/liveness_trace_check.py)
+    add_test(NAME array_observation COMMAND bash
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/array_observation_check.sh
+        ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/test-output/array-observation
+        ${YOSYS_IDENTIFIER_TEST_YOSYS})
+    set_tests_properties(native_sva_vectors native_sva_guards liveness_trace_consumer
+        array_observation PROPERTIES TIMEOUT 90)
     add_test(NAME coral_cast_backend COMMAND bash
         ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/coral_cast_backend_check.sh
         $<TARGET_FILE:test_coral_cast_print> ${YOSYS_IDENTIFIER_TEST_YOSYS}
@@ -242,6 +275,12 @@ if(YOSYS_IDENTIFIER_TEST_YOSYS)
         ${CMAKE_CURRENT_BINARY_DIR}/test-output/yosys-exact-identifier)
     find_program(CORAL_SCC_TEST_SBY sby HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
     if(CORAL_SCC_TEST_SBY)
+        if(TARGET consflow_live2safety)
+            add_test(NAME native_backend COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_backend_check.py
+                ${CMAKE_CURRENT_BINARY_DIR}/test-output/native-backend)
+            set_tests_properties(native_backend PROPERTIES TIMEOUT 180)
+        endif()
         add_test(NAME coral_word_scc COMMAND bash
             ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/coral_word_scc_check.sh
             ${YOSYS_IDENTIFIER_TEST_YOSYS} ${CORAL_SCC_TEST_SBY}

@@ -119,8 +119,14 @@ def _stage_records(cell):
     keys = ("stage", "mode", "depth", "status", "engines", "wall_limit_s",
             "sby_timeout_s", "remaining_at_start_s", "wall_s", "solving_s",
             "cleanup_s", "reason", "reaped", "engine_detail")
-    return [{key: stage.get(key) for key in keys}
-            for stage in cell.get("stages", [])]
+    rows = []
+    for stage in cell.get("stages", []):
+        row = {key: stage.get(key) for key in keys}
+        for key in ("liveness_reduction", "liveness_trace"):
+            if key in stage:
+                row[key] = stage[key]
+        rows.append(row)
+    return rows
 
 
 def _read_cell(path):
@@ -324,9 +330,13 @@ def run(context):
                 key, value = row.split("\t", 1)
                 fields[key] = value
 
+    detail = fields.get("sby_detail", "")
+    if (cell.get("wrapper") or {}).get("liveness") or any(
+            stage.get("liveness_reduction") for stage in cell.get("stages", [])):
+        detail += "; method operates on full-state liveness-to-safety recurrence reduction"
     return RawOutcome(
         status=fields.get("sby_verdict", "no-verdict"),
-        detail=fields.get("sby_detail", ""),
+        detail=detail,
         adapter_status="ok" if "sby_verdict" in fields else "no verdict emitted",
         trace_paths=[{"path": fields["trace"], "format": "vcd"}]
                     if fields.get("trace") else [],

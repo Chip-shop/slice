@@ -1,6 +1,13 @@
 // Known answers for the SBY ESCALATION ENGINE (`--escalate sby', ruled by
 // Leiqi 2026-08-08: sby becomes an engine of veval itself, pre-freeze).
 //
+// 2026-10-09 native-backend update: the historical refusal descriptions below
+// document the original acceptance baseline. With explicit --escalate sby,
+// unchanged p_hold_two is now proved at both landings; p_stream_eventually
+// is refuted at both, with a checked full-state lasso and premise witnesses.
+// The in-process safety-only refusal is unchanged. Current expectations live
+// in sby_check.py and adapter_sby_check.py; no property below was rewritten.
+//
 // The BOUNDARY half of a two-file corpus; the design is
 // test/tools/sby_unit_design.v, and the split is load-bearing (see that
 // file's header). Driven by test/tools/sby_check.py, which runs

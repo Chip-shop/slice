@@ -841,6 +841,32 @@ def validate_trace(document):
         errors.append(_err("liftable",
                            "no sampling relation was established, so the "
                            "trace is not consumable"))
+    # Optional extension within the existing free sampling.evidence object.
+    # No new required Trace/2 field is imposed on historical safety traces.
+    liveness = (document["sampling"].get("evidence") or {}).get("liveness")
+    if liveness is not None:
+        if not isinstance(liveness, dict):
+            errors.append(_err("sampling.evidence.liveness", "expected a lasso evidence object"))
+        else:
+            start, end, bits = (liveness.get(k) for k in ("loop_start", "loop_end", "state_bits"))
+            numbers = {step["step"] for step in document["steps"]}
+            typed_bounds = all(isinstance(v, int) and not isinstance(v, bool)
+                               for v in (start, end, bits))
+            valid_bounds = typed_bounds and 0 <= start < end and bits > 0
+            checked_lasso = liveness.get("status") == "checked" and liveness.get("kind") == "lasso"
+            if not checked_lasso or not valid_bounds or start not in numbers or end not in numbers:
+                errors.append(_err("sampling.evidence.liveness", "invalid checked nonempty lasso bounds/state width"))
+            audit = liveness.get("audit_ref")
+            valid_audit = (isinstance(audit, dict) and bool(audit.get("path")) and
+                           isinstance(audit.get("sha256"), str) and
+                           re.fullmatch(r"[0-9a-f]{64}", audit["sha256"]) is not None)
+            valid_provenance = (liveness.get("reduction_schema") == "consflow-live2safety/1" and
+                                bool(liveness.get("trace")) and valid_audit)
+            if not valid_provenance:
+                errors.append(_err("sampling.evidence.liveness", "missing reduction/trace/audit provenance"))
+        refusal = document["liftable_conditions"].get("lasso_replay_supported") or {}
+        if document["liftable"] or refusal.get("ok") is not False:
+            errors.append(_err("liftable", "lasso replay is unsupported; trace cannot be consumed as a finite prefix"))
     return errors
 
 

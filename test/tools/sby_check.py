@@ -10,12 +10,10 @@ is only visible from outside, which is what this suite checks:
      REFUSED rather than approximated.  Run through the adapter's `--self-test'
      so the answers live with the code they pin.
 
-  B  THE FOUR ESCALATION OUTCOMES, end to end on test/tools/sby_unit.sv:
-     escalated-proved, escalated-refuted-with-a-passing-premise-audit,
-     translator-refusal and liveness-refusal.  Checked on verdicts.json (the
-     status, the additive `engine' and `escalated_from' fields, the trace
-     pointer) and on the product's own `proof:' lines, because a reader of the
-     product must be told which engine answered.
+  B  ESCALATED FINITE AND RESPONSE-LIVENESS RESULTS, end to end on
+     test/tools/sby_unit.sv: hand-derived proofs/refutations, including a
+     response-liveness refutation with premise and native full-state lasso
+     audits. Checked on verdicts.json and the product's own `proof:' lines.
 
   C  WHAT AN ESCALATED VERDICT IS WORTH DOWNSTREAM.  discharge.json must
      classify an assumption discharged by a sby proof exactly as it classifies
@@ -280,21 +278,20 @@ def translator():
 
 
 def escalation(out, log):
-    print("\n== B. the four escalation outcomes, end to end")
+    print("\n== B. the finite and response-liveness outcomes, end to end")
     done = run(FORCE_UNKNOWN + ["--escalate", "sby"], outDir=out, logDir=log)
     rows = verdicts(log)
     product = open(os.path.join(out, "sby_acc_pe_spec.sv")).read()
     proofs = proofLines(product)
 
-    # Every in-process attempt must have ended unknown, or the corpus is
-    # measuring something other than the escalation.
+    # Every ordinary attempt is unknown, and the one exact non-safety refusal
+    # is offered only because the explicit escalation flag was supplied.
     considered = re.search(
         r"sby escalation: (\d+) landing\(s\) considered", done.stderr)
-    check(bool(considered) and considered.group(1) == "7",
-          "seven landings were escalated -- the instrument put every DECIDABLE "
-          "in-process attempt at the leaf in the one state escalation looks at "
-          "(3), and the ruling of 2026-08-10 adds the four landings on the "
-          "whole design that the in-process pass declines to attempt")
+    check(bool(considered) and considered.group(1) == "8",
+          "eight landings were escalated -- three ordinary unknowns and the "
+          "exact response-liveness refusal at the leaf, plus four whole-design "
+          "landings that the in-process pass declines to attempt")
 
     # -- escalated PROVED ---------------------------------------------------
     row = rows[(PE, "sby_unit.p_clear_zeroes")]
@@ -362,41 +359,33 @@ def escalation(out, log):
           "no adapter text reaches the record as a Python repr -- a brace in a "
           "`detail' truncates the row its reader is scanning")
 
-    # -- TRANSLATOR refusal ---------------------------------------------------
+    # -- Native sequence delay, proved by induction --------------------------
     row = rows[(PE, "sby_unit.p_hold_two")]
-    check(row["status"] == "unknown",
-          "p_hold_two @ u_pe: the translator REFUSED it, so the row stays "
-          "unknown")
-    check("engine" not in row and "escalated_from" not in row,
-          "and no engine is claimed for a cell no engine ran")
-    check("sby escalation REFUSED" in row["detail"] and "'##'" in row["detail"],
-          "and the refusal NAMES the construct -- `##' -- rather than "
-          "approximating it")
-    check("##1 !acc_out" in row["detail"],
-          "and quotes the offending text, so the shape can be found in the "
-          "product")
+    check(row["status"] == "proved" and
+          row.get("engine") == "sby-smtbmc-boolector" and
+          row.get("escalated_from") == "unknown",
+          "p_hold_two @ u_pe: native ##1/sequence monitoring is escalated and proved")
+    check("temporal induction" in row["detail"] and "k=3" in row["detail"],
+          "the answer closes at k=3: clear at t0 makes acc_out zero at t1, "
+          "so the non-overlapped consequent's first !acc_out arm holds")
 
-    # -- LIVENESS refusal -----------------------------------------------------
-    # Since the in-process fail-closed fix (docs/PLAN.md `SVA support matrix'
-    # item 1) the refusal happens UPSTREAM of the escalation: the proving pass
-    # records the landing `unsupported' before any engine runs, and rule 1
-    # (only an `unknown' is ever escalated) then keeps it out of the
-    # escalation entirely. SbyEngine's own rule 4 remains as the second lock,
-    # unreachable from here; what this section pins is that the property is
-    # never decided AND never reaches the adapter.
+    # -- Response liveness, both independent audits ---------------------------
     row = rows[(PE, "sby_unit.p_stream_eventually")]
-    check(row["status"] == "unsupported",
-          "p_stream_eventually @ u_pe: a liveness property is REFUSED "
-          "(`unsupported', its own word), not vacuously proved")
-    check("isSafetyOnly false" in row["detail"],
-          "and the reason is stated in the terms the monitor states it in")
-    check("vacuous" in row["detail"],
-          "and says what the refusal is protecting against")
-    check("engine" not in row and "escalated_from" not in row,
-          "and no engine is claimed for a property no engine was asked")
-    check(not os.path.exists(os.path.join(log, "sby", PE, "p_stream_eventually")),
-          "and NO cell was written at all -- the row is refused before the "
-          "escalation looks, so no solver ever sees the property")
+    check(row["status"] == "refuted" and
+          row.get("engine") == "sby-smtbmc-boolector" and
+          row.get("escalated_from") == "unsupported",
+          "p_stream_eventually @ u_pe: explicit escalation offers this exact "
+          "upstream liveness refusal and the native response reduction refutes it")
+    check("premise audit: all-premises-hold" in row["detail"] and
+          "native lasso audit: checked" in row["detail"],
+          "both source premises and a checked native full-state lasso are "
+          "required for the response-liveness refutation")
+    check(row["trace"].endswith(".vcd") and os.path.exists(row["trace"]),
+          "and the full-state counterexample lasso is on disk")
+    # Hand-read trace: reset is high initially; two stream samples occur while
+    # the accumulator remains reset; a later clear occurs with top_valid low.
+    # Thereafter acc_out stays zero in the repeated full state, so pending is
+    # never discharged, while both premise witnesses stay high.
 
     # -- THE WHOLE-DESIGN LANDINGS (ruling, Leiqi, 2026-08-10) ----------------
     #
@@ -407,12 +396,9 @@ def escalation(out, log):
     # engine is exactly the comparison that landing is interesting for and the
     # deeper landing of the same property is decided by us in the same run.
     #
-    # The four landings on `u_dut' are one of each outcome, which is why the
-    # corpus needed nothing added to it: a proof, an audited refutation, a
-    # shape the translator will not encode, and a shape no safety engine may
-    # be handed at all. Every one of them ends in a NAMED reason -- which is
-    # the honest statement the ruling asks for: for the properties an external
-    # engine cannot encode or cannot finish, we say so plainly.
+    # The four `u_dut' landings yield two proofs and two audited refutations,
+    # including the response-liveness lasso. The downstream consumer therefore
+    # sees exactly the same result words as it does for in-process decisions.
     row = rows[(DUT, "sby_unit.p_clear_zeroes")]
     check(row["status"] == "proved" and row.get("engine") == "sby-smtbmc-boolector",
           "p_clear_zeroes @ u_dut -- the WHOLE DESIGN -- is escalated and "
@@ -439,20 +425,18 @@ def escalation(out, log):
           "cell is refused")
 
     row = rows[(DUT, "sby_unit.p_hold_two")]
-    check(row["status"] == "unknown" and "sby escalation REFUSED" in row["detail"]
-          and "'##'" in row["detail"],
-          "p_hold_two @ u_dut is REFUSED-UNENCODABLE, by name: the whole-design "
-          "candidate does not loosen the translator whitelist")
+    check(row["status"] == "proved" and
+          row.get("engine") == "sby-smtbmc-boolector" and
+          "k=3" in row["detail"],
+          "p_hold_two @ u_dut is likewise proved by native sequence monitoring")
 
     row = rows[(DUT, "sby_unit.p_stream_eventually")]
-    check(row["status"] == "unknown" and "liveness" in row["detail"] and
-          "sby escalation REFUSED" in row["detail"],
-          "and the liveness landing on the whole design is refused by rule 4 "
-          "with its reason on the line -- offered, refused, said out loud")
-    check(not os.path.exists(os.path.join(log, "sby", DUT,
-                                          "p_stream_eventually")),
-          "with no cell written for it: nothing was handed to an encoding "
-          "that would have `proved' it vacuously")
+    check(row["status"] == "refuted" and
+          row.get("engine") == "sby-smtbmc-boolector" and
+          row.get("escalated_from") == "unknown" and
+          "native lasso audit: checked" in row["detail"] and
+          "premise audit: all-premises-hold" in row["detail"],
+          "the whole-design response-liveness counterexample has both audits")
 
     # AND THE ASSUMPTION THAT LANDS ON THE SAME INSTANCE IS STILL NOT A
     # CANDIDATE. `p_clear_not_streaming' is an assumption at `u_dut', so it is
@@ -470,11 +454,11 @@ def escalation(out, log):
           "the run counts the whole-design cells apart from the rest, so the "
           "paper can quote them verbatim: "
           + (whole.group(1)[:60] if whole else "(no line)"))
-    check(bool(whole) and "1 proved" in whole.group(1) and
-          "1 refuted" in whole.group(1) and
-          "1 refused as liveness" in whole.group(1) and
-          "1 refused by the translator" in whole.group(1),
-          "one of each outcome, each with its reason -- %s"
+    check(bool(whole) and "2 proved" in whole.group(1) and
+          "2 refuted" in whole.group(1) and
+          "0 refused as liveness" in whole.group(1) and
+          "0 refused by the translator" in whole.group(1),
+          "the four whole-design requests are decided by finite and response-liveness paths -- %s"
           % (whole.group(1)[:120] if whole else "(no line)"))
 
     # -- the split, printed ---------------------------------------------------
@@ -485,14 +469,12 @@ def escalation(out, log):
           "with both engines named and counted apart -- never one merged "
           "number: %s" % (split.group(1)[:90] if split else ""))
     summary = re.search(r"^sby escalation: (.*)$", done.stderr, re.M)
-    check(bool(summary) and "2 proved" in summary.group(1) and
-          "2 refuted" in summary.group(1) and
-          "1 refused as liveness" in summary.group(1) and
-          "2 refused by the translator" in summary.group(1),
-          "and the refusals are counted apart from the undecideds -- one "
-          "proof and one refutation at the leaf, one of each on the whole "
-          "design, and the two shapes no engine may be handed refused by "
-          "name: %s" % (summary.group(1)[:70] if summary else "(no line)"))
+    check(bool(summary) and "4 proved" in summary.group(1) and
+          "4 refuted" in summary.group(1) and
+          "0 refused as liveness" in summary.group(1) and
+          "0 refused by the translator" in summary.group(1),
+          "all eight eligible landings have hand-derived finite/liveness answers: %s"
+          % (summary.group(1)[:110] if summary else "(no line)"))
     check(bool(summary) and "0 adapter failure(s)" in summary.group(1) and
           "0 still undecided" in summary.group(1),
           "and every considered landing ends in a named outcome -- nothing is "
@@ -633,6 +615,25 @@ def guards():
                   600)[0] == "refuted-unaudited",
               "and is `refuted-unaudited' -- a witness-free refutation is "
               "never trusted")
+
+        # Liveness recurrence reduction has a second, independent audit: the
+        # full encoded design state must repeat non-emptily on the native
+        # counterexample lasso. Premise witnesses alone cannot certify a
+        # finite prefix as a liveness counterexample.
+        live_stage = {"mode": "prove", "depth": 5, "status": "FAIL",
+                      "engine_detail": {},
+                      "liveness_reduction": {"status": "compiled"},
+                      "liveness_trace": {"status": "checked"}}
+        check(sby_engine.map_verdict([live_stage], held, 600)[0] == "refuted",
+              "a response-liveness refutation passes only with a checked full-state lasso and held premises")
+        unchecked_live = dict(live_stage, liveness_trace={"status": "not-checked"})
+        check(sby_engine.map_verdict([unchecked_live], held, 600)[0]
+              == "refuted-unaudited",
+              "premise witnesses cannot rescue a liveness failure without the native lasso audit")
+        cpp_engine = open(os.path.join(ROOT, "src/prove/SbyEngine.cpp")).read()
+        check('livenessAudit != "checked"' in cpp_engine and
+              'answer.fields["liveness_audit"]' in cpp_engine,
+              "and the C++ AdapterResult gate consumes liveness_audit independently of the premise audit")
 
         check(sby_engine.audit_premises(
                   {"traces": ["/nonexistent/trace.vcd"],
@@ -917,15 +918,18 @@ def unaudited():
                    outDir=out, logDir=log)
         rows = verdicts(log)
 
-        # Every cell the stub is handed, at BOTH instances: the leaf's three,
-        # and the three whole-design landings the ruling of 2026-08-10 added.
+        # Every cell the stub is handed, at BOTH instances: the leaf's three
+        # safety unknowns plus its explicit response-liveness candidate, and
+        # the four whole-design landings.
         # A whole-design cell gets no easier treatment than a leaf cell -- an
         # unaudited claim about the design entire is the one a table would be
         # most tempted to print, and it is refused identically.
         for instance, label in [(PE, name) for name in
-                                ("p_clear_zeroes", "p_stream_sets", "p_hold_two")] + \
+                                ("p_clear_zeroes", "p_stream_sets", "p_hold_two",
+                                 "p_stream_eventually")] + \
                                [(DUT, name) for name in
-                                ("p_clear_zeroes", "p_stream_sets", "p_hold_two")]:
+                                ("p_clear_zeroes", "p_stream_sets", "p_hold_two",
+                                 "p_stream_eventually")]:
             row = rows[(instance, "sby_unit." + label)]
             check(row["status"] == "unknown",
                   "%s @ %s: the tool refuses a `refuted' the adapter did not "
@@ -935,17 +939,20 @@ def unaudited():
                   "  and says so on the line rather than dropping it silently")
             check("premise audit: ABSENT" in row["detail"],
                   "  and names the reason: no audit was reported at all")
+            if label == "p_stream_eventually":
+                check("native lasso audit: ABSENT" in row["detail"],
+                      "  and a liveness trace cannot pass on premises alone")
             check("engine" not in row and "escalated_from" not in row,
                   "  and claims no engine for an answer it did not take")
 
         summary = re.search(r"^sby escalation: (.*)$", done.stderr, re.M)
-        check(bool(summary) and "6 refutation(s) WITHHELD" in summary.group(1),
-              "and all six are counted as WITHHELD, not as refutations: %s"
+        check(bool(summary) and "8 refutation(s) WITHHELD" in summary.group(1),
+              "and all eight are counted as WITHHELD, not as refutations: %s"
               % (summary.group(1)[:120] if summary else ""))
         whole = re.search(r"^sby escalation, whole-design landings.*?: (.*)$",
                           done.stderr, re.M)
-        check(bool(whole) and "3 refutation(s) WITHHELD" in whole.group(1),
-              "three of them on the whole design, counted apart: %s"
+        check(bool(whole) and "4 refutation(s) WITHHELD" in whole.group(1),
+              "four of them on the whole design, counted apart: %s"
               % (whole.group(1)[:110] if whole else "(no line)"))
         check(bool(summary) and "0 refuted" in summary.group(1),
               "with the refuted count at zero -- an unaudited claim never "

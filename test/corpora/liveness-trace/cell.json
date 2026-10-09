@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "request": {
+    "product": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/product.sv",
+    "label": "p",
+    "work_dir": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell",
+    "design_files": [
+      "/home/magna/Projects/research/veval-coral-observation/test/tools/sby_unit_design.v"
+    ],
+    "include_paths": [],
+    "defines": [],
+    "systemverilog": true,
+    "wall_limit_s": 20,
+    "address_space_bytes": 2147483648,
+    "oss_cad_bin": "/home/magna/.local/oss-cad-suite/bin",
+    "stages": [
+      [
+        "prove",
+        "prove",
+        10
+      ]
+    ],
+    "liveness": true
+  },
+  "started_at": "2026-10-09T12:57:00+01:00",
+  "adapter": {
+    "path": "/home/magna/Projects/research/veval-coral-observation/scripts/sby_engine.py",
+    "sha256": "3d5719365df7695352dae13b7cb74b48dfdefe690fb0fea5456641afc5873837"
+  },
+  "product": {
+    "path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/product.sv",
+    "sha256": "ac69b272253a30e5353a8a1512aac10feb3959ce7ecc660b886264190373b4c9",
+    "module": "native_test",
+    "instance": "unit.u_pe",
+    "premise_lines": []
+  },
+  "wrapper": {
+    "path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/top.v",
+    "sha256": "d451cafec1435dd936ac88760bb6b292b00fda41c2cc3bcbc46bcc0a48ba23e5",
+    "asserts": [
+      "p"
+    ],
+    "assumes": [
+      "env"
+    ],
+    "assume_count": 1,
+    "reset_contract": null,
+    "derived_premises": [],
+    "premise_witnesses": [
+      {
+        "index": 0,
+        "label": "env"
+      }
+    ],
+    "generated": [
+      "veval_live_armed",
+      "veval_live_current",
+      "veval_live_loop",
+      "veval_live_ok",
+      "veval_live_phase",
+      "veval_live_save",
+      "veval_live_saved",
+      "veval_prem_0",
+      "veval_sva_0_ok",
+      "veval_sva_0_pending"
+    ],
+    "liveness": [
+      "p"
+    ],
+    "product_premise_lines": []
+  },
+  "tools": {
+    "sby": "SBY v0.53-1-gb47d282",
+    "yosys": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+    "boolector": "3.2.4"
+  },
+  "read_design": "read_verilog -sv /home/magna/Projects/research/veval-coral-observation/test/tools/sby_unit_design.v",
+  "stages": [
+    {
+      "stage": "prove",
+      "mode": "prove",
+      "depth": 10,
+      "remaining_at_start_s": null,
+      "reaped": null,
+      "started_at": "2026-10-09T12:57:00+01:00",
+      "finished_at": "2026-10-09T12:57:00+01:00",
+      "status": "FAIL",
+      "sby_status_raw": "FAIL 2 0",
+      "returncode": 2,
+      "external_timeout": false,
+      "wall_s": 0.265,
+      "engine_detail": {
+        "mode": "prove",
+        "depth": 10,
+        "engine": "smtbmc boolector",
+        "induction_closed": false,
+        "basecase_completed": false,
+        "failed_assert": "_witness_.assert_auto_LiveToSafety_cpp_94_execute_70",
+        "basecase": "FAIL",
+        "bmc": "failed",
+        "last_checked_step": 2
+      },
+      "config": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.sby",
+      "engines": "smtbmc boolector",
+      "wall_limit_s": 20,
+      "sby_timeout_s": 20,
+      "cleanup_s": null,
+      "solving_s": 0.265,
+      "command": [
+        "/usr/bin/time",
+        "-v",
+        "-o",
+        "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.time",
+        "sby",
+        "-f",
+        "-d",
+        "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work",
+        "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.sby"
+      ],
+      "stdout": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.stdout",
+      "time_file": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.time",
+      "work_dir": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work",
+      "traces": [
+        "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/engine_0/trace.vcd"
+      ],
+      "peak_rss_kb": 19456,
+      "gnu_time_wall": "0:00.21",
+      "gnu_time_exit_status": 2,
+      "liveness_reduction": {
+        "required": true,
+        "status": "compiled",
+        "generated": [
+          "veval_live_current",
+          "veval_live_saved",
+          "veval_live_armed",
+          "veval_live_save",
+          "veval_live_ok",
+          "veval_live_loop",
+          "veval_live_phase"
+        ],
+        "schema": "consflow-live2safety/1",
+        "state_bits": 3,
+        "clock": "clk",
+        "cycle": "nonempty; full synchronous state; no GF predicate on cycle",
+        "state_cell": [
+          "$flatten\\u_dut.$procdff$32",
+          "$procdff$31",
+          "explicit initial-state phase"
+        ],
+        "audit_ref": {
+          "path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/src/veval_live-audit.tsv",
+          "sha256": "08ea81be0b03e4583651e4965ee7664bb034490f3cbc937138c6afcd0ceb6f30"
+        }
+      },
+      "internal_design_relations": {
+        "status": "no-cycles",
+        "standard_membership": {
+          "path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/src/veval_relation-members.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "helper": {
+          "path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/src/relational_mux.py",
+          "sha256": "798cd9beac6754bab7c7a5abdeeafbb42e7316a238eae763124fe055f1d33e9b",
+          "bytes": 17217
+        },
+        "checker": {
+          "path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/src/observation_binding.py",
+          "sha256": "a98f6af01e4f5919d775a018bc1f55fd4d89e20263d7e15461e331b014ea1322",
+          "bytes": 20777
+        },
+        "python_executable": {
+          "path": "/usr/bin/python3.9",
+          "sha256": "3443c0ce2a28659c590db04f37d8b15c8f7b080017166f6dccf7de153ab0bff6",
+          "bytes": 15448
+        },
+        "python_flags": [
+          "-E"
+        ],
+        "placement": "after actual user prep/flatten, before unchanged SBY automatic prep",
+        "budget": "same supervised attempt deadline/session/RLIMIT; no new allowance",
+        "generated_wire_names": [],
+        "internal_design_relation_count": 0,
+        "audit_ref": {
+          "path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/src/veval_relation-audit.json",
+          "sha256": "03a9b992278e854d10e93329f3199878b94feddb236d8ad3f3bc65529d6dbcbb"
+        }
+      },
+      "liveness_trace": {
+        "status": "checked",
+        "kind": "lasso",
+        "loop_start": 1,
+        "loop_end": 2,
+        "state_bits": 3,
+        "trace": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/engine_0/trace.vcd",
+        "audit_ref": {
+          "path": "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/src/veval_live-audit.tsv",
+          "sha256": "08ea81be0b03e4583651e4965ee7664bb034490f3cbc937138c6afcd0ceb6f30"
+        },
+        "command": [
+          "/home/magna/Projects/research/veval-coral-observation/build/consflow_live_trace",
+          "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/engine_0/trace.vcd",
+          "native_test",
+          "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/src/veval_live-audit.tsv"
+        ]
+      }
+    }
+  ],
+  "premise_audit": {
+    "outcome": "all-premises-hold",
+    "checked": 1,
+    "violations": [],
+    "traces_audited": [
+      "/home/magna/Projects/research/veval-coral-observation/build/test-output/native-backend/live-bad/cell/prove.work/engine_0/trace.vcd"
+    ],
+    "traces_skipped": []
+  },
+  "sby_verdict": "refuted",
+  "sby_detail": "full-state lasso honours every premise",
+  "finished_at": "2026-10-09T12:57:00+01:00",
+  "wall_total_s": 0.265,
+  "stopped_early": null
+}
