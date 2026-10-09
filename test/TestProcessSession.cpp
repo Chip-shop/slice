@@ -1,12 +1,47 @@
 // Real process-tree regression: SBY-style setpgrp leaves PGID ownership while
 // retaining SID. A session cleanup must reach those groups and spare outsiders.
+#include <cstdarg>
+#include <sys/syscall.h>
+#include <unistd.h>
+namespace session_fault_test {
+pid_t failOpenPid = -1;
+int failOpenErrno = 0;
+unsigned int failOpenCount = 0;
+}
+long testProcessSessionSyscall(long, ...);
+#define syscall testProcessSessionSyscall
 #include "util/ProcessSession.h"
+#undef syscall
 #include <chrono>
 #include <iostream>
 #include <stdexcept>
 #include <sys/prctl.h>
 #include <sys/wait.h>
 using namespace veval::util;
+long testProcessSessionSyscall(long number, ...) {
+    va_list arguments;
+    va_start(arguments, number);
+    if(number==SYS_pidfd_open) {
+        const int pid=va_arg(arguments,int);
+        const unsigned int flags=va_arg(arguments,unsigned int);
+        va_end(arguments);
+        if(pid==session_fault_test::failOpenPid&&session_fault_test::failOpenCount) {
+            --session_fault_test::failOpenCount;
+            errno=session_fault_test::failOpenErrno;
+            return -1;
+        }
+        return ::syscall(number,pid,flags);
+    }
+    if(number==SYS_pidfd_send_signal) {
+        const int fd=va_arg(arguments,int);
+        const int sig=va_arg(arguments,int);
+        const auto* info=va_arg(arguments,const siginfo_t*);
+        const unsigned int flags=va_arg(arguments,unsigned int);
+        va_end(arguments);
+        return ::syscall(number,fd,sig,info,flags);
+    }
+    va_end(arguments);errno=ENOSYS;return -1;
+}
 namespace {
 void need(bool ok,const std::string& why) {if(!ok)throw std::runtime_error(why);}
 struct Record {int role;pid_t pid,sid,group;};
@@ -53,11 +88,41 @@ int main() {
         need(records[3].pid==outside&&records[3].sid==outside&&outside!=leader,"outside session mismatch");
         siginfo_t status{};need(waitid(P_PID,leader,&status,WEXITED|WNOWAIT)==0&&status.si_pid==leader&&status.si_status==0,"leader was not retained with WNOWAIT");
         std::string error;std::size_t active=0;
+        need(probePidfd(records[1].pid,leader,error),"pidfd preflight failed: "+error);
+        session_fault_test::failOpenPid=records[1].pid;
+        session_fault_test::failOpenErrno=EPERM;
+        session_fault_test::failOpenCount=1;
+        need(!probePidfd(records[1].pid,leader,error)&&error.find("Operation not permitted")!=std::string::npos,
+             "pidfd EPERM preflight was not reported");
+        session_fault_test::failOpenErrno=ENOSYS;
+        session_fault_test::failOpenCount=1;
+        need(!probePidfd(records[1].pid,leader,error)&&error.find("Function not implemented")!=std::string::npos,
+             "pidfd ENOSYS preflight was not reported");
+        session_fault_test::failOpenPid=-1;
         need(inspectSession(leader,active,error)&&active==2,"non-zombie inventory differs: "+error);
         need(signalSession(leader,SIGTERM,error),"session TERM sweep failed: "+error);
         usleep(20000);
         need(inspectSession(leader,active,error)&&active==2,"TERM-ignore control failed: "+error);
-        need(signalSession(leader,SIGKILL,error),"session KILL sweep failed: "+error);
+        session_fault_test::failOpenPid=records[1].pid;
+        session_fault_test::failOpenErrno=EPERM;
+        session_fault_test::failOpenCount=1;
+        need(!signalSession(leader,SIGKILL,error)&&error.find("Operation not permitted")!=std::string::npos,
+             "member pidfd failure was not aggregated");
+        const auto partialDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+        while(true) {
+            need(inspectSession(leader,active,error),"partial cleanup inventory failed: "+error);
+            if(active==1) {
+                std::vector<process_session_detail::Process> members;
+                need(process_session_detail::inventory(leader,members,error)&&
+                     members.size()==1&&members.front().pid==records[1].pid,
+                     "sweep stopped at failed PID instead of signalling later session members");
+                break;
+            }
+            need(std::chrono::steady_clock::now()<partialDeadline,"non-failing member was not signalled after first-member error");
+            usleep(10000);
+        }
+        session_fault_test::failOpenPid=-1;
+        need(signalSession(leader,SIGKILL,error),"retry KILL sweep failed: "+error);
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
         while(true) {
             need(inspectSession(leader,active,error),"cleanup scan failed: "+error);

@@ -187,6 +187,7 @@ public:
 
     void ownsProcessSession(bool value) { sessionOwned_ = value; }
     bool leaderOwned() const { return leaderOwned_; }
+    bool cleanupAttempted() const { return cleanupAttempted_; }
     void loseOwnership() { leaderOwned_ = false; }
 
     bool signal(int signalNumber, std::string& error) const {
@@ -218,47 +219,77 @@ public:
 
     bool cleanup(int* status, std::string* failure) noexcept {
         if (!leaderOwned_) return false;
+        if (cleanupAttempted_) {
+            if (failure) {
+                try { *failure = "session cleanup was already attempted and remains unconfirmed"; }
+                catch (...) {}
+            }
+            return false;
+        }
+        cleanupAttempted_ = true;
         try {
             std::string error;
+            std::string problems;
             const auto cleanupEnd = std::chrono::steady_clock::now() +
                                     std::chrono::seconds(30);
             if (sessionOwned_) {
                 if (!signal(SIGTERM, error))
-                    return failedCleanup(error, status, failure);
+                    veval::util::process_session_detail::appendError(problems, error);
                 const auto graceEnd = std::min(
                     cleanupEnd, std::chrono::steady_clock::now() +
                                     std::chrono::milliseconds(10));
                 while (std::chrono::steady_clock::now() < graceEnd) {
                     std::size_t active = 0;
                     if (!veval::util::inspectSession(pid_, active, error))
-                        return failedCleanup(error, status, failure);
-                    if (active == 0) break;
-                    usleep(1000);
+                        veval::util::process_session_detail::appendError(problems, error);
+                    else if (active == 0) break;
+                    const auto left = std::chrono::duration_cast<
+                        std::chrono::microseconds>(graceEnd -
+                                                   std::chrono::steady_clock::now()).count();
+                    if (left > 0)
+                        usleep(static_cast<useconds_t>(std::min<std::int64_t>(left, 20000)));
                 }
                 while (std::chrono::steady_clock::now() < cleanupEnd) {
                     std::size_t active = 0;
-                    if (!veval::util::inspectSession(pid_, active, error))
-                        return failedCleanup(error, status, failure);
-                    if (active == 0) break;
-                    if (!signal(SIGKILL, error))
-                        return failedCleanup(error, status, failure);
-                    usleep(1000);
+                    if (!veval::util::inspectSession(pid_, active, error)) {
+                        veval::util::process_session_detail::appendError(problems, error);
+                        if (!signal(SIGKILL, error))
+                            veval::util::process_session_detail::appendError(problems, error);
+                    } else if (active == 0) break;
+                    else if (!signal(SIGKILL, error))
+                        veval::util::process_session_detail::appendError(problems, error);
+                    usleep(20000);
                 }
                 std::size_t active = 0;
-                if (!veval::util::inspectSession(pid_, active, error))
-                    return failedCleanup(error, status, failure);
-                if (active != 0)
-                    return failedCleanup("active members remain in owned session after cleanup deadline",
-                                         status, failure);
+                const bool finalKnown = veval::util::inspectSession(pid_, active, error);
+                if (!finalKnown)
+                    veval::util::process_session_detail::appendError(problems, error);
+                else if (active != 0)
+                    veval::util::process_session_detail::appendError(
+                        problems, "active members remain in owned session after cleanup deadline");
+                if (!finalKnown || active != 0) {
+                    // Retain the unreaped leader as the session ownership token.
+                    // Its private group is a best-effort signal, not proof that
+                    // members in other groups were cleaned.
+                    ::kill(-pid_, SIGKILL);
+                    ::kill(pid_, SIGKILL);
+                    if (failure) *failure = problems;
+                    return false;
+                }
             } else {
                 signal(SIGTERM, error);
                 usleep(10000);
                 if (!signal(SIGKILL, error))
-                    return failedCleanup(error, status, failure);
+                    veval::util::process_session_detail::appendError(problems, error);
             }
             int ignored = 0;
             if (!reap(status ? status : &ignored))
-                return failedCleanup("waitpid failed during adapter cleanup", status, failure);
+                veval::util::process_session_detail::appendError(
+                    problems, "waitpid failed during adapter cleanup");
+            if (!problems.empty()) {
+                if (failure) *failure = problems;
+                return false;
+            }
             return true;
         } catch (...) {
             // Never allow cleanup allocation/formatting errors to terminate
@@ -266,11 +297,6 @@ public:
             if (leaderOwned_) {
                 if (sessionOwned_) ::kill(-pid_, SIGKILL);
                 ::kill(pid_, SIGKILL);
-                int local = 0;
-                const pid_t waited = ::waitpid(pid_, &local, WNOHANG);
-                if (waited == pid_ || (waited < 0 && errno == ECHILD))
-                    leaderOwned_ = false;
-                if (waited == pid_ && status) *status = local;
             }
             if (failure) {
                 try { *failure = "exception during adapter process cleanup"; }
@@ -284,31 +310,7 @@ private:
     pid_t pid_;
     bool sessionOwned_ = false;
     bool leaderOwned_ = true;
-
-    bool failedCleanup(const std::string& why, int* status,
-                       std::string* failure) noexcept {
-        // If a /proc or pidfd sweep fails, still stop the owned direct child
-        // safely. Never claim full session cleanup or block forever in waitpid.
-        if (leaderOwned_) {
-            if (sessionOwned_) ::kill(-pid_, SIGKILL);
-            ::kill(pid_, SIGKILL);
-        }
-        if (failure) {
-            try { *failure = why; }
-            catch (...) {}
-        }
-        if (leaderOwned_) {
-            int local = 0;
-            const pid_t waited = ::waitpid(pid_, &local, WNOHANG);
-            if (waited == pid_) {
-                leaderOwned_ = false;
-                if (status) *status = local;
-            } else if (waited < 0 && errno == ECHILD) {
-                leaderOwned_ = false;
-            }
-        }
-        return false;
-    }
+    bool cleanupAttempted_ = false;
 };
 
 std::string unescapeField(const std::string& text) {
@@ -460,17 +462,23 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
     }
     groupRead.closeNow();
     if (ownsProcessSession) {
-        char acknowledged = '1';
-        struct iovec payload {&acknowledged, 1};
-        struct msghdr message {};
-        message.msg_iov = &payload;
-        message.msg_iovlen = 1;
-        ssize_t sent;
-        do {
-            sent = sendmsg(ackWrite.get(), &message, MSG_NOSIGNAL);
-        } while (sent < 0 && errno == EINTR);
-        if (sent != 1)
-            result.failure = "cannot acknowledge ownership of the sby adapter session";
+        std::string probeError;
+        if (!veval::util::probePidfd(child, child, probeError)) {
+            result.failure = "pidfd session cleanup unavailable before adapter exec: " + probeError;
+            ownsProcessSession = false;
+        } else {
+            char acknowledged = '1';
+            struct iovec payload {&acknowledged, 1};
+            struct msghdr message {};
+            message.msg_iov = &payload;
+            message.msg_iovlen = 1;
+            ssize_t sent;
+            do {
+                sent = sendmsg(ackWrite.get(), &message, MSG_NOSIGNAL);
+            } while (sent < 0 && errno == EINTR);
+            if (sent != 1)
+                result.failure = "cannot acknowledge ownership of the sby adapter session";
+        }
     }
     ackWrite.closeNow();
     life.ownsProcessSession(ownsProcessSession);
@@ -481,7 +489,7 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
         int status = 0;
         std::string cleanupError;
         const bool reaped = life.cleanup(&status, &cleanupError);
-        if (!reaped)
+        if (!reaped && result.failure.empty())
             result.failure = "cannot reap ungrouped sby adapter: " + cleanupError;
         outputRead.closeNow();
         result.exitStatus = reaped && WIFEXITED(status)
@@ -589,7 +597,7 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
         // The guard keeps the leader unreaped until this owned group has been
         // signalled. If waitid returned ECHILD, loseOwnership() prevents any
         // signal using a PID/PGID that could already have been reused.
-        if (life.leaderOwned()) {
+        if (life.leaderOwned() && !life.cleanupAttempted()) {
             std::string cleanupError;
             const bool cleaned = life.cleanup(&status, &cleanupError);
             statusKnown = cleaned || !life.leaderOwned();

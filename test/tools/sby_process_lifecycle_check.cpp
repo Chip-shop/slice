@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <chrono>
 #include <csignal>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -14,6 +15,8 @@
 #include <string>
 #include <sys/wait.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
 #include <thread>
 #include <unistd.h>
 
@@ -23,6 +26,7 @@ bool injectWaitidEchild = false;
 bool injectPollEintr = false;
 bool injectReadEintr = false;
 bool injectAckEpipe = false;
+int injectPidfdOpenErrno = 0;
 bool childResponseRead = false;
 }  // namespace lifecycle_test
 
@@ -30,12 +34,15 @@ int testWaitid(idtype_t, id_t, siginfo_t*, int);
 int testPoll(pollfd*, nfds_t, int);
 ssize_t testRead(int, void*, size_t);
 ssize_t testSendmsg(int, const msghdr*, int);
+long testSyscall(long, ...);
 
 #define waitid testWaitid
 #define poll testPoll
 #define read testRead
 #define sendmsg testSendmsg
+#define syscall testSyscall
 #include "../../src/prove/SbyEngine.cpp"
+#undef syscall
 #undef sendmsg
 #undef read
 #undef poll
@@ -197,7 +204,9 @@ ssize_t testRead(int fd, void* data, size_t size) {
         return -1;
     }
     const ssize_t got = ::read(fd, data, size);
-    if (got > 1) lifecycle_test::childResponseRead = true;
+    struct stat metadata {};
+    if (got > 1 && fstat(fd, &metadata) == 0 && S_ISFIFO(metadata.st_mode))
+        lifecycle_test::childResponseRead = true;
     return got;
 }
 
@@ -208,6 +217,35 @@ ssize_t testSendmsg(int fd, const msghdr* message, int flags) {
         return -1;
     }
     return ::sendmsg(fd, message, flags);
+}
+
+long testSyscall(long number, ...) {
+    va_list arguments;
+    va_start(arguments, number);
+    if (number == SYS_pidfd_open && lifecycle_test::injectPidfdOpenErrno) {
+        const int error = lifecycle_test::injectPidfdOpenErrno;
+        lifecycle_test::injectPidfdOpenErrno = 0;
+        va_end(arguments);
+        errno = error;
+        return -1;
+    }
+    if (number == SYS_pidfd_open) {
+        const int pid = va_arg(arguments, int);
+        const unsigned int flags = va_arg(arguments, unsigned int);
+        va_end(arguments);
+        return ::syscall(number, pid, flags);
+    }
+    if (number == SYS_pidfd_send_signal) {
+        const int fd = va_arg(arguments, int);
+        const int signal = va_arg(arguments, int);
+        const auto* info = va_arg(arguments, const siginfo_t*);
+        const unsigned int flags = va_arg(arguments, unsigned int);
+        va_end(arguments);
+        return ::syscall(number, fd, signal, info, flags);
+    }
+    va_end(arguments);
+    errno = ENOSYS;
+    return -1;
 }
 
 int main(int argc, char** argv) {
@@ -346,6 +384,21 @@ int main(int argc, char** argv) {
     ok &= check(!lifecycle_test::injectAckEpipe && rejectedAck.ran &&
                 rejectedAck.failure.find("cannot acknowledge ownership") != std::string::npos,
                 "failed ownership acknowledgement reports EPIPE without SIGPIPE");
+
+    lifecycle_test::injectPidfdOpenErrno = EPERM;
+    auto noPidfdPermission = veval::prove::runAdapter(
+        {self, "--child", "normal"}, 1.0);
+    ok &= check(!lifecycle_test::injectPidfdOpenErrno && !noPidfdPermission.ran &&
+                noPidfdPermission.failure.find("pidfd_open preflight") != std::string::npos &&
+                noPidfdPermission.failure.find("Operation not permitted") != std::string::npos,
+                "pidfd EPERM prevents adapter exec with a concrete reason");
+    lifecycle_test::injectPidfdOpenErrno = ENOSYS;
+    auto noPidfdSyscall = veval::prove::runAdapter(
+        {self, "--child", "normal"}, 1.0);
+    ok &= check(!lifecycle_test::injectPidfdOpenErrno && !noPidfdSyscall.ran &&
+                noPidfdSyscall.failure.find("pidfd_open preflight") != std::string::npos &&
+                noPidfdSyscall.failure.find("Function not implemented") != std::string::npos,
+                "pidfd ENOSYS prevents adapter exec with a concrete reason");
 
     auto large = veval::prove::runAdapter(
         {self, "--child", "large-response"}, 2.0);

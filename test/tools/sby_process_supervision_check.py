@@ -7,6 +7,8 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 
@@ -62,6 +64,55 @@ def main():
            "process ownership must preserve legacy wall+30 solve grace")
     expect(ENGINE.stage_wait_timeout(supervised_cap, True) == supervised_cap,
            "supervised wait remains tied to the supervised budget mode")
+
+    # A private helper session exercises the real process-table/reaper path:
+    # its rung and grandchild create separate PGIDs but retain the same SID.
+    real_cancel_script = r'''
+import json, os, subprocess, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+spec = __import__("importlib.util", fromlist=["spec_from_file_location"])
+module_spec = spec.spec_from_file_location("sby_engine", root / "scripts" / "sby_engine.py")
+engine = spec.module_from_spec(module_spec); module_spec.loader.exec_module(engine)
+child = ("import os,signal; os.setpgid(0,0); g=os.fork(); "
+         "(os.setpgid(0,0), signal.pause()) if g==0 else None; "
+         "print(str(os.getpid())+' '+str(g),flush=True); signal.pause()")
+proc = subprocess.Popen([sys.executable, "-c", child], stdout=subprocess.PIPE,
+                        text=True, preexec_fn=os.setpgrp)
+ready = proc.stdout.readline().strip().split()
+rc, reaped = engine.cancel_stage(proc, {"cleanup_margin_s": 1.0}, True)
+print(json.dumps({"ready": len(ready)==2, "returncode": rc,
+                  "record": reaped, "sid": os.getsid(0)}))
+'''
+    real_cancel = subprocess.run(
+        [sys.executable, "-c", real_cancel_script, str(ROOT)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        timeout=5, start_new_session=True, check=False)
+    try:
+        cancellation = json.loads(real_cancel.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        cancellation = {}
+    cancel_record = cancellation.get("record") or {}
+    expect(real_cancel.returncode == 0 and cancellation.get("ready") and
+           cancellation.get("returncode") is not None and
+           cancel_record.get("status") == "reaped" and
+           cancel_record.get("survivors") == [],
+           "real process_supervised cancellation reaps members across PGIDs and records returncode")
+
+    # This synthetic failed reaper record isolates the ladder safety decision;
+    # the real process cancellation above separately covers session cleanup.
+    record = {"stages": [{"stage": "first", "status": "TIMEOUT"}]}
+    stages = [("first", "prove", 3), ("second", "prove", 6),
+              ("third", "bmc", 9)]
+    failed_stage = {"stage": "first", "reaped": {
+        "status": "incomplete: 1 process(es) still alive",
+        "survivors": [{"pid": 424242}]}}
+    reason = ENGINE.stop_after_unconfirmed_cleanup(record, stages, 0, failed_stage)
+    expect(reason is not None and
+           [stage["status"] for stage in record["stages"][1:]] ==
+           ["NOT-STARTED", "NOT-STARTED"] and
+           all("cleanup" in stage["reason"] for stage in record["stages"][1:]),
+           "mocked unconfirmed cleanup marks later ladder stages NOT-STARTED")
 
     # A hand-run request must be refused before any attempt to reap the
     # invoking shell's session. This test itself is not a session leader.

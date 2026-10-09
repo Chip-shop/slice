@@ -78,6 +78,12 @@ inline bool inventory(pid_t sid,std::vector<Process>& members,std::string& error
     std::unique_ptr<DIR, int(*)(DIR*)> directory(::opendir("/proc"),::closedir);
     if(!directory) {error=std::string("scan /proc: ")+std::strerror(errno);return false;}
     bool success=true;
+    const auto note=[&](const std::string& failure) {
+        if(failure.empty())return;
+        if(!error.empty())error+="; ";
+        error+=failure;
+        success=false;
+    };
     while(true) {
         errno=0;
         auto entry=::readdir(directory.get());
@@ -93,7 +99,14 @@ inline bool inventory(pid_t sid,std::vector<Process>& members,std::string& error
         if(candidate<0) {
             const auto code=errno;
             if(gone(code))continue;
-            error=problem("identify process session",pid,code);success=false;break;
+            Process fallback;std::string failure;
+            if(readProcess(pid,fallback,failure)) {
+                if(fallback.session==sid&&active(fallback))members.push_back(fallback);
+                continue;
+            }
+            if(failure.empty())continue;
+            note(problem("identify process session",pid,code)+"; "+failure);
+            continue;
         }
         if(candidate!=sid)continue;
         Process process;std::string failure;
@@ -102,16 +115,18 @@ inline bool inventory(pid_t sid,std::vector<Process>& members,std::string& error
                 const auto current=::getsid(pid);
                 if(current>=0&&current!=sid)continue;
                 if(current<0&&gone(errno))continue;
-                error=failure;success=false;break;
+                note(failure);
             }
             continue;
         }
         if(process.session==sid&&active(process)) members.push_back(process);
     }
     const auto closed=::closedir(directory.release());
-    if(closed<0&&success){error=std::string("close /proc scan: ")+std::strerror(errno);success=false;}
+    if(closed<0)note(std::string("close /proc scan: ")+std::strerror(errno));
     // Fail if the caller violated retained-leader ownership during enumeration.
-    return success&&owner(sid,error);
+    std::string ownerError;
+    if(!owner(sid,ownerError))note(ownerError);
+    return success;
 }
 inline int openPid(pid_t pid) {
 #ifdef SYS_pidfd_open
@@ -122,12 +137,38 @@ inline int openPid(pid_t pid) {
 }
 inline int sendPid(int fd,int signal) {
 #ifdef SYS_pidfd_send_signal
-    return static_cast<int>(::syscall(SYS_pidfd_send_signal,fd,signal,nullptr,0));
+    return static_cast<int>(::syscall(SYS_pidfd_send_signal,fd,signal,
+                                     static_cast<siginfo_t*>(nullptr),0u));
 #else
     errno=ENOSYS;return -1;
 #endif
 }
+inline void appendError(std::string& all,const std::string& one) {
+    if(one.empty())return;
+    if(!all.empty())all+="; ";
+    all+=one;
+}
 } // namespace process_session_detail
+
+// Probe both pidfd_open and pidfd_send_signal before a session leader is
+// allowed to exec an adapter that can create descendants.
+inline bool probePidfd(pid_t pid,pid_t expectedSid,std::string& error) {
+    using namespace process_session_detail;
+    error.clear();
+    Process before;
+    if(!readProcess(pid,before,error)) {
+        if(error.empty())error="session leader disappeared during pidfd preflight";
+        return false;
+    }
+    if(before.session!=expectedSid) {error="session leader SID mismatch during pidfd preflight";return false;}
+    Descriptor fd(openPid(pid));
+    if(fd.fd<0) {const auto code=errno;error=problem("pidfd_open preflight",pid,code);return false;}
+    Process after;std::string failure;
+    if(!readProcess(pid,after,failure)) {error=failure.empty()?"session leader disappeared during pidfd preflight":failure;return false;}
+    if(after.session!=expectedSid||after.start!=before.start) {error="session leader identity changed during pidfd preflight";return false;}
+    if(sendPid(fd.fd,0)<0) {const auto code=errno;error=problem("pidfd_send_signal(0) preflight",pid,code);return false;}
+    return true;
+}
 
 // True means a complete sweep succeeded, not that asynchronous signal delivery
 // finished. Repeat this plus inspectSession within the caller's existing cleanup
@@ -139,17 +180,22 @@ inline bool signalSession(pid_t ownedSid,int signal,std::string& error) {
     error.clear();
     if(signal<0||signal>=NSIG) {error="invalid session signal";return false;}
     std::vector<Process> members;
-    if(!inventory(ownedSid,members,error)) return false;
+    const bool complete=inventory(ownedSid,members,error);
+    std::string errors=error;
+    if(!complete&&errors.empty())errors="session inventory was incomplete";
     for(const auto& before:members) {
         Descriptor fd(openPid(before.pid));
-        if(fd.fd<0) {const auto code=errno;if(code==ESRCH)continue;error=problem("pidfd_open session member",before.pid,code);return false;}
+        if(fd.fd<0) {const auto code=errno;if(code==ESRCH)continue;appendError(errors,problem("pidfd_open session member",before.pid,code));continue;}
         Process after;std::string failure;
-        if(!readProcess(before.pid,after,failure)) {if(failure.empty())continue;error=failure;return false;}
-        if(after.start!=before.start||after.session!=ownedSid) {error="session member identity changed while acquiring pidfd: "+std::to_string(before.pid);return false;}
+        if(!readProcess(before.pid,after,failure)) {if(failure.empty())continue;appendError(errors,failure);continue;}
+        if(after.start!=before.start||after.session!=ownedSid) {appendError(errors,"session member identity changed while acquiring pidfd: "+std::to_string(before.pid));continue;}
         if(!active(after)) continue;
-        if(sendPid(fd.fd,signal)<0) {const auto code=errno;if(code==ESRCH)continue;error=problem("pidfd_send_signal session member",before.pid,code);return false;}
+        if(sendPid(fd.fd,signal)<0) {const auto code=errno;if(code==ESRCH)continue;appendError(errors,problem("pidfd_send_signal session member",before.pid,code));continue;}
     }
-    return owner(ownedSid,error);
+    std::string ownerError;
+    if(!owner(ownedSid,ownerError))appendError(errors,ownerError);
+    error=std::move(errors);
+    return error.empty();
 }
 // True means the native scan is complete and active is trustworthy for that
 // snapshot. Only active==0 establishes cleanup; retained zombies are excluded.
@@ -159,8 +205,8 @@ inline bool signalSession(pid_t ownedSid,int signal,std::string& error) {
 inline bool inspectSession(pid_t ownedSid,std::size_t& active,std::string& error) {
     active=0;
     std::vector<process_session_detail::Process> members;
-    if(!process_session_detail::inventory(ownedSid,members,error)) return false;
-    active=members.size();return true;
+    const bool complete=process_session_detail::inventory(ownedSid,members,error);
+    active=members.size();return complete;
 }
 } // namespace veval::util
 #endif

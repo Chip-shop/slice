@@ -2116,6 +2116,25 @@ def source_constants(product, request, cell_dir, label):
     return audit
 
 
+def stop_after_unconfirmed_cleanup(record: dict, stages, index: int,
+                                  stage_record: dict):
+    """Append NOT-STARTED rung records when a cancelled stage was not reaped."""
+    reaped = stage_record.get("reaped")
+    if cleanup_confirmed(reaped):
+        return None
+    reason = ("a process of rung %s survived its cleanup window or cleanup is "
+              "unconfirmed: %s" % (stage_record["stage"], reaped))
+    for later in stages[index + 1:]:
+        record["stages"].append({
+            "stage": later[0], "mode": later[1], "depth": later[2],
+            "status": "NOT-STARTED", "reason": reason,
+            "wall_s": 0.0, "wall_limit_s": None,
+            "remaining_at_start_s": None,
+            "engine_detail": {"mode": later[1], "depth": later[2]},
+        })
+    return reason
+
+
 def cell(args) -> int:
     request = json.loads(Path(args.request).read_text())
     if request.get("process_supervised"):
@@ -2344,18 +2363,9 @@ def cell(args) -> int:
         # NOTHING FROM THIS RUNG MAY STILL BE RUNNING WHEN THE NEXT ONE
         # STARTS ("已定的事" 5, plan: `survivors == []' 才允许下一阶段). A
         # survivor would compete with the next rung for the same budget.
-        reaped = stage_record.get("reaped")
-        if not cleanup_confirmed(reaped):
-            stopped_early = ("a process of rung %s survived its cleanup "
-                             "window or cleanup is unconfirmed: %s" % (stage_record["stage"], reaped))
-            for later in stages_wanted[index + 1:]:
-                record["stages"].append({
-                    "stage": later[0], "mode": later[1], "depth": later[2],
-                    "status": "NOT-STARTED", "reason": stopped_early,
-                    "wall_s": 0.0, "wall_limit_s": None,
-                    "remaining_at_start_s": None,
-                    "engine_detail": {"mode": later[1], "depth": later[2]},
-                })
+        stopped_early = stop_after_unconfirmed_cleanup(
+            record, stages_wanted, index, stage_record)
+        if stopped_early is not None:
             break
         if stage_record["status"] == "FAIL":
             try:
