@@ -2489,6 +2489,7 @@ int runEvaluate(const Invocation& invocation) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    veval::util::atomicOutputCreationMode();
     if (argc < 2 || std::strcmp(argv[1], "-h") == 0 ||
         std::strcmp(argv[1], "--help") == 0) {
         usage();

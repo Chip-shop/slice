@@ -19,8 +19,9 @@ static std::string read(const std::string& path) {
 struct Directory {
     std::string path;
     Directory() {
-        char pattern[] = "/tmp/veval-atomic-XXXXXX";
-        const auto created = ::mkdtemp(pattern);
+        auto pattern = (std::filesystem::temp_directory_path() /
+                        "veval-atomic-XXXXXX").string();
+        const auto created = ::mkdtemp(pattern.data());
         require(created != nullptr, "mkdtemp failed");
         path = created;
     }
@@ -30,6 +31,31 @@ struct Directory {
 int main() {
     using veval::util::writeAtomic;
     Directory dir;
+    // Each child captures its startup mask independently, before any atomic write.
+    for (const mode_t mask : {0022, 0027, 0077}) {
+        const auto child = ::fork();
+        require(child >= 0, "permission-test fork failed");
+        if (child == 0) {
+            ::umask(mask);
+            veval::util::atomicOutputCreationMode();
+            const auto ordinary = dir.path + "/ordinary";
+            const auto atomic = dir.path + "/atomic";
+            { std::ofstream out(ordinary); out << "new ledger\n"; }
+            writeAtomic(atomic, [](std::ostream& out) { out << "new ledger\n"; });
+            struct stat direct{}, published{};
+            const bool sameMode = ::stat(ordinary.c_str(), &direct) == 0 &&
+                ::stat(atomic.c_str(), &published) == 0 &&
+                (direct.st_mode & 0777) == (published.st_mode & 0777) &&
+                (published.st_mode & 0777) == (0666 & ~mask);
+            const mode_t current = ::umask(mask);
+            ::unlink(ordinary.c_str());
+            ::unlink(atomic.c_str());
+            ::_exit(sameMode && current == mask ? 0 : 1);
+        }
+        int status;
+        require(::waitpid(child, &status, 0) == child && WIFEXITED(status) &&
+                WEXITSTATUS(status) == 0, "new atomic file changed mode or umask");
+    }
     const std::string target = dir.path + "/verdicts.json";
     const std::string old = "previous complete ledger\n";
     const std::string large(2 * 1024 * 1024, 'x');
@@ -107,5 +133,5 @@ int main() {
     require(failed && std::filesystem::is_directory(blocked), "rename failure ignored");
     writeAtomic(target, [&](std::ostream& out) { out << "new complete ledger\n"; });
     require(read(target) == "new complete ledger\n", "retry failed");
-    std::cout << "atomic output: bytes, permissions, writer/stream/OS errors, interruption, rename, retry passed\n";
+    std::cout << "atomic output: three creation umasks, existing permissions, bytes, writer/stream/OS errors, interruption, rename, retry passed\n";
 }

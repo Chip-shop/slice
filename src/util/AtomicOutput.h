@@ -58,12 +58,25 @@ struct TemporaryFile {
 
 } // namespace atomic_output_detail
 
+// Capture once at single-threaded program startup, before workers are created.
+// Atomic publication preserves this ordinary 0666-and-umask creation policy;
+// temporary files remain private until their final permissions are installed.
+inline mode_t atomicOutputCreationMode() {
+    static const mode_t mode = [] {
+        const mode_t mask = ::umask(0);
+        ::umask(mask);
+        return static_cast<mode_t>(0666 & ~mask);
+    }();
+    return mode;
+}
+
 // Publish one complete file. All failures before rename preserve the old
 // destination; interruption can leave a uniquely named, unused temporary.
 // This is not a multi-file transaction or protection against concurrent writers.
 inline void writeAtomic(const std::string& path,
                         const std::function<void(std::ostream&)>& writer) {
     using namespace atomic_output_detail;
+    const mode_t creationMode = atomicOutputCreationMode();
     auto fail = [&](const char* operation) {
         throw std::system_error(errno, std::generic_category(),
                                 std::string(operation) + ": " + path);
@@ -76,8 +89,10 @@ inline void writeAtomic(const std::string& path,
     if (::stat(path.c_str(), &previous) == 0) {
         if (::fchmod(temporary.fd, previous.st_mode & 0777) < 0)
             fail("set output permissions");
-    } else if (errno != ENOENT) {
-        fail("stat output");
+    } else {
+        if (errno != ENOENT) fail("stat output");
+        if (::fchmod(temporary.fd, creationMode) < 0)
+            fail("set new output permissions");
     }
     FileBuffer buffer(temporary.fd);
     std::ostream output(&buffer);
