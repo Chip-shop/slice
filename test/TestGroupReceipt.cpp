@@ -68,24 +68,40 @@ int main() {
     require(parseGroupResultLine("DEADLINE\t2", true, members, 7)->deadline, "DEADLINE lost");
     require(parseGroupResultLine("GROUPFAIL\tcontext error", true, members, 7)->groupFailure, "GROUPFAIL lost");
     require(!parseGroupResultLine("2\tproved\twhy\t0\t0\t\t", false, members, 7), "partial seven-field line admitted");
-    // Same production incremental buffering rule: a newline commits the full
-    // joined line, malformed later records do not discard completed members.
-    std::string partial;
-    std::set<std::size_t> redemptionDecided;
-    auto feed = [&](const std::string& chunk) {
-        partial += chunk;
-        for (;;) {
-            const auto end = partial.find('\n'); if (end == std::string::npos) break;
-            const auto line = partial.substr(0, end); partial.erase(0, end + 1);
-            const auto parsed = parseGroupResultLine(line, true, members, 7);
-            if (parsed && !parsed->groupFailure && !parsed->elaboration && !parsed->deadline)
-                redemptionDecided.insert(parsed->index);
-        }
-    };
-    feed("0\tproved\tcomplete\t.25\t100\t");
-    require(redemptionDecided.empty(), "in-flight line promoted");
-    feed("\t\n1\tproved\toutsider\t0\t0\t\t\n2\tproved\n2\tproved");
-    require(redemptionDecided == std::set<std::size_t>{0} && partial == "2\tproved", "completed member lost or invalid/partial member promoted");
+    // Execute the exact production reader component used by PV and Redemption.
+    veval::prove::GroupReceiptReader incremental(members, 7);
+    std::stringstream stream;
+    stream << "0\tproved\tcomplete\t.25\t100\t";
+    incremental.read(stream, false, [](const auto&) {});
+    require(incremental.completed.empty(), "in-flight production line promoted");
+    stream.clear(); stream.seekp(0, std::ios::end);
+    stream << "\t\nDEADLINE\t2\n1\tproved\toutsider\t0\t0\t\t\n2\tproved\n2\tproved";
+    incremental.read(stream, true, [](const auto&) {});
+    require(incremental.completed == std::set<std::size_t>{0} && incremental.sawDeadline &&
+            incremental.partial == "2\tproved" && !incremental.receiptFailure.empty(),
+            "production incremental reader lost complete member or accepted invalid tail");
+    veval::prove::GroupReceiptReader pv(members);
+    std::istringstream pvStream("0\tproved\tcomplete\t0\nGROUPFAIL\tactual child error\n2\tproved");
+    pv.read(pvStream, true, [](const auto&) {});
+    require(pv.completed == std::set<std::size_t>{0} && pv.sawGroupFailure &&
+            pv.escapedGroupFailure == "actual child error" && !pv.receiptFailure.empty(),
+            "PV production reader lost actual failure/completed member");
+    const auto actual = veval::prove::groupReceiptDiagnostic(pv.escapedGroupFailure, "budget exhausted", "ended",
+                                                            pv.receiptFailure, "cleanup failed");
+    require(actual.rfind("actual child error", 0) == 0 && actual.find("cleanup: cleanup failed") != std::string::npos,
+            "actual GROUPFAIL was shadowed by budget or cleanup");
+    const auto killed = veval::prove::groupReceiptDiagnostic("", "budget exhausted", "ended", "truncated tail", "wait failed");
+    require(killed.rfind("budget exhausted", 0) == 0 && killed.find("receipt: truncated tail") != std::string::npos,
+            "budget diagnostic shadowed by truncated tail");
+    veval::prove::GroupReceiptReader duplicates(members);
+    std::istringstream duplicateStream("0\tproved\tfirst\t0\n0\trefuted\tlater\t0\n");
+    unsigned accepted = 0;
+    duplicates.read(duplicateStream, true, [&](const auto&) { ++accepted; });
+    require(accepted == 1 && !duplicates.receiptFailure.empty(), "production duplicate overwrote first result");
+    veval::prove::GroupReceiptReader failedRead(members);
+    std::istringstream failedStream; failedStream.setstate(std::ios::badbit);
+    failedRead.read(failedStream, true, [](const auto&) {});
+    require(!failedRead.receiptFailure.empty() && failedRead.completed.empty(), "failed production stream accepted");
     require(veval::util::groupMemoryKb(1.5) == 1572864,
             "valid context cap units changed");
     for (double invalid : {std::numeric_limits<double>::infinity(),

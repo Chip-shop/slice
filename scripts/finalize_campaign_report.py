@@ -18,7 +18,13 @@ def load(path):
 
 def rows(path):
     with path.open() as stream:
-        return [json.loads(line) for line in stream if line.strip()]
+        result = []
+        for line in stream:
+            if not line.endswith("\n"):
+                raise ValueError(f"uncommitted streaming JSONL tail: {path}")
+            if line.strip():
+                result.append(json.loads(line))
+        return result
 
 
 def text(value):

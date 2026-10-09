@@ -365,14 +365,32 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
     if (!ledgerHint.empty()) {
         std::filesystem::create_directories(
             std::filesystem::path(ledgerHint).parent_path());
+        // Appending to an interrupted uncommitted tail would merge two JSON
+        // records. Refuse that history rather than making it look committed.
+        std::ifstream previous(ledgerHint, std::ios::binary);
+        if (previous.is_open()) {
+            previous.seekg(0, std::ios::end);
+            const auto size = previous.tellg();
+            if (size < 0) throw std::runtime_error("cannot inspect streaming redemption ledger: " + ledgerHint);
+            if (size > 0) {
+                previous.seekg(-1, std::ios::end); char last = 0; previous.get(last);
+                if (!previous || last != '\n') throw std::runtime_error("uncommitted streaming redemption ledger tail: " + ledgerHint);
+            }
+        } else {
+            std::error_code error;
+            if (std::filesystem::exists(ledgerHint, error) || error)
+                throw std::runtime_error("cannot inspect streaming redemption ledger: " + ledgerHint);
+        }
         ledger.open(ledgerHint, std::ios::app);
+        if (!ledger) throw std::runtime_error("cannot open streaming redemption ledger: " + ledgerHint);
     }
 
     auto ledgerRow = [&](const Job& job, const std::string& instance,
                          const std::string& property, double elabSeconds,
                          long groupElabRssKb) {
         if (!ledger.is_open()) return;
-        ledger << "{\"instance\": \"" << jsonEscape(instance)
+        std::ostringstream row;
+        row << "{\"instance\": \"" << jsonEscape(instance)
                << "\", \"property\": \"" << jsonEscape(property)
                << "\", \"class\": \"" << jsonEscape(job.deathClass)
                << "\", \"status\": \"" << jsonEscape(job.status)
@@ -383,7 +401,10 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                << ", \"context_elaboration_rss_kb\": " << groupElabRssKb
                << ", \"cap_gb\": " << sharedCapGb << ", \"timeout_s\": "
                << options.base.timeoutSeconds << ", \"decided_at\": "
-               << (long)nowEpoch() << "}" << std::endl;
+               << (long)nowEpoch() << "}\n";
+        if (!row) throw std::runtime_error("cannot construct streaming redemption ledger row: " + ledgerHint);
+        ledger << row.str(); ledger.flush();
+        if (!ledger) throw std::runtime_error("streaming redemption ledger write/flush failed: " + ledgerHint);
     };
 
     // Targets with no landing: recorded now so the ledger's row count always
@@ -457,8 +478,11 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
               veval::transport::fingerprintOf(group.instance) + ".results"))
                 .string();
         {
-            std::error_code ignored;
-            std::filesystem::remove(resultsPath, ignored);
+            // A failed reset must not let a new failed writer expose an old
+            // completed receipt as this invocation's proof evidence.
+            std::error_code error;
+            std::filesystem::remove(resultsPath, error);
+            if (error) throw std::runtime_error("cannot reset context receipt: " + resultsPath + ": " + error.message());
         }
 
         progress.flush();
@@ -475,6 +499,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
             if (!capFailure.empty()) {
                 results << "GROUPFAIL\t" << escapeLine(capFailure) << "\n";
                 results.flush();
+                if (!results) ::_exit(125);
                 ::_exit(126);
             }
             try {
@@ -489,6 +514,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                 results << "ELAB\t" << elabSeconds << '\t' << selfPeakRssKb()
                         << "\n";
                 results.flush();
+                if (!results) ::_exit(125);
 
                 for (auto index : group.members) {
                     auto& job = jobs[index];
@@ -498,6 +524,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                         nowEpoch() >= options.deadlineEpoch) {
                         results << "DEADLINE\t" << index << "\n";
                         results.flush();
+                        if (!results) ::_exit(125);
                         break;
                     }
 
@@ -714,6 +741,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                             << escapeLine(packNames(line.assumptionsDropped))
                             << "\n";
                     results.flush();
+                    if (!results) ::_exit(125);
                 }
             } catch (const std::exception& error) {
                 results << "GROUPFAIL\t"
@@ -722,7 +750,10 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                                error.what())
                         << "\n";
                 results.flush();
+                if (!results) ::_exit(125);
             }
+            results.close();
+            if (results.fail()) ::_exit(125);
             ::_exit(0);
         }
 
@@ -749,70 +780,43 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
         bool killedGroup = false;
         double elabSeconds = 0;
         long elabRssKb = 0;
-        std::string groupFailure;
+        std::string cleanupFailure;
         bool sawDeadline = false;
         std::set<std::size_t> announced;
         std::ifstream results;
-        std::string partial;
         const std::set<std::size_t> members(group.members.begin(), group.members.end());
+        GroupReceiptReader receipts(members, 7);
 
-        auto drainResults = [&]() {
+        auto drainResults = [&](bool final = false) {
             if (!results.is_open()) {
                 results.open(resultsPath);
-                if (!results.is_open()) return;
+                if (!results.is_open()) {
+                    if (final && pid > 0) receipts.receiptFailure = "cannot open context group receipt: " + resultsPath;
+                    return;
+                }
             }
-            results.clear();
-            std::string chunk;
-            while (std::getline(results, chunk)) {
-                if (results.eof()) {
-                    // No trailing newline yet: an in-flight line. Keep it for
-                    // the next drain, which re-reads from this position.
-                    partial += chunk;
-                    break;
+            receipts.read(results, final, [&](const GroupResultLine& parsed) {
+                if (parsed.elaboration) {
+                    elabSeconds = parsed.seconds; elabRssKb = parsed.peakRssKb;
+                    progress << "  context elaborated in " << elabSeconds << "s, group RSS " << (elabRssKb / 1048576.0) << "G\n";
+                    progress.flush(); return;
                 }
-                const std::string line = partial + chunk;
-                partial.clear();
-                const auto parsed = parseGroupResultLine(line, true, members, 7);
-                if (!parsed) {
-                    if (groupFailure.empty()) groupFailure = "invalid redemption context group receipt";
-                    continue;
-                }
-                if (parsed->elaboration) {
-                    elabSeconds = parsed->seconds;
-                    elabRssKb = parsed->peakRssKb;
-                    progress << "  context elaborated in " << elabSeconds
-                             << "s, group RSS " << (elabRssKb / 1048576.0) << "G\n";
-                    progress.flush();
-                    continue;
-                }
-                if (parsed->groupFailure) {
-                    groupFailure = unescapeLine(parsed->escapedDetail);
-                    continue;
-                }
-                if (parsed->deadline) { sawDeadline = true; continue; }
-                const auto index = parsed->index;
-                if (announced.count(index)) {
-                    if (groupFailure.empty()) groupFailure = "duplicate redemption context group receipt";
-                    continue;
-                }
+                if (parsed.groupFailure) return;
+                if (parsed.deadline) { sawDeadline = true; return; }
+                const auto index = parsed.index;
                 auto& job = jobs[index];
-                job.status = parsed->verdict;
-                job.detail = unescapeLine(parsed->escapedDetail);
-                job.seconds = parsed->seconds;
-                job.peakRssKb = parsed->peakRssKb;
-                job.assumptionsInForce = unpackNames(unescapeLine(parsed->escapedInForce));
-                job.assumptionsDropped = unpackNames(unescapeLine(parsed->escapedDropped));
+                job.status = parsed.verdict; job.detail = unescapeLine(parsed.escapedDetail);
+                job.seconds = parsed.seconds; job.peakRssKb = parsed.peakRssKb;
+                job.assumptionsInForce = unpackNames(unescapeLine(parsed.escapedInForce));
+                job.assumptionsDropped = unpackNames(unescapeLine(parsed.escapedDropped));
                 job.decided = true;
                 if (announced.insert(index).second) {
-                    progress << "  " << job.row->property << "  " << job.status
-                             << " (" << job.detail << ")  " << job.seconds
-                             << "s  rss "
-                             << (job.peakRssKb / 1048576.0) << "G\n";
+                    progress << "  " << job.row->property << "  " << job.status << " (" << job.detail << ")  " << job.seconds
+                             << "s  rss " << (job.peakRssKb / 1048576.0) << "G\n";
                     progress.flush();
-                    ledgerRow(job, job.row->instance, job.row->property,
-                              elabSeconds, elabRssKb);
+                    ledgerRow(job, job.row->instance, job.row->property, elabSeconds, elabRssKb);
                 }
-            }
+            });
         };
 
         if (pid > 0) {
@@ -820,14 +824,16 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                 pid, startedGroup +
                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                         std::chrono::duration<double>(groupBudget)),
-                std::chrono::milliseconds(200), drainResults);
+                std::chrono::milliseconds(200), [&] { drainResults(); });
             status = waited.status;
             killedGroup = waited.timedOut;
-            if (!waited.error.empty()) groupFailure = waited.error;
-            drainResults();
+            cleanupFailure = waited.error;
+            drainResults(true);
         }
-        if (!partial.empty() && groupFailure.empty())
-            groupFailure = "truncated redemption context group receipt";
+        if (!receipts.receiptFailure.empty() && receipts.receiptFailure.find(resultsPath) == std::string::npos)
+            receipts.receiptFailure += ": " + resultsPath;
+        const auto groupFailure = receipts.sawGroupFailure ?
+            (receipts.escapedGroupFailure.empty() ? "context group reported failure" : unescapeLine(receipts.escapedGroupFailure)) : std::string();
         if (results.is_open()) results.close();
         {
             std::error_code ignored;
@@ -854,39 +860,24 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
             }
             job.status = "unknown";
             job.seconds = 0;
-            if (sawDeadline ||
-                (options.deadlineEpoch > 0 &&
-                 nowEpoch() >= options.deadlineEpoch)) {
-                job.detail =
-                    "not attempted in redemption: wall cap reached before "
-                    "this obligation ran";
-            } else if (!groupFailure.empty()) {
-                job.detail =
-                    allocationFailure(groupFailure)
-                        ? "memory cap " + std::to_string((long)sharedCapGb) +
-                              "G -- " + groupFailure
-                        : groupFailure;
-            } else if (pid < 0) {
-                job.detail = std::string("fork: ") + std::strerror(forkError);
-            } else if (killedGroup) {
+            std::string budgetReason, fallback;
+            if (sawDeadline || (options.deadlineEpoch > 0 && nowEpoch() >= options.deadlineEpoch))
+                budgetReason = "not attempted in redemption: wall cap reached before this obligation ran";
+            else if (killedGroup) {
                 std::ostringstream detail;
-                detail << "the context group's budget (" << groupBudget
-                       << "s) was exhausted before this obligation ran";
-                job.detail = detail.str();
-            } else if (WIFSIGNALED(status)) {
-                job.detail =
-                    "the context group's process died on signal " +
-                    std::to_string(WTERMSIG(status)) +
-                    " before this obligation ran";
-            } else {
-                job.detail =
-                    "the context group's process ended before this "
-                    "obligation ran";
+                detail << "the context group's budget (" << groupBudget << "s) was exhausted before this obligation ran";
+                budgetReason = detail.str();
             }
-            if (wholeDesign)
-                job.detail = "whole-design instance, attempted in-process at "
-                             "the redemption budget; " +
-                             job.detail;
+            if (pid < 0) fallback = std::string("fork: ") + std::strerror(forkError);
+            else if (WIFSIGNALED(status)) fallback = "the context group's process died on signal " + std::to_string(WTERMSIG(status)) + " before this obligation ran";
+            else if (WIFEXITED(status) && WEXITSTATUS(status) == 125) fallback = "context receipt writer failed: " + resultsPath;
+            else fallback = "the context group's process ended before this obligation ran";
+            std::string actualFailure;
+            if (!groupFailure.empty()) actualFailure = allocationFailure(groupFailure)
+                ? "memory cap " + std::to_string((long)sharedCapGb) + "G -- " + groupFailure : groupFailure;
+            job.detail = groupReceiptDiagnostic(actualFailure, budgetReason, fallback,
+                                                receipts.receiptFailure, cleanupFailure);
+            if (wholeDesign) job.detail = "whole-design instance, attempted in-process at the redemption budget; " + job.detail;
             verdicts[job.key] = {job.status, job.detail};
             progress << "  " << job.row->property << "  " << job.status
                      << " (" << job.detail << ")\n";
@@ -904,6 +895,10 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
         progress << "  " << word << " " << count;
     progress << "\n";
 
+    if (ledger.is_open()) {
+        ledger.close();
+        if (ledger.fail()) throw std::runtime_error("streaming redemption ledger close failed: " + ledgerHint);
+    }
     return verdicts;
 }
 

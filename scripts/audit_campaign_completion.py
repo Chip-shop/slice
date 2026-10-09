@@ -14,7 +14,14 @@ def load(path):
 
 def jsonl_count(path):
     with path.open() as stream:
-        return sum(bool(line.strip()) for line in stream)
+        count = 0
+        for line in stream:
+            if not line.endswith("\n"):
+                raise ValueError(f"uncommitted streaming JSONL tail: {path}")
+            if line.strip():
+                json.loads(line)
+                count += 1
+        return count
 
 
 def target_count(path):

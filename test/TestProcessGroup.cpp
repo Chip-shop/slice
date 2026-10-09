@@ -83,8 +83,25 @@ static void runCase(bool timeout, bool callbackThrows) {
     }
 }
 
+static void parentEstablishment() {
+    using namespace std::chrono;
+    const auto parentGroup = ::getpgrp();
+    const auto child = ::fork();
+    require(child >= 0, "parent-only establishment fork failed");
+    if (child == 0) for (;;) ::pause(); // deliberately never calls setpgid
+    const auto result = veval::util::waitForProcessGroup(child,
+        steady_clock::now() + milliseconds(40), milliseconds(2));
+    require(result.error.empty() && result.timedOut && WIFSIGNALED(result.status) &&
+            WTERMSIG(result.status) == SIGKILL, "parent failed to establish/terminate child group");
+    require(::getpgrp() == parentGroup, "parent-only establishment changed caller group");
+    int status;
+    require(::waitpid(child, &status, WNOHANG) < 0 && errno == ECHILD,
+            "parent-only establishment failed to reap child");
+}
+
 int main() {
     require(::prctl(PR_SET_CHILD_SUBREAPER, 1) == 0, "subreaper setup failed");
+    parentEstablishment();
     runCase(true, false);
     runCase(false, false);
     runCase(false, true);

@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <optional>
 #include <limits>
+#include <istream>
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -100,6 +102,56 @@ inline std::optional<GroupResultLine> parseGroupResultLine(
         if (!groupRss(fields[4], result.peakRssKb) || !groupEscaped(fields[5]) || !groupEscaped(fields[6])) return std::nullopt;
         result.escapedInForce = fields[5]; result.escapedDropped = fields[6];
     }
+    return result;
+}
+// Production readback shared by PV's final read and Redemption's incremental
+// relay. Newline is the commit marker; a final partial record is never accepted.
+struct GroupReceiptReader {
+    std::set<std::size_t> members, completed;
+    std::size_t fields;
+    std::string partial, escapedGroupFailure, receiptFailure;
+    bool sawGroupFailure = false, sawDeadline = false;
+    explicit GroupReceiptReader(std::set<std::size_t> own, std::size_t width = 4)
+        : members(std::move(own)), fields(width) {}
+    void read(std::istream& input, bool final,
+              const std::function<void(const GroupResultLine&)>& accept) {
+        if (input.bad() || (input.fail() && !input.eof())) { receiptFailure = "context group receipt read failed"; return; }
+        input.clear();
+        std::string chunk;
+        while (std::getline(input, chunk)) {
+            if (input.eof()) { partial += chunk; break; }
+            const auto line = partial + chunk; partial.clear();
+            const auto parsed = parseGroupResultLine(line, true, members, fields);
+            if (!parsed) {
+                if (receiptFailure.empty()) receiptFailure = "invalid context group receipt";
+                continue;
+            }
+            if (parsed->groupFailure) {
+                if (!sawGroupFailure) escapedGroupFailure = parsed->escapedDetail;
+                sawGroupFailure = true;
+            } else if (parsed->deadline) sawDeadline = true;
+            else if (!parsed->elaboration && !completed.insert(parsed->index).second) {
+                if (receiptFailure.empty()) receiptFailure = "duplicate context group receipt";
+                continue;
+            }
+            accept(*parsed);
+        }
+        if (input.bad() || (input.fail() && !input.eof()))
+            receiptFailure = "context group receipt read failed";
+        if (final && !partial.empty() && receiptFailure.empty())
+            receiptFailure = "truncated context group receipt";
+    }
+};
+// Receipt truncation from budget termination is secondary to the budget. An
+// actual child GROUPFAIL always outranks reader/watchdog cleanup diagnostics.
+inline std::string groupReceiptDiagnostic(const std::string& actualFailure,
+    const std::string& budget, const std::string& fallback,
+    const std::string& receiptFailure, const std::string& cleanupFailure) {
+    auto result = !actualFailure.empty() ? actualFailure : !budget.empty() ? budget :
+                  !receiptFailure.empty() ? receiptFailure : fallback;
+    if (!receiptFailure.empty() && result != receiptFailure)
+        result += "; receipt: " + receiptFailure;
+    if (!cleanupFailure.empty()) result += "; cleanup: " + cleanupFailure;
     return result;
 }
 } // namespace veval::prove

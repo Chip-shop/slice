@@ -1000,8 +1000,11 @@ PremiseValidationReport validatePremises(
               transport::fingerprintOf(first.record.context) + ".results"))
                 .string();
         {
-            std::error_code ignored;
-            std::filesystem::remove(resultsPath, ignored);
+            // A failed reset must not let a new failed writer expose an old
+            // completed receipt as this invocation's proof evidence.
+            std::error_code error;
+            std::filesystem::remove(resultsPath, error);
+            if (error) throw std::runtime_error("cannot reset context receipt: " + resultsPath + ": " + error.message());
         }
 
         progress.flush();
@@ -1019,6 +1022,7 @@ PremiseValidationReport validatePremises(
             if (!capFailure.empty()) {
                 results << "GROUPFAIL\t" << escapeLine(capFailure) << "\n";
                 results.flush();
+                if (!results) ::_exit(125);
                 ::_exit(126);
             }
             try {
@@ -1093,6 +1097,7 @@ PremiseValidationReport validatePremises(
                             << escapeLine(record.detail) << '\t'
                             << record.seconds << "\n";
                     results.flush();
+                    if (!results) ::_exit(125);
                 }
             } catch (const std::exception& error) {
                 // In practice only the elaboration throws here: the per-
@@ -1103,9 +1108,12 @@ PremiseValidationReport validatePremises(
                                error.what())
                         << "\n";
                 results.flush();
+                if (!results) ::_exit(125);
             }
             // _exit rather than exit: the parent's iostream buffers were
             // duplicated by fork (see Isolate.cpp for the same rule).
+            results.close();
+            if (results.fail()) ::_exit(125);
             ::_exit(0);
         }
 
@@ -1115,7 +1123,7 @@ PremiseValidationReport validatePremises(
             900.0 + options.timeoutSeconds * group.members.size() + 120.0;
         int status = 0;
         bool killedGroup = false;
-        std::string groupFailure;
+        std::string cleanupFailure;
         if (pid > 0) {
             const auto waited = util::waitForProcessGroup(
                 pid, std::chrono::steady_clock::now() +
@@ -1124,42 +1132,28 @@ PremiseValidationReport validatePremises(
                 std::chrono::milliseconds(20));
             status = waited.status;
             killedGroup = waited.timedOut;
-            groupFailure = waited.error;
+            cleanupFailure = waited.error;
         }
 
-        // Every line the group wrote is a decided member; every member it
-        // never reached gets the honest reason the group ended.
-        std::set<std::size_t> decided;
+        GroupReceiptReader receipts({group.members.begin(), group.members.end()});
         {
             std::ifstream results(resultsPath);
-            std::string line;
-            const std::set<std::size_t> members(group.members.begin(), group.members.end());
-            while (std::getline(results, line)) {
-                const auto parsed = parseGroupResultLine(line, !results.eof(), members);
-                if (!parsed) {
-                    if (groupFailure.empty()) groupFailure = "invalid or truncated context group receipt";
-                    continue;
-                }
-                if (parsed->groupFailure) {
-                    if (groupFailure.empty()) groupFailure = unescapeLine(parsed->escapedDetail);
-                    continue;
-                }
-                const auto index = parsed->index;
-                if (decided.count(index)) {
-                    if (groupFailure.empty()) groupFailure = "duplicate context group receipt";
-                    continue;
-                }
-                auto& record = jobs[index].record;
-                record.verdict = parsed->verdict;
-                record.detail = unescapeLine(parsed->escapedDetail);
-                record.seconds = parsed->seconds;
-                if (record.verdict == "refuted" &&
-                    !jobs[index].traceFile.empty() &&
-                    std::filesystem::exists(jobs[index].traceFile))
-                    record.trace = jobs[index].traceFile;
-                decided.insert(index);
-            }
+            if (results.is_open()) receipts.read(results, true, [&](const GroupResultLine& parsed) {
+                if (parsed.groupFailure || parsed.deadline || parsed.elaboration) return;
+                auto& record = jobs[parsed.index].record;
+                record.verdict = parsed.verdict;
+                record.detail = unescapeLine(parsed.escapedDetail);
+                record.seconds = parsed.seconds;
+                if (record.verdict == "refuted" && !jobs[parsed.index].traceFile.empty() &&
+                    std::filesystem::exists(jobs[parsed.index].traceFile)) record.trace = jobs[parsed.index].traceFile;
+            });
+            else if (pid > 0) receipts.receiptFailure = "cannot open context group receipt: " + resultsPath;
         }
+        const auto& decided = receipts.completed;
+        if (!receipts.receiptFailure.empty() && receipts.receiptFailure.find(resultsPath) == std::string::npos)
+            receipts.receiptFailure += ": " + resultsPath;
+        const auto groupFailure = receipts.sawGroupFailure ?
+            (receipts.escapedGroupFailure.empty() ? "context group reported failure" : unescapeLine(receipts.escapedGroupFailure)) : std::string();
         {
             std::error_code ignored;
             std::filesystem::remove(resultsPath, ignored);
@@ -1170,26 +1164,17 @@ PremiseValidationReport validatePremises(
             if (decided.count(index) == 0) {
                 record.verdict = "unknown";
                 record.seconds = 0;
-                if (!groupFailure.empty()) {
-                    record.detail = groupFailure;
-                } else if (pid < 0) {
-                    record.detail = std::string("fork: ") +
-                                    std::strerror(forkError);
-                } else if (killedGroup) {
+                std::string fallback, budget;
+                if (pid < 0) fallback = std::string("fork: ") + std::strerror(forkError);
+                else if (killedGroup) {
                     std::ostringstream detail;
-                    detail << "the context group's budget (" << groupBudget
-                           << "s) was exhausted before this obligation ran";
-                    record.detail = detail.str();
-                } else if (WIFSIGNALED(status)) {
-                    record.detail =
-                        "the context group's process died on signal " +
-                        std::to_string(WTERMSIG(status)) +
-                        " before this obligation ran";
-                } else {
-                    record.detail =
-                        "the context group's process ended before this "
-                        "obligation ran";
-                }
+                    detail << "the context group's budget (" << groupBudget << "s) was exhausted before this obligation ran";
+                    budget = detail.str();
+                } else if (WIFSIGNALED(status)) fallback = "the context group's process died on signal " + std::to_string(WTERMSIG(status)) + " before this obligation ran";
+                else if (WIFEXITED(status) && WEXITSTATUS(status) == 125) fallback = "context receipt writer failed: " + resultsPath;
+                else fallback = "the context group's process ended before this obligation ran";
+                record.detail = groupReceiptDiagnostic(groupFailure, budget, fallback,
+                                                       receipts.receiptFailure, cleanupFailure);
             }
             announce(record);
         }
