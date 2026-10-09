@@ -87,7 +87,7 @@ inline bool inventory(pid_t sid,std::vector<Process>& members,std::string& error
     while(true) {
         errno=0;
         auto entry=::readdir(directory.get());
-        if(!entry) {if(errno){error=std::string("scan /proc: ")+std::strerror(errno);success=false;}break;}
+        if(!entry) {if(errno)note(std::string("scan /proc: ")+std::strerror(errno));break;}
         char* end=nullptr;
         errno=0;auto number=std::strtol(entry->d_name,&end,10);
         if(errno||end==entry->d_name||*end||number<=0||number>std::numeric_limits<pid_t>::max()) continue;

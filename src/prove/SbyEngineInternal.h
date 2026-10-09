@@ -5,9 +5,10 @@
 #include <iosfwd>
 namespace veval::prove::detail {
 void recordAdapterFailure(const AdapterResult& answer, bool livenessCandidate,
-                          transport::ProofLine& line,
-                          SbyStats::Outcomes& total,
-                          SbyStats::Outcomes* wholeDesign,
+                          transport::ProofLine& line, SbyStats& stats,
+                          bool wholeDesign,
                           std::ostream& progress);
+void tallyOutcome(SbyStats& stats, bool wholeDesign,
+                  std::size_t SbyStats::Outcomes::*outcome);
 }
 #endif

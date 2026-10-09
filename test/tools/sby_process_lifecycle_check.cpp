@@ -1,7 +1,6 @@
-// Focused process-lifecycle regression for SbyEngine::runAdapter.
-// Build as a standalone translation unit so this exercises the private
-// production function with a short test deadline, without a solver or a
-// production-only environment switch.
+// Focused lifecycle regression for the production runAdapter translation unit.
+// The test links veval_prove and supplies only narrow AdapterOps hooks for
+// deterministic syscall failures and a short cleanup window; no solver runs.
 
 #include <cerrno>
 #include <chrono>
@@ -55,6 +54,11 @@ int childMode(int argc, char** argv) {
     const std::string mode = argv[2];
     if (mode == "normal") {
         std::cout << "sby_verdict\tproved-by-induction\n" << std::flush;
+        return 0;
+    }
+    if (mode == "pid-response") {
+        std::cout << "child_pid\t" << getpid() << "\n"
+                  << "sby_verdict\tproved-by-induction\n" << std::flush;
         return 0;
     }
     if (mode == "large-response") {
@@ -287,6 +291,16 @@ bool failSessionSignal(pid_t, int, std::string& error) {
     return false;
 }
 
+bool incompleteSessionInspect(pid_t, std::size_t& active, std::string& error) {
+    active = 1;
+    error = "injected incomplete session inventory";
+    return false;
+}
+
+std::chrono::steady_clock::duration shortCleanupWindow() {
+    return std::chrono::milliseconds(25);
+}
+
 bool testProbePidfd(pid_t pid, pid_t sid, std::string& error) {
     if (lifecycle_test::injectPidfdOpenErrno) {
         const int code = lifecycle_test::injectPidfdOpenErrno;
@@ -492,6 +506,21 @@ int main(int argc, char** argv) {
                 descriptors.fields["leaked_pipe_or_socket"] == "0",
                 "adapter handshake/output descriptors are all close-on-exec");
 
+    std::cout.flush();
+    const int savedStdout = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 128);
+    if (savedStdout >= 0 && close(STDOUT_FILENO) == 0) {
+        auto closedParentStdout = runAdapter({self, "--child", "normal"}, 1.0);
+        const bool restored = dup2(savedStdout, STDOUT_FILENO) == STDOUT_FILENO;
+        close(savedStdout);
+        ok &= check(restored && closedParentStdout.failure.empty() &&
+                    closedParentStdout.exitStatus == 0 &&
+                    closedParentStdout.fields["sby_verdict"] == "proved-by-induction",
+                    "adapter internal descriptors cannot alias stdout when parent fd 1 is closed");
+    } else {
+        if (savedStdout >= 0) close(savedStdout);
+        ok &= check(false, "could not prepare parent-stdout-closed descriptor regression");
+    }
+
     auto hugeDeadline = runAdapter({self, "--child", "normal"},
                                    std::numeric_limits<double>::max());
     ok &= check(hugeDeadline.failure.empty() && hugeDeadline.exitStatus == 0,
@@ -532,19 +561,47 @@ int main(int argc, char** argv) {
     veval::transport::ProofLine livenessLine;
     livenessLine.status = "unsupported";
     livenessLine.detail = "liveness: no finite-trace violation";
-    veval::prove::SbyStats::Outcomes outcomes;
-    veval::prove::SbyStats::Outcomes wholeDesignOutcomes;
+    veval::prove::SbyStats escalationStats;
     std::ostringstream failureProgress;
     veval::prove::detail::recordAdapterFailure(
-        failedCleanup, true, livenessLine, outcomes, &wholeDesignOutcomes,
-        failureProgress);
+        failedCleanup, true, livenessLine, escalationStats, true, failureProgress);
     ok &= check(failedCleanup.failure.find("cannot clean the sby adapter session") != std::string::npos &&
                 failedCleanup.failure.find("injected session signal permission failure") != std::string::npos &&
-                livenessLine.status == "unknown" && outcomes.adapterFailed == 1 &&
-                wholeDesignOutcomes.adapterFailed == 1 &&
+                livenessLine.status == "unknown" && escalationStats.all.adapterFailed == 1 &&
+                escalationStats.wholeDesign.adapterFailed == 1 &&
                 livenessLine.detail.find(failedCleanup.failure) != std::string::npos &&
                 failureProgress.str().find("adapter failed") != std::string::npos,
                 "real cleanup failure reaches the production escalation handler and withholds a verdict");
+
+    lifecycle_test::ops.inspectSessionCall = incompleteSessionInspect;
+    lifecycle_test::ops.cleanupWindow = shortCleanupWindow;
+    auto unconfirmed = runAdapter({self, "--child", "pid-response"}, 1.0);
+    lifecycle_test::ops.inspectSessionCall =
+        veval::prove::detail::systemAdapterOps().inspectSessionCall;
+    lifecycle_test::ops.cleanupWindow =
+        veval::prove::detail::systemAdapterOps().cleanupWindow;
+    auto pendingPid = unconfirmed.fields.find("child_pid");
+    const pid_t retainedPid = pendingPid == unconfirmed.fields.end()
+        ? -1 : static_cast<pid_t>(std::atoi(pendingPid->second.c_str()));
+    siginfo_t retainedInfo{};
+    const int retainedBeforeRetry = retainedPid > 0
+        ? ::waitid(P_PID, static_cast<id_t>(retainedPid), &retainedInfo,
+                   WEXITED | WNOHANG | WNOWAIT)
+        : -1;
+    auto followingRun = runAdapter({self, "--child", "normal"}, 1.0);
+    siginfo_t retainedAfter{};
+    errno = 0;
+    const int retainedAfterRetry = retainedPid > 0
+        ? ::waitid(P_PID, static_cast<id_t>(retainedPid), &retainedAfter,
+                   WEXITED | WNOHANG | WNOWAIT)
+        : 0;
+    ok &= check(unconfirmed.failure.find("cannot clean the sby adapter session") != std::string::npos &&
+                unconfirmed.failure.find("injected incomplete session inventory") != std::string::npos &&
+                retainedPid > 0 && retainedBeforeRetry == 0 &&
+                retainedInfo.si_pid == retainedPid &&
+                followingRun.failure.empty() && retainedAfterRetry < 0 &&
+                errno == ECHILD,
+                "uncertain session retains its zombie leader and the next adapter run rechecks and reaps it");
 
     return ok ? 0 : 1;
 }

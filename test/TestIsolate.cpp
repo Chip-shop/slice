@@ -75,6 +75,15 @@ int main() {
         },1);
         need(r.verdict==Verdict::Proved&&r.detail=="close-on-exec",
              "isolate answer pipe leaked across exec");
+        std::cout.flush();
+        const int savedStdout=fcntl(STDOUT_FILENO,F_DUPFD_CLOEXEC,128);
+        need(savedStdout>=0,"save stdout for closed-descriptor test");
+        need(close(STDOUT_FILENO)==0,"close stdout for isolate test");
+        r=isolate([](){return proved("closed-stdout");},1);
+        need(dup2(savedStdout,STDOUT_FILENO)==STDOUT_FILENO,"restore stdout after isolate");
+        close(savedStdout);
+        need(r.verdict==Verdict::Proved&&r.detail=="closed-stdout",
+             "isolate failed when parent stdout was closed");
         struct sigaction originalSigchld{};
         need(sigaction(SIGCHLD,nullptr,&originalSigchld)==0,"query SIGCHLD");
         struct sigaction ignored{};ignored.sa_handler=SIG_IGN;sigemptyset(&ignored.sa_mask);

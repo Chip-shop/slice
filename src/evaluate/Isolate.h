@@ -61,9 +61,11 @@ struct Work {
     std::vector<std::string> assumptionsDropped;
 };
 
-// Run `work' in a forked child, killing it after `timeoutSeconds' (0 or less
-// means no limit). The child's own wall time is measured by the parent, so a
-// killed child still reports how long it ran. Serialization shares that deadline.
+// Run `work' in a forked child, killing it after `timeoutSeconds' (zero means
+// no limit; negative and non-finite values are errors). The deadline is
+// end-exclusive: elapsed time equal to the limit is timed out. The child's own
+// wall time is measured by the parent, so a killed child still reports how long
+// it ran. Serialization shares that deadline.
 // Answers above 64 MiB, abnormal exits or incomplete/invalid frames are Error,
 // never a partially retained proof verdict. The child inherits its process group;
 // an enclosing watchdog remains responsible for attempt descendants.

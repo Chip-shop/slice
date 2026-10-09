@@ -120,6 +120,15 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
     const auto started = Clock::now();
     int pipes[2];
     if (::pipe2(pipes, O_CLOEXEC) != 0) { result.detail = std::string("pipe2(O_CLOEXEC): ") + std::strerror(errno); return result; }
+    std::string descriptorError;
+    if (!veval::util::moveAboveStandardDescriptors(pipes[0], descriptorError,
+                                                   "isolate result pipe") ||
+        !veval::util::moveAboveStandardDescriptors(pipes[1], descriptorError,
+                                                   "isolate result pipe")) {
+        ::close(pipes[0]); ::close(pipes[1]);
+        result.detail = descriptorError;
+        return result;
+    }
     const auto flags = ::fcntl(pipes[0], F_GETFL);
     if (flags < 0 || ::fcntl(pipes[0], F_SETFL, flags | O_NONBLOCK) < 0) {
         result.detail = std::string("nonblocking pipe: ") + std::strerror(errno);

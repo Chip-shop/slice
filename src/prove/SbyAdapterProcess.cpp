@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
@@ -16,6 +17,9 @@
 #include <unistd.h>
 namespace veval::prove::detail {
 namespace {
+// Cleanup covers descendants that remain in this private SID, including
+// descendants that change process groups. A descendant that deliberately
+// calls setsid() leaves this boundary and is not covered by the guarantee.
 int realPoll(pollfd* fds,nfds_t count,int timeout) { return ::poll(fds,count,timeout); }
 std::chrono::steady_clock::time_point realNow() { return std::chrono::steady_clock::now(); }
 ssize_t realRead(int fd,void* data,size_t size) { return ::read(fd,data,size); }
@@ -24,6 +28,9 @@ ssize_t realSendmsg(int fd,const msghdr* msg,int flags) { return ::sendmsg(fd,ms
 bool realProbe(pid_t pid,pid_t sid,std::string& error) { return veval::util::probePidfd(pid,sid,error); }
 bool realSignal(pid_t sid,int signal,std::string& error) { return veval::util::signalSession(sid,signal,error); }
 bool realInspect(pid_t sid,std::size_t& active,std::string& error) { return veval::util::inspectSession(sid,active,error); }
+std::chrono::steady_clock::duration realCleanupWindow() {
+    return std::chrono::seconds(30);
+}
 class ScopedFd {
 public:
  explicit ScopedFd(int fd=-1):fd_(fd){} ~ScopedFd(){closeNow();}
@@ -32,6 +39,93 @@ public:
  void closeNow(){if(fd_>=0){::close(fd_);fd_=-1;}}
 private:int fd_;
 };
+
+// A failed inventory keeps its session leader unreaped so its PID/SID cannot
+// be reused while cleanup is uncertain. One run escalates each eligible row
+// at most once, so the retained list is bounded by the number of eligible
+// verdict rows in that run (one pid_t per unresolved row).
+class PendingSessionRegistry {
+public:
+    ~PendingSessionRegistry() {
+        retry(std::chrono::milliseconds(250));
+        if (!sessions_.empty()) {
+            char message[192];
+            const int size = std::snprintf(
+                message, sizeof(message),
+                "sby adapter: %zu session leader(s) remain unconfirmed after the bounded exit cleanup; process exit will reparent them\n",
+                sessions_.size());
+            if (size > 0)
+                (void)::write(STDERR_FILENO, message,
+                              std::min<std::size_t>(size, sizeof(message) - 1));
+        }
+    }
+
+    void retain(pid_t sid) {
+        if (std::find(sessions_.begin(), sessions_.end(), sid) == sessions_.end())
+            sessions_.push_back(sid);
+    }
+
+    void retry(std::chrono::steady_clock::duration budget) noexcept {
+        try {
+            const auto end = std::chrono::steady_clock::now() + budget;
+            while (!sessions_.empty() && std::chrono::steady_clock::now() < end) {
+                bool progress = false;
+                for (auto it = sessions_.begin(); it != sessions_.end();) {
+                    if (std::chrono::steady_clock::now() >= end) break;
+                    siginfo_t info{};
+                    if (::waitid(P_PID, static_cast<id_t>(*it), &info,
+                                 WEXITED | WNOHANG | WNOWAIT) < 0) {
+                        if (errno == ECHILD) {
+                            it = sessions_.erase(it);
+                            progress = true;
+                        } else ++it;
+                        continue;
+                    }
+                    std::size_t active = 0;
+                    std::string error;
+                    if (veval::util::inspectSession(*it, active, error) &&
+                        active == 0) {
+                        int status = 0;
+                        pid_t reaped;
+                        do { reaped = ::waitpid(*it, &status, WNOHANG); }
+                        while (reaped < 0 && errno == EINTR);
+                        if (reaped == *it || (reaped < 0 && errno == ECHILD)) {
+                            it = sessions_.erase(it);
+                            progress = true;
+                            continue;
+                        }
+                    } else {
+                        // waitid above confirms this PID remains our child;
+                        // signalSession then validates the retained SID and
+                        // member identities again before each pidfd signal.
+                        (void)veval::util::signalSession(*it, SIGKILL, error);
+                    }
+                    ++it;
+                }
+                if (std::chrono::steady_clock::now() >= end || sessions_.empty())
+                    break;
+                if (!progress) ::usleep(10000);
+            }
+        } catch (...) {
+            // Exit cleanup is bounded and best effort. Unconfirmed IDs remain
+            // unreaped until process exit, when the kernel reparents them.
+        }
+    }
+
+private:
+    // runAdapter is called serially by the single-threaded escalation loop.
+    std::vector<pid_t> sessions_;
+};
+
+PendingSessionRegistry& pendingSessions() {
+    static PendingSessionRegistry registry;
+    return registry;
+}
+void retainPendingNoexcept(pid_t sid) noexcept {
+    try { pendingSessions().retain(sid); }
+    catch (...) {}
+}
+
 class AdapterChild {
 public:
     AdapterChild(pid_t pid, const AdapterOps& ops) : pid_(pid), ops_(ops) {}
@@ -85,7 +179,7 @@ public:
             std::string error;
             std::string problems;
             const auto cleanupEnd = std::chrono::steady_clock::now() +
-                                    std::chrono::seconds(30);
+                                    ops_.cleanupWindow();
             if (sessionOwned_) {
                 if (!signal(SIGTERM, error))
                     veval::util::process_session_detail::appendError(problems, error);
@@ -126,6 +220,7 @@ public:
                     // members in other groups were cleaned.
                     ::kill(-pid_, SIGKILL);
                     ::kill(pid_, SIGKILL);
+                    retainPendingNoexcept(pid_);
                     if (failure) *failure = problems;
                     return false;
                 }
@@ -140,6 +235,11 @@ public:
                 veval::util::process_session_detail::appendError(
                     problems, "waitpid failed during adapter cleanup");
             if (!problems.empty()) {
+                // Any incomplete/failed sweep is intentionally fail-closed,
+                // even if a later complete inventory is empty. It may have
+                // missed a member during the failed observation window.
+                if (sessionOwned_ && leaderOwned_)
+                    retainPendingNoexcept(pid_);
                 if (failure) *failure = problems;
                 return false;
             }
@@ -150,6 +250,7 @@ public:
             if (leaderOwned_) {
                 if (sessionOwned_) ::kill(-pid_, SIGKILL);
                 ::kill(pid_, SIGKILL);
+                if (sessionOwned_) retainPendingNoexcept(pid_);
             }
             if (failure) {
                 try { *failure = "exception during adapter process cleanup"; }
@@ -180,6 +281,7 @@ std::string unescapeField(const std::string& text) {
 AdapterOps systemAdapterOps() {
     AdapterOps ops;
     ops.now=realNow;
+    ops.cleanupWindow=realCleanupWindow;
     ops.pollCall=realPoll; ops.readCall=realRead; ops.waitidCall=realWaitid;
     ops.sendmsgCall=realSendmsg; ops.probePidfdCall=realProbe;
     ops.signalSessionCall=realSignal; ops.inspectSessionCall=realInspect;
@@ -191,6 +293,7 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
     AdapterOps ops = systemAdapterOps();
     if (injectedOps) {
         if (injectedOps->now) ops.now=injectedOps->now;
+        if (injectedOps->cleanupWindow) ops.cleanupWindow=injectedOps->cleanupWindow;
         if (injectedOps->pollCall) ops.pollCall=injectedOps->pollCall;
         if (injectedOps->readCall) ops.readCall=injectedOps->readCall;
         if (injectedOps->waitidCall) ops.waitidCall=injectedOps->waitidCall;
@@ -210,6 +313,7 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
         result.failure = "sby adapter cannot own child wait status: " + childError;
         return result;
     }
+    pendingSessions().retry(std::chrono::milliseconds(100));
 
     int pipeFds[2];
     if (pipe2(pipeFds, O_CLOEXEC) != 0) {
@@ -232,6 +336,26 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
         result.failure = "cannot create the sby adapter ownership acknowledgement";
         return result;
     }
+    std::string descriptorError;
+    bool descriptorsMoved = true;
+    for (int* pair : {pipeFds, groupFds, ackFds}) {
+        for (int index = 0; index < 2; ++index) {
+            if (!veval::util::moveAboveStandardDescriptors(
+                    pair[index], descriptorError,
+                    "sby adapter internal descriptor")) {
+                descriptorsMoved = false;
+                break;
+            }
+        }
+        if (!descriptorsMoved) break;
+    }
+    if (!descriptorsMoved) {
+        close(pipeFds[0]); close(pipeFds[1]);
+        close(groupFds[0]); close(groupFds[1]);
+        close(ackFds[0]); close(ackFds[1]);
+        result.failure = descriptorError;
+        return result;
+    }
     ScopedFd outputRead(pipeFds[0]);
     ScopedFd outputWrite(pipeFds[1]);
     ScopedFd groupRead(groupFds[0]);
@@ -252,11 +376,22 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
 
     const auto started = ops.now();
     const auto remaining = std::chrono::steady_clock::time_point::max() - started;
-    const auto requested = std::chrono::duration<double>(deadlineSeconds);
-    const auto deadline = requested >= std::chrono::duration<double>(remaining)
-        ? std::chrono::steady_clock::time_point::max()
-        : started + std::chrono::duration_cast<
-              std::chrono::steady_clock::duration>(requested);
+    using Clock = std::chrono::steady_clock;
+    using Rep = Clock::duration::rep;
+    const long double requestedTicks =
+        static_cast<long double>(deadlineSeconds) *
+        static_cast<long double>(Clock::period::den) /
+        static_cast<long double>(Clock::period::num);
+    const long double availableTicks = static_cast<long double>(remaining.count());
+    Clock::time_point deadline = Clock::time_point::max();
+    // Compare integer tick capacity in long double before converting; a
+    // duration<double> comparison loses several ticks near the ~292-year
+    // limit and can let the subsequent time_point addition overflow.
+    if (std::isfinite(requestedTicks) && requestedTicks < availableTicks) {
+        const auto ticks = static_cast<Rep>(requestedTicks);
+        const Clock::duration budget(ticks);
+        if (budget < remaining) deadline = started + budget;
+    }
 
     pid_t child = fork();
     if (child < 0) {

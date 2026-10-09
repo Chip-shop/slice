@@ -20,6 +20,7 @@ struct AdapterResult {
 };
 struct AdapterOps {
     std::chrono::steady_clock::time_point (*now)() = nullptr;
+    std::chrono::steady_clock::duration (*cleanupWindow)() = nullptr;
     int (*pollCall)(pollfd*, nfds_t, int) = nullptr;
     ssize_t (*readCall)(int, void*, size_t) = nullptr;
     int (*waitidCall)(idtype_t, id_t, siginfo_t*, int) = nullptr;
@@ -29,6 +30,9 @@ struct AdapterOps {
     bool (*inspectSessionCall)(pid_t, std::size_t&, std::string&) = nullptr;
 };
 AdapterOps systemAdapterOps();
+// `deadlineSeconds` must be finite and nonnegative; zero expires immediately.
+// Expiration is end-exclusive (`now >= deadline`), and huge finite values
+// saturate at steady_clock::time_point::max().
 AdapterResult runAdapter(const std::vector<std::string>& argv, double deadlineSeconds,
                          const AdapterOps* injectedOps = nullptr);
 } // namespace veval::prove::detail

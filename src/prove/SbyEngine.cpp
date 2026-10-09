@@ -178,14 +178,18 @@ using detail::runAdapter;
 
 }  // namespace
 
+void detail::tallyOutcome(
+    SbyStats& stats, bool wholeDesign,
+    std::size_t SbyStats::Outcomes::*outcome) {
+    ++(stats.all.*outcome);
+    if (wholeDesign) ++(stats.wholeDesign.*outcome);
+}
+
 void detail::recordAdapterFailure(const detail::AdapterResult& answer,
                                   bool livenessCandidate,
-                                  transport::ProofLine& line,
-                                  SbyStats::Outcomes& total,
-                                  SbyStats::Outcomes* wholeDesign,
-                                  std::ostream& progress) {
-    ++total.adapterFailed;
-    if (wholeDesign) ++wholeDesign->adapterFailed;
+                                  transport::ProofLine& line, SbyStats& stats,
+                                  bool wholeDesign, std::ostream& progress) {
+    tallyOutcome(stats, wholeDesign, &SbyStats::Outcomes::adapterFailed);
     line.detail += "; sby escalation failed: " + answer.failure;
     if (livenessCandidate) line.status = "unknown";
     progress << "adapter failed (" << answer.failure << ")\n";
@@ -253,6 +257,9 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
         ladder << (i == 0 ? "" : " -> ") << options.stages[i].mode << " d"
                << options.stages[i].depth;
 
+    std::string capsError;
+    const bool capsRepresentable = representableAdapterCaps(options, capsError);
+
     for (auto& [key, line] : verdicts) {
         // RULE 1. Ordinary candidates are unknown. The one explicit exception
         // is ProductProof's exact non-co-safety refusal: --escalate sby asks
@@ -277,13 +284,11 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
         // helper rather than through two statements that could drift apart.
         const bool wholeDesignCell = reason == kWholeDesignReason;
         auto tally = [&](std::size_t SbyStats::Outcomes::*outcome) {
-            stats.all.*outcome += 1;
-            if (wholeDesignCell) stats.wholeDesign.*outcome += 1;
+            detail::tallyOutcome(stats, wholeDesignCell, outcome);
         };
 
         tally(&SbyStats::Outcomes::considered);
-        std::string capsError;
-        if (!representableAdapterCaps(options, capsError)) {
+        if (!capsRepresentable) {
             tally(&SbyStats::Outcomes::adapterFailed);
             line.detail += "; sby escalation refused: " + capsError;
             if (livenessCandidate) line.status = "unknown";
@@ -455,9 +460,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
 
         if (!answer.failure.empty()) {
             detail::recordAdapterFailure(answer, livenessCandidate, line,
-                                         stats.all,
-                                         wholeDesignCell ? &stats.wholeDesign : nullptr,
-                                         progress);
+                                         stats, wholeDesignCell, progress);
             continue;
         }
 
