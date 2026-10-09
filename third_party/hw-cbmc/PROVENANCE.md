@@ -114,3 +114,13 @@ it as a separate program rather than linking against it, so no GPL obligation
 attaches to this source tree. Install it separately if you need the automaton
 path (`--buechi`) or the unbounded engines that depend on it; bounded model
 checking of the SVA fragment does not require it.
+
+## Local patch 0029: extracted-bit cast parentheses
+
+`0029-parenthesise-extractbit-size-cast.patch` retains the typed one-bit cast but
+prints it as a parenthesized primary. The frozen Coral field-lowering premise
+`!1'(uop_lsu_valid_lsu2rvv[0:0])` otherwise makes Yosys parse `!1` as the cast
+width. The fix is carried from isolated commit 0595eab; the CMake
+`coral_cast_print` regression checks the original two lanes and direct selects.
+No RTL or source specification is changed. Rebuild the Verilog archive before
+linking consumers; the evaluation's frozen archive is not modified in place.

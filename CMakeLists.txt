@@ -221,3 +221,31 @@ add_executable(test_premise_validation
 target_link_libraries(test_premise_validation PRIVATE veval_transport
                                                       veval_prove)
 add_test(NAME premise_validation COMMAND test_premise_validation)
+
+add_executable(test_coral_cast_print ${VEVAL_SRC}/frontend/test_coral_cast_print.cpp)
+target_link_libraries(test_coral_cast_print PRIVATE ebmc_engine)
+add_test(NAME coral_cast_print COMMAND test_coral_cast_print)
+
+# Exact identifier boundary for the legacy SBY orchestration shell.
+add_executable(consflow_yosys_identifier ${VEVAL_SRC}/qualify/YosysIdentifier.cpp)
+add_dependencies(veval consflow_yosys_identifier)
+find_program(YOSYS_IDENTIFIER_TEST_YOSYS yosys
+    HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
+if(YOSYS_IDENTIFIER_TEST_YOSYS)
+    add_test(NAME coral_cast_backend COMMAND bash
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/coral_cast_backend_check.sh
+        $<TARGET_FILE:test_coral_cast_print> ${YOSYS_IDENTIFIER_TEST_YOSYS}
+        ${CMAKE_CURRENT_BINARY_DIR}/test-output/coral-cast-backend)
+    add_test(NAME yosys_exact_identifier COMMAND bash
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/qualify/escaped_module/check.sh
+        $<TARGET_FILE:consflow_yosys_identifier> ${YOSYS_IDENTIFIER_TEST_YOSYS}
+        ${CMAKE_CURRENT_BINARY_DIR}/test-output/yosys-exact-identifier)
+    find_program(CORAL_SCC_TEST_SBY sby HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
+    if(CORAL_SCC_TEST_SBY)
+        add_test(NAME coral_word_scc COMMAND bash
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/coral_word_scc_check.sh
+            ${YOSYS_IDENTIFIER_TEST_YOSYS} ${CORAL_SCC_TEST_SBY}
+            ${CMAKE_CURRENT_BINARY_DIR}/test-output/coral-word-scc)
+        set_tests_properties(coral_word_scc PROPERTIES TIMEOUT 90)
+    endif()
+endif()

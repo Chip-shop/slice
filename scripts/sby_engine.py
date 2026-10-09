@@ -842,6 +842,20 @@ def read_command(design_files, systemverilog: bool, include_paths, defines) -> s
     )
 
 
+def exact_yosys_identifier(mode, name, wires=()):
+    """Delegate identifier validation/rendering to the native boundary."""
+    helper = os.environ.get("CONSFLOW_YOSYS_IDENTIFIER") or str(
+        Path(__file__).resolve().parent.parent / "build" / "consflow_yosys_identifier")
+    try:
+        result = subprocess.run([helper, mode, name or "", *wires], capture_output=True,
+                                text=True, timeout=5, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Unsupported("native Yosys identifier helper unavailable: " + str(exc)) from exc
+    if result.returncode:
+        raise Unsupported("observation DUT identifier unsupported: " + result.stderr.strip())
+    return result.stdout.rstrip("\n").splitlines()
+
+
 def expose_nested_observations(product, request, cell_dir, module, observations):
     """Compile, route actual hierarchy outputs, then compile/read back JSON."""
     from observation_binding import BindingError, instrument, verify_readback, route_rtlil
@@ -986,8 +1000,11 @@ def expose_observations(product, request, cell_dir, labels=None):
         return None
     module_match = re.search(r"^// module:\s+(\S+)", product["prelude"], re.M)
     module = module_match.group(1) if module_match else None
-    if not module or not re.fullmatch(r"[A-Za-z_][\w.$]*", module):
-        raise Unsupported("observation DUT module is absent or unsupported")
+    flat_names = sorted(item.get("relative", "") for item in observations)
+    if any("." in name for name in flat_names):
+        flat_names = []
+    tokens = exact_yosys_identifier("module", module, flat_names)
+    module, wire_tokens = tokens[0], tokens[1:]
     names = set()
     for item in observations:
         relative = item.get("relative", "")
@@ -1004,15 +1021,15 @@ def expose_observations(product, request, cell_dir, labels=None):
         names.add(relative)
     if any("." in item["relative"] for item in observations):
         return expose_nested_observations(product, request, cell_dir, module, observations)
-    # Explicit filenames and selected names are quoted in Yosys's command
-    # language. The object grammar above excludes selection wildcards.
+    # Use exact module lookup, then simple wire patterns in that exact scope.
+    # Specialized module brackets must never enter the selection glob grammar.
     before_path, after_path = cell_dir / "observation-before.json", cell_dir / "observation-after.json"
     design_path = cell_dir / "observation-design.v"
     command = read_command(request["design_files"], bool(request.get("systemverilog", True)),
                            request.get("include_paths", []), request.get("defines", []))
     command += "\nhierarchy -check -top %s\nproc\nwrite_json %s\n" % (module, before_path)
-    command += "select -clear\nselect %s\nexpose\n" % " ".join(
-        module + "/w:" + name for name in sorted(names))
+    command += "select -clear\nselect -module %s\nselect %s\nexpose\nselect -clear\n" % (
+        module, " ".join(wire_tokens))
     command += "write_json %s\nwrite_verilog -noattr %s\n" % (after_path, design_path)
     script = cell_dir / "observation.ys"
     script.write_text(command)
@@ -1176,14 +1193,23 @@ def write_sby(cell_dir: Path, module: str, read_design: str, stage,
     # with an invented value would be a policy this file made up. Every
     # existing caller passes an integer, so their .sby text is unchanged.
     timeout_line = "" if wall_limit_s is None else "timeout %d\n" % wall_limit_s
-    # Pure mux feedback represents a same-frame design relation. Convert only
-    # actual standard SCC members, inside this supervised task and its budget.
+    # Split only parallel muxes in word-level SCCs before classifying feedback.
+    # A vector carry selector can tie otherwise acyclic lanes into a cell-level
+    # SCC. Yosys' native splitcells preserves each bit's selector and data; it
+    # adds no assumption or state. Genuine mux feedback still reaches the
+    # existing same-frame relation checker, under this task's original budget.
     # The helper dispatches an empty script for an acyclic graph; full snapshots
     # and strict readback are needed only when there are actual cycle cells.
     if not re.fullmatch(r"/[A-Za-z0-9_./+\-]+", sys.executable):
         raise Unsupported("unsupported interpreter path for Yosys relation handoff")
     relation_script = (
         "select -assert-none a:veval_relation_component\n"
+        "scc -select\n"
+        "select -write veval_word_scc-before.txt\n"
+        "select %% t:$pmux %%i\n"
+        "select -write veval_word_scc-pmux.txt\n"
+        "splitcells\n"
+        "select -clear\n"
         "scc -set_attr veval_relation_component {} -select\n"
         "select -write veval_relation-members.txt\n"
         "select *\n"

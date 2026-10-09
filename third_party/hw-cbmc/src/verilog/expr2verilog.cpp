@@ -1294,7 +1294,9 @@ expr2verilogt::resultt expr2verilogt::convert_extractbit(
   if(verilog_type_is_signed(src.op0().type()))
     inner = "$unsigned(" + inner + ')';
 
-  return {verilog_precedencet::MEMBER, "1'(" + inner + ')'};
+  // Keep the size cast a parenthesised primary. Under a unary operator,
+  // bare !1'(x) can be parsed as a cast whose size is !1 (zero).
+  return {verilog_precedencet::MEMBER, "(1'(" + inner + "))"};
 }
 
 /*******************************************************************\
