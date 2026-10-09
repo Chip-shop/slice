@@ -1,4 +1,6 @@
 #include "Isolate.h"
+#include "IsolateInternal.h"
+#include "../util/ChildProcess.h"
 
 #include <cerrno>
 #include <chrono>
@@ -106,9 +108,18 @@ bool decode(const std::string& payload, Work& answer) {
 
 IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds, long memoryLimitKb) {
     IsolatedResult result;
+    if (!std::isfinite(timeoutSeconds) || timeoutSeconds < 0) {
+        result.detail = "isolate timeout must be finite and nonnegative";
+        return result;
+    }
+    std::string childError;
+    if (!veval::util::ensureWaitableChildren(childError)) {
+        result.detail = "isolate cannot own child wait status: " + childError;
+        return result;
+    }
     const auto started = Clock::now();
     int pipes[2];
-    if (::pipe(pipes) != 0) { result.detail = std::string("pipe: ") + std::strerror(errno); return result; }
+    if (::pipe2(pipes, O_CLOEXEC) != 0) { result.detail = std::string("pipe2(O_CLOEXEC): ") + std::strerror(errno); return result; }
     const auto flags = ::fcntl(pipes[0], F_GETFL);
     if (flags < 0 || ::fcntl(pipes[0], F_SETFL, flags | O_NONBLOCK) < 0) {
         result.detail = std::string("nonblocking pipe: ") + std::strerror(errno);
@@ -162,7 +173,7 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
         try {
             char buffer[16384];
             while (!eof) {
-                if (timeoutSeconds > 0 && since(started) >= timeoutSeconds) break;
+                if (timeoutSeconds > 0 && detail::deadlineReached(since(started), timeoutSeconds)) break;
                 const auto n = ::read(pipes[0], buffer, sizeof buffer);
                 if (n > 0) {
                     if (static_cast<std::size_t>(n) > maxPayload - payload.size()) { failure = "isolate answer exceeds 64 MiB transport limit"; break; }
@@ -176,14 +187,14 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
         const auto got = ::wait4(pid, &status, WNOHANG, &usage);
         if (got == pid) {
             exited = true;
-            if (timeoutSeconds > 0 && since(started) >= timeoutSeconds) result.timedOut = true;
+            if (timeoutSeconds > 0 && detail::deadlineReached(since(started), timeoutSeconds)) result.timedOut = true;
             break;
         }
         if (got < 0 && errno != EINTR) {
             if (errno == ECHILD) ownsChild = false;
             failure = std::string("wait4: ") + std::strerror(errno); break;
         }
-        if (timeoutSeconds > 0 && since(started) >= timeoutSeconds) { result.timedOut = true; break; }
+        if (timeoutSeconds > 0 && detail::deadlineReached(since(started), timeoutSeconds)) { result.timedOut = true; break; }
         if (!failure.empty()) break;
         pollfd fd{pipes[0], static_cast<short>(POLLIN | POLLHUP), 0};
         // Once EOF arrives, do not spin on persistent POLLHUP while work exits.

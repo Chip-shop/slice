@@ -123,6 +123,7 @@ add_library(veval_prove STATIC
     # nothing new; it lives beside ProductProof because it answers the same
     # question about the same landings, one budget later.
     ${VEVAL_SRC}/prove/SbyEngine.cpp
+    ${VEVAL_SRC}/prove/SbyAdapterProcess.cpp
     ${VEVAL_SRC}/evaluate/Isolate.cpp)
 target_link_libraries(veval_prove PUBLIC veval_frontend veval_automaton
                                          veval_transport veval_json)
@@ -180,17 +181,32 @@ target_include_directories(field_query_probe PRIVATE ${VEVAL_SRC})
 
 # --- tests ------------------------------------------------------------------
 enable_testing()
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(NOT Python3_Interpreter_FOUND)
+    message(STATUS "Python3 not found: native targets remain buildable; Python tests will report the missing dependency")
+endif()
+function(veval_add_python_test name)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME ${name} COMMAND ${Python3_EXECUTABLE} ${ARGN})
+    else()
+        # Keep the test inventory honest instead of silently reporting fewer passes.
+        add_test(NAME ${name} COMMAND ${CMAKE_COMMAND}
+            "-DVEVAL_MISSING_TEST=${name}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/test/RequirePython.cmake")
+    endif()
+endfunction()
 add_executable(sby_process_lifecycle_check test/tools/sby_process_lifecycle_check.cpp)
 target_link_libraries(sby_process_lifecycle_check PRIVATE veval_prove)
 add_test(NAME sby_process_lifecycle COMMAND sby_process_lifecycle_check)
-add_test(NAME sby_process_supervision COMMAND ${Python3_EXECUTABLE}
+veval_add_python_test(sby_process_supervision
     ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sby_process_supervision_check.py)
+veval_add_python_test(streaming_receipt
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/streaming_receipt_check.py)
 
 add_executable(test_json_escape test/TestJsonEscape.cpp)
 target_include_directories(test_json_escape PRIVATE ${VEVAL_SRC})
 add_test(NAME json_escape COMMAND test_json_escape)
-add_test(NAME json_escape_roundtrip COMMAND ${Python3_EXECUTABLE}
+veval_add_python_test(json_escape_roundtrip
     ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/json_escape_check.py $<TARGET_FILE:test_json_escape>)
 
 add_executable(test_isolate test/TestIsolate.cpp ${VEVAL_SRC}/evaluate/Isolate.cpp)
@@ -214,7 +230,7 @@ add_executable(test_atomic_output test/TestAtomicOutput.cpp)
 target_include_directories(test_atomic_output PRIVATE ${VEVAL_SRC})
 add_test(NAME atomic_output COMMAND test_atomic_output)
 set_tests_properties(sby_process_lifecycle sby_process_supervision json_escape
-    json_escape_roundtrip isolate process_group process_session group_receipt atomic_output
+    json_escape_roundtrip streaming_receipt isolate process_group process_session group_receipt atomic_output
     PROPERTIES TIMEOUT 20)
 
 add_test(NAME qualification COMMAND test_qualification
@@ -296,13 +312,12 @@ endif()
 find_program(YOSYS_IDENTIFIER_TEST_YOSYS yosys
     HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
 if(YOSYS_IDENTIFIER_TEST_YOSYS)
-    find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    add_test(NAME native_sva_vectors COMMAND ${Python3_EXECUTABLE}
+    veval_add_python_test(native_sva_vectors
         ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_sva_check.py)
-    add_test(NAME native_sva_guards COMMAND ${Python3_EXECUTABLE}
+    veval_add_python_test(native_sva_guards
         ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_sva_guard_check.py
         --out ${CMAKE_CURRENT_BINARY_DIR}/test-output/native-sva-guards)
-    add_test(NAME liveness_trace_consumer COMMAND ${Python3_EXECUTABLE}
+    veval_add_python_test(liveness_trace_consumer
         ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/liveness_trace_check.py)
     add_test(NAME array_observation COMMAND bash
         ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/array_observation_check.sh
@@ -321,7 +336,7 @@ if(YOSYS_IDENTIFIER_TEST_YOSYS)
     find_program(CORAL_SCC_TEST_SBY sby HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
     if(CORAL_SCC_TEST_SBY)
         if(TARGET consflow_live2safety)
-            add_test(NAME native_backend COMMAND ${Python3_EXECUTABLE}
+            veval_add_python_test(native_backend
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_backend_check.py
                 ${CMAKE_CURRENT_BINARY_DIR}/test-output/native-backend)
             set_tests_properties(native_backend PROPERTIES TIMEOUT 180)

@@ -11,17 +11,24 @@ args = parser.parse_args()
 run = subprocess.run([str(Path(args.binary).resolve())], check=True,
                      capture_output=True, timeout=5)
 lines = run.stdout.splitlines()
-assert len(lines) == 37, len(lines)
-for line in lines:
+
+
+def require(condition, reason):
+    if not condition:
+        raise RuntimeError(reason)
+
+
+require(len(lines) == 37, f"expected 37 encoder cases, got {len(lines)}")
+for index, line in enumerate(lines):
     record = json.loads(line)
     expected = bytes.fromhex(record["input_hex"]).decode("utf-8")
-    assert record["text"] == expected
-    assert record["quoted"] == expected
+    require(record["text"] == expected, f"case {index}: decoded text differs")
+    require(record["quoted"] == expected, f"case {index}: decoded quoted text differs")
     # No literal JSON-forbidden C0 byte may leak out of the C++ writer.
-    assert all(byte >= 32 for byte in line)
+    require(all(byte >= 32 for byte in line), f"case {index}: literal C0 byte leaked")
     # Non-ASCII UTF-8 must retain the exact source bytes.
     if any(byte >= 128 for byte in expected.encode()):
-        assert expected.encode() in line
+        require(expected.encode() in line, f"case {index}: UTF-8 bytes changed")
 print(json.dumps({"scope": "pure C++ string encoder plus independent Python JSON reader",
                   "cases": len(lines), "roundtrip_checks": len(lines) * 2,
                   "control_characters_exhaustive": 32,

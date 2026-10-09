@@ -1,5 +1,7 @@
 // Process/receipt regression: pipe capacity, malformed completion and budgets.
 #include "evaluate/Isolate.h"
+#include "evaluate/IsolateInternal.h"
+#include "util/ChildProcess.h"
 #include <cerrno>
 #include <chrono>
 #include <climits>
@@ -22,6 +24,7 @@ using veval::prove::Verdict;
 namespace {
 void need(bool ok,const char* message) { if(!ok)throw std::runtime_error(message); }
 Work proved(const std::string& detail="normal") {Work w;w.verdict=Verdict::Proved;w.detail=detail;return w;}
+void customChildHandler(int) {}
 template<typename T> void put(std::string& s,const T& value) {s.append(reinterpret_cast<const char*>(&value),sizeof value);}
 std::string frame(std::int32_t verdict=0,std::uint32_t detail=0,std::uint32_t force=0,
                   std::uint32_t dropped=0,double seconds=0,std::int32_t independent=1) {
@@ -50,8 +53,44 @@ int main() {
     // quickly; isolate itself must retain its documented unlimited setting.
     alarm(15);
     try {
+        need(veval::evaluate::detail::deadlineReached(1.0,1.0) &&
+             !veval::evaluate::detail::deadlineReached(0.999999,1.0),
+             "isolate deadline equality must expire (end-exclusive policy)");
         auto r=isolate([](){return proved();},1);
         need(r.verdict==Verdict::Proved&&r.detail=="normal"&&!r.timedOut,"normal answer lost");
+        r=isolate([](){
+            for(int fd=3;fd<128;++fd) {
+                struct stat st{};
+                if(fstat(fd,&st)==0&&S_ISFIFO(st.st_mode)) {
+                    const int flags=fcntl(fd,F_GETFL);
+                    if(flags>=0&&(flags&O_ACCMODE)==O_WRONLY) {
+                        const int descriptorFlags=fcntl(fd,F_GETFD);
+                        need(descriptorFlags>=0&&(descriptorFlags&FD_CLOEXEC),
+                             "isolate result pipe is not close-on-exec");
+                        return proved("close-on-exec");
+                    }
+                }
+            }
+            throw std::runtime_error("isolate result pipe not found");
+        },1);
+        need(r.verdict==Verdict::Proved&&r.detail=="close-on-exec",
+             "isolate answer pipe leaked across exec");
+        struct sigaction originalSigchld{};
+        need(sigaction(SIGCHLD,nullptr,&originalSigchld)==0,"query SIGCHLD");
+        struct sigaction ignored{};ignored.sa_handler=SIG_IGN;sigemptyset(&ignored.sa_mask);
+        need(sigaction(SIGCHLD,&ignored,nullptr)==0,"install ignored SIGCHLD");
+        r=isolate([](){return proved();},1);
+        struct sigaction afterIgnored{};
+        need(sigaction(SIGCHLD,nullptr,&afterIgnored)==0,"query normalized SIGCHLD");
+        need(r.verdict==Verdict::Proved&&afterIgnored.sa_handler==SIG_DFL,
+             "ignored SIGCHLD was not normalized before fork");
+        need(sigaction(SIGCHLD,&originalSigchld,nullptr)==0,"restore SIGCHLD");
+        struct sigaction custom{};custom.sa_handler=customChildHandler;sigemptyset(&custom.sa_mask);
+        need(sigaction(SIGCHLD,&custom,nullptr)==0,"install custom SIGCHLD");
+        r=isolate([](){return proved();},1);
+        need(r.verdict==Verdict::Error&&r.detail.find("custom SIGCHLD handler")!=std::string::npos,
+             "custom child-reaping policy was not rejected before fork");
+        need(sigaction(SIGCHLD,&originalSigchld,nullptr)==0,"restore custom SIGCHLD");
         Work large=proved(std::string(2*1024*1024,'D'));
         large.completionTaint=std::string(1024*1024,'T');large.completionIndependent=false;
         large.elaborationSeconds=.125;
@@ -89,6 +128,14 @@ int main() {
         need(r.verdict==Verdict::Proved&&r.detail=="address space limit applied","memory cap regression");
         r=isolate([](){return proved("must not run");},1,LONG_MAX);
         need(r.verdict==Verdict::Error&&r.detail.find("RLIMIT_AS")!=std::string::npos,"invalid memory cap ignored");
+        r=isolate([](){return proved();},-1);
+        need(r.verdict==Verdict::Error&&!r.timedOut&&
+             r.detail.find("finite and nonnegative")!=std::string::npos,
+             "negative isolate timeout was treated as unlimited");
+        r=isolate([](){return proved();},std::numeric_limits<double>::infinity());
+        need(r.verdict==Verdict::Error&&!r.timedOut&&
+             r.detail.find("finite and nonnegative")!=std::string::npos,
+             "infinite isolate timeout was accepted");
         r=isolate([](){auto w=proved();w.detail.assign(64u*1024u*1024u,'L');return w;},2);
         need(r.verdict==Verdict::Error&&r.detail=="isolate answer exceeds 64 MiB transport limit",
              "oversized receipt was truncated or retained a proof");
