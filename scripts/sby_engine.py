@@ -711,11 +711,12 @@ def native_sva_encode(enc, body, product, directory, request):
         raise Interrupted("native SVA compilation exhausted attempt budget")
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                preexec_fn=child_limits_factory(request.get("address_space_bytes", 0),
-                                                               bool(request.get("supervised"))))
+                                                               bool(request.get("supervised")),
+                                                               process_session_owned(request)))
     try:
         stdout, _ = process.communicate(timeout=cap)
     except subprocess.TimeoutExpired as exc:
-        cancel_stage(process, request, bool(request.get("supervised")))
+        cancel_stage(process, request, process_session_owned(request))
         raise Interrupted("native SVA compilation exhausted attempt budget") from exc
     (directory / "compiler.log").write_text(stdout)
     if process.returncode:
@@ -922,11 +923,12 @@ def expose_nested_observations(product, request, cell_dir, module, observations,
         supervised = bool(request.get("supervised"))
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    text=True, preexec_fn=child_limits_factory(
-                                       preprocess["address_space_bytes"], supervised))
+                                       preprocess["address_space_bytes"], supervised,
+                                       process_session_owned(request)))
         try:
             stdout, _ = process.communicate(timeout=cap)
         except subprocess.TimeoutExpired as exc:
-            _, reaped = cancel_stage(process, request, supervised)
+            _, reaped = cancel_stage(process, request, process_session_owned(request))
             row.update(status="budget-hit", wall_s=time.monotonic() - started, reaped=reaped)
             atomic_json(cell_dir / "observation-preprocess.json", preprocess)
             raise Interrupted("nested observation compilation exhausted attempt budget") from exc
@@ -1142,11 +1144,13 @@ def expose_observations(product, request, cell_dir, labels=None):
     atomic_json(cell_dir / "observation-preprocess.json", preprocess)
     supervised = bool(request.get("supervised"))
     proc = subprocess.Popen(preprocess["command"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, preexec_fn=child_limits_factory(request.get("address_space_bytes", 0), supervised))
+                            text=True, preexec_fn=child_limits_factory(
+                                request.get("address_space_bytes", 0), supervised,
+                                process_session_owned(request)))
     try:
         stdout, _ = proc.communicate(timeout=cap)
     except subprocess.TimeoutExpired as exc:
-        _, reaped = cancel_stage(proc, request, supervised)
+        _, reaped = cancel_stage(proc, request, process_session_owned(request))
         preprocess.update(status="budget-hit", wall_s=time.monotonic() - started, reaped=reaped)
         atomic_json(cell_dir / "observation-preprocess.json", preprocess)
         raise Interrupted("observation compilation exhausted attempt budget") from exc
@@ -1337,7 +1341,13 @@ def write_sby(cell_dir: Path, module: str, read_design: str, stage,
     return path
 
 
-def child_limits_factory(address_space_bytes: int, supervised: bool = False):
+def process_session_owned(request: dict) -> bool:
+    """Whether the caller owns this child's session independently of budget."""
+    return bool(request.get("supervised") or request.get("process_supervised"))
+
+
+def child_limits_factory(address_space_bytes: int, supervised: bool = False,
+                         process_supervised: bool = False):
     """RLIMIT_AS always; a new session only when nobody else owns this tree.
 
     UNDER SUPERVISION THIS FILE DOES NOT CALL setsid. The adapter already
@@ -1348,12 +1358,13 @@ def child_limits_factory(address_space_bytes: int, supervised: bool = False):
     photographed and review R2 is about: killpg on the top process left both
     yosys-smtbmc processes and both solvers alive.
 
-    A caller that does not ask to be supervised gets exactly the old
-    behaviour, because it also still uses the old cancellation path.
+    `process_supervised` also inherits the caller's session, but deliberately
+    does not change stage budgeting; it is used by the legacy C++ caller to
+    keep process ownership separate from the `supervised` budget policy.
     """
 
     def child_limits() -> None:
-        if not supervised:
+        if not (supervised or process_supervised):
             os.setsid()
         if address_space_bytes > 0:
             resource.setrlimit(resource.RLIMIT_AS, (address_space_bytes,) * 2)
@@ -1556,6 +1567,11 @@ def stage_cap(request: dict, stage, supervised: bool = False):
     return max(1, int(smallest))
 
 
+def stage_wait_timeout(wall, supervised: bool):
+    """Keep legacy solve grace separate from process-session ownership."""
+    return None if wall is None else (wall if supervised else wall + 30)
+
+
 def sby_timeout(cap):
     """The integer `timeout' the .sby file takes, or None for no line.
 
@@ -1569,7 +1585,7 @@ def sby_timeout(cap):
     return max(1, int(math.ceil(cap)))
 
 
-def cancel_stage(proc, request: dict, supervised: bool):
+def cancel_stage(proc, request: dict, session_owned: bool):
     """Stop one rung and everything it started. (returncode, reap record).
 
     SUPERVISED: this helper is the session leader, so the rung's whole tree
@@ -1583,7 +1599,7 @@ def cancel_stage(proc, request: dict, supervised: bool):
     it also made `/usr/bin/time' a session leader of its own with setsid, and
     the process group is what there is to work with.
     """
-    if not supervised:
+    if not session_owned:
         os.killpg(proc.pid, signal.SIGTERM)
         try:
             return proc.wait(timeout=15), None
@@ -1654,25 +1670,25 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
             stdout=fh,
             stderr=subprocess.STDOUT,
             preexec_fn=child_limits_factory(
-                int(request["address_space_bytes"]), supervised),
+                int(request["address_space_bytes"]), supervised,
+                process_session_owned(request)),
         )
         reaped = None
         # THE WAIT IS THE CAP, under supervision. `wall + 30' was thirty
         # seconds of solving past a deadline that had already passed (review
         # R10); it survives only for the wave 1 callers, whose single number
         # is a stage cap and nothing else.
-        patience = (None if wall is None
-                    else (wall if supervised else wall + 30))
+        patience = stage_wait_timeout(wall, supervised)
         cancel_started = None
         try:
             rc = proc.wait(timeout=patience)
         except subprocess.TimeoutExpired:
             external_timeout = True
             cancel_started = time.monotonic()
-            rc, reaped = cancel_stage(proc, request, supervised)
+            rc, reaped = cancel_stage(proc, request, process_session_owned(request))
         if supervised and STOP_REQUESTED["stop"] and rc is None:
             cancel_started = cancel_started or time.monotonic()
-            rc, reaped = cancel_stage(proc, request, supervised)
+            rc, reaped = cancel_stage(proc, request, process_session_owned(request))
     elapsed = round(time.monotonic() - t0, 3)
     # SOLVING AND CLEANING UP, SEPARATELY. A rung capped at 0.4s whose
     # `wall_s' reads 2.4 has not solved for 2.4 seconds; two seconds of that
@@ -1826,11 +1842,13 @@ def audit_liveness(record, module, request):
             raise Interrupted("liveness witness audit exhausted attempt budget")
         command = [helper, trace, module, reduction["audit_ref"]["path"]]
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            preexec_fn=child_limits_factory(request.get("address_space_bytes", 0), bool(request.get("supervised"))))
+            preexec_fn=child_limits_factory(
+                request.get("address_space_bytes", 0), bool(request.get("supervised")),
+                process_session_owned(request)))
         try:
             stdout, stderr = process.communicate(timeout=cap)
         except subprocess.TimeoutExpired as exc:
-            cancel_stage(process, request, bool(request.get("supervised")))
+            cancel_stage(process, request, process_session_owned(request))
             raise Interrupted("liveness witness audit exhausted attempt budget") from exc
         phase_checkpoint(request, "liveness witness audit")
         if process.returncode:
@@ -2058,11 +2076,13 @@ def source_constants(product, request, cell_dir, label):
     started = time.monotonic()
     supervised = bool(request.get('supervised'))
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, preexec_fn=child_limits_factory(request.get('address_space_bytes', 0), supervised))
+        text=True, preexec_fn=child_limits_factory(
+            request.get('address_space_bytes', 0), supervised,
+            process_session_owned(request)))
     try:
         stdout, _ = process.communicate(timeout=cap)
     except subprocess.TimeoutExpired as exc:
-        _, reaped = cancel_stage(process, request, supervised)
+        _, reaped = cancel_stage(process, request, process_session_owned(request))
         atomic_json(cell_dir / 'source-constants-phase.json', {'status': 'budget-hit',
             'command': command, 'wall_s': time.monotonic()-started, 'reaped': reaped})
         raise Interrupted('compilation-unit constant preprocessing exhausted attempt budget') from exc
@@ -2098,6 +2118,17 @@ def source_constants(product, request, cell_dir, label):
 
 def cell(args) -> int:
     request = json.loads(Path(args.request).read_text())
+    if request.get("process_supervised"):
+        # This mode is only safe when the caller deliberately launched us as
+        # a private session leader (the C++ runAdapter contract). Refuse a
+        # hand-run request instead of scanning or killing its invoking shell's
+        # session during cancellation.
+        if os.getsid(0) != os.getpid():
+            sys.stderr.write(
+                "process_supervised requires a private session leader; for a "
+                "manual run use: setsid python3 scripts/sby_engine.py cell "
+                "--request %s\n" % args.request)
+            return 2
     # ABSOLUTE BEFORE ANYTHING ELSE IS DERIVED FROM IT.
     #
     # run_stage launches sby with `cwd=cell_dir', and every path it hands the

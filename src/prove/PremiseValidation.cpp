@@ -1,3 +1,6 @@
+#include "GroupResultLine.h"
+#include "../util/JsonEscape.h"
+#include "../util/ProcessGroup.h"
 #include "PremiseValidation.h"
 
 #include "../evaluate/Isolate.h"
@@ -293,16 +296,7 @@ std::string unescapeLine(const std::string& text) {
 }
 
 std::string escape(const std::string& text) {
-    std::string out;
-    for (char ch : text) {
-        if (ch == '"' || ch == '\\') out += '\\';
-        if (ch == '\n') {
-            out += "\\n";
-            continue;
-        }
-        out += ch;
-    }
-    return out;
+    return veval::util::jsonEscape(text);
 }
 
 }  // namespace
@@ -752,7 +746,7 @@ PremiseValidationReport validatePremises(
         sharedCapGb = std::min(190.0, availableMemoryGb() - 30.0);
         if (sharedCapGb < options.memoryGb) sharedCapGb = options.memoryGb;
     }
-    const long sharedCapKb = static_cast<long>(sharedCapGb * 1024 * 1024);
+    const long sharedCapKb = util::groupMemoryKb(sharedCapGb);
 
     const bool unboundedEngine = options.prove.engine == "k-induction" ||
                                  options.prove.engine == "bdd" ||
@@ -1012,18 +1006,21 @@ PremiseValidationReport validatePremises(
 
         progress.flush();
         auto pid = ::fork();
+        const int forkError = errno;
 
         if (pid == 0) {
+            if (::setpgid(0, 0) < 0) ::_exit(126);
             // The group process. RLIMIT_AS at the shared cap: one context's
             // elaboration must not take the machine down with it. Grand-
             // children lower the limit to the deep budget for themselves.
-            if (sharedCapKb > 0) {
-                struct rlimit cap;
-                cap.rlim_cur = cap.rlim_max =
-                    static_cast<rlim_t>(sharedCapKb) * 1024;
-                ::setrlimit(RLIMIT_AS, &cap);
-            }
             std::ofstream results(resultsPath);
+            if (!results) ::_exit(125);
+            const auto capFailure = util::applyGroupMemoryLimit(sharedCapKb);
+            if (!capFailure.empty()) {
+                results << "GROUPFAIL\t" << escapeLine(capFailure) << "\n";
+                results.flush();
+                ::_exit(126);
+            }
             try {
                 auto child =
                     frontend::ElaboratedDesign::elaborate(built.options);
@@ -1116,54 +1113,46 @@ PremiseValidationReport validatePremises(
         // elaboration allowance plus every member's own budget.
         const double groupBudget =
             900.0 + options.timeoutSeconds * group.members.size() + 120.0;
-        const auto startedGroup = std::chrono::steady_clock::now();
         int status = 0;
         bool killedGroup = false;
+        std::string groupFailure;
         if (pid > 0) {
-            while (true) {
-                auto got = ::waitpid(pid, &status, WNOHANG);
-                if (got == pid) break;
-                if (got < 0 && errno != EINTR) break;
-                const auto elapsed =
-                    std::chrono::duration<double>(
-                        std::chrono::steady_clock::now() - startedGroup)
-                        .count();
-                if (elapsed > groupBudget) {
-                    ::kill(pid, SIGKILL);
-                    ::waitpid(pid, &status, 0);
-                    killedGroup = true;
-                    break;
-                }
-                ::usleep(20000);
-            }
+            const auto waited = util::waitForProcessGroup(
+                pid, std::chrono::steady_clock::now() +
+                    std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                        std::chrono::duration<double>(groupBudget)),
+                std::chrono::milliseconds(20));
+            status = waited.status;
+            killedGroup = waited.timedOut;
+            groupFailure = waited.error;
         }
 
         // Every line the group wrote is a decided member; every member it
         // never reached gets the honest reason the group ended.
         std::set<std::size_t> decided;
-        std::string groupFailure;
         {
             std::ifstream results(resultsPath);
             std::string line;
+            const std::set<std::size_t> members(group.members.begin(), group.members.end());
             while (std::getline(results, line)) {
-                if (line.rfind("GROUPFAIL\t", 0) == 0) {
-                    groupFailure = unescapeLine(line.substr(10));
+                const auto parsed = parseGroupResultLine(line, !results.eof(), members);
+                if (!parsed) {
+                    if (groupFailure.empty()) groupFailure = "invalid or truncated context group receipt";
                     continue;
                 }
-                std::istringstream in(line);
-                std::string indexText, verdict, detail, secondsText;
-                if (!std::getline(in, indexText, '\t')) continue;
-                std::getline(in, verdict, '\t');
-                std::getline(in, detail, '\t');
-                std::getline(in, secondsText, '\t');
-                char* end = nullptr;
-                const auto index = std::strtoul(indexText.c_str(), &end, 10);
-                if (end == indexText.c_str() || index >= jobs.size())
+                if (parsed->groupFailure) {
+                    if (groupFailure.empty()) groupFailure = unescapeLine(parsed->escapedDetail);
                     continue;
+                }
+                const auto index = parsed->index;
+                if (decided.count(index)) {
+                    if (groupFailure.empty()) groupFailure = "duplicate context group receipt";
+                    continue;
+                }
                 auto& record = jobs[index].record;
-                record.verdict = verdict;
-                record.detail = unescapeLine(detail);
-                record.seconds = std::atof(secondsText.c_str());
+                record.verdict = parsed->verdict;
+                record.detail = unescapeLine(parsed->escapedDetail);
+                record.seconds = parsed->seconds;
                 if (record.verdict == "refuted" &&
                     !jobs[index].traceFile.empty() &&
                     std::filesystem::exists(jobs[index].traceFile))
@@ -1185,7 +1174,7 @@ PremiseValidationReport validatePremises(
                     record.detail = groupFailure;
                 } else if (pid < 0) {
                     record.detail = std::string("fork: ") +
-                                    std::strerror(errno);
+                                    std::strerror(forkError);
                 } else if (killedGroup) {
                     std::ostringstream detail;
                     detail << "the context group's budget (" << groupBudget

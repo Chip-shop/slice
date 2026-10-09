@@ -1,3 +1,4 @@
+#include "../util/JsonEscape.h"
 #include "Certificate.h"
 
 #include "../frontend/ElaboratedDesign.h"
@@ -19,12 +20,7 @@ namespace transport {
 namespace {
 
 std::string escape(const std::string& text) {
-    std::string out;
-    for (char c : text) {
-        if (c == '"' || c == '\\') out += '\\';
-        out += c;
-    }
-    return out;
+    return veval::util::jsonEscape(text);
 }
 
 // The serializer is shared with the tool being checked, and that is allowed:

@@ -1,3 +1,4 @@
+#include "../util/JsonEscape.h"
 #include "GraphExport.h"
 
 #include "../frontend/ElaboratedDesign.h"
@@ -17,19 +18,7 @@ namespace transport {
 namespace {
 
 std::string escape(const std::string& text) {
-    std::string out;
-    out.reserve(text.size() + 8);
-    for (char c : text) {
-        if (c == '"' || c == '\\') {
-            out.push_back('\\');
-            out.push_back(c);
-        } else if (c == '\n') {
-            out += "\\n";
-        } else {
-            out.push_back(c);
-        }
-    }
-    return out;
+    return veval::util::jsonEscape(text);
 }
 
 std::string display(const irep_idt& identifier) {

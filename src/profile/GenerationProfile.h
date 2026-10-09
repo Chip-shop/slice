@@ -2,6 +2,7 @@
 #define VEVAL_GENERATION_PROFILE_H
 
 // Diagnostic only: no profile data is read by transport or qualification.
+#include "../util/JsonEscape.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -24,16 +25,7 @@ inline double seconds(Clock::duration value) {
     return std::chrono::duration<double>(value).count();
 }
 inline std::string quoted(const std::string& value) {
-    std::ostringstream out;
-    out << '"';
-    for (unsigned char c : value) {
-        if (c == '"' || c == '\\') out << '\\' << c;
-        else if (c < 32) out << "\\u00" << std::hex << std::setw(2)
-                            << std::setfill('0') << unsigned(c) << std::dec;
-        else out << c;
-    }
-    out << '"';
-    return out.str();
+    return "\"" + veval::util::jsonEscape(value) + "\"";
 }
 struct Phase;
 struct Sink;

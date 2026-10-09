@@ -15,8 +15,8 @@
 // process that ends the whole measurement and loses every result already
 // collected; in a child it is one row that says so.
 //
-// What crosses back is deliberately tiny -- a verdict, two durations and a
-// short message -- because everything else about the child's work is
+// What crosses back is a verdict, durations, detail and assumption lists.
+// The answer is drained while the child runs; everything else about its work is
 // unreachable once it has exited, and pretending otherwise would mean
 // serialising a symbol table.
 
@@ -63,7 +63,10 @@ struct Work {
 
 // Run `work' in a forked child, killing it after `timeoutSeconds' (0 or less
 // means no limit). The child's own wall time is measured by the parent, so a
-// killed child still reports how long it ran.
+// killed child still reports how long it ran. Serialization shares that deadline.
+// Answers above 64 MiB, abnormal exits or incomplete/invalid frames are Error,
+// never a partially retained proof verdict. The child inherits its process group;
+// an enclosing watchdog remains responsible for attempt descendants.
 //
 // `memoryLimitKb' caps the child's address space through RLIMIT_AS (0 means
 // no cap). Without it, "how much memory does an attempt take" is answered by

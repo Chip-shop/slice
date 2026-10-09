@@ -1,7 +1,12 @@
+#include "../util/JsonEscape.h"
 #include "SbyEngine.h"
+#include "../util/ProcessSession.h"
 
 #include <poll.h>
 #include <signal.h>
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -44,18 +49,7 @@ std::string sanitized(const std::string& name) {
 }
 
 std::string jsonEscape(const std::string& text) {
-    std::string out;
-    for (char ch : text) {
-        switch (ch) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            case '\r': out += "\\r"; break;
-            default: out += ch;
-        }
-    }
-    return out;
+    return veval::util::jsonEscape(text);
 }
 
 std::string jsonString(const std::string& text) {
@@ -163,6 +157,160 @@ struct AdapterResult {
     std::string failure;           // why `ran' is false, or the exit was not 0
 };
 
+class ScopedFd {
+public:
+    explicit ScopedFd(int fd = -1) : fd_(fd) {}
+    ~ScopedFd() { closeNow(); }
+    ScopedFd(const ScopedFd&) = delete;
+    ScopedFd& operator=(const ScopedFd&) = delete;
+    int get() const { return fd_; }
+    void closeNow() {
+        if (fd_ >= 0) {
+            close(fd_);
+            fd_ = -1;
+        }
+    }
+
+private:
+    int fd_;
+};
+
+// Owns the child until waitpid reaps it. In particular, waitid(WNOWAIT)
+// observes exit without releasing the PID/session identity, so we can tear
+// down descendants before that identifier can be reused.
+class AdapterChild {
+public:
+    explicit AdapterChild(pid_t pid) : pid_(pid) {}
+    ~AdapterChild() { cleanup(nullptr, nullptr); }
+    AdapterChild(const AdapterChild&) = delete;
+    AdapterChild& operator=(const AdapterChild&) = delete;
+
+    void ownsProcessSession(bool value) { sessionOwned_ = value; }
+    bool leaderOwned() const { return leaderOwned_; }
+    void loseOwnership() { leaderOwned_ = false; }
+
+    bool signal(int signalNumber, std::string& error) const {
+        if (!leaderOwned_) return false;
+        if (sessionOwned_)
+            return veval::util::signalSession(pid_, signalNumber, error);
+        const int rc = kill(pid_, signalNumber);
+        if (rc < 0 && errno != ESRCH) {
+            error = std::string("signal adapter child: ") + std::strerror(errno);
+            return false;
+        }
+        return rc == 0 || errno == ESRCH;
+    }
+
+    bool reap(int* status) {
+        int localStatus = 0;
+        pid_t waited;
+        do {
+            waited = waitpid(pid_, &localStatus, 0);
+        } while (waited < 0 && errno == EINTR);
+        if (waited == pid_) {
+            leaderOwned_ = false;
+            if (status) *status = localStatus;
+            return true;
+        }
+        if (waited < 0 && errno == ECHILD) leaderOwned_ = false;
+        return false;
+    }
+
+    bool cleanup(int* status, std::string* failure) noexcept {
+        if (!leaderOwned_) return false;
+        try {
+            std::string error;
+            const auto cleanupEnd = std::chrono::steady_clock::now() +
+                                    std::chrono::seconds(30);
+            if (sessionOwned_) {
+                if (!signal(SIGTERM, error))
+                    return failedCleanup(error, status, failure);
+                const auto graceEnd = std::min(
+                    cleanupEnd, std::chrono::steady_clock::now() +
+                                    std::chrono::milliseconds(10));
+                while (std::chrono::steady_clock::now() < graceEnd) {
+                    std::size_t active = 0;
+                    if (!veval::util::inspectSession(pid_, active, error))
+                        return failedCleanup(error, status, failure);
+                    if (active == 0) break;
+                    usleep(1000);
+                }
+                while (std::chrono::steady_clock::now() < cleanupEnd) {
+                    std::size_t active = 0;
+                    if (!veval::util::inspectSession(pid_, active, error))
+                        return failedCleanup(error, status, failure);
+                    if (active == 0) break;
+                    if (!signal(SIGKILL, error))
+                        return failedCleanup(error, status, failure);
+                    usleep(1000);
+                }
+                std::size_t active = 0;
+                if (!veval::util::inspectSession(pid_, active, error))
+                    return failedCleanup(error, status, failure);
+                if (active != 0)
+                    return failedCleanup("active members remain in owned session after cleanup deadline",
+                                         status, failure);
+            } else {
+                signal(SIGTERM, error);
+                usleep(10000);
+                if (!signal(SIGKILL, error))
+                    return failedCleanup(error, status, failure);
+            }
+            int ignored = 0;
+            if (!reap(status ? status : &ignored))
+                return failedCleanup("waitpid failed during adapter cleanup", status, failure);
+            return true;
+        } catch (...) {
+            // Never allow cleanup allocation/formatting errors to terminate
+            // during stack unwinding. Keep the still-owned direct child safe.
+            if (leaderOwned_) {
+                if (sessionOwned_) ::kill(-pid_, SIGKILL);
+                ::kill(pid_, SIGKILL);
+                int local = 0;
+                const pid_t waited = ::waitpid(pid_, &local, WNOHANG);
+                if (waited == pid_ || (waited < 0 && errno == ECHILD))
+                    leaderOwned_ = false;
+                if (waited == pid_ && status) *status = local;
+            }
+            if (failure) {
+                try { *failure = "exception during adapter process cleanup"; }
+                catch (...) {}
+            }
+        }
+        return false;
+    }
+
+private:
+    pid_t pid_;
+    bool sessionOwned_ = false;
+    bool leaderOwned_ = true;
+
+    bool failedCleanup(const std::string& why, int* status,
+                       std::string* failure) noexcept {
+        // If a /proc or pidfd sweep fails, still stop the owned direct child
+        // safely. Never claim full session cleanup or block forever in waitpid.
+        if (leaderOwned_) {
+            if (sessionOwned_) ::kill(-pid_, SIGKILL);
+            ::kill(pid_, SIGKILL);
+        }
+        if (failure) {
+            try { *failure = why; }
+            catch (...) {}
+        }
+        if (leaderOwned_) {
+            int local = 0;
+            const pid_t waited = ::waitpid(pid_, &local, WNOHANG);
+            if (waited == pid_) {
+                leaderOwned_ = false;
+                if (status) *status = local;
+            } else if (waited < 0 && errno == ECHILD) {
+                leaderOwned_ = false;
+            }
+        }
+        return false;
+    }
+};
+
 std::string unescapeField(const std::string& text) {
     std::string out;
     for (std::size_t i = 0; i < text.size(); i++) {
@@ -178,11 +326,11 @@ std::string unescapeField(const std::string& text) {
 
 // Run the adapter, collect its stdout, and stop waiting after `deadline'.
 //
-// Its own process group, so a deadline kills the whole tree -- sby forks
-// yosys which forks the solver, and killing only the interpreter would leave
-// a boolector holding eight gigabytes. The adapter caps each sby stage by
-// itself; this deadline exists so that a hung ADAPTER cannot hang the run,
-// and is therefore generous rather than tight.
+// Its own session, so cleanup reaches the whole tree even when SBY changes a
+// descendant's process group. Killing only the interpreter would leave a
+// solver running. The adapter caps each sby stage by itself; this deadline
+// exists so that a hung ADAPTER cannot hang the run, and is generous rather
+// than tight.
 AdapterResult runAdapter(const std::vector<std::string>& argv,
                          double deadlineSeconds) {
     AdapterResult result;
@@ -192,6 +340,33 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
         result.failure = "cannot create a pipe to the sby adapter";
         return result;
     }
+    int groupFds[2];
+    if (pipe(groupFds) != 0) {
+        close(pipeFds[0]);
+        close(pipeFds[1]);
+        result.failure = "cannot create the sby adapter process-group handshake";
+        return result;
+    }
+    int ackFds[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ackFds) != 0) {
+        close(pipeFds[0]);
+        close(pipeFds[1]);
+        close(groupFds[0]);
+        close(groupFds[1]);
+        result.failure = "cannot create the sby adapter ownership acknowledgement";
+        return result;
+    }
+    ScopedFd outputRead(pipeFds[0]);
+    ScopedFd outputWrite(pipeFds[1]);
+    ScopedFd groupRead(groupFds[0]);
+    ScopedFd groupWrite(groupFds[1]);
+    ScopedFd ackRead(ackFds[0]);
+    ScopedFd ackWrite(ackFds[1]);
+    const int readFlags = fcntl(pipeFds[0], F_GETFL, 0);
+    if (readFlags < 0 || fcntl(pipeFds[0], F_SETFL, readFlags | O_NONBLOCK) < 0) {
+        result.failure = "cannot make the sby adapter output pipe nonblocking";
+        return result;
+    }
 
     std::vector<char*> raw;
     raw.reserve(argv.size() + 1);
@@ -199,80 +374,264 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
         raw.push_back(const_cast<char*>(argument.c_str()));
     raw.push_back(nullptr);
 
+    const auto started = std::chrono::steady_clock::now();
+    const auto budget = std::chrono::duration_cast<
+        std::chrono::steady_clock::duration>(
+            std::chrono::duration<double>(std::max(0.0, deadlineSeconds)));
+    const auto deadline = started + budget;
+
     pid_t child = fork();
     if (child < 0) {
-        close(pipeFds[0]);
-        close(pipeFds[1]);
         result.failure = "cannot fork for the sby adapter";
         return result;
     }
     if (child == 0) {
-        setsid();
-        dup2(pipeFds[1], STDOUT_FILENO);
-        close(pipeFds[0]);
-        close(pipeFds[1]);
+        groupRead.closeNow();
+        ackWrite.closeNow();
+        const int session = setsid();
+        // The adapter owns and cleans descendants by SID, including SBY
+        // grandchildren that create their own process groups. Fail closed if
+        // this child cannot establish a private session; a private PGID alone
+        // is not enough to make that ownership claim.
+        const bool ownsSession = session >= 0;
+        char groupReady = ownsSession ? '1' : '0';
+        ssize_t sent;
+        do {
+            sent = write(groupWrite.get(), &groupReady, 1);
+        } while (sent < 0 && errno == EINTR);
+        groupWrite.closeNow();
+        if (sent != 1 || groupReady != '1') _exit(126);
+        char acknowledged = 0;
+        ssize_t acked;
+        do {
+            acked = read(ackRead.get(), &acknowledged, 1);
+        } while (acked < 0 && errno == EINTR);
+        ackRead.closeNow();
+        if (acked != 1 || acknowledged != '1') _exit(126);
+        if (dup2(outputWrite.get(), STDOUT_FILENO) < 0) _exit(126);
+        outputRead.closeNow();
+        outputWrite.closeNow();
         execvp(raw[0], raw.data());
         _exit(127);
     }
-    close(pipeFds[1]);
+    outputWrite.closeNow();
+    groupWrite.closeNow();
+    ackRead.closeNow();
+    AdapterChild life(child);
+
+    const auto remainingMs = [&]() -> int {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) return 0;
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - now).count();
+        return static_cast<int>(std::min<std::int64_t>(ms, 100));
+    };
+    bool ownsProcessSession = false;
+    char groupReady = 0;
+    for (;;) {
+        struct pollfd waiting {groupRead.get(), POLLIN | POLLHUP | POLLERR, 0};
+        int ready = poll(&waiting, 1, remainingMs());
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready < 0) {
+            result.failure = "poll failed during the sby process-group handshake";
+            break;
+        }
+        if (ready == 0) {
+            if (std::chrono::steady_clock::now() < deadline) continue;
+            result.timedOut = true;
+            result.failure = "the sby adapter did not start before its deadline";
+            break;
+        }
+        if (waiting.revents & POLLNVAL) {
+            result.failure = "invalid pipe during the sby process-group handshake";
+            break;
+        }
+        ssize_t got;
+        do {
+            got = read(groupRead.get(), &groupReady, 1);
+        } while (got < 0 && errno == EINTR);
+        if (got == 1) ownsProcessSession = groupReady == '1';
+        if (got != 1 || !ownsProcessSession) {
+            result.failure = got == 1
+                ? "cannot create an owned process session for the sby adapter"
+                : "the sby adapter exited before creating its process session";
+        }
+        break;
+    }
+    groupRead.closeNow();
+    if (ownsProcessSession) {
+        char acknowledged = '1';
+        struct iovec payload {&acknowledged, 1};
+        struct msghdr message {};
+        message.msg_iov = &payload;
+        message.msg_iovlen = 1;
+        ssize_t sent;
+        do {
+            sent = sendmsg(ackWrite.get(), &message, MSG_NOSIGNAL);
+        } while (sent < 0 && errno == EINTR);
+        if (sent != 1)
+            result.failure = "cannot acknowledge ownership of the sby adapter session";
+    }
+    ackWrite.closeNow();
+    life.ownsProcessSession(ownsProcessSession);
+
+    if (!ownsProcessSession) {
+        // If setsid failed, signal only the direct child. The adapter never
+        // execs without the private session ownership contract.
+        int status = 0;
+        std::string cleanupError;
+        const bool reaped = life.cleanup(&status, &cleanupError);
+        if (!reaped)
+            result.failure = "cannot reap ungrouped sby adapter: " + cleanupError;
+        outputRead.closeNow();
+        result.exitStatus = reaped && WIFEXITED(status)
+                                ? WEXITSTATUS(status) : -1;
+        return result;
+    }
 
     std::string output;
-    const auto started = std::chrono::steady_clock::now();
-    for (;;) {
-        struct pollfd waiting;
-        waiting.fd = pipeFds[0];
-        waiting.events = POLLIN;
-        const auto spent = std::chrono::duration<double>(
-                               std::chrono::steady_clock::now() - started)
-                               .count();
-        if (spent >= deadlineSeconds) {
-            result.timedOut = true;
-            killpg(child, SIGTERM);
-            break;
-        }
-        int ready = poll(&waiting, 1, 500);
-        if (ready < 0) {
-            if (errno == EINTR) continue;
-            break;
-        }
-        if (ready == 0) continue;
-        char buffer[4096];
-        ssize_t got = read(pipeFds[0], buffer, sizeof(buffer));
-        if (got <= 0) break;
-        output.append(buffer, static_cast<std::size_t>(got));
-    }
-    close(pipeFds[0]);
-
     int status = 0;
-    if (result.timedOut) {
-        // One grace period, then the hammer. The group is already signalled.
-        for (int tick = 0; tick < 30; tick++) {
-            if (waitpid(child, &status, WNOHANG) == child) break;
-            usleep(500 * 1000);
+    bool statusKnown = false;
+    bool childExited = false;
+    bool outputEof = false;
+    bool ioFailed = false;
+    auto drainOutput = [&]() -> bool {
+        char buffer[4096];
+        for (;;) {
+            // A continuously-writing child must not keep this drain loop
+            // alive past the same absolute deadline used by poll/waitid.
+            if (std::chrono::steady_clock::now() >= deadline) {
+                result.timedOut = true;
+                return false;
+            }
+            ssize_t got = read(outputRead.get(), buffer, sizeof(buffer));
+            if (got > 0) {
+                output.append(buffer, static_cast<std::size_t>(got));
+                continue;
+            }
+            if (got == 0) {
+                outputEof = true;
+                return true;
+            }
+            if (errno == EINTR) continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) return true;
+            result.failure = "read failed while collecting sby adapter output";
+            ioFailed = true;
+            return false;
         }
-        killpg(child, SIGKILL);
-        waitpid(child, &status, 0);
-    } else {
-        waitpid(child, &status, 0);
+    };
+
+    try {
+        for (;;) {
+            if (std::chrono::steady_clock::now() >= deadline) {
+                result.timedOut = true;
+                break;
+            }
+
+            siginfo_t info {};
+            int waited = waitid(P_PID, static_cast<id_t>(child), &info,
+                                WEXITED | WNOHANG | WNOWAIT);
+            if (waited < 0) {
+                if (errno == EINTR) continue;
+                if (errno == ECHILD) {
+                    life.loseOwnership();
+                    result.failure = "waitid reports the sby child was already reaped";
+                } else {
+                    result.failure = "waitid failed while waiting for the sby adapter";
+                }
+                ioFailed = true;
+                break;
+            }
+            childExited = info.si_pid == child;
+            if (childExited) {
+                // Drain all bytes already written before terminating any
+                // successful adapter's remaining descendants.
+                if (!drainOutput()) break;
+                if (life.leaderOwned()) {
+                    std::string cleanupError;
+                    const bool cleaned = life.cleanup(&status, &cleanupError);
+                    statusKnown = cleaned || !life.leaderOwned();
+                    if (!cleaned) {
+                        result.failure = "cannot clean the sby adapter session: " + cleanupError;
+                        ioFailed = true;
+                    }
+                    if (!ioFailed && !drainOutput()) ioFailed = true;
+                }
+                break;
+            }
+
+            if (outputEof) {
+                // EOF does not prove the leader exited. Wait briefly on the
+                // same absolute deadline rather than spinning.
+                poll(nullptr, 0, std::min(remainingMs(), 20));
+                continue;
+            }
+            struct pollfd waiting {outputRead.get(),
+                                   POLLIN | POLLHUP | POLLERR, 0};
+            int ready = poll(&waiting, 1, remainingMs());
+            if (ready < 0 && errno == EINTR) continue;
+            if (ready < 0 || (ready > 0 && (waiting.revents & POLLNVAL))) {
+                result.failure = "poll failed while reading the sby adapter";
+                ioFailed = true;
+                break;
+            }
+            if (ready > 0 && !drainOutput()) break;
+        }
+    } catch (const std::exception&) {
+        result.failure = "exception while collecting sby adapter output";
+        ioFailed = true;
+    } catch (...) {
+        result.failure = "unknown exception while collecting sby adapter output";
+        ioFailed = true;
     }
+
+    if (result.timedOut || ioFailed) {
+        // The guard keeps the leader unreaped until this owned group has been
+        // signalled. If waitid returned ECHILD, loseOwnership() prevents any
+        // signal using a PID/PGID that could already have been reused.
+        if (life.leaderOwned()) {
+            std::string cleanupError;
+            const bool cleaned = life.cleanup(&status, &cleanupError);
+            statusKnown = cleaned || !life.leaderOwned();
+            if (!cleaned) {
+                try {
+                    if (result.failure.empty())
+                        result.failure = "cannot clean the sby adapter session: " + cleanupError;
+                    else
+                        result.failure += "; cleanup failed: " + cleanupError;
+                } catch (...) {}
+            }
+        }
+    }
+    outputRead.closeNow();
 
     result.ran = true;
-    result.exitStatus = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    result.exitStatus = statusKnown && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 
-    std::istringstream lines(output);
-    std::string line;
-    while (std::getline(lines, line)) {
-        auto tab = line.find('\t');
-        if (tab == std::string::npos) continue;
-        result.fields[line.substr(0, tab)] = unescapeField(line.substr(tab + 1));
+    try {
+        std::istringstream lines(output);
+        std::string line;
+        while (std::getline(lines, line)) {
+            auto tab = line.find('\t');
+            if (tab == std::string::npos) continue;
+            result.fields[line.substr(0, tab)] = unescapeField(line.substr(tab + 1));
+        }
+    } catch (...) {
+        if (result.failure.empty())
+            result.failure = "exception while parsing sby adapter output";
     }
 
-    if (result.timedOut)
-        result.failure = "the sby adapter did not return within its deadline";
-    else if (result.exitStatus != 0)
+    if (result.timedOut) {
+        if (result.failure.empty())
+            result.failure = "the sby adapter did not return within its deadline";
+        else if (result.failure.find("deadline") == std::string::npos)
+            result.failure += "; adapter deadline exceeded";
+    }
+    else if (result.failure.empty() && result.exitStatus != 0)
         result.failure = "the sby adapter exited " +
                          std::to_string(result.exitStatus);
-    else if (result.fields.find("sby_verdict") == result.fields.end())
+    else if (result.failure.empty() &&
+             result.fields.find("sby_verdict") == result.fields.end())
         result.failure = "the sby adapter answered nothing";
     return result;
 }
@@ -489,6 +848,8 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                 << (options.systemVerilog ? "true" : "false") << ",\n"
                 << "  \"wall_limit_s\": "
                 << static_cast<long>(options.wallLimitSeconds) << ",\n"
+                << "  \"process_supervised\": true,\n"
+                << "  \"cleanup_margin_s\": 30,\n"
                 << "  \"address_space_bytes\": "
                 << static_cast<long long>(options.memoryGb * 1024.0 * 1024.0 *
                                           1024.0)

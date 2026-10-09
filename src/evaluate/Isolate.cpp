@@ -2,236 +2,235 @@
 
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
-
+#include <fcntl.h>
+#include <poll.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 namespace veval {
 namespace evaluate {
-
 namespace {
-
 using Clock = std::chrono::steady_clock;
-
+// This is an answer-transport bound, never a proof/solver bound. Oversized
+// receipts are errors; they must never preserve a partially decoded verdict.
+constexpr std::size_t maxPayload = 64u * 1024u * 1024u;
 double since(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
 }
-
-// The child's answer, as bytes: verdict, elaboration time, whether a
-// synthesis don't-care could have decided it, then length-prefixed strings
-// and the two N7 assumption-name lists. Fixed layout rather than any
-// serialisation library, because the only reader is forty lines below the
-// only writer.
-void writeResult(int fd, const Work& work) {
-    auto verdict = static_cast<std::int32_t>(work.verdict);
-    double elaboration = work.elaborationSeconds;
-    auto independent = static_cast<std::int32_t>(work.completionIndependent);
-    auto length = static_cast<std::uint32_t>(work.detail.size());
-    auto taintLength = static_cast<std::uint32_t>(work.completionTaint.size());
-    auto inForceCount =
-        static_cast<std::uint32_t>(work.assumptionsInForce.size());
-    auto droppedCount =
-        static_cast<std::uint32_t>(work.assumptionsDropped.size());
-
+enum class WriteStatus { Complete, Oversized, Failed };
+WriteStatus writeResult(int fd, const Work& work) {
+    std::size_t bytes = 32;
+    auto fits = [&](std::size_t size) {
+        if (size > std::numeric_limits<std::uint32_t>::max() || size > maxPayload - bytes) return false;
+        bytes += size;
+        return true;
+    };
+    if (!fits(work.detail.size()) || !fits(work.completionTaint.size()) ||
+        work.assumptionsInForce.size() > std::numeric_limits<std::uint32_t>::max() ||
+        work.assumptionsDropped.size() > std::numeric_limits<std::uint32_t>::max()) return WriteStatus::Oversized;
+    for (const auto* names : {&work.assumptionsInForce, &work.assumptionsDropped})
+        for (const auto& name : *names) if (!fits(sizeof(std::uint32_t)) || !fits(name.size())) return WriteStatus::Oversized;
     auto writeAll = [fd](const void* data, std::size_t size) {
         const char* p = static_cast<const char*>(data);
-        while (size > 0) {
-            auto written = ::write(fd, p, size);
-            if (written <= 0) {
-                if (errno == EINTR) continue;
-                return;
-            }
-            p += written;
-            size -= static_cast<std::size_t>(written);
-        }
-    };
-
-    writeAll(&verdict, sizeof verdict);
-    writeAll(&elaboration, sizeof elaboration);
-    writeAll(&independent, sizeof independent);
-    writeAll(&length, sizeof length);
-    writeAll(&taintLength, sizeof taintLength);
-    writeAll(&inForceCount, sizeof inForceCount);
-    writeAll(&droppedCount, sizeof droppedCount);
-    writeAll(work.detail.data(), work.detail.size());
-    writeAll(work.completionTaint.data(), work.completionTaint.size());
-    auto writeNames = [&](const std::vector<std::string>& names) {
-        for (const auto& name : names) {
-            auto nameLength = static_cast<std::uint32_t>(name.size());
-            writeAll(&nameLength, sizeof nameLength);
-            writeAll(name.data(), name.size());
-        }
-    };
-    writeNames(work.assumptionsInForce);
-    writeNames(work.assumptionsDropped);
-}
-
-// Everything the child wrote, up to end of file.
-std::string readAll(int fd) {
-    std::string out;
-    char buffer[4096];
-    while (true) {
-        auto got = ::read(fd, buffer, sizeof buffer);
-        if (got > 0) {
-            out.append(buffer, static_cast<std::size_t>(got));
-        } else if (got == 0) {
-            break;
-        } else if (errno != EINTR) {
-            break;
-        }
-    }
-    return out;
-}
-
-}  // namespace
-
-IsolatedResult isolate(const std::function<Work()>& work,
-                       double timeoutSeconds, long memoryLimitKb) {
-    IsolatedResult result;
-    auto started = Clock::now();
-
-    int pipes[2];
-    if (::pipe(pipes) != 0) {
-        result.detail = std::string("pipe: ") + std::strerror(errno);
-        return result;
-    }
-
-    auto pid = ::fork();
-
-    if (pid < 0) {
-        ::close(pipes[0]);
-        ::close(pipes[1]);
-        result.detail = std::string("fork: ") + std::strerror(errno);
-        return result;
-    }
-
-    if (pid == 0) {
-        // Child. _exit rather than exit: the parent's iostream buffers were
-        // duplicated by fork and flushing them here would print everything
-        // the parent has already queued a second time.
-        ::close(pipes[0]);
-        if (memoryLimitKb > 0) {
-            struct rlimit cap;
-            cap.rlim_cur = cap.rlim_max =
-                static_cast<rlim_t>(memoryLimitKb) * 1024;
-            ::setrlimit(RLIMIT_AS, &cap);
-        }
-        Work computed;
-        try {
-            computed = work();
-        } catch (...) {
-            computed.verdict = prove::Verdict::Error;
-            computed.detail = "the attempt threw out of the isolate";
-        }
-        writeResult(pipes[1], computed);
-        ::close(pipes[1]);
-        ::_exit(0);
-    }
-
-    // Parent.
-    ::close(pipes[1]);
-
-    // Poll rather than block, so the timeout does not need a signal handler
-    // racing with waitpid. The interval is short enough to be invisible next
-    // to any attempt worth measuring and long enough not to spin.
-    int status = 0;
-    rusage usage{};
-    bool exited = false;
-
-    while (true) {
-        auto got = ::wait4(pid, &status, WNOHANG, &usage);
-        if (got == pid) {
-            exited = true;
-            break;
-        }
-        if (got < 0 && errno != EINTR) break;
-
-        if (timeoutSeconds > 0 && since(started) > timeoutSeconds) {
-            ::kill(pid, SIGKILL);
-            ::wait4(pid, &status, 0, &usage);
-            result.timedOut = true;
-            exited = true;
-            break;
-        }
-
-        ::usleep(2000);
-    }
-
-    auto payload = readAll(pipes[0]);
-    ::close(pipes[0]);
-
-    result.seconds = since(started);
-    result.peakRssKb = usage.ru_maxrss;
-
-    if (result.timedOut) {
-        result.verdict = prove::Verdict::Timeout;
-        result.detail = "killed after " + std::to_string(timeoutSeconds) + "s";
-        return result;
-    }
-
-    constexpr std::size_t header = sizeof(std::int32_t) + sizeof(double) +
-                                   sizeof(std::int32_t) +
-                                   sizeof(std::uint32_t) * 4;
-
-    if (payload.size() < header) {
-        // The child died without answering -- an abort() inside the engine,
-        // or the kernel's OOM killer. Both are results, not crashes of ours.
-        result.verdict = prove::Verdict::Error;
-        if (exited && WIFSIGNALED(status))
-            result.detail = std::string("the attempt died on signal ") +
-                            std::to_string(WTERMSIG(status));
-        else
-            result.detail = "the attempt produced no answer";
-        return result;
-    }
-
-    std::int32_t verdict = 0, independent = 1;
-    double elaboration = 0;
-    std::uint32_t length = 0, taintLength = 0, inForceCount = 0,
-                  droppedCount = 0;
-    std::size_t at = 0;
-    auto take = [&](void* into, std::size_t size) {
-        std::memcpy(into, payload.data() + at, size);
-        at += size;
-    };
-    take(&verdict, sizeof verdict);
-    take(&elaboration, sizeof elaboration);
-    take(&independent, sizeof independent);
-    take(&length, sizeof length);
-    take(&taintLength, sizeof taintLength);
-    take(&inForceCount, sizeof inForceCount);
-    take(&droppedCount, sizeof droppedCount);
-
-    result.verdict = static_cast<prove::Verdict>(verdict);
-    result.elaborationSeconds = elaboration;
-    result.completionIndependent = independent != 0;
-    if (payload.size() < at + length + taintLength) return result;
-    result.detail.assign(payload, at, length);
-    at += length;
-    result.completionTaint.assign(payload, at, taintLength);
-    at += taintLength;
-    auto takeNames = [&](std::uint32_t count, std::vector<std::string>& names) {
-        for (std::uint32_t i = 0; i < count; i++) {
-            if (payload.size() < at + sizeof(std::uint32_t)) return false;
-            std::uint32_t nameLength = 0;
-            take(&nameLength, sizeof nameLength);
-            if (payload.size() < at + nameLength) return false;
-            names.emplace_back(payload, at, nameLength);
-            at += nameLength;
+        while (size) {
+            const auto written = ::write(fd, p, size);
+            if (written < 0 && errno == EINTR) continue;
+            if (written <= 0) return false;
+            p += written; size -= static_cast<std::size_t>(written);
         }
         return true;
     };
-    if (!takeNames(inForceCount, result.assumptionsInForce)) return result;
-    takeNames(droppedCount, result.assumptionsDropped);
+    const auto verdict = static_cast<std::int32_t>(work.verdict);
+    const auto independent = static_cast<std::int32_t>(work.completionIndependent);
+    const auto length = static_cast<std::uint32_t>(work.detail.size());
+    const auto taintLength = static_cast<std::uint32_t>(work.completionTaint.size());
+    const auto inForce = static_cast<std::uint32_t>(work.assumptionsInForce.size());
+    const auto dropped = static_cast<std::uint32_t>(work.assumptionsDropped.size());
+    if (!writeAll(&verdict, sizeof verdict) || !writeAll(&work.elaborationSeconds, sizeof work.elaborationSeconds) ||
+        !writeAll(&independent, sizeof independent) || !writeAll(&length, sizeof length) ||
+        !writeAll(&taintLength, sizeof taintLength) || !writeAll(&inForce, sizeof inForce) ||
+        !writeAll(&dropped, sizeof dropped) || !writeAll(work.detail.data(), work.detail.size()) ||
+        !writeAll(work.completionTaint.data(), work.completionTaint.size())) return WriteStatus::Failed;
+    for (const auto* names : {&work.assumptionsInForce, &work.assumptionsDropped})
+        for (const auto& name : *names) {
+            const auto size = static_cast<std::uint32_t>(name.size());
+            if (!writeAll(&size, sizeof size) || !writeAll(name.data(), name.size())) return WriteStatus::Failed;
+        }
+    return WriteStatus::Complete;
+}
+bool decode(const std::string& payload, Work& answer) {
+    std::size_t pos = 0;
+    auto take = [&](void* into, std::size_t size) {
+        if (size > payload.size() - pos) return false;
+        std::memcpy(into, payload.data() + pos, size); pos += size; return true;
+    };
+    std::int32_t verdict, independent;
+    double elapsed;
+    std::uint32_t length, taint, inForce, dropped;
+    if (!take(&verdict, sizeof verdict) || !take(&elapsed, sizeof elapsed) ||
+        !take(&independent, sizeof independent) || !take(&length, sizeof length) ||
+        !take(&taint, sizeof taint) || !take(&inForce, sizeof inForce) || !take(&dropped, sizeof dropped)) return false;
+    if (verdict < static_cast<std::int32_t>(prove::Verdict::Proved) ||
+        verdict > static_cast<std::int32_t>(prove::Verdict::Error) ||
+        (independent != 0 && independent != 1) || !std::isfinite(elapsed) || elapsed < 0) return false;
+    auto text = [&](std::uint32_t size, std::string& into) {
+        if (size > payload.size() - pos) return false;
+        into.assign(payload, pos, size); pos += size; return true;
+    };
+    if (!text(length, answer.detail) || !text(taint, answer.completionTaint)) return false;
+    auto names = [&](std::uint32_t count, std::vector<std::string>& into) {
+        if (count > (payload.size() - pos) / sizeof(std::uint32_t)) return false;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            std::uint32_t size; std::string name;
+            if (!take(&size, sizeof size) || !text(size, name)) return false;
+            into.push_back(std::move(name));
+        }
+        return true;
+    };
+    if (!names(inForce, answer.assumptionsInForce) || !names(dropped, answer.assumptionsDropped) || pos != payload.size()) return false;
+    // Commit the verdict only after the complete, exact frame is validated.
+    answer.verdict = static_cast<prove::Verdict>(verdict);
+    answer.elaborationSeconds = elapsed;
+    answer.completionIndependent = independent != 0;
+    return true;
+}
+} // namespace
 
+IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds, long memoryLimitKb) {
+    IsolatedResult result;
+    const auto started = Clock::now();
+    int pipes[2];
+    if (::pipe(pipes) != 0) { result.detail = std::string("pipe: ") + std::strerror(errno); return result; }
+    const auto flags = ::fcntl(pipes[0], F_GETFL);
+    if (flags < 0 || ::fcntl(pipes[0], F_SETFL, flags | O_NONBLOCK) < 0) {
+        result.detail = std::string("nonblocking pipe: ") + std::strerror(errno);
+        ::close(pipes[0]); ::close(pipes[1]); return result;
+    }
+    const auto pid = ::fork();
+    if (pid < 0) {
+        ::close(pipes[0]); ::close(pipes[1]); result.detail = std::string("fork: ") + std::strerror(errno); return result;
+    }
+    if (pid == 0) {
+        // Keep the inherited process group so an outer watchdog owns the whole
+        // attempt. _exit also avoids flushing fork-duplicated parent buffers.
+        ::close(pipes[0]);
+        try {
+            Work computed;
+            bool limited = true;
+            if (memoryLimitKb > 0) {
+                if (static_cast<unsigned long long>(memoryLimitKb) > std::numeric_limits<rlim_t>::max() / 1024u) {
+                    limited = false; computed.detail = "RLIMIT_AS cap overflow";
+                } else {
+                    const rlim_t bytes = static_cast<rlim_t>(memoryLimitKb) * 1024u;
+                    const rlimit cap{bytes, bytes};
+                    if (::setrlimit(RLIMIT_AS, &cap) != 0) {
+                        limited = false; computed.detail = std::string("RLIMIT_AS: ") + std::strerror(errno);
+                    }
+                }
+            }
+            if (limited) {
+                try { computed = work(); }
+                catch (...) { computed.verdict = prove::Verdict::Error; computed.detail = "the attempt threw out of the isolate"; }
+            }
+            auto written = writeResult(pipes[1], computed);
+            if (written == WriteStatus::Oversized) {
+                // Size validation precedes any write, so this error is a clean
+                // frame, not a truncation of an otherwise successful verdict.
+                Work failed;
+                failed.detail = "isolate answer exceeds 64 MiB transport limit";
+                written = writeResult(pipes[1], failed);
+            }
+            ::close(pipes[1]); ::_exit(written == WriteStatus::Complete ? 0 : 1);
+        } catch (...) { ::close(pipes[1]); ::_exit(1); }
+    }
+    ::close(pipes[1]);
+    int status = 0;
+    rusage usage{};
+    bool exited = false, eof = false, ownsChild = true;
+    std::string payload, failure;
+    // Drain while the child runs. Waiting first deadlocks when its serialized
+    // answer is larger than the pipe; a deadline must also cover serialization.
+    while (!exited && failure.empty()) {
+        try {
+            char buffer[16384];
+            while (!eof) {
+                if (timeoutSeconds > 0 && since(started) >= timeoutSeconds) break;
+                const auto n = ::read(pipes[0], buffer, sizeof buffer);
+                if (n > 0) {
+                    if (static_cast<std::size_t>(n) > maxPayload - payload.size()) { failure = "isolate answer exceeds 64 MiB transport limit"; break; }
+                    payload.append(buffer, static_cast<std::size_t>(n));
+                } else if (n == 0) { eof = true; break; }
+                else if (errno == EINTR) continue;
+                else if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+                else { failure = std::string("isolate answer read: ") + std::strerror(errno); break; }
+            }
+        } catch (...) { failure = "cannot buffer isolate answer"; }
+        const auto got = ::wait4(pid, &status, WNOHANG, &usage);
+        if (got == pid) {
+            exited = true;
+            if (timeoutSeconds > 0 && since(started) >= timeoutSeconds) result.timedOut = true;
+            break;
+        }
+        if (got < 0 && errno != EINTR) {
+            if (errno == ECHILD) ownsChild = false;
+            failure = std::string("wait4: ") + std::strerror(errno); break;
+        }
+        if (timeoutSeconds > 0 && since(started) >= timeoutSeconds) { result.timedOut = true; break; }
+        if (!failure.empty()) break;
+        pollfd fd{pipes[0], static_cast<short>(POLLIN | POLLHUP), 0};
+        // Once EOF arrives, do not spin on persistent POLLHUP while work exits.
+        const auto ready = ::poll(eof ? nullptr : &fd, eof ? 0 : 1, 2);
+        if (ready < 0 && errno != EINTR) failure = std::string("poll: ") + std::strerror(errno);
+    }
+    if (!exited && ownsChild && (result.timedOut || !failure.empty())) {
+        ::kill(pid, SIGKILL);
+        pid_t got;
+        do { got = ::wait4(pid, &status, 0, &usage); } while (got < 0 && errno == EINTR);
+        exited = got == pid;
+    }
+    // Reaping the direct writer means all its bytes are already in the pipe.
+    // Do not wait for EOF from an inherited grandchild descriptor.
+    if (exited && !result.timedOut && failure.empty()) {
+        try {
+            char buffer[16384];
+            while (true) {
+                const auto n = ::read(pipes[0], buffer, sizeof buffer);
+                if (n > 0) {
+                    if (static_cast<std::size_t>(n) > maxPayload - payload.size()) { failure = "isolate answer exceeds 64 MiB transport limit"; break; }
+                    payload.append(buffer, static_cast<std::size_t>(n));
+                } else if (n < 0 && errno == EINTR) continue;
+                else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) { failure = std::string("isolate answer read: ") + std::strerror(errno); break; }
+                else break;
+            }
+        } catch (...) { failure = "cannot buffer isolate answer"; }
+    }
+    ::close(pipes[0]);
+    result.seconds = since(started); result.peakRssKb = usage.ru_maxrss;
+    if (result.timedOut) { result.verdict = prove::Verdict::Timeout; result.detail = "killed after " + std::to_string(timeoutSeconds) + "s"; return result; }
+    if (!failure.empty()) { result.detail = failure; return result; }
+    if (!exited || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        result.detail = exited && WIFSIGNALED(status) ? "the attempt died on signal " + std::to_string(WTERMSIG(status)) : "the attempt exited without a complete answer";
+        return result;
+    }
+    Work answer;
+    try {
+        if (!decode(payload, answer)) { result.detail = "the attempt produced a malformed or truncated answer"; return result; }
+    } catch (...) { result.detail = "cannot decode isolate answer"; return result; }
+    result.verdict = answer.verdict; result.detail = std::move(answer.detail);
+    result.elaborationSeconds = answer.elaborationSeconds;
+    result.completionIndependent = answer.completionIndependent;
+    result.completionTaint = std::move(answer.completionTaint);
+    result.assumptionsInForce = std::move(answer.assumptionsInForce);
+    result.assumptionsDropped = std::move(answer.assumptionsDropped);
     return result;
 }
-
-}  // namespace evaluate
-}  // namespace veval
+} // namespace evaluate
+} // namespace veval

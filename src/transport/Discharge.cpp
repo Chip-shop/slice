@@ -1,3 +1,4 @@
+#include "../util/JsonEscape.h"
 #include "Discharge.h"
 
 #include "../symbolic/SymbolicEvaluator.h"
@@ -14,22 +15,9 @@ namespace transport {
 
 namespace {
 
-// The same escape every JSON writer in this directory uses: quotes and
-// backslashes escaped, newlines spelt, control characters dropped. Local
-// rather than shared because a writer that cannot escape its own strings
-// should not compile, and one copy per file is cheaper than a header.
+// Use the shared JSON string-content encoder at the writer boundary.
 std::string escape(const std::string& text) {
-    std::string result;
-    result.reserve(text.size() + 8);
-    for (char ch : text) {
-        if (ch == '"' || ch == '\\')
-            result += '\\', result += ch;
-        else if (ch == '\n')
-            result += "\\n";
-        else if (static_cast<unsigned char>(ch) >= 0x20)
-            result += ch;
-    }
-    return result;
+    return veval::util::jsonEscape(text);
 }
 
 // The four classifications and the three tiers, spelt once. Every reader of

@@ -1,3 +1,4 @@
+#include "../util/JsonEscape.h"
 #include "BuechiMonitor.h"
 
 #include "../frontend/ElaboratedDesign.h"
@@ -35,17 +36,7 @@ std::string asString(const exprt& expr) {
 }
 
 std::string escape(const std::string& s) {
-    std::string result;
-    result.reserve(s.size() + 8);
-    for (char ch : s) {
-        if (ch == '"' || ch == '\\')
-            result += '\\', result += ch;
-        else if (ch == '\n')
-            result += "\\n";
-        else if (static_cast<unsigned char>(ch) >= 0x20)
-            result += ch;
-    }
-    return result;
+    return veval::util::jsonEscape(s);
 }
 
 // Collects design symbols, skipping the automaton's own state variable and

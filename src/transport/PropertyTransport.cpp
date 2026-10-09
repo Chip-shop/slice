@@ -1,3 +1,4 @@
+#include "../util/JsonEscape.h"
 #include "PropertyTransport.h"
 #include "../profile/GenerationProfile.h"
 #include "PackedBits.h"
@@ -227,17 +228,7 @@ std::string display(const irep_idt& identifier) {
 }
 
 std::string escape(const std::string& s) {
-    std::string result;
-    result.reserve(s.size() + 8);
-    for (char ch : s) {
-        if (ch == '"' || ch == '\\')
-            result += '\\', result += ch;
-        else if (ch == '\n')
-            result += "\\n";
-        else if (static_cast<unsigned char>(ch) >= 0x20)
-            result += ch;
-    }
-    return result;
+    return veval::util::jsonEscape(s);
 }
 
 // The inverse of sigma, as far as it exists.

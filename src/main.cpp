@@ -4,6 +4,8 @@
 // frontend/ and transport/, and print. Anything worth testing lives in those
 // directories, not here.
 
+#include "util/JsonEscape.h"
+#include "util/AtomicOutput.h"
 #include "Config.h"
 #include "qualify/Export.h"
 #include "profile/GenerationProfile.h"
@@ -971,13 +973,7 @@ std::string boundarySpecPath(const veval::frontend::ElaborateOptions& options) {
 }
 
 std::string jsonEscape(const std::string& text) {
-    std::string escaped;
-    for (char ch : text) {
-        if (ch == '\\' || ch == '"') escaped += '\\';
-        if (ch == '\n') escaped += "\\n";
-        else escaped += ch;
-    }
-    return escaped;
+    return veval::util::jsonEscape(text);
 }
 
 std::string shellQuote(const std::string& text) {
@@ -1876,8 +1872,9 @@ int runTransport(const Invocation& invocation) {
 
         if (invocation.coverAntecedent) {
             if (!coverPath.empty()) {
-                std::ofstream file(coverPath);
-                veval::prove::writeVerdicts(fresh, file);
+                veval::util::writeAtomic(coverPath, [&](std::ostream& file) {
+                    veval::prove::writeVerdicts(fresh, file);
+                });
                 std::cerr << "wrote " << fresh.size()
                           << " antecedent-cover result(s) to " << coverPath
                           << "\n";
@@ -1982,8 +1979,9 @@ int runTransport(const Invocation& invocation) {
     if (invocation.prove && !verdictsPath.empty() &&
         !invocation.coverAntecedent) {
         std::filesystem::create_directories(invocation.logDir);
-        std::ofstream file(verdictsPath);
-        veval::prove::writeVerdicts(verdicts, file);
+        veval::util::writeAtomic(verdictsPath, [&](std::ostream& file) {
+            veval::prove::writeVerdicts(verdicts, file);
+        });
         std::cerr << "wrote " << verdicts.size() << " verdict(s) to "
                   << verdictsPath << "\n";
     }

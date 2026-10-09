@@ -1,3 +1,4 @@
+#include "../util/JsonEscape.h"
 #include "Evaluation.h"
 
 #include "../automaton/BuechiMonitor.h"
@@ -54,7 +55,7 @@ Attempt decide(const frontend::ElaborateOptions& options,
             }
             return work;
         },
-        timeoutSeconds);
+        timeoutSeconds, memoryLimitKb);
 
     Attempt attempt;
     attempt.attempted = true;
@@ -86,22 +87,7 @@ bool held(const Attempt& attempt) {
 }
 
 std::string escape(const std::string& text) {
-    std::string out;
-    out.reserve(text.size() + 8);
-    for (char c : text) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (static_cast<unsigned char>(c) < 0x20)
-                    out += ' ';
-                else
-                    out += c;
-        }
-    }
-    return out;
+    return veval::util::jsonEscape(text);
 }
 
 void writeAttempt(std::ostream& out, const char* name, const Attempt& a) {

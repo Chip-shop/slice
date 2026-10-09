@@ -1,3 +1,4 @@
+#include "../util/JsonEscape.h"
 #include "SymbolicEvaluator.h"
 #include "../profile/GenerationProfile.h"
 
@@ -57,15 +58,7 @@ std::string trim(const std::string& text) {
 }
 
 std::string jsonEscape(const std::string& text) {
-    std::string escaped;
-    for (char ch : text) {
-        if (ch == '\\' || ch == '"') escaped += '\\';
-        if (ch == '\n') escaped += "\\n";
-        else if (ch == '\r') escaped += "\\r";
-        else if (ch == '\t') escaped += "\\t";
-        else escaped += ch;
-    }
-    return escaped;
+    return veval::util::jsonEscape(text);
 }
 
 std::string shellQuote(const std::string& text) {

@@ -1,3 +1,4 @@
+#include "../util/JsonEscape.h"
 #include "ProductProof.h"
 
 #include "Environment.h"
@@ -651,16 +652,7 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
 namespace {
 
 std::string escape(const std::string& text) {
-    std::string out;
-    for (char ch : text) {
-        if (ch == '"' || ch == '\\') out += '\\';
-        if (ch == '\n') {
-            out += "\\n";
-            continue;
-        }
-        out += ch;
-    }
-    return out;
+    return veval::util::jsonEscape(text);
 }
 
 // The value of `"<field>": "..."' inside one object, or nothing.

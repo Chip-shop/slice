@@ -176,6 +176,43 @@ target_include_directories(field_query_probe PRIVATE ${VEVAL_SRC})
 
 # --- tests ------------------------------------------------------------------
 enable_testing()
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_executable(sby_process_lifecycle_check test/tools/sby_process_lifecycle_check.cpp)
+target_link_libraries(sby_process_lifecycle_check PRIVATE veval_prove)
+add_test(NAME sby_process_lifecycle COMMAND sby_process_lifecycle_check)
+add_test(NAME sby_process_supervision COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sby_process_supervision_check.py)
+
+add_executable(test_json_escape test/TestJsonEscape.cpp)
+target_include_directories(test_json_escape PRIVATE ${VEVAL_SRC})
+add_test(NAME json_escape COMMAND test_json_escape)
+add_test(NAME json_escape_roundtrip COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/json_escape_check.py $<TARGET_FILE:test_json_escape>)
+
+add_executable(test_isolate test/TestIsolate.cpp ${VEVAL_SRC}/evaluate/Isolate.cpp)
+target_include_directories(test_isolate PRIVATE ${VEVAL_SRC} ${EBMC_SRC} ${CBMC_SRC})
+target_compile_definitions(test_isolate PRIVATE "LOCAL_IREP_IDS=<hw_cbmc_irep_ids.h>")
+target_link_libraries(test_isolate PRIVATE ${CBMC_SRC}/util/util.a ${CBMC_SRC}/big-int/big-int.a)
+add_test(NAME isolate COMMAND test_isolate)
+
+add_executable(test_process_group test/TestProcessGroup.cpp)
+target_include_directories(test_process_group PRIVATE ${VEVAL_SRC})
+add_test(NAME process_group COMMAND test_process_group)
+add_executable(test_process_session test/TestProcessSession.cpp)
+target_include_directories(test_process_session PRIVATE ${VEVAL_SRC})
+add_test(NAME process_session COMMAND test_process_session)
+
+add_executable(test_group_receipt test/TestGroupReceipt.cpp)
+target_include_directories(test_group_receipt PRIVATE ${VEVAL_SRC})
+add_test(NAME group_receipt COMMAND test_group_receipt)
+
+add_executable(test_atomic_output test/TestAtomicOutput.cpp)
+target_include_directories(test_atomic_output PRIVATE ${VEVAL_SRC})
+add_test(NAME atomic_output COMMAND test_atomic_output)
+set_tests_properties(sby_process_lifecycle sby_process_supervision json_escape
+    json_escape_roundtrip isolate process_group process_session group_receipt atomic_output
+    PROPERTIES TIMEOUT 20)
+
 add_test(NAME qualification COMMAND test_qualification
     ${CMAKE_CURRENT_SOURCE_DIR}/test/qualify $<TARGET_FILE:consflow_qualify>)
 

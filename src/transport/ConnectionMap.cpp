@@ -1,3 +1,4 @@
+#include "../util/JsonEscape.h"
 #include "ConnectionMap.h"
 
 #include "../frontend/ElaboratedDesign.h"
@@ -128,33 +129,7 @@ std::string asString(const exprt& expr) {
 }
 
 std::string escape(const std::string& s) {
-    std::string result;
-    result.reserve(s.size() + 8);
-    for (char ch : s) {
-        switch (ch) {
-            case '"':
-                result += "\\\"";
-                break;
-            case '\\':
-                result += "\\\\";
-                break;
-            case '\n':
-                result += "\\n";
-                break;
-            case '\t':
-                result += "\\t";
-                break;
-            default:
-                if (static_cast<unsigned char>(ch) < 0x20) {
-                    char buffer[8];
-                    std::snprintf(buffer, sizeof(buffer), "\\u%04x", ch);
-                    result += buffer;
-                } else {
-                    result += ch;
-                }
-        }
-    }
-    return result;
+    return veval::util::jsonEscape(s);
 }
 
 }  // namespace

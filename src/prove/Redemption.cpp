@@ -1,3 +1,5 @@
+#include "../util/JsonEscape.h"
+#include "../util/ProcessGroup.h"
 #include "Redemption.h"
 
 #include "Environment.h"
@@ -204,15 +206,7 @@ std::vector<std::string> unpackNames(const std::string& text) {
 }
 
 std::string jsonEscape(const std::string& text) {
-    std::string out;
-    for (char ch : text) {
-        if (ch == '"' || ch == '\\') { out += '\\'; out += ch; }
-        else if (ch == '\n') out += "\\n";
-        else if (ch == '\t') out += "\\t";
-        else if (static_cast<unsigned char>(ch) < 0x20) out += ' ';
-        else out += ch;
-    }
-    return out;
+    return veval::util::jsonEscape(text);
 }
 
 double nowEpoch() {
@@ -317,7 +311,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
         sharedCapGb = std::min(200.0, availableMemoryGb() - 30.0);
         if (sharedCapGb < 1) sharedCapGb = 1;
     }
-    const long sharedCapKb = static_cast<long>(sharedCapGb * 1024 * 1024);
+    const long sharedCapKb = util::groupMemoryKb(sharedCapGb);
     progress << "redemption budgets: context cap " << sharedCapGb
              << "G (RLIMIT_AS, group and every attempt), "
              << options.base.timeoutSeconds << "s per obligation, BMC scout "
@@ -468,17 +462,20 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
 
         progress.flush();
         auto pid = ::fork();
+        const int forkError = errno;
 
         if (pid == 0) {
+            if (::setpgid(0, 0) < 0) ::_exit(126);
             // The group process: one elaboration, RLIMIT_AS at the context
             // cap. Grandchildren inherit the address space and the limit.
-            if (sharedCapKb > 0) {
-                struct rlimit cap;
-                cap.rlim_cur = cap.rlim_max =
-                    static_cast<rlim_t>(sharedCapKb) * 1024;
-                ::setrlimit(RLIMIT_AS, &cap);
-            }
             std::ofstream results(resultsPath);
+            if (!results) ::_exit(125);
+            const auto capFailure = util::applyGroupMemoryLimit(sharedCapKb);
+            if (!capFailure.empty()) {
+                results << "GROUPFAIL\t" << escapeLine(capFailure) << "\n";
+                results.flush();
+                ::_exit(126);
+            }
             try {
                 const auto elabStarted = std::chrono::steady_clock::now();
                 auto child =
@@ -831,23 +828,14 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
         };
 
         if (pid > 0) {
-            while (true) {
-                auto got = ::waitpid(pid, &status, WNOHANG);
-                drainResults();
-                if (got == pid) break;
-                if (got < 0 && errno != EINTR) break;
-                const auto elapsed =
-                    std::chrono::duration<double>(
-                        std::chrono::steady_clock::now() - startedGroup)
-                        .count();
-                if (elapsed > groupBudget) {
-                    ::kill(pid, SIGKILL);
-                    ::waitpid(pid, &status, 0);
-                    killedGroup = true;
-                    break;
-                }
-                ::usleep(200000);
-            }
+            const auto waited = util::waitForProcessGroup(
+                pid, startedGroup +
+                    std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                        std::chrono::duration<double>(groupBudget)),
+                std::chrono::milliseconds(200), drainResults);
+            status = waited.status;
+            killedGroup = waited.timedOut;
+            if (!waited.error.empty()) groupFailure = waited.error;
             drainResults();
         }
         if (results.is_open()) results.close();
@@ -889,7 +877,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                               "G -- " + groupFailure
                         : groupFailure;
             } else if (pid < 0) {
-                job.detail = std::string("fork: ") + std::strerror(errno);
+                job.detail = std::string("fork: ") + std::strerror(forkError);
             } else if (killedGroup) {
                 std::ostringstream detail;
                 detail << "the context group's budget (" << groupBudget

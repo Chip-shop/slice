@@ -30,6 +30,7 @@
 //   ./build/smt2_probe --corpus test/corpora/probe/shapes.sv --out DIR
 //                      [--cvc5 PATH]
 
+#include "../util/JsonEscape.h"
 #include "frontend/ElaboratedDesign.h"
 
 #include <ebmc/transition_system.h>
@@ -105,14 +106,7 @@ bool find_output(const transition_systemt &system, const std::string &port,
 
 std::string json_escape(const std::string &text)
 {
-    std::string out;
-    for(char c : text)
-    {
-        if(c == '"' || c == '\\') { out += '\\'; out += c; }
-        else if(c == '\n') out += "\\n";
-        else out += c;
-    }
-    return out;
+    return veval::util::jsonEscape(text);
 }
 
 }  // namespace
