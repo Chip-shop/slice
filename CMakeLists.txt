@@ -100,6 +100,11 @@ add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/GraphExport.cpp)
 target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
 
+# Shared linear JSON parser; proof ledgers do not depend on the qualification database.
+add_library(veval_json STATIC ${VEVAL_SRC}/qualify/Json.cpp)
+target_link_libraries(veval_json PUBLIC ebmc_engine)
+target_include_directories(veval_json PUBLIC ${VEVAL_SRC})
+
 # Isolate.cpp lives under evaluate/ and is built here: running one attempt in
 # a forked child with a clock and a memory cap is a proving concern, and the
 # product's --prove pass needs it as much as `evaluate' does. Moving the file
@@ -120,7 +125,7 @@ add_library(veval_prove STATIC
     ${VEVAL_SRC}/prove/SbyEngine.cpp
     ${VEVAL_SRC}/evaluate/Isolate.cpp)
 target_link_libraries(veval_prove PUBLIC veval_frontend veval_automaton
-                                         veval_transport)
+                                         veval_transport veval_json)
 
 add_library(veval_evaluate STATIC
     ${VEVAL_SRC}/evaluate/Evaluation.cpp)
@@ -129,14 +134,13 @@ target_link_libraries(veval_evaluate PUBLIC veval_transport veval_prove)
 # --- executables ------------------------------------------------------------
 add_library(veval_qualification STATIC
     ${VEVAL_SRC}/qualify/Database.cpp
-    ${VEVAL_SRC}/qualify/Json.cpp
     ${VEVAL_SRC}/qualify/Product.cpp
     ${VEVAL_SRC}/qualify/Source.cpp
     ${VEVAL_SRC}/qualify/Field.cpp
     ${VEVAL_SRC}/qualify/Legacy.cpp
     ${VEVAL_SRC}/qualify/ReplayRules.cpp
     ${VEVAL_SRC}/qualify/ProofGraph.cpp)
-target_link_libraries(veval_qualification PUBLIC ebmc_engine ${SQLite3_LIBRARIES})
+target_link_libraries(veval_qualification PUBLIC ebmc_engine veval_json ${SQLite3_LIBRARIES})
 target_include_directories(veval_qualification PUBLIC ${SQLite3_INCLUDE_DIRS})
 target_include_directories(veval_qualification PUBLIC ${VEVAL_SRC})
 add_executable(consflow_qualify ${VEVAL_SRC}/qualify/Qualification.cpp)
@@ -248,6 +252,10 @@ add_test(NAME monitor_proof COMMAND test_monitor_proof)
 
 add_executable(test_result_writer ${VEVAL_SRC}/prove/test_result_writer.cpp)
 target_link_libraries(test_result_writer PRIVATE veval_prove veval_transport)
+
+add_executable(test_verdict_json_roundtrip test/TestVerdictJsonRoundtrip.cpp)
+target_link_libraries(test_verdict_json_roundtrip PRIVATE veval_prove veval_transport)
+add_test(NAME verdict_json_roundtrip COMMAND test_verdict_json_roundtrip)
 
 # The broken-transport fixture for the premise validation: hand-built at the
 # validation layer's input format (the transports vector), because the

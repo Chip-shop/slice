@@ -1,0 +1,109 @@
+// Real verdict writer/reader interfaces; pure text cases, no hardware run.
+#include "../src/prove/ProductProof.h"
+#include "../src/transport/ModuleSpec.h"
+#include <iostream>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+
+static void need(bool ok, const char* reason) {
+    if (!ok) throw std::runtime_error(reason);
+}
+int main() {
+    std::string special = "\t\r";
+    special += '\x01';
+    special += "\b\f\"\\";
+    special += u8"中文 🙂";
+    veval::transport::ProofLine line;
+    line.status = "refuted";
+    line.detail = special;
+    line.content = special; line.environment = special; line.trace = special;
+    line.premiseTier = special; line.engine = special; line.escalatedFrom = special;
+    line.route = special; line.symEvalRecord = special; line.evidenceOrigin = special;
+    line.symEvalAntecedent = special;
+    line.seconds = .125; line.peakRssKb = 17;
+    line.assumptionsInForce = {special, "", "plain"};
+    line.assumptionsDropped = {special};
+    veval::prove::VerdictMap original;
+    original[veval::transport::proofKey("unit", "p")] = line;
+    std::stringstream wire;
+    veval::prove::writeVerdicts(original, wire);
+    auto reread = veval::prove::readVerdicts(wire);
+    need(reread.size() == 1, "roundtrip row lost");
+    const auto& row = reread.begin()->second;
+    need(row.detail == special, "detail control/Unicode roundtrip corrupted");
+    std::stringstream rewritten;
+    veval::prove::writeVerdicts(reread, rewritten);
+    need(rewritten.str() == wire.str(), "scalar/array/cost roundtrip bytes changed");
+    // Every string slot, including arbitrary metadata status, and both arrays.
+    // The map key uses one literal tab delimiter, so instance tabs are rejected.
+    std::string all;
+    for (unsigned c = 0; c < 32; ++c) all += static_cast<char>(c);
+    all += special;
+    line.status = all;
+    line.detail = all; line.content = all; line.environment = all; line.trace = all;
+    line.premiseTier = all; line.engine = all; line.escalatedFrom = all;
+    line.route = all; line.symEvalRecord = all; line.evidenceOrigin = all;
+    line.symEvalAntecedent = all;
+    line.assumptionsInForce = {all, "", all}; line.assumptionsDropped = {all};
+    line.peakRssKb = std::numeric_limits<long>::max();
+    original.clear();
+    original[veval::transport::proofKey(u8"unit\r\x01中文🙂", all)] = line;
+    std::stringstream every;
+    veval::prove::writeVerdicts(original, every);
+    auto again = veval::prove::readVerdicts(every);
+    std::stringstream equal;
+    veval::prove::writeVerdicts(again, equal);
+    need(equal.str() == every.str(), "all scalar/array string or max RSS roundtrip changed");
+
+    auto read = [](const std::string& text) {
+        std::istringstream input(text);
+        return veval::prove::readVerdicts(input);
+    };
+    auto legacy = read(R"({"verdicts":[{"instance":"unit","property":"p","status":"proved"}]})");
+    const auto& defaults = legacy.begin()->second;
+    need(defaults.content.empty() && defaults.environment.empty() && defaults.trace.empty() &&
+         defaults.assumptionsInForce.empty() && defaults.assumptionsDropped.empty() &&
+         !defaults.seconds && !defaults.peakRssKb, "legacy optional defaults changed");
+    legacy = read(R"({"verdicts":[{"instance":"unit","property":"p","status":"unknown","content":null,"seconds":null,"peak_rss_kb":null,"assumptions_in_force":null,"assumptions_dropped":null}]})");
+    need(legacy.size() == 1 && !legacy.begin()->second.seconds, "optional null defaults changed");
+    auto unicode = read(R"({"verdicts":[{"instance":"unit","property":"p","status":"refuted","detail":"\uD83D\uDE42\u4E2D\t\r\b\f\u0001","assumptions_in_force":["\uD83D\uDE42"],"assumptions_dropped":["\u4E2D"]}]})");
+    const auto& decoded = unicode.begin()->second;
+    need(decoded.detail == std::string(u8"🙂中") + "\t\r\b\f\x01" &&
+         decoded.assumptionsInForce == std::vector<std::string>{u8"🙂"} &&
+         decoded.assumptionsDropped == std::vector<std::string>{u8"中"},
+         "JSON Unicode surrogate/scalar/array decode changed");
+
+    const std::vector<std::string> damaged = {
+        "", "{}", R"({"verdicts":null})", R"({"verdicts":[7]})",
+        R"({"verdicts":[{"instance":"unit","property":"p"}]})",
+        R"({"verdicts":[{"instance":null,"property":"p","status":"proved"}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":true}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","detail":7}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","seconds":"bad"}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","seconds":-1}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","seconds":1e9999}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","peak_rss_kb":0.5}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","peak_rss_kb":1e99}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","assumptions_in_force":["ok",7]}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","assumptions_dropped":false}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","symeval":7}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","detail":"\uD800"}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","detail":"\uDC00"}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","detail":"\uD800\u0041"}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","detail":"\x41"}]})",
+        R"({"verdicts":[{"instance":"unit\tp","property":"p","status":"proved"}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved","status":"unknown"}]})",
+        R"({"verdicts":[{"instance":"unit","property":"p","status":"proved"},{"instance":"unit","property":"p","status":"unknown"}]})",
+        R"({"verdicts":[{"instance":"good","property":"p","status":"proved"},{"instance":"broken","property":"p","status":7}]})",
+        R"({"verdicts":[{"instance":"good","property":"p","status":"proved"},{"instance":"broken")",
+    };
+    for (const auto& bad : damaged) {
+        bool rejected = false;
+        try { (void)read(bad); } catch (const std::exception&) { rejected = true; }
+        need(rejected, "damaged document returned a partial/promoted verdict map");
+    }
+    std::cout << "real verdict write/read scalar/array/control/Unicode roundtrip, legacy defaults and "
+              << damaged.size() << " whole-document rejection controls: PASS\n";
+
+}

@@ -2,11 +2,14 @@
 #include "ProductProof.h"
 
 #include "Environment.h"
+#include "../qualify/Json.h"
 
 #include "../evaluate/Isolate.h"
 #include "../frontend/InstanceHarness.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <filesystem>
 #include <iomanip>
 #include <ostream>
@@ -644,48 +647,13 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
 
 // --- the verdict record -----------------------------------------------------
 //
-// JSON, written and read here rather than through a library: the file has one
-// shape, this is its only writer and its only reader, and the vendored tree's
-// JSON parser is not in veval's link line. What a script needs -- one object
-// per landing, one field per column -- it gets.
+// Preserve the historical writer layout. Read through the shared linear JSON
+// parser, then validate the complete record before returning any verdict.
 
 namespace {
 
 std::string escape(const std::string& text) {
     return veval::util::jsonEscape(text);
-}
-
-// The value of `"<field>": "..."' inside one object, or nothing.
-bool field(const std::string& object, const std::string& name,
-           std::string& value) {
-    auto at = object.find("\"" + name + "\"");
-    if (at == std::string::npos) return false;
-    at = object.find(':', at);
-    if (at == std::string::npos) return false;
-    at = object.find('"', at);
-    if (at == std::string::npos) return false;
-    value.clear();
-    for (std::size_t i = at + 1; i < object.size(); i++) {
-        if (object[i] == '\\' && i + 1 < object.size()) {
-            char next = object[++i];
-            value += next == 'n' ? '\n' : next;
-            continue;
-        }
-        if (object[i] == '"') return true;
-        value += object[i];
-    }
-    return false;
-}
-
-bool numberField(const std::string& object, const std::string& name,
-                 double& value) {
-    auto at = object.find("\"" + name + "\"");
-    if (at == std::string::npos) return false;
-    at = object.find(':', at);
-    if (at == std::string::npos) return false;
-    std::istringstream in(object.substr(at + 1));
-    in >> value;
-    return !in.fail();
 }
 
 void writeStringArray(std::ostream& out, const std::vector<std::string>& values) {
@@ -697,45 +665,52 @@ void writeStringArray(std::ostream& out, const std::vector<std::string>& values)
     out << ']';
 }
 
-bool stringArrayField(const std::string& object, const std::string& name,
-                      std::vector<std::string>& values) {
-    auto at = object.find("\"" + name + "\"");
-    if (at == std::string::npos) return false;
-    at = object.find('[', at);
-    if (at == std::string::npos) return false;
-    values.clear();
-    for (++at; at < object.size();) {
-        while (at < object.size() &&
-               (object[at] == ' ' || object[at] == '\t' ||
-                object[at] == '\r' || object[at] == '\n'))
-            at++;
-        if (at == object.size() || object[at] == ']') return at < object.size();
-        if (object[at] != '"') return false;
-        std::string value;
-        for (++at; at < object.size(); at++) {
-            if (object[at] == '\\' && at + 1 < object.size()) {
-                const char next = object[++at];
-                value += next == 'n' ? '\n' : next;
-                continue;
-            }
-            if (object[at] == '"') break;
-            value += object[at];
-        }
-        if (at == object.size()) return false;
-        values.push_back(std::move(value));
-        at++;
-        while (at < object.size() &&
-               (object[at] == ' ' || object[at] == '\t' ||
-                object[at] == '\r' || object[at] == '\n'))
-            at++;
-        if (at < object.size() && object[at] == ',') {
-            at++;
-            continue;
-        }
-        if (at < object.size() && object[at] == ']') return true;
-        return false;
+std::string verdictString(const json_objectt& row, const std::string& name,
+                          bool required = false) {
+    const auto& value = row[name];
+    if (value.is_null() && !required) return {};
+    if (!value.is_string())
+        throw std::runtime_error("invalid verdict string field: " + name);
+    return value.value;
+}
+
+std::vector<std::string> verdictStrings(const json_objectt& row,
+                                        const std::string& name) {
+    const auto& value = row[name];
+    if (value.is_null()) return {};
+    if (!value.is_array())
+        throw std::runtime_error("invalid verdict string-array field: " + name);
+    std::vector<std::string> result;
+    for (const auto& element : to_json_array(value)) {
+        if (!element.is_string())
+            throw std::runtime_error("invalid verdict string-array element: " + name);
+        result.push_back(element.value);
     }
-    return false;
+    return result;
+}
+
+std::optional<double> verdictSeconds(const json_objectt& row) {
+    const auto& value = row["seconds"];
+    if (value.is_null()) return {};
+    if (!value.is_number()) throw std::runtime_error("invalid verdict seconds type");
+    std::size_t consumed = 0;
+    const auto number = std::stod(value.value, &consumed);
+    if (consumed != value.value.size() || !std::isfinite(number) || number < 0)
+        throw std::runtime_error("invalid verdict seconds value");
+    return number;
+}
+
+std::optional<long> verdictRss(const json_objectt& row) {
+    const auto& value = row["peak_rss_kb"];
+    if (value.is_null()) return {};
+    if (!value.is_number()) throw std::runtime_error("invalid verdict RSS type");
+    std::size_t consumed = 0;
+    const auto number = std::stold(value.value, &consumed);
+    if (consumed != value.value.size() || !std::isfinite(number) || number < 0 ||
+        std::trunc(number) != number ||
+        number > static_cast<long double>(std::numeric_limits<long>::max()))
+        throw std::runtime_error("invalid verdict RSS value");
+    return static_cast<long>(number);
 }
 
 }  // namespace
@@ -820,99 +795,44 @@ void writeVerdicts(const VerdictMap& verdicts, std::ostream& out) {
 }
 
 VerdictMap readVerdicts(std::istream& in) {
+    const std::string text((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    if (in.bad()) throw std::runtime_error("could not read verdict JSON");
+    const auto document = qualify::parse(text);
+    if (!document.is_object() || !to_json_object(document)["verdicts"].is_array())
+        throw std::runtime_error("invalid verdict JSON document");
+
+    // No partially validated map escapes if any row is malformed.
     VerdictMap verdicts;
-    std::string text((std::istreambuf_iterator<char>(in)),
-                     std::istreambuf_iterator<char>());
-
-    // One object per landing and no nesting, so an entry is `"instance"' with
-    // the brace before it and the brace after it. Keyed on the field rather
-    // than on the layout, so hand-editing the file to re-run one verdict does
-    // not silently drop the rest.
-    // WHERE THE OBJECT ENDS: the first brace that is not inside a string.
-    //
-    // It used to be the first brace at all, which was true for as long as
-    // every `detail' this tool wrote was prose. An escalation quotes what an
-    // outside engine said, and the first thing that carried a brace truncated
-    // the object before `content' -- so the verdict read back with no
-    // fingerprint, matched no property text, and was silently retired on the
-    // next regeneration. The values are still flat; only the scan is now
-    // aware that a brace can be spelt inside one.
-    auto objectEnd = [&](std::size_t from) -> std::size_t {
-        bool inString = false;
-        for (std::size_t i = from; i < text.size(); i++) {
-            if (inString) {
-                if (text[i] == '\\') {
-                    i++;
-                    continue;
-                }
-                if (text[i] == '"') inString = false;
-                continue;
-            }
-            if (text[i] == '"') inString = true;
-            else if (text[i] == '}') return i;
-        }
-        return std::string::npos;
-    };
-
-    std::size_t at = 0;
-    while ((at = text.find("\"instance\"", at)) != std::string::npos) {
-        auto open = text.rfind('{', at);
-        auto end = objectEnd(at);
-        if (open == std::string::npos || end == std::string::npos) break;
-        auto object = text.substr(open, end - open + 1);
-        at = end + 1;
-
-        std::string instance, property, status, detail, content, environment,
-            trace, premiseTier, engine, escalatedFrom, route, symEvalRecord,
-            evidenceOrigin, symEvalAntecedent;
-        std::vector<std::string> assumptionsInForce, assumptionsDropped;
-        double seconds = 0, peakRssKb = 0;
-        if (!field(object, "instance", instance)) continue;
-        if (!field(object, "property", property)) continue;
-        if (!field(object, "status", status)) continue;
-        field(object, "detail", detail);
-        // A record written before this field existed has no content, which
-        // matches no property text and is therefore not replayed. That is the
-        // whole of the migration: re-run --prove and it is decided again.
-        field(object, "content", content);
-        // The environment reads the same way, with one difference that
-        // matters for the migration: an instance with no premises and no
-        // assumptions has an EMPTY environment, so an older record of such a
-        // landing matches and is replayed rather than being retired for a
-        // field it could not have carried.
-        field(object, "environment", environment);
-        // The pointer, when the record has one. Nothing depends on it -- it
-        // is not compared, not fingerprinted and not required -- so a record
-        // written before the field existed reads exactly as it always did.
-        field(object, "trace", trace);
-        // Read back so a regeneration that writes no new record keeps the
-        // word the deciding run wrote. Every run that computes the discharge
-        // report overwrites it anyway; this is what a run that does not
-        // preserves.
-        field(object, "premise_tier", premiseTier);
-        // Absent on every record written by a run that escalated nothing,
-        // which is what an empty value means here as well: the in-process
-        // engine answered, and nothing was escalated.
-        field(object, "engine", engine);
-        field(object, "escalated_from", escalatedFrom);
-        field(object, "route", route);
-        field(object, "symeval_record", symEvalRecord);
-        field(object, "evidence_origin", evidenceOrigin);
-        field(object, "symeval_antecedent", symEvalAntecedent);
-        transport::ProofLine line = {
-            status,        detail, content, environment,
-            trace,         premiseTier,
-            engine,        escalatedFrom,
-            route,         symEvalRecord,
-            evidenceOrigin, symEvalAntecedent};
-        if (numberField(object, "seconds", seconds)) line.seconds = seconds;
-        if (numberField(object, "peak_rss_kb", peakRssKb))
-            line.peakRssKb = static_cast<long>(peakRssKb);
-        stringArrayField(object, "assumptions_in_force", assumptionsInForce);
-        stringArrayField(object, "assumptions_dropped", assumptionsDropped);
-        line.assumptionsInForce = std::move(assumptionsInForce);
-        line.assumptionsDropped = std::move(assumptionsDropped);
-        verdicts[veval::transport::proofKey(instance, property)] = line;
+    for (const auto& entry : to_json_array(to_json_object(document)["verdicts"])) {
+        if (!entry.is_object()) throw std::runtime_error("invalid verdict JSON row");
+        const auto& row = to_json_object(entry);
+        const auto instance = verdictString(row, "instance", true);
+        const auto property = verdictString(row, "property", true);
+        if (instance.find('\t') != std::string::npos)
+            throw std::runtime_error("ambiguous tab in verdict instance key");
+        transport::ProofLine line;
+        line.status = verdictString(row, "status", true);
+        line.detail = verdictString(row, "detail");
+        line.content = verdictString(row, "content");
+        line.environment = verdictString(row, "environment");
+        line.trace = verdictString(row, "trace");
+        line.premiseTier = verdictString(row, "premise_tier");
+        line.engine = verdictString(row, "engine");
+        line.escalatedFrom = verdictString(row, "escalated_from");
+        line.route = verdictString(row, "route");
+        line.symEvalRecord = verdictString(row, "symeval_record");
+        line.evidenceOrigin = verdictString(row, "evidence_origin");
+        line.symEvalAntecedent = verdictString(row, "symeval_antecedent");
+        if (!row["symeval"].is_null() && !row["symeval"].is_boolean())
+            throw std::runtime_error("invalid verdict symeval marker");
+        line.seconds = verdictSeconds(row);
+        line.peakRssKb = verdictRss(row);
+        line.assumptionsInForce = verdictStrings(row, "assumptions_in_force");
+        line.assumptionsDropped = verdictStrings(row, "assumptions_dropped");
+        const auto key = transport::proofKey(instance, property);
+        if (!verdicts.emplace(key, std::move(line)).second)
+            throw std::runtime_error("duplicate verdict landing");
     }
     return verdicts;
 }
