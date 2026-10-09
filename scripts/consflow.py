@@ -526,7 +526,8 @@ def load_baseline_log(baseline_log, top, module_command):
         sys.exit(f"consflow: --baseline-log {rel(baseline_log)} has no redemption.jsonl")
     last = {}
     baseline = {}
-    receipt = p.read_text()
+    with p.open(newline="") as stream:
+        receipt = stream.read()
     if receipt and not receipt.endswith("\n"):
         sys.exit(f"consflow: uncommitted streaming JSONL tail in {rel(p)}")
     for line in receipt.split("\n"):

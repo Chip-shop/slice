@@ -185,14 +185,18 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(NOT Python3_Interpreter_FOUND)
     message(STATUS "Python3 not found: native targets remain buildable; Python tests will report the missing dependency")
 endif()
+function(veval_add_missing_test name dependency)
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND}
+        "-DVEVAL_MISSING_TEST=${name}"
+        "-DVEVAL_MISSING_DEPENDENCY=${dependency}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test/RequireTestDependency.cmake")
+endfunction()
 function(veval_add_python_test name)
     if(Python3_Interpreter_FOUND)
         add_test(NAME ${name} COMMAND ${Python3_EXECUTABLE} ${ARGN})
     else()
         # Keep the test inventory honest instead of silently reporting fewer passes.
-        add_test(NAME ${name} COMMAND ${CMAKE_COMMAND}
-            "-DVEVAL_MISSING_TEST=${name}"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/test/RequirePython.cmake")
+        veval_add_missing_test(${name} "a Python3 interpreter")
     endif()
 endfunction()
 add_executable(sby_process_lifecycle_check test/tools/sby_process_lifecycle_check.cpp)
@@ -340,11 +344,22 @@ if(YOSYS_IDENTIFIER_TEST_YOSYS)
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_backend_check.py
                 ${CMAKE_CURRENT_BINARY_DIR}/test-output/native-backend)
             set_tests_properties(native_backend PROPERTIES TIMEOUT 180)
+        else()
+            veval_add_missing_test(native_backend "Yosys development headers for consflow_live2safety")
         endif()
         add_test(NAME coral_word_scc COMMAND bash
             ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/coral_word_scc_check.sh
             ${YOSYS_IDENTIFIER_TEST_YOSYS} ${CORAL_SCC_TEST_SBY}
             ${CMAKE_CURRENT_BINARY_DIR}/test-output/coral-word-scc)
         set_tests_properties(coral_word_scc PROPERTIES TIMEOUT 90)
+    else()
+        veval_add_missing_test(native_backend "sby")
+        veval_add_missing_test(coral_word_scc "sby")
     endif()
+else()
+    foreach(name native_sva_vectors native_sva_guards liveness_trace_consumer
+                 array_observation coral_cast_backend yosys_exact_identifier
+                 native_backend coral_word_scc)
+        veval_add_missing_test(${name} "yosys")
+    endforeach()
 endif()

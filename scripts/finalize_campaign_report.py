@@ -17,7 +17,7 @@ def load(path):
 
 
 def rows(path):
-    with path.open() as stream:
+    with path.open(newline="") as stream:
         result = []
         for line in stream:
             if not line.endswith("\n"):

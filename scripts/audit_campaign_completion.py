@@ -13,7 +13,7 @@ def load(path):
 
 
 def jsonl_count(path):
-    with path.open() as stream:
+    with path.open(newline="") as stream:
         count = 0
         for line in stream:
             if not line.endswith("\n"):
@@ -22,6 +22,14 @@ def jsonl_count(path):
                 json.loads(line)
                 count += 1
         return count
+
+
+def complete_ledger(base, errors, name):
+    try:
+        return jsonl_count(base / "redemption.jsonl") == target_count(base / "targets.tsv")
+    except (OSError, ValueError) as error:
+        errors[name] = f"{base}: {error}"
+        return False
 
 
 def target_count(path):
@@ -55,16 +63,16 @@ def main():
     report = (ROOT / "docs" / "REPORT-campaigns-N6-N9.md").read_text()
 
     checks = {}
+    errors = {}
     for bench in ("coral-npu", "PLENA_full"):
         base = n6 / f"{bench}-baseline"
-        checks[f"N6:{bench}:complete-ledger"] = (
-            jsonl_count(base / "redemption.jsonl") == target_count(base / "targets.tsv"))
+        name = f"N6:{bench}:complete-ledger"
+        checks[name] = complete_ledger(base, errors, name)
         checks[f"N6:{bench}:resource-cap"] = resource_ok(base / "resource-summary.json")
     checks["N6:mtime-recorded"] = mtime_recorded(n6 / "reference-input-mtimes-after.json")
 
     n9_base = n9 / "tiny-tpu-baseline"
-    checks["N9:complete-ledger"] = (
-        jsonl_count(n9_base / "redemption.jsonl") == target_count(n9_base / "targets.tsv"))
+    checks["N9:complete-ledger"] = complete_ledger(n9_base, errors, "N9:complete-ledger")
     checks["N9:resource-cap"] = resource_ok(n9_base / "resource-summary.json")
     checks["N9:mtime-recorded"] = mtime_recorded(n9 / "reference-input-mtimes-after.json")
 
@@ -103,7 +111,7 @@ def main():
     ):
         checks[f"report:{heading[3:5]}"] = heading in report
 
-    result = {"complete": all(checks.values()), "checks": checks}
+    result = {"complete": all(checks.values()), "checks": checks, "errors": errors}
     output = runs / "N6-N9-completion-audit.json"
     output.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, sort_keys=True))
