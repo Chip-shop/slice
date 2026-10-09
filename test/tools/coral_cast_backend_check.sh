@@ -13,5 +13,5 @@ if "$yosys" -Q -T -p "read_verilog -sv -formal $out/old-print.sv" > "$out/old-pr
     echo 'old cast unexpectedly accepted' >&2
     exit 1
 fi
-rg -q 'Static cast with zero or negative size' "$out/old-print.log"
+grep -qF 'Static cast with zero or negative size' "$out/old-print.log"
 printf 'Actual printed Coral cast: Yosys parse + four-input-value equivalence PASS; old print reproduces zero-width error\n'

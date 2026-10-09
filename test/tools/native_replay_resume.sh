@@ -35,7 +35,7 @@ for repetition in 1 2; do
         printf 'Expected a refusal before the first new solver attempt\n' >&2
         exit 1
     fi
-    rg -q 'reuse-only check would require a new solver attempt' "$output/repeat-$repetition.log"
+    grep -qF 'reuse-only check would require a new solver attempt' "$output/repeat-$repetition.log"
     jq '.chains' "$output/work/replay.json" > "$output/chains-after.json"
     cmp "$output/chains-before.json" "$output/chains-after.json"
     jq -e '.resumed_chains==41 and .completed_chains==41 and .cap.stage_timeout_s==null and
