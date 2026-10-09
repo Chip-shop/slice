@@ -1,6 +1,7 @@
 #include "../util/JsonEscape.h"
 #include "../util/ProcessGroup.h"
 #include "Redemption.h"
+#include "GroupResultLine.h"
 
 #include "Environment.h"
 
@@ -753,6 +754,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
         std::set<std::size_t> announced;
         std::ifstream results;
         std::string partial;
+        const std::set<std::size_t> members(group.members.begin(), group.members.end());
 
         auto drainResults = [&]() {
             if (!results.is_open()) {
@@ -770,50 +772,36 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                 }
                 const std::string line = partial + chunk;
                 partial.clear();
-                if (line.rfind("ELAB\t", 0) == 0) {
-                    std::istringstream in(line.substr(5));
-                    std::string a, b;
-                    std::getline(in, a, '\t');
-                    std::getline(in, b, '\t');
-                    elabSeconds = std::atof(a.c_str());
-                    elabRssKb = std::atol(b.c_str());
+                const auto parsed = parseGroupResultLine(line, true, members, 7);
+                if (!parsed) {
+                    if (groupFailure.empty()) groupFailure = "invalid redemption context group receipt";
+                    continue;
+                }
+                if (parsed->elaboration) {
+                    elabSeconds = parsed->seconds;
+                    elabRssKb = parsed->peakRssKb;
                     progress << "  context elaborated in " << elabSeconds
-                             << "s, group RSS " << (elabRssKb / 1048576.0)
-                             << "G\n";
+                             << "s, group RSS " << (elabRssKb / 1048576.0) << "G\n";
                     progress.flush();
                     continue;
                 }
-                if (line.rfind("GROUPFAIL\t", 0) == 0) {
-                    groupFailure = unescapeLine(line.substr(10));
+                if (parsed->groupFailure) {
+                    groupFailure = unescapeLine(parsed->escapedDetail);
                     continue;
                 }
-                if (line.rfind("DEADLINE\t", 0) == 0) {
-                    sawDeadline = true;
+                if (parsed->deadline) { sawDeadline = true; continue; }
+                const auto index = parsed->index;
+                if (announced.count(index)) {
+                    if (groupFailure.empty()) groupFailure = "duplicate redemption context group receipt";
                     continue;
                 }
-                std::istringstream in(line);
-                std::string indexText, verdict, detail, secondsText, rssText,
-                    inForceText, droppedText;
-                if (!std::getline(in, indexText, '\t')) continue;
-                std::getline(in, verdict, '\t');
-                std::getline(in, detail, '\t');
-                std::getline(in, secondsText, '\t');
-                std::getline(in, rssText, '\t');
-                std::getline(in, inForceText, '\t');
-                std::getline(in, droppedText, '\t');
-                char* end = nullptr;
-                const auto index =
-                    std::strtoul(indexText.c_str(), &end, 10);
-                if (end == indexText.c_str() || index >= jobs.size()) continue;
                 auto& job = jobs[index];
-                job.status = verdict;
-                job.detail = unescapeLine(detail);
-                job.seconds = std::atof(secondsText.c_str());
-                job.peakRssKb = std::atol(rssText.c_str());
-                job.assumptionsInForce =
-                    unpackNames(unescapeLine(inForceText));
-                job.assumptionsDropped =
-                    unpackNames(unescapeLine(droppedText));
+                job.status = parsed->verdict;
+                job.detail = unescapeLine(parsed->escapedDetail);
+                job.seconds = parsed->seconds;
+                job.peakRssKb = parsed->peakRssKb;
+                job.assumptionsInForce = unpackNames(unescapeLine(parsed->escapedInForce));
+                job.assumptionsDropped = unpackNames(unescapeLine(parsed->escapedDropped));
                 job.decided = true;
                 if (announced.insert(index).second) {
                     progress << "  " << job.row->property << "  " << job.status
@@ -838,6 +826,8 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
             if (!waited.error.empty()) groupFailure = waited.error;
             drainResults();
         }
+        if (!partial.empty() && groupFailure.empty())
+            groupFailure = "truncated redemption context group receipt";
         if (results.is_open()) results.close();
         {
             std::error_code ignored;
