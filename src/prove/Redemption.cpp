@@ -166,27 +166,11 @@ long selfPeakRssKb() {
 }
 
 std::string escapeLine(const std::string& text) {
-    std::string out;
-    for (char ch : text) {
-        if (ch == '\\') out += "\\\\";
-        else if (ch == '\t') out += "\\t";
-        else if (ch == '\n') out += "\\n";
-        else out += ch;
-    }
-    return out;
+    return escapeGroupReceipt(text);
 }
 
 std::string unescapeLine(const std::string& text) {
-    std::string out;
-    for (std::size_t i = 0; i < text.size(); i++) {
-        if (text[i] == '\\' && i + 1 < text.size()) {
-            char next = text[++i];
-            out += next == 't' ? '\t' : next == 'n' ? '\n' : next;
-        } else {
-            out += text[i];
-        }
-    }
-    return out;
+    return unescapeGroupReceipt(text);
 }
 
 std::string packNames(const std::vector<std::string>& names) {
@@ -763,16 +747,18 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
             group.members.size() * (options.base.timeoutSeconds +
                                     options.base.scoutTimeoutSeconds + 60.0) +
             300.0;
+        bool groupWallLimited = false;
         if (options.deadlineEpoch > 0) {
             // A group never outlives the deadline by more than one full
             // obligation plus grace: whatever was started before the wall
             // gets its budget, nothing new starts after it.
             const double untilDeadline =
                 std::max(0.0, options.deadlineEpoch - nowEpoch());
-            groupBudget =
-                std::min(groupBudget,
-                         untilDeadline + options.base.timeoutSeconds +
-                             options.base.scoutTimeoutSeconds + 180.0);
+            const double wallGroupBudget =
+                untilDeadline + options.base.timeoutSeconds +
+                options.base.scoutTimeoutSeconds + 180.0;
+            groupWallLimited = wallGroupBudget <= groupBudget;
+            groupBudget = std::min(groupBudget, wallGroupBudget);
         }
 
         const auto startedGroup = std::chrono::steady_clock::now();
@@ -863,7 +849,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
             std::string budgetReason, fallback;
             // Budget attribution requires observed worker DEADLINE or the
             // group watchdog timeout; later bookkeeping time proves neither.
-            if (sawDeadline)
+            if (groupWallCapReached(sawDeadline, killedGroup, groupWallLimited))
                 budgetReason = "not attempted in redemption: wall cap reached before this obligation ran";
             else if (killedGroup) {
                 std::ostringstream detail;

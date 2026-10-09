@@ -270,29 +270,11 @@ double availableMemoryGb() {
 // One result line per obligation crosses the group-process pipe as text;
 // tabs and newlines are the separators, so they are the escapes.
 std::string escapeLine(const std::string& text) {
-    std::string out;
-    for (char ch : text) {
-        if (ch == '\\') out += "\\\\";
-        else if (ch == '\t') out += "\\t";
-        else if (ch == '\n') out += "\\n";
-        else out += ch;
-    }
-    return out;
+    return escapeGroupReceipt(text);
 }
 
 std::string unescapeLine(const std::string& text) {
-    std::string out;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        if (text[i] != '\\' || i + 1 == text.size()) {
-            out += text[i];
-            continue;
-        }
-        ++i;
-        if (text[i] == 't') out += '\t';
-        else if (text[i] == 'n') out += '\n';
-        else out += text[i];
-    }
-    return out;
+    return unescapeGroupReceipt(text);
 }
 
 std::string escape(const std::string& text) {

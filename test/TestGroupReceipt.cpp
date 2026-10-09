@@ -10,7 +10,21 @@ static void require(bool value, const char* detail) {
 }
 int main() {
     using veval::prove::parseGroupResultLine;
+    using namespace veval::prove;
+    const std::string crDetail = "error\rwith\tLF\nslash\\r\r";
+    require(unescapeGroupReceipt(escapeGroupReceipt(crDetail)) == crDetail,
+            "CR receipt codec is not lossless");
+    require(groupWallCapReached(false, true, true), "wall-limited watchdog lost wall attribution");
+    require(!groupWallCapReached(false, true, false), "ordinary watchdog became wall cap");
+    require(!groupWallCapReached(false, false, true), "crash became wall cap without timeout evidence");
+    require(groupWallCapReached(true, false, false), "worker DEADLINE lost wall attribution");
     const std::set<std::size_t> members{0, 2};
+    GroupReceiptReader crReader(members, 7);
+    std::istringstream crStream("GROUPFAIL\t" + escapeGroupReceipt(crDetail) + "\n");
+    crReader.read(crStream, true, [](const auto&) {});
+    require(crReader.sawGroupFailure && crReader.receiptFailure.empty() &&
+            unescapeGroupReceipt(crReader.escapedGroupFailure) == crDetail,
+            "production GROUPFAIL reader lost trailing CR");
     auto complete = parseGroupResultLine("0\tproved\tdetail\\tkept\t0.25", true, members);
     require(complete && complete->index == 0 && complete->verdict == "proved" &&
             complete->seconds == .25, "complete member refused");

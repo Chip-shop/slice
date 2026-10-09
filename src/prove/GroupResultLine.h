@@ -9,6 +9,7 @@
 #include <istream>
 #include <functional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -57,9 +58,35 @@ inline bool groupEscaped(const std::string& text) {
     for (std::size_t pos = 0; pos < text.size(); ++pos) {
         if (text[pos] == '\n' || text[pos] == '\t') return false;
         if (text[pos] != '\\') continue;
-        if (++pos == text.size() || (text[pos] != '\\' && text[pos] != 't' && text[pos] != 'n')) return false;
+        if (++pos == text.size() || (text[pos] != '\\' && text[pos] != 't' && text[pos] != 'n' && text[pos] != 'r')) return false;
     }
     return true;
+}
+// Receipt framing is LF-only; encode CR too, including at the end of details.
+inline std::string escapeGroupReceipt(const std::string& text) {
+    std::string out;
+    for (char ch : text) {
+        if (ch == '\\') out += "\\\\";
+        else if (ch == '\t') out += "\\t";
+        else if (ch == '\n') out += "\\n";
+        else if (ch == '\r') out += "\\r";
+        else out += ch;
+    }
+    return out;
+}
+inline std::string unescapeGroupReceipt(const std::string& text) {
+    if (!groupEscaped(text)) throw std::invalid_argument("invalid group receipt escape");
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] != '\\') { out += text[i]; continue; }
+        const char next = text[++i];
+        out += next == 't' ? '\t' : next == 'n' ? '\n' : next == 'r' ? '\r' : next;
+    }
+    return out;
+}
+// Only observed deadline/timeout evidence can establish a wall-cap stop.
+inline bool groupWallCapReached(bool deadline, bool timedOut, bool wallLimited) {
+    return deadline || (timedOut && wallLimited);
 }
 // One newline-terminated local receipt, not a general serialization parser.
 // Retain escaped detail here; the caller owns its existing tab protocol decode.
