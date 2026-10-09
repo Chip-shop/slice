@@ -26,6 +26,9 @@ third_party/hw-cbmc/src/ebmc/ebmc
 third_party/hw-cbmc/src/hw-cbmc/hw-cbmc
 third_party/hw-cbmc/src/vlindex/vlindex
 src/veval
+src/transport/test_connection_map
+src/transport/test_property_transport
+src/prove/test_monitor_proof
 
 # downloaded by `make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download`
 third_party/hw-cbmc/lib/minisat-2.2.1/
