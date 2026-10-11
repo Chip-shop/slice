@@ -82,11 +82,13 @@ class RunnerChecks(unittest.TestCase):
             run.state = {'operations': {}}
             (run.path / 'artifact').write_text('published')
             (run.path / 'artifact.tmp.A1b2C3').write_text('partial')
+            (run.path / '.veval.tmp.D4e5F6').write_text('partial')
             with patch.object(runner, 'report'):
                 runner.seal(run)
             sums = (run.path / 'SHA256SUMS').read_text()
             self.assertIn('artifact\n', sums)
             self.assertNotIn('artifact.tmp.A1b2C3', sums)
+            self.assertNotIn('.veval.tmp.D4e5F6', sums)
 
     def test_pid_exit_race_not_permission_error(self):
         for err in (FileNotFoundError(errno.ENOENT, 'gone'), ProcessLookupError(errno.ESRCH, 'gone')):

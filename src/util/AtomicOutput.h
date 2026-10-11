@@ -121,7 +121,9 @@ inline void writeAtomic(const std::string& path,
         ~Directory() { if (fd >= 0) ::close(fd); }
     } directory{::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
     if (directory.fd < 0) fail("open output directory", errno);
-    TemporaryFile temporary{path + ".tmp.XXXXXX"};
+    // Keep the temporary in the destination directory for atomic rename, but
+    // do not extend a valid target basename beyond the filesystem's NAME_MAX.
+    TemporaryFile temporary{parent + "/.veval.tmp.XXXXXX"};
     temporary.fd = ::mkostemp(temporary.path.data(), O_CLOEXEC);
     if (temporary.fd < 0) fail("create temporary output", errno);
     temporary.created = true;

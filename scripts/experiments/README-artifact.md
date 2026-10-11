@@ -141,10 +141,12 @@ all configured designs. The output directory must be new. Tool directories are
 explicit so that, for example, OSS CAD Suite's cvc5 wrapper cannot silently
 replace the cvc5 used for generation.
 
-Release **`isca-eval-20261009-v1`** includes the protocol above, native SQLite
+Release **`isca-eval-20261011-v1`** includes the protocol above, native SQLite
 qualification and replay, and the runtime correctness fixes. Start a fresh run
 with newly generated products, Jobs and ledgers on local XFS. Build from the
 tag in an independent clean checkout.
+It also fixes temporary output names at the filesystem filename-length limit;
+`isca-eval-20261009-v1` could fail when a valid long destination name was extended.
 The historical `isca-eval-20261004-v1` includes the original runner but lacks
 the native qualification/database producer and current runtime fixes.
 The older `isca-eval-20261003-v1` tag predates the runner. On the development
@@ -171,7 +173,7 @@ inspect the recorded `manifest.json` paths, versions and hashes before `prepare`
 Accepted runtime limits: a cleanup system error conservatively makes a cell
 `adapterFailed`, even if cleanup later succeeds; this is not a refutation. A
 retained process leader can add up to about 100 ms of cleanup retry to later
-cells. Interrupted atomic writes can leave `<name>.tmp.XXXXXX` files; `seal`
+cells. Interrupted atomic writes can leave `.veval.tmp.XXXXXX` files; `seal`
 excludes them from its checksum manifest. Published output paths must name
 ordinary files, and directory fsync must work (the release host uses local XFS).
 

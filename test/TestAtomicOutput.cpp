@@ -30,6 +30,43 @@ struct Directory {
     ~Directory() { std::error_code ignored; std::filesystem::remove_all(path, ignored); }
 };
 
+static void longFilenames() {
+    using veval::util::writeAtomic;
+    Directory dir;
+    const long limit = ::pathconf(dir.path.c_str(), _PC_NAME_MAX);
+    require(limit >= 254, "long-filename test requires NAME_MAX >= 254");
+    // PLENA's failing Tier2 note had a valid 254-byte final basename.
+    // Exercise both that length and the filesystem's exact boundary.
+    for (const auto length : {std::size_t{254}, static_cast<std::size_t>(limit)}) {
+        const auto name = std::string(length - 1, 'n');
+        const auto first = dir.path + "/" + name + "a";
+        const auto second = dir.path + "/" + name + "b";
+        writeAtomic(first, [&](std::ostream& out) {
+            out << "first complete output\n";
+            // Two simultaneously open writes must retain independent temporaries.
+            writeAtomic(second, [](std::ostream& nested) { nested << "second output\n"; });
+        });
+        require(read(first) == "first complete output\n" && read(second) == "second output\n",
+                "long outputs collided or bytes changed");
+        require(::chmod(first.c_str(), 0640) == 0, "long-target chmod failed");
+        writeAtomic(first, [](std::ostream& out) { out << "replacement\n"; });
+        struct stat saved{};
+        require(read(first) == "replacement\n" && ::stat(first.c_str(), &saved) == 0 &&
+                (saved.st_mode & 0777) == 0640, "long replacement lost bytes or permissions");
+        bool failed = false;
+        try {
+            writeAtomic(first, [](std::ostream& out) {
+                out << "incomplete";
+                throw std::runtime_error("controlled long-output failure");
+            });
+        } catch (const std::runtime_error&) { failed = true; }
+        require(failed && read(first) == "replacement\n", "long failed write lost old output");
+        std::filesystem::remove(first);
+        std::filesystem::remove(second);
+        require(std::filesystem::is_empty(dir.path), "long-output temporary leaked");
+    }
+}
+
 int main() {
     using veval::util::writeAtomic;
     Directory dir;
@@ -58,6 +95,7 @@ int main() {
         require(::waitpid(child, &status, 0) == child && WIFEXITED(status) &&
                 WEXITSTATUS(status) == 0, "new atomic file changed mode or umask");
     }
+    longFilenames();
     const std::string target = dir.path + "/verdicts.json";
     const std::string old = "previous complete ledger\n";
     const std::string large(2 * 1024 * 1024, 'x');
@@ -217,5 +255,5 @@ int main() {
     }
     require(publishedFailure && read(target) == "published despite durability fault\n",
             "post-rename failure misreported or publication lost");
-    std::cout << "atomic output: three creation umasks, existing permissions, bytes, writer/stream/OS errors, interruption, rename, retry, symlinks, nonregular targets/recheck, post-publication durability failure passed\n";
+    std::cout << "atomic output: 254-byte/NAME_MAX filenames, independent temporaries, three creation umasks, existing permissions, bytes, writer/stream/OS errors, interruption, rename, retry, symlinks, nonregular targets/recheck, post-publication durability failure passed\n";
 }
