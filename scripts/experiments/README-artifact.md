@@ -6,9 +6,10 @@ the commands below resumes it automatically.
 
 The normal path now keeps paper measurements rather than full-design audits:
 
-- One shared input set. Attempts reference the design and generated products;
-  they do not copy/hash a new input store for each property. Keep those inputs
-  unchanged until qualification and replay finish. Job identities still record
+- One shared input snapshot per run, containing only the configured spec,
+  netlist and include files. It uses independent read-only files, so editing
+  `benchmark/` cannot change an ongoing run. Attempts reference this set and
+  generated products; they do not copy/hash a new store for each property. Job identities still record
   the target, assumptions, engine and budget.
 - Native `consflow_observation.so` routes selected read-only outputs directly
   in Yosys, including static array elements. It checks actual paths, instance
@@ -54,8 +55,9 @@ python3 scripts/run_evaluation.py init \
   --tool-dir /usr/local/bin
 ```
 
-The manifest records the commit, tools/versions, machine, configuration and input
-paths once. Use a clean committed release for paper measurements; `--allow-dirty`
+The manifest records the commit, tools/versions, machine, configuration, shared
+input snapshot and actual executable/script hashes once, outside measured work.
+Use a clean committed release for paper measurements; `--allow-dirty`
 is for development. Inspect tool selection before starting. For example the
 system and OSS distributions of cvc5 can differ. Never pool measurements from
 different code, tools, machines or budgets without identifying the difference.
@@ -96,7 +98,8 @@ After a finalized infrastructure failure, inspect its log and use
 solving it again. A run with unconfirmed live processes cannot start more work.
 Only one command owns a run at a time. There is no whole-campaign time cap.
 
-Do not modify shared inputs during a run. Execution no longer scans every file
+Keep the run's shared snapshot, generated products and selected build unchanged
+during a run; the live benchmark checkout can be edited. Execution does not scan every file
 for tampering. On another machine initialize a new run from the same inputs
 and configuration. Performance comparisons use matching budgets and report
 errors separately from timeout or memory exhaustion.
@@ -130,6 +133,46 @@ without copying engine files. `execution_commit` in SQL attempts/operations and
 `execution_commits` in the ordinary CSV separate measurements made by different
 runtime versions; the manifest also records `generation_commit`. Do not pool
 their timing or decision-rate measurements as one uniform-version experiment.
+
+## Remeasure after changing the runtime
+
+When observation preprocessing, adapters or resource handling change, start an
+empty measurement ledger. Merely labelling the old and new versions does not
+make their timing or within-budget decision rates comparable. `remeasure`
+reuses generation and the preselected queue, including eligibility and budgets;
+it imports no solver Results, qualifications or replay outcomes. Every local,
+ablation, all-depth and direct task is measured again. Retries remain conditional.
+
+```bash
+python3 -B scripts/run_evaluation.py remeasure \
+  --run experiment/isca-20261011-01 --out experiment/isca-20261014-01 \
+  --build experiment/lean-20261014/build
+bash scripts/experiments/continue_evaluation.sh experiment/isca-20261014-01 --check
+# This separate, explicit invocation starts the new measurements:
+bash scripts/experiments/continue_evaluation.sh experiment/isca-20261014-01
+```
+
+Setup copies just one spec/netlist/include snapshot and small Job descriptors.
+Generation products/logs remain shared with the original campaign; retain those
+directories while this run uses them. Their original generation times and commit
+appear as `generation_measurement` in `summary/generation.json`. They do not enter
+the new SQLite operations or the new `measured_command_wall_s` total. E1 is a
+separate reused measurement, not a fresh end-to-end measurement of the new runtime.
+Both input comparison against generation provenance and binary hashing happen
+once during setup, with no recurring hash sweep. Old pause files and ledgers
+are left untouched. An unrelated untracked benchmark copy is not part of the
+configured input set and need not block the experiment.
+
+Use `execution_commit` to select the new cohort. Budget differences still matter:
+remeasurement preserves the protocol's existing local/retry/direct budgets; it
+does not turn differently budgeted arms into equal-budget comparisons.
+
+The sourced full-flow check is:
+
+```bash
+python3 -B test/tools/evaluation_remeasure_check.py \
+  --out experiment/remeasure-check --build "$CONSFLOW_BUILD_DIR"
+```
 
 ## Retained data
 

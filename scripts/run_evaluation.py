@@ -103,13 +103,29 @@ def tool_path(path):
     return value
 
 
-def runtime_refs():
+def runtime_refs(record_hashes=False):
     files = [BUILD / 'veval', BUILD / 'consflow_qualify', BUILD / 'consflow_replay', Path(sys.executable)]
     # Native adapters and Yosys plugins participate in the executed semantics.
     # Record the installed build artifacts alongside the main executable.
     files += sorted(p for p in BUILD.glob('consflow_*') if p.is_file())
     files += sorted((ROOT / 'scripts').rglob('*.py'))
-    return [ref(p) for p in dict.fromkeys(files)]
+    return [dict(ref(p), sha256=sha(p), bytes=p.stat().st_size) if record_hashes else ref(p)
+            for p in dict.fromkeys(files)]
+
+
+def record_tools(tools, env):
+    """Record actual installed binaries once at setup, outside measured work."""
+    for name, item in tools.items():
+        item['sha256'] = sha(item['path'])
+        if name == 'yosys-smtbmc':
+            item['version'] = 'bundled with the recorded yosys installation (no --version interface)'
+            continue
+        try:
+            flag = '-V' if name == 'yosys' else '--version'
+            v = subprocess.run([item['path'], flag], env=env, capture_output=True, text=True, timeout=5)
+            item['version'] = dict(returncode=v.returncode, output=(v.stdout + v.stderr)[:2000])
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            item['version'] = dict(error=str(exc))
 
 
 def source_inventory(design):
@@ -204,6 +220,7 @@ def normalize_config(config, names):
 
 
 def initialize(args):
+    global PATH_MAPPINGS
     out = Path(args.out).resolve()
     tool_path(out)
     tool_path(ROOT)
@@ -254,17 +271,8 @@ def initialize(args):
         if not actual:
             raise ValueError('required backend tool unavailable: ' + name)
         tools[name] = ref(actual)
-    for name, item in tools.items():
-        if name == 'yosys-smtbmc':
-            item['version'] = 'bundled with the recorded yosys installation (no --version interface)'
-            continue
-        try:
-            flag = '-V' if name == 'yosys' else '--version'
-            v = subprocess.run([item['path'], flag], env=env, capture_output=True, text=True, timeout=5)
-            item['version'] = dict(returncode=v.returncode, output=(v.stdout + v.stderr)[:2000])
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            item['version'] = dict(error=str(exc))
-    files = runtime_refs()
+    record_tools(tools, env)
+    files = runtime_refs(record_hashes=True)
     for d in c['designs']:
         files += [ref(p) for p in dict.fromkeys(d['sources'] + d['design'] + d['include_files'])]
         d['source_inventory'] = source_inventory(d)
@@ -278,15 +286,22 @@ def initialize(args):
         dependencies.update(f for f in p.rglob('*') if f.is_file() and '__pycache__' not in f.parts)
     files += [ref(p) for p in sorted(dependencies)] + list(tools.values())
     files = list({r['path']: r for r in files}.values())
+    from experiments.remeasure import snapshot_inputs
+    out.mkdir(parents=True)
+    (out / 'tmp').mkdir()
+    mapping, snapshot = snapshot_inputs(sys.modules[__name__], c, out)
+    PATH_MAPPINGS = [mapping]
+    c, files = relocated(c), relocated(files)
+    for design in c['designs']:
+        design['source_inventory']['source']['sha256'] = next(
+            p['sha256'] for p in snapshot['files'] if p['path'] == design['spec'])
     lock = dict(schema=SCHEMA, config=c, config_source=ref(args.config), root=str(ROOT), output=str(out),
                 commit=git('rev-parse', 'HEAD'), tags=git('tag', '--points-at', 'HEAD').splitlines(),
                 tracked_changes=dirty, development=bool(dirty or args.allow_dirty), environment=env,
-                tools=tools, refs=files, python=sys.version,
+                tools=tools, refs=files, python=sys.version, input_snapshot=snapshot,
                 host=dict(platform=platform.platform(), hostname=platform.node(), cpu_count=os.cpu_count(),
                           affinity=sorted(os.sched_getaffinity(0)), memory=measurement.memory()),
                 created_utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
-    out.mkdir(parents=True)
-    (out / 'tmp').mkdir()
     save(out / 'manifest.json', lock)
     save(out / 'state.json', dict(schema='consflow-experiment-state/1', manifest_sha256=sha(out / 'manifest.json'), operations={}))
     shutil.copyfile(args.config, out / 'config.input.json')
@@ -380,6 +395,12 @@ class Run:
         return directory
 
     def operation_path(self, key):
+        reused = self.manifest.get('generation_reuse', {}).get('operations', {}).get(key)
+        if reused:
+            directory = Path(reused['directory'])
+            if not directory.is_dir():
+                raise ValueError('reused generation missing: ' + str(directory))
+            return directory
         row = self.previous(key)
         if not row:
             raise ValueError('run the prerequisite first: ' + key)
@@ -437,6 +458,11 @@ def job_args(design, out, log, jobs, config, budget=None):
 
 
 def prepare(run):
+    if run.manifest.get('generation_reuse'):
+        for key in run.manifest['generation_reuse']['operations']:
+            run.operation_path(key)
+        print('Generation and preselected queues are reused; no new generation measurement.')
+        return
     for design in run.config['designs']:
         for side in SIDES:
             prefix = design['name'] + '/' + side
@@ -865,8 +891,13 @@ def report(run):
     for design in run.config['designs']:
         for side in SIDES:
             directory = run.operation_path(design['name'] + '/' + side + '/inventory')
+            key = design['name'] + '/' + side + '/transport'
+            original = run.manifest.get('generation_reuse', {}).get('operations', {}).get(key)
+            measured = original or run.state['operations'][key][-1]
             e1.append(dict(design=design['name'], side=side, artifact=ref(directory / 'inventory.json'),
-                           inventory=load(directory / 'inventory.json')))
+                           inventory=load(directory / 'inventory.json'),
+                           generation_measurement=dict(reused=bool(original), wall_s=measured.get('wall_s'),
+                               execution_commit=measured.get('execution_commit', run.manifest['commit']))))
     save(target / 'generation.json', e1)
     # E3 compares first attempts at the same budget, not a larger retry with
     # the empty-Am arm. Incomplete pairs remain visible without an effect claim.
@@ -884,6 +915,7 @@ def report(run):
     total = sum(r.get('wall_s', 0) for history in run.state['operations'].values() for r in history)
     save(target / 'status.json', dict(work_items=len(rows), command_status=status,
                                     measured_command_wall_s=total,
+                                    generation_reused_from=run.manifest.get('generation_reuse', {}).get('run'),
                                     precommand_identity_check_s=sum(r.get('identity_check_s', 0) for h in run.state['operations'].values() for r in h),
                                     infrastructure_recoveries=sum(r['infrastructure_recoveries'] for r in rows),
                                     wall_basis='all recorded command executions including prior failed/interrupted tries; excludes user pauses',
@@ -927,6 +959,11 @@ def main():
     adapt.add_argument('--build', required=True)
     adapt.add_argument('--map-path', action='append', default=[], metavar='OLD=NEW')
     adapt.add_argument('--allow-dirty', action='store_true', help='development tests only')
+    remeasure = sub.add_parser('remeasure', help='reuse generation with frozen inputs and an empty measurement ledger; no engines')
+    remeasure.add_argument('--run', required=True, help='previous prepared run')
+    remeasure.add_argument('--out', required=True, help='new measurement directory')
+    remeasure.add_argument('--build', required=True)
+    remeasure.add_argument('--allow-dirty', action='store_true', help='development tests only')
     init = sub.add_parser('init', help='freeze config, inputs and tools; no formal runs')
     init.add_argument('--out', required=True, help='new run directory, e.g. experiment/<run-id> inside the checkout')
     init.add_argument('--config', default=str(ROOT / 'config/evaluation-isca.json'))
@@ -952,6 +989,11 @@ def main():
     queue.add_argument('--design', required=True)
     queue.add_argument('--out', required=True)
     args = p.parse_args()
+    if args.command == 'remeasure':
+        from experiments.remeasure import remeasure
+        with locked(args.run):
+            remeasure(sys.modules[__name__], args)
+        return 0
     if args.command == 'adapt':
         from experiments.continuation import adapt
         with locked(args.run):

@@ -141,6 +141,10 @@ def check(runner, run):
     pending = Counter()
     first_pending = None
     seen_inputs = set()
+    for design in run.config['designs']:
+        seen_inputs.update(design['sources'] + design['design'] + design['include_files'] + [design['spec']])
+    for key in run.manifest.get('generation_reuse', {}).get('operations', {}):
+        run.operation_path(key)
     for arm in runner.ARMS:
         for design, row in runner.queues(run, arm):
             if row['status'] != 'ready':
@@ -175,4 +179,7 @@ def check(runner, run):
     for group in sorted(set(counts) | set(pending)):
         print('%s/%s/%s: completed=%d pending=%d' % (*group, counts[group], pending[group]))
     print('Next pending task: ' + str(first_pending))
+    if run.manifest.get('generation_reuse'):
+        print('All verification measurements belong to this fresh run; generation is reused from ' +
+              run.manifest['generation_reuse']['run'])
     print('Future retries remain conditional; no solver was started.')

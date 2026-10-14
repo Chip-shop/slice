@@ -26,8 +26,8 @@ import run_evaluation as runner
 root = Path(sys.argv[1])
 with runner.locked(root):
     run = runner.Run(root)
-    if not run.manifest.get('continuation'):
-        raise ValueError('run adapt before invoking the continuation workflow')
+    if not (run.manifest.get('continuation') or run.manifest.get('generation_reuse')):
+        raise ValueError('run adapt or remeasure before invoking this workflow')
     pause = root / 'operator/pause-20261014.json'
     if pause.exists():
         gates = []
