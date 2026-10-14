@@ -16,7 +16,7 @@ trails live in git history).
 |---|---|---|
 | tool | `src/`, `test/tools/` | reads netlist + Spec.sv + top; writes the product and logs |
 | benchmark | `benchmark/` | six self-contained units: `rtl/ netlist/ spec/ config.mk` |
-| experiment | source in `scripts/`; generated data in `../eval/` | runs, logs, products, temporary files and retained evidence share one data root |
+| experiment | source in `scripts/`; generated data in `experiment/` | runs, logs, products, temporary files and retained evidence share one data root |
 
 The tool never reads experiment bookkeeping. Specs carry their own inventory
 (kind sections with `// field: value` provenance comments) — there is no
@@ -81,8 +81,9 @@ cmake --build build -j8     build; after editing third_party/hw-cbmc/src/**,
 11. **Commits:** the lead agent commits; commit often, in logical units.
     Working-tree state from subagents stays uncommitted until reviewed.
 12. **Storage and checkouts (Leiqi, 2026-10-14):** all experiment-generated
-    content belongs in `/home/magna/Projects/research/eval/`. Do not recreate
-    `~/experiments`, `~/veval-runs`, `research/veval-runs`, or compatibility
+    content belongs in `/home/magna/Projects/research/veval/experiment/` (singular).
+    This supersedes the earlier sibling `research/eval` destination. Do not recreate
+    `research/eval`, `~/experiments`, `~/veval-runs`, `research/veval-runs`, or compatibility
     symlinks. Keep only `research/veval` as a source checkout; use local branches
     and tags, not extra release worktrees. Do not automatically push. The current
     experiment is paused; directory consolidation does not authorize resuming it.

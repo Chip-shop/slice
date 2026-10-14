@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The per-benchmark table: what each kind of intent did.
 
-Reads what `make run BENCH=X' left behind -- ../eval/log/<bench>/transport.json --
+Reads what `make run BENCH=X' left behind -- experiment/log/<bench>/transport.json --
 and the benchmark's own specification, where each property's kind is the
 section it sits in. There is no separate inventory to drift out of sync: the
 corpus is the inventory.
@@ -11,7 +11,7 @@ table is about the boundary whose top module the tool was pointed at, and only
 that one. A folder may hold other boundaries of the same design; each is its
 own run and its own table.
 
-One table per benchmark, written to ../eval/log/<bench>/table.md and printed. The
+One table per benchmark, written to experiment/log/<bench>/table.md and printed. The
 benchmarks are nested views of one design; their tables sit side by side and
 are never summed.
 
@@ -26,7 +26,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EVAL_ROOT = os.path.expanduser(os.environ.get("VEVAL_EVAL_ROOT", os.path.join(os.path.dirname(ROOT), "eval")))
+EVAL_ROOT = os.path.expanduser(os.environ.get("VEVAL_EVAL_ROOT", os.path.join(ROOT, "experiment")))
 LOG_ROOT = os.path.join(EVAL_ROOT, "log")
 
 LABEL = re.compile(r"^\s*([A-Za-z_]\w*)\s*:\s*(assert|assume)\s+property")

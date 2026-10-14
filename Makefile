@@ -113,10 +113,10 @@
 # specification, its top module, any include paths -- lives in the
 # benchmark's own config.mk, so this file never grows a per-benchmark case.
 
-# Experiment outputs stay outside the source checkout; explicit overrides remain available.
+# Experiment outputs share one ignored directory; explicit overrides remain available.
 BENCH ?=
 REPO_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-EVAL_ROOT ?= $(if $(VEVAL_EVAL_ROOT),$(VEVAL_EVAL_ROOT),$(abspath $(REPO_ROOT)/../eval))
+EVAL_ROOT ?= $(if $(VEVAL_EVAL_ROOT),$(VEVAL_EVAL_ROOT),$(REPO_ROOT)/experiment)
 OUT_DIR ?= $(EVAL_ROOT)/Result/$(BENCH)
 LOG_DIR ?= $(EVAL_ROOT)/log/$(BENCH)
 VEVAL := build/veval

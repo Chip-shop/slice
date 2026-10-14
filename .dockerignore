@@ -2,6 +2,7 @@
 build
 log
 Result
+experiment/
 artifact/runs
 benchmark/tiny-tpu-copy
 **/__pycache__

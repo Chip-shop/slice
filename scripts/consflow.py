@@ -16,8 +16,8 @@ the tool already writes into a per-intent report. It computes no new verdict.
                                   [--baseline-log DIR] [--out-dir DIR] [--json]
     consflow all      --bench <b> [...]           # run + baseline + report
 
-Run directories: ../eval/log/runs/<ID>/<bench>[-baseline] and
-../eval/Result/runs/<ID>/<bench>[-baseline], relative to this checkout.
+Run directories: experiment/log/runs/<ID>/<bench>[-baseline] and
+experiment/Result/runs/<ID>/<bench>[-baseline], relative to this checkout.
 VEVAL_EVAL_ROOT overrides the shared output root. Historical checkout/evaluation-root log/
 and Result/ ledgers outside their runs/ subdirectories remain frozen; a report
 over a frozen ledger requires --out-dir.
@@ -46,7 +46,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EVAL_ROOT = Path(os.environ.get("VEVAL_EVAL_ROOT", str(ROOT.parent / "eval"))).expanduser()
+EVAL_ROOT = Path(os.environ.get("VEVAL_EVAL_ROOT", str(ROOT / "experiment"))).expanduser()
 VEVAL = ROOT / "build" / "veval"
 # Documented tool defaults. Each run records the selected values in command.txt.
 DEFAULT_TIMEOUT_S = 60
@@ -1235,18 +1235,18 @@ def main(argv=None):
         p.add_argument("--validate-premises", action="store_true")
         p.add_argument("--symeval", action="store_true")
 
-    pr = sub.add_parser("run", help="stages 1-4 into ../eval/log/runs/<ID>/<bench> (VEVAL_EVAL_ROOT overrides)")
+    pr = sub.add_parser("run", help="stages 1-4 into experiment/log/runs/<ID>/<bench> (VEVAL_EVAL_ROOT overrides)")
     add_common(pr)
     add_run_opts(pr)
     pb = sub.add_parser("baseline", help="the same I attempted directly at the top (--redeem), matched budget")
     add_common(pb)
-    pb.add_argument("--targets-from", help="ledger dir or verdicts.json naming the asserted intents (default: the paired run, else ../eval/log/<bench>)")
+    pb.add_argument("--targets-from", help="ledger dir or verdicts.json naming the asserted intents (default: the paired run, else experiment/log/<bench>)")
     pp = sub.add_parser("report", help="join the ledgers into report.json / report.md")
     pp.add_argument("--bench", required=True)
     pp.add_argument("--run-id")
     pp.add_argument("--log", help="ledger directory (verdicts/transport/discharge.json)")
     pp.add_argument("--products", help="product directory (unified products/ or flat *_spec.sv)")
-    pp.add_argument("--baseline-log", help="directory holding redemption.jsonl of direct top attempts (default: ../eval/log/runs/<ID>/<bench>-baseline)")
+    pp.add_argument("--baseline-log", help="directory holding redemption.jsonl of direct top attempts (default: experiment/log/runs/<ID>/<bench>-baseline)")
     pp.add_argument("--out-dir", help="where report.json/report.md go (default: the log dir; required for a frozen ledger)")
     pp.add_argument("--json", action="store_true", help="print the summary block as JSON")
     pa = sub.add_parser("all", help="run, then baseline, then report")

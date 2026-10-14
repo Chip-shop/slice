@@ -17,7 +17,7 @@ few milliseconds of hashing.
 output and manifests lived in a session-scoped temporary directory, so
 "reproduce the frozen run" meant "hope nobody cleaned /tmp". Runs now land
 under a durable root, one directory per stage per key, with the inputs'
-hashes recorded beside them. The default is ../eval/stages beside this checkout;
+hashes recorded beside them. The default is experiment/stages in this checkout;
 VEVAL_RUNS retains an explicit output-root override.
 
 **Parallelism by core count.** Sixty-four cores idle is not permission to
@@ -48,7 +48,7 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUNS = os.environ.get("VEVAL_RUNS", os.path.join(os.path.dirname(ROOT), "eval", "stages"))
+RUNS = os.environ.get("VEVAL_RUNS", os.path.join(ROOT, "experiment", "stages"))
 VEVAL = os.path.join(ROOT, "build/veval")
 
 GB = 1024 ** 3
