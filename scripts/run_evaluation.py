@@ -36,10 +36,23 @@ from experiments import artifact_process
 SCHEMA = 'consflow-experiment/1'
 SIDES = ('ports-only', 'full', 'isolation')
 ARMS = ('local', 'all-depth', 'ablation', 'direct')
+PATH_MAPPINGS = []
+
+
+def relocated(value):
+    if isinstance(value, str):
+        for old, new in PATH_MAPPINGS:
+            if value == old or value.startswith(old + '/'):
+                return new + value[len(old):]
+    elif isinstance(value, list):
+        return [relocated(v) for v in value]
+    elif isinstance(value, dict):
+        return {k: relocated(v) for k, v in value.items()}
+    return value
 
 
 def load(path):
-    return json.loads(Path(path).read_text())
+    return relocated(json.loads(Path(path).read_text()))
 
 
 def save(path, value):
@@ -283,8 +296,12 @@ def initialize(args):
 
 class Run:
     def __init__(self, path, verify=True, retry_failed=False):
+        global PATH_MAPPINGS, BUILD
         self.path = Path(path).resolve()
-        self.manifest = load(self.path / 'manifest.json')
+        self.manifest = json.loads((self.path / 'manifest.json').read_text())
+        PATH_MAPPINGS = sorted(self.manifest.get('path_mappings', []), key=lambda p: len(p[0]), reverse=True)
+        if self.manifest['environment'].get('CONSFLOW_BUILD_DIR'):
+            BUILD = Path(self.manifest['environment']['CONSFLOW_BUILD_DIR'])
         self.state = load(self.path / 'state.json')
         self.config = self.manifest['config']
         self.retry_failed = retry_failed
@@ -330,7 +347,7 @@ class Run:
         directory.mkdir(parents=True, exist_ok=False)
         argv = make_argv(directory)
         row = dict(status='running', directory=str(directory), outputs=[], cleanup_confirmed=False,
-                   identity_check_s=identity_check_s)
+                   identity_check_s=identity_check_s, execution_commit=self.manifest['commit'])
         if history:
             row['execution_role'] = 'infrastructure-recovery'
             row['recovers'] = history[-1]['directory']
@@ -377,12 +394,13 @@ def sync_database(run):
     db = Path(run.manifest['environment'].get('CONSFLOW_RESULT_DB', str(run.path / 'results.sqlite')))
     if not db.exists():
         subprocess.run([str(store), 'init', '--db', str(db), '--name', run.path.name,
-                        '--origin', 'fresh', '--commit', run.manifest['commit']], check=True)
+                        '--origin', 'fresh', '--commit', run.manifest['commit']], check=True,
+                       env=run.manifest['environment'])
     subprocess.run([str(store), 'import-run', '--db', str(db), '--run', str(run.path),
-                    '--origin', 'fresh'], check=True)
+                    '--origin', 'fresh'], check=True, env=run.manifest['environment'])
     if (run.path / 'summary').is_dir():
         subprocess.run([str(store), 'report', '--db', str(db),
-                        '--out', str(run.path / 'summary/sql')], check=True)
+                        '--out', str(run.path / 'summary/sql')], check=True, env=run.manifest['environment'])
 
 
 @contextmanager
@@ -784,11 +802,13 @@ def report(run):
                     path, r = result_in(Path(history[-1]['directory']), row['job' if which == 'first' else 'retry_job'], run.manifest['tools'])
                     output.update(outcome=r['outcome'], verdict=r['verdict'], verdict_reason=r.get('verdict_reason'))
                     output['attempts'].append(dict(which=which, result=ref(path), outcome=r['outcome'], verdict=r['verdict'],
-                                                   elapsed_s=r['timing']['elapsed_s'], budget_s=r['timing']['budget_s']))
+                                                   elapsed_s=r['timing']['elapsed_s'], budget_s=r['timing']['budget_s'],
+                                                   execution_commit=history[-1].get('execution_commit', run.manifest['commit'])))
                     if r['verdict'] == 'refuted':
                         audits.append(dict(design=d['name'], arm=arm, source_entry=row['source_entry'], result=ref(path),
                                            classification='unconfirmed', root_cause=None,
                                            note='Raw local refutation; inspect replay/context before claiming a source bug.'))
+            output['execution_commits'] = ','.join(sorted({a['execution_commit'] for a in output['attempts']}))
             rows.append(output)
     # Qualification and replay are separate snapshots. Do not merge across
     # per-depth placements, arms or input populations into a made-up verdict.
@@ -832,7 +852,7 @@ def report(run):
     save(target / 'source-results.json', source_rows)
     save(target / 'replay-index.json', replays)
     save(target / 'audit-queue.json', audits)
-    columns = ['design', 'arm', 'source_entry', 'instance', 'depth', 'eligibility', 'command_status', 'outcome', 'verdict', 'reason', 'wall_s']
+    columns = ['design', 'arm', 'source_entry', 'instance', 'depth', 'eligibility', 'command_status', 'outcome', 'verdict', 'reason', 'wall_s', 'execution_commits']
     with (target / 'raw-results.csv').open('w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=columns, extrasaction='ignore')
         writer.writeheader()
@@ -902,6 +922,11 @@ def main():
     pilot.add_argument('--tool-dir', default='/usr/local/bin')
     pilot.add_argument('--stop-after', help='finish this phase then return; a later invocation resumes')
     pilot.add_argument('--compact', action='store_true', help='remove allowlisted scratch after every consumer finishes')
+    adapt = sub.add_parser('adapt', help='adapt an idle relocated campaign; no solver execution')
+    adapt.add_argument('--run', required=True)
+    adapt.add_argument('--build', required=True)
+    adapt.add_argument('--map-path', action='append', default=[], metavar='OLD=NEW')
+    adapt.add_argument('--allow-dirty', action='store_true', help='development tests only')
     init = sub.add_parser('init', help='freeze config, inputs and tools; no formal runs')
     init.add_argument('--out', required=True, help='new run directory, e.g. experiment/<run-id> inside the checkout')
     init.add_argument('--config', default=str(ROOT / 'config/evaluation-isca.json'))
@@ -910,7 +935,7 @@ def main():
     init.add_argument('--tool-dir', action='append', default=[], help='prepend executable directory (e.g. pinned cvc5)')
     init.add_argument('--dependency-dir', action='append', default=[], help='record additional installed tool/package paths')
     init.add_argument('--allow-dirty', action='store_true', help='mark as development, not a clean artifact run')
-    for name in ('prepare', 'run', 'qualify', 'replay', 'report', 'status', 'reconcile', 'seal'):
+    for name in ('prepare', 'run', 'qualify', 'replay', 'report', 'status', 'check', 'reconcile', 'seal'):
         cmd = sub.add_parser(name)
         cmd.add_argument('--run', required=True, help='existing run directory, e.g. experiment/<run-id>')
         if name in ('prepare', 'run', 'qualify', 'replay'):
@@ -927,6 +952,11 @@ def main():
     queue.add_argument('--design', required=True)
     queue.add_argument('--out', required=True)
     args = p.parse_args()
+    if args.command == 'adapt':
+        from experiments.continuation import adapt
+        with locked(args.run):
+            adapt(sys.modules[__name__], args)
+        return 0
     if args.command == 'pilot':
         from experiments.sqlite_pilot import run_pilot
         return run_pilot(args)
@@ -944,7 +974,10 @@ def main():
         return 0
     with locked(args.run):
         run = Run(args.run, verify=args.command not in ('report', 'status', 'seal'), retry_failed=getattr(args, 'retry_failed', False))
-        if args.command == 'status':
+        if args.command == 'check':
+            from experiments.continuation import check
+            check(sys.modules[__name__], run)
+        elif args.command == 'status':
             states = Counter(rows[-1]['status'] for rows in run.state['operations'].values())
             print(json.dumps(dict(operations=dict(states), prepared_designs=list(run.state.get('queues', {}))), indent=2))
         elif args.command == 'prepare':
@@ -963,7 +996,7 @@ def main():
             seal(run)
         else:
             report(run)
-        if args.command not in ('status', 'seal'):
+        if args.command not in ('status', 'check', 'seal'):
             sync_database(run)
     return 0
 

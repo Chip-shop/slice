@@ -165,7 +165,7 @@ bool validateField(const J &r, const fs::path &log, Files &files, Budget &budget
             auto expanded = text(s["expanded_text"]);
             for (std::sregex_iterator it(expanded.begin(), expanded.end(), directive), end;
                  it != end; ++it)
-                need(paths.count(fs::weakly_canonical((*it)[1].str()).string()),
+                need(paths.count(fs::weakly_canonical(relocatedPath((*it)[1].str())).string()),
                      "opened include absent from frontend inputs");
         }
         need(text(sample["source_edge"]) == "posedge" && text(sample["target_edge"]) == "posedge" &&

@@ -59,7 +59,7 @@ Product::Product(const fs::path &p, Files &files) : path(p) {
                 auto at = value.find(" (");
                 put(head, name, str(at == value.npos ? value : value.substr(0, at)));
                 put(head, "boundary_spec",
-                    at == value.npos ? J() : str(value.substr(at + 2, value.size() - at - 3)));
+                    at == value.npos ? J() : str(relocatedPath(value.substr(at + 2, value.size() - at - 3))));
             } else
                 put(head, name, str(value));
         }

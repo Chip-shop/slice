@@ -403,8 +403,8 @@ int main(int argc, char **argv) {
         }
         if (argc != 3)
             throw std::runtime_error("usage: test_qualification FIXTURE_DIR QUALIFIER");
-        char temp[] = "/tmp/consflow-qualification-test-XXXXXX";
-        if (!mkdtemp(temp))
+        auto temp = (fs::temp_directory_path() / "consflow-qualification-test-XXXXXX").string();
+        if (!mkdtemp(temp.data()))
             throw std::runtime_error("mkdtemp failed");
         fs::path work = temp, fixture = fs::absolute(argv[1]);
         graphTests();

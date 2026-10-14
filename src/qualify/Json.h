@@ -25,6 +25,9 @@ std::string canonical(const J &j);
 bool equal(const J &a, const J &b);
 bool truth(const J &j);
 J parse(const std::string &s);
+// Resolve explicitly relocated experiment paths without rewriting saved evidence.
+std::string relocatedPath(const std::string &s);
+J relocatedPaths(J value);
 std::string trim(std::string s);
 std::string spaces(const std::string &s);
 std::vector<std::string> words(const std::string &s);

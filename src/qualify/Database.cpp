@@ -335,7 +335,7 @@ J Database::readArrivals(const std::string &e, const std::string &i) {
 }
 J Database::field(const std::string &id) {
     auto r = rows("SELECT certificate FROM field_certificates WHERE id=?", {str(id)});
-    return r.empty() ? J() : parse(text(r.front()["certificate"]));
+    return r.empty() ? J() : relocatedPaths(parse(text(r.front()["certificate"])));
 }
 std::vector<J> Database::readRelations() {
     auto rs = rows("SELECT * FROM symeval_records ORDER BY id");

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -142,6 +143,7 @@ void createSchema(DB& db) {
 }
 void checkSchema(DB& db) {
     if (db.rows("PRAGMA user_version")[0][0].value != "1") throw std::runtime_error("unsupported experiment-store schema");
+    db.exec("CREATE TABLE IF NOT EXISTS execution_versions(owner TEXT,id INTEGER,commit_id TEXT NOT NULL,PRIMARY KEY(owner,id))");
 }
 using Options = std::map<std::string, std::string>;
 std::string option(const Options& args, const std::string& key, bool mandatory = true) {
@@ -158,7 +160,7 @@ struct Import {
     J manifest, state;
     std::map<std::string, J> cached;
     fs::path mapped(const std::string& original) const {
-        fs::path p(original);
+        fs::path p(relocatedPath(original));
         if (p.is_relative()) p = root / p;
         auto normal = p.lexically_normal();
         auto rel = normal.lexically_relative(legacy);
@@ -198,6 +200,8 @@ struct Import {
           designFilter(option(args,"design",false)),armFilter(option(args,"arm",false)) {
         if (origin != "fresh" && origin != "historical") throw std::runtime_error("invalid origin");
         manifest = read(root / "manifest.json"); state = read(root / "state.json");
+        const auto pathMap = get(at(manifest,"environment"),"CONSFLOW_PATH_MAP");
+        if (!pathMap.empty()) setenv("CONSFLOW_PATH_MAP",pathMap.c_str(),1);
         legacy = fs::path(required(manifest,"output")).lexically_normal();
         if (!legacy.is_absolute()) throw std::runtime_error("manifest output must be absolute");
         auto digest = required(state,"manifest_sha256"); // Recorded provenance, not rehashed.
@@ -239,7 +243,12 @@ struct Import {
         if (!original.empty()) artifact("job",id,"job",0,original,digest,"input");
         return id;
     }
-    void result(const J& jobId, const J& reference) {
+    void version(const std::string& owner, const J& id, const std::string& commit) {
+        db.exec("INSERT OR IGNORE INTO execution_versions VALUES(?,?,?)", {str(owner),id,str(commit)});
+        sameRow(db.rows("SELECT commit_id FROM execution_versions WHERE owner=? AND id=?",{str(owner),id})[0],
+                {str(commit)},"execution version");
+    }
+    void result(const J& jobId, const J& reference, const std::string& commit) {
         const auto original = required(reference,"path"); const auto path = mapped(original);
         const auto digest = get(reference,"sha256");
         const auto r = read(path);
@@ -260,10 +269,12 @@ struct Import {
         if(!prior.empty()) {
             // SQLite INTEGER/REAL representations can differ; scalar semantic equality.
             sameRow(prior[0],values,"attempt: "+attempt);
+            version("attempt",db.rows("SELECT id FROM attempts WHERE job_fk=? AND attempt_id=?",{jobId,str(attempt)})[0][0],commit);
             return;
         }
         db.exec("INSERT INTO attempts(job_fk,attempt_id,outcome,verdict,method,status_token,reason_code,reason_text,bound_value,bound_unit,elapsed_s,budget_s,started_utc,finished_utc,peak_memory_kb,memory_basis,memory_status,result_sha) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",values);
         const auto id = db.id(); artifact("attempt",id,"result",0,original,digest);
+        version("attempt",id,commit);
         // The request is a retained semantic input; check its Job identity. Hashes remain recorded provenance.
         const auto& request = at(r,"request");
         const auto requestPath = mapped(required(request,"path"));
@@ -292,7 +303,8 @@ struct Import {
                         // never infer a solver Result from the command status.
                         for (const auto* field : {"outputs","evidence"}) {
                             for (const auto& r : array(at(operation,field))) {
-                                if (fs::path(get(r,"path")).filename()=="result.json") result(id,r);
+                                if (fs::path(get(r,"path")).filename()=="result.json")
+                                    result(id,r,get(operation,"execution_commit").empty()?get(manifest,"commit"):get(operation,"execution_commit"));
                             }
                         }
                     }
@@ -346,7 +358,8 @@ struct Import {
         }
     }
     void replay(const std::string& design,const std::string& arm,const std::string& operation,
-                const fs::path& path,const std::string& digest,const std::string& original) {
+                const fs::path& path,const std::string& digest,const std::string& original,
+                const std::string& commit) {
         const auto ledger=read(path);
         if (get(ledger,"schema")!="consflow-lift-replay/1") throw std::runtime_error("unsupported replay schema: "+get(ledger,"schema"));
         int index=0;
@@ -369,7 +382,7 @@ struct Import {
                 const auto metadata=object({{"arm",str("replay-"+arm)},{"id",at(rung,"job_id")},
                     {"source_entry",at(chain,"entry")},{"status",str("ready")},{"job",jobRef},
                     {"candidate",object({{"instance",at(rung,"instance")}})}});
-                const auto jobId=job(design,metadata,"ancestor"); result(jobId,resultRef);
+                const auto jobId=job(design,metadata,"ancestor"); result(jobId,resultRef,commit);
                 detail(id,"ancestor-result",step-1,at(rung,"attempt_id"),null,null,null,at(rung,"source"));
             }
             artifact("assessment",id,"replay",0,original,digest);
@@ -428,6 +441,7 @@ struct Import {
                              number(at(command,"memory_gb")),str(digest),str(fs::exists(commandPath)?relative(commandPath):""),at(row,"reason")});
                     id=db.id();
                 }
+                version("operation",id,get(row,"execution_commit").empty()?get(manifest,"commit"):get(row,"execution_commit"));
                 // These labels are deterministic from the immutable operation key,
                 // including corrections of an earlier pilot's metadata-only mapping.
                 db.exec("UPDATE operations SET generation=?,phase=? WHERE id=?",{str(generation),str(isArm && parts.size()>3 && (parts.back()=="first" || parts.back()=="retry") ? parts.back() : (parts.size()>2?parts[2]:parts[1])),id});
@@ -439,7 +453,8 @@ struct Import {
                         const auto path=mapped(original); const auto digest=get(ref,"sha256");
                         const auto operation=entry.first+'#'+std::to_string(sequence);
                         if(parts[2]=="qualify") qualification(parts[0],arm,operation,path,digest,original);
-                        else replay(parts[0],arm,operation,path,digest,original);
+                        else replay(parts[0],arm,operation,path,digest,original,
+                                    get(row,"execution_commit").empty()?get(manifest,"commit"):get(row,"execution_commit"));
                     }
                 }
                 ++sequence;
@@ -467,12 +482,12 @@ void writeQuery(DB& db,const fs::path& out,const std::string& header,const std::
 }
 void report(DB& db,const fs::path& out) {
     fs::create_directories(out);
-    writeQuery(db,out/"attempts.csv","run,origin,design,generation,arm,work_id,which_attempt,job_id,source_entry,instance,attempt_id,outcome,verdict,method,bound_value,bound_unit,elapsed_s,budget_s,peak_memory_kb,memory_basis,memory_status,reason_code,reason_text",
-               "SELECT r.name,r.origin,j.design,j.generation,j.arm,j.work_id,j.which_attempt,j.job_id,j.source_entry,j.instance,a.attempt_id,a.outcome,a.verdict,a.method,a.bound_value,a.bound_unit,a.elapsed_s,a.budget_s,a.peak_memory_kb,a.memory_basis,a.memory_status,a.reason_code,a.reason_text FROM attempts a JOIN jobs j ON j.id=a.job_fk JOIN runs r ON r.id=j.run_id ORDER BY r.id,j.design,j.generation,j.arm,j.work_id,j.which_attempt,a.attempt_id");
+    writeQuery(db,out/"attempts.csv","run,origin,design,generation,arm,work_id,which_attempt,job_id,source_entry,instance,attempt_id,outcome,verdict,method,bound_value,bound_unit,elapsed_s,budget_s,peak_memory_kb,memory_basis,memory_status,reason_code,reason_text,execution_commit",
+               "SELECT r.name,r.origin,j.design,j.generation,j.arm,j.work_id,j.which_attempt,j.job_id,j.source_entry,j.instance,a.attempt_id,a.outcome,a.verdict,a.method,a.bound_value,a.bound_unit,a.elapsed_s,a.budget_s,a.peak_memory_kb,a.memory_basis,a.memory_status,a.reason_code,a.reason_text,v.commit_id FROM attempts a JOIN jobs j ON j.id=a.job_fk JOIN runs r ON r.id=j.run_id LEFT JOIN execution_versions v ON v.owner='attempt' AND v.id=a.id ORDER BY r.id,j.design,j.generation,j.arm,j.work_id,j.which_attempt,a.attempt_id");
     writeQuery(db,out/"assessments.csv","run,origin,design,generation,arm,kind,source_entry,instance,attempt_id,status,tier,eligible,highest_refuted,root_confirmed,cost_s,complete",
                "SELECT r.name,r.origin,a.design,a.generation,a.arm,a.kind,a.source_entry,a.instance,a.attempt_id,a.status,a.tier,a.eligible,a.highest_refuted,a.root_confirmed,a.cost_s,a.completed FROM assessments a JOIN runs r ON r.id=a.run_id ORDER BY r.id,a.design,a.arm,a.kind,a.record_key");
-    writeQuery(db,out/"operations.csv","run,origin,design,generation,arm,operation_key,sequence,phase,status,cleanup_confirmed,wall_s,returncode,timeout_s,memory_gb,reason",
-               "SELECT r.name,r.origin,o.design,o.generation,o.arm,o.operation_key,o.sequence,o.phase,o.status,o.cleanup_confirmed,o.wall_s,o.returncode,o.timeout_s,o.memory_gb,o.reason FROM operations o LEFT JOIN runs r ON r.id=o.run_id ORDER BY o.id");
+    writeQuery(db,out/"operations.csv","run,origin,design,generation,arm,operation_key,sequence,phase,status,cleanup_confirmed,wall_s,returncode,timeout_s,memory_gb,reason,execution_commit",
+               "SELECT r.name,r.origin,o.design,o.generation,o.arm,o.operation_key,o.sequence,o.phase,o.status,o.cleanup_confirmed,o.wall_s,o.returncode,o.timeout_s,o.memory_gb,o.reason,v.commit_id FROM operations o LEFT JOIN runs r ON r.id=o.run_id LEFT JOIN execution_versions v ON v.owner='operation' AND v.id=o.id ORDER BY o.id");
     writeQuery(db,out/"jobs.csv","run,origin,design,generation,arm,work_id,which_attempt,job_id,source_entry,instance,depth,eligibility,engine,method,solver,timeout_s,memory_gb",
                "SELECT r.name,r.origin,j.design,j.generation,j.arm,j.work_id,j.which_attempt,j.job_id,j.source_entry,j.instance,j.depth,j.eligibility,j.engine,j.method,j.solver,j.timeout_s,j.memory_gb FROM jobs j JOIN runs r ON r.id=j.run_id ORDER BY j.id");
     writeQuery(db,out/"artifacts.csv","run,origin,owner_kind,owner_id,role,ordinal,original_path,relative_path,sha256,retention",
@@ -486,9 +501,10 @@ void report(DB& db,const fs::path& out) {
         stream<<"Recorded hashes are imported provenance, not revalidated input identities.\n";
         stream<<"Raw outcomes and verdicts remain separate; no source proof is inferred from a local verdict.\n";
         stream<<"Costs: elapsed_s is whole adapter attempt; operation wall_s includes supervision.\n";
+        stream<<"Use execution_commit in attempts/operations exports to separate software versions.\n";
         stream<<"Memory basis is imported verbatim; max-single-process is not a tree peak.\n";
         stream<<"Exchange/pruned artifacts are provenance, not retained result dependencies.\n";
-        for(const auto& row:db.rows("SELECT r.origin,j.design,j.arm,a.outcome,coalesce(a.verdict,'NULL'),count(*) FROM attempts a JOIN jobs j ON j.id=a.job_fk JOIN runs r ON r.id=j.run_id GROUP BY r.origin,j.design,j.arm,a.outcome,a.verdict ORDER BY 1,2,3,4,5")) {
+        for(const auto& row:db.rows("SELECT r.origin,v.commit_id,j.design,j.arm,a.outcome,coalesce(a.verdict,'NULL'),count(*) FROM attempts a JOIN jobs j ON j.id=a.job_fk JOIN runs r ON r.id=j.run_id LEFT JOIN execution_versions v ON v.owner='attempt' AND v.id=a.id GROUP BY r.origin,v.commit_id,j.design,j.arm,a.outcome,a.verdict ORDER BY 1,2,3,4,5,6")) {
             for(const auto& cell:row)stream<<cell.value<<' ';stream<<'\n';
         }
     });

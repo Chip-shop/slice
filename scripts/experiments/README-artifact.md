@@ -97,10 +97,39 @@ solving it again. A run with unconfirmed live processes cannot start more work.
 Only one command owns a run at a time. There is no whole-campaign time cap.
 
 Do not modify shared inputs during a run. Execution no longer scans every file
-for tampering. Resume uses the same paths; moving a partially completed run is
-not implemented. On another machine initialize a new run from the same inputs
+for tampering. On another machine initialize a new run from the same inputs
 and configuration. Performance comparisons use matching budgets and report
 errors separately from timeout or memory exhaustion.
+
+## Continue after moving an idle campaign
+
+`adapt` updates control metadata and unexecuted Jobs once. Saved Results,
+requests and products stay unchanged. An explicit prefix map lets the native
+qualifier read their relocated dependencies, including the original cached
+source bindings. No compatibility directories or extra source checkout are
+needed. Inputs, properties, budgets and queue selection remain the same.
+
+```bash
+python3 -B scripts/run_evaluation.py adapt \
+  --run experiment/isca-20261011-01 --build "$CONSFLOW_BUILD_DIR" \
+  --map-path "$HOME/experiments/eval/isca-20261011-01=$PWD/experiment/isca-20261011-01"
+bash scripts/experiments/continue_evaluation.sh experiment/isca-20261011-01 --check
+# Explicitly resume only when ready:
+bash scripts/experiments/continue_evaluation.sh experiment/isca-20261011-01
+```
+
+Commit the runtime changes before adaptation. `check` reads the queue and saved
+Results without starting an engine. Completed solves, qualification and replay
+are reused; future retries still depend on first-attempt outcomes. The workflow
+keeps the original order with direct last and no overall time cap. Its terminal
+transcript is `operator/continuation/workflow.txt`.
+
+`operator/before-continuation/` holds the small original manifest/state and any
+previous measurement database. The active database imports the original results
+without copying engine files. `execution_commit` in SQL attempts/operations and
+`execution_commits` in the ordinary CSV separate measurements made by different
+runtime versions; the manifest also records `generation_commit`. Do not pool
+their timing or decision-rate measurements as one uniform-version experiment.
 
 ## Retained data
 

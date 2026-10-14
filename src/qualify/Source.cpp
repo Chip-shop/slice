@@ -189,7 +189,7 @@ const SourceView &SourceReader::get(const J &job, const Product &product) {
     for (auto name : {"top", "file_order", "include_paths", "defines", "system_verilog"})
         put(frontendConfiguration, name, front[name]);
     if (database && database->meta("source_bindings_complete") == "1" &&
-        database->meta("source_frontend") == canonical(frontendConfiguration)) {
+        canonical(relocatedPaths(parse(database->meta("source_frontend")))) == canonical(frontendConfiguration)) {
         auto began = monotonic();
         result.stored = true;
         loadBindings(result);

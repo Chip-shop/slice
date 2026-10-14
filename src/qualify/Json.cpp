@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <csignal>
+#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -343,6 +344,38 @@ class Parser {
 J parse(const std::string &s) {
     return Parser(s).document();
 }
+std::string relocatedPath(const std::string &s) {
+    static const auto mappings = [] {
+        std::vector<std::pair<std::string, std::string>> out;
+        const char *name = std::getenv("CONSFLOW_PATH_MAP");
+        if (!name || !*name) return out;
+        std::ifstream in(name);
+        if (!in) throw std::runtime_error("cannot read experiment path map");
+        for (std::string line; std::getline(in, line);) {
+            const auto tab = line.find('\t');
+            if (tab == std::string::npos || line.empty() || line.front() != '/' ||
+                tab + 1 >= line.size() || line[tab + 1] != '/')
+                throw std::runtime_error("invalid experiment path mapping");
+            out.emplace_back(line.substr(0, tab), line.substr(tab + 1));
+        }
+        std::sort(out.begin(), out.end(), [](const auto &a, const auto &b) {
+            return a.first.size() > b.first.size();
+        });
+        return out;
+    }();
+    for (const auto &m : mappings)
+        if (s == m.first || (s.rfind(m.first + '/', 0) == 0))
+            return m.second + s.substr(m.first.size());
+    return s;
+}
+J relocatedPaths(J value) {
+    if (value.is_string()) value.value = relocatedPath(value.value);
+    else if (value.is_array())
+        for (auto &v : to_json_array(value)) v = relocatedPaths(std::move(v));
+    else if (value.is_object())
+        for (auto &v : to_json_object(value)) v.second = relocatedPaths(std::move(v.second));
+    return value;
+}
 std::string trim(std::string s) {
     auto a = s.find_first_not_of(" \r\n\t");
     if (a == s.npos)
@@ -379,7 +412,7 @@ double Budget::left() const {
     return std::max(0.0, deadline - monotonic());
 }
 std::string Files::read(const fs::path &p) {
-    std::ifstream in(p, std::ios::binary);
+    std::ifstream in(relocatedPath(p.string()), std::ios::binary);
     if (!in)
         throw std::runtime_error("unreadable input: " + p.string());
     std::string out;
@@ -399,7 +432,7 @@ J Files::json(const fs::path &p) {
     auto found = documents.find(key);
     if (found != documents.end())
         return found->second;
-    auto value = parse(read(p));
+    auto value = relocatedPaths(parse(read(p)));
     documents.emplace(key, value);
     return value;
 }
