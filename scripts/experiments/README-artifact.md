@@ -321,3 +321,61 @@ The integration check explicitly selects `OSS_CAD_BIN` (default
 `~/.local/oss-cad-suite/bin`) and `CONSFLOW_CVC5_BIN` (default `/usr/local/bin`),
 matching the release tools above on the development host. These environment
 variables accept installation directories for reproduction on another host.
+
+## SQLite and retention pilot
+
+`pilot` runs the sourced `discharge_unit` through generation, local checks,
+nonempty-premise ablation, qualification, replay, all-depth, direct and reports.
+It does not start a benchmark campaign. All output belongs under `experiment/`.
+Build `consflow_experiment_store` with CMake, then supply that executable and the
+directory containing the recorded native ConsFlow tools explicitly. For the
+Oct 14 development environment:
+
+```bash
+python3 -B scripts/run_evaluation.py pilot \
+  --out experiment/pilot-new \
+  --native-bin experiment/builds/20261011/build \
+  --store-bin experiment/sqlite-pilot-20261014/cmake/consflow_experiment_store \
+  --oss-cad-bin ~/.local/oss-cad-suite/bin --tool-dir /usr/local/bin \
+  --compact
+```
+
+The archived native tools above were built for the Oct 11 release. This pilot
+is development evidence and uses `--allow-dirty` internally; it is not a new
+frozen paper run. `--stop-after local` finishes that phase and returns. Repeating
+the command continues completed phases from the SQLite stage records.
+`workflow.txt` records invoked commands; `phase-work/` holds process receipts.
+
+The C++ store writes normalized tables in `results.sqlite`, with separate raw
+verdicts, source qualification and replay observations. Python only orchestrates
+commands. CSV/TXT reports are database exports. Import preserves recorded hashes
+as provenance without fresh file-hash sweeps. The legacy runner still performs
+its existing identity checks while the pipeline is unfinished.
+
+`--compact` runs only after all phases and import finish. It removes registered
+Result exchange files, the old runner state, known observation intermediates,
+and generated SBY model files. Inputs, Jobs, generated SV, traces and logs remain.
+After completion, report/restart uses the database even if the case directory
+has moved. Missing database/state during an unfinished run is an error.
+
+This is a result-summary and retention pilot, not a complete Result archive:
+the original Result cannot be reconstructed from the database projection, and
+existing native qualification/replay still consume scratch files during work.
+Mid-run relocation is not supported. Do not apply the pilot cleanup to an old
+or unfinished campaign. Do not use legacy `report` or `seal` on compacted scratch.
+
+Independent checks, using retained evidence and no new solver runs:
+
+```bash
+python3 -B test/tools/experiment_store_check.py \
+  --store /path/to/consflow_experiment_store \
+  --run experiment/retained-run --out experiment/new-store-check
+python3 -B test/tools/experiment_assessment_check.py \
+  --db experiment/pilot/results.sqlite --run experiment/pilot/scratch \
+  --out experiment/assessment-check.json
+```
+
+The first check needs retained raw Result/state files; the second only needs
+the saved native qualification/replay views and the database.
+Measured results and production limits are in
+`docs/report/REPORT-sqlite-retention-pilot.md`.

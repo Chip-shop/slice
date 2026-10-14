@@ -28,6 +28,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
+BUILD = Path(os.environ.get('CONSFLOW_BUILD_DIR', str(ROOT / 'build'))).expanduser().resolve()
 sys.path.insert(0, str(ROOT / 'scripts'))
 import consflow_contract as contract
 from experiments import evaluation_measurement as measurement
@@ -89,10 +90,10 @@ def tool_path(path):
 
 
 def runtime_refs():
-    files = [ROOT / 'build/veval', ROOT / 'build/consflow_qualify', ROOT / 'build/consflow_replay', Path(sys.executable)]
+    files = [BUILD / 'veval', BUILD / 'consflow_qualify', BUILD / 'consflow_replay', Path(sys.executable)]
     # Native adapters and Yosys plugins participate in the executed semantics.
     # Record the installed build artifacts alongside the main executable.
-    files += sorted(p for p in (ROOT / 'build').glob('consflow_*') if p.is_file())
+    files += sorted(p for p in BUILD.glob('consflow_*') if p.is_file())
     files += sorted((ROOT / 'scripts').rglob('*.py'))
     # The optional elaborator participates in qualification on some designs.
     spec = importlib.util.find_spec('pyslang')
@@ -214,6 +215,14 @@ def initialize(args):
     env.update(PATH=os.pathsep.join(dirs + [oss, os.environ.get('PATH', os.defpath)]),
                OSS_CAD_BIN=oss, PYTHON=sys.executable, LC_ALL='C', LANG='C', PYTHONDONTWRITEBYTECODE='1',
                EBMC_BINARY=str((ROOT / 'third_party/hw-cbmc/src/ebmc/ebmc').resolve()))
+    env['CONSFLOW_BUILD_DIR'] = str(BUILD)
+    for variable, executable in (
+            ('CONSFLOW_SVA_MONITOR', 'consflow_sva_monitor'),
+            ('CONSFLOW_YOSYS_IDENTIFIER', 'consflow_yosys_identifier'),
+            ('CONSFLOW_ARRAY_OBSERVATION', 'consflow_array_observation'),
+            ('CONSFLOW_LIVE2SAFETY', 'consflow_live2safety.so'),
+            ('CONSFLOW_LIVE_TRACE', 'consflow_live_trace')):
+        env[variable] = str(BUILD / executable)
     tools = {}
     required = ['cvc5', 'ltl2tgba']
     for name in dict.fromkeys(required):
@@ -423,7 +432,7 @@ def prepare(run):
                 cfg.write_text('symeval = %s\nsymeval_cone_cap = %d\nsymeval_timeout = %s\nenvironment_profile = "%s"\n' %
                                ('false' if side == 'ports-only' else 'true', g['symeval_cone_cap'],
                                 g['symeval_timeout'], 'isolation' if side == 'isolation' else 'full'))
-                argv = [str(ROOT / 'build/veval'), 'transport', *design['sources'], '--top', design['top'],
+                argv = [str(BUILD / 'veval'), 'transport', *design['sources'], '--top', design['top'],
                         '--out', str(dest / 'products'), '--log', str(dest / 'log'), '--config', str(cfg)]
                 for p in design['includes']:
                     argv += ['-I', p]
@@ -702,7 +711,7 @@ def qualify(run, arm):
 
         def command(dest):
             save(dest / 'inputs.json', [r['result'] for r in roots])
-            return [str(ROOT / 'build/consflow_qualify'), '--log', str(log), '--arm', arm,
+            return [str(BUILD / 'consflow_qualify'), '--log', str(log), '--arm', arm,
                     '--role', 'direct' if arm == 'direct' else 'workflow', '--out', str(dest / 'lift.json'),
                     '--inputs', str(dest / 'inputs.json'), '--qualification-budget-s', str(b['timeout_s']),
                     '--qualification-read-cap-s', str(b['read_cap_s']), '--memory-gb', str(b['memory_gb'])]
@@ -740,10 +749,10 @@ def replay(run, arm):
 
         def command(dest):
             save(dest / 'inputs.json', [r['result'] for r in roots])
-            return [str(ROOT / 'build/consflow_replay'), '--database', str(generation / 'log/consflow.sqlite'),
+            return [str(BUILD / 'consflow_replay'), '--database', str(generation / 'log/consflow.sqlite'),
                     '--jobs', str(jobs_dir / 'jobs'), '--work', str(session), '--arm', arm,
                     '--initial-ledger', str(qualification_dir / 'lift.json'), '--runtime', str(ROOT),
-                    '--manifest', str(run.path / 'manifest.json'), '--qualifier', str(ROOT / 'build/consflow_qualify'),
+                    '--manifest', str(run.path / 'manifest.json'), '--qualifier', str(BUILD / 'consflow_qualify'),
                     '--process-helper', str(ROOT / 'scripts/experiments/replay_process.py')]
 
         run.command(key, command, dict(timeout_s=b.get('stage_timeout_s'), memory_gb=b['memory_gb']),
@@ -888,6 +897,14 @@ def seal(run):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='command', required=True)
+    pilot = sub.add_parser('pilot', help='small sourced-unit SQLite/retention feasibility run; not the main campaign')
+    pilot.add_argument('--out', required=True)
+    pilot.add_argument('--native-bin', required=True, help='directory of the recorded native ConsFlow executables')
+    pilot.add_argument('--store-bin', required=True, help='native consflow_experiment_store executable')
+    pilot.add_argument('--oss-cad-bin', default='~/.local/oss-cad-suite/bin')
+    pilot.add_argument('--tool-dir', default='/usr/local/bin')
+    pilot.add_argument('--stop-after', help='finish this phase then return; a later invocation resumes')
+    pilot.add_argument('--compact', action='store_true', help='remove allowlisted scratch after every consumer finishes')
     init = sub.add_parser('init', help='freeze config, inputs and tools; no formal runs')
     init.add_argument('--out', required=True, help='new run directory, e.g. experiment/<run-id> inside the checkout')
     init.add_argument('--config', default=str(ROOT / 'config/evaluation-isca.json'))
@@ -913,6 +930,9 @@ def main():
     queue.add_argument('--design', required=True)
     queue.add_argument('--out', required=True)
     args = p.parse_args()
+    if args.command == 'pilot':
+        from experiments.sqlite_pilot import run_pilot
+        return run_pilot(args)
     if args.command == 'init':
         initialize(args)
         return 0

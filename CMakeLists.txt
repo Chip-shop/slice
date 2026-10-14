@@ -105,6 +105,11 @@ add_library(veval_json STATIC ${VEVAL_SRC}/qualify/Json.cpp)
 target_link_libraries(veval_json PUBLIC ebmc_engine)
 target_include_directories(veval_json PUBLIC ${VEVAL_SRC})
 
+# Native campaign result-storage pilot; no whole-result JSON columns.
+add_executable(consflow_experiment_store ${VEVAL_SRC}/experiment/Store.cpp)
+target_link_libraries(consflow_experiment_store PRIVATE veval_json ${SQLite3_LIBRARIES})
+target_include_directories(consflow_experiment_store PRIVATE ${SQLite3_INCLUDE_DIRS})
+
 # Isolate.cpp lives under evaluate/ and is built here: running one attempt in
 # a forked child with a clock and a memory cap is a proving concern, and the
 # product's --prove pass needs it as much as `evaluate' does. Moving the file
