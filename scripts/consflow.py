@@ -16,10 +16,11 @@ the tool already writes into a per-intent report. It computes no new verdict.
                                   [--baseline-log DIR] [--out-dir DIR] [--json]
     consflow all      --bench <b> [...]           # run + baseline + report
 
-Run directories: log/runs/<ID>/<bench>[-baseline] and Result/runs/<ID>/<bench>
-[-baseline]. Everything else under log/ and Result/ is a frozen ledger and is
-never written: `run'/`baseline' refuse any other target, and `report' over a
-frozen ledger requires --out-dir.
+Run directories: ../eval/log/runs/<ID>/<bench>[-baseline] and
+../eval/Result/runs/<ID>/<bench>[-baseline], relative to this checkout.
+VEVAL_EVAL_ROOT overrides the shared output root. Historical checkout/evaluation-root log/
+and Result/ ledgers outside their runs/ subdirectories remain frozen; a report
+over a frozen ledger requires --out-dir.
 
 Status rule per source intent I (asserts only; counting law E5, one row per
 property, never per landing):
@@ -45,6 +46,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+EVAL_ROOT = Path(os.environ.get("VEVAL_EVAL_ROOT", str(ROOT.parent / "eval"))).expanduser()
 VEVAL = ROOT / "build" / "veval"
 # Documented tool defaults. Each run records the selected values in command.txt.
 DEFAULT_TIMEOUT_S = 60
@@ -99,23 +101,25 @@ def rel(p):
 
 
 def is_frozen(path):
-    """Anything under log/ or Result/ that is not under log/runs/ or
-    Result/runs/ is a frozen ledger (log/<bench>, Result/<bench>Spec,
-    log/redemption-*, log/n5*, ...). Paths outside the repository are not."""
-    try:
-        r = Path(path).resolve().relative_to(ROOT)
-    except ValueError:
-        return False
-    parts = r.parts
-    if len(parts) < 1 or parts[0] not in ("log", "Result"):
-        return False
-    return not (len(parts) >= 2 and parts[1] == "runs")
+    """Protect historical log/ and Result/ ledgers in either data location.
+
+    Only their runs/ subdirectories are writable by this driver. Explicit
+    paths outside the checkout and evaluation root retain their old behavior.
+    """
+    for base in (ROOT, EVAL_ROOT):
+        try:
+            parts = Path(path).resolve().relative_to(base.resolve()).parts
+        except ValueError:
+            continue
+        if parts and parts[0] in ("log", "Result"):
+            return not (len(parts) >= 2 and parts[1] == "runs")
+    return False
 
 
 def refuse_if_frozen(path, what):
     if is_frozen(path):
         sys.exit(f"consflow: refusing to write {what} into frozen ledger {rel(path)} "
-                 f"(only log/runs/<ID>/... and Result/runs/<ID>/... are writable)")
+                 f"(choose an external evaluation path, or explicit log/runs/<ID>/... / Result/runs/<ID>/...)")
 
 
 def check_run_id(run_id):
@@ -125,8 +129,8 @@ def check_run_id(run_id):
 
 
 def run_dirs(bench, run_id, suffix=""):
-    log = ROOT / "log" / "runs" / run_id / (bench + suffix)
-    out = ROOT / "Result" / "runs" / run_id / (bench + suffix)
+    log = EVAL_ROOT / "log" / "runs" / run_id / (bench + suffix)
+    out = EVAL_ROOT / "Result" / "runs" / run_id / (bench + suffix)
     refuse_if_frozen(log, "the log")
     refuse_if_frozen(out, "the product")
     return log, out
@@ -344,7 +348,7 @@ def cmd_baseline(args):
     src = Path(args.targets_from) if args.targets_from else None
     if src is None:
         paired = run_dirs(args.bench, args.run_id)[0] / "verdicts.json"
-        frozen = ROOT / "log" / args.bench / "verdicts.json"
+        frozen = EVAL_ROOT / "log" / args.bench / "verdicts.json"
         src = paired if paired.is_file() else frozen
     rows = load_json(src if src.name == "verdicts.json" else src / "verdicts.json", "verdicts.json (targets source)")["verdicts"]
     top, _, ambiguous = top_instance(rows)
@@ -1231,18 +1235,18 @@ def main(argv=None):
         p.add_argument("--validate-premises", action="store_true")
         p.add_argument("--symeval", action="store_true")
 
-    pr = sub.add_parser("run", help="stages 1-4 into log/runs/<ID>/<bench>")
+    pr = sub.add_parser("run", help="stages 1-4 into ../eval/log/runs/<ID>/<bench> (VEVAL_EVAL_ROOT overrides)")
     add_common(pr)
     add_run_opts(pr)
     pb = sub.add_parser("baseline", help="the same I attempted directly at the top (--redeem), matched budget")
     add_common(pb)
-    pb.add_argument("--targets-from", help="ledger dir or verdicts.json naming the asserted intents (default: the paired run, else log/<bench>)")
+    pb.add_argument("--targets-from", help="ledger dir or verdicts.json naming the asserted intents (default: the paired run, else ../eval/log/<bench>)")
     pp = sub.add_parser("report", help="join the ledgers into report.json / report.md")
     pp.add_argument("--bench", required=True)
     pp.add_argument("--run-id")
     pp.add_argument("--log", help="ledger directory (verdicts/transport/discharge.json)")
     pp.add_argument("--products", help="product directory (unified products/ or flat *_spec.sv)")
-    pp.add_argument("--baseline-log", help="directory holding redemption.jsonl of direct top attempts (default: log/runs/<ID>/<bench>-baseline)")
+    pp.add_argument("--baseline-log", help="directory holding redemption.jsonl of direct top attempts (default: ../eval/log/runs/<ID>/<bench>-baseline)")
     pp.add_argument("--out-dir", help="where report.json/report.md go (default: the log dir; required for a frozen ledger)")
     pp.add_argument("--json", action="store_true", help="print the summary block as JSON")
     pa = sub.add_parser("all", help="run, then baseline, then report")

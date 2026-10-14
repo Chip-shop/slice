@@ -3,6 +3,8 @@
 
 No historical results or docs/ scripts are executable dependencies. Preparation,
 local solving, qualification, replay, and direct solving are separate commands.
+Use --out ../eval/<run-id> for init and --run ../eval/<run-id> thereafter
+(relative to the checkout); explicit paths remain required.
 """
 import argparse
 from collections import Counter
@@ -887,7 +889,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='command', required=True)
     init = sub.add_parser('init', help='freeze config, inputs and tools; no formal runs')
-    init.add_argument('--out', required=True)
+    init.add_argument('--out', required=True, help='new run directory, e.g. ../eval/<run-id> beside the checkout')
     init.add_argument('--config', default=str(ROOT / 'config/evaluation-isca.json'))
     init.add_argument('--design', action='append')
     init.add_argument('--oss-cad-bin')
@@ -896,7 +898,7 @@ def main():
     init.add_argument('--allow-dirty', action='store_true', help='mark as development, not a clean artifact run')
     for name in ('prepare', 'run', 'qualify', 'replay', 'report', 'status', 'reconcile', 'seal'):
         cmd = sub.add_parser(name)
-        cmd.add_argument('--run', required=True)
+        cmd.add_argument('--run', required=True, help='existing run directory, e.g. ../eval/<run-id>')
         if name in ('prepare', 'run', 'qualify', 'replay'):
             cmd.add_argument('--retry-failed', action='store_true', help='new execution after a safely finalized failure/interruption; retains old evidence')
         if name in ('run', 'qualify', 'replay'):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The per-benchmark table: what each kind of intent did.
 
-Reads what `make run BENCH=X' left behind -- log/<bench>/transport.json --
+Reads what `make run BENCH=X' left behind -- ../eval/log/<bench>/transport.json --
 and the benchmark's own specification, where each property's kind is the
 section it sits in. There is no separate inventory to drift out of sync: the
 corpus is the inventory.
@@ -11,7 +11,7 @@ table is about the boundary whose top module the tool was pointed at, and only
 that one. A folder may hold other boundaries of the same design; each is its
 own run and its own table.
 
-One table per benchmark, written to log/<bench>/table.md and printed. The
+One table per benchmark, written to ../eval/log/<bench>/table.md and printed. The
 benchmarks are nested views of one design; their tables sit side by side and
 are never summed.
 
@@ -26,6 +26,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EVAL_ROOT = os.path.expanduser(os.environ.get("VEVAL_EVAL_ROOT", os.path.join(os.path.dirname(ROOT), "eval")))
+LOG_ROOT = os.path.join(EVAL_ROOT, "log")
 
 LABEL = re.compile(r"^\s*([A-Za-z_]\w*)\s*:\s*(assert|assume)\s+property")
 CLASS = re.compile(r"^\s*//\s*semantic_class:\s*(\S+)")
@@ -120,7 +122,7 @@ def concerned(row):
 
 
 def table(bench):
-    log = os.path.join(ROOT, "log", bench, "transport.json")
+    log = os.path.join(LOG_ROOT, bench, "transport.json")
     if not os.path.exists(log):
         return None
     data = json.load(open(log))
@@ -205,10 +207,10 @@ def table(bench):
 
 def main():
     benches = sys.argv[1:] or sorted(
-        os.path.basename(p) for p in glob.glob(os.path.join(ROOT, "log", "*"))
+        os.path.basename(p) for p in glob.glob(os.path.join(LOG_ROOT, "*"))
         if os.path.isdir(p))
     if not benches:
-        print("nothing under log/ -- run `make run BENCH=...' first",
+        print(f"nothing under {LOG_ROOT}/ -- run `make run BENCH=...' first",
               file=sys.stderr)
         return 1
     status = 0
@@ -220,10 +222,10 @@ def main():
             status = 1
             continue
         if rendered is None:
-            print(f"{bench}: no transport.json under log/", file=sys.stderr)
+            print(f"{bench}: no transport.json under {LOG_ROOT}/", file=sys.stderr)
             status = 1
             continue
-        out = os.path.join(ROOT, "log", bench, "table.md")
+        out = os.path.join(LOG_ROOT, bench, "table.md")
         with open(out, "w") as handle:
             handle.write(rendered)
         print(rendered)

@@ -2,15 +2,15 @@
 #
 #   make build                 build the tool (into build/)
 #   make run BENCH=PLENA_mcu   run the tool on one benchmark:
-#                                product -> Result/<BENCH>/products/*_spec.sv
+#                                product -> $(EVAL_ROOT)/Result/<BENCH>/products/*_spec.sv
 #                                           (Tier-1) and
-#                                           Result/<BENCH>/tier2/*_notes.md
-#                                log     -> log/<BENCH>/transport.json
+#                                           $(EVAL_ROOT)/Result/<BENCH>/tier2/*_notes.md
+#                                log     -> $(EVAL_ROOT)/log/<BENCH>/transport.json
 #   make run BENCH=X PROVE=1   the same, and decide every Tier-1 entry:
-#                                log/<BENCH>/verdicts.json, and a filled-in
+#                                $(EVAL_ROOT)/log/<BENCH>/verdicts.json, and a filled-in
 #                                `proof:' line in each product. A refuted
 #                                entry also writes the engine's own
-#                                counterexample to log/<BENCH>/cex/, which
+#                                counterexample to $(EVAL_ROOT)/log/<BENCH>/cex/, which
 #                                both the proof line and the record point at
 #                                (the tool's `--trace-signals' caps how much
 #                                of each timeframe it writes; nothing else
@@ -21,7 +21,7 @@
 #                                given. The engine is not a make variable:
 #                                --prove picks k-induction, and anything else
 #                                is the tool's own --engine.
-#   make table                 tables from every log/<bench>/, via
+#   make table                 tables from every $(EVAL_ROOT)/log/<bench>/, via
 #                                scripts/table.py
 #   make test                  the tool's own regression corpora, all of them:
 #                                ctest (the C++ unit tests) then the six
@@ -113,12 +113,17 @@
 # specification, its top module, any include paths -- lives in the
 # benchmark's own config.mk, so this file never grows a per-benchmark case.
 
+# Experiment outputs stay outside the source checkout; explicit overrides remain available.
 BENCH ?=
+REPO_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+EVAL_ROOT ?= $(if $(VEVAL_EVAL_ROOT),$(VEVAL_EVAL_ROOT),$(abspath $(REPO_ROOT)/../eval))
+OUT_DIR ?= $(EVAL_ROOT)/Result/$(BENCH)
+LOG_DIR ?= $(EVAL_ROOT)/log/$(BENCH)
 VEVAL := build/veval
 
 # make run BENCH=X PROVE=1 -- decide each Tier-1 entry in the product against
 # the child alone, in the same run, and write the verdict into its `proof:'
-# line and into log/<BENCH>/verdicts.json. Off by default: proving is minutes
+# line and into $(EVAL_ROOT)/log/<BENCH>/verdicts.json. Off by default: proving is minutes
 # per module where transporting is seconds. The verdicts are merged back on
 # the next plain `make run', so the product stays rebuildable in one command.
 #
@@ -162,7 +167,7 @@ $(NETLIST):
 run: build $(NETLIST) $(PRELUDE)
 	$(VEVAL) transport $(PRELUDE) $(SPEC) $(NETLIST) --top $(TOP) \
 	    --verilog $(INCLUDES) \
-	    --out Result/$(BENCH) --result-layout --log log/$(BENCH) $(PROVE_FLAGS)
+	    --out "$(OUT_DIR)" --result-layout --log "$(LOG_DIR)" $(PROVE_FLAGS)
 else
 run:
 	@echo "usage: make run BENCH=<benchmark>   (a folder under benchmark/)" >&2
@@ -170,17 +175,17 @@ run:
 endif
 
 table:
-	python3 scripts/table.py
+	VEVAL_EVAL_ROOT="$(EVAL_ROOT)" python3 scripts/table.py
 
 # make e2e BENCH=X [RUN_ID=ID] [PROVE_TIMEOUT=S] [PROVE_MEMORY=G] [CORES=N]
 #                              [ESCALATE=sby]  the end-to-end glue driver
 #                              (scripts/consflow.py all): the same transport
 #                              --prove --result-layout call as `make run
-#                              BENCH=X PROVE=1', but into log/runs/<ID>/X and
-#                              Result/runs/<ID>/X (never the frozen ledgers),
+#                              BENCH=X PROVE=1', but into $(EVAL_ROOT)/log/runs/<ID>/X and
+#                              $(EVAL_ROOT)/Result/runs/<ID>/X (never the frozen ledgers),
 #                              then the matched direct-at-the-top baseline
 #                              (--redeem, same budget) into
-#                              log/runs/<ID>/X-baseline, then the per-intent
+#                              $(EVAL_ROOT)/log/runs/<ID>/X-baseline, then the per-intent
 #                              report.json / report.md joined from the ledgers.
 #                              The driver records CORES but remains serial;
 #                              one-click applies CPU affinity externally.
@@ -192,7 +197,7 @@ ESCALATE ?=
 .PHONY: e2e
 ifneq ($(BENCH),)
 e2e: build
-	python3 scripts/consflow.py all --bench $(BENCH) \
+	VEVAL_EVAL_ROOT="$(EVAL_ROOT)" python3 scripts/consflow.py all --bench $(BENCH) \
 	    $(if $(RUN_ID),--run-id $(RUN_ID),) \
 	    $(if $(PROVE_TIMEOUT),--prove-timeout $(PROVE_TIMEOUT),) \
 	    $(if $(PROVE_MEMORY),--prove-memory $(PROVE_MEMORY),) \
@@ -210,9 +215,9 @@ endif
 #                              frozen ledger after the run.
 ifneq ($(BENCH),)
 by-verdict:
-	@test -d Result/$(BENCH)/by-verdict || \
+	@test -d "$(OUT_DIR)/by-verdict" || \
 	  (echo "run make run BENCH=$(BENCH) first" >&2; exit 2)
-	@echo Result/$(BENCH)/by-verdict
+	@echo "$(OUT_DIR)/by-verdict"
 else
 by-verdict:
 	@echo "usage: make by-verdict BENCH=<benchmark>" >&2
