@@ -1,5 +1,5 @@
 """Sourced runtime/retention checks; full netlist comparisons stay in this test."""
-import argparse, json, os, subprocess, sys, time
+import argparse, json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
@@ -8,7 +8,12 @@ parser.add_argument('--build', default=os.environ.get('CONSFLOW_BUILD_DIR', str(
 args = parser.parse_args()
 native = Path(args.build).resolve()
 out = Path(args.out).resolve()
-out.mkdir(parents=True, exist_ok=False)
+out.mkdir(parents=True, exist_ok=True)
+if any(out.iterdir()):
+    # CTest reuses its configured output directory; each invocation gets fresh
+    # products without deleting another invocation's diagnostic material.
+    out = Path(tempfile.mkdtemp(prefix='case-', dir=out))
+print('Observation test output:', out, flush=True)
 (out/'tmp').mkdir()
 env=dict(os.environ, TMPDIR=str(out/'tmp'), PYTHONDONTWRITEBYTECODE='1', OSS_CAD_BIN=str(Path.home()/'.local/oss-cad-suite/bin'), PATH=str(Path.home()/'.local/oss-cad-suite/bin')+':/usr/local/bin:'+os.environ['PATH'])
 for var, name in [('CONSFLOW_SVA_MONITOR','consflow_sva_monitor'),('CONSFLOW_YOSYS_IDENTIFIER','consflow_yosys_identifier'),('CONSFLOW_ARRAY_OBSERVATION','consflow_array_observation'),('CONSFLOW_LIVE2SAFETY','consflow_live2safety.so'),('CONSFLOW_LIVE_TRACE','consflow_live_trace')]: env[var]=str(native/name)
