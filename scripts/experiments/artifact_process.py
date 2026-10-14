@@ -113,8 +113,7 @@ def execute(argv, directory, cwd, env, timeout_s, memory_gb, reserve_gb,
             n = int(memory_gb * 1024**3)
             resource.setrlimit(resource.RLIMIT_AS, (n, n))
 
-        with (directory / 'stdout.log').open('w') as out, (directory / 'stderr.log').open('w') as err, \
-                (directory / 'resources.jsonl').open('w') as samples:
+        with (directory / 'stdout.log').open('w') as out, (directory / 'stderr.log').open('w') as err:
             proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                     stdout=out, stderr=err, start_new_session=True,
                                     preexec_fn=limit)
@@ -128,9 +127,8 @@ def execute(argv, directory, cwd, env, timeout_s, memory_gb, reserve_gb,
                 peak = max(peak, rss)
                 elapsed = time.monotonic() - started
                 available = memory()
-                samples.write(json.dumps(dict(elapsed_s=elapsed, rss_sum_bytes=rss,
-                                              available_bytes=available['effective_available_bytes'])) + '\n')
-                samples.flush()
+                # Keep resource sampling in memory. Only the final measured
+                # peak is a paper result; no permanent 10 Hz sample stream.
                 if elapsed >= next_receipt:
                     record['owned'] = list(tracked.values())
                     save(receipt, record)

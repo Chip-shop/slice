@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import sby_engine as sby
 from observation_binding import BindingError, instrument, verify_additions, verify_readback
+from observation_test_support import development_readback
 
 
 def read(path):
@@ -44,7 +45,7 @@ def main():
         assert ok, name
 
     identities = {str(p.relative_to(ROOT)): sha(p) for p in
-                  [ROOT / "build/veval", Path(__file__), *sorted((ROOT / "scripts").rglob("*.py"))]}
+                  [Path(os.environ.get("CONSFLOW_BUILD_DIR", str(ROOT / "build"))) / "veval", Path(__file__), *sorted((ROOT / "scripts").rglob("*.py"))]}
     save(work / "implementation.json", identities)
 
     def command(name, argv):
@@ -78,7 +79,7 @@ def main():
     def generate(name, rtl, src=source, top="nested_observation_spec"):
         target_instance = top + ".u_dut"
         lane = work / name
-        command(name + "-transport", [ROOT / "build/veval", "transport", src, rtl,
+        command(name + "-transport", [Path(os.environ.get("CONSFLOW_BUILD_DIR", str(ROOT / "build"))) / "veval", "transport", src, rtl,
                 "--top", top, "--config", ROOT / "test/corpora/nested-observation/unit.toml", "--out", lane / "products", "--log", lane / "log"])
         command(name + "-jobs", [sys.executable, ROOT / "scripts/consflow_jobs.py", "--out", lane / "products",
                 "--log", lane / "log", "--design", rtl, "--jobs", lane / "jobs", "--engine", "sby",
@@ -93,18 +94,19 @@ def main():
         path = Path(stdout.strip().split("\t")[-1])
         result = read(path)
         cell = read(path.parent / "engine/cell.json")
-        audit = cell.get("observations", {})
-        check(audit.get("schema") == "consflow-observation-audit/2", label + ": actual nested audit", audit)
-        phases = audit.get("preprocess", {}).get("phases", [])
-        check(len(phases) == 2 and all(x.get("exit_code") == 0 and x["address_space_bytes"] == 8 * 1024**3 for x in phases),
-              label + ": both actual preprocessing phases use8GiB")
-        check(0 < phases[1]["remaining_at_start_s"] < phases[0]["remaining_at_start_s"] <= 30,
+        audit = development_readback(path.parent)
+        check(audit.get("schema") == "consflow-observation-binding/1", label + ": actual nested audit", audit)
+        phases = [audit["preprocess"]]
+        check(len(phases) == 1 and all(x.get("exit_code") == 0 and x["address_space_bytes"] == 8 * 1024**3 for x in phases),
+              label + ": native preprocessing use8GiB")
+        check(0 < phases[0]["remaining_at_start_s"] <= 30,
               label + ": preprocessing keeps a single decreasing deadline")
         check(bool(audit.get("json_bit_bijections_by_module")), label + ": per-module actual readback mappings")
         before, after = read(audit["before"]), read(audit["routed"])
         verify_additions(before, after, audit["additions"])
         verify_readback(after, read(audit["after"]))
         check(result["resources"]["peak_memory"].get("value_kb", 0) > 0, label + ": actual preprocessing/formal peak")
+        cell["observations"] = audit
         return result, cell, read(lane / "jobs" / row["file"])
 
     lane, index = generate("original", design)

@@ -6,6 +6,7 @@ are labelled test-only; the original extracted specialised PE12 is unchanged.
 Metadata edits test translator refusal, never fabricated hardware Results.
 """
 import argparse
+import os
 import copy
 import hashlib
 import json
@@ -20,6 +21,7 @@ import sby_engine as sby
 import consflow_lift as lift
 import consflow_local_contracts as local
 import source_sigma
+from observation_test_support import development_readback
 
 
 def read(path):
@@ -41,7 +43,7 @@ def main():
     work = pathlib.Path(args.out).resolve()
     work.mkdir(parents=True, exist_ok=False)
     implementation = {str(p.relative_to(ROOT)): sha(p) for p in
-                      [ROOT / 'build/veval', pathlib.Path(__file__), *sorted((ROOT / 'scripts').rglob('*.py'))]}
+                      [pathlib.Path(os.environ.get('CONSFLOW_BUILD_DIR',str(ROOT / 'build'))) / 'veval', pathlib.Path(__file__), *sorted((ROOT / 'scripts').rglob('*.py'))]}
     write(work / 'implementation.json', implementation)
     checks = []
 
@@ -76,7 +78,7 @@ def main():
 
     def generate(name, design, src=source, top='pe12_observation_consumption_unit'):
         lane = work / name
-        command(name + '-transport', [ROOT / 'build/veval', 'transport', src, design,
+        command(name + '-transport', [pathlib.Path(os.environ.get('CONSFLOW_BUILD_DIR',str(ROOT / 'build'))) / 'veval', 'transport', src, design,
                 '--top', top, '--out', lane / 'products', '--log', lane / 'log'])
         command(name + '-jobs', [sys.executable, ROOT / 'scripts/consflow_jobs.py',
                 '--out', lane / 'products', '--log', lane / 'log', '--design', design,
@@ -99,7 +101,7 @@ def main():
               label + ': actual preprocessing inherits per-process memory cap', pre)
         check(0 < pre.get('remaining_at_start_s', 0) <= 30 and pre.get('wall_s', 40) < 30,
               label + ': observation compilation spends the same attempt deadline')
-        check(audit.get('preserved', '').startswith('all original target-module cells') and audit.get('json_bit_bijection'),
+        check(bool(development_readback(result['attempt_dir'])['json_bit_bijections_by_module']),
               label + ': actual compiled drivers/state/wire positions preserved')
         check(result['resources']['peak_memory'].get('value_kb', 0) > 0,
               label + ': Result records actual peak including preprocessing')

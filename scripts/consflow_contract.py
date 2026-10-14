@@ -29,17 +29,12 @@ TWO IDENTITIES, TWO USES (spec §3.2, review R3).
 ROOT'), the adapter creates `ROOT/attempts/<attempt_id>/' exclusively, and a
 re-run cannot land on an earlier run's evidence.
 
-INPUTS ARE SNAPSHOTTED, NOT REFERENCED (spec §3.2 last paragraph).  Every
-compile input is copied once into `ROOT/inputs/<sha256>/<basename>' and the
-copied bytes are hashed again before publication.  Attempts share those
-entries and the backends are pointed at an execution view built from them, so
-that editing the source tree during a run cannot change what was checked.
-The content-addressed basename is storage, NOT a logical path: the execution
-view rebuilds the original relative layout so that includes resolve the way
-`frontend.include_order' says they do.
+INPUTS ARE SHARED (Leiqi, 2026-10-14). The run owns one immutable input set.
+The generator records its identities once; attempts reference those files and
+preserve the original include search order. Legacy Result field names remain
+for qualification/replay exchange, but no per-attempt input archive is made.
 """
 
-import errno
 import hashlib
 import json
 import math
@@ -990,9 +985,6 @@ def sha256_bytes(data):
 # is one block, which is the "有明确上界的分块" the spec allows in place of a
 # cancellable worker (review B2.1).
 READ_BLOCK = 1 << 20
-# How many written blocks between flushes, so no single fsync covers more
-# than this much dirty data.
-FSYNC_BLOCKS = 8
 
 
 def sha256_file(path, checkpoint=None, phase="read"):
@@ -1092,139 +1084,12 @@ class SnapshotError(Exception):
         self.text = text
 
 
-def _copy_and_hash(source, target, checkpoint):
-    """Copy in blocks, hashing as it goes, checking the deadline as it goes.
-
-    One read rather than two, and -- the point for review R10 -- a long copy
-    stops at the work deadline where it is instead of discovering afterwards
-    that it spent the whole budget.
-    """
-    hasher = hashlib.sha256()
-    written = 0
-    with open(source, "rb") as reading, open(target, "wb") as writing:
-        while True:
-            if checkpoint is not None:
-                checkpoint("snapshot")
-            block = reading.read(READ_BLOCK)
-            if not block:
-                break
-            hasher.update(block)
-            writing.write(block)
-            written += 1
-            # FLUSHED IN BOUNDED STEPS. A single fsync at the end of a
-            # half-gigabyte copy is one unbounded operation: on a machine
-            # whose reads come from the page cache it was the LONGEST part
-            # of the snapshot, and no checkpoint could interrupt it (review
-            # B2.1). Syncing every FSYNC_BLOCKS keeps each flush bounded by
-            # what those blocks wrote.
-            if written % FSYNC_BLOCKS == 0:
-                writing.flush()
-                os.fsync(writing.fileno())
-        writing.flush()
-        os.fsync(writing.fileno())
-    return hasher.hexdigest()
-
-
-def _publish_snapshot(source, digest, store, checkpoint=None):
-    """`store/<sha256>/<basename>', content verified AFTER the copy.
-
-    Hashing the source and then trusting the copy checks the wrong bytes: the
-    file can change between the two reads. So the copy is hashed, and it is
-    the copy that is published.
-    """
-    directory = os.path.join(store, digest)
-    final = os.path.join(directory, os.path.basename(source))
-    if os.path.exists(final):
-        # Shared across attempts. Re-hash rather than trust the name: a
-        # content-addressed store whose content is not checked is a cache.
-        again = sha256_file(final, checkpoint, "snapshot")
-        if again != digest:
-            raise SnapshotError(
-                "snapshot-corrupted",
-                "snapshot %s holds %s, not the %s its name claims"
-                % (final, again, digest))
-        return final
-    os.makedirs(directory, exist_ok=True)
-    temporary = os.path.join(directory, ".%s.%d.part"
-                             % (os.path.basename(source), os.getpid()))
-    try:
-        copied = _copy_and_hash(source, temporary, checkpoint)
-    except BaseException:
-        # Including a deadline: a half-written entry must not be left where
-        # the next attempt would find it and trust the name.
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-        raise
-    if copied != digest:
-        os.unlink(temporary)
-        raise SnapshotError(
-            "input-changed",
-            "%s hashed %s while it was being copied, not the %s the Job "
-            "records" % (source, copied, digest))
-    # Read-only, so that the execution view -- which may be a hard link to
-    # this very inode -- cannot be written through by anything downstream.
-    # A store whose contents can change is not a snapshot.
-    os.chmod(temporary, 0o444)
-    os.replace(temporary, final)
-    return final
-
-
-def _link_or_copy(snapshot, target, checkpoint=None):
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    if os.path.exists(target):
-        return
-    try:
-        os.link(snapshot, target)
-    except OSError as failure:
-        if failure.errno not in (errno.EXDEV, errno.EPERM, errno.EMLINK):
-            raise
-        # The cross-filesystem fallback is a real copy, so it is bounded and
-        # checked like every other one (review B2.1).
-        _copy_and_hash(snapshot, target, checkpoint)
-
-
-def sweep_partials(root):
-    """Delete half-written store entries left by a worker that was killed.
-
-    The worker writes to disk, so its side effects outlive it. A `.part'
-    nobody removes is a file the next attempt would find in a
-    content-addressed directory.
-    """
-    store = os.path.join(root, "inputs")
-    removed = []
-    for base, _, names in os.walk(store):
-        for name in names:
-            if name.endswith(".part"):
-                try:
-                    os.unlink(os.path.join(base, name))
-                    removed.append(os.path.join(base, name))
-                except OSError:
-                    pass
-    return removed
-
-
 def snapshot_inputs(job, root, attempt_dir, checkpoint=None):
-    """Bind every compile input to verified content, and lay out a run tree.
+    """Bind shared, immutable run inputs without copying or rehashing them.
 
-    Returns (verified_inputs, view). `view' is what the backends compile:
-
-        view["root"]           the execution tree's root
-        view["by_role"]        role -> [execution paths], in Job order
-        view["product"]        the one product's execution path
-        view["include_order"]  frontend.include_order, remapped in order
-        view["original_root"]  the common source directory the tree mirrors
-
-    The execution tree mirrors the original relative layout under a single
-    root, because an include is resolved by SEARCHING include_order for a
-    relative name: flattening the files into content-addressed basenames
-    would resolve a different set of files, or none.
-
-    `checkpoint(phase)' is called as the copy runs, so that a long snapshot
-    stops at the attempt's work deadline rather than after it (review R10).
-
-    Raises SnapshotError for content that cannot be bound, ContractError for
-    a reference this adapter does not support, and whatever `checkpoint'
-    raises when the deadline has gone.
+    The generator recorded their identities once. The experiment owns this
+    input set until qualification/replay finish; modifying it requires a new
+    run. Legacy Result field names remain readable by the native consumers.
     """
     paths = [entry["path"] for entry in job["inputs"]]
     # TAKEN AS WRITTEN, not canonicalized (review R11). `abspath' here would
@@ -1252,33 +1117,20 @@ def snapshot_inputs(job, root, attempt_dir, checkpoint=None):
     if os.path.isfile(common):
         common = os.path.dirname(common)
 
-    store = os.path.join(root, "inputs")
-    exec_root = os.path.join(attempt_dir, "exec")
     verified, by_role = [], {}
     for entry in job["inputs"]:
+        if checkpoint is not None:
+            checkpoint("snapshot")
         source = entry["path"]
-        if not os.path.exists(source):
-            raise SnapshotError("input-missing",
-                                "%s does not exist" % source)
-        snapshot = _publish_snapshot(source, entry["sha256"], store,
-                                     checkpoint)
-        execution = os.path.join(exec_root, os.path.relpath(source, common))
-        _link_or_copy(snapshot, execution, checkpoint)
+        if not os.path.isfile(source):
+            raise SnapshotError("input-missing", "%s does not exist" % source)
         verified.append({"role": entry["role"], "original_path": source,
-                         "execution_path": execution,
-                         "snapshot_path": snapshot,
+                         "execution_path": source, "snapshot_path": source,
                          "sha256": entry["sha256"]})
-        by_role.setdefault(entry["role"], []).append(execution)
-
+        by_role.setdefault(entry["role"], []).append(source)
     products = by_role.get("product", [])
-    view = {
-        "root": exec_root,
-        "original_root": common,
-        "by_role": by_role,
+    return verified, {
+        "root": common, "original_root": common, "by_role": by_role,
         "product": products[0] if products else None,
-        "include_order": [os.path.join(exec_root, os.path.relpath(d, common))
-                          for d in include_order],
+        "include_order": include_order,
     }
-    for directory in view["include_order"]:
-        os.makedirs(directory, exist_ok=True)
-    return verified, view

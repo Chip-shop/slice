@@ -13,7 +13,6 @@ import copy
 import csv
 import fcntl
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -66,14 +65,16 @@ def positive(n, label, zero=False):
 
 
 def ref(path):
+    # Ordinary artifacts, not an integrity chain. Jobs still distinguish the
+    # target, assumptions, solver configuration and budget of each attempt.
     path = Path(path).absolute()
-    return {'path': str(path), 'sha256': sha(path)}
+    return {'path': str(path)}
 
 
 def check_refs(refs):
     for r in refs:
-        if not Path(r['path']).is_file() or sha(r['path']) != r['sha256']:
-            raise ValueError('file missing or changed: ' + r['path'])
+        if not Path(r['path']).is_file():
+            raise ValueError('file missing: ' + r['path'])
 
 
 def git(*args):
@@ -95,11 +96,6 @@ def runtime_refs():
     # Record the installed build artifacts alongside the main executable.
     files += sorted(p for p in BUILD.glob('consflow_*') if p.is_file())
     files += sorted((ROOT / 'scripts').rglob('*.py'))
-    # The optional elaborator participates in qualification on some designs.
-    spec = importlib.util.find_spec('pyslang')
-    if spec and spec.origin:
-        parent = Path(spec.origin).parent
-        files += sorted(p for p in parent.rglob('*') if p.suffix in ('.py', '.so'))
     return [ref(p) for p in dict.fromkeys(files)]
 
 
@@ -216,10 +212,16 @@ def initialize(args):
                OSS_CAD_BIN=oss, PYTHON=sys.executable, LC_ALL='C', LANG='C', PYTHONDONTWRITEBYTECODE='1',
                EBMC_BINARY=str((ROOT / 'third_party/hw-cbmc/src/ebmc/ebmc').resolve()))
     env['CONSFLOW_BUILD_DIR'] = str(BUILD)
+    env['TMPDIR'] = str(out / 'tmp')
+    if os.environ.get('CONSFLOW_RESULT_DB'):
+        env['CONSFLOW_RESULT_DB'] = str(Path(os.environ['CONSFLOW_RESULT_DB']).resolve())
+    if os.environ.get('CONSFLOW_EXPERIMENT_STORE'):
+        env['CONSFLOW_EXPERIMENT_STORE'] = str(Path(os.environ['CONSFLOW_EXPERIMENT_STORE']).resolve())
     for variable, executable in (
             ('CONSFLOW_SVA_MONITOR', 'consflow_sva_monitor'),
             ('CONSFLOW_YOSYS_IDENTIFIER', 'consflow_yosys_identifier'),
             ('CONSFLOW_ARRAY_OBSERVATION', 'consflow_array_observation'),
+            ('CONSFLOW_OBSERVATION', 'consflow_observation.so'),
             ('CONSFLOW_LIVE2SAFETY', 'consflow_live2safety.so'),
             ('CONSFLOW_LIVE_TRACE', 'consflow_live_trace')):
         env[variable] = str(BUILD / executable)
@@ -253,18 +255,9 @@ def initialize(args):
     for d in c['designs']:
         files += [ref(p) for p in dict.fromkeys(d['sources'] + d['design'] + d['include_files'])]
         d['source_inventory'] = source_inventory(d)
-    # Freeze script-based tool dependencies beside executables and optional
-    # user-specified installation directories, in addition to executable hashes.
+    # Explicit extra assets are recorded once. Do not copy or hash entire
+    # tool installations and Python package trees for each experiment.
     dependencies = set()
-    for r in tools.values():
-        parent = Path(r['path']).resolve().parent
-        companion = parent.parent / 'libexec' / Path(r['path']).name
-        if companion.is_file():
-            dependencies.add(companion)
-        dependencies.update(p for p in parent.glob('*.py') if p.is_file())
-        for folder in (parent / 'sbysrc', parent.parent / 'share/yosys'):
-            if folder.is_dir():
-                dependencies.update(p for p in folder.rglob('*') if p.is_file() and '__pycache__' not in p.parts)
     for folder in args.dependency_dir:
         p = Path(folder).expanduser().resolve()
         if not p.is_dir():
@@ -280,6 +273,7 @@ def initialize(args):
                           affinity=sorted(os.sched_getaffinity(0)), memory=measurement.memory()),
                 created_utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
     out.mkdir(parents=True)
+    (out / 'tmp').mkdir()
     save(out / 'manifest.json', lock)
     save(out / 'state.json', dict(schema='consflow-experiment-state/1', manifest_sha256=sha(out / 'manifest.json'), operations={}))
     shutil.copyfile(args.config, out / 'config.input.json')
@@ -303,15 +297,6 @@ class Run:
                 raise ValueError('resume at original paths; on another machine initialize a fresh run from config')
             if self.manifest['commit'] != git('rev-parse', 'HEAD'):
                 raise ValueError('checkout commit changed; initialize a new run')
-            check_refs(self.manifest['refs'])
-            recorded = {r['path'] for r in self.manifest['refs'] if r['path'].startswith(str(ROOT / 'scripts') + '/') and r['path'].endswith('.py')}
-            actual = {str(p.absolute()) for p in (ROOT / 'scripts').rglob('*.py')}
-            if recorded != actual:
-                raise ValueError('runtime Python file set changed; initialize a new run')
-            for d in self.config['designs']:
-                actual = sorted({str(p.resolve()) for folder in d['includes'] for p in Path(folder).rglob('*') if p.is_file()})
-                if actual != d['include_files']:
-                    raise ValueError('include directory file set changed: ' + d['name'])
 
     def flush(self):
         save(self.path / 'state.json', self.state)
@@ -335,11 +320,7 @@ class Run:
         prior = self.previous(key)
         if prior:
             return Path(prior['directory'])
-        identity_started = time.monotonic()
-        check_refs(self.manifest['refs'])
-        if self.manifest['commit'] != git('rev-parse', 'HEAD'):
-            raise ValueError('checkout changed during the run; refusing another command')
-        identity_check_s = time.monotonic() - identity_started
+        identity_check_s = 0.0
         # Any incomplete command in this run prevents new work, even in another arm.
         for name, rows in self.state['operations'].items():
             if rows and (rows[-1]['status'] == 'running' or not rows[-1].get('cleanup_confirmed', False)):
@@ -386,6 +367,22 @@ class Run:
         if not row:
             raise ValueError('run the prerequisite first: ' + key)
         return Path(row['directory'])
+
+
+def sync_database(run):
+    """Native SQL owns measurement rows; JSON is the current engine exchange."""
+    store = Path(run.manifest['environment'].get('CONSFLOW_EXPERIMENT_STORE', str(BUILD / 'consflow_experiment_store')))
+    if not store.is_file():
+        raise ValueError('build consflow_experiment_store before running experiments')
+    db = Path(run.manifest['environment'].get('CONSFLOW_RESULT_DB', str(run.path / 'results.sqlite')))
+    if not db.exists():
+        subprocess.run([str(store), 'init', '--db', str(db), '--name', run.path.name,
+                        '--origin', 'fresh', '--commit', run.manifest['commit']], check=True)
+    subprocess.run([str(store), 'import-run', '--db', str(db), '--run', str(run.path),
+                    '--origin', 'fresh'], check=True)
+    if (run.path / 'summary').is_dir():
+        subprocess.run([str(store), 'report', '--db', str(db),
+                        '--out', str(run.path / 'summary/sql')], check=True)
 
 
 @contextmanager
@@ -572,7 +569,7 @@ def result_in(directory, job_ref, tools=None):
         raise ValueError('Result attempt ID differs from its saved attempt directory')
     job = load(job_ref['path'])
     errors = contract.validate_result(r)
-    if errors or r['identity']['job_id'] != job['job_id'] or r['request']['sha256'] != job_ref['sha256'] or r['target'] != job['target']:
+    if errors or r['identity']['job_id'] != job['job_id'] or r['target'] != job['target']:
         raise ValueError('Result does not match the saved Job: ' + str(errors))
     if r['config']['requested'] != job['engine']:
         raise ValueError('Result engine configuration differs from Job')
@@ -662,7 +659,7 @@ def reconcile(run):
                     if not command['cleanup_confirmed'] or command['argv'] != expected:
                         raise ValueError('outer receipt does not bind this exact Job and clean execution')
                     request = path.parent / 'request.json'
-                    if sha(request) != job_ref['sha256']:
+                    if load(request)['job_id'] != load(job_ref['path'])['job_id']:
                         raise ValueError('saved request differs')
                     history.append(dict(status='success', directory=str(directory),
                                         outputs=[ref(path), ref(request), *prior['evidence']], evidence=prior['evidence'],
@@ -911,7 +908,7 @@ def main():
     init.add_argument('--design', action='append')
     init.add_argument('--oss-cad-bin')
     init.add_argument('--tool-dir', action='append', default=[], help='prepend executable directory (e.g. pinned cvc5)')
-    init.add_argument('--dependency-dir', action='append', default=[], help='also hash an installed tool/package directory')
+    init.add_argument('--dependency-dir', action='append', default=[], help='record additional installed tool/package paths')
     init.add_argument('--allow-dirty', action='store_true', help='mark as development, not a clean artifact run')
     for name in ('prepare', 'run', 'qualify', 'replay', 'report', 'status', 'reconcile', 'seal'):
         cmd = sub.add_parser(name)
@@ -966,13 +963,15 @@ def main():
             seal(run)
         else:
             report(run)
+        if args.command not in ('status', 'seal'):
+            sync_database(run)
     return 0
 
 
 if __name__ == '__main__':
     try:
         sys.exit(main())
-    except (OSError, ValueError, RuntimeError, KeyError) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, subprocess.CalledProcessError) as exc:
         print('ERROR: ' + str(exc), file=sys.stderr)
         sys.exit(2)
     except KeyboardInterrupt:

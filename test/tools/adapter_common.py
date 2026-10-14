@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import consflow_contract as contract          # noqa: E402
 
-VEVAL = os.path.join(ROOT, "build", "veval")
+VEVAL = os.path.join(os.environ.get("CONSFLOW_BUILD_DIR", os.path.join(ROOT, "build")), "veval")
 GENERATOR = os.path.join(ROOT, "scripts", "consflow_jobs.py")
 ADAPTER = os.path.join(ROOT, "scripts", "engine_adapter.py")
 EBMC = os.path.join(ROOT, "third_party", "hw-cbmc", "src", "ebmc", "ebmc")

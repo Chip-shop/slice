@@ -74,7 +74,8 @@ def run_pilot(args):
         raise ValueError('missing results.sqlite in a nonempty pilot directory; choose a fresh output')
     env = os.environ.copy()
     env.update(CONSFLOW_BUILD_DIR=str(native), PYTHONDONTWRITEBYTECODE='1',
-               TMPDIR=str(out / 'tmp'))
+               TMPDIR=str(out / 'tmp'), CONSFLOW_RESULT_DB=str(db),
+               CONSFLOW_EXPERIMENT_STORE=str(store))
     (out / 'tmp').mkdir(exist_ok=True)
     log = out / 'workflow.txt'
 
@@ -145,13 +146,10 @@ def run_pilot(args):
                                                   None, 8, 30, 10, _save)
                 if result['status'] != 'success' or not result.get('cleanup_confirmed'):
                     raise RuntimeError('pilot phase ' + name + ' stopped; inspect ' + str(receipt))
-                if name != 'prepare':
-                    sql('import-run', '--run', scratch, '--origin', 'fresh')
                 mark(name)
             if args.stop_after == name:
                 print('pilot: stopped at completed phase boundary ' + name, flush=True)
                 return 0
-        sql('import-run', '--run', scratch, '--origin', 'fresh')
         sql('report', '--out', out / 'report-before-cleanup')
         mark('pipeline-complete')
 

@@ -9,11 +9,13 @@ import contextvars
 import math
 import json
 import pathlib
+import os
 import resource
 import subprocess
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+BUILD = pathlib.Path(os.environ.get('CONSFLOW_BUILD_DIR', str(ROOT / 'build')))
 _CACHE = {}
 
 
@@ -194,7 +196,7 @@ def bind_job(frontend, cfg, job):
     recorded_binary = (job.get('provenance') or {}).get('veval_binary_sha256')
     if not recorded_binary or binary.get('sha256') != recorded_binary or head.get('binary') != recorded_binary:
         raise ValueError('Job/product/frontend binary provenance differs')
-    if digest(ROOT / 'build/veval') != recorded_binary:
+    if digest(BUILD / 'veval') != recorded_binary:
         raise ValueError('original frontend binary is unavailable at the current executable')
     identities = {r['path']: r['sha256'] for r in frontend.get('input_identities') or []}
     hardware = [r for r in rows if r['role'] in ('design', 'harness')]
@@ -314,7 +316,7 @@ def _read(frontend, require_identity, memory_gb, started, cap, deadline):
             expected = tuple(sorted((row['path'], row['sha256']) for row in identities))
             if current != expected:
                 raise ValueError('original frontend input bytes/include inventory changed')
-        executable = ROOT / 'build/veval'
+        executable = BUILD / 'veval'
         key = (top, tuple(files), tuple(includes), tuple(defines),
                bool(frontend.get('system_verilog', True)), current, digest(executable))
         if key in _CACHE:

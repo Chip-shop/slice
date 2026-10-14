@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts'))
 from observation_binding import BindingError,instrument,verify_additions,verify_readback,resolve_path
+from observation_test_support import development_readback
 
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def read(p):return json.loads(Path(p).read_text())
@@ -24,7 +25,7 @@ def main():
        'original_cell_key':'DECODE_UNIT[0].u_decode_unit',
        'root_inst_witness_decimal':str(1<<80),'branch0_bit80':1,'branch1_bit80':0})
     save(work/'implementation.json',{str(p.relative_to(ROOT)):sha(p) for p in
-       [ROOT/'build/veval',Path(__file__),*sorted((ROOT/'scripts').rglob('*.py'))]})
+       [Path(os.environ.get('CONSFLOW_BUILD_DIR',str(ROOT/'build')))/'veval',Path(__file__),*sorted((ROOT/'scripts').rglob('*.py'))]})
     def command(name,argv):
         available=int(next(x.split()[1] for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')))*1024
         assert available>=30*1024**3
@@ -37,7 +38,7 @@ def main():
         assert done.returncode==0,done.stderr
         return done.stdout
     lane=work/'original'
-    command('transport',[ROOT/'build/veval','transport',source,design,'--top','coral_path_adapter_spec',
+    command('transport',[Path(os.environ.get('CONSFLOW_BUILD_DIR',str(ROOT/'build')))/'veval','transport',source,design,'--top','coral_path_adapter_spec',
         '--config',fixture/'unit.toml','--out',lane/'products','--log',lane/'log'])
     command('jobs',[sys.executable,ROOT/'scripts/consflow_jobs.py','--out',lane/'products','--log',lane/'log',
         '--design',design,'--jobs',lane/'jobs','--engine','sby','--method','smtbmc','--solver','boolector',
@@ -47,14 +48,14 @@ def main():
         row=next(x for x in index['jobs'] if x['label']==label and x['instance']=='coral_path_adapter_spec.u_dut')
         output=command(label,[sys.executable,ROOT/'scripts/engine_adapter.py','run','--job',lane/'jobs'/row['file'],'--out',lane/'attempts'])
         path=Path(output.strip().split('\t')[-1]);result=read(path)
-        cell=read(path.parent/'engine/cell.json');audit=cell.get('observations',{})
+        cell=read(path.parent/'engine/cell.json');audit=development_readback(path.parent)
         check(result['outcome']=='completed' and result['verdict']==expected,label+' actual sourced answer',result['reason'])
         check(audit.get('mapping') and all(len(x['chain'])==3 for x in audit['mapping']),label+' three actual cell-key edges')
         branch=0 if label=='p_branch0_bit' else 1
         check(any(x['chain'][1]['cell']=='DECODE_UNIT[%d].u_decode_unit'%branch for x in audit['mapping']),label+' original escaped cell is one exact key')
         verify_additions(read(audit['before']),read(audit['routed']),audit['additions']);verify_readback(read(audit['routed']),read(audit['after']))
         check(bool(audit.get('json_bit_bijections_by_module')),label+' strict original driver/state/range readback')
-        check(all(p['exit_code']==0 and p['address_space_bytes']==8*1024**3 for p in audit['preprocess']['phases']),label+' both preprocessing phases inherit bounded memory')
+        check(all(p['exit_code']==0 and p['address_space_bytes']==8*1024**3 for p in [audit['preprocess']]),label+' native preprocessing inherit bounded memory')
         results[label]={'result_ref':str(path),'outcome':result['outcome'],'verdict':result['verdict']}
         if first is None:first=audit
     before=read(first['before']);observations=[dict(x) for x in first['mapping']]

@@ -1,4 +1,4 @@
-// Small campaign-result persistence pilot. External engines still exchange JSON;
+// Campaign-result persistence. External engines still exchange JSON;
 // report/status consume normalized SQLite rows without reopening those files.
 #include "qualify/Json.h"
 #include "util/AtomicOutput.h"
@@ -57,9 +57,7 @@ J load(const fs::path& path) {
     try {
         std::ifstream in(path, std::ios::binary);
         if (!in) throw std::runtime_error("unreadable file");
-        // Bounded pilot import, never read giant graphs or snapshots.
-        const auto size = fs::file_size(path);
-        if (size > 64 * 1024 * 1024) throw std::runtime_error("JSON input exceeds 64MiB pilot limit");
+        // Only control/measurement documents, never netlist snapshots.
         const std::string value{std::istreambuf_iterator<char>(in), {}};
         if (in.bad()) throw std::runtime_error("read failed");
         return parse(value);
@@ -438,7 +436,7 @@ struct Import {
                     for(const auto& ref:array(at(row,"outputs"))) {
                         const auto original=get(ref,"path"); const auto filename=fs::path(original).filename().string();
                         if(filename!=(parts[2]=="qualify"?"lift.json":"replay.json")) continue;
-                        const auto path=mapped(original); const auto digest=required(ref,"sha256");
+                        const auto path=mapped(original); const auto digest=get(ref,"sha256");
                         const auto operation=entry.first+'#'+std::to_string(sequence);
                         if(parts[2]=="qualify") qualification(parts[0],arm,operation,path,digest,original);
                         else replay(parts[0],arm,operation,path,digest,original);

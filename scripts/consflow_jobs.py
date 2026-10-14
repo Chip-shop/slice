@@ -205,13 +205,22 @@ def inputs_for(product, args):
     Order is part of the identity because it is part of the compile: the
     canonical form keeps array order for exactly this reason.
     """
+    # One input set per generator invocation, shared by all property Jobs.
+    # The generator never rewrites these files; do not reread a chip netlist
+    # for every assertion just to repeat the same provenance digest.
+    digests = vars(args).setdefault('_input_digests', {})
+    def identity(path):
+        path = os.path.abspath(path)
+        if path not in digests:
+            digests[path] = sha256(path)
+        return digests[path]
     entries = []
     for design in args.design:
         entries.append({"role": "design", "path": os.path.abspath(design),
-                        "sha256": sha256(design), "include_dir_index": None})
+                        "sha256": identity(design), "include_dir_index": None})
     for harness in args.harness:
         entries.append({"role": "harness", "path": os.path.abspath(harness),
-                        "sha256": sha256(harness), "include_dir_index": None})
+                        "sha256": identity(harness), "include_dir_index": None})
     directories = [os.path.abspath(d) for d in args.include]
     for header in args.include_file:
         full = os.path.abspath(header)
@@ -221,9 +230,9 @@ def inputs_for(product, args):
                 owner = index
                 break
         entries.append({"role": "include", "path": full,
-                        "sha256": sha256(header), "include_dir_index": owner})
+                        "sha256": identity(header), "include_dir_index": owner})
     entries.append({"role": "product", "path": os.path.abspath(product),
-                    "sha256": sha256(product), "include_dir_index": None})
+                    "sha256": identity(product), "include_dir_index": None})
     return entries
 
 

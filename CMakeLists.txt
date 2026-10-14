@@ -105,7 +105,7 @@ add_library(veval_json STATIC ${VEVAL_SRC}/qualify/Json.cpp)
 target_link_libraries(veval_json PUBLIC ebmc_engine)
 target_include_directories(veval_json PUBLIC ${VEVAL_SRC})
 
-# Native campaign result-storage pilot; no whole-result JSON columns.
+# Native campaign measurements; no whole-result JSON columns.
 add_executable(consflow_experiment_store ${VEVAL_SRC}/experiment/Store.cpp)
 target_link_libraries(consflow_experiment_store PRIVATE veval_json ${SQLite3_LIBRARIES})
 target_include_directories(consflow_experiment_store PRIVATE ${SQLite3_INCLUDE_DIRS})
@@ -166,6 +166,7 @@ target_link_libraries(test_root_readback PRIVATE veval_qualification)
 add_dependencies(test_root_readback consflow_root_readback)
 
 add_executable(veval ${VEVAL_SRC}/main.cpp ${VEVAL_SRC}/Config.cpp ${VEVAL_SRC}/qualify/Export.cpp)
+add_dependencies(veval consflow_experiment_store)
 target_link_libraries(veval PRIVATE
     veval_transport veval_automaton veval_prove veval_evaluate veval_qualification)
 
@@ -312,6 +313,11 @@ add_dependencies(veval consflow_live_trace)
 find_path(VEVAL_YOSYS_INCLUDE kernel/yosys.h
     HINTS "$ENV{HOME}/.local/oss-cad-suite/share/yosys/include")
 if(VEVAL_YOSYS_INCLUDE)
+    add_library(consflow_observation MODULE ${VEVAL_SRC}/yosys/Observation.cpp)
+    target_include_directories(consflow_observation PRIVATE ${VEVAL_YOSYS_INCLUDE})
+    target_compile_definitions(consflow_observation PRIVATE _YOSYS_)
+    set_target_properties(consflow_observation PROPERTIES PREFIX "")
+    add_dependencies(veval consflow_observation)
     add_library(consflow_live2safety MODULE ${VEVAL_SRC}/yosys/LiveToSafety.cpp)
     target_include_directories(consflow_live2safety PRIVATE ${VEVAL_YOSYS_INCLUDE})
     target_compile_definitions(consflow_live2safety PRIVATE _YOSYS_)
@@ -321,6 +327,13 @@ endif()
 find_program(YOSYS_IDENTIFIER_TEST_YOSYS yosys
     HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
 if(YOSYS_IDENTIFIER_TEST_YOSYS)
+    if(TARGET consflow_observation)
+        veval_add_python_test(observation_runtime
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/observation_runtime_check.py
+            --build ${CMAKE_CURRENT_BINARY_DIR}
+            --out ${CMAKE_CURRENT_BINARY_DIR}/test-output/observation-runtime)
+        set_tests_properties(observation_runtime PROPERTIES TIMEOUT 240)
+    endif()
     veval_add_python_test(native_sva_vectors
         ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_sva_check.py)
     veval_add_python_test(native_sva_guards

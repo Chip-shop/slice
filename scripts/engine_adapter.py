@@ -25,7 +25,7 @@ THE ENTRY ORDER, and why the attempt directory comes first (spec §4):
     5  read timeout_s: null = no total deadline, a finite positive number
        = the one deadline, t0 + timeout_s
     6  snapshot every input and verify the copied bytes
-   6b  read the snapshotted product and check that the Job describes IT --
+   6b  read the shared product and check that the Job describes IT --
        the target's label, sentence, premises, clock, reset and initial
        state, against what the file itself states
     7  check the (name, method, solver, ladder) combination
@@ -477,7 +477,8 @@ def _attempt(state, args, root, attempt_dir):
     # STEP 5. null = no total deadline. Nothing is invented.
     state.set_budget(job["engine"]["timeout_s"])
 
-    # STEP 6. Bind every input to verified content.
+    # STEP 6. Use the run's shared inputs. File identities were recorded by
+    # the generator; this stage checks availability, not a per-task archive.
     def snapshot():
         # THE KNOWN REFUSALS COME BACK AS VALUES, not as exceptions. A
         # worker's exception can only cross the pipe as text, and
@@ -496,12 +497,8 @@ def _attempt(state, args, root, attempt_dir):
 
     since = mono()
     try:
-        # IN A WORKER THE DEADLINE CAN END (review B2-2). The in-loop
-        # checkpoints stop the common case by themselves; the fork is what
-        # covers a `read', `write' or `fsync' that blocks for longer than
-        # any number of bytes predicts.
-        bound = run_bounded("snapshot", state.budget, snapshot,
-                            on_kill=lambda: contract.sweep_partials(root))
+        # Keep the existing deadline handling for filesystem availability.
+        bound = run_bounded("snapshot", state.budget, snapshot)
         if not bound["ok"]:
             state.mark("snapshot", since)
             return report(state.finish(bound["outcome"], code=bound["code"],
@@ -521,7 +518,7 @@ def _attempt(state, args, root, attempt_dir):
         return report(state.finish(
             "not-run", code="cancelled-before-launch",
             text="the attempt was cancelled while inputs were being "
-                 "snapshotted; no engine was started"))
+                 "bound; no engine was started"))
     state.mark("snapshot", since)
     state.verified_inputs = verified
     state.view = view
@@ -534,7 +531,7 @@ def _attempt(state, args, root, attempt_dir):
     # says the DESCRIPTION matches: a caller can keep the label, rewrite the
     # sentence, recompute job_id and get a self-consistent Job for a property
     # the product does not state. So the manifest is read from the
-    # snapshotted product -- the bytes the engine will read -- and compared
+    # shared product -- the bytes the engine will read -- and compared
     # field by field before anything starts.
     since = mono()
     try:
@@ -711,6 +708,34 @@ def _attempt(state, args, root, attempt_dir):
 
 def report(finished):
     result, path = finished
+    # Trace normalization, premise extraction and process cleanup have finished.
+    # Later qualification/replay read Result, Job, product and trace; they do not
+    # consume the solver's compiler intermediates. Keep failed attempts intact.
+    if (result["outcome"] == "completed" and result["timing"]["cleanup"].get("status") in
+            ("reaped", "not-needed: every process exited on its own")):
+        from pathlib import Path
+        import shutil
+        engine = Path(path).parent / "engine"
+        removed = 0
+        errors = []
+        for work in engine.glob("*.work"):
+            for folder in (work / "model", work / "src"):
+                if not folder.is_dir() or folder.is_symlink():
+                    continue
+                try:
+                    removed += sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+                    shutil.rmtree(folder)
+                except OSError as exc:
+                    errors.append(str(exc))
+        observed_design = engine / "observation-design.v"
+        if observed_design.is_file():
+            try:
+                removed += observed_design.stat().st_size
+                observed_design.unlink()
+            except OSError as exc:
+                errors.append(str(exc))
+        print("solver scratch released: %d bytes%s" % (
+            removed, "; " + "; ".join(errors) if errors else ""), file=sys.stderr)
     print("%s\t%s\t%s" % (result["outcome"], result["verdict"], path))
     return 0
 

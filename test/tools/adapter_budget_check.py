@@ -374,88 +374,20 @@ def main():
               "and it stopped at the budget plus one margin, against a 40s "
               "stall: %.3fs" % audit["timing"]["elapsed_s"])
 
-        print("== G2. a REAL long read, with no instrumentation at all")
-        # The stalls above prove the checkpoints inside the scanning loops
-        # fire. This proves the same property with nothing injected: a big
-        # input, a budget measured to be a fraction of what copying and
-        # hashing it takes, and a snapshot that has to stop partway.
-        big_dir = os.path.join(work, "big")
-        os.makedirs(big_dir, exist_ok=True)
-        big = os.path.join(big_dir, "big_unit_design.v")
-        block = ("// TEST DATA, NOT A HARDWARE CASE: bulk written by "
-                 "adapter_budget_check to make a snapshot take measurable "
-                 "time. It is never compiled.\n" + "// " + "x" * 120 + "\n")
-        with open(big, "w") as handle:
-            for _ in range(1 << 17):
-                handle.write(block * 64)
-        size = os.path.getsize(big)
-        blocks = size // contract.READ_BLOCK
-        check(blocks >= 100,
-              "the controlled input is copied in %d bounded blocks, so the "
-              "worst overshoot past the deadline is ONE of them (%d MiB)"
-              % (blocks, size >> 20))
-
+        print("== G2. binding inputs does not copy or read their contents")
+        # A sparse file tests metadata-only binding without generating gigabytes
+        # of defensive snapshot data. This is an I/O test, never hardware input.
+        big = os.path.join(work, "sparse-input")
+        with open(big, "wb") as handle:
+            handle.truncate(4 * 1024**3)
         big_job = json.loads(json.dumps(base))
-        big_job["inputs"].insert(0, {
-            "role": "design", "path": big,
-            "sha256": contract.sha256_file(big), "include_dir_index": None})
-        big_job["engine"]["timeout_s"] = None
-        big_job["job_id"] = contract.job_id(big_job)
-        measured = os.path.join(work, "big-measure.json")
-        contract.atomic_write_json(measured, big_job)
-
-        # A FIXED budget, not a fraction of a measurement. Copy throughput on
-        # this filesystem swings by five between one warm pass and the next,
-        # so `measure once, budget a third of it' handed the real run a
-        # budget it could sometimes finish inside -- about one run in three.
-        # The budget is a constant far below anything a copy of this size has
-        # ever taken; the measurement below is reported, not depended on.
-        started = time.monotonic()
-        _, attempt_dir = att_dir(os.path.join(work, "measure"))
-        contract.snapshot_inputs(json.load(open(measured)),
-                                 os.path.join(work, "measure"), attempt_dir)
-        took = time.monotonic() - started
-        budget = 0.3
-        check(took > budget * 3,
-              "copying it takes %.2fs, several times the %.1fs budget below"
-              % (took, budget))
-
-        big_job["engine"]["timeout_s"] = budget
-        big_job["job_id"] = contract.job_id(big_job)
-        cut = os.path.join(work, "big-cut.json")
-        contract.atomic_write_json(cut, big_job)
-
-        root_big = os.path.join(work, "root-big")
-        started = time.monotonic()
-        _, stopped = adapt(cut, root_big)
-        wall = time.monotonic() - started
-        check(stopped["outcome"] == "not-run" and
-              stopped["reason"]["code"] == "budget-gone-before-launch",
-              "a %.1fs budget stops it: %s/%s"
-              % (budget, stopped["outcome"], stopped["reason"]["code"]))
-        check("during" in (stopped["reason"]["text"] or ""),
-              "with nothing injected, naming the phase it stopped in: %r"
-              % (stopped["reason"]["text"] or "")[:64])
-        check(stopped["timing"]["elapsed_s"] < took,
-              "and in less time than the whole copy takes: %.3fs against "
-              "%.2fs" % (stopped["timing"]["elapsed_s"], took))
-        over = stopped["timing"]["overrun"]["seconds"]
-        check(over is not None and over < took / 2,
-              "the overshoot past the deadline is a fraction of the "
-              "operation, which is what `bounded chunks' buys: %.3fs past a "
-              "%.3fs budget on a %.2fs copy" % (over, budget, took))
-        check(wall < took + margin + 4,
-              "the process came back with it: %.2fs" % wall)
-        store = os.path.join(root_big, "inputs",
-                             contract.sha256_file(big))
-        published = os.path.isdir(store) and os.listdir(store)
-        check(not published,
-              "the entry it was copying was NOT published: %s" % published)
-        leftovers = []
-        for base_dir, _, names in os.walk(os.path.join(root_big, "inputs")):
-            leftovers += [n for n in names if n.endswith(".part")]
-        check(not leftovers,
-              "and no half-written file was left behind: %s" % leftovers)
+        big_job["inputs"].insert(0, {"role": "design", "path": big,
+            "sha256": "0" * 64, "include_dir_index": None})
+        _, attempt_dir = att_dir(os.path.join(work, "bind-shared"))
+        verified, view = contract.snapshot_inputs(big_job, work, attempt_dir)
+        check(verified[0]["execution_path"] == big and not os.path.exists(os.path.join(attempt_dir, "exec")),
+              "large shared inputs do not produce execution copies")
+        os.unlink(big)
 
         print("== H. a sub-second cap is a sub-second cap (R10)")
         path = retune(base, work, "subsecond", timeout_s=None,

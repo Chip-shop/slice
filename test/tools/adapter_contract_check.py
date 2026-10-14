@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import consflow_contract as contract          # noqa: E402
 
-VEVAL = os.path.join(ROOT, "build", "veval")
+VEVAL = os.path.join(os.environ.get("CONSFLOW_BUILD_DIR", os.path.join(ROOT, "build")), "veval")
 GENERATOR = os.path.join(ROOT, "scripts", "consflow_jobs.py")
 ADAPTER = os.path.join(ROOT, "scripts", "engine_adapter.py")
 
@@ -241,12 +241,6 @@ def main():
                          write_job(broken_dir, absent, "no-timeout.json"),
                          "error", "contract-violation"))
 
-        wrong_hash = json.loads(json.dumps(base))
-        wrong_hash["inputs"][0]["sha256"] = "f" * 64
-        refusals.append(("an input hash that does not match the file",
-                         write_job(broken_dir, wrong_hash, "bad-hash.json"),
-                         "error", "input-changed"))
-
         edited = json.loads(json.dumps(base))
         edited["job_id"] = "0" * 64
         path = os.path.join(broken_dir, "edited.json")
@@ -275,25 +269,14 @@ def main():
               "before a lawful identity exists, job_id is null and not "
               "invented")
 
-        print("== D. a corrupted snapshot entry is caught, not reused")
-        corrupt_root = os.path.join(work, "root-corrupt")
-        _, seeded = adapt(base_path, corrupt_root)
-        entry = seeded["verified_inputs"][0]["snapshot_path"]
-        check(not os.access(entry, os.W_OK),
-              "a published snapshot entry is read-only")
-        # Deliberately lifted, to check that the store is VERIFIED and not
-        # merely protected: a filesystem permission is not a proof.
-        os.chmod(entry, 0o644)
-        with open(entry, "a") as handle:
-            handle.write("\n// TEST DATA, NOT A HARDWARE CASE: "
-                         "adapter_contract_check corrupts one snapshot entry "
-                         "to check that the store is verified, not trusted.\n")
-        _, spoiled = adapt(base_path, corrupt_root)
-        check(spoiled["outcome"] == "error" and
-              spoiled["reason"]["code"] == "snapshot-corrupted",
-              "a snapshot whose bytes stopped matching its name is an error")
-        check(no_engine_ran(spoiled, spoiled["attempt_dir"]),
-              "and no engine ran on it")
+        print("== D. repeated attempts share the run inputs")
+        shared_root = os.path.join(work, "root-shared")
+        _, seeded = adapt(base_path, shared_root)
+        _, reused = adapt(base_path, shared_root)
+        check(seeded["verified_inputs"] == reused["verified_inputs"],
+              "attempts reference one shared input set")
+        check(not os.path.exists(os.path.join(shared_root, "inputs")),
+              "no per-task input store is created")
 
         print("== E. an unwritable output root produces no Result, loudly")
         locked = os.path.join(work, "locked")
@@ -309,44 +292,14 @@ def main():
         finally:
             os.chmod(locked, 0o700)
 
-        print("== F. the engine reads the snapshot, not the source tree")
-        # A private copy of the design, so the source this section edits is
-        # its own and no shared corpus is touched.
-        private = os.path.join(work, "private")
-        os.makedirs(private)
-        design = os.path.join(private, "sby_unit_design.v")
-        shutil.copyfile(os.path.join(ROOT, "test/tools/sby_unit_design.v"),
-                        design)
-        bound = json.loads(json.dumps(base))
-        bound["inputs"][0]["path"] = design
-        bound["inputs"][0]["sha256"] = contract.sha256_file(design)
-        bound_path = write_job(private, bound, "bound.json")
+        print("== F. the backend reads the run's shared source paths")
         bind_root = os.path.join(work, "root-bind")
-        attempt_id, attempt_dir = contract.new_attempt_dir(bind_root)
-        verified, view = contract.snapshot_inputs(
-            json.load(open(bound_path)), bind_root, attempt_dir)
-        original = contract.sha256_file(design)
-        with open(design, "a") as handle:
-            handle.write("\n// TEST DATA, NOT A HARDWARE CASE: "
-                         "adapter_contract_check edits its own copy of the "
-                         "design after validation, to check that the run is "
-                         "bound to the snapshot.\n")
-        check(contract.sha256_file(design) != original,
-              "the source file really did change after validation")
-        # The controlled reader: read the bytes the way a backend would, from
-        # the paths the backend is handed. U2 repeats this against the real
-        # sby and ebmc command lines.
-        for entry in verified:
-            check(contract.sha256_file(entry["execution_path"]) ==
-                  entry["sha256"],
-                  "the execution copy of %s still hashes to the verified "
-                  "content" % os.path.basename(entry["original_path"]))
-        check(all(entry["execution_path"].startswith(attempt_dir) and
-                  entry["snapshot_path"].startswith(
-                      os.path.join(bind_root, "inputs"))
-                  for entry in verified),
-              "every path handed to a backend points into the snapshot store "
-              "or its execution view, never at the source tree")
+        _, attempt_dir = contract.new_attempt_dir(bind_root)
+        verified, view = contract.snapshot_inputs(base, bind_root, attempt_dir)
+        check(all(entry["execution_path"] == entry["original_path"] == entry["snapshot_path"]
+                  for entry in verified), "shared paths are not per-attempt copies")
+        check(view["include_order"] == base["frontend"]["include_order"],
+              "original include search order is preserved")
 
         print("== G. the execution view keeps the include search order")
         # TEST DATA, NOT A HARDWARE CASE: a nested include tree built to
@@ -541,10 +494,10 @@ def main():
         check(manifest["sha256"] == [entry["sha256"]
                                      for entry in bound_ok["verified_inputs"]
                                      if entry["role"] == "product"][0],
-              "and the manifest is of the SNAPSHOT, by content hash, not of "
-              "whatever the source tree holds now")
-        check(manifest["path"].startswith(bound_ok["attempt_dir"]),
-              "read from this attempt's own execution view")
+              "and the manifest identifies the generated product")
+        check(manifest["path"] == next(entry["path"] for entry in base["inputs"]
+                                       if entry["role"] == "product"),
+              "read from the run's shared generated product")
         for field, want in (("instance", base["target"]["instance"]),
                             ("module", base["target"]["module"]),
                             ("top", base["target"]["top"]),
@@ -762,7 +715,7 @@ def main():
 
         print("== H. a wave 2 Result is a wave 2 Result")
         for name, result in (("a proved run", first),
-                             ("a refused run", spoiled)):
+                        ("a refused run", adapt(refusals[0][1], refuse_root)[1])):
             check(contract.validate_result(result) == [],
                   "%s satisfies %s" % (name, contract.RESULT_SCHEMA))
         check(first["limits"]["wall_s"] == 180.0 and

@@ -889,109 +889,61 @@ def exact_yosys_identifier(mode, name, wires=()):
     return result.stdout.rstrip("\n").splitlines()
 
 
-def expose_nested_observations(product, request, cell_dir, module, observations, labels=None, arrays=False):
-    """Compile, route actual hierarchy outputs, then compile/read back JSON."""
-    from observation_binding import BindingError, instrument, verify_readback, route_rtlil
-    before_path = cell_dir / "observation-before.json"
-    expected_path = cell_dir / "observation-routed.json"
-    after_path = cell_dir / "observation-after.json"
-    design_path = cell_dir / "observation-design.v"
-    before_il = cell_dir / "observation-before.il"
-    routed_il = cell_dir / "observation-routed.il"
+def route_observations(product, request, cell_dir, module, observations, labels=None):
+    """Route selected outputs in one native Yosys invocation.
+
+    Whole-netlist before/after audits are development tests. The production
+    pass resolves actual objects, preserves their types and adds only outputs.
+    """
+    plugin = Path(os.environ.get("CONSFLOW_OBSERVATION") or str(
+        Path(os.environ.get("CONSFLOW_BUILD_DIR", str(Path(__file__).resolve().parent.parent / "build"))) /
+        "consflow_observation.so"))
+    if not plugin.is_file():
+        raise Unsupported("build consflow_observation.so for read-only observation routing")
     oss_bin = request.get("oss_cad_bin") or str(DEFAULT_OSS_CAD_BIN)
     executable = shutil.which("yosys", path=oss_bin + os.pathsep + os.environ.get("PATH", ""))
     if executable is None:
-        raise Unsupported("nested observation compilation requires yosys")
-    preprocess = {"scope": "all phases share the attempt absolute deadline and RLIMIT_AS",
-                  "address_space_bytes": request.get("address_space_bytes", 0), "phases": []}
-    def phase(name, source=None, native=None):
-        remaining = budget_remaining(request)
-        cap = remaining if remaining is not None else request.get("wall_limit_s")
-        if cap is not None and cap <= 0:
-            raise Interrupted("nested observation preprocessing")
-        script = cell_dir / (name + ".ys")
-        if source is not None:
-            script.write_text(source)
-        time_path = cell_dir / (name + ".time")
-        command = ["/usr/bin/time", "-v", "-o", str(time_path)] + (native or [executable, "-Q", "-T", "-s", str(script)])
-        row = {"phase": name, "command": command, "script_sha256": sha256(script) if source is not None else None,
-               "remaining_at_start_s": remaining, "wall_limit_s": cap,
-               "address_space_bytes": preprocess["address_space_bytes"], "time_file": str(time_path)}
-        preprocess["phases"].append(row)
-        atomic_json(cell_dir / "observation-preprocess.json", preprocess)
-        started = time.monotonic()
-        supervised = bool(request.get("supervised"))
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   text=True, preexec_fn=child_limits_factory(
-                                       preprocess["address_space_bytes"], supervised,
-                                       process_session_owned(request)))
-        try:
-            stdout, _ = process.communicate(timeout=cap)
-        except subprocess.TimeoutExpired as exc:
-            _, reaped = cancel_stage(process, request, process_session_owned(request))
-            row.update(status="budget-hit", wall_s=time.monotonic() - started, reaped=reaped)
-            atomic_json(cell_dir / "observation-preprocess.json", preprocess)
-            raise Interrupted("nested observation compilation exhausted attempt budget") from exc
-        (cell_dir / (name + ".stdout")).write_text(stdout)
-        row.update(status="completed", exit_code=process.returncode,
-                   wall_s=time.monotonic() - started, peak=parse_time_file(time_path))
-        atomic_json(cell_dir / "observation-preprocess.json", preprocess)
-        if process.returncode:
-            raise Unsupported("nested observation compilation failed; see " + name + ".stdout")
-    source = read_command(request["design_files"], bool(request.get("systemverilog", True)),
-                          request.get("include_paths", []), request.get("defines", []))
-    phase("observation-read", source + "\nhierarchy -check -top %s\nproc\nwrite_json %s\nwrite_rtlil %s\n" % (module, before_path, before_il))
-    array_audit = None
+        raise Unsupported("observation compilation requires yosys")
+    selection = cell_dir / "observation-request.json"
+    bindings = cell_dir / "observation-bindings.json"
+    design_path = cell_dir / "observation-design.v"
+    atomic_json(selection, dict(module=module, instance=product["instance"],
+        observations=observations, bodies=[block for block in product["blocks"]
+            if block["kind"] == "assume" or labels is None or block["label"] in labels]))
+    script = cell_dir / "observation.ys"
+    script.write_text(read_command(request["design_files"], bool(request.get("systemverilog", True)),
+        request.get("include_paths", []), request.get("defines", [])) +
+        "\nhierarchy -check -top %s\nproc\nplugin -i %s\nconsflow_observe %s %s\nwrite_verilog -noattr %s\n" %
+        (module, plugin, selection, bindings, design_path))
+    remaining = budget_remaining(request)
+    cap = remaining if remaining is not None else request.get("wall_limit_s")
+    if cap is not None and cap <= 0:
+        raise Interrupted("observation compilation")
+    time_path = cell_dir / "observation.time"
+    preprocess = dict(command=["/usr/bin/time", "-v", "-o", str(time_path), executable, "-Q", "-T", "-s", str(script)],
+        remaining_at_start_s=remaining, wall_limit_s=cap,
+        address_space_bytes=request.get("address_space_bytes", 0), time_file=str(time_path))
+    atomic_json(cell_dir / "observation-preprocess.json", preprocess)
+    started = time.monotonic()
+    process = subprocess.Popen(preprocess["command"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, preexec_fn=child_limits_factory(preprocess["address_space_bytes"],
+            bool(request.get("supervised")), process_session_owned(request)))
     try:
-        if arrays:
-            # The native helper owns typed index interpretation and exact
-            # element binding. Python only invokes its two compiled phases.
-            array_dir = cell_dir / "array-observation"
-            array_dir.mkdir(exist_ok=True)
-            array_request = array_dir / "request.json"
-            atomic_json(array_request, dict(module=module, instance=product["instance"],
-                observations=observations, bodies=[block for block in product["blocks"]
-                    if block["kind"] == "assume" or labels is None or block["label"] in labels]))
-            helper = os.environ.get("CONSFLOW_ARRAY_OBSERVATION") or str(
-                Path(__file__).resolve().parent.parent / "build" / "consflow_array_observation")
-            plan_dir, bind_dir = array_dir / "plan", array_dir / "bind"
-            phase("array-plan", native=[helper, "--action", "plan", "--input", str(array_request),
-                  "--before", str(before_path), "--out-dir", str(plan_dir)])
-            mapped_json, mapped_il = array_dir / "mapped.json", array_dir / "mapped.il"
-            phase("array-memory-map", "read_rtlil %s\nscript %s\nwrite_json %s\nwrite_rtlil %s\n" % (
-                before_il, plan_dir / "memory-map.ys", mapped_json, mapped_il))
-            phase("array-bind", native=[helper, "--action", "bind", "--input", str(array_request),
-                  "--before", str(mapped_json), "--rtlil", str(mapped_il), "--out-dir", str(bind_dir)])
-            binding = json.loads((bind_dir / "binding.json").read_text())
-            alias_readback = array_dir / "readback.json"
-            phase("array-readback", "read_rtlil %s\nwrite_json %s\n" % (bind_dir / "routed.il", alias_readback))
-            alias_maps = verify_readback(json.loads((bind_dir / "expected.json").read_text()),
-                                         json.loads(alias_readback.read_text()))
-            rewritten = {block["label"]: block["body"] for block in binding["bodies"]}
-            for block in product["blocks"]:
-                if block["label"] in rewritten:
-                    block["body"] = rewritten[block["label"]]
-            product["observations"] = [item for item in observations
-                if item.get("schema") != "consflow-observation/2"] + binding["observations"]
-            observations = selected_observations(product, labels)
-            validate_observation_identity(product, module, observations)
-            array_audit = dict(plan=str(plan_dir / "plan.json"), binding=str(bind_dir / "binding.json"),
-                original_before=str(before_path), original_rtlil=str(before_il),
-                mapped=str(mapped_json), mapped_rtlil=str(mapped_il),
-                alias_readback=str(alias_readback), alias_bit_bijections=alias_maps,
-                transformation="Yosys memory_map for selected memories, followed by read-only element aliases")
-            before_path, before_il = alias_readback, bind_dir / "routed.il"
-        before = json.loads(before_path.read_text())
-        expected, routing = instrument(before, module, observations)
-        atomic_json(expected_path, expected)
-        routed_il.write_text(route_rtlil(before_il.read_text(), before, expected, routing["additions"]))
-        phase("observation-route", "read_rtlil %s\nhierarchy -check -top %s\nwrite_json %s\nwrite_verilog -noattr %s\n" % (
-            routed_il, module, after_path, design_path))
-        maps = verify_readback(expected, json.loads(after_path.read_text()))
-    except BindingError as exc:
-        raise Unsupported(str(exc)) from exc
+        stdout, _ = process.communicate(timeout=cap)
+    except subprocess.TimeoutExpired as exc:
+        _, reaped = cancel_stage(process, request, process_session_owned(request))
+        preprocess.update(status="budget-hit", wall_s=time.monotonic()-started, reaped=reaped)
+        atomic_json(cell_dir / "observation-preprocess.json", preprocess)
+        raise Interrupted("observation compilation exhausted attempt budget") from exc
+    preprocess.update(status="completed", exit_code=process.returncode,
+        wall_s=time.monotonic()-started, peak=parse_time_file(time_path))
+    atomic_json(cell_dir / "observation-preprocess.json", preprocess)
+    (cell_dir / "observation.stdout").write_text(stdout)
+    if process.returncode:
+        raise Unsupported("observation compilation failed; see observation.stdout: " + stdout[-1000:])
+    routing = json.loads(bindings.read_text())
     if budget_remaining(request) is not None and budget_remaining(request) <= 0:
-        raise Interrupted("nested observation JSON audit exhausted attempt budget")
+        raise Interrupted("observation compilation exhausted attempt budget")
     declarations, connections = [], []
     for index, item in enumerate(routing["mapping"]):
         alias, actual = "veval_observe_%d" % index, item["actual"]
@@ -1016,19 +968,11 @@ def expose_nested_observations(product, request, cell_dir, module, observations,
     if connections:
         product["prelude"] = (product["prelude"][:inst.start()] + "\n".join(declarations) + "\n" +
             product["prelude"][inst.start():close] + ",\n    " + ",\n    ".join(connections) + product["prelude"][close:])
-    audit = dict(routing, schema="consflow-observation-audit/2", module=module,
-                 instance=product["instance"], preprocess=preprocess,
-                 original_json_rtlil_wire_types="all original named wires: exact width/signed/offset/upto coverage",
-                 json_bit_bijections_by_module=maps,
-                 preserved="every original module wire/type/port/cell/state/parameter/connection; only enumerated output chains added")
-    if array_audit is not None:
-        audit["array_binding"] = array_audit
-        audit["preserved"] = "after selected native memory_map: all mapped wires/cells/state/connections; only element aliases and output chains added"
-    for key, path in (("before", before_path), ("routed", expected_path), ("before_rtlil", before_il),
-                      ("routed_rtlil", routed_il), ("after", after_path), ("design", design_path)):
-        audit[key], audit[key + "_sha256"] = str(path), sha256(path)
-    atomic_json(cell_dir / "observation-audit.json", audit)
-    return audit
+    routing.update(preprocess=preprocess, design=str(design_path))
+    # The cell stores the selected mapping. The native exchange file is no
+    # longer needed, and there is no second whole-design audit object.
+    bindings.unlink()
+    return routing
 
 
 
@@ -1053,216 +997,14 @@ def needed_observation_references(body):
     return needed
 
 
-def selected_observations(product, labels):
-    observations = product.get("observations", [])
-    if labels is not None:
-        # Exact hierarchical lexical tokens from the selected assertion and
-        # every source assumption, including guards/$past operands. Other
-        # assertions in the product are not compiled by this attempt.
-        needed = set()
-        for block in product["blocks"]:
-            if block["kind"] == "assume" or block["label"] in labels:
-                needed.update(needed_observation_references(block["body"]))
-        references = [item.get("reference") for item in observations]
-        if any(references.count(name) != 1 for name in needed):
-            raise Unsupported("needed internal reference has no unique typed observation mapping")
-        observations = [item for item in observations if item.get("reference") in needed]
-    return observations
-
-
-def validate_observation_identity(product, module, observations):
-    names = set()
-    for item in observations:
-        relative = item.get("relative", "")
-        if (item.get("schema") != "consflow-observation/1" or
-                item.get("module") != module or
-                item.get("instance") != product["instance"] or
-                item.get("symbol") != "Verilog::$root." + product["instance"] + "." + relative or
-                item.get("reference") != "u_dut." + relative):
-            raise Unsupported("observation identity disagrees with actual product instance/module")
-        if not re.fullmatch(r"(?:[A-Za-z_][\w$]*(?:\[[0-9]+\])?\.)*[A-Za-z_][\w$]*", relative):
-            raise Unsupported("dynamic/unsupported observation object: " + relative)
-        if relative in names or relative in product["ports"]:
-            raise Unsupported("observation object duplicated or a wrapper port: " + relative)
-        names.add(relative)
-    return names
-
-
 def expose_observations(product, request, cell_dir, labels=None):
-    """Add read-only DUT outputs, checking the actual compiled objects first.
-
-    This is instrumentation, not a port-binding approximation. No driver is
-    cut and no input is created. Before/after JSON contains identical cells,
-    original wire bits and original ports. Only the selected output ports
-    change. Unsupported nested objects are never matched by a basename.
-    """
+    """Only orchestration; the native pass owns scalar and array binding."""
     observations = product.get("observations", [])
-    if any(item.get("schema") == "consflow-observation/2" for item in observations):
-        match = re.search(r"^// module:\s+(\S+)", product["prelude"], re.M)
-        module = exact_yosys_identifier("module", match.group(1) if match else None)[0]
-        return expose_nested_observations(product, request, cell_dir, module, observations,
-                                          labels=labels, arrays=True)
-    observations = selected_observations(product, labels)
     if not observations:
         return None
-    module_match = re.search(r"^// module:\s+(\S+)", product["prelude"], re.M)
-    module = module_match.group(1) if module_match else None
-    flat_names = sorted(item.get("relative", "") for item in observations)
-    if any("." in name for name in flat_names):
-        flat_names = []
-    tokens = exact_yosys_identifier("module", module, flat_names)
-    module, wire_tokens = tokens[0], tokens[1:]
-    names = validate_observation_identity(product, module, observations)
-    if any("." in item["relative"] for item in observations):
-        return expose_nested_observations(product, request, cell_dir, module, observations)
-    # Use exact module lookup, then simple wire patterns in that exact scope.
-    # Specialized module brackets must never enter the selection glob grammar.
-    before_path, after_path = cell_dir / "observation-before.json", cell_dir / "observation-after.json"
-    design_path = cell_dir / "observation-design.v"
-    command = read_command(request["design_files"], bool(request.get("systemverilog", True)),
-                           request.get("include_paths", []), request.get("defines", []))
-    command += "\nhierarchy -check -top %s\nproc\nwrite_json %s\n" % (module, before_path)
-    command += "select -clear\nselect -module %s\nselect %s\nexpose\nselect -clear\n" % (
-        module, " ".join(wire_tokens))
-    command += "write_json %s\nwrite_verilog -noattr %s\n" % (after_path, design_path)
-    script = cell_dir / "observation.ys"
-    script.write_text(command)
-    oss_bin = request.get("oss_cad_bin") or str(DEFAULT_OSS_CAD_BIN)
-    executable = shutil.which("yosys", path=oss_bin + os.pathsep + os.environ.get("PATH", ""))
-    if executable is None:
-        raise Unsupported("read-only observation compilation requires yosys")
-    remaining = budget_remaining(request)
-    cap = remaining if remaining is not None else request.get("wall_limit_s")
-    if cap is not None and cap <= 0:
-        raise Interrupted("observation compilation")
-    time_path = cell_dir / "observation.time"
-    started = time.monotonic()
-    preprocess = {"command": ["/usr/bin/time", "-v", "-o", str(time_path), executable, "-Q", "-T", "-s", str(script)],
-                  "remaining_at_start_s": remaining, "wall_limit_s": cap,
-                  "address_space_bytes": request.get("address_space_bytes", 0),
-                  "time_file": str(time_path)}
-    atomic_json(cell_dir / "observation-preprocess.json", preprocess)
-    supervised = bool(request.get("supervised"))
-    proc = subprocess.Popen(preprocess["command"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, preexec_fn=child_limits_factory(
-                                request.get("address_space_bytes", 0), supervised,
-                                process_session_owned(request)))
-    try:
-        stdout, _ = proc.communicate(timeout=cap)
-    except subprocess.TimeoutExpired as exc:
-        _, reaped = cancel_stage(proc, request, process_session_owned(request))
-        preprocess.update(status="budget-hit", wall_s=time.monotonic() - started, reaped=reaped)
-        atomic_json(cell_dir / "observation-preprocess.json", preprocess)
-        raise Interrupted("observation compilation exhausted attempt budget") from exc
-    preprocess.update(status="completed", exit_code=proc.returncode, wall_s=time.monotonic() - started,
-                      peak=parse_time_file(time_path))
-    atomic_json(cell_dir / "observation-preprocess.json", preprocess)
-    (cell_dir / "observation.stdout").write_text(stdout)
-    if proc.returncode:
-        raise Unsupported("observation compilation failed; see observation.stdout")
-    before_modules = json.loads(before_path.read_text())["modules"]
-    after_modules = json.loads(after_path.read_text())["modules"]
-    before = before_modules.get(module)
-    after = after_modules.get(module)
-    if before is None or after is None:
-        raise Unsupported("observation selected module missing from compiled design")
-    if set(before_modules) != set(after_modules) or any(
-            before_modules[name] != after_modules[name] for name in before_modules if name != module):
-        raise Unsupported("observation instrumentation changed another compiled module")
-    # JSON's bit numbers are serialization-local: new ports change their
-    # enumeration order. Recover one consistent bijection from every named
-    # original wire; never compare these numeric IDs as stable identities.
-    bit_map, inverse = {}, {}
-    for name, wire in before["netnames"].items():
-        other = after["netnames"].get(name, {})
-        if (len(wire["bits"]) != len(other.get("bits", [])) or
-                any(wire.get(key) != other.get(key) for key in ("signed", "offset", "upto"))):
-            raise Unsupported("observation instrumentation changed original wire " + name)
-        for old, new in zip(wire["bits"], other["bits"]):
-            if isinstance(old, str) or isinstance(new, str):
-                if old != new:
-                    raise Unsupported("observation instrumentation changed a constant bit")
-            elif bit_map.get(old, new) != new or inverse.get(new, old) != old:
-                raise Unsupported("observation instrumentation changed original bit alias/order")
-            else:
-                bit_map[old], inverse[new] = new, old
-    def remap(bits):
-        try:
-            return [bit_map[bit] if isinstance(bit, int) else bit for bit in bits]
-        except KeyError as exc:
-            raise Unsupported("observation cell has an unaccounted original bit") from exc
-    if set(before["cells"]) != set(after["cells"]):
-        raise Unsupported("observation instrumentation changed original cell set")
-    for name, cell in before["cells"].items():
-        mapped = dict(cell, connections={p: remap(bits) for p, bits in cell["connections"].items()})
-        if mapped != after["cells"][name]:
-            raise Unsupported("observation instrumentation changed original driver/state cell " + name)
-    for name, port in before["ports"].items():
-        if after["ports"].get(name) != dict(port, bits=remap(port["bits"])):
-            raise Unsupported("observation instrumentation changed original port " + name)
-    if set(after["ports"]) - set(before["ports"]) != names:
-        raise Unsupported("observation instrumentation did not add exactly the selected outputs")
-    driven = {bit for port in before["ports"].values() if port["direction"] == "input"
-              for bit in port["bits"]}
-    for cell in before["cells"].values():
-        for port, direction in cell.get("port_directions", {}).items():
-            if direction == "output":
-                driven.update(cell["connections"][port])
-    mappings, declarations, connections = [], [], []
-    for index, item in enumerate(observations):
-        name = item["relative"]
-        wire = before["netnames"].get(name)
-        if wire is None or name in before["ports"]:
-            raise Unsupported("observation is not a real internal object: " + name)
-        if any(isinstance(bit, int) and bit not in driven for bit in wire["bits"]):
-            raise Unsupported("observation has an undriven original bit: " + name)
-        actual = {"width": len(wire["bits"]), "signed": bool(wire.get("signed", 0)),
-                  "offset": wire.get("offset", 0), "increasing": bool(wire.get("upto", 0))}
-        if any(item.get(key) != value for key, value in actual.items()):
-            raise Unsupported("observation elaborated type/range disagrees with compiled object: " + name)
-        for parameter, value in item.get("parameters", {}).items():
-            bits = before.get("parameter_default_values", {}).get(parameter)
-            if bits is None:
-                raise Unsupported("observation instance parameter cannot be verified in compiled module: " + parameter)
-            if not re.fullmatch(r"[01]+", bits) or int(bits, 2) != int(value) % (1 << len(bits)):
-                raise Unsupported("observation module parameter differs from actual instance: " + parameter)
-        added = after["ports"].get(name, {})
-        if added.get("direction") != "output" or added.get("bits") != remap(wire["bits"]):
-            raise Unsupported("observation output is not connected to original object bits: " + name)
-        alias = "veval_observe_%d" % index
-        if alias in product["ports"] or re.search(r"\b%s\b" % alias, product["prelude"]):
-            raise Unsupported("observation alias collides with existing wrapper declaration")
-        lo = actual["offset"]; hi = lo + actual["width"] - 1
-        left, right = (lo, hi) if actual["increasing"] else (hi, lo)
-        rng = " [%d:%d]" % (left, right) if actual["width"] > 1 or lo else ""
-        declarations.append("  wire%s%s %s;" % (" signed" if actual["signed"] else "", rng, alias))
-        connections.append(".%s(%s)" % (name, alias))
-        product["ports"][alias] = actual["width"]
-        if actual["signed"]:
-            product["signed_ports"].add(alias)
-        for block in product["blocks"]:
-            block["body"] = replace_observation_reference(block["body"], item["reference"], alias)
-        mappings.append(dict(item, alias=alias, actual=actual, before_bits=wire["bits"], after_bits=added["bits"]))
-    inst = re.search(r"(?m)^\s*\\?%s\s+u_dut\s*\(" % re.escape(module), product["prelude"])
-    if inst is None:
-        raise Unsupported("observation DUT instantiation is absent or ambiguous")
-    close = balanced_end(product["prelude"], inst.end() - 1)
-    product["prelude"] = (product["prelude"][:inst.start()] + "\n".join(declarations) + "\n" +
-        product["prelude"][inst.start():close] + ",\n    " + ",\n    ".join(connections) +
-        product["prelude"][close:])
-    audit = {"schema": "consflow-observation-audit/1", "module": module,
-             "instance": product["instance"], "mapping": mappings,
-             "preprocess": preprocess,
-             "json_bit_bijection": bit_map,
-             "json_bit_bijection_scope": module,
-             "unchanged_other_modules": sorted(name for name in before_modules if name != module),
-             "preserved": "all original target-module cells, wire bits/types/ranges, and ports; other modules unchanged; added only outputs",
-             "script": str(script), "script_sha256": sha256(script),
-             "before": str(before_path), "before_sha256": sha256(before_path),
-             "after": str(after_path), "after_sha256": sha256(after_path),
-             "design": str(design_path), "design_sha256": sha256(design_path)}
-    atomic_json(cell_dir / "observation-audit.json", audit)
-    return audit
+    match = re.search(r"^// module:\s+(\S+)", product["prelude"], re.M)
+    module = exact_yosys_identifier("module", match.group(1) if match else None)[0]
+    return route_observations(product, request, cell_dir, module, observations, labels)
 
 
 # The `[engines]' line, and the two shapes it has.

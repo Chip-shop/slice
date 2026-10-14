@@ -132,7 +132,7 @@ class RunnerChecks(unittest.TestCase):
             self.assertTrue(r['cleanup_confirmed'])
             self.assertEqual(r['interrupted_signals'], [signal.SIGINT])
 
-    def test_resume_refuses_changed_output_and_unfinished_command(self):
+    def test_resume_requires_output_and_finished_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             run = object.__new__(runner.Run)
             path = Path(tmp) / 'result'
@@ -141,6 +141,8 @@ class RunnerChecks(unittest.TestCase):
             run.retry_failed = False
             self.assertIsNotNone(run.previous('a'))
             path.write_text('after')
+            self.assertIsNotNone(run.previous('a'), 'logs are not content-addressed evidence')
+            path.unlink()
             with self.assertRaises(ValueError):
                 run.previous('a')
             run.state['operations']['b'] = [dict(status='running', cleanup_confirmed=False)]
