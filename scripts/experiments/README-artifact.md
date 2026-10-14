@@ -1,5 +1,13 @@
 # ConsFlow experiment runner
 
+The Oct 14 output audit is recorded in
+`docs/report/REPORT-experiment-output-audit.md`. The production direction is
+shared inputs, SQLite measurements and temporary solver work directories;
+full-design self-audits, repeated file hashes and redundant archives are to be
+removed from the routine paper experiment path. The legacy commands below still
+implement those mechanisms; the SQLite pilot is not a completed migration.
+Use one source checkout and keep all generated data under `experiment/`.
+
 One entry point for new experiments and artifact reproduction:
 
 ```bash
@@ -129,7 +137,7 @@ From the repository root:
 
 ```bash
 python3 scripts/run_evaluation.py init \
-  --out /absolute/path/to/runs/experiment-01 \
+  --out /path/to/veval/experiment/experiment-01 \
   --config config/evaluation-isca.json \
   --oss-cad-bin /absolute/path/to/oss-cad-suite/bin \
   --tool-dir /absolute/path/to/pinned-cvc5/bin
@@ -144,7 +152,7 @@ replace the cvc5 used for generation.
 Release **`isca-eval-20261011-v1`** includes the protocol above, native SQLite
 qualification and replay, and the runtime correctness fixes. Start a fresh run
 with newly generated products, Jobs and ledgers on local XFS. Build from the
-tag in an independent clean checkout.
+tag using the single source checkout; keep separate build output under `experiment/`.
 It also fixes temporary output names at the filesystem filename-length limit;
 `isca-eval-20261009-v1` could fail when a valid long destination name was extended.
 The historical `isca-eval-20261004-v1` includes the original runner but lacks
@@ -154,7 +162,7 @@ host, use both explicit directories:
 
 ```bash
 python3 scripts/run_evaluation.py init \
-  --out /absolute/path/to/runs/experiment-01 \
+  --out /path/to/veval/experiment/experiment-01 \
   --config config/evaluation-isca.json \
   --oss-cad-bin /home/magna/.local/oss-cad-suite/bin \
   --tool-dir /usr/local/bin

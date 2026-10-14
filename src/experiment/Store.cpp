@@ -406,8 +406,8 @@ struct Import {
             for(const auto& row:array(entry.second)) {
                 const auto directory=mapped(required(row,"directory"));
                 const auto commandPath=directory/"command.json";
-                // Legacy operation rows carry no command-receipt digest.
-                // Leave it absent; do not invent one with per-file hash work.
+                // This pilot does not import the legacy command-receipt digest.
+                // No fresh per-file hash work is needed for these summary rows.
                 J command; std::string digest;
                 if(fs::exists(commandPath)) command=read(commandPath);
                 auto prior=db.rows("SELECT id,status,cleanup_confirmed,wall_s,returncode,timeout_s,memory_gb,command_sha,command_relative,reason FROM operations WHERE run_id=? AND operation_key=? AND sequence=?",
