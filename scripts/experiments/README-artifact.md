@@ -158,6 +158,8 @@ directories while this run uses them. Their original generation times and commit
 appear as `generation_measurement` in `summary/generation.json`. They do not enter
 the new SQLite operations or the new `measured_command_wall_s` total. E1 is a
 separate reused measurement, not a fresh end-to-end measurement of the new runtime.
+`generation.json` is an index of the original E1 inventory files and measured
+costs; it does not serialize their large contents into another copy.
 Both input comparison against generation provenance and binary hashing happen
 once during setup, with no recurring hash sweep. Old pause files and ledgers
 are left untouched. An unrelated untracked benchmark copy is not part of the

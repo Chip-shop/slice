@@ -96,6 +96,7 @@ def main():
         assert db.execute('SELECT count(*) FROM attempts').fetchone()[0] == 26
         assert db.execute("SELECT count(*) FROM assessments WHERE kind='replay-chain' AND root_confirmed=1").fetchone()[0] >= 2
     e1 = json.loads((fresh / 'summary/generation.json').read_text())
+    assert all('inventory' not in e and Path(e['artifact']['path']).is_file() for e in e1), 'duplicated E1 inventory'
     assert all(e['generation_measurement']['reused'] and
                e['generation_measurement']['execution_commit'] == 'controlled-old-runtime' for e in e1)
     ledgers = list((fresh / 'commands/discharge/all-depth/qualify').glob('*/try-*/lift.json'))

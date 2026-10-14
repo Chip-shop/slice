@@ -895,7 +895,6 @@ def report(run):
             original = run.manifest.get('generation_reuse', {}).get('operations', {}).get(key)
             measured = original or run.state['operations'][key][-1]
             e1.append(dict(design=design['name'], side=side, artifact=ref(directory / 'inventory.json'),
-                           inventory=load(directory / 'inventory.json'),
                            generation_measurement=dict(reused=bool(original), wall_s=measured.get('wall_s'),
                                execution_commit=measured.get('execution_commit', run.manifest['commit']))))
     save(target / 'generation.json', e1)
