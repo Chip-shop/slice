@@ -341,7 +341,7 @@ def main():
                           ladder=[["prove_d5", "prove", 5, None]])
         started = time.monotonic()
         _, norm = adapt(refuting, os.path.join(work, "stall-normalize"),
-                        env={"CONSFLOW_TEST_STALL": "normalize:40"})
+                        env={"CONSFLOW_TEST_STALL": "normalize:40", "CONSFLOW_RETAIN_DEBUG": "1"})
         wall = time.monotonic() - started
         check(norm["outcome"] == "completed" and norm["verdict"] == "refuted",
               "a verdict that was already valid SURVIVES a normalizer the "

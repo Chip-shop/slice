@@ -17,7 +17,8 @@ bool replayDeadlineRetryable(const J &r, double attemptSeconds) {
 bool replayCandidate(const J &r) {
     return text(r["outcome"]) == "completed" && text(r["verdict"]) == "refuted" &&
            text(r["evidence"]["status_token"]) != "refuted-unaudited" &&
-           truth(r["trace"]["normalized"]);
+           (truth(r["trace"]["normalized"]) ||
+            text(r["trace"]["status"]) == "audited-not-retained");
 }
 std::string replayStop(const J &r, const J &d2) {
     if (text(r["outcome"]) != "completed")

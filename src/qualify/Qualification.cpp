@@ -2,6 +2,7 @@
 #include "Json.h"
 #include "Product.h"
 #include "ProofGraph.h"
+#include "Replay.h"
 #include "Source.h"
 #include <algorithm>
 #include <cmath>
@@ -467,9 +468,7 @@ class Qualifier {
             if (n.verdict == "refuted" && n.instance == stat.root) {
                 n.rootReport = environment(n, true);
                 J e = n.rootReport["reasons"];
-                if (n.outcome != "completed" ||
-                    text(n.result["evidence"]["status_token"]) == "refuted-unaudited" ||
-                    !truth(n.result["trace"]["normalized"]))
+                if (!replayCandidate(n.result))
                     reason(e, "counterexample is not audited");
                 correspondence(n, e, true);
                 if (!items(n.errors).empty()) {

@@ -168,7 +168,7 @@ int replayMain(int argc, char **argv) {
                            {"attempt_id", r["identity"]["attempt_id"]},
                            {"verdict", r["verdict"]},
                            {"reason",
-                            str("not a completed audited refutation with normalized trace")}}));
+                            str("not a completed refutation with a saved trace or counterexample audit marker")}}));
     }
     for (auto &row : db.rows("SELECT * FROM replay_jobs WHERE session=?", {str(session)})) {
         if (text(row["status"]) == "pending")

@@ -44,6 +44,11 @@ static void replayRuleTests(const fs::path &fixture) {
     put(result.make_object()["evidence"], "status_token", str("refuted"));
     put(result, "trace", J());
     check(!replayCandidate(result), "missing trace refused");
+    put(result, "trace", object({{"status", str("audited-not-retained")}}));
+    check(replayCandidate(result), "audited refutation needs no stored waveform for property replay");
+    put(result.make_object()["evidence"], "status_token", str("refuted-unaudited"));
+    check(!replayCandidate(result), "compact retention cannot bypass premise audit");
+    put(result.make_object()["evidence"], "status_token", str("refuted"));
     for (auto verdict : {"unknown", "bounded-clean"}) {
         put(result, "verdict", str(verdict));
         check(replayStop(result, eligible) == "undecided-at",

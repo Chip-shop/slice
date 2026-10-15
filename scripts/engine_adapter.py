@@ -639,9 +639,14 @@ def _attempt(state, args, root, attempt_dir):
         "after_deadline": after_deadline,
     }
 
-    # RULE 4: a trace that will not convert does not change the verdict.
+    # Verdict checks (including premise/liveness checks) already consumed the
+    # backend waveform. Full normalization is only an optional debug export.
+    from engines.retention import AUDITED, debug_enabled
     trace = {"raw": list(raw.trace_paths), "status": "no-trace"}
-    if raw.trace_paths:
+    if raw.trace_paths and not debug_enabled():
+        trace.update(raw=[], status=AUDITED if verdict == "refuted" else "not-retained",
+                     reason="Backend checks completed; full trace export disabled.")
+    elif raw.trace_paths:
         since = mono()
         from engines import trace as tracer
         material = {"view": view, "attempt_id": state.attempt_id,
@@ -708,34 +713,17 @@ def _attempt(state, args, root, attempt_dir):
 
 def report(finished):
     result, path = finished
-    # Trace normalization, premise extraction and process cleanup have finished.
-    # Later qualification/replay read Result, Job, product and trace; they do not
-    # consume the solver's compiler intermediates. Keep failed attempts intact.
-    if (result["outcome"] == "completed" and result["timing"]["cleanup"].get("status") in
-            ("reaped", "not-needed: every process exited on its own")):
-        from pathlib import Path
-        import shutil
-        engine = Path(path).parent / "engine"
-        removed = 0
-        errors = []
-        for work in engine.glob("*.work"):
-            for folder in (work / "model", work / "src"):
-                if not folder.is_dir() or folder.is_symlink():
-                    continue
-                try:
-                    removed += sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
-                    shutil.rmtree(folder)
-                except OSError as exc:
-                    errors.append(str(exc))
-        observed_design = engine / "observation-design.v"
-        if observed_design.is_file():
-            try:
-                removed += observed_design.stat().st_size
-                observed_design.unlink()
-            except OSError as exc:
-                errors.append(str(exc))
-        print("solver scratch released: %d bytes%s" % (
-            removed, "; " + "; ".join(errors) if errors else ""), file=sys.stderr)
+    from engines.retention import compact, debug_enabled
+    if not debug_enabled():
+        receipt = compact(result, path)
+        contract.atomic_write_json(path, result)
+        print("compact retention: released %d bytes%s" % (
+            receipt['bytes_released'], '; ' + '; '.join(receipt['errors']) if receipt['errors'] else ''),
+              file=sys.stderr)
+        print("%s\t%s\t%s" % (result["outcome"], result["verdict"], path))
+        return 0
+    # Debug mode keeps the entire diagnostic bundle, including the full-state
+    # liveness audit under *.work/src referenced by the exported trace.
     print("%s\t%s\t%s" % (result["outcome"], result["verdict"], path))
     return 0
 

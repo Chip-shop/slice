@@ -55,6 +55,8 @@ def read_normalized(result):
 
 
 def main():
+    # This suite tests optional full trace export, not compact campaign retention.
+    os.environ['CONSFLOW_RETAIN_DEBUG'] = '1'
     if not os.path.exists(VEVAL):
         raise SystemExit("no veval at %s -- run `make build' first" % VEVAL)
     if not os.path.exists(EBMC):

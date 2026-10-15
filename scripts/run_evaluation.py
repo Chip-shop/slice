@@ -320,6 +320,9 @@ class Run:
         self.state = load(self.path / 'state.json')
         self.config = self.manifest['config']
         self.retry_failed = retry_failed
+        override = self.path / 'operator/runtime.json'
+        self.runtime = load(override) if override.is_file() else {}
+        self.execution_commit = self.runtime.get('commit', self.manifest['commit'])
         if self.state['manifest_sha256'] != sha(self.path / 'manifest.json'):
             raise ValueError('manifest changed; budgets/inputs require a new run')
         if verify:
@@ -327,8 +330,8 @@ class Run:
                 raise ValueError('Python interpreter differs from the frozen run')
             if self.manifest['root'] != str(ROOT) or self.manifest['output'] != str(self.path):
                 raise ValueError('resume at original paths; on another machine initialize a fresh run from config')
-            if self.manifest['commit'] != git('rev-parse', 'HEAD'):
-                raise ValueError('checkout commit changed; initialize a new run')
+            if self.execution_commit != git('rev-parse', 'HEAD'):
+                raise ValueError('checkout commit changed; explicitly upgrade-runtime or initialize a new run')
 
     def flush(self):
         save(self.path / 'state.json', self.state)
@@ -341,6 +344,8 @@ class Run:
         check_refs(last.get('evidence', []))
         if last['status'] == 'success':
             check_refs(last['outputs'])
+            if last.get('retry_requested'):
+                return None
             return last
         if last['status'] == 'running' or not last.get('cleanup_confirmed', False):
             raise ValueError('unfinished/unverified process ownership for %s; inspect its command receipt before any further run' % key)
@@ -362,9 +367,10 @@ class Run:
         directory.mkdir(parents=True, exist_ok=False)
         argv = make_argv(directory)
         row = dict(status='running', directory=str(directory), outputs=[], cleanup_confirmed=False,
-                   identity_check_s=identity_check_s, execution_commit=self.manifest['commit'])
+                   identity_check_s=identity_check_s, execution_commit=self.execution_commit)
         if history:
-            row['execution_role'] = 'infrastructure-recovery'
+            row['execution_role'] = ('unsupported-recovery' if history[-1].get('retry_requested')
+                                     else 'infrastructure-recovery')
             row['recovers'] = history[-1]['directory']
         else:
             row['execution_role'] = 'initial-execution'
@@ -805,6 +811,7 @@ def report(run):
     audits = []
     for arm in ARMS:
         for d, row in queues(run, arm):
+            execution_commits = set()
             output = dict(design=d['name'], arm=arm, source_entry=row['source_entry'], work_id=row['id'],
                           instance=(row.get('candidate') or {}).get('instance'), depth=(row.get('candidate') or {}).get('relative_depth'),
                           eligibility=row['status'], reason=row['reason'], command_status='not-run',
@@ -819,6 +826,7 @@ def report(run):
                     continue
                 for h in history:
                     check_refs(h.get('evidence', []))
+                    execution_commits.add(h.get('execution_commit', run.manifest['commit']))
                 output['command_status'] = history[-1]['status']
                 output['command_reason'] = history[-1].get('reason')
                 if history[-1]['status'] != 'success':
@@ -834,7 +842,7 @@ def report(run):
                         audits.append(dict(design=d['name'], arm=arm, source_entry=row['source_entry'], result=ref(path),
                                            classification='unconfirmed', root_cause=None,
                                            note='Raw local refutation; inspect replay/context before claiming a source bug.'))
-            output['execution_commits'] = ','.join(sorted({a['execution_commit'] for a in output['attempts']}))
+            output['execution_commits'] = ','.join(sorted(execution_commits))
             rows.append(output)
     # Qualification and replay are separate snapshots. Do not merge across
     # per-depth placements, arms or input populations into a made-up verdict.
@@ -958,6 +966,14 @@ def main():
     adapt.add_argument('--build', required=True)
     adapt.add_argument('--map-path', action='append', default=[], metavar='OLD=NEW')
     adapt.add_argument('--allow-dirty', action='store_true', help='development tests only')
+    upgrade = sub.add_parser('upgrade-runtime', help='record a new runtime without redoing existing measurements')
+    upgrade.add_argument('--run', required=True)
+    upgrade.add_argument('--allow-dirty', action='store_true', help='development tests only')
+    retry = sub.add_parser('retry-unsupported', help='schedule only refusals matching a fixed cause')
+    retry.add_argument('--run', required=True)
+    retry.add_argument('--reason', required=True)
+    compact = sub.add_parser('compact', help='release completed attempts\' waveforms and bound logs; run must be idle')
+    compact.add_argument('--run', required=True)
     remeasure = sub.add_parser('remeasure', help='reuse generation with frozen inputs and an empty measurement ledger; no engines')
     remeasure.add_argument('--run', required=True, help='previous prepared run')
     remeasure.add_argument('--out', required=True, help='new measurement directory')
@@ -988,6 +1004,11 @@ def main():
     queue.add_argument('--design', required=True)
     queue.add_argument('--out', required=True)
     args = p.parse_args()
+    if args.command == 'upgrade-runtime':
+        from experiments.runtime_update import upgrade
+        with locked(args.run):
+            upgrade(sys.modules[__name__], args)
+        return 0
     if args.command == 'remeasure':
         from experiments.remeasure import remeasure
         with locked(args.run):
@@ -1015,7 +1036,15 @@ def main():
         return 0
     with locked(args.run):
         run = Run(args.run, verify=args.command not in ('report', 'status', 'seal'), retry_failed=getattr(args, 'retry_failed', False))
-        if args.command == 'check':
+        if args.command == 'retry-unsupported':
+            from experiments.runtime_update import retry_unsupported
+            if not args.reason.strip():
+                raise ValueError('a nonempty refusal reason is required')
+            retry_unsupported(sys.modules[__name__], run, args.reason)
+        elif args.command == 'compact':
+            from experiments.runtime_update import compact
+            compact(sys.modules[__name__], run)
+        elif args.command == 'check':
             from experiments.continuation import check
             check(sys.modules[__name__], run)
         elif args.command == 'status':

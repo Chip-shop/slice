@@ -1,8 +1,7 @@
 # ConsFlow experiments
 
 Use one source checkout. All generated inputs, builds, runs and temporary files
-belong under `veval/experiment/`. The existing large campaign is paused; none of
-the commands below resumes it automatically.
+belong under `veval/experiment/`. Starting or continuing a campaign is explicit.
 
 The normal path now keeps paper measurements rather than full-design audits:
 
@@ -15,10 +14,14 @@ The normal path now keeps paper measurements rather than full-design audits:
   in Yosys, including static array elements. It checks actual paths, instance
   parameters and types, and maps only selected memories. Production emits no
   whole-netlist before/routed/after JSON/IL or global bit-bijection audit.
-- After a completed adapter attempt has normalized its trace and reaped its
-  processes, it deletes SBY `*.work/model/`, `*.work/src/` and the temporary
-  `observation-design.v`. Failed/unsupported attempts retain diagnostics.
-  Generated harnesses, engine logs and counterexamples remain available.
+- The backend reads the raw counterexample for premise and liveness checks.
+  Once processes are reaped, compact retention deletes VCD and other waveform
+  exports, compiler scratch, and `observation-design.v`. Full `trace.json`
+  normalization is skipped. Logs keep at most their final 8 KiB plus a notice;
+  small Results, Jobs, harnesses and audit receipts remain. A checked refutation
+  carries `trace.status=audited-not-retained`, with no saved or liftable trace.
+  Ancestor replay independently checks the property; it does not consume waveform
+  values. `CONSFLOW_RETAIN_DEBUG=1` explicitly enables the full debug export.
 - Resource sampling still enforces the reserve and measures the peak, but no
   10 Hz JSONL history is saved. Commands retain final wall time and peak memory.
 - Each finished phase imports measurements into `results.sqlite` through the
@@ -136,8 +139,9 @@ their timing or decision-rate measurements as one uniform-version experiment.
 
 ## Remeasure after changing the runtime
 
-When observation preprocessing, adapters or resource handling change, start an
-empty measurement ledger. Merely labelling the old and new versions does not
+For a uniform-runtime timing/decision-rate comparison after observation
+preprocessing, adapters or resource handling change, start an empty measurement
+ledger. Merely labelling the old and new versions does not
 make their timing or within-budget decision rates comparable. `remeasure`
 reuses generation and the preselected queue, including eligibility and budgets;
 it imports no solver Results, qualifications or replay outcomes. Every local,
@@ -168,6 +172,26 @@ configured input set and need not block the experiment.
 Use `execution_commit` to select the new cohort. Budget differences still matter:
 remeasurement preserves the protocol's existing local/retry/direct budgets; it
 does not turn differently budgeted arms into equal-budget comparisons.
+
+To retain completed work while deploying a runtime fix, stop between attempts,
+commit the fix, rebuild the affected executables, then use:
+
+```bash
+python3 -B scripts/run_evaluation.py upgrade-runtime --run experiment/RUN
+python3 -B scripts/run_evaluation.py compact --run experiment/RUN
+# Optional: schedule only refusals matching a diagnosed, fixed cause.
+python3 -B scripts/run_evaluation.py retry-unsupported --run experiment/RUN --reason 'exact known reason'
+```
+
+`upgrade-runtime` records the installed binaries/scripts once in
+`operator/runtime.json`; the original manifest, generation, budgets and Results
+keep their identities. Subsequent operations record the new `execution_commit`.
+`compact` changes only retention metadata in Results and removes their redundant
+files, preserving verdicts, timing, memory and audit receipts. Do not combine
+these runtime cohorts into one timing or decision-rate comparison. A matched
+timing experiment, if needed for the paper, is separate from this continuation.
+The resumed workflow skips completed work and runs requested unsupported retries
+before continuing remaining work. No completed local/direct proof is scheduled again.
 
 The sourced full-flow check is:
 

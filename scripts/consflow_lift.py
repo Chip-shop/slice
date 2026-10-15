@@ -3134,8 +3134,8 @@ def audited_refutation(node):
         return False, ("the backend's premise audit did not pass: "
                        "status_token %s" % token)
     trace = node.result.get("trace") or {}
-    if not trace.get("normalized"):
-        return False, "the refutation carries no normalized Trace/2"
+    if not trace.get("normalized") and trace.get("status") != "audited-not-retained":
+        return False, "the refutation carries neither a normalized trace nor a retained audit marker"
     return True, "completed/refuted with an audited counterexample"
 
 

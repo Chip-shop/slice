@@ -103,6 +103,8 @@ def adapt(path, out, extra=()):
 
 
 def main():
+    # This suite inspects full exported waveforms and compiler diagnostics.
+    os.environ['CONSFLOW_RETAIN_DEBUG'] = '1'
     if not os.path.exists(VEVAL):
         raise SystemExit("no veval at %s -- run `make build' first" % VEVAL)
     if not os.path.exists(os.path.join(OSS, "sby")):
@@ -197,6 +199,18 @@ def main():
               "p_stream_eventually: the saved nonempty lasso is checked against "
               "the same full-state audit: %s" % loop)
         normalized_path = live_bad["trace"].get("normalized")
+        # The default path must perform the same full-state lasso audit before
+        # discarding the waveform; compact storage cannot weaken the verdict.
+        os.environ.pop('CONSFLOW_RETAIN_DEBUG')
+        compact_live = adapt(jobs['p_stream_eventually'], os.path.join(work, 'compact'))
+        os.environ['CONSFLOW_RETAIN_DEBUG'] = '1'
+        compact_loops = [s.get('liveness_trace', {}) for s in compact_live['timing']['stages']
+                         if s.get('status') == 'FAIL']
+        check(compact_live['verdict'] == live_bad['verdict'] and compact_loops and
+              compact_loops[0].get('status') == 'checked' and
+              compact_live['trace']['status'] == 'audited-not-retained' and
+              compact_live['trace']['normalized'] is None,
+              'compact liveness retains the checked lasso verdict without saving a waveform')
         normalized = {}
         if normalized_path and os.path.exists(normalized_path):
             with open(normalized_path) as handle:

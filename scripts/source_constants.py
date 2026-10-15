@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 import time
+from relocated_paths import relocate
 
 
 def digest(path):
@@ -24,7 +25,7 @@ def resolve(request):
     ref = job['provenance']['effective_config']
     if digest(ref['path']) != ref['sha256']:
         raise ValueError('original frontend configuration changed')
-    cfg = json.loads(Path(ref['path']).read_text())
+    cfg = relocate(json.loads(Path(ref['path']).read_text()))
     frontend = cfg['frontend']
     declared = job['frontend']
     defines = dict(item.split('=', 1) if '=' in item else (item, '')

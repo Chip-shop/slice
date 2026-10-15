@@ -150,6 +150,38 @@ class RunnerChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run.previous('b')
 
+    def test_only_matching_unsupported_attempt_is_retried(self):
+        # Controlled process receipts test scheduling, not hardware behavior.
+        from experiments.runtime_update import retry_unsupported
+        with tempfile.TemporaryDirectory() as tmp:
+            run = object.__new__(runner.Run)
+            run.path = Path(tmp)
+            run.manifest = {'commit': 'old', 'environment': dict(os.environ)}
+            run.execution_commit = 'new'
+            run.config = {'reserve_gb': 0, 'cleanup_s': 2}
+            run.retry_failed = False
+            run.state = {'operations': {}}
+            snapshots = {}
+            for key, outcome in (('refusal', 'unsupported'), ('proof', 'completed')):
+                directory = run.path / 'commands' / key / 'try-000'
+                result = directory / 'adapter/attempts/example/result.json'
+                result.parent.mkdir(parents=True)
+                runner.save(result, {'outcome': outcome, 'reason': {'text': 'fixed relocation cause'}})
+                snapshots[result] = result.read_bytes()
+                run.state['operations'][key] = [dict(status='success', directory=str(directory),
+                    outputs=[runner.ref(result)], cleanup_confirmed=True, execution_commit='old')]
+            retry_unsupported(runner, run, 'fixed relocation cause')
+            self.assertIsNone(run.previous('refusal'))
+            self.assertIsNotNone(run.previous('proof'))
+            dest = run.command('refusal', lambda p: [sys.executable, '-c',
+                'from pathlib import Path; Path(__import__("sys").argv[1]).write_text("done")', str(p/'done')],
+                {'timeout_s': 5, 'memory_gb': 1}, ['done'])
+            self.assertEqual(dest.name, 'try-001')
+            self.assertEqual(run.state['operations']['refusal'][-1]['execution_commit'], 'new')
+            self.assertEqual(run.state['operations']['refusal'][-1]['execution_role'], 'unsupported-recovery')
+            self.assertIsNotNone(run.previous('refusal'))
+            self.assertTrue(all(p.read_bytes() == data for p, data in snapshots.items()))
+
 
 def integration():
     # Preserve RTL provenance: use the existing corpus extractor verbatim.

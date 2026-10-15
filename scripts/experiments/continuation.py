@@ -179,6 +179,8 @@ def check(runner, run):
     for group in sorted(set(counts) | set(pending)):
         print('%s/%s/%s: completed=%d pending=%d' % (*group, counts[group], pending[group]))
     print('Next pending task: ' + str(first_pending))
+    if run.runtime:
+        print('Execution runtime: ' + run.execution_commit + '; prior measurements retain their original version labels.')
     if run.manifest.get('generation_reuse'):
         print('All verification measurements belong to this fresh run; generation is reused from ' +
               run.manifest['generation_reuse']['run'])

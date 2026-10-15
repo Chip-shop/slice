@@ -180,7 +180,8 @@ def bind_job(frontend, cfg, job):
     head, _ = consflow_product.parse_product(products[0]['path'])
     if head.get('boundary') != frontend.get('top') or not head.get('boundary_spec'):
         raise ValueError('original frontend top/source differs from actual product boundary')
-    boundary = str(pathlib.Path(head['boundary_spec']).resolve())
+    from relocated_paths import relocate
+    boundary = str(pathlib.Path(relocate(head['boundary_spec'])).resolve())
     files = frontend['file_order']
     argv = cfg.get('argv') or []
     ordered = [str(pathlib.Path(value).resolve()) for value in argv[2:]
@@ -253,7 +254,8 @@ def from_job(job, require_identity=False, timeout_s=None, deadline=None):
     try:
         if not path or not pathlib.Path(path).is_file() or digest(path) != ref.get('sha256'):
             return _failed_read('original frontend config is unavailable or changed', started, timeout_s, deadline, job=job)
-        cfg = json.loads(pathlib.Path(path).read_text())
+        from relocated_paths import relocate
+        cfg = relocate(json.loads(pathlib.Path(path).read_text()))
     except (ValueError, OSError) as exc:
         return _failed_read('original frontend config unreadable: ' + str(exc), started, timeout_s, deadline, job=job)
     frontend = cfg.get('frontend') or {}

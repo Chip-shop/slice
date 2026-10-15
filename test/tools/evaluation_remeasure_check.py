@@ -107,7 +107,21 @@ def main():
     assert (fresh / 'state.json').read_bytes() == final, 'completed tasks ran twice'
     assert (initial / 'state.json').read_bytes() == saved_state, 'old ledger changed'
     assert all(Path(path).read_bytes() == data for path, data in saved_results.items())
-    print('PASS: independent input snapshots; reused generation; 24 new queue + 2 replay attempts; one runtime; old Results untouched')
+    assert not list(fresh.rglob('trace.json')), 'default materialized normalized waveforms'
+    assert not list(fresh.rglob('*.vcd')), 'completed attempts retained VCD'
+    for path in fresh.rglob('result.json'):
+        result = json.loads(path.read_text())
+        if result.get('schema') == 'consflow-result/2' and result.get('verdict') == 'refuted':
+            assert result['trace']['status'] == 'audited-not-retained', path
+            assert result['trace']['normalized'] is None, path
+    saved_manifest = (fresh / 'manifest.json').read_bytes()
+    cli('upgrade-runtime', '--run', fresh, '--allow-dirty')
+    cli('compact', '--run', fresh)
+    cli('check', '--run', fresh)
+    cli('run', '--run', fresh, '--arm', 'local')
+    assert (fresh / 'manifest.json').read_bytes() == saved_manifest, 'upgrade replaced run identity'
+    assert (fresh / 'state.json').read_bytes() == final, 'upgrade repeated completed work'
+    print('PASS: frozen inputs; 24 queue + 2 replay attempts; audited refutations without waveforms; upgrade preserves history')
 
 
 if __name__ == '__main__':

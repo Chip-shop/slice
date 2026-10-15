@@ -192,6 +192,8 @@ class ScriptedSource(object):
 
 
 def main():
+    # Includes controlled full-trace omission checks; opt into trace export.
+    os.environ['CONSFLOW_RETAIN_DEBUG'] = '1'
     if not os.path.exists(VEVAL):
         raise SystemExit("no veval at %s -- run `make build' first" % VEVAL)
 
