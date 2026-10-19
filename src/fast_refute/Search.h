@@ -17,6 +17,7 @@ struct SearchOptions {
     Path seed;
     std::string strategy = "core";
     std::string solver = "z3";
+    std::string activation = "scoped";
     bool eager = false;
     bool activeProjection = false;
     std::chrono::milliseconds queryTimeout{10000};
@@ -32,7 +33,7 @@ struct QueryEvent {
 };
 using Trace = std::vector<std::map<std::string, std::string>>;
 struct SearchResult {
-    std::string verdict, reason, property, propertyInstance;
+    std::string verdict, reason, property, propertyInstance, activation;
     unsigned depth = 0, cleanFrames = 0, lastFrame = 0, refinements = 0;
     std::size_t activeGroups = 0, totalGroups = 0, loadedDefinitions = 0, totalDefinitions = 0;
     bool cleanupConfirmed = false, witnessChecked = false;

@@ -48,8 +48,10 @@ public:
     void write(const std::string& statement);
     Expr request(const std::string& statement);
     SatResult checkSat();
+    SatResult checkSatAssuming(const std::vector<Expr>& literals);
     std::vector<Expr> values(const std::vector<Expr>& expressions);
     std::vector<std::string> unsatCore();
+    std::vector<Expr> unsatAssumptions();
     void finish();
     CleanupResult close();
     int pid() const;

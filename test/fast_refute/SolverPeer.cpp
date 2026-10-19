@@ -19,6 +19,9 @@ void record(pid_t pid) {
     const auto path = environment("FR_TEST_PIDS");
     if (!path.empty()) { std::ofstream file(path, std::ios::app); file << pid << '\n'; }
 }
+bool isCheck(const std::string& line) {
+    return line == "(check-sat)" || line.rfind("(check-sat-assuming ", 0) == 0;
+}
 int proxy() {
     const auto executable = environment("FR_TEST_REAL_SOLVER");
     const auto stopAt = std::stoul(environment("FR_TEST_QUERY"));
@@ -38,7 +41,7 @@ int proxy() {
     ::close(channel[0]);
     std::string line; unsigned count = 0;
     while (std::getline(std::cin, line)) {
-        if (line == "(check-sat)" && ++count == stopAt) {
+        if (isCheck(line) && ++count == stopAt) {
             if (action == "stall") stall();
             if (action == "unknown") { std::cout << "unknown\n" << std::flush; continue; }
             if (action == "error") { std::cout << "(error \"injected transport failure\")\n" << std::flush; continue; }
@@ -87,7 +90,7 @@ int main(int argc, char** argv) {
             if (::read(ready[0], &byte, 1) != 1) return 94;
             ::close(ready[0]);
             std::cout << "(child " << child << ")\n" << std::flush;
-        } else if (line == "(check-sat)") {
+        } else if (isCheck(line)) {
             if (mode == "stall" || mode == "descendant") stall();
             if (mode == "truncate") { std::cout << "(partial\n" << std::flush; return 24; }
             if (mode == "signal") { ::kill(::getpid(), SIGKILL); return 95; }

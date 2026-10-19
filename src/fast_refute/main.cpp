@@ -47,6 +47,7 @@ int main(int argc, char** argv) {
                 std::cout << "veval-fast-refute MODEL.smt2 --seed INSTANCE --output RESULT.json\n"
                              "  --depth N --solver z3|cvc5 --strategy core|ancestor|direct\n"
                              "  --query-timeout MS --encoding lazy|eager --projection boundary|active\n"
+                             "  --activation scoped|assumptions\n"
                              "  --dump-smt2 FILE\n";
                 return 0;
             }
@@ -62,6 +63,7 @@ int main(int argc, char** argv) {
             else if (arg == "--query-timeout") options.queryTimeout = std::chrono::milliseconds(number(value));
             else if (arg == "--solver") options.solver = value;
             else if (arg == "--strategy") options.strategy = value;
+            else if (arg == "--activation") options.activation = value;
             else if (arg == "--dump-smt2") dumpPath = value;
             else if (arg == "--encoding") {
                 if (value != "lazy" && value != "eager") throw std::runtime_error("Unknown encoding");
@@ -113,6 +115,7 @@ int main(int argc, char** argv) {
         result.verdict = "error"; result.reason = error.what();
     }
     result.depth = options.depth;
+    result.activation = options.activation;
     result.elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     try {
         if (!outputPath.empty()) veval::util::writeAtomic(outputPath, [&](std::ostream& out) { result.writeJson(out); });

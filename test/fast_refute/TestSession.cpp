@@ -1,6 +1,7 @@
 // Native M1 transport checks. Failure peers model OS/protocol faults, never RTL.
 #include "fast_refute/SolverSession.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <fstream>
@@ -90,6 +91,45 @@ int main(int argc, char** argv) {
             need(solver.checkSat() == SatResult::unknown, "UNKNOWN became a verdict");
             solver.finish(); cleaned(solver);
         });
+        for (const std::string name : {"z3", "cvc5"}) {
+            test(name + " query assumptions and scoped constraints do not leak", [&] {
+                const std::vector<std::string> args = name == "z3" ?
+                    std::vector<std::string>{"z3", "-smt2", "-in"} :
+                    std::vector<std::string>{"cvc5", "--incremental", "--lang", "smt2"};
+                SolverSession solver({args, 2s, {}, nullptr});
+                solver.write("(set-option :produce-models true)");
+                if (name == "cvc5") solver.write("(set-option :produce-unsat-assumptions true)");
+                else solver.write("(set-option :produce-unsat-cores true)");
+                solver.write("(set-logic QF_UF)");
+                for (const std::string symbol : {"g", "h", "p"})
+                    solver.write("(declare-fun " + symbol + " () Bool)");
+                solver.write("(assert (=> g p))");
+                solver.write("(assert (=> h (not p)))");
+                const auto g = parseOne("g"), h = parseOne("h");
+                need(solver.checkSatAssuming({g, h}) == SatResult::unsat, "Missing activation conflict");
+                std::vector<std::string> core;
+                if (name == "z3") core = solver.unsatCore();
+                else for (const auto& literal : solver.unsatAssumptions()) core.push_back(emit(literal));
+                std::sort(core.begin(), core.end());
+                need(core == std::vector<std::string>{"g", "h"}, "Wrong assumption conflict core");
+                need(solver.checkSatAssuming({g, parseOne("(not h)")}) == SatResult::sat,
+                     "Previous full activation leaked into local query");
+                need(solver.values({parseOne("p")}) == std::vector<Expr>{parseOne("true")}, "Wrong local model");
+                need(solver.checkSatAssuming({parseOne("(not g)"), h}) == SatResult::sat,
+                     "Previous positive activation was retained");
+                need(solver.values({parseOne("p")}) == std::vector<Expr>{parseOne("false")}, "Wrong switched model");
+                solver.write("(push 1)");
+                solver.write("(assert (not p))");
+                need(solver.checkSatAssuming({g}) == SatResult::unsat, "Temporary constraint was ignored");
+                solver.write("(pop 1)");
+                need(solver.checkSatAssuming({g}) == SatResult::sat, "Temporary constraint survived pop");
+                solver.write("(push 1)");
+                solver.write("(assert (not p))");
+                need(solver.checkSatAssuming({}) == SatResult::sat, "Empty assumptions retained the previous activation");
+                solver.write("(pop 1)");
+                solver.finish(); cleaned(solver);
+            });
+        }
         for (const auto& item : std::vector<std::pair<std::string, FailureKind>>{
                 {"truncate", FailureKind::io}, {"signal", FailureKind::io},
                 {"error", FailureKind::protocol}, {"invalid", FailureKind::protocol},

@@ -63,6 +63,15 @@ void nonblocking(int fd) {
     (void)::send(control, &code, sizeof code, MSG_NOSIGNAL);
     ::_exit(127);
 }
+
+SatResult satResult(const Expr& answer) {
+    if (!answer.list) {
+        if (answer.atom == "sat") return SatResult::sat;
+        if (answer.atom == "unsat") return SatResult::unsat;
+        if (answer.atom == "unknown") return SatResult::unknown;
+    }
+    throw SolverFailure(FailureKind::protocol, "Unexpected check-sat response: " + emit(answer));
+}
 } // namespace
 
 struct SolverSession::Impl {
@@ -320,13 +329,18 @@ Expr SolverSession::request(const std::string& statement) {
     return impl_->receive(end);
 }
 SatResult SolverSession::checkSat() {
-    const auto answer = request("(check-sat)");
-    if (!answer.list) {
-        if (answer.atom == "sat") return SatResult::sat;
-        if (answer.atom == "unsat") return SatResult::unsat;
-        if (answer.atom == "unknown") return SatResult::unknown;
+    return satResult(request("(check-sat)"));
+}
+SatResult SolverSession::checkSatAssuming(const std::vector<Expr>& literals) {
+    // Some SMT-LIB 2 parsers reject an empty assuming list. A plain check
+    // has exactly the same semantics and clears the previous assumptions.
+    if (literals.empty()) return checkSat();
+    for (const auto& literal : literals) {
+        if (literal.list && (literal.items.size() != 2 || literal.items[0] != Expr::symbol("not") ||
+                             literal.items[1].list))
+            throw SolverFailure(FailureKind::protocol, "Expected a propositional assumption literal");
     }
-    throw SolverFailure(FailureKind::protocol, "Unexpected check-sat response: " + emit(answer));
+    return satResult(request("(check-sat-assuming " + emit(Expr::sequence(literals)) + ")"));
 }
 std::vector<Expr> SolverSession::values(const std::vector<Expr>& expressions) {
     if (expressions.empty()) return {};
@@ -351,6 +365,11 @@ std::vector<std::string> SolverSession::unsatCore() {
         result.push_back(label.atom);
     }
     return result;
+}
+std::vector<Expr> SolverSession::unsatAssumptions() {
+    const auto response = request("(get-unsat-assumptions)");
+    if (!response.list) throw SolverFailure(FailureKind::protocol, "Expected an unsat-assumptions list");
+    return response.items;
 }
 void SolverSession::finish() {
     const auto echo = request("(echo \"veval-fr-finished\")");

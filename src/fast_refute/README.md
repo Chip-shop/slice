@@ -66,10 +66,39 @@ identity come from the original whole-model export.
 | `--strategy core` | Restore missing constraint groups from an infeasible completion's unsat core. Default. |
 | `--strategy ancestor` | Expand to an ancestor's context after infeasibility. |
 | `--strategy direct` | Enable the complete partition from the start. |
+| `--activation scoped` / `assumptions` | Assert context guards inside the query scope, or supply them via `check-sat-assuming`. Default scoped. Both modes reuse one search session. |
 | `--encoding lazy` / `eager` | Load definitions on demand or at startup. Default lazy. |
 | `--projection boundary` / `active` | Fix seed ports/registers, or additionally root/property/active-module signals. Default boundary. |
 | `--query-timeout MS` | Solver query limit and host communication deadline per operation. Default 10000; not a whole-task budget. |
 | `--dump-smt2 FILE` | Record the search session's SMT commands; the separate witness session is not included. |
+
+## Depth and context increments
+
+The shared solver contains declarations, time frames and constraints of the
+form `group_guard => original_constraint`. Search can extend the time bound or
+activate additional module/port-binding groups at the same bound. A newly
+restored group is materialized for all existing frames; the next time frame
+extends each active group. All definitions remain outside query scopes.
+
+`--activation scoped` asserts positive/negative guards in a temporary scope.
+`--activation assumptions` sends the same choices with `check-sat-assuming`.
+Both still isolate the current violation and candidate projection with
+`push/pop`. Completion temporarily enables the full context. If it is UNSAT,
+only original context groups are restored; the candidate projection is removed
+before searching again. UNKNOWN never justifies refinement.
+
+In assumptions mode, Z3 returns the conflicting guards via `get-unsat-core`.
+For cvc5 the adapter enables `produce-unsat-assumptions` and calls
+`get-unsat-assumptions`: its SMT-LIB named core alone does not report those
+guards. Only the required core option is enabled. An empty assumption list
+uses ordinary `check-sat` for compatibility.
+Real-solver session tests switch positive/negative guards and remove temporary
+constraints to check that choices do not leak into later queries.
+
+To try this on the prepared example, add `--activation assumptions` to the
+native invocation. JSON records the selected mode as `context_activation`.
+The default remains scoped while both choices are measured; incrementality
+alone does not establish a speedup.
 
 ## Model and result contract
 
@@ -149,14 +178,14 @@ unit tests, not a scaling or end-to-end speedup result.
 
 | Check | Measured coverage |
 | --- | --- |
-| Syntax and solver sessions | 20 checks, including real startup/exit faults, blocked I/O, cancellation and a stubborn descendant that changes process group. |
-| Native/stock outcomes | 66 runs: 11 tasks under six configurations, with Z3/cvc5, core/ancestor/direct, lazy/eager and boundary/active comparisons. Five tasks are bounded-clean; six are refuted. |
+| Syntax and solver sessions | 22 checks, including real startup/exit faults, blocked I/O, cancellation, a stubborn descendant that changes process group, and query isolation on both Z3/cvc5. |
+| Native/stock outcomes | 132 runs: 11 tasks under six configurations and two activation modes, with Z3/cvc5, core/ancestor/direct, lazy/eager and boundary/active comparisons. Five tasks are bounded-clean; six are refuted. |
 | Partition reconstruction | Initial and transition equivalence for all 11 models. |
-| Witnesses | Six source-interface SMTBMC replays; 12 malformed or infeasible witnesses rejected. |
+| Witnesses | 12 source-interface SMTBMC replays (six per activation mode); 24 malformed or infeasible witnesses rejected. |
 | State and assumption semantics | 15 checks covering initialization, unconstrained registers, reset, hold behavior, `$past` alignment and SBY `assume_early` on/off. |
 | Import boundaries | 13 invalid/unsupported imports rejected, plus cancellation during model import. |
-| BMC bounds | Three stream depth boundaries agree with stock SMTBMC. |
-| CLI faults | 12 paths, including UNKNOWN/stall during local search, completion and confirmation; protocol/exit faults, SIGTERM, missing solver and invalid seed. No live or retained solver children remain. |
+| BMC bounds | Three stream depth boundaries in both activation modes agree with stock SMTBMC (six native checks). |
+| CLI faults | 24 paths (12 per mode), including UNKNOWN/stall during local search, completion and confirmation; protocol/exit faults, SIGTERM, missing solver and invalid seed. No live or retained solver children remain. |
 
 The 11 tasks extend nine existing cases with an assumption-timing variant and a
 nested-property variant. They are not 11 unrelated hardware designs. Existing
@@ -165,11 +194,61 @@ RTL and source properties were not edited. The corpus copies from
 monitor encodings correspond to the existing sourced properties.
 
 Release evidence from 2026-10-19 is retained in
-`experiment/fast-refute-native-corpus-1934489/` and
-`experiment/fast-refute-native-cli-1935909/`, with the CTest transcript in
-`experiment/fast-refute-m1/release-build/Testing/Temporary/LastTest.log`.
+`experiment/fast-refute-native-corpus-1946896/` and
+`experiment/fast-refute-native-cli-1950877/`, with the CTest transcripts in
+`experiment/fast-refute-incremental/release-tests.log` and `debug-tests.log`.
 An AddressSanitizer configuration could not link because this environment lacks
 the GCC ASan runtime; no sanitizer pass is claimed.
+
+The explicit unit timing experiment is separate from CTest:
+
+```bash
+experiment/fast-refute/build/compare_fast_refute "$PWD" \
+  experiment/fast-refute-native-corpus-1946896/models.tsv \
+  experiment/fast-refute-incremental/comparison
+```
+
+Use the `models.tsv` from a completed native corpus run in your environment.
+The harness selects `clamped`, `tied`, `loose` and `stream`, runs depths 8/32
+with both solvers, and compares direct/core search under both activation modes.
+Each configuration has one warmup and five measured runs; the four
+strategy/activation combinations rotate order each round. `native_ms` includes
+model import, solver startup, search, cleanup and fresh-session witness checks.
+It excludes frontend preparation, input file reading and result publication.
+The comparison's direct mode is this kernel with all groups enabled, not a
+timing measurement of stock SMTBMC. Early refutations stop before reaching the
+configured depth. Raw rows, per-run JSON and median/min/max summaries are kept
+in the printed output directory; memory use is not measured.
+
+The tested solver versions are Z3 4.15.1 and OSS CAD Suite's cvc5
+1.0.1-dev.2.77d0bec48. These measurements and protocol observations refer to
+those installed builds, not a claim about every solver release.
+
+The final comparison at
+`experiment/fast-refute-incremental/comparison-1951383/` completed 320 measured
+runs and 64 warmups with the expected result and confirmed cleanup on every
+run. Every reported refutation passed witness checking. Z3 median native time
+at maximum depth 32, in milliseconds:
+
+| Task | Direct, scoped | Core, scoped | Core, assumptions |
+| --- | ---: | ---: | ---: |
+| clamped | 46.109 | 31.501 | 29.775 |
+| tied | 35.115 | 29.042 | 27.339 |
+| loose | 28.327 | 29.329 | 29.394 |
+| stream | 27.723 | 29.348 | 29.141 |
+
+`clamped` and `tied` reach the full bound after one and two context refinements.
+`loose` and `stream` refute early, so the maximum depth is not reached. Their
+completion/refinement overhead offsets the benefit of a small initial query.
+For cvc5 at depth 32, core/scoped versus core/assumptions takes 254.056 versus
+274.181 ms on `clamped`, and 225.277 versus 251.011 ms on `tied`. The final
+minimal core-option configuration did not remove that tradeoff. The earlier
+cohort with both cvc5 core options is retained at `comparison-1943856/`.
+
+These results support keeping both activation modes for investigation while
+retaining the scoped default. They do not establish that assumptions are always
+faster or that hierarchical search improves every task. All times include the
+same native phases; raw rows and ranges are in the comparison directory.
 
 This establishes a native M1 baseline. Broader semantic coverage and review are
 still needed before closing M1. Automatic property/seed selection, full task

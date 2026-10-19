@@ -83,7 +83,7 @@ on the 116-definition export. Evidence is under
 This review did not close M1 or establish an end-to-end speedup. Its next work
 items were solver ownership and semantic coverage.
 
-## Native M1 baseline
+## Native M1 baseline (`70aed4e`)
 
 The C++ implementation separates checked SMT import, partition construction,
 solver sessions, search and witness/result handling. It accepts a single
@@ -137,6 +137,47 @@ semantics and liveness remain outside the initial supported scope. Full `.sby`
 task integration, property selection and automatic boundary selection are M2;
 the old engine entry must not be mistaken for the new native driver. No mature
 release or end-to-end performance improvement is claimed.
+
+## Incremental context experiment
+
+The user asked to try the combined depth/context structure. The native driver
+now offers two context activation modes in the same persistent solver session:
+the existing scoped guard assertions and `check-sat-assuming`. Both retain
+declarations/guarded model constraints, append frames as needed, and remove
+candidate/violation constraints after each query. Refinement restores original
+module or port-binding groups at the current depth. It does not retain the
+candidate projection as a source assumption.
+
+The adapter handles an observed solver difference: Z3 supplies conflicting
+assumption guards through `get-unsat-core`, while cvc5's SMT-LIB interface uses
+`get-unsat-assumptions`. Only the necessary core option is enabled for each
+mode. The installed cvc5 also rejects an empty assuming list; ordinary
+`check-sat` has the required empty-assumption semantics. The session regression
+now tests opposite activation choices, temporary constraint removal and clearing
+all assumptions on both real solvers.
+
+Both activation modes are checked against the full sourced corpus, with stock
+SMTBMC replays and real CLI faults. A separate C++ comparison harness measures
+native import through checked result on four existing tasks, two depths, both
+solvers, and direct/core search. One warmup and five measured repetitions per
+configuration rotate the strategy/activation order. Frontend preparation, input
+file I/O and result publication are excluded; this is not a whole-tool or
+chip-scale performance comparison. See the native guide for commands and
+measured results. The original scoped mode remains the default until broader
+evidence supports a change.
+
+Measured: Debug and Release pass 22 session checks, 132 native configuration
+runs over the same 11 tasks, 12 stock witness replays, 24 negative witnesses and
+24 CLI fault paths, alongside the existing semantic/import controls. The final
+timing cohort completed 320 measured runs plus 64 warmups. At depth 32, Z3
+`clamped` takes 46.109 ms direct/scoped, 31.501 ms core/scoped and 29.775 ms
+core/assumptions (five-run medians including native import and witness work).
+Early-refuting tasks show no comparable benefit. cvc5 core/assumptions is slower
+than core/scoped on the two depth-32 bounded-clean tasks, even after removing
+unneeded named-core collection. This is evidence for an optional activation
+mode and further search-policy work, not a universal performance claim.
+Evidence: `experiment/fast-refute-incremental/comparison-1951383/`, with both
+builds' regression transcripts alongside it. M1 is still active.
 
 ## Architecture to establish during implementation
 

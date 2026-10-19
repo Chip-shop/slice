@@ -16,6 +16,9 @@ const char* statusName(SatResult result) {
     return result == SatResult::sat ? "sat" : result == SatResult::unsat ? "unsat" : "unknown";
 }
 std::string json(const std::string& text) { return "\"" + util::jsonEscape(text) + "\""; }
+std::string symbolIdentity(const std::string& name) {
+    return name.size() >= 2 && name.front() == '|' && name.back() == '|' ? name.substr(1, name.size() - 2) : name;
+}
 SolverOptions solverOptions(const SearchOptions& options) {
     std::vector<std::string> command;
     if (options.solver == "z3") command = {"z3", "-smt2", "-in"};
@@ -26,7 +29,10 @@ SolverOptions solverOptions(const SearchOptions& options) {
 void setup(SolverSession& solver, const Model& model, const SearchOptions& options) {
     solver.write("(set-option :print-success false)");
     solver.write("(set-option :produce-models true)");
-    solver.write("(set-option :produce-unsat-cores true)");
+    if (options.activation == "assumptions" && options.solver == "cvc5")
+        solver.write("(set-option :produce-unsat-assumptions true)");
+    else
+        solver.write("(set-option :produce-unsat-cores true)");
     solver.write("(set-option :global-declarations false)");
     solver.write("(set-logic " + model.logic + ")");
     solver.write("(set-option " + std::string(options.solver == "z3" ? ":timeout " : ":tlimit-per ") +
@@ -100,6 +106,7 @@ struct Search::Impl {
     std::set<std::string> active, all;
     std::map<std::string, unsigned> emitted;
     std::map<std::string, std::string> coreContext;
+    std::vector<Expr> queryAssumptions;
     unsigned querySerial = 0;
     unsigned frames = 0;
     SearchResult result;
@@ -115,6 +122,7 @@ struct Search::Impl {
         }
         active = options.strategy == "direct" ? all : model.activeFor(scope);
         result.depth = options.depth; result.property = model.property;
+        result.activation = options.activation;
         result.propertyInstance = pathName(model.propertyPath);
         result.totalGroups = model.groups.size(); result.totalDefinitions = model.forms.size();
     }
@@ -158,12 +166,18 @@ struct Search::Impl {
         solver.write("(push 1)");
         definitions.queryScope = true;
         coreContext.clear();
+        queryAssumptions.clear();
         ++querySerial;
         unsigned index = 0;
         for (const auto& [key, group] : model.groups) {
             auto term = Expr::symbol(group.guard);
             if (!keys.count(key)) term = call("not", {term});
-            else if (named) {
+            if (options.activation == "assumptions") {
+                queryAssumptions.push_back(term);
+                if (named && keys.count(key)) coreContext.emplace(symbolIdentity(group.guard), key);
+                continue;
+            }
+            if (keys.count(key) && named) {
                 // Keep each named query independent of solver naming caches.
                 const auto label = "fr_context_" + std::to_string(querySerial) + "_" + std::to_string(index);
                 coreContext.emplace(label, key);
@@ -176,7 +190,8 @@ struct Search::Impl {
     }
     SatResult check(const std::string& phase, unsigned frame, const std::set<std::string>& keys) {
         const auto began = Clock::now();
-        const auto status = solver.checkSat();
+        const auto status = options.activation == "assumptions" ?
+            solver.checkSatAssuming(queryAssumptions) : solver.checkSat();
         result.queries.push_back({phase, statusName(status), frame, keys.size(), definitions.loaded, elapsed(began)});
         if (options.log) *options.log << "FR " << phase << " frame=" << frame << " " << statusName(status)
                                      << " groups=" << keys.size() << '/' << all.size() << '\n' << std::flush;
@@ -185,6 +200,18 @@ struct Search::Impl {
     void endQuery() {
         solver.write("(pop 1)");
         definitions.queryScope = false;
+        queryAssumptions.clear();
+    }
+    std::vector<std::string> contextCore() {
+        // Z3 includes assumption literals in get-unsat-core. cvc5's SMT-LIB
+        // interface reports them separately from named assertions.
+        if (options.activation != "assumptions" || options.solver != "cvc5") return solver.unsatCore();
+        std::vector<std::string> labels;
+        for (const auto& literal : solver.unsatAssumptions()) {
+            if (literal.list) throw std::runtime_error("Validation core contains a non-positive context literal");
+            labels.push_back(literal.atom);
+        }
+        return labels;
     }
     Projection snapshot(const std::set<Path>& paths, unsigned frame, Trace* trace = nullptr) {
         const auto nets = model.nets(paths);
@@ -232,9 +259,9 @@ struct Search::Impl {
                 if (validation == SatResult::unknown) { endQuery(); unknown("Validation"); return; }
                 std::set<std::string> added;
                 if (options.strategy == "core") {
-                    const auto labels = solver.unsatCore();
-                    for (auto label : labels) {
-                        if (label.size() >= 2 && label.front() == '|' && label.back() == '|') label = label.substr(1, label.size() - 2);
+                    const auto labels = contextCore();
+                    for (const auto& rawLabel : labels) {
+                        const auto label = symbolIdentity(rawLabel);
                         if (!coreContext.count(label)) throw std::runtime_error("Unsat core contains an unknown context label");
                         const auto& key = coreContext.at(label);
                         if (!active.count(key)) added.insert(key);
@@ -261,6 +288,8 @@ Search::Search(const Model& model, SearchOptions options) {
     if (!model.instances.count(options.seed)) throw std::runtime_error("Unknown seed instance: " + pathName(options.seed));
     if (options.strategy != "core" && options.strategy != "ancestor" && options.strategy != "direct")
         throw std::runtime_error("Unknown search strategy");
+    if (options.activation != "scoped" && options.activation != "assumptions")
+        throw std::runtime_error("Unknown context activation mode");
     impl_ = std::make_unique<Impl>(model, std::move(options));
 }
 Search::~Search() = default;
@@ -344,6 +373,7 @@ void verifyWitness(const Model& model, const SearchOptions& options, const Searc
 void SearchResult::writeJson(std::ostream& stream) const {
     stream << "{\n  \"verdict\": " << json(verdict) << ",\n  \"reason\": " << json(reason)
            << ",\n  \"property\": " << json(property) << ",\n  \"property_instance\": " << json(propertyInstance)
+           << ",\n  \"context_activation\": " << json(activation)
            << ",\n  \"depth\": " << depth << ",\n  \"last_frame\": " << lastFrame
            << ",\n  \"bounded_clean_frames\": " << cleanFrames << ",\n  \"refinements\": " << refinements
            << ",\n  \"active_groups\": " << activeGroups << ",\n  \"total_groups\": " << totalGroups

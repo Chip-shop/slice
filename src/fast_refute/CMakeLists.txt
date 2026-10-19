@@ -34,3 +34,7 @@ add_test(NAME fast_refute_cli COMMAND test_fast_refute_cli
          "${FAST_REFUTE_ROOT}" "${FAST_REFUTE_ROOT}/experiment/fast-refute-native-cli"
          $<TARGET_FILE:veval-fast-refute> $<TARGET_FILE:fast_refute_solver_peer>)
 set_tests_properties(fast_refute_cli PROPERTIES TIMEOUT 30)
+
+# Explicit unit-scale timing experiment; not part of the regular regression.
+add_executable(compare_fast_refute ../../test/fast_refute/CompareIncremental.cpp)
+target_link_libraries(compare_fast_refute PRIVATE fast_refute_core)
