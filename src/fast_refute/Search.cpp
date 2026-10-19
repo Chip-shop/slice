@@ -189,6 +189,8 @@ struct Search::Impl {
         assertExpr(model.bad(frame));
     }
     SatResult check(const std::string& phase, unsigned frame, const std::set<std::string>& keys) {
+        if (options.log) *options.log << "FR query-start phase=" << phase << " frame=" << frame
+                                     << " groups=" << keys.size() << '/' << all.size() << '\n' << std::flush;
         const auto began = Clock::now();
         const auto status = options.activation == "assumptions" ?
             solver.checkSatAssuming(queryAssumptions) : solver.checkSat();
@@ -215,6 +217,9 @@ struct Search::Impl {
     }
     Projection snapshot(const std::set<Path>& paths, unsigned frame, Trace* trace = nullptr) {
         const auto nets = model.nets(paths);
+        const auto began = Clock::now();
+        if (options.log) *options.log << "FR snapshot-start nets=" << nets.size()
+                                     << " frames=" << frame + 1 << '\n' << std::flush;
         Projection projection;
         for (unsigned step = 0; step <= frame; ++step) {
             std::vector<Expr> expressions;
@@ -229,6 +234,7 @@ struct Search::Impl {
             }
             if (trace) trace->push_back(std::move(sample));
         }
+        if (options.log) *options.log << "FR snapshot-done ms=" << elapsed(began) << '\n' << std::flush;
         return projection;
     }
     void unknown(const std::string& phase) {
@@ -299,8 +305,11 @@ SearchResult Search::run() {
         state.loop();
         state.solver.finish();
         if (state.result.verdict == "refuted") {
+            const auto began = Clock::now();
+            if (state.options.log) *state.options.log << "FR witness-start\n" << std::flush;
             verifyWitness(state.model, state.options, state.result);
             state.result.witnessChecked = true;
+            if (state.options.log) *state.options.log << "FR witness-done ms=" << elapsed(began) << '\n' << std::flush;
         }
     } catch (SolverFailure& error) {
         const auto cleanup = state.solver.close();

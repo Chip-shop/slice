@@ -72,6 +72,12 @@ identity come from the original whole-model export.
 | `--query-timeout MS` | Solver query limit and host communication deadline per operation. Default 10000; not a whole-task budget. |
 | `--dump-smt2 FILE` | Record the search session's SMT commands; the separate witness session is not included. |
 
+The CLI flushes progress at model import, search setup, query start/completion,
+trace extraction and fresh witness verification. These distinguish frontend or
+model-loading delays from a pending solver query. Import/setup/snapshot/witness
+durations appear in the log; JSON retains completed query durations and the
+complete native elapsed time. A timed-out query may have only a start log entry.
+
 ## Depth and context increments
 
 The shared solver contains declarations, time frames and constraints of the
@@ -254,3 +260,73 @@ This establishes a native M1 baseline. Broader semantic coverage and review are
 still needed before closing M1. Automatic property/seed selection, full task
 integration, performance policies and unbounded proof remain in the later
 [development stages](../../third_party/sby/DEVELOPMENT.md).
+
+## Authorized PLENA scale pilot (2026-10-19)
+
+The user requested PLENA after the millisecond-scale unit measurements. This
+pilot is separate from CTest and the frozen experiment campaign. Evidence,
+configs, input hashes, monitor wrappers, logs and results are retained in
+`experiment/fast-refute-plena-20261019/`. No RTL or source property was edited.
+
+First attempted `PLENA_full`'s `plena_spec.rst_instr_c` with its archived monitor and all 24
+source environment assumptions. The current chip netlist/package match the
+archived input hashes. There are 3941 source module definitions; Yosys coarse
+preparation reports 159455 cells and 1149741 wire bits. Base generation took
+about 190 s. The 300 s SBY budget expired in the following hierarchical
+`FORMALFF` pass, before SMT export or any solver query (external wall 302.80 s,
+maximum single-process RSS 6099804 KiB). This is a frontend timeout, not a BMC
+timeout. The initial default-memory-map probe is feasibility evidence only.
+The historical 602.51 s root replay also timed out in frontend processing, so
+neither timeout is a solver-speed baseline.
+
+The completed comparison uses `PLENA_mcu`'s existing `mcu_spec.mcu_result_held`
+boundary property and all six source assumptions. Every one of its 1450 module bodies
+and port lists matches the elaborated full-chip netlist; only the extracted
+root name differs. The unchanged existing adapter/native monitor compiler
+prepares the property; SBY preserves hierarchy and uses `make_model smt2_nomem`
+for formal memory mapping. Seed `u_dut/result_buffer` is an existing transport
+landing. The entire MCU remains available for completion and witness checks.
+
+Preparation: **32.72 s**, 968432 KiB maximum single-process RSS. The SMT file is
+90824559 bytes (86.6 MiB), with 1451 modules/instances including the wrapper,
+101747 declarations and 7561 constraint groups. All comparisons below use this
+same file, Z3 4.15.1, depth 5, a 30 s per-query limit and 180 s outer budget.
+These are **one run per configuration**, not medians or a general speedup claim.
+
+| Search | Native/driver process wall, excluding shared preparation | Result |
+| --- | ---: | --- |
+| Stock `yosys-smtbmc -s z3 --noprogress --timeout 30 -t 5` | 25.97 s | refuted at frame 0 |
+| Native core, scoped | 24.80 s | refuted; full original-model witness checked |
+| Native core, assumptions | 32.58 s | refuted; full original-model witness checked |
+| Native direct, scoped | 32.52 s | unknown: first query exceeded communication deadline |
+
+Native wall includes reading/importing the model, solver startup, completion,
+confirmation, trace extraction, fresh witness verification, cleanup and JSON
+publication. Stock wall includes normal assertion-failure reporting, without
+VCD export or a separate witness-check session. Native direct enables all
+partition guards; it is a diagnostic control, not a replacement for the stock
+baseline. All native runs confirm solver cleanup. GNU time's maximum RSS is
+not the sum over the simultaneously running process tree.
+
+Core/scoped imports in 476 ms and starts with 8/7561 groups. Its local SAT query
+takes 7.65 ms; full completion takes 8.65 s, original-predicate confirmation
+9.30 s, complete visible-trace extraction 0.52 s, and fresh witness verification
+3.50 s. The 7.65 ms excludes import, setup, model submission and trace extraction;
+it is not end-to-end candidate latency. Assumptions mode's local query takes
+12.11 ms but full completion takes 17.35 s. Thus small local queries do not yet
+translate into a material complete-result advantage here. The native direct
+control also exposes costs associated with the guarded encoding.
+
+Both native witnesses pass the fresh checker over all 8755 visible nets. An
+additional unmodified SMTBMC run with the core/scoped root-port/register trace
+projection pinned reproduces the same failed assertion (25.94 s). This is a
+separate checking path over the same Yosys model, not independent RTL semantics.
+The original MCU specification has **no initial-reset assumption**; the failure
+is at frame 0, with no context refinements. This pilot therefore exercises large
+model handling and completion, not deep temporal incrementality or refinement.
+
+The measurements point to reusable frontend artifacts and completion/checking
+costs as the next performance work. Scoped activation remains the default.
+M1 remains active; the complete PLENA root has not reached native search.
+After adding progress logs, all three Release CTest suites pass in 15.13 s;
+the transcript is `experiment/fast-refute-plena-20261019/regression.log`.

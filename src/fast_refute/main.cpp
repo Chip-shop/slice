@@ -95,7 +95,13 @@ int main(int argc, char** argv) {
             text.append(block, static_cast<std::size_t>(input.gcount()));
         }
         if (input.bad()) throw std::runtime_error("Cannot read model: " + modelPath);
+        const auto importStart = std::chrono::steady_clock::now();
+        std::cout << "FR import-start bytes=" << text.size() << '\n' << std::flush;
         Model model(text, checkpoint);
+        std::cout << "FR import-done ms="
+                  << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - importStart).count()
+                  << " modules=" << model.modules.size() << " instances=" << model.instances.size()
+                  << " groups=" << model.groups.size() << " definitions=" << model.forms.size() << '\n' << std::flush;
         result.property = model.property;
         result.propertyInstance = pathName(model.propertyPath);
         std::ofstream dump;
@@ -104,7 +110,11 @@ int main(int argc, char** argv) {
             if (!dump) throw std::runtime_error("Cannot open SMT transcript: " + dumpPath);
             options.dump = &dump;
         }
+        const auto setupStart = std::chrono::steady_clock::now();
         Search search(model, options);
+        std::cout << "FR search-ready ms="
+                  << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - setupStart).count()
+                  << '\n' << std::flush;
         result = search.run();
     } catch (const SolverFailure& error) {
         result.verdict = (error.kind == FailureKind::timeout || error.kind == FailureKind::cancelled ||
