@@ -95,56 +95,78 @@ public:
         for (const auto& form : model_.forms) ensure(form.items[1]);
     }
 };
+
+struct QueryContext {
+    SolverSession solver;
+    Definitions definitions;
+    std::map<std::string, unsigned> emitted;
+    std::map<std::string, std::string> coreContext;
+    std::vector<Expr> queryAssumptions;
+    unsigned querySerial = 0, frames = 0;
+
+    QueryContext(const Model& model, const SearchOptions& options)
+        : solver(solverOptions(options)), definitions(model, solver) {
+        setup(solver, model, options);
+        if (options.eager) definitions.all();
+        for (const auto& [key, group] : model.groups) {
+            emitted.emplace(key, 0);
+            solver.write("(declare-fun " + group.guard + " () Bool)");
+        }
+    }
+};
 }
 
 struct Search::Impl {
     const Model& model;
     SearchOptions options;
-    SolverSession solver;
-    Definitions definitions;
+    QueryContext local;
+    std::unique_ptr<QueryContext> validation;
+    QueryContext* context = &local;
     Path scope;
     std::set<std::string> active, all;
-    std::map<std::string, unsigned> emitted;
-    std::map<std::string, std::string> coreContext;
-    std::vector<Expr> queryAssumptions;
-    unsigned querySerial = 0;
-    unsigned frames = 0;
     SearchResult result;
     Clock::time_point start = Clock::now();
 
     Impl(const Model& model, SearchOptions settings) : model(model), options(std::move(settings)),
-        solver(solverOptions(options)), definitions(model, solver), scope(options.seed) {
-        setup(solver, model, options);
-        if (options.eager) definitions.all();
-        for (const auto& [key, group] : model.groups) {
-            all.insert(key); emitted.emplace(key, 0);
-            solver.write("(declare-fun " + group.guard + " () Bool)");
-        }
+        local(model, options), scope(options.seed) {
+        for (const auto& [key, group] : model.groups) all.insert(key);
         active = options.strategy == "direct" ? all : model.activeFor(scope);
         result.depth = options.depth; result.property = model.property;
         result.activation = options.activation;
+        result.validationSession = options.validationSession;
         result.propertyInstance = pathName(model.propertyPath);
         result.totalGroups = model.groups.size(); result.totalDefinitions = model.forms.size();
     }
     void assertExpr(const Expr& expr) {
         if (!expr.list && expr.atom == "true") return;
-        definitions.ensure(expr); assertion(solver, expr);
+        context->definitions.ensure(expr); assertion(context->solver, expr);
     }
     void materialize(const std::set<std::string>& keys) {
         for (const auto& key : keys) {
             const auto& group = model.groups.at(key);
-            for (unsigned step = emitted.at(key); step < frames; ++step)
+            for (unsigned step = context->emitted.at(key); step < context->frames; ++step)
                 assertExpr(call("=>", {Expr::symbol(group.guard), model.at(group.fragments, step)}));
-            emitted.at(key) = frames;
+            context->emitted.at(key) = context->frames;
         }
     }
-    void addFrame() {
-        definitions.ensure(Expr::symbol(quote(model.top + "_s")));
-        solver.write("(declare-fun fr_s" + std::to_string(frames) + " () " + quote(model.top + "_s") + ")");
-        const auto initial = call(quote(model.top + "_is"), {model.state({}, frames)});
-        assertExpr(frames == 0 ? initial : call("not", {initial}));
-        assertExpr(model.at(model.mandatory, frames));
-        ++frames; materialize(active);
+    void addFrame(const std::set<std::string>& keys) {
+        context->definitions.ensure(Expr::symbol(quote(model.top + "_s")));
+        context->solver.write("(declare-fun fr_s" + std::to_string(context->frames) + " () " + quote(model.top + "_s") + ")");
+        const auto initial = call(quote(model.top + "_is"), {model.state({}, context->frames)});
+        assertExpr(context->frames == 0 ? initial : call("not", {initial}));
+        assertExpr(model.at(model.mandatory, context->frames));
+        ++context->frames; materialize(keys);
+    }
+    void selectValidation(unsigned frame) {
+        if (options.validationSession == "shared") return;
+        if (!validation) {
+            auto settings = options;
+            // Never interleave commands from two processes in one SMT transcript.
+            settings.dump = options.validationDump;
+            validation = std::make_unique<QueryContext>(model, settings);
+        }
+        context = validation.get();
+        while (context->frames <= frame) addFrame(all);
     }
     std::set<Path> projectionPaths() const {
         std::set<Path> paths{scope};
@@ -159,28 +181,28 @@ struct Search::Impl {
     void begin(const std::set<std::string>& keys, unsigned frame,
                const Projection& projection = {}, bool named = false) {
         materialize(keys);
-        definitions.ensure(model.bad(frame));
+        context->definitions.ensure(model.bad(frame));
         for (const auto& net : model.nets(keys == all ? allPaths(model) : projectionPaths()))
-            definitions.ensure(model.net(net, 0));
-        if (keys == all) for (unsigned step = 0; step <= frame; ++step) definitions.ensure(model.original(step));
-        solver.write("(push 1)");
-        definitions.queryScope = true;
-        coreContext.clear();
-        queryAssumptions.clear();
-        ++querySerial;
+            context->definitions.ensure(model.net(net, 0));
+        if (keys == all) for (unsigned step = 0; step <= frame; ++step) context->definitions.ensure(model.original(step));
+        context->solver.write("(push 1)");
+        context->definitions.queryScope = true;
+        context->coreContext.clear();
+        context->queryAssumptions.clear();
+        ++context->querySerial;
         unsigned index = 0;
         for (const auto& [key, group] : model.groups) {
             auto term = Expr::symbol(group.guard);
             if (!keys.count(key)) term = call("not", {term});
             if (options.activation == "assumptions") {
-                queryAssumptions.push_back(term);
-                if (named && keys.count(key)) coreContext.emplace(symbolIdentity(group.guard), key);
+                context->queryAssumptions.push_back(term);
+                if (named && keys.count(key)) context->coreContext.emplace(symbolIdentity(group.guard), key);
                 continue;
             }
             if (keys.count(key) && named) {
                 // Keep each named query independent of solver naming caches.
-                const auto label = "fr_context_" + std::to_string(querySerial) + "_" + std::to_string(index);
-                coreContext.emplace(label, key);
+                const auto label = "fr_context_" + std::to_string(context->querySerial) + "_" + std::to_string(index);
+                context->coreContext.emplace(label, key);
                 term = call("!", {term, Expr::symbol(":named"), Expr::symbol(label)});
             }
             assertExpr(term); ++index;
@@ -193,23 +215,23 @@ struct Search::Impl {
                                      << " groups=" << keys.size() << '/' << all.size() << '\n' << std::flush;
         const auto began = Clock::now();
         const auto status = options.activation == "assumptions" ?
-            solver.checkSatAssuming(queryAssumptions) : solver.checkSat();
-        result.queries.push_back({phase, statusName(status), frame, keys.size(), definitions.loaded, elapsed(began)});
+            context->solver.checkSatAssuming(context->queryAssumptions) : context->solver.checkSat();
+        result.queries.push_back({phase, statusName(status), frame, keys.size(), context->definitions.loaded, elapsed(began)});
         if (options.log) *options.log << "FR " << phase << " frame=" << frame << " " << statusName(status)
                                      << " groups=" << keys.size() << '/' << all.size() << '\n' << std::flush;
         return status;
     }
     void endQuery() {
-        solver.write("(pop 1)");
-        definitions.queryScope = false;
-        queryAssumptions.clear();
+        context->solver.write("(pop 1)");
+        context->definitions.queryScope = false;
+        context->queryAssumptions.clear();
     }
     std::vector<std::string> contextCore() {
         // Z3 includes assumption literals in get-unsat-core. cvc5's SMT-LIB
         // interface reports them separately from named assertions.
-        if (options.activation != "assumptions" || options.solver != "cvc5") return solver.unsatCore();
+        if (options.activation != "assumptions" || options.solver != "cvc5") return context->solver.unsatCore();
         std::vector<std::string> labels;
-        for (const auto& literal : solver.unsatAssumptions()) {
+        for (const auto& literal : context->solver.unsatAssumptions()) {
             if (literal.list) throw std::runtime_error("Validation core contains a non-positive context literal");
             labels.push_back(literal.atom);
         }
@@ -224,7 +246,7 @@ struct Search::Impl {
         for (unsigned step = 0; step <= frame; ++step) {
             std::vector<Expr> expressions;
             for (const auto& net : nets) expressions.push_back(model.net(net, step));
-            const auto values = solver.values(expressions);
+            const auto values = context->solver.values(expressions);
             std::map<std::string, std::string> sample;
             for (std::size_t i = 0; i < nets.size(); ++i) {
                 const auto bits = bitString(values[i]);
@@ -250,7 +272,7 @@ struct Search::Impl {
     }
     void loop() {
         for (unsigned frame = 0; frame < options.depth; ++frame) {
-            result.lastFrame = frame; addFrame();
+            result.lastFrame = frame; addFrame(active);
             while (true) {
                 begin(active, frame);
                 const auto status = check("local", frame, active);
@@ -259,17 +281,18 @@ struct Search::Impl {
                 if (active == all) { confirm(frame); return; }
                 const auto projection = snapshot(projectionPaths(), frame);
                 endQuery();
+                selectValidation(frame);
                 begin(all, frame, projection, true);
-                const auto validation = check("validate", frame, all);
-                if (validation == SatResult::sat) { confirm(frame); return; }
-                if (validation == SatResult::unknown) { endQuery(); unknown("Validation"); return; }
+                const auto validationStatus = check("validate", frame, all);
+                if (validationStatus == SatResult::sat) { confirm(frame); return; }
+                if (validationStatus == SatResult::unknown) { endQuery(); unknown("Validation"); return; }
                 std::set<std::string> added;
                 if (options.strategy == "core") {
                     const auto labels = contextCore();
                     for (const auto& rawLabel : labels) {
                         const auto label = symbolIdentity(rawLabel);
-                        if (!coreContext.count(label)) throw std::runtime_error("Unsat core contains an unknown context label");
-                        const auto& key = coreContext.at(label);
+                        if (!context->coreContext.count(label)) throw std::runtime_error("Unsat core contains an unknown context label");
+                        const auto& key = context->coreContext.at(label);
                         if (!active.count(key)) added.insert(key);
                     }
                 } else {
@@ -280,12 +303,33 @@ struct Search::Impl {
                     if (added.empty()) for (const auto& key : all) if (!active.count(key)) added.insert(key);
                 }
                 endQuery();
+                context = &local;
                 if (added.empty()) throw std::runtime_error("Infeasible candidate has no missing context to restore");
                 active.insert(added.begin(), added.end()); ++result.refinements;
-                if (options.log) *options.log << "FR refine frame=" << frame << " added=" << added.size() << '\n' << std::flush;
+                if (options.log) {
+                    *options.log << "FR refine frame=" << frame << " added=" << added.size() << '\n';
+                    for (const auto& key : added) *options.log << "FR restore " << key << '\n';
+                    *options.log << std::flush;
+                }
             }
         }
         result.verdict = "bounded-clean";
+    }
+    void finish() {
+        local.solver.finish();
+        if (validation) validation->solver.finish();
+    }
+    CleanupResult close() {
+        auto cleanup = local.solver.close();
+        if (validation) {
+            const auto other = validation->solver.close();
+            cleanup.complete = cleanup.complete && other.complete;
+            if (!other.error.empty()) {
+                if (!cleanup.error.empty()) cleanup.error += "; ";
+                cleanup.error += other.error;
+            }
+        }
+        return cleanup;
     }
 };
 
@@ -296,6 +340,8 @@ Search::Search(const Model& model, SearchOptions options) {
         throw std::runtime_error("Unknown search strategy");
     if (options.activation != "scoped" && options.activation != "assumptions")
         throw std::runtime_error("Unknown context activation mode");
+    if (options.validationSession != "shared" && options.validationSession != "separate")
+        throw std::runtime_error("Unknown validation session mode");
     impl_ = std::make_unique<Impl>(model, std::move(options));
 }
 Search::~Search() = default;
@@ -303,7 +349,7 @@ SearchResult Search::run() {
     auto& state = *impl_;
     try {
         state.loop();
-        state.solver.finish();
+        state.finish();
         if (state.result.verdict == "refuted") {
             const auto began = Clock::now();
             if (state.options.log) *state.options.log << "FR witness-start\n" << std::flush;
@@ -312,7 +358,7 @@ SearchResult Search::run() {
             if (state.options.log) *state.options.log << "FR witness-done ms=" << elapsed(began) << '\n' << std::flush;
         }
     } catch (SolverFailure& error) {
-        const auto cleanup = state.solver.close();
+        const auto cleanup = state.close();
         if (!cleanup.complete) throw SolverFailure(FailureKind::cleanup, std::string(error.what()) + "; " + cleanup.error);
         if (error.kind == FailureKind::timeout || error.kind == FailureKind::cancelled ||
             error.kind == FailureKind::inconclusive) {
@@ -325,11 +371,12 @@ SearchResult Search::run() {
             throw;
         }
     } catch (...) {
-        const auto cleanup = state.solver.close();
+        const auto cleanup = state.close();
         if (!cleanup.complete) throw SolverFailure(FailureKind::cleanup, cleanup.error);
         throw;
     }
-    state.result.activeGroups = state.active.size(); state.result.loadedDefinitions = state.definitions.loaded;
+    state.result.activeGroups = state.active.size(); state.result.loadedDefinitions = state.local.definitions.loaded;
+    if (state.validation) state.result.validationLoadedDefinitions = state.validation->definitions.loaded;
     state.result.elapsedMs = elapsed(state.start); state.result.cleanupConfirmed = true;
     return state.result;
 }
@@ -383,10 +430,12 @@ void SearchResult::writeJson(std::ostream& stream) const {
     stream << "{\n  \"verdict\": " << json(verdict) << ",\n  \"reason\": " << json(reason)
            << ",\n  \"property\": " << json(property) << ",\n  \"property_instance\": " << json(propertyInstance)
            << ",\n  \"context_activation\": " << json(activation)
+           << ",\n  \"validation_session\": " << json(validationSession)
            << ",\n  \"depth\": " << depth << ",\n  \"last_frame\": " << lastFrame
            << ",\n  \"bounded_clean_frames\": " << cleanFrames << ",\n  \"refinements\": " << refinements
            << ",\n  \"active_groups\": " << activeGroups << ",\n  \"total_groups\": " << totalGroups
            << ",\n  \"loaded_definitions\": " << loadedDefinitions << ",\n  \"total_definitions\": " << totalDefinitions
+           << ",\n  \"validation_loaded_definitions\": " << validationLoadedDefinitions
            << ",\n  \"cleanup_confirmed\": " << (cleanupConfirmed ? "true" : "false")
            << ",\n  \"witness_checked\": " << (witnessChecked ? "true" : "false")
            << ",\n  \"assumption_consistency\": \"unchecked\",\n  \"elapsed_ms\": " << elapsedMs << ",\n  \"queries\": [";

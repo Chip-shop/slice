@@ -91,21 +91,23 @@ int main(int argc, char** argv) {
                      root, out / "prep.log") == 0, "SBY model preparation failed");
         const auto model = out / "prep/model/design_smt2.smt2";
         unsigned checks = 0;
-        std::string activation;
+        std::string activation, validation;
         const auto run = [&](const std::string& name, const std::string& mode, const std::string& strategy,
                              unsigned query, const std::string& action, int expectedCode,
                              const std::string& verdict, bool cancel = false, bool missing = false,
-                             bool invalidSeed = false) {
-            const auto work = out / activation / name; fs::create_directory(work);
+                             bool invalidSeed = false, unsigned targetSession = 1) {
+            const auto work = out / validation / activation / name; fs::create_directory(work);
             const auto result = work / "result.json", pids = work / "pids.txt";
             std::vector<std::string> args;
-            if (cancel) args = {"timeout", "--preserve-status", "--signal=TERM", "--kill-after=3s", "0.2s"};
+            if (cancel) args = {"timeout", "--preserve-status", "--signal=TERM", "--kill-after=3s",
+                                targetSession == 2 ? "0.5s" : "0.2s"};
             args.insert(args.end(), {"env", "PATH=" + (missing ? work.string() : bin.string() + ':' + path),
                 "FR_TEST_MODE=" + mode, "FR_TEST_REAL_SOLVER=" + realSolver.string(),
                 "FR_TEST_QUERY=" + std::to_string(query), "FR_TEST_ACTION=" + action,
+                "FR_TEST_SESSION=" + std::to_string(targetSession), "FR_TEST_SESSIONS=" + (work / "sessions.txt").string(),
                 "FR_TEST_PIDS=" + pids.string(), fs::canonical(argv[3]).string(), model.string(),
                 "--seed", invalidSeed ? "missing/instance" : "dut/u_pe", "--strategy", strategy,
-                "--activation", activation,
+                "--activation", activation, "--validation-session", validation,
                 "--query-timeout", cancel ? "5000" : "300", "--depth", "8", "--output", result.string()});
             const auto code = command(args, root, work / "log.txt");
             noSurvivors(pids);
@@ -123,21 +125,36 @@ int main(int argc, char** argv) {
                 need(text.find("\"cleanup_confirmed\": true") != text.npos,
                      "Interrupted search did not report its confirmed cleanup");
             }
-            ++checks; std::cout << "PASS " << activation << '/' << name << '\n' << std::flush;
-        };
-        for (const std::string mode : {"scoped", "assumptions"}) {
-            activation = mode; fs::create_directory(out / mode);
-            for (const auto& action : {std::string("unknown"), std::string("stall")}) {
-                run("local-" + action, "proxy", "core", 1, action, 0, "unknown");
-                run("validate-" + action, "proxy", "core", 4, action, 0, "unknown");
-                run("confirm-" + action, "proxy", "direct", 4, action, 0, "unknown");
+            if (targetSession == 2) {
+                std::ifstream sessions(work / "sessions.txt");
+                pid_t first = 0, second = 0;
+                need(bool(sessions >> first >> second) && first != second,
+                     "Fault did not exercise two live solver sessions");
+                need(read(work / "log.txt").find("FR query-start phase=validate") != std::string::npos,
+                     "Fault happened before separate validation began");
             }
-            run("protocol-error", "proxy", "core", 1, "error", 1, "error");
-            run("early-exit", "exit", "core", 1, "", 1, "error");
-            run("abnormal-final-exit", "unknown-late", "core", 1, "", 1, "error");
-            run("cancel", "proxy", "core", 1, "stall", 143, "unknown", true);
-            run("missing-executable", "proxy", "core", 1, "", 1, "error", false, true);
-            run("invalid-seed", "proxy", "core", 1, "", 1, "error", false, false, true);
+            ++checks; std::cout << "PASS " << validation << '/' << activation << '/' << name << '\n' << std::flush;
+        };
+        for (const std::string session : {"shared", "separate"}) {
+            validation = session; fs::create_directory(out / session);
+            for (const std::string mode : {"scoped", "assumptions"}) {
+                activation = mode; fs::create_directory(out / session / mode);
+                for (const auto& action : {std::string("unknown"), std::string("stall")}) {
+                    run("local-" + action, "proxy", "core", 1, action, 0, "unknown");
+                    run("validate-" + action, "proxy", "core", session == "shared" ? 4 : 1, action, 0, "unknown",
+                        false, false, false, session == "shared" ? 1 : 2);
+                    run("confirm-" + action, "proxy", session == "shared" ? "direct" : "core",
+                        session == "shared" ? 4 : 2, action, 0, "unknown", false, false, false, session == "shared" ? 1 : 2);
+                }
+                run("protocol-error", "proxy", "core", 1, "error", 1, "error");
+                run("early-exit", "exit", "core", 1, "", 1, "error");
+                run("abnormal-final-exit", "unknown-late", "core", 1, "", 1, "error");
+                run("cancel", "proxy", "core", 1, "stall", 143, "unknown", true);
+                run("missing-executable", "proxy", "core", 1, "", 1, "error", false, true);
+                run("invalid-seed", "proxy", "core", 1, "", 1, "error", false, false, true);
+                if (session == "separate")
+                    run("validate-cancel", "proxy", "core", 1, "stall", 143, "unknown", true, false, false, 2);
+            }
         }
         // OSS CAD's executable launchers can add descendants beyond the two
         // relay receipts. As the test subreaper, reap already-dead adopted

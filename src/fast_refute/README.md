@@ -13,7 +13,7 @@ RTL + one property
   -> SBY preparation using Yosys, with hierarchy retained
   -> Yosys SMT2 model
   -> veval-fast-refute: bounded search, completion and refinement
-  -> incremental Z3 or cvc5 session
+  -> incremental Z3 or cvc5 sessions
   -> fresh-session original-model witness check for a refutation
 ```
 
@@ -66,11 +66,12 @@ identity come from the original whole-model export.
 | `--strategy core` | Restore missing constraint groups from an infeasible completion's unsat core. Default. |
 | `--strategy ancestor` | Expand to an ancestor's context after infeasibility. |
 | `--strategy direct` | Enable the complete partition from the start. |
-| `--activation scoped` / `assumptions` | Assert context guards inside the query scope, or supply them via `check-sat-assuming`. Default scoped. Both modes reuse one search session. |
+| `--activation scoped` / `assumptions` | Assert context guards inside the query scope, or supply them via `check-sat-assuming`. Default scoped. |
+| `--validation-session shared` / `separate` | Share the local search session with full completion, or lazily create a second persistent session for completion. Default shared; separate avoids loading inactive full-model constraints into local search. |
 | `--encoding lazy` / `eager` | Load definitions on demand or at startup. Default lazy. |
 | `--projection boundary` / `active` | Fix seed ports/registers, or additionally root/property/active-module signals. Default boundary. |
 | `--query-timeout MS` | Solver query limit and host communication deadline per operation. Default 10000; not a whole-task budget. |
-| `--dump-smt2 FILE` | Record the search session's SMT commands; the separate witness session is not included. |
+| `--dump-smt2 FILE` | Record local search commands. With separate validation, its commands go to `FILE.validation`. Fresh witness checking is not included. |
 
 The CLI flushes progress at model import, search setup, query start/completion,
 trace extraction and fresh witness verification. These distinguish frontend or
@@ -92,6 +93,18 @@ Both still isolate the current violation and candidate projection with
 `push/pop`. Completion temporarily enables the full context. If it is UNSAT,
 only original context groups are restored; the candidate projection is removed
 before searching again. UNKNOWN never justifies refinement.
+
+With `--validation-session separate`, only groups activated by local search
+enter its solver. Full completion owns a second persistent solver, created on
+the first candidate. It catches up to the candidate's frame and receives the
+same projected values and original failure. Definitions, emitted frame ranges,
+query scopes and core labels belong to each session independently. Only the
+restored original groups return to the local context. Both sessions are closed
+on success, timeout, cancellation or error; original-predicate confirmation and
+fresh-session witness checking are unchanged. Direct search needs no second
+session. JSON records `validation_session`, the local `loaded_definitions`,
+and `validation_loaded_definitions` for the second session (zero if unused).
+Per-query definition counts refer to the session serving that query.
 
 In assumptions mode, Z3 returns the conflicting guards via `get-unsat-core`.
 For cvc5 the adapter enables `produce-unsat-assumptions` and calls
@@ -454,3 +467,83 @@ under `stock-invalid-option/`. The table uses the corrected
 `run-stock-query.sh`; its leading colon is required by this installed driver.
 `summary.json` links the measured results and exclusions. Scoped activation
 remains the default and M1 remains active.
+
+## Coral query diagnosis and separate validation (2026-10-19)
+
+Further investigation retains the actual four-query SMT transcript under
+`experiment/fast-refute-coral-20261019/query-study/`. The four restored groups
+connect root/frontend reset and two backend `uop_index_remain` inputs. The
+final local query has 53 enabled groups but 24887 live assertions: full
+completion left 16482 guarded constraints for disabled groups in the session.
+
+A C++ transcript reader reconstructs the final live assertion stack. All
+environment constraints and guard choices remain unchanged. Fresh Z3 replay
+still returns unknown after 60 s. Removing only implications whose guards are
+fixed false gives an equivalent query; dependency pruning then removes only
+unreferenced declarations/definitions. One sequential solver sample each:
+
+| Isolated final-query replay | Load through acknowledgement | Check result/time |
+| --- | ---: | --- |
+| All original live assertions, fresh solver | 26.502 s | unknown / 60.000 s |
+| Disabled implications removed; all definitions retained | 21.046 s | SAT / 23.35 ms |
+| Same pruning plus unused definitions removed | 140.70 ms | SAT / 27.23 ms |
+| All original assertions, fresh one-shot query without `push` | 23.574 s | SAT / 12.831 s |
+
+The host allows 15 s beyond the solver's 60 s limit for these replays, so the
+first run records the solver's `canceled` reason rather than a communication
+deadline. These measurements isolate inactive-context cost on this formula,
+not a specific solver-internal cause. Brief transcript inspection overlaps
+the first run; the four solver replays themselves are sequential. Local SAT
+is still only a candidate, and these are not complete-refutation speedups.
+
+The fourth control changes only the query scope: it preserves every assertion
+and definition but omits the single `push`. It reports 8294 `solve-eqs`
+eliminations, versus none in the timed-out scoped replay. Query organization
+therefore affects preprocessing on this sample as well as retained-model size.
+This is consistent with the distinctions described in the
+[Z3 internals discussion of incrementality](https://z3prover.github.io/papers/z3internals.html);
+it is not evidence that incremental solving is generally inferior.
+
+The corresponding full-model stock control, adding only `--noincr` to the
+original depth-5 Z3 command, **refutes the assertion at frame 1 in 93.82 s**
+(1329436 KiB peak single-process RSS). This is a conclusive result under the
+same 60 s solver-query and 300 s outer budgets; its normal exit status is 1
+for BMC failure. The earlier full-model unknown results apply to their
+incremental configurations, not to every way of querying this model.
+
+The native `--validation-session separate` option keeps local constraints out
+of the full completion session's history and vice versa. On the same Coral
+model, Z3, depth 5, 60 s query/I/O and 300 s outer limits, it returns unknown
+in **88.28 s**, with 1847072 KiB maximum single-process RSS. The formerly stuck
+53-group local query now returns SAT in **15.34 ms**; a second refinement grows
+the context to 64 groups and the next local query takes **13.42 ms**. Local
+definitions stay at 6584 while validation loads 98919. Two completed validation
+queries are UNSAT (75.42/321.26 ms); the third full completion times out at
+frame 1. No trace is published and both sessions confirm cleanup. This removes
+the observed local bottleneck but does not resolve the property or improve
+the time to a conclusive result. Shared mode remains the default control.
+
+A Coral-only experimental copy under `property-projection/` pins only the
+existing property's `config_state` and `config_state_valid` outputs instead
+of all 39 visible seed signals. Its first refinement restores only the two
+reset connections (49 -> 51 groups), with a 15.17 ms next local query, but its
+second full completion also times out: unknown at frame 1 in 87.98 s. This
+supports investigating projection breadth, without establishing an end-to-end
+benefit. The narrow projection is not a new production option; complete trace
+extraction, original-predicate confirmation and witness checking are unchanged.
+
+The same separate-session search with installed cvc5 1.0.1-dev.2.77d0bec48
+also returns unknown (71.33 s, 1008608 KiB peak single-process RSS). Its local
+frame-1 query is SAT in 1174.76 ms, but it hits the host communication deadline
+while preparing/submitting the first full validation, before a validation
+`query-start` entry. This is not a measured validation-solving timeout. Cleanup
+is confirmed; switching this backend alone does not resolve the case.
+
+Release's three CTest suites pass in 25.72 s: 264 native configuration runs
+over the existing 11 sourced tasks, 24 stock SMTBMC witness replays, 48 rejected
+bad witnesses and the existing semantic/import/depth checks. Expanded CLI
+fault tests pass separately in 8.96 s: 50 paths, including timeout/UNKNOWN in
+the second session and cancellation while both sessions are live; no surviving
+or retained solver children. Counts overlap and do not expand the RTL corpus.
+M1 remains active; staged completion and property-directed projection remain
+research directions, not delivered performance claims.

@@ -18,12 +18,14 @@ struct SearchOptions {
     std::string strategy = "core";
     std::string solver = "z3";
     std::string activation = "scoped";
+    std::string validationSession = "shared";
     bool eager = false;
     bool activeProjection = false;
     std::chrono::milliseconds queryTimeout{10000};
     std::function<bool()> cancelled;
     std::ostream* log = nullptr;
     std::ostream* dump = nullptr;
+    std::ostream* validationDump = nullptr;
 };
 struct QueryEvent {
     std::string phase, status;
@@ -33,9 +35,10 @@ struct QueryEvent {
 };
 using Trace = std::vector<std::map<std::string, std::string>>;
 struct SearchResult {
-    std::string verdict, reason, property, propertyInstance, activation;
+    std::string verdict, reason, property, propertyInstance, activation, validationSession;
     unsigned depth = 0, cleanFrames = 0, lastFrame = 0, refinements = 0;
     std::size_t activeGroups = 0, totalGroups = 0, loadedDefinitions = 0, totalDefinitions = 0;
+    std::size_t validationLoadedDefinitions = 0;
     bool cleanupConfirmed = false, witnessChecked = false;
     double elapsedMs = 0;
     std::vector<QueryEvent> queries;

@@ -26,6 +26,18 @@ int proxy() {
     const auto executable = environment("FR_TEST_REAL_SOLVER");
     const auto stopAt = std::stoul(environment("FR_TEST_QUERY"));
     const auto action = environment("FR_TEST_ACTION");
+    unsigned session = 1;
+    const auto sessionsPath = environment("FR_TEST_SESSIONS");
+    if (!sessionsPath.empty()) {
+        std::ifstream prior(sessionsPath);
+        pid_t pid;
+        while (prior >> pid) ++session;
+        std::ofstream receipt(sessionsPath, std::ios::app);
+        receipt << ::getpid() << '\n';
+        if (!receipt) return 95;
+    }
+    const auto selected = environment("FR_TEST_SESSION");
+    const auto target = selected.empty() ? 1 : std::stoul(selected);
     int channel[2];
     if (::pipe(channel) < 0) return 96;
     const auto child = ::fork();
@@ -41,7 +53,7 @@ int proxy() {
     ::close(channel[0]);
     std::string line; unsigned count = 0;
     while (std::getline(std::cin, line)) {
-        if (isCheck(line) && ++count == stopAt) {
+        if (isCheck(line) && ++count == stopAt && session == target) {
             if (action == "stall") stall();
             if (action == "unknown") { std::cout << "unknown\n" << std::flush; continue; }
             if (action == "error") { std::cout << "(error \"injected transport failure\")\n" << std::flush; continue; }

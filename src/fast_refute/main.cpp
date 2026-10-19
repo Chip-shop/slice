@@ -48,6 +48,7 @@ int main(int argc, char** argv) {
                              "  --depth N --solver z3|cvc5 --strategy core|ancestor|direct\n"
                              "  --query-timeout MS --encoding lazy|eager --projection boundary|active\n"
                              "  --activation scoped|assumptions\n"
+                             "  --validation-session shared|separate\n"
                              "  --dump-smt2 FILE\n";
                 return 0;
             }
@@ -64,6 +65,7 @@ int main(int argc, char** argv) {
             else if (arg == "--solver") options.solver = value;
             else if (arg == "--strategy") options.strategy = value;
             else if (arg == "--activation") options.activation = value;
+            else if (arg == "--validation-session") options.validationSession = value;
             else if (arg == "--dump-smt2") dumpPath = value;
             else if (arg == "--encoding") {
                 if (value != "lazy" && value != "eager") throw std::runtime_error("Unknown encoding");
@@ -104,11 +106,16 @@ int main(int argc, char** argv) {
                   << " groups=" << model.groups.size() << " definitions=" << model.forms.size() << '\n' << std::flush;
         result.property = model.property;
         result.propertyInstance = pathName(model.propertyPath);
-        std::ofstream dump;
+        std::ofstream dump, validationDump;
         if (!dumpPath.empty()) {
             dump.open(dumpPath);
             if (!dump) throw std::runtime_error("Cannot open SMT transcript: " + dumpPath);
             options.dump = &dump;
+            if (options.validationSession == "separate") {
+                validationDump.open(dumpPath + ".validation");
+                if (!validationDump) throw std::runtime_error("Cannot open validation SMT transcript");
+                options.validationDump = &validationDump;
+            }
         }
         const auto setupStart = std::chrono::steady_clock::now();
         Search search(model, options);
@@ -126,6 +133,7 @@ int main(int argc, char** argv) {
     }
     result.depth = options.depth;
     result.activation = options.activation;
+    result.validationSession = options.validationSession;
     result.elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     try {
         if (!outputPath.empty()) veval::util::writeAtomic(outputPath, [&](std::ostream& out) { result.writeJson(out); });
