@@ -134,6 +134,7 @@ struct Search::Impl {
         result.depth = options.depth; result.property = model.property;
         result.activation = options.activation;
         result.validationSession = options.validationSession;
+        result.fullQuery = options.fullQuery;
         result.propertyInstance = pathName(model.propertyPath);
         result.totalGroups = model.groups.size(); result.totalDefinitions = model.forms.size();
     }
@@ -214,7 +215,16 @@ struct Search::Impl {
         if (options.log) *options.log << "FR query-start phase=" << phase << " frame=" << frame
                                      << " groups=" << keys.size() << '/' << all.size() << '\n' << std::flush;
         const auto began = Clock::now();
-        const auto status = options.activation == "assumptions" ?
+        SatResult status;
+        if (keys == all && options.fullQuery == "qfufbv") {
+            // Reuse the submitted formulas, but preprocess the complete current
+            // query afresh. Partial-context queries retain incremental solving.
+            const auto answer = context->solver.request("(check-sat-using qfufbv)");
+            if (!answer.list && answer.atom == "sat") status = SatResult::sat;
+            else if (!answer.list && answer.atom == "unsat") status = SatResult::unsat;
+            else if (!answer.list && answer.atom == "unknown") status = SatResult::unknown;
+            else throw SolverFailure(FailureKind::protocol, "Unexpected tactical check response: " + emit(answer));
+        } else status = options.activation == "assumptions" ?
             context->solver.checkSatAssuming(context->queryAssumptions) : context->solver.checkSat();
         result.queries.push_back({phase, statusName(status), frame, keys.size(), context->definitions.loaded, elapsed(began)});
         if (options.log) *options.log << "FR " << phase << " frame=" << frame << " " << statusName(status)
@@ -342,6 +352,10 @@ Search::Search(const Model& model, SearchOptions options) {
         throw std::runtime_error("Unknown context activation mode");
     if (options.validationSession != "shared" && options.validationSession != "separate")
         throw std::runtime_error("Unknown validation session mode");
+    if (options.fullQuery != "incremental" && options.fullQuery != "qfufbv")
+        throw std::runtime_error("Unknown full-query mode");
+    if (options.fullQuery == "qfufbv" && (options.solver != "z3" || options.activation != "scoped"))
+        throw std::runtime_error("qfufbv full queries require Z3 with scoped activation");
     impl_ = std::make_unique<Impl>(model, std::move(options));
 }
 Search::~Search() = default;
@@ -431,6 +445,7 @@ void SearchResult::writeJson(std::ostream& stream) const {
            << ",\n  \"property\": " << json(property) << ",\n  \"property_instance\": " << json(propertyInstance)
            << ",\n  \"context_activation\": " << json(activation)
            << ",\n  \"validation_session\": " << json(validationSession)
+           << ",\n  \"full_query\": " << json(fullQuery)
            << ",\n  \"depth\": " << depth << ",\n  \"last_frame\": " << lastFrame
            << ",\n  \"bounded_clean_frames\": " << cleanFrames << ",\n  \"refinements\": " << refinements
            << ",\n  \"active_groups\": " << activeGroups << ",\n  \"total_groups\": " << totalGroups

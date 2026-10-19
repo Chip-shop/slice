@@ -20,7 +20,8 @@ void record(pid_t pid) {
     if (!path.empty()) { std::ofstream file(path, std::ios::app); file << pid << '\n'; }
 }
 bool isCheck(const std::string& line) {
-    return line == "(check-sat)" || line.rfind("(check-sat-assuming ", 0) == 0;
+    return line == "(check-sat)" || line.rfind("(check-sat-assuming ", 0) == 0 ||
+           line.rfind("(check-sat-using ", 0) == 0;
 }
 int proxy() {
     const auto executable = environment("FR_TEST_REAL_SOLVER");

@@ -19,6 +19,7 @@ struct SearchOptions {
     std::string solver = "z3";
     std::string activation = "scoped";
     std::string validationSession = "shared";
+    std::string fullQuery = "incremental";
     bool eager = false;
     bool activeProjection = false;
     std::chrono::milliseconds queryTimeout{10000};
@@ -35,7 +36,7 @@ struct QueryEvent {
 };
 using Trace = std::vector<std::map<std::string, std::string>>;
 struct SearchResult {
-    std::string verdict, reason, property, propertyInstance, activation, validationSession;
+    std::string verdict, reason, property, propertyInstance, activation, validationSession, fullQuery;
     unsigned depth = 0, cleanFrames = 0, lastFrame = 0, refinements = 0;
     std::size_t activeGroups = 0, totalGroups = 0, loadedDefinitions = 0, totalDefinitions = 0;
     std::size_t validationLoadedDefinitions = 0;

@@ -250,7 +250,7 @@ int main(int argc, char** argv) {
         need(out.string().rfind((root / "experiment").string() + '/', 0) == 0, "Output must be under experiment/");
         need(fs::create_directories(out), "Test output already exists");
         std::ofstream measurements(out / "measurements.tsv");
-        measurements << "case\tvalidation_session\tactivation\tstrategy\tprojection\tencoding\tsolver\tverdict\trefinements\tms\n";
+        measurements << "case\tvalidation_session\tfull_query\tactivation\tstrategy\tprojection\tencoding\tsolver\tverdict\trefinements\tms\n";
         std::ofstream models(out / "models.tsv");
         models << "case\tsmt2\tseed\tverdict\n";
         unsigned runs = 0, replays = 0, negatives = 0, semantics = 0;
@@ -273,30 +273,47 @@ int main(int argc, char** argv) {
             partitionCheck(model);
             semantics += semanticChecks(model, item.name);
             if (item.name == "clamped") importChecks(text, model, work);
+            if (item.name == "clamped") for (unsigned bad = 0; bad < 3; ++bad) {
+                SearchOptions options; options.seed = item.seed;
+                options.fullQuery = bad == 0 ? "invalid" : "qfufbv";
+                if (bad == 1) options.solver = "cvc5";
+                if (bad == 2) options.activation = "assumptions";
+                bool rejected = false;
+                try { Search search(model, options); }
+                catch (const std::runtime_error& error) {
+                    const std::string message = error.what();
+                    rejected = message == "Unknown full-query mode" ||
+                               message == "qfufbv full queries require Z3 with scoped activation";
+                }
+                need(rejected, "Unsupported full-query configuration was accepted");
+            }
             for (const std::string validation : {"shared", "separate"})
-            for (const std::string activation : {"scoped", "assumptions"}) for (unsigned variant = 0; variant < 6; ++variant) {
+            for (const std::string activation : {"scoped", "assumptions"}) for (unsigned variant = 0; variant < 8; ++variant) {
+                if (activation == "assumptions" && variant >= 6) continue;
                 SearchOptions options; options.seed = item.seed; options.depth = 8;
                 options.activation = activation;
                 options.validationSession = validation;
-                options.strategy = variant == 0 ? "direct" : variant == 1 ? "ancestor" : "core";
+                options.strategy = variant == 0 || variant == 7 ? "direct" : variant == 1 ? "ancestor" : "core";
+                options.fullQuery = variant >= 6 ? "qfufbv" : "incremental";
                 options.activeProjection = variant == 3; options.eager = variant == 4;
                 options.solver = variant == 5 ? "cvc5" : "z3";
                 const auto result = Search(model, options).run();
                 need(result.verdict == item.expected && result.cleanupConfirmed, "Unexpected native result for " + item.name);
                 need(result.validationSession == validation, "Validation session identity lost");
+                need(result.fullQuery == options.fullQuery, "Full-query mode identity lost");
                 const bool usedValidation = std::any_of(result.queries.begin(), result.queries.end(),
                     [](const QueryEvent& query) { return query.phase == "validate"; });
                 need((result.validationLoadedDefinitions != 0) == (validation == "separate" && usedValidation),
                      "Separate validation was not lazy or its context was lost");
                 if (result.verdict == "refuted") need(result.witnessChecked && !result.trace.empty(), "Unverified witness published");
-                if ((item.name == "clamped" || item.name == "netlist_clamped" || item.name == "tied") && variant != 0)
+                if ((item.name == "clamped" || item.name == "netlist_clamped" || item.name == "tied") && options.strategy != "direct")
                     need(result.refinements > 0, "Sourced case did not exercise spurious candidate refinement");
                 std::ofstream json(work / ("native-" + validation + '-' + activation + '-' + std::to_string(variant) + ".json")); result.writeJson(json);
-                measurements << item.name << '\t' << validation << '\t' << activation << '\t' << options.strategy << '\t' << options.activeProjection << '\t' << options.eager
+                measurements << item.name << '\t' << validation << '\t' << options.fullQuery << '\t' << activation << '\t' << options.strategy << '\t' << options.activeProjection << '\t' << options.eager
                              << '\t' << options.solver << '\t' << result.verdict << '\t' << result.refinements << '\t' << result.elapsedMs << '\n';
                 ++runs;
-                if (variant == 2 && result.verdict == "refuted") {
-                    const auto replayWork = work / ("replay-" + validation + '-' + activation); fs::create_directory(replayWork);
+                if ((variant == 2 || variant == 6) && result.verdict == "refuted") {
+                    const auto replayWork = work / ("replay-" + validation + '-' + activation + '-' + options.fullQuery); fs::create_directory(replayWork);
                     replay(model, result, smt, replayWork); ++replays;
                     auto corrupted = result;
                     auto& signal = corrupted.trace.back().begin()->second;
@@ -334,7 +351,7 @@ int main(int argc, char** argv) {
         std::cout << "PASS " << runs << " native runs over 11 sourced tasks (9 cases plus assumption timing/nested monitor); "
                   << replays << " SMTBMC replays; "
                   << negatives << " malformed/infeasible witnesses rejected; " << semantics
-                  << " initialization/reset/assumption checks; 13 import rejections; import cancellation; 12 native depth checks\n"
+                  << " initialization/reset/assumption checks; 13 import rejections; 3 full-query option rejections; import cancellation; 12 native depth checks\n"
                   << "Evidence: " << out << '\n';
         return 0;
     } catch (const std::exception& error) { std::cerr << "FAIL: " << error.what() << '\n'; return 1; }

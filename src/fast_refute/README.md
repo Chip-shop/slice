@@ -68,6 +68,7 @@ identity come from the original whole-model export.
 | `--strategy direct` | Enable the complete partition from the start. |
 | `--activation scoped` / `assumptions` | Assert context guards inside the query scope, or supply them via `check-sat-assuming`. Default scoped. |
 | `--validation-session shared` / `separate` | Share the local search session with full completion, or lazily create a second persistent session for completion. Default shared; separate avoids loading inactive full-model constraints into local search. |
+| `--full-query incremental` / `qfufbv` | Use ordinary checks, or run Z3's `qfufbv` tactic on each full-context query. Partial queries stay incremental. Default incremental; qfufbv requires scoped Z3. |
 | `--encoding lazy` / `eager` | Load definitions on demand or at startup. Default lazy. |
 | `--projection boundary` / `active` | Fix seed ports/registers, or additionally root/property/active-module signals. Default boundary. |
 | `--query-timeout MS` | Solver query limit and host communication deadline per operation. Default 10000; not a whole-task budget. |
@@ -105,6 +106,15 @@ fresh-session witness checking are unchanged. Direct search needs no second
 session. JSON records `validation_session`, the local `loaded_definitions`,
 and `validation_loaded_definitions` for the second session (zero if unused).
 Per-query definition counts refer to the session serving that query.
+
+`--full-query qfufbv` applies `check-sat-using qfufbv` to full completion,
+original confirmation, and local/direct queries once all groups are enabled.
+It keeps the solver process, submitted definitions and query scopes, while
+running the tactic on each complete current query. Partial local searches
+still use ordinary incremental checks. This choice is recorded as `full_query`.
+cvc5 and assumptions activation are explicitly refused with this option;
+they retain their normal supported incremental modes. Core extraction,
+UNKNOWN handling and fresh original-model witness checking are unchanged.
 
 In assumptions mode, Z3 returns the conflicting guards via `get-unsat-core`.
 For cvc5 the adapter enables `produce-unsat-assumptions` and calls
@@ -547,3 +557,54 @@ the second session and cancellation while both sessions are live; no surviving
 or retained solver children. Counts overlap and do not expand the RTL corpus.
 M1 remains active; staged completion and property-directed projection remain
 research directions, not delivered performance claims.
+
+## Confirmed Coral refutation with mixed query modes
+
+The measured fix combines separate local/completion sessions with fresh
+full-query preprocessing. The production CLI now accepts:
+
+```bash
+experiment/fast-refute-m1/release-build/veval-fast-refute \
+  experiment/fast-refute-coral-20261019/prep/model/design_smt2_nomem.smt2 \
+  --seed u_dut/frontend --depth 5 --solver z3 --activation scoped \
+  --validation-session separate --full-query qfufbv --query-timeout 60000 \
+  --output experiment/fast-refute-coral-20261019/query-study/hybrid-scoped.json
+```
+
+This acceptance run returns **refuted at frame 1 in 126.07 s**, including
+complete trace extraction and **53.62 s** for fresh-session original-model
+witness checking. Peak single-process RSS is 2454092 KiB. Local context grows
+49 -> 51 -> 60 -> 62 of 8294 groups, with 6579 definitions; its last three SAT
+checks take 15.07/13.03/13.09 ms. Full completion rejects three candidates,
+then accepts one (1.20/1.19/3.28/19.36 s); original-predicate confirmation is
+SAT in 17.63 s. The two-frame witness covers all **10365 visible signals**,
+and solver cleanup is confirmed. The experimental precursor reached the same
+checked result in 128.10 s; these are development/acceptance samples, not a
+statistical performance estimate.
+
+In the native witness, `rstn` changes from 0 to 1, with
+`config_state_valid=1` and `config_state=0x20000003` at frame 1. Thus `vill` is
+set while the low three bits required to be zero are `011`. The stock
+non-incremental witness instead uses `0x20000004`; both violate the existing
+assertion after reset release. Stock VCD/SMTC/Yosys-witness export finishes
+in 103.04 s, and a fresh `--yw` replay reproduces its failure in 93.85 s.
+Witness collection/replay overlap short unit/build work and are validation
+receipts, not timing comparisons. All checks share the original Yosys model;
+they do not independently establish RTL elaboration or a specification bug.
+Input, monitor and model hashes still match.
+
+The stock 93.82 s search excludes the native extra original confirmation and
+fresh full-trace verification, so no speedup ratio is claimed. The practical
+result is a checked counterexample where the initial incremental configurations
+returned unknown. Full completion, confirmation and witness checking remain
+the main measured costs. Defaults remain shared/incremental; the two options
+above select the measured combination explicitly.
+
+Expanded Release regression passes all three suites in **33.19 s**: 308
+configuration runs on the existing 11 tasks, 36 stock witness replays, 72
+rejected malformed/infeasible witnesses, 75 CLI fault paths and three explicit
+unsupported-query-mode refusals, plus existing semantic/import/depth checks.
+Both scoped and assumptions activation remain covered; qfufbv is tested with
+scoped Z3 in direct and refined search. Separate SMT transcript files also
+replay with unmodified Z3. Exact results and traces are in
+`experiment/fast-refute-coral-20261019/query-study/summary.json`. M1 remains active.

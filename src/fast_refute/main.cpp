@@ -49,6 +49,7 @@ int main(int argc, char** argv) {
                              "  --query-timeout MS --encoding lazy|eager --projection boundary|active\n"
                              "  --activation scoped|assumptions\n"
                              "  --validation-session shared|separate\n"
+                             "  --full-query incremental|qfufbv (qfufbv requires scoped Z3)\n"
                              "  --dump-smt2 FILE\n";
                 return 0;
             }
@@ -66,6 +67,7 @@ int main(int argc, char** argv) {
             else if (arg == "--strategy") options.strategy = value;
             else if (arg == "--activation") options.activation = value;
             else if (arg == "--validation-session") options.validationSession = value;
+            else if (arg == "--full-query") options.fullQuery = value;
             else if (arg == "--dump-smt2") dumpPath = value;
             else if (arg == "--encoding") {
                 if (value != "lazy" && value != "eager") throw std::runtime_error("Unknown encoding");
@@ -134,6 +136,7 @@ int main(int argc, char** argv) {
     result.depth = options.depth;
     result.activation = options.activation;
     result.validationSession = options.validationSession;
+    result.fullQuery = options.fullQuery;
     result.elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     try {
         if (!outputPath.empty()) veval::util::writeAtomic(outputPath, [&](std::ostream& out) { result.writeJson(out); });

@@ -91,12 +91,12 @@ int main(int argc, char** argv) {
                      root, out / "prep.log") == 0, "SBY model preparation failed");
         const auto model = out / "prep/model/design_smt2.smt2";
         unsigned checks = 0;
-        std::string activation, validation;
+        std::string activation, validation, fullQuery;
         const auto run = [&](const std::string& name, const std::string& mode, const std::string& strategy,
                              unsigned query, const std::string& action, int expectedCode,
                              const std::string& verdict, bool cancel = false, bool missing = false,
                              bool invalidSeed = false, unsigned targetSession = 1) {
-            const auto work = out / validation / activation / name; fs::create_directory(work);
+            const auto work = out / fullQuery / validation / activation / name; fs::create_directory(work);
             const auto result = work / "result.json", pids = work / "pids.txt";
             std::vector<std::string> args;
             if (cancel) args = {"timeout", "--preserve-status", "--signal=TERM", "--kill-after=3s",
@@ -108,6 +108,7 @@ int main(int argc, char** argv) {
                 "FR_TEST_PIDS=" + pids.string(), fs::canonical(argv[3]).string(), model.string(),
                 "--seed", invalidSeed ? "missing/instance" : "dut/u_pe", "--strategy", strategy,
                 "--activation", activation, "--validation-session", validation,
+                "--full-query", fullQuery,
                 "--query-timeout", cancel ? "5000" : "300", "--depth", "8", "--output", result.string()});
             const auto code = command(args, root, work / "log.txt");
             noSurvivors(pids);
@@ -133,27 +134,31 @@ int main(int argc, char** argv) {
                 need(read(work / "log.txt").find("FR query-start phase=validate") != std::string::npos,
                      "Fault happened before separate validation began");
             }
-            ++checks; std::cout << "PASS " << validation << '/' << activation << '/' << name << '\n' << std::flush;
+            ++checks; std::cout << "PASS " << fullQuery << '/' << validation << '/' << activation << '/' << name << '\n' << std::flush;
         };
-        for (const std::string session : {"shared", "separate"}) {
-            validation = session; fs::create_directory(out / session);
-            for (const std::string mode : {"scoped", "assumptions"}) {
-                activation = mode; fs::create_directory(out / session / mode);
-                for (const auto& action : {std::string("unknown"), std::string("stall")}) {
-                    run("local-" + action, "proxy", "core", 1, action, 0, "unknown");
-                    run("validate-" + action, "proxy", "core", session == "shared" ? 4 : 1, action, 0, "unknown",
-                        false, false, false, session == "shared" ? 1 : 2);
-                    run("confirm-" + action, "proxy", session == "shared" ? "direct" : "core",
-                        session == "shared" ? 4 : 2, action, 0, "unknown", false, false, false, session == "shared" ? 1 : 2);
+        for (const std::string queryMode : {"incremental", "qfufbv"}) {
+            fullQuery = queryMode; fs::create_directory(out / queryMode);
+            for (const std::string session : {"shared", "separate"}) {
+                validation = session; fs::create_directory(out / queryMode / session);
+                for (const std::string mode : {"scoped", "assumptions"}) {
+                    if (queryMode == "qfufbv" && mode == "assumptions") continue;
+                    activation = mode; fs::create_directory(out / queryMode / session / mode);
+                    for (const auto& action : {std::string("unknown"), std::string("stall")}) {
+                        run("local-" + action, "proxy", "core", 1, action, 0, "unknown");
+                        run("validate-" + action, "proxy", "core", session == "shared" ? 4 : 1, action, 0, "unknown",
+                            false, false, false, session == "shared" ? 1 : 2);
+                        run("confirm-" + action, "proxy", session == "shared" ? "direct" : "core",
+                            session == "shared" ? 4 : 2, action, 0, "unknown", false, false, false, session == "shared" ? 1 : 2);
+                    }
+                    run("protocol-error", "proxy", "core", 1, "error", 1, "error");
+                    run("early-exit", "exit", "core", 1, "", 1, "error");
+                    run("abnormal-final-exit", "unknown-late", "core", 1, "", 1, "error");
+                    run("cancel", "proxy", "core", 1, "stall", 143, "unknown", true);
+                    run("missing-executable", "proxy", "core", 1, "", 1, "error", false, true);
+                    run("invalid-seed", "proxy", "core", 1, "", 1, "error", false, false, true);
+                    if (session == "separate")
+                        run("validate-cancel", "proxy", "core", 1, "stall", 143, "unknown", true, false, false, 2);
                 }
-                run("protocol-error", "proxy", "core", 1, "error", 1, "error");
-                run("early-exit", "exit", "core", 1, "", 1, "error");
-                run("abnormal-final-exit", "unknown-late", "core", 1, "", 1, "error");
-                run("cancel", "proxy", "core", 1, "stall", 143, "unknown", true);
-                run("missing-executable", "proxy", "core", 1, "", 1, "error", false, true);
-                run("invalid-seed", "proxy", "core", 1, "", 1, "error", false, false, true);
-                if (session == "separate")
-                    run("validate-cancel", "proxy", "core", 1, "stall", 143, "unknown", true, false, false, 2);
             }
         }
         // OSS CAD's executable launchers can add descendants beyond the two
