@@ -121,7 +121,9 @@ def main():
     argv += [image_id, *command]
     print('Container image:', image_id, flush=True)
     print('Command:', ' '.join(command), flush=True)
-    return subprocess.call(argv)
+    # Let the container engine own terminal signals directly. A Python wait
+    # wrapper must not kill the client while the adapter is cleaning up.
+    os.execvp(argv[0], argv)
 
 
 if __name__ == '__main__':

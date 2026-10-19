@@ -27,6 +27,15 @@ Podman images live in `experiment/container-store/`, with runtime state in
 including when `docker` is Podman's compatibility wrapper. No redundant image
 tar archive is written. Existing global images and containers are not pruned.
 
+To transfer the image to another machine, export it explicitly when needed:
+
+```bash
+podman --root "$PWD/experiment/container-store" \
+  --runroot "$PWD/experiment/container-runroot" save --format docker-archive \
+  --output experiment/consflow-eval.tar localhost/consflow-eval:a2b77c8-20261019
+# On a machine with Docker: docker load --input consflow-eval.tar
+```
+
 Check the paused campaign without writing it or starting a solver:
 
 ```bash
