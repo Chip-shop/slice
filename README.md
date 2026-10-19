@@ -91,6 +91,9 @@ An editable SBY development copy is vendored under `third_party/sby`. Run
 edits take effect directly, without installation. Its pinned upstream version,
 development commands and initial checks are in
 [`third_party/sby/PROVENANCE.md`](third_party/sby/PROVENANCE.md).
+The experimental [`fast_refute` engine](third_party/sby/FAST_REFUTE.md) adds
+single-property hierarchical BMC, candidate completion and context refinement.
+Small runnable examples are in `test/tools/fast_refute_unit.sby`.
 
 ## Licence and attribution
 

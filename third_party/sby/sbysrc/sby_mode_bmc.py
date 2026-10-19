@@ -31,6 +31,10 @@ def run(task):
             import sby_engine_smtbmc
             sby_engine_smtbmc.run("bmc", task, engine_idx, engine)
 
+        elif engine[0] == "fast_refute":
+            import sby_engine_fast_refute
+            sby_engine_fast_refute.run(task, engine_idx, engine)
+
         elif engine[0] == "abc":
             import sby_engine_abc
             sby_engine_abc.run("bmc", task, engine_idx, engine)

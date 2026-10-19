@@ -16,8 +16,11 @@ the experiment runtime.
   `2f4165b0d4f52d63e8b0d4b9ab0f49a4c9ec23fa2dd469441fe7fc909c999889`.
 
 The archive's `.gittag` is empty because the shallow import has no tag objects.
-The explicit commit above is the source identity. The only initial upstream
-code change is the development version string in `sbysrc/sby.py`.
+The explicit commit above is the source identity. The initial import changed
+only the development version string in `sbysrc/sby.py`. Subsequent changes on
+`sby-fast-refute` add `sbysrc/sby_fast_refute.py`, its engine adapter, and a
+dispatch entry in `sby_mode_bmc.py`. The new veval files are original BSD-3-Clause
+work; existing upstream files retain their ISC notices.
 
 ## Run directly from source
 
@@ -51,9 +54,10 @@ The incremental BMC query loop is in **Yosys**,
 launcher currently uses the installed versions. A future custom query driver
 can be selected through SBY's `--smtbmc` option or `SMTBMC` environment variable.
 
-No formula slicing, hierarchical search or trace-completion algorithm is
-implemented by this import. Those changes can now be developed against a
-working, versioned SBY baseline.
+The import itself contained no new algorithm. The subsequent experimental
+`fast_refute` BMC engine implements guarded module/port constraints, candidate
+trace completion, core/ancestor refinement, and lazy definition loading. See
+[FAST_REFUTE.md](FAST_REFUTE.md) for commands, measured comparisons and limits.
 
 ## Initial check
 

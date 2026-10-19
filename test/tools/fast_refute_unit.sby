@@ -1,0 +1,22 @@
+[tasks]
+clear
+stream
+
+[options]
+mode bmc
+depth 8
+timeout 30
+stream: expect fail
+
+[engines]
+fast_refute --seed dut/u_pe --strategy core z3
+
+[script]
+read_verilog -formal sby_unit_design.v
+clear: read_verilog -formal -sv fast_refute_unit.sv
+stream: read_verilog -formal -sv -D STREAM fast_refute_unit.sv
+prep -top fast_refute_unit
+
+[files]
+test/tools/sby_unit_design.v
+test/tools/fast_refute_unit.sv
