@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+from container_store import engine_command
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -29,6 +30,9 @@ def main():
     parser.add_argument('--tag', required=True)
     parser.add_argument('--engine', default='podman')
     args = parser.parse_args()
+    engine, is_podman = engine_command(args.engine)
+    if not is_podman:
+        parser.error('this local runtime packager uses Podman to produce a Docker-format image')
     run, out = Path(args.run).resolve(), Path(args.out).resolve()
     if not out.is_relative_to(ROOT / 'experiment'):
         parser.error('--out must be under this checkout\'s experiment/')
@@ -190,7 +194,7 @@ def main():
     (out / 'Dockerfile').write_text('\n'.join(dockerfile) + '\n')
     (out / 'packaged-files.tsv').write_text(target('/opt/consflow/runtime-files.tsv').read_text())
     (out / 'libraries.tsv').write_text(''.join(a + '\t' + b + '\n' for a, b in sorted(libraries.items())))
-    command = [args.engine, 'build', '--format=docker', '--layers=false', '--network=none',
+    command = [*engine, 'build', '--format=docker', '--layers=false', '--network=none',
                '--pull=never', '--tag', args.tag, '--iidfile', str(out / 'image.id'), str(context)]
     print('Building image:', args.tag, flush=True)
     with (out / 'build.log').open('w') as log:

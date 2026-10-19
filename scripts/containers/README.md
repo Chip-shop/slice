@@ -21,9 +21,11 @@ Build with the campaign's interpreter while the campaign is idle:
 
 The builder verifies the recorded runtime once, copies its exact bytes, and
 builds a Docker-format image using local files only. The temporary image context
-is deleted after a successful build. Small build receipts remain under `--out`;
-the image itself uses the container engine's normal image storage. No redundant
-image tar archive is written. Existing images and containers are not pruned.
+is deleted after a successful build. Small build receipts remain under `--out`.
+Podman images live in `experiment/container-store/`, with runtime state in
+`experiment/container-runroot/`. The helpers select these paths automatically,
+including when `docker` is Podman's compatibility wrapper. No redundant image
+tar archive is written. Existing global images and containers are not pruned.
 
 Check the paused campaign without writing it or starting a solver:
 
@@ -56,8 +58,9 @@ The cgroup namespace is shared for the existing resource sampler to see ancestor
 limits; neither host PID access nor privileged mode is used.
 
 On this host `docker` is a Podman wrapper. The helper uses rootless Podman by
-default (`--userns=keep-id`). A Docker engine can be selected with `--engine
-docker`; the image format is compatible, but this machine tests Podman only.
+default (`--userns=keep-id`). The builder requires Podman. A real Docker engine
+can be selected in the launcher with `--engine docker`, after loading the image
+into Docker's own store; this machine tests Podman only.
 The image is Linux x86-64 and preserves the campaign's internal absolute paths.
 
 Small sourced validation, with its output separated from the real campaign:

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from container_store import engine_command
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -51,16 +52,17 @@ def main():
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if args.resume and (args.check or command or not args.run):
         parser.error('--resume requires --run and cannot be combined with --check or a command')
-    inspected = json.loads(subprocess.check_output([args.engine, 'image', 'inspect', args.image], text=True))[0]
+    engine, is_podman = engine_command(args.engine)
+    inspected = json.loads(subprocess.check_output([*engine, 'image', 'inspect', args.image], text=True))[0]
     labels = inspected['Config']['Labels']
     image_root = Path(labels['io.consflow.root'])
     image_build = Path(labels['io.consflow.build'])
     image_id = inspected['Id']
-    argv = [args.engine, 'run', '--rm', '--read-only', '--network=none', '--cgroupns=host',
+    argv = [*engine, 'run', '--rm', '--read-only', '--network=none', '--cgroupns=host',
             '--security-opt=label=disable', '--pids-limit=-1']
-    # Docker on this host is Podman's compatibility wrapper. Plain Docker users
-    # should select --engine docker and receive the normal Docker UID mapping.
-    if Path(args.engine).name == 'podman':
+    # Detect the compatibility wrapper too; both spellings use the same store
+    # and UID mapping on this host.
+    if is_podman:
         argv += ['--userns=keep-id']
     argv += ['--user', '%d:%d' % (os.getuid(), os.getgid()),
              '--tmpfs', '/tmp:rw,nosuid,nodev,size=64m,mode=1777']
