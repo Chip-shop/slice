@@ -1,5 +1,9 @@
 # Experimental fast-refute engine
 
+Status: mechanism prototype. The long-term objective and staged completion
+criteria are in [DEVELOPMENT.md](DEVELOPMENT.md); the small-case results below
+do not establish tool maturity.
+
 `fast_refute` checks one safety assertion in a hierarchical model. It searches
 an over-approximation, validates candidate traces against the full model, and
 restores omitted context when a candidate is infeasible. All rounds reuse one
@@ -74,6 +78,11 @@ Disabled groups impose no constraint. Therefore every full-model execution
 remains possible in every abstraction. Restoring all groups reconstructs the
 original predicates. Refinement restores existing constraints; it does not
 invent assumptions or change the property.
+
+The importer requires each child's corresponding aggregate predicate to occur
+as a positive conjunct in its parent's `_i`, `_h`, `_t` and `_u`. Unsupported
+decompositions are rejected before starting a query. This format check is part
+of the abstraction's correctness contract.
 
 At frame k, a local query asks for a violation of the **original assertion**.
 A SAT assignment supplies a partial signal trace. Validation enables the

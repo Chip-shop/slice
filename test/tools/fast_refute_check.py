@@ -208,6 +208,65 @@ def check_depths(cases, out):
                 work, out / f"depth-{depth}-stock.log", expected_return=1 if depth == 3 else 0)
 
 
+def check_import_contract(cases, out):
+    from sby_fast_refute import (Model, atoms, conjunction, conjuncts, emit,
+                                 load_smtio, quoted, referenced_symbols)
+    SmtIo, SmtOpts = load_smtio()
+    source = (Path(cases[0]["work"]) / "prep/model/design_smt2.smt2").read_text()
+    model = Model(source, SmtIo(SmtOpts()))
+    comments = "\n".join(line for line in source.splitlines() if line.startswith(";"))
+    cell, child = next(iter(model.mods[model.top].cells.items()))
+    checks = []
+    for kind in "iuth":
+        name = quoted(model.top + "_" + kind)
+        form = model.defs[name]
+        arguments = ("state", "next_state") if kind == "t" else ("state",)
+        call = [quoted(child + "_" + kind),
+                *[[quoted(model.top + "_h " + cell), arg] for arg in arguments]]
+        terms = conjuncts(form[4])
+        assert call in terms
+        for mode in ("missing", "negative"):
+            changed = [term for term in terms if term != call]
+            if mode == "negative":
+                changed.append(["not", call])
+            replacement = [*form[:4], conjunction(changed)]
+            mutated = comments + "\n" + "\n".join(
+                emit(replacement if item[1] == name else item) for item in model.forms)
+            # These are malformed import-contract specimens, not new hardware.
+            try:
+                Model(mutated, SmtIo(SmtOpts()))
+            except ValueError as error:
+                assert "child predicates must be positive conjuncts" in str(error), error
+                checks.append(dict(predicate=kind, mutation=mode, rejected=True))
+            else:
+                raise AssertionError(f"Accepted unsupported {kind} hierarchy: {mode}")
+
+    class CountedSymbols(dict):
+        visits = 0
+        lookups = 0
+
+        def __iter__(self):
+            for key in super().__iter__():
+                self.visits += 1
+                yield key
+
+        def __contains__(self, key):
+            self.lookups += 1
+            return super().__contains__(key)
+
+    symbols = {form[1]: form for form in model.forms}
+    counted = CountedSymbols(symbols)
+    token_count = 0
+    for form in model.forms:
+        tokens = list(atoms(form[2:]))
+        token_count += len(tokens)
+        assert referenced_symbols(form[2:], counted) == {token for token in tokens if token in symbols}
+    assert counted.visits == 0 and counted.lookups == token_count
+    (out / "import-contract.json").write_text(json.dumps(
+        dict(rejections=checks, definitions=len(symbols), symbol_visits=counted.visits,
+             membership_lookups=counted.lookups), indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
@@ -268,7 +327,9 @@ def main():
         (out / "measurements.json").write_text(json.dumps(rows, indent=2) + "\n")
     check_unknown(cases, out)
     check_depths(cases, out)
-    print(f"PASS: {len(cases)} sourced cases, 3 UNKNOWN controls, 3 depth boundaries; measurements in {out}", flush=True)
+    check_import_contract(cases, out)
+    print(f"PASS: {len(cases)} sourced cases, 3 UNKNOWN controls, 3 depth boundaries, "
+          f"8 import rejections and dependency-scan check; measurements in {out}", flush=True)
 
 
 if __name__ == "__main__":

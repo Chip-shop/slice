@@ -95,17 +95,23 @@ def atoms(expr):
             yield node
 
 
+def referenced_symbols(expr, symbols):
+    # Iterating a complete symbol table for each expression makes model
+    # loading quadratic. Only visit tokens in this expression.
+    return {atom for atom in atoms(expr) if atom in symbols}
+
+
 class Definitions:
     """Send a definition and its dependencies only when a query uses it."""
     def __init__(self, forms, smt):
         self.forms = {form[1]: form for form in forms}
-        self.dependencies = {name: set(atoms(form[2:])).intersection(self.forms) - {name}
+        self.dependencies = {name: referenced_symbols(form[2:], self.forms) - {name}
                              for name, form in self.forms.items()}
         self.smt = smt
         self.loaded = set()
 
     def ensure(self, expr):
-        pending = [(name, False) for name in sorted(set(atoms(expr)).intersection(self.forms))]
+        pending = [(name, False) for name in sorted(referenced_symbols(expr, self.forms))]
         visiting = set()
         while pending:
             name, ready = pending.pop()
@@ -190,7 +196,15 @@ class Model:
                                 *[[quoted(mod + "_h " + cell), arg]
                                   for arg in expected_args]])
         calls = {emit(term) for term in child_calls}
-        terms = [term for term in conjuncts(form[4]) if emit(term) not in calls]
+        original_terms = conjuncts(form[4])
+        found = {emit(term) for term in original_terms}
+        missing = calls - found
+        if missing:
+            raise ValueError(
+                f"Unsupported hierarchy decomposition in {mod}_{kind}: "
+                "child predicates must be positive conjuncts; missing " +
+                ", ".join(sorted(missing)))
+        terms = [term for term in original_terms if emit(term) not in calls]
         self.local_cache[mod, kind] = terms
         return terms
 

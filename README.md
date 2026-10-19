@@ -94,6 +94,8 @@ development commands and initial checks are in
 The experimental [`fast_refute` engine](third_party/sby/FAST_REFUTE.md) adds
 single-property hierarchical BMC, candidate completion and context refinement.
 Small runnable examples are in `test/tools/fast_refute_unit.sby`.
+This is a mechanism prototype; the path to a dependable tool and its completion
+criteria are tracked in [`DEVELOPMENT.md`](third_party/sby/DEVELOPMENT.md).
 
 ## Licence and attribution
 
