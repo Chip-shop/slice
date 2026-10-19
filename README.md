@@ -86,6 +86,12 @@ the adapter reports it as unsupported. Ordinary properties and `make test`
 do not require it. Consumer evidence records the library version and Python
 extension hash.
 
+An editable SBY development copy is vendored under `third_party/sby`. Run
+`bash scripts/sby_dev.sh --version` to use it with the existing OSS CAD Suite;
+edits take effect directly, without installation. Its pinned upstream version,
+development commands and initial checks are in
+[`third_party/sby/PROVENANCE.md`](third_party/sby/PROVENANCE.md).
+
 ## Licence and attribution
 
 This project builds on **hw-cbmc/EBMC** and **CBMC** by Daniel Kroening and
@@ -95,6 +101,8 @@ copyright headers intact. Pinned upstream commits, the exact local patches, and
 their measured effect are recorded in
 [`third_party/hw-cbmc/PROVENANCE.md`](third_party/hw-cbmc/PROVENANCE.md).
 
-Original work in this repository is under the same BSD 3-clause licence — see
-[`LICENSE`](LICENSE) — so that the whole tree can be redistributed under one
-set of terms.
+The vendored **SymbiYosys (SBY)** source is under the ISC licence, with its
+original notices retained in [`third_party/sby/COPYING`](third_party/sby/COPYING).
+
+Original work in this repository is under the BSD 3-clause licence — see
+[`LICENSE`](LICENSE). Vendored components retain their respective licences.
