@@ -338,8 +338,12 @@ landing. The entire MCU remains available for completion and witness checks.
 Preparation: **32.72 s**, 968432 KiB maximum single-process RSS. The SMT file is
 90824559 bytes (86.6 MiB), with 1451 modules/instances including the wrapper,
 101747 declarations and 7561 constraint groups. All comparisons below use this
-same file, Z3 4.15.1, depth 5, a 30 s per-query limit and 180 s outer budget.
-These are **one run per configuration**, not medians or a general speedup claim.
+same file, Z3 4.15.1 and depth 5, with the time limits described below.
+Native runs use the 30 s limit per query/I/O operation. The installed SMTBMC
+maps its `--timeout 30` to Z3's process-wide `-T:30`, not a per-query limit;
+that distinct cap was not reached by the completed stock runs. All four use
+the same 180 s outer budget. These are **one run per configuration**, not
+medians or a general speedup claim.
 
 | Search | Native/driver process wall, excluding shared preparation | Result |
 | --- | ---: | --- |
@@ -378,3 +382,64 @@ costs as the next performance work. Scoped activation remains the default.
 M1 remains active; the complete PLENA root has not reached native search.
 After adding progress logs, all three Release CTest suites pass in 15.13 s;
 the transcript is `experiment/fast-refute-plena-20261019/regression.log`.
+
+## Authorized Coral NPU pilot (2026-10-19)
+
+After the PLENA frontend exception, the user requested Coral NPU. This pilot
+uses the existing complete `RvvCore` integer/VLEN128 netlist and the existing
+`rvvcore_published_vill_zeroes_vtype` assertion, all 49 ordinary environment
+assumptions and the initial-only active-low reset contract. Source RTL/specs
+are unchanged. Evidence and reproducible commands are in
+`experiment/fast-refute-coral-20261019/`; this is separate from the frozen
+campaign. The seed is `u_dut/frontend`, which drives the property's
+`config_state` and `config_state_valid` outputs.
+
+The unchanged product adapter requires two-space property-label indentation.
+A generated source copy adapts only those label lines and routes the source's
+initial-only reset through the existing `premise:` channel. Ordinary property
+statements compare byte for byte after label-indent normalization, and the
+compiled wrapper's 49 assumption labels match the source. Reset is encoded as
+`veval_started || !rstn`, with `veval_started` initially false and true after
+the first edge. The direct source-layout refusal is retained under `wrapper/`;
+the successful preparation is under `wrapper-normalized/`. No Python source
+was changed or added.
+
+Canonical SBY `smt2_nomem` preparation succeeds in **105.66 s**, with
+3103652 KiB maximum single-process RSS. It emits **75522710 bytes (72.0 MiB)**
+of SMT: 1303 modules/instances including the wrapper, 141615 declarations,
+8294 native constraint groups. Final Yosys hierarchy statistics are 69426
+cells and 1538132 wire bits. Input and model SHA-256 checks pass.
+
+One sample per search, same SMT/Z3 4.15.1/depth 5, 60 s solver query limits and
+300 s outer budgets; native additionally applies a 60 s host I/O deadline:
+
+| Search | Process wall, excluding shared preparation | Result |
+| --- | ---: | --- |
+| Stock SMTBMC, `--smt2-option :timeout=60000` | 99.94 s | solver returns unknown at frame 1 |
+| Native core, scoped | 88.10 s | unknown at frame 1 after one refinement |
+| Native core, assumptions | 86.99 s | unknown at frame 1 after one refinement |
+
+These are times to an inconclusive result, not a speedup or a depth-5
+bounded-clean result. Both native runs establish only frame 0 as bounded
+clean, publish no trace, and confirm solver cleanup. No fresh witness check
+or stock witness replay is claimed. Native direct mode was not run in this
+pilot. The completed runs are sequential; there are no repetition statistics.
+
+Scoped search starts with 49/8294 groups. Frame 0 is UNSAT (5.20 ms), frame 1
+has a local SAT candidate (40.65 ms), and full-context completion rejects it
+(77.36 ms). The core restores four groups, bringing the active set to 53;
+the next local frame-1 query hits the host deadline. Assumptions mode follows
+the same refinement pattern: 22.51 ms, 60.66 ms and 2564.78 ms for those three
+completed checks. These query timings exclude earlier model submission and
+projection extraction. The loaded declaration count grows from 6535 at the
+first candidate to 98919 after completion. This exercises depth and context
+growth on a large model, while identifying context submission and the query
+after refinement as costs to investigate; it does not establish their cause.
+
+The initial stock `--timeout 60` probe hit Z3's process-wide limit in 60.09 s
+and is retained as `stock.*`, outside the table. An option-format probe lacking
+the leading colon produced a solver syntax error and is retained separately
+under `stock-invalid-option/`. The table uses the corrected
+`run-stock-query.sh`; its leading colon is required by this installed driver.
+`summary.json` links the measured results and exclusions. Scoped activation
+remains the default and M1 remains active.
