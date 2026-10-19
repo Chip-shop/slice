@@ -279,6 +279,54 @@ timeout. The initial default-memory-map probe is feasibility evidence only.
 The historical 602.51 s root replay also timed out in frontend processing, so
 neither timeout is a solver-speed baseline.
 
+The user then extended the full-root frontend budget. Replaying the saved base
+RTLIL with an additional 1800 s limit terminated after **110.50 s** with SIGABRT
+in `formalff -setundef -clk2ff -ff2anyinit -hierarchy`:
+`std::out_of_range: dict::at()`. Peak single-process RSS was 4624156 KiB.
+This time excludes the original approximately 190 s base generation. A separate
+canonical SBY `make_model smt2_nomem` control, with no early `memory_map`, also
+failed in the preparation-stage FORMALFF pass: **164.79 s** from the original
+inputs, 4847264 KiB peak RSS, SBY exit 16 / Yosys SIGABRT. Its 1500 s budget was
+not exhausted, and it had not reached `memory_map -formal`. Both runs retain
+the same property, wrapper and all 24 source assumptions. Neither emitted SMT
+or started a solver. Evidence is in `full-extended/` and `full-formal-map/`
+under the pilot directory.
+
+The retained base RTLIL files quantify the expansion before the failing pass:
+
+| Stored RTLIL contents | Before explicit memory mapping | After early default memory mapping |
+| --- | ---: | ---: |
+| File bytes | 55283546 (52.7 MiB) | 768720378 (733.1 MiB) |
+| Module definitions | 3909 | 3909 |
+| Cells, including hierarchy instances | 163363 | 2102472 |
+| Wire bits | 1149741 | 6474499 |
+| `$mem_v2` cells | 38 | 0 |
+
+These are sums over stored module definitions, not recursively expanded
+hierarchy totals; the earlier 159455-cell Yosys statistic excludes the 3908
+hierarchy instance cells. After mapping, 1079255 cells are `$and` and 921690
+are `$mux`. The matrix SRAM's 32 `subsram` modules account for 1800288 cells,
+85.6% of the stored total. This explains the representation expansion without
+establishing the cause of the frontend exception. An isolated C++ exception
+trace over the smaller checkpoint reproduces the exception in
+`PropagateWorker::PropagateWorker`, during hierarchical clock propagation
+(38.29 s, 437412 KiB peak RSS); it is diagnostic evidence, not a model export
+or solver result. Installed Yosys remains 0.53+81, commit `c21cd300a`.
+
+A separate diagnostic plugin built from that exact FORMALFF source adds only
+a missing-port check and a distinct pass name. It stops at the `fp_casting`
+instance below
+`plena.vector_machine_init.element_unit.parallel_vec_alu[0].vec_alu_inst.scalar_fp_reciprocal_init.fp_cp_reciprocal_inst`:
+the propagated `clk` port is absent. The unchanged chip netlist at
+`benchmark/PLENA_full/netlist/design.v:667252` connects only `data_in` and
+`data_out`; the child declared at line 677490 contains clocked registers.
+The matching omission survives into the base RTLIL. This identifies the
+trigger of the exception without selecting semantics for the missing clock.
+The plugin stops with an explicit error; it does not bypass the check, produce
+a model, or modify installed Yosys. Its source, exact diff and measured trace
+(37.60 s) are in `full-formal-map/diagnostic/`. Before measuring full-root SMT
+or solver costs, the frontend needs a defined handling of this existing input.
+
 The completed comparison uses `PLENA_mcu`'s existing `mcu_spec.mcu_result_held`
 boundary property and all six source assumptions. Every one of its 1450 module bodies
 and port lists matches the elaborated full-chip netlist; only the extracted
