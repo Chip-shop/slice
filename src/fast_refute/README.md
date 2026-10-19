@@ -416,19 +416,30 @@ One sample per search, same SMT/Z3 4.15.1/depth 5, 60 s solver query limits and
 | Search | Process wall, excluding shared preparation | Result |
 | --- | ---: | --- |
 | Stock SMTBMC, `--smt2-option :timeout=60000` | 99.94 s | solver returns unknown at frame 1 |
+| Native direct, scoped (all 8294 groups from the start) | 87.47 s | unknown at frame 1, no refinement |
 | Native core, scoped | 88.10 s | unknown at frame 1 after one refinement |
 | Native core, assumptions | 86.99 s | unknown at frame 1 after one refinement |
 
 These are times to an inconclusive result, not a speedup or a depth-5
-bounded-clean result. Both native runs establish only frame 0 as bounded
+bounded-clean result. All three native runs establish only frame 0 as bounded
 clean, publish no trace, and confirm solver cleanup. No fresh witness check
-or stock witness replay is claimed. Native direct mode was not run in this
-pilot. The completed runs are sequential; there are no repetition statistics.
+or stock witness replay is claimed. The completed runs are sequential;
+there are no repetition statistics.
+
+The direct control enables all 8294 groups before its first query, with no
+candidate projection pinned. Frame 0 is UNSAT in 13.45 ms; the frame-1 query
+hits the 60 s host I/O deadline. Peak single-process RSS is 1855092 KiB.
+This uses the native guarded encoding, not stock SMTBMC's encoding. Its
+failure to complete shows that the timeout also occurs without refinement;
+it does not isolate the cause of the difficult query.
 
 Scoped search starts with 49/8294 groups. Frame 0 is UNSAT (5.20 ms), frame 1
 has a local SAT candidate (40.65 ms), and full-context completion rejects it
-(77.36 ms). The core restores four groups, bringing the active set to 53;
-the next local frame-1 query hits the host deadline. Assumptions mode follows
+(77.36 ms). Completion pins that candidate's boundary projection: UNSAT
+rejects only that candidate, not every counterexample at frame 1. It is a
+different query from unconstrained full-model BMC. The core restores four
+groups, bringing the active set to 53; the next local frame-1 query hits the
+host deadline. Assumptions mode follows
 the same refinement pattern: 22.51 ms, 60.66 ms and 2564.78 ms for those three
 completed checks. These query timings exclude earlier model submission and
 projection extraction. The loaded declaration count grows from 6535 at the
