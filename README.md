@@ -91,11 +91,15 @@ An editable SBY development copy is vendored under `third_party/sby`. Run
 edits take effect directly, without installation. Its pinned upstream version,
 development commands and initial checks are in
 [`third_party/sby/PROVENANCE.md`](third_party/sby/PROVENANCE.md).
-The experimental [`fast_refute` engine](third_party/sby/FAST_REFUTE.md) adds
-single-property hierarchical BMC, candidate completion and context refinement.
-Small runnable examples are in `test/tools/fast_refute_unit.sby`.
-This is a mechanism prototype; the path to a dependable tool and its completion
-criteria are tracked in [`DEVELOPMENT.md`](third_party/sby/DEVELOPMENT.md).
+The new [C++ fast-refute kernel](src/fast_refute/README.md) implements
+single-property hierarchical BMC, candidate completion, context refinement and
+fresh-session witness checking. It builds independently of EBMC and consumes
+the hierarchical SMT model prepared by SBY/Yosys. Native examples are in
+`test/fast_refute/accumulator.sby`. The older
+[`fast_refute` SBY engine](third_party/sby/FAST_REFUTE.md) remains the Python
+mechanism prototype; that engine name does not invoke the C++ executable.
+M1 is active. The path to a dependable tool and its completion criteria are
+tracked in [`DEVELOPMENT.md`](third_party/sby/DEVELOPMENT.md).
 
 ## Licence and attribution
 

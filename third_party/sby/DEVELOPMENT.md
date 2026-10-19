@@ -10,6 +10,11 @@ repetitions. They establish useful baseline behavior, not broad semantic
 coverage, scaling, or production reliability. Preserve this baseline for
 comparison while building the stages below.
 
+The user authorized M1 and then required that new development not use Python.
+The [native C++17 kernel](../../src/fast_refute/README.md) now implements the
+bounded loop and its tests. SBY/Yosys remain the model-preparation tools. The
+older Python engine is retained for comparison, without new Python development.
+
 ## Initial product scope
 
 Start with a dependable single-clock safety checker. A task identifies the
@@ -40,7 +45,7 @@ prototype has been declared complete. Stage boundaries can change with measured
 evidence; changes to the source property/assumption semantics require an explicit
 decision, not a heuristic workaround.
 
-## Immediate M1 review
+## Initial M1 review of the Python prototype
 
 The first review found concrete reasons not to call the prototype mature:
 
@@ -53,12 +58,12 @@ The first review found concrete reasons not to call the prototype mature:
   was accepted for each of `_i`, `_u`, `_t`, `_h`. Adding a child's local
   constraints unconditionally in such a format is not a justified partition.
   Unsupported structures must be rejected before querying.
-- **Solver ownership is still borrowed from a process-oriented script helper.**
+- **Solver ownership was borrowed from a process-oriented script helper.**
   `smtio` installs global signal/exception handlers. Construction failures,
   broken pipes, cancellation and abnormal solver exit need dedicated execution
   tests and clear ownership. The three existing UNKNOWN controls inject a
   status; they do not test real process failure or cleanup.
-- **Runtime validation shares machinery with the search.** The current
+- **Runtime validation shared machinery with the search.** The prototype's
   independent SMTBMC checks are development checks of four source-interface
   witnesses, not a general witness-verification subsystem. Memory state and
   alternate clock semantics are not covered by those checks.
@@ -75,9 +80,63 @@ returns the same symbols using 950 token lookups and zero dictionary-key scans
 on the 116-definition export. Evidence is under
 `experiment/fast-refute-20261019/maturity-review/checked/`.
 
-This does not close M1 or establish an end-to-end speedup. Next work starts with
-solver ownership and semantic coverage, with model/import contracts extended
-when those cases require it.
+This review did not close M1 or establish an end-to-end speedup. Its next work
+items were solver ownership and semantic coverage.
+
+## Native M1 baseline
+
+The C++ implementation separates checked SMT import, partition construction,
+solver sessions, search and witness/result handling. It accepts a single
+elaborated Boolean/bit-vector safety assertion in a hierarchical Yosys export.
+An owned incremental Z3/cvc5 process serves the search; candidate completion
+and context restoration preserve the original assertion and environment.
+Unsupported import structures fail before search. The source property and
+existing RTL remain unchanged.
+
+Real subprocess tests now cover startup failures, broken/blocked pipes,
+malformed responses, UNKNOWN, cancellation, abnormal exit and cleanup of a
+stubborn descendant in a different process group. Host deadlines also apply to
+protocol I/O. A source refutation requires a fresh-session witness check using
+the original aggregate predicates, without partition guards or lazy loading.
+It still shares the native model parser; development replays through stock
+SMTBMC add an independent checking path over the same Yosys model, not a second
+RTL frontend. EBMC is not part of the native chain yet.
+
+Measured on sourced unit corpora in Debug and Release:
+
+- 20 syntax/process-session checks and 12 CLI fault paths pass, with no live or
+  retained solver children after those fault tests.
+- 11 tasks under six configurations give 66 native runs agreeing with stock
+  SBY, including both solvers and multi-round refinement. Initial/transition
+  partition equivalence holds for all 11 models.
+- Six source-interface witnesses replay in stock SMTBMC; 12 malformed or
+  contradictory witnesses are rejected by native witness checking.
+- 15 state/assumption checks cover initialization, unconstrained registers,
+  reset, hold and SBY `assume_early` timing. Three BMC depth boundaries agree.
+- 13 malformed/unsupported imports are rejected; cancellation during import
+  is exercised. One task checks a property below the root.
+
+The task set extends nine small cases with assumption-timing and nested-monitor
+variants. Counts of configurations are not counts of different hardware shapes.
+The [native guide](../../src/fast_refute/README.md) records build/run commands,
+result semantics, evidence locations and limits.
+
+Multi-round tests exposed Z3 named-label reuse and cvc5 guard overloading with
+global declarations. The corrected implementation loads definitions outside
+query scopes, uses scoped declarations and assigns unique labels to each query.
+An assumption-timing test also exposed an incorrect test expectation: SBY
+defaults to `assume_early on`. The test now checks that behavior and a separate
+`off` task, without changing the property. Both findings are retained as
+regressions. Sanitizer validation remains unavailable in this environment
+because the GCC ASan runtime is missing.
+
+M1 remains active. Its next work is broader sourced semantic coverage,
+particularly signed/width-dependent expressions and parameterized instances,
+plus review of the declared import/witness contract. Arrays, additional clock
+semantics and liveness remain outside the initial supported scope. Full `.sby`
+task integration, property selection and automatic boundary selection are M2;
+the old engine entry must not be mistaken for the new native driver. No mature
+release or end-to-end performance improvement is claimed.
 
 ## Architecture to establish during implementation
 

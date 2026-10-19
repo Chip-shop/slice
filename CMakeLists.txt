@@ -187,6 +187,7 @@ target_include_directories(field_query_probe PRIVATE ${VEVAL_SRC})
 
 # --- tests ------------------------------------------------------------------
 enable_testing()
+add_subdirectory(src/fast_refute)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(NOT Python3_Interpreter_FOUND)
     message(STATUS "Python3 not found: native targets remain buildable; Python tests will report the missing dependency")

@@ -1,6 +1,9 @@
 # Experimental fast-refute engine
 
-Status: mechanism prototype. The long-term objective and staged completion
+Status: historical Python mechanism prototype. New development is in the
+[C++ bounded kernel](../../src/fast_refute/README.md), following the user's
+no-Python instruction. The `[engines] fast_refute` entry documented here still
+selects the old implementation. The long-term objective and staged completion
 criteria are in [DEVELOPMENT.md](DEVELOPMENT.md); the small-case results below
 do not establish tool maturity.
 

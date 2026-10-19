@@ -1,0 +1,26 @@
+[tasks]
+prepare_clear prepare clear
+prepare_stream prepare stream
+stock_clear stock clear
+stock_stream stock stream
+
+[options]
+prepare: mode prep
+prepare: make_model smt2
+stock: mode bmc
+stock: depth 8
+stock_stream: expect fail
+timeout 30
+
+[engines]
+stock: smtbmc z3
+
+[script]
+read_verilog -formal sby_unit_design.v
+clear: read_verilog -formal -sv fast_refute_unit.sv
+stream: read_verilog -formal -sv -D STREAM fast_refute_unit.sv
+prep -top fast_refute_unit
+
+[files]
+test/tools/sby_unit_design.v
+test/tools/fast_refute_unit.sv
