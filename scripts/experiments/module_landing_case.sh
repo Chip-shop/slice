@@ -2,8 +2,8 @@
 # Prepare and check one archived ConsFlow landing without changing its property.
 # Invoke through run_bounded_fm.sh so preparation and solving share one budget.
 set -euo pipefail
-if (( $# < 4 || $# > 5 )); then
-    echo "usage: module_landing_case.sh JOB_JSON PRODUCT_DIRECTORY CASE_DIRECTORY DEPTH [bmc|prove]" >&2
+if (( $# < 4 || $# > 6 )); then
+    echo "usage: module_landing_case.sh JOB_JSON PRODUCT_DIRECTORY CASE_DIRECTORY DEPTH [bmc|prove] [EXTRA_SMTC]" >&2
     exit 2
 fi
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -16,6 +16,11 @@ case "$mode" in
     bmc|prove) ;;
     *) echo "mode must be bmc or prove" >&2; exit 2 ;;
 esac
+extra_smtc=
+if (( $# == 6 )); then
+    [[ "$mode" == prove ]] || { echo "EXTRA_SMTC requires prove mode" >&2; exit 2; }
+    extra_smtc=$(realpath -- "$6")
+fi
 case "$out/" in
     "$root/experiment/"*) ;;
     *) echo "case directory must be under experiment/" >&2; exit 2 ;;
@@ -23,6 +28,11 @@ esac
 [[ "$depth" =~ ^[1-9][0-9]*$ ]] || exit 2
 mkdir -p -- "$out"
 [[ ! -e "$out/request.json" ]] || { echo "case already exists" >&2; exit 2; }
+extra_hash=
+if [[ -n "$extra_smtc" ]]; then
+    cp -- "$extra_smtc" "$out/extra.smtc"
+    extra_hash=$(sha256sum "$out/extra.smtc" | cut -d ' ' -f 1)
+fi
 cp -- "$job" "$out/job.json"
 product_name=$(jq -r '.inputs[] | select(.role == "product") | .path | split("/")[-1]' "$job")
 product="$products/$product_name"
@@ -55,9 +65,14 @@ read_design=$(jq -r --arg design "$design" '.observations.design // $design' "$o
 top=$(jq -r '.target.top' "$job")
 options=$'mode prep\nmake_model smt2_nomem'
 engine=
+extra_file=
 if [[ "$mode" == prove ]]; then
     options=$(printf 'mode prove\ndepth %s' "$depth")
     engine='smtbmc --nomem z3 -- --noincr --smt2-option :timeout=120000'
+    if [[ -n "$extra_smtc" ]]; then
+        options+=$'\nsmtc extra.smtc'
+        extra_file="extra.smtc $out/extra.smtc"
+    fi
 fi
 cat > "$out/landing.sby" <<EOF
 [options]
@@ -75,6 +90,7 @@ prep -top $top
 [files]
 design.v $read_design
 top.v $out/wrapper/top.v
+$extra_file
 EOF
 if [[ "$mode" == prove ]]; then
     proof_exit=0
@@ -89,12 +105,14 @@ if [[ "$mode" == prove ]]; then
         rg -q 'Status: passed' "$out/proof/engine_0/logfile_basecase.txt" &&
         rg -q 'Status: passed' "$out/proof/engine_0/logfile_induction.txt"; then
         verdict=proved
+        if [[ -n "$extra_smtc" ]]; then verdict=conditional-proved; fi
     fi
     jq -n --arg verdict "$verdict" --arg status "$sby_status" \
+        --arg extra_hash "$extra_hash" \
         --argjson exit_code "$proof_exit" --argjson depth "$depth" \
         '{verdict:$verdict, sby_status:$status, exit_code:$exit_code,
           mode:"prove", depth_budget:$depth, solver:"z3", incremental:false,
-          query_timeout_ms:120000}' > "$out/summary.json"
+          query_timeout_ms:120000, extra_smtc_sha256:$extra_hash}' > "$out/summary.json"
     printf '%s finished\n' "$(date -Is)" >> "$out/phases.log"
     exit "$proof_exit"
 fi
