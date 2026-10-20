@@ -2,8 +2,8 @@
 # Prepare and check one archived ConsFlow landing without changing its property.
 # Invoke through run_bounded_fm.sh so preparation and solving share one budget.
 set -euo pipefail
-if (( $# != 4 )); then
-    echo "usage: module_landing_case.sh JOB_JSON PRODUCT_DIRECTORY CASE_DIRECTORY DEPTH" >&2
+if (( $# < 4 || $# > 5 )); then
+    echo "usage: module_landing_case.sh JOB_JSON PRODUCT_DIRECTORY CASE_DIRECTORY DEPTH [bmc|prove]" >&2
     exit 2
 fi
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -11,6 +11,11 @@ job=$(realpath -- "$1")
 products=$(realpath -- "$2")
 out=$(realpath -m -- "$3")
 depth=$4
+mode=${5:-bmc}
+case "$mode" in
+    bmc|prove) ;;
+    *) echo "mode must be bmc or prove" >&2; exit 2 ;;
+esac
 case "$out/" in
     "$root/experiment/"*) ;;
     *) echo "case directory must be under experiment/" >&2; exit 2 ;;
@@ -48,13 +53,19 @@ jq -e --arg property_label "$label" '.wrapper.asserts == [$property_label]' "$ou
     > "$out/wrapper-check.log"
 read_design=$(jq -r --arg design "$design" '.observations.design // $design' "$out/wrapper/cell.json")
 top=$(jq -r '.target.top' "$job")
+options=$'mode prep\nmake_model smt2_nomem'
+engine=
+if [[ "$mode" == prove ]]; then
+    options=$(printf 'mode prove\ndepth %s' "$depth")
+    engine='smtbmc --nomem z3 -- --noincr --smt2-option :timeout=120000'
+fi
 cat > "$out/landing.sby" <<EOF
 [options]
-mode prep
-make_model smt2_nomem
+$options
 timeout 1180
 
 [engines]
+$engine
 
 [script]
 read_verilog -sv -formal -noautowire design.v
@@ -65,6 +76,28 @@ prep -top $top
 design.v $read_design
 top.v $out/wrapper/top.v
 EOF
+if [[ "$mode" == prove ]]; then
+    proof_exit=0
+    phase proof "$root/scripts/sby_dev.sh" -d "$out/proof" "$out/landing.sby" || proof_exit=$?
+    model="$out/proof/model/design_smt2_nomem.smt2"
+    if [[ -f "$model" ]]; then sha256sum "$model" > "$out/model.sha256"; fi
+    sby_status=$(awk 'NR == 1 {print $1}' "$out/proof/status" 2>/dev/null || true)
+    verdict=unknown
+    # Require both proof obligations, not a BMC PASS or an induction trace alone.
+    if [[ "$proof_exit" == 0 && "$sby_status" == PASS ]] &&
+        rg -q 'successful proof by k-induction' "$out/proof/logfile.txt" &&
+        rg -q 'Status: passed' "$out/proof/engine_0/logfile_basecase.txt" &&
+        rg -q 'Status: passed' "$out/proof/engine_0/logfile_induction.txt"; then
+        verdict=proved
+    fi
+    jq -n --arg verdict "$verdict" --arg status "$sby_status" \
+        --argjson exit_code "$proof_exit" --argjson depth "$depth" \
+        '{verdict:$verdict, sby_status:$status, exit_code:$exit_code,
+          mode:"prove", depth_budget:$depth, solver:"z3", incremental:false,
+          query_timeout_ms:120000}' > "$out/summary.json"
+    printf '%s finished\n' "$(date -Is)" >> "$out/phases.log"
+    exit "$proof_exit"
+fi
 phase prep "$root/scripts/sby_dev.sh" -d "$out/prep" "$out/landing.sby"
 model="$out/prep/model/design_smt2_nomem.smt2"
 sha256sum "$model" > "$out/model.sha256"
