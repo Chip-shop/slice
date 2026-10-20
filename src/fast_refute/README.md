@@ -839,3 +839,100 @@ combinational property, so this
 single-run comparison does not establish a stopping budget for difficult
 sequential properties. These proofs use the existing SBY backend. The C++
 kernel remains a bounded checker, and M1/M2 are not completed by this study.
+
+## Using the decode proof as a RvvCore lemma (2026-10-20)
+
+This experiment retains the original RvvCore assertion, all 49 ordinary
+environment assumptions and initial reset, and supplies the independently
+proved decode property as one additional assumption. Evidence is under
+`experiment/decode-lemma-coral-20261020/`.
+
+`decode_lemma_case.sh` is deliberately specific to this Coral property. Before
+using the lemma it checks the local basecase/induction proof receipts, absence
+of local assumptions and external proof constraints, source/model/wrapper
+hashes, the two observation bindings and the unchanged assertion expression.
+The mapped local and root properties are the same proposition in this case.
+The local proof is independent of the new conditional root check.
+
+The added SMTC file is:
+
+```text
+always
+assume (or (not [veval_observe_1]) [veval_observe_0])
+```
+
+Here the two observations are the original `lcmd_valid` and `inst_valid`
+signals. SMTBMC applies an `always` constraint in both basecase and induction.
+No assertion is converted to an assumption or removed. Supplying this file
+externally permits comparison on an identical SMT model. The fresh experiment
+also regenerates the wrapper and model and requires byte identity before
+composing proof results.
+
+```bash
+bash scripts/experiments/run_bounded_fm.sh "$case/resource" \
+  bash scripts/experiments/decode_lemma_case.sh \
+  "$decode_proof_case" "$root_proof_case" "$case" cached
+
+# Use another fresh case directory for the full preparation + proof experiment.
+bash scripts/experiments/run_bounded_fm.sh "$fresh_case/resource" \
+  bash scripts/experiments/decode_lemma_case.sh \
+  "$decode_proof_case" "$root_proof_case" "$fresh_case" fresh
+```
+
+The existing experiment helpers accept an optional external SMTC file.
+With one present, their experimental result is `conditional-proved` only
+when both unbounded proof obligations pass. The property-specific driver
+records `root_verdict: conditional-proved` and a composed `verdict: proved`,
+with a dependency on the independent decode proof and its checked bindings.
+This is receipt validation and composition for this case, not a general
+proof-term checker or a new native C++ proof algorithm.
+
+Both lemma-assisted root checks pass basecase and induction, with induction
+succeeding at step 2. Configuration remains Z3 `--noincr`, depth 2, presat and
+120-second per-query timeout. The comparison reuses the preceding no-lemma
+controls; each entry is a single run:
+
+| Root workflow | Without lemma | With lemma | Lemma-run aggregate peak |
+| --- | ---: | ---: | ---: |
+| Cached identical SMT model, fresh solver processes | 248.299 s | 246.719 s | 1.489 GB |
+| Full wrapper/model preparation and proof | 389.385 s | 391.446 s | 4.636 GB |
+
+The independent decode proof is reused, so its cost is not included in these
+root checks. Its preceding fresh/cached times were 25.701/0.836 seconds.
+
+In the cached lemma check, basecase takes 246.46 s and induction 48.46 s,
+running concurrently. The basecase log attributes approximately 71/76 seconds
+to the two assumption-consistency phases and 49/50 seconds to the two
+assertion-check phases. The fresh experiment takes 25.41 s for its wrapper,
+approximately 116 s for Yosys model preparation, and approximately 248/45 s
+for the overlapping basecase/induction obligations. The fresh wrapper and
+SMT model are byte-identical to the original root control. These are whole
+phase durations, including solver/model handling, not isolated solver search
+times.
+
+The installed SMT interface's `--noincr` path reopens the solver and resends
+the cached SMT statements at every query. The unchanged full model and
+environment checks remain part of this experiment even though the root
+assertion follows immediately from the added lemma. Neither single-run
+comparison shows a substantial reduction; this does not establish a universal
+claim about the usefulness of proven lemmas in other configurations.
+
+A small compatibility check reruns the unchanged decode model with no extra
+SMTC file: both obligations pass in 0.819415 s and retain the ordinary
+`proved` result with an empty constraint hash. All three invocations use the
+aggregate 64 GB cap, zero swap, 1190-second runtime and 5-second stop grace.
+The maximum whole-task duration is 391.446261 s; maximum aggregate peak is
+4,636,188,672 bytes. Every cgroup is gone and the experiment lock is free.
+Shell syntax, source/dependency/model hashes, byte-identity and diff checks
+pass. `results.json`, `resource-audit.json`, `summary.json` and
+`validation.txt` consolidate the evidence. `source-revisions.json` records
+the added fresh-model identity guard between the two runs; solver helpers,
+options and the lemma are unchanged across them.
+
+For this exact mapped property, the independent local proof and checked
+transport contract already justify the boundary result. A useful next
+scheduling experiment would reuse that evidence directly and omit the full
+root proof. This study implements the conditional-root experiment, not that
+scheduler. A different root property would still require its own proof under
+the valid lemma and original environment. The C++ kernel remains bounded;
+M1/M2 remain incomplete.
