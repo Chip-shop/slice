@@ -22,6 +22,11 @@ entry still invokes the Python mechanism prototype; it does not select this
 executable. Use the two commands below for the native path. Integration into a
 complete model/property task workflow belongs to M2.
 
+The module-landing study below also checks **actual isolated ConsFlow products**.
+Those experiments use `--seed . --strategy direct` on each product's complete
+module model; they do not equate a manual partial-SMT seed with a transported
+property landing.
+
 ## Build and run
 
 From the repository root, with a C++17 compiler, CMake 3.16+, GNU/Linux and the
@@ -608,3 +613,142 @@ Both scoped and assumptions activation remain covered; qfufbv is tested with
 scoped Z3 in direct and refined search. Separate SMT transcript files also
 replay with unmodified Z3. Exact results and traces are in
 `experiment/fast-refute-coral-20261019/query-study/summary.json`. M1 remains active.
+
+## Actual ConsFlow module landings (2026-10-20)
+
+This exploratory Coral study uses the archived full-profile ConsFlow products
+and their job identities from `isca-20261011-01`, copied read-only into
+`experiment/module-boundary-coral-20261020/inputs/`. Original RTL and source
+properties are unchanged; SHA256 checks bind each landing to its archived job.
+The elaborated module types come from the original chip netlist. Descendants
+are implementation inside that module, not additional invented landing choices.
+
+`rvvcore_published_vill_zeroes_vtype` has two certified product landings:
+`RvvCore` and `frontend`. `rvvcore_decode_lcmd_needs_inst` has five: `RvvCore`,
+`backend`, `u_decode_de1`, `DECODE_UNIT[0].u_decode_unit`, and `u_ari_decode`.
+The study measures these existing choices. It neither requires the smallest
+landing nor adds an intermediate full-completion level.
+
+New orchestration is shell/jq. The existing Python SBY adapter runs unchanged
+to prepare the selected monitor; the checker remains C++. Each command runs
+sequentially through `scripts/experiments/run_bounded_fm.sh`, in a dedicated
+systemd user cgroup with **64,000,000,000 bytes aggregate memory**, no swap,
+1190 seconds runtime and 5 seconds termination grace. Memory accounting covers
+descendants and page cache, not just a solver's RSS. Receipts retain actual
+limits, aggregate peak, process status, elapsed time and confirmed cleanup.
+This helper requires the local systemd user manager and cgroup memory controller.
+Its global experiment lock prevents these FM jobs from overlapping.
+
+The complete local-module check is reproducible as:
+
+```bash
+# Use a fresh case directory and the archived job/product recorded in its receipt.
+bash scripts/experiments/run_bounded_fm.sh "$case/resource" \
+  bash scripts/experiments/module_landing_case.sh "$job" "$products" "$case" 5
+```
+
+The case driver checks input hashes, prepares exactly one assertion with all
+transported assumptions and derived premises, retains hierarchy in SBY's
+`smt2_nomem` export, and runs native direct/scoped Z3 with `qfufbv` and a
+120-second per-query limit. Preparation and search share the outer case budget.
+Paths to the existing local compiler/plugin builds are explicit in this
+Coral-specific experimental driver; it is not a general installed workflow.
+
+For a local counterexample, `project_landing_trace.sh` exports either all module
+interface ports or an explicitly selected property-signal projection into SMTC.
+It checks that the native local witness was verified and that every requested
+port has concrete values of the declared width. The current exporter accepts
+simple instance/port names; it is not a general hierarchy-mapping implementation.
+Original-model completion uses the cached, unchanged source-property model from
+the preceding Coral pilot, including all 49 source assumptions and initial-only
+reset. A fresh SMTBMC `--check-witness` run checks the completed Yosys witness.
+This uses the original full model directly, without another module landing.
+
+The checked `frontend` result has 29 groups, 1849 SMT definitions and a
+460,694-byte SMT file. Its 48 ordinary assumptions are exactly the root's set
+minus the unrelated LSU writeback-disjoint assumption; initial reset and the
+certified `queue_capacity_i <= 8` premise are also retained. Native search,
+confirmation and fresh local witness checking take **0.231 s**, failing at
+frame 1. This is a local verdict until original-model completion succeeds.
+
+Both actual product landings use the same native options:
+
+| Landing for `vill_zeroes_vtype` | SMT groups | Wrapper + Yosys preparation | Native search + local witness checks | Total case time | Aggregate peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `RvvCore` | 8292 | 224.08 s | 172.834 s | 397.16 s | 4.631 GB |
+| `frontend` | 29 | 17.20 s | 0.231 s | 17.54 s | 3.213 GB |
+
+Both refute at frame 1. The root has 156933 SMT definitions and a
+79,022,933-byte SMT file. Root preparation includes an avoidable 32.18-second
+observation pass: the unchanged adapter produces **zero** selected observation
+mappings but still processes and rewrites the design. The subsequent Yosys
+preparation takes 191.81 s. This overhead must not be attributed to solver
+difficulty or module size alone.
+
+Two projections of that same locally checked trace give different outcomes:
+
+| Projection into the original model | Outcome | Wall time | Aggregate peak |
+| --- | --- | ---: | ---: |
+| All 23 interface ports, both frames | Infeasible at frame 0 (`PREUNSAT`) | 36.62 s | 0.746 GB |
+| `rstn`, `config_state_valid`, `config_state`, both frames | Original assertion refuted at frame 1; full VCD/YW exported | 223.92 s | 1.626 GB |
+| Fresh original-model YW replay with `--check-witness` | Witness valid (`PASSED`) | 100.37 s | 1.511 GB |
+
+The completed source trace has reset 0 -> 1, valid=1 and
+`config_state=0x20000004` at frame 1. The smaller projection guides a newly
+completed global trace; it does **not** realize the rejected 23-port assignment.
+No original constraint is relaxed. `PREUNSAT` rejects that assignment, not the
+property; witness-check `PASSED` validates a counterexample, not the assertion.
+The completion timings include assumption checks at both frames and repeated
+model loading under stock `--noincr`, so they are not native completion timings.
+
+The second property, `lcmd_needs_inst`, gives a useful comparison of larger and
+smaller legal module landings:
+
+| Landing | SMT groups | Wrapper + Yosys preparation | Native depth-5 check | Total case time | Aggregate peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `RvvCore` | 8302 | 237.53 s | 48.506 s | 286.21 s | 7.452 GB |
+| `backend` | 8221 | 261.91 s | 78.701 s | 340.80 s | 5.269 GB |
+| `u_decode_de1` | 34 | 35.26 s | 0.447 s | 35.81 s | 3.932 GB |
+| `DECODE_UNIT[0].u_decode_unit` | 16 | 32.02 s | 0.240 s | 32.36 s | 3.932 GB |
+| `u_ari_decode` | 4 | 23.08 s | 0.121 s | 23.30 s | 3.213 GB |
+
+All listed checks are bounded-clean at frames 0 through 4. Root retains 49
+ordinary premises and initial reset; backend retains three ordinary premises
+and initial reset; the three smaller landings have no
+assumptions, reset contract or derived premises. The large observed cost drop
+occurs at backend -> decode. Decode already finishes its native check in less
+than half a second; further descent saves fractions of a second in the checker
+and several seconds in preparation. This supports investigating a stopping
+budget for a tractable landing, while accounting for preparation and full
+counterexample validation. It does not establish a universal stopping threshold
+or show that the smallest module has no value.
+
+In this single-run comparison root is faster than backend despite being larger.
+The environments and encodings differ by legal landing, and timing variation
+has not been measured. Do not infer a monotone cost curve or attribute that
+difference to a particular solver mechanism.
+
+Stock SMTBMC with `--noincr --presat -t 5` independently checks all five frames
+of the three small models, including assumption satisfiability at each frame.
+All three return PASSED (bounded-clean), in 3.13/1.32/0.73 s respectively.
+The resource guard's descendant-timeout probe returns 124 in about 2 s and
+confirms cleanup; argv with solver-style options is retained correctly.
+The projection helper rejects an unknown port before writing a constraint file.
+Shell syntax checks, input/model hashes and diff checks pass. The unchanged
+native kernel regression was not rerun for these orchestration-only changes.
+
+All **13 FM invocations** (seven landing checks, two original-model projection
+checks, one witness replay and three stock cross-checks) finished and confirmed
+cleanup. Maximum wall time is **397.163201 s** and maximum aggregate memory is
+**7,451,717,632 bytes**. Setup-only failed attempts and resource guard probes are
+retained separately and excluded from those counts. Detailed results are in
+`landing-results.json`, `vill-summary.json`, `vill-environment-audit.json` and
+`resource-audit.json` under the study directory, alongside each exact command.
+
+These are single-run, depth-5 exploratory measurements. Bounded-clean results
+cover only frames 0 through 4; they are not unbounded proofs. Local speed alone
+does not establish an end-to-end speedup, and a counterexample to this
+model/property pair does not by itself establish an RTL or specification bug.
+The resource guard and experiment helpers are new; the native kernel, source
+RTL/properties, active campaign and Python sources are unchanged. M1 and M2
+remain incomplete.
