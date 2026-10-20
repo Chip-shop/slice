@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Prepare and check one archived ConsFlow landing without changing its property.
+# Invoke through run_bounded_fm.sh so preparation and solving share one budget.
+set -euo pipefail
+if (( $# != 4 )); then
+    echo "usage: module_landing_case.sh JOB_JSON PRODUCT_DIRECTORY CASE_DIRECTORY DEPTH" >&2
+    exit 2
+fi
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+job=$(realpath -- "$1")
+products=$(realpath -- "$2")
+out=$(realpath -m -- "$3")
+depth=$4
+case "$out/" in
+    "$root/experiment/"*) ;;
+    *) echo "case directory must be under experiment/" >&2; exit 2 ;;
+esac
+[[ "$depth" =~ ^[1-9][0-9]*$ ]] || exit 2
+mkdir -p -- "$out"
+[[ ! -e "$out/request.json" ]] || { echo "case already exists" >&2; exit 2; }
+cp -- "$job" "$out/job.json"
+product_name=$(jq -r '.inputs[] | select(.role == "product") | .path | split("/")[-1]' "$job")
+product="$products/$product_name"
+design="$root/benchmark/coral-npu/netlist/design.v"
+expected_product=$(jq -r '.inputs[] | select(.role == "product") | .sha256' "$job")
+expected_design=$(jq -r '.inputs[] | select(.role == "design") | .sha256' "$job")
+printf '%s  %s\n%s  %s\n' "$expected_product" "$product" "$expected_design" "$design" \
+    > "$out/inputs.sha256"
+sha256sum -c "$out/inputs.sha256" > "$out/input-check.log"
+jq --arg product "$product" --arg design "$design" --arg out "$out/wrapper" \
+    '{product:$product, instance:.target.instance, property:.target.source_entry,
+      label:.target.label, module:.target.module, work_dir:$out,
+      design_files:[$design], include_paths:[], defines:[], systemverilog:true,
+      stages:[], prepare_only:true}' "$job" > "$out/request.json"
+export CONSFLOW_SVA_MONITOR="$root/experiment/builds/20261011/build/consflow_sva_monitor"
+export CONSFLOW_YOSYS_IDENTIFIER="$root/experiment/builds/20261011/build/consflow_yosys_identifier"
+export CONSFLOW_OBSERVATION="$root/experiment/lean-20261014/build/consflow_observation.so"
+phase() {
+    local name=$1
+    shift
+    printf '%s %s\n' "$(date -Is)" "$name" >> "$out/phases.log"
+    /usr/bin/time -v -o "$out/$name.time" "$@" > "$out/$name.log" 2>&1
+}
+# This is the existing adapter, used unchanged; new orchestration is shell/jq.
+phase wrapper python3 "$root/scripts/sby_engine.py" cell --request "$out/request.json"
+label=$(jq -r '.target.label' "$job")
+jq -e --arg property_label "$label" '.wrapper.asserts == [$property_label]' "$out/wrapper/cell.json" \
+    > "$out/wrapper-check.log"
+read_design=$(jq -r --arg design "$design" '.observations.design // $design' "$out/wrapper/cell.json")
+top=$(jq -r '.target.top' "$job")
+cat > "$out/landing.sby" <<EOF
+[options]
+mode prep
+make_model smt2_nomem
+timeout 1180
+
+[engines]
+
+[script]
+read_verilog -sv -formal -noautowire design.v
+read_verilog -sv -formal -noautowire top.v
+prep -top $top
+
+[files]
+design.v $read_design
+top.v $out/wrapper/top.v
+EOF
+phase prep "$root/scripts/sby_dev.sh" -d "$out/prep" "$out/landing.sby"
+model="$out/prep/model/design_smt2_nomem.smt2"
+sha256sum "$model" > "$out/model.sha256"
+phase local "$root/experiment/fast-refute-m1/release-build/veval-fast-refute" \
+    "$model" --seed . --strategy direct --depth "$depth" --solver z3 \
+    --activation scoped --full-query qfufbv --query-timeout 120000 \
+    --output "$out/local.json"
+jq '{verdict,reason,elapsed_ms,depth,last_frame,bounded_clean_frames,
+     total_groups,total_definitions,loaded_definitions,witness_checked,
+     assumption_consistency,cleanup_confirmed,
+     trace_frames:(.trace|length),queries}' "$out/local.json" > "$out/summary.json"
+printf '%s finished\n' "$(date -Is)" >> "$out/phases.log"
