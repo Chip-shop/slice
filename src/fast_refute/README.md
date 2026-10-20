@@ -752,3 +752,90 @@ model/property pair does not by itself establish an RTL or specification bug.
 The resource guard and experiment helpers are new; the native kernel, source
 RTL/properties, active campaign and Python sources are unchanged. M1 and M2
 remain incomplete.
+
+## Unbounded proof at actual module landings (2026-10-20)
+
+The follow-up study asks whether `rvvcore_decode_lcmd_needs_inst` can be
+completed at decode instead of requiring the smallest legal landing. It uses
+the same archived jobs and unchanged original RTL/products as the preceding
+study. All three regenerated wrappers and SMT models are byte-identical to
+their preceding BMC versions. Evidence is under
+`experiment/module-proof-coral-20261020/`.
+
+`module_landing_case.sh` now accepts an optional fifth argument, `prove`.
+The default remains the existing native BMC workflow. The proof experiment
+uses stock SBY `mode prove`, depth 2, and this engine for every landing:
+
+```text
+smtbmc --nomem z3 -- --noincr --smt2-option :timeout=120000
+```
+
+SBY runs the basecase and induction obligations concurrently within one
+resource cgroup. The basecase checks frames 0 and 1, including assumption
+satisfiability; induction succeeds at step 2. Both obligations must pass before
+the helper records `proved`. Depth 2 is the induction budget, not a time bound
+on the proved property. An unsuccessful induction attempt alone does not
+establish a reachable counterexample.
+
+```bash
+bash scripts/experiments/run_bounded_fm.sh "$case/resource" \
+  bash scripts/experiments/module_landing_case.sh \
+  "$job" "$products" "$case" 2 prove
+
+# Reuse the exact exported SMT file, with fresh solver processes.
+bash scripts/experiments/run_bounded_fm.sh "$case/cached/resource" \
+  bash scripts/experiments/check_cached_landing_proof.sh "$case" "$case/cached"
+```
+
+The fresh runs include the unchanged adapter, observation routing where needed,
+Yosys preparation and both proof obligations. They are fresh model construction,
+not a claim of cold operating-system caches:
+
+| Landing | Verdict | Wrapper preparation | Yosys model preparation, approximate | Whole case | Aggregate peak |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `RvvCore` | proved | 25.50 s | 119 s | 389.385 s | 4.636 GB |
+| `u_decode_de1` | proved | 18.35 s | 6 s | 25.701 s | 3.932 GB |
+| `u_ari_decode` | proved | 0.04 s | 16 s | 16.609 s | 3.215 GB |
+
+Yosys stage times come from SBY timestamps rounded to seconds. Whole-case
+times use the cgroup's monotonic process timestamps. Root's basecase and
+induction take approximately 245 and 48 seconds respectively and overlap.
+Preparation costs include different observation paths, so they are not an
+isolated measurement of module size.
+
+The cached checks hash-verify the exact model, start fresh solver processes and
+run the same two obligations concurrently. These are complete cached checks,
+including model loading and assumption checks, not just `check-sat` timings:
+
+| Landing | Cached verdict | Whole cached check | Basecase | Induction |
+| --- | --- | ---: | ---: | ---: |
+| `RvvCore` | proved | 248.299 s | 248.18 s | 47.82 s |
+| `u_decode_de1` | proved | 0.836 s | 0.79 s | 0.15 s |
+| `u_ari_decode` | proved | 0.285 s | 0.24 s | 0.08 s |
+
+All six FM invocations satisfy the unchanged aggregate 64 GB memory cap,
+zero swap and 1190-second runtime plus 5-second termination grace.
+Maximum whole-task wall time is 389.384617 s and maximum reported aggregate
+memory peak is 4,635,672,576 bytes. Every guard confirms cleanup. The six
+resource receipts, input/model integrity checks and exact commands are retained;
+`results.json`, `resource-audit.json` and `summary.json` consolidate them.
+Shell syntax and diff checks pass. The native kernel is unchanged, so its
+previous regression was not repeated for this shell orchestration change.
+
+`decode-attribution.json` records the existing Tier-1 whole, round-trip-checked
+binding route. The decode and root observation mappings resolve to exactly the
+same two original leaf symbols, widths and elaborated module identity.
+Decode and ari_decode have no assumptions, reset contract or derived premises
+to discharge. Their local proofs therefore support the boundary property
+through the existing ConsFlow transport/observation contract. The independent
+RvvCore proof also succeeds under its original 49 ordinary assumptions and
+initial-only reset. This does not certify unrelated properties of decode.
+
+The result establishes that this property can finish at decode; descending
+further is a performance choice. Cached decode already gives a final result
+in under one second; ari_decode still saves about nine seconds in fresh
+preparation plus checking and about half a second in a cached check. It is a
+combinational property, so this
+single-run comparison does not establish a stopping budget for difficult
+sequential properties. These proofs use the existing SBY backend. The C++
+kernel remains a bounded checker, and M1/M2 are not completed by this study.
