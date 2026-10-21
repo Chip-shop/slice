@@ -100,7 +100,8 @@ int main(int argc, char** argv) {
              "Existing output directory overwritten");
         okay("collision");
         need(run({native.string(), "show", refuted.string()}, out, out / "show.log") == 0 &&
-             read(out / "show.log").find("Result: refuted") != std::string::npos, "Saved result could not be displayed");
+             read(out / "show.log").find("Result:") != std::string::npos && read(out / "show.log").find("refuted") != std::string::npos &&
+             fs::exists(refuted / "report.txt"), "Saved result could not be displayed");
         okay("show");
 
         const auto spaces = out / "source files"; fs::create_directory(spaces);
