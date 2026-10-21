@@ -19,13 +19,142 @@ RTL + one property
 
 EBMC is not linked or called by this kernel. The older `[engines] fast_refute`
 entry still invokes the Python mechanism prototype; it does not select this
-executable. Use the two commands below for the native path. Integration into a
-complete model/property task workflow belongs to M2.
+executable. The C++ task commands below now connect existing ConsFlow preparation
+to this executable or to stock SBY induction. The prepared-SMT interface remains
+available. This is an initial M2 interface, not completion of the full workflow.
 
 The module-landing study below also checks **actual isolated ConsFlow products**.
 Those experiments use `--seed . --strategy direct` on each product's complete
 module model; they do not equate a manual partial-SMT seed with a transported
 property landing.
+
+## Model/property task interface (2026-10-21)
+
+After building `veval-fast-refute`, a task can start from the existing design
+files and boundary specification. The input design must be the original
+elaborated design used by ConsFlow; do not substitute a standalone synthesis
+of a parameterized child. The existing sourced unit designs also work.
+An existing generated ConsFlow product can be supplied as `spec` to skip
+transport. No new Python code is involved: the C++ driver invokes the existing
+transport, wrapper and SBY tools unchanged.
+
+```json
+{
+  "schema": "veval-task/1",
+  "design": ["../../tools/sby_unit_design.v"],
+  "spec": "../../tools/sby_unit.sv",
+  "top": "sby_unit",
+  "property": "p_stream_sets",
+  "mode": "bmc",
+  "depth": 8,
+  "limits": {"time_s": 60, "memory_bytes": 1000000000}
+}
+```
+
+This is the checked-in `test/fast_refute/tasks/accumulator-bmc.json` example.
+All input paths resolve against the task file, regardless of the current
+working directory. `property` is an exact assertion label. Original specs need
+`top`; generated products supply their instance/module metadata. Transport
+retains the specification's assumptions before one assertion is selected.
+The default is the shallowest available assertion landing, using the product's
+hierarchy-depth metadata, not punctuation in an instance name. Set `instance`
+to select another actual landing. Equally shallow alternatives are refused
+with an instruction to choose explicitly.
+
+The task interface requires Linux, a systemd user manager, `jq` 1.6 or later,
+GNU coreutils, the existing ConsFlow build and OSS CAD Suite. Set
+`CONSFLOW_BUILD_DIR` to the directory containing `veval`,
+`consflow_sva_monitor` and `consflow_yosys_identifier`; the default is `build/`
+in this checkout. Internal observations also need `consflow_observation.so` in
+that directory, or `CONSFLOW_OBSERVATION` set explicitly. The existing helper
+environment overrides remain supported. `OSS_CAD_BIN` defaults to
+`$HOME/.local/oss-cad-suite/bin`.
+
+```bash
+# Use the retained ConsFlow build in this workspace, or your own build directory.
+export CONSFLOW_BUILD_DIR="$PWD/experiment/builds/20261011/build"
+fr_task_tool="$PWD/experiment/fast-refute/build/veval-fast-refute"
+
+"$fr_task_tool" check test/fast_refute/tasks/accumulator-bmc.json
+"$fr_task_tool" run test/fast_refute/tasks/accumulator-bmc.json \
+  --out experiment/accumulator-task
+"$fr_task_tool" show experiment/accumulator-task
+
+# Existing clear-priority property, explicitly at the PE, using SBY induction.
+"$fr_task_tool" run test/fast_refute/tasks/accumulator-prove.json
+```
+
+`check` validates the format and input paths without running formal tools;
+property encoding and landing availability are checked during `run`. Omitting
+`--out` creates a fresh directory under `experiment/task-interface/`. Existing
+directories are never overwritten. `show` displays the saved result, or the
+last published phase while a task is running. `run --help` lists the task keys.
+
+The terminal shows transport, wrapper, model/proof, search and witness progress,
+with a running time/memory update every five seconds. A systemd cgroup covers
+all preparation processes and solvers, including descendants that create new
+process sessions. The default and maximum budgets are 64,000,000,000 aggregate
+bytes and 1190 seconds of runtime, with zero swap and a 5-second stop grace.
+Smaller budgets are configurable. One shared experiment lock serializes these
+tasks and the preceding bounded experiment helpers. Ctrl-C stops the cgroup,
+checks cleanup and publishes a cancelled execution with no property verdict.
+
+Task fields beyond the example are `instance`, `solver` (`z3` or `cvc5`),
+`include_dirs` and `defines` (`NAME` or `NAME=VALUE`). Unknown fields and wrong
+types are errors. The default mode is `bmc`, depth 20, solver Z3. BMC uses the
+native checker with all of the selected module enabled. Expert context/search
+settings remain available through the prepared-SMT CLI. `prove` delegates to
+stock SBY SMTBMC and requires both basecase and induction for `proved`. If SBY
+finds a basecase failure, the native checker must reproduce and freshly check
+the counterexample before this interface reports `refuted`. Failed induction
+alone remains `unknown`. This does not add a native induction algorithm.
+
+`result.json` separates execution `status` from the property `verdict` and
+records the exact selected module, environment, effective task and resources.
+Results apply to that selected module under its original assumptions;
+`selection.source_verdict` remains null. Local results are not automatically
+promoted to a boundary proof or chip counterexample. Native bounded results
+retain `assumption_consistency: unchecked`; this interface does not add a
+native assumption-satisfiability check. Liveness and unsupported encodings
+are rejected before a safety verdict is emitted.
+
+Each directory retains `task.json`, `effective.json`, `selection.json`,
+`environment.json`, `events.jsonl`, `progress.json`, stage logs, the wrapper,
+SBY model/proof, `native-result.json` when used, resource receipts and the final
+result. `inputs.sha256` checks the explicit spec/design files before and after
+the run; it does not inventory arbitrary transitive include files. Native
+counterexamples remain in its JSON trace format. Exit 0 means a completed
+checking attempt (read `verdict`, including unknown); errors return 1, task
+timeout returns 124, and cancellation returns 128 plus the signal.
+
+The driver passes a fixed relative work directory to SBY after changing the
+child's directory through the process API. This avoids SBY's unquoted workdir
+shell commands when an output path contains spaces, without editing Python.
+Task arguments themselves are passed as argv vectors.
+
+This increment does not implement automatic refinement between ConsFlow module
+landings, proof reuse, module-contract replacement, resumable solver state or
+a GUI. M1/M2 remain incomplete. The sourced task-interface regression is
+`fast_refute_task`; it uses the accumulator and distinct-instance corpora and
+checks task identity, results, path handling, resource limits and failure cleanup.
+Register it with `-DFAST_REFUTE_TASK_TESTS=ON` at CMake configuration time,
+then run `ctest --test-dir <build> -R '^fast_refute_task$' --output-on-failure`
+with `CONSFLOW_BUILD_DIR` set. It is opt-in so the standalone kernel tests do
+not acquire the ConsFlow/systemd dependencies.
+
+Measured acceptance: 20 task-interface checks pass on the two existing sourced
+corpora, including 13 supervised task invocations. The original 75 native CLI
+fault paths also pass. During development, these tests exposed an adapter
+metadata mismatch, SBY's unquoted workdir and a stage-timeout classification
+race; all three are corrected. The final acceptance evidence is under
+`experiment/task-interface-20261021/acceptance-4030383/`; legacy CLI evidence is
+under `experiment/task-interface-20261021/legacy-cli/`. No chip-scale task was
+run for this interface increment.
+An additional cvc5 task also returns bounded-clean. All final acceptance
+cgroups are empty or gone; the maximum reported aggregate peak across the
+13 acceptance tasks is 83,554,304 bytes. Consolidated validation and resource
+receipts are in `experiment/task-interface-20261021/summary.json` and
+`resource-audit.json`.
 
 ## Build and run
 
