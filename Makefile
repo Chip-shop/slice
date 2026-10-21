@@ -239,6 +239,10 @@ native-result-check: build
 # nobody runs from the documented entry point is a suite that is not run.
 # ctest first: it needs no corpus and takes seconds. Each line stops the
 # target on failure, which is what a regression should do.
+# The OSS CAD Suite tools (yosys, sby, z3, yosys-smtbmc) that the SBY-side
+# checks and the fast_refute CTest group call by name.
+OSS_CAD_BIN ?= $(HOME)/.local/oss-cad-suite/bin
+test: export PATH := $(OSS_CAD_BIN):$(PATH)
 test: build
 	ctest --test-dir build --output-on-failure
 	python3 test/tools/config_check.py
@@ -256,11 +260,20 @@ test: build
 	python3 test/tools/abort_check.py
 	python3 test/tools/premise_validation_check.py
 	python3 test/tools/sby_check.py
-	python3 test/tools/native_result_check.py
 	python3 test/tools/symeval_check.py
 	python3 test/tools/symeval_tier_check.py
 	python3 test/tools/symeval_parity_check.py
 	python3 test/tools/verdict_cost_check.py
+
+# Suites that read the frozen benchmark ledgers and products (log/<bench>,
+# Result/<bench>Spec, the retained Tiny baseline). They are benchmark data,
+# not unit corpora (Agent.md rule 2), and the data is not in git, so they run
+# on request and never inside `make test'.
+.PHONY: frozen-check
+frozen-check: export PATH := $(OSS_CAD_BIN):$(PATH)
+frozen-check: build
+	python3 test/tools/partial_reach_check.py --frozen
+	python3 test/tools/native_result_check.py
 	python3 test/tools/oneclick_artifact_check.py
 	python3 test/tools/consflow_report_check.py
 

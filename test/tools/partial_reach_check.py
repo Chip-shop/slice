@@ -322,7 +322,11 @@ def main():
         vocabulary(run)
         soundness(run)
         product(run)
-    frozen()
+    if "--frozen" in sys.argv:
+        frozen()
+    else:
+        print("\n== E. skipped: the frozen-ledger section reads benchmark results and"
+              " runs under `make frozen-check' (pass --frozen)")
 
     print("\n%d checks passed, %d failed" % (passes, len(failures)))
     for what in failures:

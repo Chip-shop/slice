@@ -114,6 +114,8 @@ def tier_case(work, top, source, expected_tier, expected_antecedent,
 def main():
     check(VEVAL.exists(), "missing build/veval")
     before = frozen_snapshot()
+    if not before:
+        print("  note no frozen benchmark ledger is present; the no-mutation guard is vacuous here")
     with tempfile.TemporaryDirectory(prefix="veval-symeval-tier-") as temp:
         work = Path(temp)
 

@@ -52,6 +52,8 @@ def frozen_snapshot():
 def main():
     check(VEVAL.exists(), "missing build/veval")
     before = frozen_snapshot()
+    if not before:
+        print("  note no frozen benchmark ledger is present; the no-mutation guard is vacuous here")
 
     with tempfile.TemporaryDirectory(prefix="veval-symeval-check-") as temp:
         work = Path(temp)
