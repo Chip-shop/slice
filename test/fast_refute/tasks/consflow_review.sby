@@ -5,6 +5,7 @@
 memory_cut memory prove
 memory_direct memory prove
 two_asserts two prove
+shared shared prove
 smtc stream prove smtc
 tagged enabled stream bmc
 root_refute stream bmc
@@ -14,6 +15,7 @@ consflow on
 memory_direct: consflow off
 memory: consflow_context keep_sink
 two: consflow_context dut
+shared: consflow_context good
 smtc: consflow_context dut/u_sink
 enabled: consflow on
 tagged: consflow_context dut/u_pe
@@ -36,6 +38,9 @@ memory: memory_unpack
 two: read_verilog -formal sby_unit_design.v
 two: read_verilog -formal -sv fast_refute_two_asserts.sv
 two: prep -top two_assert_unit
+shared: read_verilog -formal sby_unit_design.v
+shared: read_verilog -formal -sv fast_refute_two_asserts.sv fast_refute_shared_monitor.sv
+shared: prep -top shared_monitor_top
 stream: read_verilog -formal sby_unit_design.v
 stream: read_verilog -formal -sv -D STREAM fast_refute_unit.sv
 stream: prep -top fast_refute_unit
@@ -45,4 +50,5 @@ test/tools/sby_unit_design.v
 test/tools/fast_refute_unit.sv
 test/tools/memory_context_unit.sv
 test/tools/fast_refute_two_asserts.sv
+test/tools/fast_refute_shared_monitor.sv
 test/tools/constrained_unit.smtc

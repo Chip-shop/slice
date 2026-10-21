@@ -72,6 +72,15 @@ check "then the top keeps only the path cell and the assume" "[ \"\$(jq -r '[.mo
 "$yosys" -q -l "$out/g3.log" -p "read_verilog -formal $design; read_verilog -formal -sv $two; prep -top two_assert_unit; cd two_assert_unit; chformal -assert -remove; cd ..; plugin -i $plugin; consflow_context -keep dut -report $out/g3.json" >/dev/null 2>&1
 check "an assertion inside an instance the cut would remove is refused" "[ \$? -ne 0 ] && grep -q 'would remove' $out/g3.log"
 
+
+echo "== H. one monitor module at two instance paths: assertions are counted per instance"
+shared="$root/test/tools/fast_refute_shared_monitor.sv"
+"$yosys" -q -l "$out/h1.log" -p "read_verilog -formal $design; read_verilog -formal -sv $two $shared; prep -top shared_monitor_top; plugin -i $plugin; consflow_context -keep good -report $out/h1.json" >/dev/null 2>&1
+check "keeping one of two instances of the asserting module is refused" "[ \$? -ne 0 ] && grep -q 'found 2' $out/h1.log"
+"$yosys" -q -l "$out/h2.log" -p "read_verilog -formal $design; read_verilog -formal -sv $two $shared; prep -top shared_monitor_top; cd stream_monitor; chformal -assert -remove; cd ..; plugin -i $plugin; consflow_context -keep good -report $out/h2.json" >/dev/null 2>&1
+check "with no assertion left anywhere the pass refuses too" "[ \$? -ne 0 ] && grep -q 'found 0' $out/h2.log"
+check "the report names the assertion by instance path" "[ \"\$(jq -r .target.instance $out/g2.json)\" = stream_watch ]"
+
 echo
 if [ $failures -eq 0 ]; then echo "module_context_check: all checks passed"; exit 0; fi
 echo "module_context_check: $failures failure(s)"; exit 1

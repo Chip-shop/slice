@@ -249,6 +249,10 @@ int main(int argc, char** argv) {
             " and .method_evidence.rounds[0].original_validation == \"refuted\""
             " and .method_evidence.refutation_evidence == \"original-model-native-witness\"");
         verify(rootRefuted / "original-result.json", ".witness_checked == true and .verdict == \"refuted\"");
+        // Second review: the same monitor module at two instance paths is two
+        // assertions, so keeping one of them is refused instead of proved.
+        const auto shared = invoke("review-shared-monitor", review, "shared", 1, ".status == \"error\" and .verdict == null");
+        need(read(shared / "worker-result.json").find("found 2") != std::string::npos, "Duplicate instance was not the stated reason");
 
         // Reuse the exact clamped-capacity immediate monitor from TestCorpus.
         // Its hardware/property provenance is derived_premise_unit.sv (coral

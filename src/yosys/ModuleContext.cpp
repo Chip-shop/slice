@@ -9,6 +9,7 @@
 #include "kernel/sigtools.h"
 #include "libs/json11/json11.hpp"
 #include <fstream>
+#include <functional>
 #include <map>
 #include <set>
 #include <vector>
@@ -170,35 +171,52 @@ struct ModuleContext : public Pass {
                     need(uses[step.parent->name] == 1, "module " + name(step.parent->name) +
                          " above the kept instance is used " + std::to_string(uses[step.parent->name]) + " times; not supported");
 
-            // Every formal cell in the whole hierarchy. The cut removes
+            // Every formal cell in the whole hierarchy, counted per instance
+            // path: a module used twice asserts twice. The cut removes
             // instances off the path together with whatever they assert, so
-            // the single-property interface requires exactly one assertion in
-            // the design and refuses cover, live and fair anywhere.
-            auto subtree = [&](Module *from) {
-                std::set<Module *> found;
-                std::vector<Module *> todo{from};
+            // the single-property interface requires exactly one assertion
+            // instance in the design and refuses cover, live and fair anywhere.
+            struct Found { std::string instance; Module *module; Cell *cell; };
+            std::vector<Found> asserts;
+            std::set<Module *> keptSubtree;
+            std::function<void(Module *, const std::string &, int)> walk = [&](Module *m, const std::string &instance, int depth) {
+                need(depth < 256, "hierarchy deeper than 256 levels");
+                for (auto cell : m->cells()) {
+                    auto kind = flavor(cell);
+                    need(kind.empty() || kind == "assert" || kind == "assume",
+                         "formal " + kind + " cell is not supported: " + name(m->name) + "/" + name(cell->name));
+                    if (kind == "assert") asserts.push_back({instance, m, cell});
+                    if (auto child = design->module(cell->type))
+                        walk(child, instance.empty() ? name(cell->name) : instance + "/" + name(cell->name), depth + 1);
+                }
+            };
+            walk(top, "", 0);
+            {
+                std::vector<Module *> todo{keptModule};
                 while (!todo.empty()) {
                     Module *m = todo.back(); todo.pop_back();
-                    if (!found.insert(m).second) continue;
+                    if (!keptSubtree.insert(m).second) continue;
                     for (auto cell : m->cells())
                         if (auto child = design->module(cell->type)) todo.push_back(child);
                 }
-                return found;
-            };
-            const auto reachable = subtree(top), keptSubtree = subtree(keptModule);
+            }
             std::set<Module *> pathModules;
-            for (auto &step : path) pathModules.insert(step.parent);
-            std::vector<std::pair<Module *, Cell *>> asserts, assumes;
-            int keptSubtreeAssumes = 0;
-            for (auto m : reachable)
-                for (auto cell : m->cells()) {
-                    auto kind = flavor(cell);
-                    if (kind.empty()) continue;
-                    need(kind == "assert" || kind == "assume",
-                         "formal " + kind + " cell is not supported: " + name(m->name) + "/" + name(cell->name));
-                    if (kind == "assert") asserts.push_back({m, cell});
-                    else if (!pathModules.count(m) && keptSubtree.count(m)) keptSubtreeAssumes++;
+            std::vector<std::string> pathInstances;  // the instance path of each path module
+            {
+                std::string instance;
+                for (auto &step : path) {
+                    pathModules.insert(step.parent);
+                    pathInstances.push_back(instance);
+                    instance = instance.empty() ? name(step.cell->name) : instance + "/" + name(step.cell->name);
                 }
+            }
+            const std::string keptInstance = keep;
+            std::vector<std::pair<Module *, Cell *>> assumes;
+            int keptSubtreeAssumes = 0;
+            for (auto m : keptSubtree)
+                if (!pathModules.count(m))
+                    for (auto cell : m->cells())
+                        if (flavor(cell) == "assume") keptSubtreeAssumes++;
             for (auto &step : path)
                 for (auto cell : step.parent->cells())
                     if (flavor(cell) == "assume") assumes.push_back({step.parent, cell});
@@ -206,14 +224,21 @@ struct ModuleContext : public Pass {
             out["assertions_in_design"] = static_cast<int>(asserts.size());
             if (asserts.size() != 1) {
                 std::string list;
-                for (auto &entry : asserts) list += " " + name(entry.first->name) + "/" + name(entry.second->name);
-                need(false, "the design must hold exactly one assertion; found " + std::to_string(asserts.size()) + ":" + list);
+                for (auto &entry : asserts)
+                    list += " " + (entry.instance.empty() ? std::string(".") : entry.instance) + ":" + name(entry.module->name) + "/" + name(entry.cell->name);
+                need(false, "the design must hold exactly one assertion instance; found " + std::to_string(asserts.size()) + ":" + list);
             }
-            Module *targetModule = asserts.front().first; Cell *target = asserts.front().second;
-            const bool targetAbove = pathModules.count(targetModule) > 0;
-            need(targetAbove || keptSubtree.count(targetModule), "the assertion " + name(targetModule->name) + "/" +
-                 name(target->name) + " sits in an instance the cut would remove");
+            Module *targetModule = asserts.front().module; Cell *target = asserts.front().cell;
+            const auto &targetInstance = asserts.front().instance;
+            bool targetAbove = false;
+            for (size_t i = 0; i < path.size(); ++i)
+                if (path[i].parent == targetModule && pathInstances[i] == targetInstance) targetAbove = true;
+            const bool targetInsideKept = keptSubtree.count(targetModule) &&
+                (targetInstance == keptInstance || targetInstance.rfind(keptInstance + "/", 0) == 0);
+            need(targetAbove || targetInsideKept, "the assertion " + (targetInstance.empty() ? std::string(".") : targetInstance) + ":" +
+                 name(targetModule->name) + "/" + name(target->name) + " sits in an instance the cut would remove");
             out["target"] = Json::object{{"module", name(targetModule->name)}, {"cell", name(target->name)},
+                                         {"instance", targetInstance.empty() ? "." : targetInstance},
                                          {"src", target->get_src_attribute()}, {"location", targetAbove ? "above" : "inside-kept"}};
 
             std::map<Module *, Drivers> drivers;
@@ -281,7 +306,16 @@ struct ModuleContext : public Pass {
             if (!cut.empty()) Pass::call_on_selection(design, cut, "cutpoint");
 
             // Modules no longer reachable from the top leave the design.
-            const auto stillReachable = subtree(top);
+            std::set<Module *> stillReachable;
+            {
+                std::vector<Module *> todo{top};
+                while (!todo.empty()) {
+                    Module *m = todo.back(); todo.pop_back();
+                    if (!stillReachable.insert(m).second) continue;
+                    for (auto cell : m->cells())
+                        if (auto child = design->module(cell->type)) todo.push_back(child);
+                }
+            }
             Json::array removedJson;
             std::vector<Module *> removed;
             for (auto m : design->modules())

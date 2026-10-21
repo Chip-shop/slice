@@ -46,7 +46,7 @@ if(FAST_REFUTE_TASK_TESTS)
     add_test(NAME fast_refute_task COMMAND test_fast_refute_task
              "${FAST_REFUTE_ROOT}" $<TARGET_FILE:veval-fast-refute>
              "${FAST_REFUTE_ROOT}/experiment/sby-interface-tests")
-    set_tests_properties(fast_refute_task PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+    set_tests_properties(fast_refute_task PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
 endif()
 
 # Explicit unit-scale timing experiment; not part of the regular regression.
