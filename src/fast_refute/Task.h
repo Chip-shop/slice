@@ -1,7 +1,7 @@
 #pragma once
 
 namespace veval::fast_refute {
-// Task commands wrap existing preparation and checking tools without changing
-// their property semantics. The legacy prepared-SMT entry remains available.
+// SBY task commands reuse SBY preparation and route native bounded checking
+// or stock induction. The prepared-SMT entry remains available.
 int taskMain(int argc, char** argv);
 }

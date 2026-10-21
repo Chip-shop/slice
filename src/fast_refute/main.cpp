@@ -37,7 +37,7 @@ Path instancePath(const std::string& value) {
 
 int main(int argc, char** argv) {
     if (argc > 1 && (std::string(argv[1]) == "run" || std::string(argv[1]) == "check" ||
-                    std::string(argv[1]) == "show" || std::string(argv[1]) == "__task-worker"))
+                    std::string(argv[1]) == "show" || std::string(argv[1]) == "tasks" || std::string(argv[1]) == "__task-worker"))
         return taskMain(argc, argv);
     std::string modelPath, outputPath, dumpPath;
     SearchOptions options;
@@ -48,8 +48,9 @@ int main(int argc, char** argv) {
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--help") {
-                std::cout << "veval-fast-refute run TASK.json [--out DIRECTORY]\n"
-                             "veval-fast-refute check TASK.json\n"
+                std::cout << "veval-fast-refute run DESIGN.sby [TASK] [-d DIRECTORY]\n"
+                             "veval-fast-refute check DESIGN.sby [TASK]\n"
+                             "veval-fast-refute tasks DESIGN.sby\n"
                              "veval-fast-refute show DIRECTORY\n\n"
                              "Prepared-SMT interface:\n"
                              "veval-fast-refute MODEL.smt2 --seed INSTANCE --output RESULT.json\n"

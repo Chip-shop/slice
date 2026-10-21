@@ -6,12 +6,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <csignal>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -19,6 +21,8 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
+
+extern char** environ;
 
 namespace veval::fast_refute {
 namespace {
@@ -48,12 +52,6 @@ std::string array(const std::vector<std::string>& values) {
     std::string text = "[";
     for (const auto& value : values) { if (text.size() > 1) text += ','; text += json(value); }
     return text + ']';
-}
-std::string yosysString(const std::string& value) {
-    need(value.find_first_of("\r\n") == value.npos, "Newline in Yosys argument");
-    std::string result = "\"";
-    for (char c : value) { if (c == '\\' || c == '"') result += '\\'; result += c; }
-    return result + '"';
 }
 std::map<std::string, std::string> fields(const std::string& text) {
     std::map<std::string, std::string> result;
@@ -108,9 +106,9 @@ int command(const std::vector<std::string>& arguments, const fs::path& log,
         while ((end = pending.find('\n')) != pending.npos) {
             const auto line = pending.substr(0, end); pending.erase(0, end + 1);
             if (line.rfind("FR ", 0) == 0) std::cout << line << '\n' << std::flush;
-            const auto engine = line.find("engine_0."), message = line.find("## ");
-            if (engine != line.npos && message != line.npos)
-                std::cout << "PROOF " << line.substr(engine + 9) << '\n' << std::flush;
+            const auto message = line.find("## ");
+            if (line.find("engine_") != line.npos && message != line.npos)
+                std::cout << "SBY " << line.substr(message) << '\n' << std::flush;
         }
     };
     const auto status = util::waitForProcessGroup(child,
@@ -131,77 +129,35 @@ std::string jq(const std::string& expression, const fs::path& source, const fs::
 }
 
 struct Task {
-    fs::path source, spec;
-    std::vector<std::string> design, includeDirs, defines;
-    std::string top, property, instance, mode, solver;
-    unsigned depth = 20, seconds = 1190;
+    fs::path source, directory;
+    std::string name, action = "run";
+    unsigned seconds = 1190;
     unsigned long long memory = 64000000000ULL;
     std::string normalized() const {
-        return "{\"schema\":\"veval-task/1\",\"design\":" + array(design) +
-            ",\"spec\":" + json(spec.string()) + ",\"property\":" + json(property) +
-            (top.empty() ? "" : ",\"top\":" + json(top)) +
-            (instance.empty() ? "" : ",\"instance\":" + json(instance)) +
-            ",\"mode\":" + json(mode) + ",\"depth\":" + std::to_string(depth) +
-            ",\"solver\":" + json(solver) + ",\"include_dirs\":" + array(includeDirs) +
-            ",\"defines\":" + array(defines) + ",\"limits\":{\"time_s\":" + std::to_string(seconds) +
-            ",\"memory_bytes\":" + std::to_string(memory) + "}}\n";
+        return "{\"source\":" + json(source.string()) + ",\"cwd\":" + json(directory.string()) +
+            ",\"name\":" + json(name) + ",\"action\":" + json(action) +
+            ",\"time_limit_s\":" + std::to_string(seconds) + ",\"memory_limit_bytes\":" + std::to_string(memory) + "}\n";
     }
 };
+unsigned long long number(const std::string& text, unsigned long long minimum, unsigned long long maximum) {
+    need(!text.empty() && text.find_first_not_of("0123456789") == text.npos, "Expected an integer: " + text);
+    const auto value = std::stoull(text);
+    need(value >= minimum && value <= maximum, "Integer outside supported limits: " + text);
+    return value;
+}
 Task loadTask(const fs::path& source, const fs::path& log) {
-    Task task; task.source = fs::canonical(source);
-    need(fs::file_size(task.source) <= 1024 * 1024, "Task file exceeds 1 MiB");
-    const auto text = query({"jq", "-ej", "-f", (repo / "src/fast_refute/TaskSchema.jq").string(), task.source.string()}, log);
-    std::map<std::string, std::vector<std::string>> values;
-    size_t pos = 0;
-    while (pos < text.size()) {
-        const auto keyEnd = text.find('\0', pos), valueEnd = keyEnd == text.npos ? text.npos : text.find('\0', keyEnd + 1);
-        need(valueEnd != text.npos, "Malformed task parser output");
-        values[text.substr(pos, keyEnd - pos)].push_back(text.substr(keyEnd + 1, valueEnd - keyEnd - 1));
-        pos = valueEnd + 1;
+    const auto text = query({"jq", "-jr", "[.source,.cwd,.name,.action,(.time_limit_s|tostring),"
+        "(.memory_limit_bytes|tostring)] | .[] + \"\\u0000\"", source.string()}, log);
+    std::vector<std::string> values;
+    for (size_t pos = 0; pos < text.size();) {
+        const auto end = text.find('\0', pos); need(end != text.npos, "Invalid internal task receipt");
+        values.push_back(text.substr(pos, end - pos)); pos = end + 1;
     }
-    auto scalar = [&](const std::string& name) { need(values[name].size() == 1, "Invalid task field " + name); return values[name][0]; };
-    auto path = [&](const std::string& name) { return fs::canonical(task.source.parent_path() / fs::path(name)); };
-    task.spec = path(scalar("spec")); need(fs::is_regular_file(task.spec), "spec must be a regular file");
-    for (const auto& name : values["design"]) {
-        auto resolved = path(name); need(fs::is_regular_file(resolved), "design must be a regular file");
-        task.design.push_back(resolved.string());
-    }
-    for (const auto& name : values["include_dirs"]) {
-        auto resolved = path(name); need(fs::is_directory(resolved), "include_dirs must be directories");
-        task.includeDirs.push_back(resolved.string());
-    }
-    task.defines = values["defines"]; task.top = scalar("top"); task.property = scalar("property");
-    task.instance = scalar("instance"); task.mode = scalar("mode"); task.solver = scalar("solver");
-    task.depth = static_cast<unsigned>(std::stoul(scalar("depth")));
-    task.seconds = static_cast<unsigned>(std::stoul(scalar("time_s")));
-    task.memory = std::stoull(scalar("memory_bytes"));
-    return task;
+    need(values.size() == 6, "Invalid internal task receipt");
+    return {values[0], values[1], values[2], values[3], static_cast<unsigned>(number(values[4], 1, 1190)),
+            number(values[5], 67108864, 64000000000ULL)};
 }
-
-struct Product { fs::path path; std::string module, instance; bool matches = false; int depth = -1; };
 struct TaskTimeout : std::runtime_error { using std::runtime_error::runtime_error; };
-Product product(const fs::path& path, const std::string& label) {
-    Product result; result.path = path;
-    std::ifstream input(path); need(bool(input), "Cannot read product " + path.string());
-    const std::regex assertion("^  " + label + "\\s*:\\s*assert\\s+property\\s*\\(");
-    const std::regex depth("^// depth:\\s*([0-9]+) below the boundary\\s*$");
-    std::string line;
-    while (std::getline(input, line)) {
-        if (line.rfind("// module:", 0) == 0) result.module = trim(line.substr(10));
-        if (line.rfind("// instance:", 0) == 0) result.instance = trim(line.substr(12));
-        std::smatch match;
-        if (std::regex_match(line, match, depth)) result.depth = std::stoi(match[1]);
-        if (std::regex_search(line, assertion)) result.matches = true;
-    }
-    return result;
-}
-std::string helper(const std::string& name) {
-    const auto directory = env("CONSFLOW_BUILD_DIR", (repo / "build").string());
-    const auto path = fs::absolute(fs::path(directory) / name);
-    need(::access(path.c_str(), X_OK) == 0,
-         "Missing " + name + ": " + path.string() + "; set CONSFLOW_BUILD_DIR to the existing veval build directory");
-    return path.string();
-}
 void phase(const fs::path& out, const std::string& name, const std::string& state, double seconds = 0) {
     const auto record = "{\"phase\":" + json(name) + ",\"state\":" + json(state) +
         ",\"elapsed_s\":" + std::to_string(seconds) + "}\n";
@@ -213,143 +169,260 @@ void phase(const fs::path& out, const std::string& name, const std::string& stat
     std::cout << '\n' << std::flush;
 }
 
+// SBY has already expanded tasks/tags and validated/staged this configuration.
+// Inspect only its resolved options; scripts, file lists and embedded files are
+// never interpreted or regenerated here. SBY remains the input parser.
+struct Config {
+    std::map<std::string, std::string> options;
+    std::vector<std::string> engines;
+    std::string mode;
+    unsigned depth = 20;
+    bool native = false;
+};
+std::string section(const std::string& line) {
+    std::smatch match;
+    static const std::regex header("^\\s*\\[(.*)\\]\\s*$");
+    if (!std::regex_match(line, match, header)) return "";
+    std::istringstream words(match[1]); std::string word, name;
+    while (words >> word) { if (!name.empty()) name += ' '; name += word; }
+    return name;
+}
+std::string optionLine(std::string line) {
+    // Match SBY's whitespace-prefixed inline comments, leaving '#' in tokens.
+    for (size_t i = 0; i < line.size(); ++i)
+        if (line[i] == '#' && (i == 0 || std::isspace(static_cast<unsigned char>(line[i - 1])))) {
+            line.resize(i); break;
+        }
+    return trim(line);
+}
+std::string sectionInput(const std::string& line, const std::string& current) {
+    const auto base = current.substr(0, current.find(' '));
+    // SBY strips inline comments only in metadata sections, never in scripts
+    // or verbatim [file] bodies, where '#' may be part of the source itself.
+    return base == "options" || base == "engines" || base == "files" || base == "autotune" ||
+           base == "setup" || base == "stage" ? optionLine(line) : line;
+}
+Config configuration(const fs::path& path, const fs::path& info, const fs::path& log) {
+    Config cfg; std::istringstream input(read(path)); std::string line, current;
+    while (std::getline(input, line)) {
+        const auto header = section(sectionInput(line, current));
+        if (!header.empty()) { current = header; continue; }
+        if (current != "options") continue;
+        line = optionLine(line); if (line.empty()) continue;
+        const auto split = line.find_first_of(" \t");
+        need(split != line.npos, "Malformed resolved SBY option");
+        cfg.options[line.substr(0, split)] = trim(line.substr(split));
+    }
+    cfg.mode = cfg.options["mode"];
+    need(cfg.mode == "bmc" || cfg.mode == "prove", "This interface currently supports SBY mode bmc or prove");
+    if (cfg.options.count("depth")) cfg.depth = static_cast<unsigned>(number(cfg.options.at("depth"), 1, 1000000));
+    const auto engines = jq(".[\"\"] | ((.engines.null // []) + (.engines[.mode] // [])) | .[] | join(\" \")", info, log);
+    std::istringstream rows(engines);
+    while (std::getline(rows, line)) if (!trim(line).empty()) cfg.engines.push_back(trim(line));
+    need(!cfg.engines.empty(), "No engine selected by SBY");
+    for (const auto& engine : cfg.engines) {
+        const auto name = engine.substr(0, engine.find(' '));
+        need(name == "fast_refute" || name == "smtbmc", "Unsupported engine in this interface: " + name);
+        cfg.native |= name == "fast_refute";
+    }
+    if (cfg.native) {
+        need(cfg.engines.size() == 1 && cfg.mode == "bmc", "Native fast_refute requires one engine and mode bmc");
+        const std::set<std::string> allowed{"mode", "depth", "timeout", "expect", "multiclock", "wait", "vcd", "fst",
+            "vcd_sim", "witrename", "skip", "append", "append_assume", "skip_prep", "assume_early"};
+        for (const auto& [key, value] : cfg.options)
+            need(allowed.count(key), "Native fast_refute does not support SBY option: " + key);
+        for (const auto* key : {"multiclock", "fst", "vcd_sim"})
+            need(!cfg.options.count(key) || cfg.options.at(key) == "off", "Native fast_refute requires " + std::string(key) + " off");
+        for (const auto* key : {"skip", "append"})
+            need(!cfg.options.count(key) || cfg.options.at(key) == "0", "Native fast_refute requires " + std::string(key) + " 0");
+        need(!cfg.options.count("vcd") || cfg.options.at("vcd") == "off",
+             "Native traces currently use JSON; omit vcd or set vcd off (smtbmc supports VCD)");
+    }
+    return cfg;
+}
+std::vector<std::string> nativeArguments(const Config& cfg, const fs::path& out) {
+    std::istringstream words(cfg.engines.front()); std::string token; words >> token;
+    std::vector<std::string> result;
+    bool solver = false, seed = false;
+    const std::set<std::string> options{"--seed", "--strategy", "--query-timeout", "--projection", "--encoding",
+        "--activation", "--validation-session", "--full-query"};
+    while (words >> token) {
+        if (token == "z3" || token == "cvc5") {
+            need(!solver, "fast_refute accepts one solver"); solver = true;
+            result.insert(result.end(), {"--solver", token}); continue;
+        }
+        if (token == "--dumpsmt2") {
+            result.insert(result.end(), {"--dump-smt2", (out / "queries.smt2").string()}); continue;
+        }
+        const auto equal = token.find('=');
+        std::string key = token.substr(0, equal), value;
+        need(options.count(key), "Unknown native engine option: " + key);
+        if (equal != token.npos) value = token.substr(equal + 1);
+        else need(bool(words >> value), "Missing engine option value: " + key);
+        need(!value.empty() && value.rfind("--", 0) != 0, "Missing engine option value: " + key);
+        if (key == "--seed") seed = true;
+        result.insert(result.end(), {key, value});
+    }
+    if (!seed) result.insert(result.end(), {"--seed", "."});
+    if (!solver) result.insert(result.end(), {"--solver", "z3"});
+    result.insert(result.end(), {"--depth", std::to_string(cfg.depth), "--output", (out / "native-result.json").string()});
+    return result;
+}
+std::string preparationConfig(const std::string& resolved) {
+    std::istringstream input(resolved); std::string line, current, result;
+    while (std::getline(input, line)) {
+        const auto header = section(sectionInput(line, current));
+        if (!header.empty()) {
+            current = header;
+            if (current == "options") {
+                result += line + "\nmode prep\nmake_model smt2_nomem\nexpect pass\n"; continue;
+            }
+        }
+        if (current == "engines" || current.rfind("engines ", 0) == 0) continue;
+        if (current == "options") {
+            const auto option = optionLine(line); const auto key = option.substr(0, option.find_first_of(" \t"));
+            if (key == "mode" || key == "make_model" || key == "expect") continue;
+        }
+        result += line + '\n';
+    }
+    return result;
+}
+
 int worker(const fs::path& out) {
     const auto start = Clock::now();
     try {
-        // Internal worker entry is accepted only inside its named resource unit.
         const auto token = env("VEVAL_TASK_UNIT");
         need(!token.empty() && read("/proc/self/cgroup").find(token) != std::string::npos,
              "Task worker requires the run command's resource cgroup");
-        const auto task = loadTask(out / "effective.json", out / "parse.log");
-        auto stage = [&](const std::string& name, const std::vector<std::string>& args, bool forward = false,
-                         const fs::path& directory = fs::path{}) {
+        auto task = loadTask(out / "effective.json", out / "parse.log");
+        fs::copy_file(task.source, out / "input.sby");
+        double budget = task.seconds;
+        auto stage = [&](const std::string& name, const std::vector<std::string>& args,
+                         bool forward = false, const fs::path& directory = fs::path{}) {
             phase(out, name, "start"); const auto begin = Clock::now();
-            const auto remaining = std::max(0.0, static_cast<double>(task.seconds) - elapsed(start));
-            const auto code = command(args, out / (name + ".log"), remaining, forward, true, directory);
-            phase(out, name, "done", elapsed(begin)); return code;
+            const auto code = command(args, out / (name + ".log"), std::max(0.0, budget - elapsed(start)), forward, true, directory);
+            phase(out, name, "done", elapsed(begin));
+            if (code == 124) throw TaskTimeout("Task budget exhausted during " + name);
+            return code;
         };
-        std::vector<std::string> hashArgs{"sha256sum", task.spec.string()};
-        hashArgs.insert(hashArgs.end(), task.design.begin(), task.design.end());
-        need(command(hashArgs, out / "inputs.sha256", task.seconds) == 0, "Cannot fingerprint task inputs");
-        Product selected = product(task.spec, task.property);
-        if (selected.module.empty() || selected.instance.empty()) {
-            need(!task.top.empty(), "Original spec requires top; generated ConsFlow products carry their own instance");
-            std::vector<std::string> args{helper("veval"), "transport", task.spec.string()};
-            args.insert(args.end(), task.design.begin(), task.design.end());
-            args.insert(args.end(), {"--top", task.top, "--out", (out / "products").string(), "--log", (out / "transport").string()});
-            for (const auto& item : task.includeDirs) args.insert(args.end(), {"-I", item});
-            for (const auto& item : task.defines) args.insert(args.end(), {"-D", item});
-            const auto code = stage("transport", args);
-            if (code == 124) throw TaskTimeout("Task budget exhausted during transport");
-            need(code == 0, "Transport failed; see transport.log");
-            std::vector<Product> candidates;
-            for (const auto& entry : fs::recursive_directory_iterator(out / "products")) {
-                if (!entry.is_regular_file() || entry.path().extension() != ".sv") continue;
-                auto candidate = product(entry.path(), task.property);
-                if (candidate.matches && !candidate.module.empty() && !candidate.instance.empty() &&
-                    (task.instance.empty() || candidate.instance == task.instance)) candidates.push_back(std::move(candidate));
-            }
-            need(!candidates.empty(), "No asserted landing for property " + task.property +
-                (task.instance.empty() ? "" : " at " + task.instance) + "; see products/ and transport/");
-            for (const auto& candidate : candidates) need(candidate.depth >= 0, "Product lacks hierarchy-depth metadata");
-            std::sort(candidates.begin(), candidates.end(), [&](const Product& a, const Product& b) {
-                return a.depth == b.depth ? a.instance < b.instance : a.depth < b.depth;
-            });
-            need(candidates.size() == 1 || candidates[0].depth != candidates[1].depth,
-                 "Ambiguous outermost landings; specify instance in the task");
-            selected = candidates.front();
+        const std::vector<std::string> sby{"bash", (repo / "scripts/sby_dev.sh").string()};
+        auto sbyArgs = [&](std::vector<std::string> tail) {
+            std::vector<std::string> args = sby; args.insert(args.end(), tail.begin(), tail.end()); return args;
+        };
+        if (task.action == "tasks") {
+            need(stage("tasks", sbyArgs({"--dumptasks", task.source.string()}), false, task.directory) == 0,
+                 "SBY could not list tasks; see tasks.log");
+            save(out / "worker-result.json", "{\"status\":\"listed\",\"verdict\":null,\"exit_code\":0,\"reason\":\"SBY task list saved in tasks.log\"}\n");
+            std::cout << read(out / "tasks.log"); return 0;
         }
-        need(selected.matches, "Property is not an assertion in this product: " + task.property);
-        need(task.instance.empty() || selected.instance == task.instance, "Product instance does not match task instance");
-        save(out / "selection.json", "{\"property\":" + json(task.property) + ",\"instance\":" + json(selected.instance) +
-             ",\"module\":" + json(selected.module) + ",\"product\":" + json(selected.path.string()) +
-             ",\"scope\":\"selected-module\",\"source_verdict\":null}\n");
-        std::cout << "TASK property=" << task.property << " instance=" << selected.instance << '\n' << std::flush;
-        for (const auto& item : std::vector<std::pair<const char*, const char*>>{
-                 {"CONSFLOW_SVA_MONITOR", "consflow_sva_monitor"},
-                 {"CONSFLOW_YOSYS_IDENTIFIER", "consflow_yosys_identifier"}})
-            if (env(item.first).empty()) ::setenv(item.first, helper(item.second).c_str(), 1);
-        if (env("CONSFLOW_OBSERVATION").empty()) {
-            const auto plugin = fs::path(env("CONSFLOW_BUILD_DIR", (repo / "build").string())) / "consflow_observation.so";
-            ::setenv("CONSFLOW_OBSERVATION", fs::absolute(plugin).c_str(), 1);
+        if (task.name.empty()) {
+            need(stage("defaults", sbyArgs({"--dumpdefaults", task.source.string()}), false, task.directory) == 0,
+                 "SBY could not expand default tasks; see defaults.log");
+            std::istringstream names(read(out / "defaults.log")); std::vector<std::string> defaults; std::string name;
+            while (std::getline(names, name)) if (!trim(name).empty()) defaults.push_back(trim(name));
+            need(defaults.size() <= 1, "Several default tasks: select one after the .sby filename (use tasks to list them)");
+            if (!defaults.empty()) task.name = defaults.front();
         }
-        const auto wrapper = out / "wrapper";
-        save(out / "wrapper-request.json", "{\"product\":" + json(selected.path.string()) +
-            ",\"instance\":" + json(selected.instance) + ",\"property\":" + json(task.property) +
-            ",\"label\":" + json(task.property) + ",\"module\":" + json(selected.module) +
-            ",\"work_dir\":" + json(wrapper.string()) + ",\"design_files\":" + array(task.design) +
-            ",\"include_paths\":" + array(task.includeDirs) + ",\"defines\":" + array(task.defines) +
-            ",\"systemverilog\":true,\"stages\":[],\"prepare_only\":true}\n");
-        const auto wrapperCode = stage("wrapper", {"python3", (repo / "scripts/sby_engine.py").string(), "cell", "--request", (out / "wrapper-request.json").string()});
-        if (wrapperCode == 124) throw TaskTimeout("Task budget exhausted during wrapper preparation");
-        need(wrapperCode == 0,
-             "Wrapper preparation failed; see wrapper.log");
-        const auto cell = wrapper / "cell.json";
-        (void)jq("if (.wrapper.asserts == [" + json(task.property) + "]) and (.wrapper.liveness == []) "
-                 "then \"prepared\" else error(.sby_detail // \"Selected safety property was not prepared; see wrapper/cell.json\") end",
-                 cell, out / "wrapper-check.log");
-        save(out / "environment.json", jq(".wrapper | {assumes,assume_count,reset_contract,derived_premises}", cell, out / "environment.log"));
-        const auto top = trim(jq(".product.module", cell, out / "top.log"));
-        need(std::regex_match(top, std::regex("[A-Za-z_][A-Za-z0-9_]*")), "Unsupported wrapper top identifier");
-        const auto observed = trim(jq(".observations.design // \"\"", cell, out / "observation.log"));
-        const auto design = observed.empty() ? task.design : std::vector<std::string>{observed};
-        std::string script = "read_verilog -sv -formal -noautowire";
-        for (const auto& item : task.includeDirs) script += ' ' + yosysString("-I" + item);
-        for (const auto& item : task.defines) script += ' ' + yosysString("-D" + item);
-        for (const auto& item : design) script += ' ' + yosysString(item);
-        script += "\nread_verilog -sv -formal -noautowire " + yosysString((wrapper / "top.v").string()) + "\nprep -top " + top + '\n';
-        const std::string options = task.mode == "bmc" ? "mode prep\nmake_model smt2_nomem\n" :
-            "mode prove\ndepth " + std::to_string(task.depth) + '\n';
-        const std::string engine = task.mode == "bmc" ? "" : "smtbmc --nomem " + task.solver;
-        save(out / "task.sby", "[options]\n" + options + "\n[engines]\n" + engine + "\n\n[script]\n" + script);
-        const auto sbyDir = out / "sby";
-        // SBY builds shell commands from its workdir without quoting it. Use a
-        // fixed relative directory and an argv-level chdir, including when the
-        // user's output path has spaces or shell metacharacters.
-        const auto sbyCode = stage(task.mode == "bmc" ? "model" : "proof",
-            {"bash", (repo / "scripts/sby_dev.sh").string(), "-d", "sby", (out / "task.sby").string()}, true, out);
-        if (sbyCode == 124) throw TaskTimeout("Task budget exhausted during SBY preparation/proof");
-        std::string verdict, reason;
-        auto boundedCheck = [&] {
-            const auto code = stage("search", {fs::canonical("/proc/self/exe").string(),
-                (sbyDir / "model/design_smt2_nomem.smt2").string(), "--seed", ".", "--strategy", "direct",
-                "--depth", std::to_string(task.depth), "--solver", task.solver, "--query-timeout", "120000",
-                "--output", (out / "native-result.json").string()}, true);
-            if (code == 124) throw TaskTimeout("Task budget exhausted during bounded checking");
+        save(out / "effective.json", task.normalized());
+        need(stage("input-hash", {"sha256sum", task.source.string()}) == 0, "Cannot fingerprint SBY input");
+        fs::copy_file(out / "input-hash.log", out / "inputs.sha256");
+        auto setup = sbyArgs({"--setup", "-d", (out / "sby").string(), task.source.string()});
+        if (!task.name.empty()) setup.push_back(task.name);
+        need(stage("setup", setup, false, task.directory) == 0, "SBY setup failed; see setup.log");
+        const auto resolved = out / "sby/config.sby";
+        fs::copy_file(resolved, out / "resolved.sby");
+        need(stage("task-info", sbyArgs({"--dumptaskinfo", resolved.string()}), false, task.directory) == 0,
+             "SBY could not inspect its resolved task; see task-info.log");
+        const auto cfg = configuration(resolved, out / "task-info.log", out / "engines.log");
+        if (cfg.options.count("timeout")) budget = std::min(budget, static_cast<double>(number(cfg.options.at("timeout"), 1, 2147483647)));
+        if (elapsed(start) >= budget) throw TaskTimeout("SBY task timeout was exhausted during setup");
+        auto args = cfg.native ? nativeArguments(cfg, out) : std::vector<std::string>{};
+        const auto effective = query({"jq", "--arg", "mode", cfg.mode, "--argjson", "depth", std::to_string(cfg.depth),
+            "--argjson", "engines", array(cfg.engines), "--argjson", "budget", std::to_string(budget),
+            ". + {mode:$mode,depth:$depth,engines:$engines,effective_time_limit_s:$budget}", (out / "effective.json").string()}, out / "effective.log");
+        save(out / "effective.json", effective);
+        save(out / "selection.json", "{\"scope\":\"sby-task\",\"task\":" + json(task.name) + ",\"source_verdict\":null}\n");
+        std::cout << "TASK " << (task.name.empty() ? "default" : task.name) << " mode=" << cfg.mode << " depth=" << cfg.depth
+                  << " engine=" << (cfg.native ? "native C++ fast_refute" : "SBY smtbmc") << '\n' << std::flush;
+        // Fingerprint staged inputs, including [file] bodies and copied includes.
+        std::vector<std::string> hashes{"sha256sum"};
+        for (const auto& entry : fs::recursive_directory_iterator(out / "sby/src"))
+            if (entry.is_regular_file()) hashes.push_back(entry.path().string());
+        if (hashes.size() > 1) {
+            need(stage("staged-hash", hashes) == 0, "Cannot fingerprint staged sources");
+            std::ofstream manifest(out / "inputs.sha256", std::ios::app); manifest << read(out / "staged-hash.log");
+            need(bool(manifest), "Cannot save staged-source hashes");
+        }
+        if (task.action == "check") {
+            save(out / "worker-result.json", "{\"status\":\"checked\",\"verdict\":null,\"exit_code\":0,"
+                "\"reason\":\"SBY configuration and source staging accepted; RTL and property checks run during verification\"}\n");
+            phase(out, "checked", "done", elapsed(start)); return 0;
+        }
+        std::string verdict, reason, status;
+        int exitCode = 0;
+        if (cfg.native) {
+            save(resolved, preparationConfig(read(resolved)));
+            // Reuse SBY's staged directory from a safe relative path. Absolute
+            // workdirs containing spaces break upstream shell command assembly.
+            need(stage("model", sbyArgs({"sby"}), true, out) == 0, "SBY model preparation failed; see model.log");
+            args.insert(args.begin(), {fs::canonical("/proc/self/exe").string(), (out / "sby/model/design_smt2_nomem.smt2").string()});
+            const auto code = stage("search", args, true);
             need(code == 0, "Native checker failed; see native-result.json and search.log");
             verdict = trim(jq(".verdict", out / "native-result.json", out / "verdict.log"));
             need(verdict == "refuted" || verdict == "bounded-clean" || verdict == "unknown", "Unexpected native verdict");
             if (verdict == "refuted") (void)jq(".witness_checked == true", out / "native-result.json", out / "witness-check.log");
-            reason = "Native BMC at the selected module; source-boundary attribution is not automatic";
-        };
-        if (task.mode == "bmc") {
-            need(sbyCode == 0, "Yosys model preparation failed; see model.log");
-            boundedCheck();
+            save(out / "selection.json", jq("{scope:\"sby-task\",property,property_instance,source_verdict:null}",
+                out / "native-result.json", out / "selection.log"));
+            status = verdict == "refuted" ? "FAIL" : verdict == "bounded-clean" ? "PASS" : "UNKNOWN";
+            reason = "Native C++ bounded check of the SBY task; refutations require a fresh original-model witness check";
+            std::string expected = cfg.options.count("expect") ? cfg.options.at("expect") : "pass";
+            std::transform(expected.begin(), expected.end(), expected.begin(), [](unsigned char c) { return std::toupper(c); });
+            bool matched = false; std::istringstream expects(expected); std::string item;
+            while (std::getline(expects, item, ',')) matched |= item == status;
+            if (!matched) exitCode = status == "PASS" ? 1 : status == "FAIL" ? 2 : 4;
+            save(out / "native-status.txt", status + ' ' + std::to_string(exitCode) + '\n');
         } else {
-            const auto status = fs::exists(sbyDir / "status") ? trim(read(sbyDir / "status")) : "";
-            verdict = "unknown"; reason = "SBY did not complete an unbounded proof; inspect proof.log";
-            if (sbyCode == 0 && status.rfind("PASS", 0) == 0) {
-                const auto base = read(sbyDir / "engine_0/logfile_basecase.txt");
-                const auto induction = read(sbyDir / "engine_0/logfile_induction.txt");
-                need(base.find("Status: passed") != base.npos && induction.find("Status: passed") != induction.npos &&
-                     induction.find("Temporal induction successful") != induction.npos, "Incomplete induction proof receipts");
-                verdict = "proved"; reason = "SBY basecase and induction passed at the selected module";
-            } else {
-                need(status.rfind("FAIL", 0) == 0 || status.rfind("UNKNOWN", 0) == 0,
-                     "SBY execution failed; see proof.log");
-                const auto baseLog = sbyDir / "engine_0/logfile_basecase.txt";
-                if (status.rfind("FAIL", 0) == 0 && fs::exists(baseLog) && read(baseLog).find("BMC failed") != std::string::npos) {
-                    boundedCheck();
-                    if (verdict != "refuted") {
-                        verdict = "unknown";
-                        reason = "SBY basecase failure was not reproduced and checked by the native checker";
-                    }
+            exitCode = stage("verify", sbyArgs({"sby"}), true, out);
+            const auto receipt = out / "sby/status";
+            need(fs::exists(receipt), "SBY produced no status; see verify.log");
+            std::istringstream row(read(receipt)); int recorded = -1; row >> status >> recorded;
+            need(recorded == exitCode, "SBY process/status receipt mismatch");
+            if (status == "TIMEOUT") throw TaskTimeout("SBY task timed out");
+            need(status == "PASS" || status == "FAIL" || status == "UNKNOWN", "SBY execution failed; see verify.log");
+            verdict = "unknown";
+            if (status == "PASS" && cfg.mode == "bmc") verdict = "bounded-clean";
+            if (status == "PASS" && cfg.mode == "prove") {
+                bool complete = false;
+                for (size_t i = 0; i < cfg.engines.size(); ++i) {
+                    const auto engine = out / "sby" / ("engine_" + std::to_string(i));
+                    if (!fs::exists(engine / "logfile_basecase.txt") || !fs::exists(engine / "logfile_induction.txt")) continue;
+                    const auto base = read(engine / "logfile_basecase.txt"), induction = read(engine / "logfile_induction.txt");
+                    complete |= base.find("Status: passed") != base.npos && induction.find("Status: passed") != induction.npos &&
+                                induction.find("Temporal induction successful") != induction.npos;
                 }
+                if (complete) verdict = "proved";
             }
+            if (status == "FAIL") {
+                bool originalTrace = false;
+                for (size_t i = 0; i < cfg.engines.size(); ++i) {
+                    const auto engine = out / "sby" / ("engine_" + std::to_string(i));
+                    const auto log = engine / (cfg.mode == "prove" ? "logfile_basecase.txt" : "logfile.txt");
+                    if (!fs::exists(log) || read(log).find("BMC failed") == std::string::npos) continue;
+                    for (const auto& trace : fs::directory_iterator(engine))
+                        originalTrace |= trace.is_regular_file() && std::regex_match(trace.path().filename().string(), std::regex("trace[0-9]*\\.yw"));
+                }
+                if (originalTrace) verdict = "refuted";
+            }
+            reason = "Original SBY smtbmc configuration; see SBY logs and original-model traces";
+            if (status == "PASS" && cfg.mode == "prove" && verdict != "proved")
+                reason = "SBY returned PASS, but both basecase and induction receipts are required for proved";
         }
-        need(command({"sha256sum", "-c", (out / "inputs.sha256").string()}, out / "input-check.log", task.seconds) == 0,
+        need(stage("input-check", {"sha256sum", "-c", (out / "inputs.sha256").string()}) == 0,
              "Input files changed during the run; result withheld");
         save(out / "worker-result.json", "{\"status\":\"completed\",\"verdict\":" + json(verdict) +
+            ",\"sby_status\":" + json(status) + ",\"exit_code\":" + std::to_string(exitCode) +
+            ",\"backend\":" + json(cfg.native ? "native-fast-refute" : "sby-smtbmc") +
+            ",\"assumption_consistency\":" + json(cfg.native ? "unchecked" : "see SBY logs") +
             ",\"reason\":" + json(reason) + ",\"elapsed_s\":" + std::to_string(elapsed(start)) + "}\n");
         phase(out, "complete", "done", elapsed(start)); return 0;
     } catch (const TaskTimeout& error) {
@@ -369,9 +442,10 @@ std::vector<std::string> showCommand(const std::string& unit) {
 int render(const fs::path& out) {
     if (!fs::exists(out / "result.json")) {
         need(fs::exists(out / "progress.json"), "No result or progress found in " + out.string());
-        std::cout << read(out / "progress.json"); return 0;
+        std::cout << jq(R"jq("Phase: \(.phase) \(.state)\nEvidence: " + input_filename)jq",
+                        out / "progress.json", out / "show.log"); return 0;
     }
-    const auto text = jq(R"jq("Result: \(.verdict // .status)\nProperty: \(.task.property)\nMode: \(.task.mode), depth \(.task.depth)\nScope: \(if .selection == null then "not selected" else .selection.instance + " (selected module)" end)\nReason: \(.reason)\nElapsed: \(.resources.elapsed_s) s; aggregate peak: \(.resources.peak_bytes // "unavailable") bytes\nEvidence: \(.directory)")jq", out / "result.json", out / "show.log");
+    const auto text = jq(R"jq("Result: \(.verdict // .status)\nTask: \(.task.source) \(.task.name)\nMode: \(.task.mode // "not selected"), depth \(.task.depth // "not selected")\nScope: \(.selection.scope // "not selected")\nReason: \(.reason)\nElapsed: \(.resources.elapsed_s) s; aggregate peak: \(.resources.peak_bytes // "unavailable") bytes\nEvidence: \(.directory)")jq", out / "result.json", out / "show.log");
     std::cout << text; return 0;
 }
 
@@ -400,8 +474,16 @@ int supervise(const Task& task, const fs::path& out) {
             "--property=StandardError=append:" + (out / "task.log").string(), "--setenv=VEVAL_TASK_UNIT=" + unit,
             "--setenv=PATH=" + env("OSS_CAD_BIN", env("HOME") + "/.local/oss-cad-suite/bin") + ':' + env("PATH"),
             "--setenv=PYTHONDONTWRITEBYTECODE=1"};
-        for (const char* key : {"CONSFLOW_BUILD_DIR", "CONSFLOW_SVA_MONITOR", "CONSFLOW_YOSYS_IDENTIFIER", "CONSFLOW_OBSERVATION", "OSS_CAD_BIN", "SBY_DEV_PYTHON"})
-            if (!env(key).empty()) args.push_back(std::string("--setenv=") + key + '=' + env(key));
+        // SBY expands environment variables in file paths and configuration.
+        // Forward names only: systemd-run reads their values from its own
+        // inherited environment, without placing secrets in the argv text.
+        for (char** entry = environ; *entry; ++entry) {
+            const std::string variable = *entry;
+            const auto key = variable.substr(0, variable.find('='));
+            if (std::regex_match(key, std::regex("[A-Za-z_][A-Za-z0-9_]*")) &&
+                key != "PATH" && key != "VEVAL_TASK_UNIT" && key != "PYTHONDONTWRITEBYTECODE")
+                args.push_back("--setenv=" + key);
+        }
         args.insert(args.end(), {fs::canonical("/proc/self/exe").string(), "__task-worker", out.string()});
         // Remember the unit even on launcher timeout, so exception cleanup can
         // stop a job that systemd accepted before its client failed.
@@ -463,11 +545,12 @@ int supervise(const Task& task, const fs::path& out) {
         "--slurpfile", "task", (out / "effective.json").string(), "--slurpfile", "selection", (out / "selection.json").string(),
         "--slurpfile", "environment", (out / "environment.json").string(),
         "--slurpfile", "resources", (out / "resources.json").string(), "--arg", "directory", out.string(),
-        "$execution[0] + {schema:\"veval-task-result/1\",task:$task[0],selection:$selection[0],environment:$environment[0],"
-        "assumption_consistency:(if $task[0].mode == \"bmc\" then \"unchecked\" else \"see SBY presat logs\" end),"
+        "$execution[0] + {schema:\"veval-sby-result/1\",task:$task[0],selection:$selection[0],environment:$environment[0],"
         "resources:$resources[0],directory:$directory}"}, out / "result-compose.log");
     save(out / "result.json", combined); render(out);
-    return stopSignal ? 128 + stopSignal : success ? 0 : result == "timeout" ? 124 : 1;
+    if (stopSignal) return 128 + stopSignal;
+    if (!success) return result == "timeout" ? 124 : 1;
+    return static_cast<int>(number(trim(jq(".exit_code // 0", out / "result.json", out / "exit-code.log")), 0, 255));
 }
 } // namespace
 
@@ -476,39 +559,45 @@ int taskMain(int argc, char** argv) {
         std::string error; need(util::ensureWaitableChildren(error), error);
         struct sigaction action{}; action.sa_handler = stop; ::sigemptyset(&action.sa_mask);
         for (int signal : {SIGINT, SIGTERM, SIGHUP}) need(::sigaction(signal, &action, nullptr) == 0, "Cannot install task cancellation handler");
-        need(argc >= 3, "Usage: veval-fast-refute run|check TASK.json [--out DIRECTORY], or show DIRECTORY");
+        need(argc >= 3, "Usage: veval-fast-refute run|check|tasks DESIGN.sby [TASK], or show DIRECTORY");
         const std::string verb = argv[1];
         if (argc == 3 && std::string(argv[2]) == "--help") {
-            std::cout << "veval-fast-refute run TASK.json [--out DIRECTORY]\n"
-                         "veval-fast-refute check TASK.json\n"
+            std::cout << "veval-fast-refute run DESIGN.sby [TASK] [-d DIRECTORY]\n"
+                         "veval-fast-refute check DESIGN.sby [TASK] [-d DIRECTORY]\n"
+                         "veval-fast-refute tasks DESIGN.sby\n"
                          "veval-fast-refute show DIRECTORY\n\n"
-                         "Task JSON: schema=veval-task/1, design=[file,...], spec=file, property=exact_label.\n"
-                         "Original specs require top; generated ConsFlow products identify their own module.\n"
-                         "Optional: instance, mode=bmc|prove, depth=20, solver=z3|cvc5, include_dirs, defines.\n"
-                         "Limits: time_s<=1190 (+5 s cleanup), memory_bytes<=64000000000; swap is disabled.\n"
-                         "Input paths are relative to the task file; output must be new and under experiment/.\n"
-                         "Results describe the selected module and preserve its original assumptions.\n"
-                         "Example: test/fast_refute/tasks/accumulator-bmc.json\n";
+                         "Use normal SBY [tasks], [options], [engines], [script], [files] and [file] sections.\n"
+                         "Engine fast_refute: native C++ BMC; engine smtbmc: original SBY BMC or induction.\n"
+                         "Select one task per invocation; a single default is selected automatically.\n"
+                         "Paths and environment follow SBY: relative [files] paths use the caller's cwd.\n"
+                         "--out is an alias for -d; output must be new and under experiment/.\n"
+                         "Optional --time-limit SECONDS (1..1190), --memory-limit BYTES (67108864..64000000000).\n"
+                         "SBY timeout further limits the task. All stages share the aggregate cgroup limit,\n"
+                         "with zero swap and 5 seconds for cleanup. expect controls the completed run's exit code.\n"
+                         "Example: run test/fast_refute/tasks/accumulator.sby refute\n";
             return 0;
         }
         if (verb == "__task-worker") { need(argc == 3, "Invalid worker invocation"); return worker(fs::canonical(argv[2])); }
         if (verb == "show") { need(argc == 3, "show takes one result directory"); return render(fs::canonical(argv[2])); }
-        fs::create_directories(repo / "experiment/task-interface");
-        const auto parseLog = repo / "experiment/task-interface" / ("parse-" + std::to_string(::getpid()) + ".log");
-        const auto task = loadTask(argv[2], parseLog);
-        if (verb == "check") {
-            need(argc == 3, "check takes one task file");
-            const auto item = product(task.spec, task.property);
-            need(!task.top.empty() || (!item.module.empty() && !item.instance.empty()), "Original spec requires top");
-            std::cout << "Task input valid (syntax and paths; property encoding is checked during run).\n" << task.normalized(); return 0;
-        }
-        need(verb == "run", "Unknown task command");
+        need(verb == "run" || verb == "check" || verb == "tasks", "Unknown task command");
+        Task task; task.source = fs::canonical(argv[2]); task.directory = fs::current_path(); task.action = verb;
+        need(task.source.extension() == ".sby" && fs::is_regular_file(task.source), "Input must be an SBY .sby file");
         fs::path out;
-        if (argc == 5 && std::string(argv[3]) == "--out") out = fs::weakly_canonical(fs::absolute(argv[4]));
-        else {
-            need(argc == 3, "run takes TASK.json and optional --out DIRECTORY");
-            out = repo / "experiment/task-interface" / ("run-" + std::to_string(::getpid()) + '-' + std::to_string(Clock::now().time_since_epoch().count()));
+        for (int i = 3; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--out" || arg == "-d" || arg == "--time-limit" || arg == "--memory-limit") {
+                need(i + 1 < argc, "Missing value for " + arg); const std::string value = argv[++i];
+                if (arg == "--time-limit") task.seconds = static_cast<unsigned>(number(value, 1, 1190));
+                else if (arg == "--memory-limit") task.memory = number(value, 67108864, 64000000000ULL);
+                else { need(out.empty(), "Specify one output directory"); out = fs::weakly_canonical(fs::absolute(value)); }
+            } else {
+                need(arg.rfind('-', 0) != 0 && task.name.empty() && verb != "tasks", "Unexpected argument: " + arg);
+                task.name = arg;
+            }
         }
+        fs::create_directories(repo / "experiment/sby-interface");
+        if (out.empty()) out = repo / "experiment/sby-interface" /
+            ("run-" + std::to_string(::getpid()) + '-' + std::to_string(Clock::now().time_since_epoch().count()));
         const auto relative = out.lexically_relative(fs::canonical(repo / "experiment"));
         need(!relative.empty() && relative != "." && *relative.begin() != "..", "Output must be a new directory under experiment/");
         const int lock = ::open((repo / "experiment/.fast-refute-fm.lock").c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
@@ -516,8 +605,8 @@ int taskMain(int argc, char** argv) {
         struct Lock { int fd; ~Lock() { ::close(fd); } } owner{lock};
         need(::flock(lock, LOCK_EX | LOCK_NB) == 0, "Another bounded FM task is running");
         fs::create_directories(out.parent_path()); need(fs::create_directory(out), "Refusing to overwrite an existing task directory");
-        save(out / "task.json", read(task.source)); save(out / "effective.json", task.normalized());
-        std::cout << "Task: " << task.property << " (" << task.mode << ", depth " << task.depth << ")\n"
+        save(out / "effective.json", task.normalized());
+        std::cout << "Task: " << task.source << ' ' << task.name << '\n'
                   << "Budget: " << task.seconds << " s + 5 s cleanup, " << task.memory << " aggregate bytes, no swap\n"
                   << "Output: " << out << '\n' << std::flush;
         return supervise(task, out);

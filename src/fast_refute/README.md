@@ -17,144 +17,149 @@ RTL + one property
   -> fresh-session original-model witness check for a refutation
 ```
 
-EBMC is not linked or called by this kernel. The older `[engines] fast_refute`
-entry still invokes the Python mechanism prototype; it does not select this
-executable. The C++ task commands below now connect existing ConsFlow preparation
-to this executable or to stock SBY induction. The prepared-SMT interface remains
-available. This is an initial M2 interface, not completion of the full workflow.
+EBMC is not linked or called by this kernel. The C++ task commands below accept
+SBY input and route `[engines] fast_refute` to this executable, or `smtbmc` to
+stock SBY checking and induction. Running `scripts/sby_dev.sh` directly with
+`fast_refute` still selects the older Python prototype. Use the C++ entry for
+the native engine. This is an initial M2 interface; M1/M2 remain incomplete.
 
 The module-landing study below also checks **actual isolated ConsFlow products**.
 Those experiments use `--seed . --strategy direct` on each product's complete
 module model; they do not equate a manual partial-SMT seed with a transported
 property landing.
 
-## Model/property task interface (2026-10-21)
+## SBY task interface (2026-10-21)
 
-After building `veval-fast-refute`, a task can start from the existing design
-files and boundary specification. The input design must be the original
-elaborated design used by ConsFlow; do not substitute a standalone synthesis
-of a parameterized child. The existing sourced unit designs also work.
-An existing generated ConsFlow product can be supplied as `spec` to skip
-transport. No new Python code is involved: the C++ driver invokes the existing
-transport, wrapper and SBY tools unchanged.
+Use a normal `.sby` file as the input. There is no separate JSON task format.
+The interface carries both fast refutation and unbounded proof: `fast_refute`
+selects the C++ bounded kernel; `smtbmc` uses SBY's original engine and options,
+including induction in `mode prove`. Native proof acceleration and verified
+module-contract replacement remain future work.
 
-```json
-{
-  "schema": "veval-task/1",
-  "design": ["../../tools/sby_unit_design.v"],
-  "spec": "../../tools/sby_unit.sv",
-  "top": "sby_unit",
-  "property": "p_stream_sets",
-  "mode": "bmc",
-  "depth": 8,
-  "limits": {"time_s": 60, "memory_bytes": 1000000000}
-}
-```
-
-This is the checked-in `test/fast_refute/tasks/accumulator-bmc.json` example.
-All input paths resolve against the task file, regardless of the current
-working directory. `property` is an exact assertion label. Original specs need
-`top`; generated products supply their instance/module metadata. Transport
-retains the specification's assumptions before one assertion is selected.
-The default is the shallowest available assertion landing, using the product's
-hierarchy-depth metadata, not punctuation in an instance name. Set `instance`
-to select another actual landing. Equally shallow alternatives are refused
-with an instruction to choose explicitly.
-
-The task interface requires Linux, a systemd user manager, `jq` 1.6 or later,
-GNU coreutils, the existing ConsFlow build and OSS CAD Suite. Set
-`CONSFLOW_BUILD_DIR` to the directory containing `veval`,
-`consflow_sva_monitor` and `consflow_yosys_identifier`; the default is `build/`
-in this checkout. Internal observations also need `consflow_observation.so` in
-that directory, or `CONSFLOW_OBSERVATION` set explicitly. The existing helper
-environment overrides remain supported. `OSS_CAD_BIN` defaults to
-`$HOME/.local/oss-cad-suite/bin`.
+From the repository root, after building:
 
 ```bash
-# Use the retained ConsFlow build in this workspace, or your own build directory.
-export CONSFLOW_BUILD_DIR="$PWD/experiment/builds/20261011/build"
-fr_task_tool="$PWD/experiment/fast-refute/build/veval-fast-refute"
+fr_tool="$PWD/experiment/fast-refute/build/veval-fast-refute"
 
-"$fr_task_tool" check test/fast_refute/tasks/accumulator-bmc.json
-"$fr_task_tool" run test/fast_refute/tasks/accumulator-bmc.json \
-  --out experiment/accumulator-task
-"$fr_task_tool" show experiment/accumulator-task
-
-# Existing clear-priority property, explicitly at the PE, using SBY induction.
-"$fr_task_tool" run test/fast_refute/tasks/accumulator-prove.json
+"$fr_tool" tasks test/fast_refute/tasks/accumulator.sby
+"$fr_tool" check test/fast_refute/tasks/accumulator.sby refute
+"$fr_tool" run test/fast_refute/tasks/accumulator.sby refute \
+  -d experiment/accumulator-refute
+"$fr_tool" run test/fast_refute/tasks/accumulator.sby prove \
+  -d experiment/accumulator-proof
+"$fr_tool" show experiment/accumulator-proof
 ```
 
-`check` validates the format and input paths without running formal tools;
-property encoding and landing availability are checked during `run`. Omitting
-`--out` creates a fresh directory under `experiment/task-interface/`. Existing
-directories are never overwritten. `show` displays the saved result, or the
-last published phase while a task is running. `run --help` lists the task keys.
+The checked-in example uses the unchanged PLENA accumulator unit harness. Its
+`refute` task selects the existing false stream property, `bounded` selects
+the clear-priority property for BMC, and `prove` uses induction on that same
+clear-priority property. `stock_refute` runs the stream case with stock SMTBMC.
+All design and property selection stays in ordinary SBY tasks and scripts:
 
-The terminal shows transport, wrapper, model/proof, search and witness progress,
-with a running time/memory update every five seconds. A systemd cgroup covers
-all preparation processes and solvers, including descendants that create new
-process sessions. The default and maximum budgets are 64,000,000,000 aggregate
-bytes and 1190 seconds of runtime, with zero swap and a 5-second stop grace.
-Smaller budgets are configurable. One shared experiment lock serializes these
-tasks and the preceding bounded experiment helpers. Ctrl-C stops the cgroup,
-checks cleanup and publishes a cancelled execution with no property verdict.
+```ini
+[options]
+mode bmc
+depth 8
 
-Task fields beyond the example are `instance`, `solver` (`z3` or `cvc5`),
-`include_dirs` and `defines` (`NAME` or `NAME=VALUE`). Unknown fields and wrong
-types are errors. The default mode is `bmc`, depth 20, solver Z3. BMC uses the
-native checker with all of the selected module enabled. Expert context/search
-settings remain available through the prepared-SMT CLI. `prove` delegates to
-stock SBY SMTBMC and requires both basecase and induction for `proved`. If SBY
-finds a basecase failure, the native checker must reproduce and freshly check
-the counterexample before this interface reports `refuted`. Failed induction
-alone remains `unknown`. This does not add a native induction algorithm.
+[engines]
+fast_refute --seed dut/u_pe --strategy core z3
+```
 
-`result.json` separates execution `status` from the property `verdict` and
-records the exact selected module, environment, effective task and resources.
-Results apply to that selected module under its original assumptions;
-`selection.source_verdict` remains null. Local results are not automatically
-promoted to a boundary proof or chip counterexample. Native bounded results
-retain `assumption_consistency: unchecked`; this interface does not add a
-native assumption-satisfiability check. Liveness and unsupported encodings
-are rejected before a safety verdict is emitted.
+For induction, use `mode prove` and `smtbmc z3`. Existing SMTBMC flags, including
+`--nomem` and solver arguments after `--`, remain SBY's responsibility. The
+interface currently accepts the `fast_refute` and `smtbmc` engines and the
+`bmc`/`prove` modes. It does not implement cover/live or arbitrary engine
+portfolios. A native engine must be the only engine and use `mode bmc`.
 
-Each directory retains `task.json`, `effective.json`, `selection.json`,
-`environment.json`, `events.jsonl`, `progress.json`, stage logs, the wrapper,
-SBY model/proof, `native-result.json` when used, resource receipts and the final
-result. `inputs.sha256` checks the explicit spec/design files before and after
-the run; it does not inventory arbitrary transitive include files. Native
-counterexamples remain in its JSON trace format. Exit 0 means a completed
-checking attempt (read `verdict`, including unknown); errors return 1, task
-timeout returns 124, and cancellation returns 128 plus the signal.
+SBY itself expands tasks, tags and configuration code and stages `[files]` and
+`[file]` contents through `--setup`. **Relative `[files]` paths follow the
+caller's current directory, just as in SBY**, not the configuration file's
+parent. Normal exported environment variables remain available. Filename
+renaming, task-specific macros and the Yosys script retain their SBY semantics.
+The driver reads SBY's resolved configuration and engine metadata; it does not
+implement another source-config parser. The stock engine's resolved config is
+run unchanged. For the native engine only, the staged config is changed to
+SBY preparation mode, exporting `smt2_nomem`; the original resolved config is
+retained separately. Memory mapping does not substitute a separately
+synthesized child for the elaborated design.
 
-The driver passes a fixed relative work directory to SBY after changing the
-child's directory through the process API. This avoids SBY's unquoted workdir
-shell commands when an output path contains spaces, without editing Python.
-Task arguments themselves are passed as argv vectors.
+One invocation checks one task. An omitted task selects the only default task,
+or the unnamed task when no `[tasks]` section exists. When several defaults
+exist, select one explicitly; `tasks` lists names. `check` validates SBY setup,
+source staging and the interface's supported configuration without launching
+Yosys or a solver. RTL/property elaboration and stock engine argument checking
+happen during `run`. No automatic transport or landing selection is hidden in
+this entry: a generated ConsFlow formal harness can be referenced from the
+usual `[files]` and `[script]` sections. The earlier JSON transport interface
+has been removed; the existing transport and wrapper tools remain available.
 
-This increment does not implement automatic refinement between ConsFlow module
-landings, proof reuse, module-contract replacement, resumable solver state or
-a GUI. M1/M2 remain incomplete. The sourced task-interface regression is
-`fast_refute_task`; it uses the accumulator and distinct-instance corpora and
-checks task identity, results, path handling, resource limits and failure cleanup.
-Register it with `-DFAST_REFUTE_TASK_TESTS=ON` at CMake configuration time,
-then run `ctest --test-dir <build> -R '^fast_refute_task$' --output-on-failure`
-with `CONSFLOW_BUILD_DIR` set. It is opt-in so the standalone kernel tests do
-not acquire the ConsFlow/systemd dependencies.
+`--out` is an alias for `-d`. Omitting it allocates a new directory under
+`experiment/sby-interface/`; existing directories are never overwritten.
+The terminal shows phases, native search/refinement/witness queries or SBY
+proof progress, plus time and memory every five seconds. `show` reads the
+saved result or current phase. JSON is used only for generated receipts.
 
-Measured acceptance: 20 task-interface checks pass on the two existing sourced
-corpora, including 13 supervised task invocations. The original 75 native CLI
-fault paths also pass. During development, these tests exposed an adapter
-metadata mismatch, SBY's unquoted workdir and a stage-timeout classification
-race; all three are corrected. The final acceptance evidence is under
-`experiment/task-interface-20261021/acceptance-4030383/`; legacy CLI evidence is
-under `experiment/task-interface-20261021/legacy-cli/`. No chip-scale task was
-run for this interface increment.
-An additional cvc5 task also returns bounded-clean. All final acceptance
-cgroups are empty or gone; the maximum reported aggregate peak across the
-13 acceptance tasks is 83,554,304 bytes. Consolidated validation and resource
-receipts are in `experiment/task-interface-20261021/summary.json` and
-`resource-audit.json`.
+All SBY setup, Yosys and solver processes share a systemd cgroup. Defaults and
+maximums are 64,000,000,000 aggregate bytes, no swap and 1190 seconds, plus a
+5-second cleanup grace. Use `--memory-limit BYTES` and `--time-limit SECONDS`
+for smaller limits; the `.sby` `timeout` additionally caps the task from worker
+startup. The shared experiment lock serializes runs with the existing bounded
+FM helpers. Ctrl-C stops the cgroup and confirms descendant cleanup. This also
+covers children that detach into another process session.
+
+Results describe the model/assertions prepared by **this SBY task**, under its
+assumptions. They are not automatically a chip-level result for an original
+ConsFlow property. Native refutations require fresh-session checking against
+the complete original SMT model. Native bounded success is `bounded-clean`;
+assumption consistency remains unchecked. Stock SMTBMC refutations retain the
+original-model BMC log and Yosys witness; this interface does not add a second
+independent replay of stock traces. `proved` requires both passed basecase and
+successful induction receipts. A basecase-only or induction-only SBY `PASS`
+is reported as `unknown`, with the original SBY status retained.
+
+SBY's `expect` controls completed-run exit codes independently of the verdict:
+`expect fail` permits exit 0 for a refuted property, but never turns it into a
+proof. An unexpected PASS/FAIL/UNKNOWN returns SBY's 1/2/4 respectively.
+Execution errors return 1, timeouts 124, and cancellation 128 plus the signal;
+these have no property verdict. Results include `backend`, `sby_status`,
+`exit_code`, the selected task and aggregate resource receipts.
+
+The native kernel still requires one safety assertion and its supported
+Boolean/bit-vector model encoding. It rejects unsupported options such as
+SMTC constraints, nonzero `skip`/`append`, multiclock and FST rather than
+ignoring them. Native traces remain `native-result.json`; explicit `vcd on`
+is unsupported (omit it or set `vcd off`). The stock engine retains its normal
+VCD/Yosys-witness outputs. Native engine flags mirror the prepared-SMT CLI;
+`--dumpsmt2` writes the query log. With no seed/solver options, the native engine
+uses the full root context (`.`) and Z3. Explicit seeds select search context;
+they do not stand for a transported ConsFlow landing.
+
+Each output retains `input.sby`, `resolved.sby`, the SBY work directory, logs,
+progress, the effective task, result and resources. `inputs.sha256` checks the
+original `.sby` and staged source files before/after verification. Arbitrary
+external files opened by the Yosys script are not recursively inventoried.
+SBY runs from a fixed relative workdir after an argv-level directory change,
+so an output directory containing spaces does not corrupt its shell commands.
+
+Dependencies: Linux with a systemd user manager, `jq`, GNU coreutils and the
+existing OSS CAD Suite (`OSS_CAD_BIN` defaults to
+`$HOME/.local/oss-cad-suite/bin`). This entry no longer needs a ConsFlow build
+for an already prepared SBY task. No Python sources were changed.
+
+The sourced interface regression is `fast_refute_task`, opt-in with
+`-DFAST_REFUTE_TASK_TESTS=ON`. It checks both engines, proof/result separation,
+tasks/tags, renamed/embedded files, environment expansion, paths with spaces,
+resource limits and timeout/cancellation cleanup. Run it separately from other
+FM tests: `ctest --test-dir <build> -R '^fast_refute_task$' --output-on-failure`.
+The prepared-SMT CLI remains available and compatible.
+
+Measured acceptance: 29 interface checks pass, including 25 supervised tasks;
+the original 75 native CLI fault paths also pass. Final task peak memory is
+78,757,888 bytes; the longest task, including timeout cleanup, takes 6.275 s.
+Every final task cgroup is empty or gone and the shared lock is free. Evidence:
+`experiment/sby-interface-20261021/acceptance-final-4038457/`,
+`resource-audit.json` and `legacy-cli/`. Only existing unit hardware/properties
+were used; no chip-scale run or Python edit was made.
 
 ## Build and run
 

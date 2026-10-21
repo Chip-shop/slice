@@ -1,7 +1,6 @@
-// Task-interface acceptance on the existing sourced accumulator/path corpora.
+// SBY-interface acceptance on the existing sourced accumulator corpus.
 // No new hardware or property is invented here. Fault tools exercise resource
 // ownership; actual proof/refutation cases use the unchanged design and spec.
-#include "util/JsonEscape.h"
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
@@ -28,7 +27,6 @@ std::string read(const fs::path& path) {
 void write(const fs::path& path, const std::string& text) {
     std::ofstream out(path); out << text; need(bool(out), "Cannot write " + path.string());
 }
-std::string json(const std::string& text) { return '"' + veval::util::jsonEscape(text) + '"'; }
 pid_t spawn(const std::vector<std::string>& args, const fs::path& cwd, const fs::path& log) {
     std::vector<char*> argv;
     for (const auto& arg : args) argv.push_back(const_cast<char*>(arg.c_str()));
@@ -61,105 +59,125 @@ int main(int argc, char** argv) {
         need(fs::create_directories(out), "Test output already exists");
         auto verify = [&](const fs::path& file, const std::string& expression) {
             const auto status = run({"jq", "-e", expression, file.string()}, out, out / "assert.log");
-            need(status == 0,
-                 "JSON assertion failed for " + file.string() + ": " + expression + "; " + read(out / "assert.log"));
+            need(status == 0, "JSON assertion failed: " + file.string() + ": " + expression + "; " + read(out / "assert.log"));
         };
-        auto task = [&](const std::string& name, const std::string& property, const std::string& mode,
-                        const std::string& instance = "", unsigned seconds = 30,
-                        const std::string& corpus = "sby_unit") {
-            const auto path = out / (name + ".json");
-            const auto designFile = corpus == "sby_paths_unit" ? "sby_paths_design.v" : "sby_unit_design.v";
-            write(path, "{\"schema\":\"veval-task/1\",\"design\":[" + json((root / "test/tools" / designFile).string()) +
-                "],\"spec\":" + json((root / ("test/tools/" + corpus + ".sv")).string()) +
-                ",\"top\":" + json(corpus) + ",\"property\":" + json(property) + ",\"mode\":" + json(mode) +
-                ",\"depth\":5,\"limits\":{\"time_s\":" + std::to_string(seconds) + ",\"memory_bytes\":1000000000}" +
-                (instance.empty() ? "" : ",\"instance\":" + json(instance)) + '}');
-            return path;
-        };
-        auto invoke = [&](const std::string& name, const fs::path& config, int code, const std::string& expression) {
+        auto invoke = [&](const std::string& name, const fs::path& config, const std::string& task, int code,
+                          const std::string& expression, const std::string& verb = "run", const fs::path& cwd = fs::path{}, unsigned seconds = 30) {
             const auto directory = out / name;
-            const auto status = run({native.string(), "run", config.string(), "--out", directory.string()}, out, out / (name + ".log"));
-            need(status == code,
-                 "Unexpected task exit: " + name + "; " + read(out / (name + ".log")));
+            std::vector<std::string> args{native.string(), verb, config.string()};
+            if (!task.empty()) args.push_back(task);
+            args.insert(args.end(), {"-d", directory.string(), "--time-limit", std::to_string(seconds), "--memory-limit", "1000000000"});
+            const auto status = run(args, cwd.empty() ? root : cwd, out / (name + ".log"));
+            need(status == code, "Unexpected task exit: " + name + "; " + read(out / (name + ".log")));
             verify(directory / "result.json", expression +
                 " and .resources.cleanup_confirmed and .resources.memory_max_bytes == 1000000000 and .resources.swap_max_bytes == 0"
                 " and .resources.peak_bytes <= .resources.memory_max_bytes");
             const auto unit = read(directory / "resource-unit.txt");
-            const auto trimmedUnit = unit.substr(0, unit.find('\n'));
-            need(run({"systemctl", "--user", "is-active", "--quiet", trimmedUnit}, out, out / "inactive.log") != 0,
+            need(run({"systemctl", "--user", "is-active", "--quiet", unit.substr(0, unit.find('\n'))}, out, out / "inactive.log") != 0,
                  "Resource unit is still active");
             okay(name); return directory;
         };
-        const auto example = root / "test/fast_refute/tasks/accumulator-bmc.json";
-        need(run({native.string(), "check", example.string()}, out, out / "check.log") == 0, "Task-relative paths fail outside repository cwd");
-        okay("task-relative-paths");
-        const auto refuted = invoke("refuted", task("stream", "p_stream_sets", "bmc"), 0,
-            ".verdict == \"refuted\" and .selection.instance == \"sby_unit.u_dut\" and .selection.source_verdict == null"
-            " and .environment.assume_count == 1 and .environment.reset_contract.polarity == \"active-high\"");
+        const auto example = root / "test/fast_refute/tasks/accumulator.sby";
+        const auto refuted = invoke("refuted", example, "refute", 0,
+            ".verdict == \"refuted\" and .backend == \"native-fast-refute\" and .sby_status == \"FAIL\" and .task.name == \"refute\"");
         verify(refuted / "native-result.json", ".witness_checked == true");
-        invoke("bounded", task("clear", "p_clear_zeroes", "bmc"), 0, ".verdict == \"bounded-clean\"");
-        invoke("proved", task("proof", "p_clear_zeroes", "prove", "sby_unit.u_dut.u_pe"), 0,
-            ".verdict == \"proved\" and .selection.instance == \"sby_unit.u_dut.u_pe\"");
-        const auto proofFailure = invoke("proof-refuted", task("bad-proof", "p_stream_sets", "prove"), 0,
-            ".verdict == \"refuted\"");
-        verify(proofFailure / "native-result.json", ".witness_checked == true");
-        invoke("instance-b", task("path-b", "p_stream_sets_b", "bmc", "sby_paths_unit.u_dut.u_pe_b", 30, "sby_paths_unit"),
-            0, ".verdict == \"refuted\" and .selection.instance == \"sby_paths_unit.u_dut.u_pe_b\"");
-        invoke("unknown-property", task("bad-label", "p_missing", "bmc"), 1, ".status == \"error\" and .verdict == null");
-        invoke("wrong-instance", task("bad-instance", "p_stream_sets", "bmc", "sby_unit.u_dut.missing"),
-            1, ".status == \"error\" and .verdict == null");
-        invoke("liveness", task("live", "p_stream_eventually", "bmc"), 1, ".status == \"error\" and .verdict == null");
+        invoke("bounded", example, "bounded", 0, ".verdict == \"bounded-clean\" and .sby_status == \"PASS\"");
+        const auto proof = invoke("proved", example, "prove", 0, ".verdict == \"proved\" and .backend == \"sby-smtbmc\"");
+        need(read(proof / "resolved.sby") == read(proof / "sby/config.sby"), "Stock SBY configuration changed");
+        invoke("stock-refuted", example, "stock_refute", 0, ".verdict == \"refuted\" and .backend == \"sby-smtbmc\"");
+        invoke("default-task", example, "", 0, ".task.name == \"refute\" and .verdict == \"refuted\"");
+        const auto checked = invoke("checked", example, "bounded", 0, ".status == \"checked\" and .verdict == null", "check");
+        need(!fs::exists(checked / "sby/model"), "check launched Yosys");
+        const auto listed = invoke("listed", example, "", 0, ".status == \"listed\" and .verdict == null", "tasks");
+        need(read(listed / "tasks.log") == "refute\nbounded\nprove\nstock_refute\n", "SBY task list changed");
+        invoke("wrong-task", example, "missing", 1, ".status == \"error\" and .verdict == null");
+        invoke("ambiguous-default", root / "test/tools/fast_refute_unit.sby", "", 1, ".status == \"error\" and .verdict == null");
+        invoke("existing-sby", root / "test/tools/fast_refute_unit.sby", "stream", 0, ".verdict == \"refuted\" and .backend == \"native-fast-refute\"");
+        need(run({native.string(), "run", example.string(), "refute", "-d", refuted.string()}, root, out / "collision.log") == 1,
+             "Existing output directory overwritten");
+        okay("collision");
         need(run({native.string(), "show", refuted.string()}, out, out / "show.log") == 0 &&
-             read(out / "show.log").find("Result: refuted") != std::string::npos, "Saved result rendering failed");
-        okay("show-result");
-        const auto before = read(refuted / "result.json");
-        need(run({native.string(), "run", example.string(), "--out", refuted.string()}, out, out / "collision.log") == 1 &&
-             read(refuted / "result.json") == before, "Existing result was overwritten");
-        okay("output-collision");
+             read(out / "show.log").find("Result: refuted") != std::string::npos, "Saved result could not be displayed");
+        okay("show");
 
-        const auto spaces = out / "sources with spaces"; fs::create_directory(spaces);
+        const auto spaces = out / "source files"; fs::create_directory(spaces);
         fs::copy_file(root / "test/tools/sby_unit_design.v", spaces / "design.v");
-        fs::copy_file(root / "test/tools/sby_unit.sv", spaces / "spec.sv");
-        const auto relative = spaces / "task.json";
-        write(relative, "{\"schema\":\"veval-task/1\",\"design\":[\"design.v\"],\"spec\":\"spec.sv\",\"top\":\"sby_unit\","
-            "\"property\":\"p_stream_sets\",\"depth\":5,\"limits\":{\"time_s\":30,\"memory_bytes\":1000000000}}");
-        invoke("spaces in output", relative, 0, ".verdict == \"refuted\"");
-        const auto productTask = out / "product.json";
-        write(productTask, "{\"schema\":\"veval-task/1\",\"design\":[" + json((root / "test/tools/sby_unit_design.v").string()) +
-            "],\"spec\":" + json((refuted / "products/sby_acc_pe_spec.sv").string()) +
-            ",\"property\":\"p_clear_zeroes\",\"depth\":5,\"limits\":{\"time_s\":30,\"memory_bytes\":1000000000}}");
-        const auto reused = invoke("existing-product", productTask, 0, ".verdict == \"bounded-clean\" and .selection.instance == \"sby_unit.u_dut.u_pe\"");
-        need(!fs::exists(reused / "transport.log"), "Existing product unexpectedly regenerated");
-        for (const auto& mutation : std::vector<std::string>{".depth=false", ".typo=1", ".limits.memory_bytes=64000000001", ".limits.time_s=1200"}) {
-            const auto bad = out / "invalid.json";
-            need(run({"jq", mutation, (out / "stream.json").string()}, out, bad) == 0, "Cannot create malformed configuration");
-            need(run({native.string(), "check", bad.string()}, out, out / "invalid.log") == 1, "Invalid task accepted: " + mutation);
-            okay("reject " + mutation);
+        ::setenv("FR_TEST_SOURCES", spaces.c_str(), 1);
+        const auto input = out / "input.sby";
+        // Use SBY's environment substitution, destination renaming and inline
+        // files with the unchanged sourced harness, including negative tags.
+        const std::string base = "[tasks]\nclear\nstream\n\n[options]\nmode bmc\ndepth 8\ntimeout 30\nstream: expect fail\n\n"
+            "[engines\tbmc] # mode-specific engine\nfast_refute --seed=dut/u_pe cvc5\n\n[script]\nread_verilog -formal renamed.v\n"
+            "~stream: read_verilog -formal -sv harness.sv\nstream:\nread_verilog -formal -sv -D STREAM harness.sv\n--\n"
+            "prep -top fast_refute_unit\n\n[files]\nrenamed.v $FR_TEST_SOURCES/design.v\n\n[file harness.sv]\n" + read(root / "test/tools/fast_refute_unit.sv");
+        write(input, base);
+        const auto renamed = invoke("spaces in output", input, "stream", 0, ".verdict == \"refuted\"", "run", out);
+        need(read(renamed / "sby/src/renamed.v") == read(root / "test/tools/sby_unit_design.v") &&
+             read(renamed / "sby/src/harness.sv") == read(root / "test/tools/fast_refute_unit.sv"), "SBY source staging changed inputs");
+        invoke("negative-tags", input, "clear", 0, ".verdict == \"bounded-clean\"", "run", out);
+        auto mutated = [&](const std::string& name, const std::string& from, const std::string& to) {
+            auto text = base; const auto pos = text.find(from); need(pos != text.npos, "Missing test mutation target");
+            text.replace(pos, from.size(), to); const auto path = out / (name + ".sby"); write(path, text); return path;
+        };
+        invoke("unexpected-fail", mutated("expected-pass", "stream: expect fail", "stream: expect pass"), "stream", 2,
+               ".status == \"completed\" and .verdict == \"refuted\" and .exit_code == 2");
+        invoke("unsupported-option", mutated("skip", "depth 8", "depth 8\nskip 2"), "stream", 1,
+               ".status == \"error\" and .verdict == null");
+        invoke("unknown-option", mutated("typo", "depth 8", "depth 8\ntypo on"), "stream", 1,
+               ".status == \"error\" and .verdict == null");
+        invoke("unknown-engine-flag", mutated("flag", "--seed=dut/u_pe", "--typo whatever"), "stream", 1,
+               ".status == \"error\" and .verdict == null");
+        invoke("missing-file", mutated("missing", "$FR_TEST_SOURCES/design.v", "missing.v"), "stream", 1,
+               ".status == \"error\" and .verdict == null");
+        auto proofBase = read(example); const auto mode = proofBase.find("prove: mode prove");
+        need(mode != proofBase.npos, "Missing proof mode");
+        proofBase.replace(proofBase.find("stock: smtbmc z3"), std::string("stock: smtbmc z3").size(), "stock: smtbmc --basecase z3");
+        const auto partial = out / "basecase.sby"; write(partial, proofBase);
+        invoke("basecase-only", partial, "prove", 4, ".sby_status == \"UNKNOWN\" and .verdict == \"unknown\"");
+        auto noincr = read(example);
+        noincr.replace(noincr.find("stock: smtbmc z3"), std::string("stock: smtbmc z3").size(), "stock: smtbmc z3 -- --noincr");
+        const auto forwarded = out / "noincr.sby"; write(forwarded, noincr);
+        invoke("stock-solver-options", forwarded, "prove", 0, ".verdict == \"proved\"");
+        auto keepGoing = read(example);
+        keepGoing.replace(keepGoing.find("stock: smtbmc z3"), std::string("stock: smtbmc z3").size(), "stock: smtbmc --keep-going z3");
+        const auto kept = out / "keep-going.sby"; write(kept, keepGoing);
+        invoke("stock-multiple-traces", kept, "stock_refute", 0, ".verdict == \"refuted\"");
+        invoke("unnamed-task", refuted / "resolved.sby", "", 0, ".task.name == \"\" and .verdict == \"refuted\"");
+        for (const auto& option : std::vector<std::pair<std::string, std::string>>{{"--time-limit", "1200"}, {"--memory-limit", "64000000001"}}) {
+            need(run({native.string(), "run", example.string(), "refute", option.first, option.second}, root, out / "limits.log") == 1,
+                 "Oversized resource budget accepted");
+            okay("reject " + option.first);
         }
-
-        const auto* build = std::getenv("CONSFLOW_BUILD_DIR");
-        const std::string previousBuild = build ? build : "";
-        const auto fake = out / "fault-tools"; fs::create_directory(fake);
-        write(fake / "veval", "#!/bin/sh\ntrap '' TERM\nsetsid sh -c 'trap \"\" TERM; sleep 30' &\nwait\n");
-        need(::chmod((fake / "veval").c_str(), 0700) == 0, "Cannot make fault tool executable");
-        ::setenv("CONSFLOW_BUILD_DIR", fake.c_str(), 1);
-        invoke("timeout", task("short", "p_stream_sets", "bmc", "", 1), 124,
-            ".status == \"timeout\" and .verdict == null and .resources.time_limit_s == 1");
-        const auto cancelDir = out / "cancelled";
-        const auto cancelConfig = task("cancel", "p_stream_sets", "bmc");
-        const auto child = spawn({native.string(), "run", cancelConfig.string(), "--out", cancelDir.string()}, out, out / "cancel.log");
+        const auto fake = out / "fault-interpreter";
+        write(fake, "#!/bin/sh\ntrap '' TERM\nsetsid sh -c 'trap \"\" TERM; sleep 30' &\nwait\n");
+        need(::chmod(fake.c_str(), 0700) == 0, "Cannot make fault tool executable");
+        const auto* previous = std::getenv("SBY_DEV_PYTHON"); const std::string previousPython = previous ? previous : "";
+        ::setenv("SBY_DEV_PYTHON", fake.c_str(), 1);
+        invoke("timeout", example, "refute", 124, ".status == \"timeout\" and .verdict == null", "run", root, 1);
+        const auto suite = std::getenv("OSS_CAD_BIN");
+        const std::string realPython = previousPython.empty() ?
+            (fs::path(suite ? suite : (std::string(std::getenv("HOME")) + "/.local/oss-cad-suite/bin")) / "tabbypy3").string() : previousPython;
+        ::setenv("FR_TEST_REAL_PYTHON", realPython.c_str(), 1);
+        write(fake, "#!/bin/sh\nfor arg do\n if [ \"$arg\" = sby ]; then sleep 30; fi\ndone\nexec \"$FR_TEST_REAL_PYTHON\" \"$@\"\n");
+        invoke("sby-timeout", mutated("short-sby", "timeout 30", "timeout 1"), "stream", 124,
+               ".status == \"timeout\" and .verdict == null and .task.effective_time_limit_s == 1");
+        ::unsetenv("FR_TEST_REAL_PYTHON");
+        write(fake, "#!/bin/sh\ntrap '' TERM\nsetsid sh -c 'trap \"\" TERM; sleep 30' &\nwait\n");
+        const auto cancelled = out / "cancelled";
+        const auto child = spawn({native.string(), "run", example.string(), "refute", "-d", cancelled.string(),
+            "--time-limit", "30", "--memory-limit", "1000000000"}, root, out / "cancel.log");
         const auto until = Clock::now() + std::chrono::seconds(10);
-        while (!fs::exists(cancelDir / "transport.log") && Clock::now() < until)
-            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        while (!fs::exists(cancelled / "setup.log") && Clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(25));
         need(::kill(child, SIGINT) == 0, "Cannot cancel task");
         need(finish(child) == 130, "Cancelled task did not return signal exit status");
-        verify(cancelDir / "result.json", ".status == \"cancelled\" and .verdict == null and .resources.cleanup_confirmed");
+        verify(cancelled / "result.json", ".status == \"cancelled\" and .verdict == null and .resources.cleanup_confirmed");
         okay("cancelled-cleanup");
-        write(fake / "veval", "#!/bin/sh\nexit 42\n");
-        invoke("tool-error", task("tool-fail", "p_stream_sets", "bmc"), 1, ".status == \"error\" and .verdict == null");
-        if (previousBuild.empty()) ::unsetenv("CONSFLOW_BUILD_DIR"); else ::setenv("CONSFLOW_BUILD_DIR", previousBuild.c_str(), 1);
+        write(fake, "#!/bin/sh\nexit 42\n");
+        invoke("tool-error", example, "refute", 1, ".status == \"error\" and .verdict == null");
+        if (previousPython.empty()) ::unsetenv("SBY_DEV_PYTHON"); else ::setenv("SBY_DEV_PYTHON", previousPython.c_str(), 1);
+        ::unsetenv("FR_TEST_SOURCES");
         write(out / "summary.json", "{\"checks_passed\":" + std::to_string(checks) + ",\"status\":\"passed\"}\n");
-        std::cout << checks << " task-interface checks passed; evidence " << out << '\n';
+        std::cout << checks << " SBY-interface checks passed; evidence " << out << '\n';
         return 0;
     } catch (const std::exception& error) { std::cerr << "FAIL: " << error.what() << '\n'; return 1; }
 }

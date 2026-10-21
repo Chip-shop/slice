@@ -41,11 +41,11 @@ add_executable(test_fast_refute_task ../../test/fast_refute/TestTask.cpp)
 target_compile_features(test_fast_refute_task PRIVATE cxx_std_17)
 target_include_directories(test_fast_refute_task PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_options(test_fast_refute_task PRIVATE -Wall -Wextra -Wpedantic)
-option(FAST_REFUTE_TASK_TESTS "Register task tests requiring ConsFlow and a systemd user manager" OFF)
+option(FAST_REFUTE_TASK_TESTS "Register SBY task tests requiring OSS CAD Suite and a systemd user manager" OFF)
 if(FAST_REFUTE_TASK_TESTS)
     add_test(NAME fast_refute_task COMMAND test_fast_refute_task
              "${FAST_REFUTE_ROOT}" $<TARGET_FILE:veval-fast-refute>
-             "${FAST_REFUTE_ROOT}/experiment/fast-refute-task-tests")
+             "${FAST_REFUTE_ROOT}/experiment/sby-interface-tests")
     set_tests_properties(fast_refute_task PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
 endif()
 
