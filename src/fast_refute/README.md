@@ -178,7 +178,11 @@ refutation at `.` claimed a witness check that never ran. The second review
 (`experiment/consflow-review2-20261021/summary.json`) found that assertions were
 counted per module definition, so one of two instances of the same monitor
 could be cut and the task proved; they are now counted per instance path
-(`test/tools/fast_refute_shared_monitor.sv`).
+(`test/tools/fast_refute_shared_monitor.sv`). The third review found that
+`selection.json` named the property's module type as `property_instance`; it
+now carries the instance path, the module type sits in `property_module`, and
+each round checks that the pass report describes the requested cut (same
+`keep`, property above or inside it by instance path).
 
 ## SBY task interface (2026-10-21)
 
