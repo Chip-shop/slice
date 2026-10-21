@@ -1,4 +1,5 @@
 #include "Search.h"
+#include "Task.h"
 #include "util/AtomicOutput.h"
 #include "util/ChildProcess.h"
 
@@ -35,6 +36,9 @@ Path instancePath(const std::string& value) {
 }
 
 int main(int argc, char** argv) {
+    if (argc > 1 && (std::string(argv[1]) == "run" || std::string(argv[1]) == "check" ||
+                    std::string(argv[1]) == "show" || std::string(argv[1]) == "__task-worker"))
+        return taskMain(argc, argv);
     std::string modelPath, outputPath, dumpPath;
     SearchOptions options;
     bool sawSeed = false;
@@ -44,7 +48,11 @@ int main(int argc, char** argv) {
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--help") {
-                std::cout << "veval-fast-refute MODEL.smt2 --seed INSTANCE --output RESULT.json\n"
+                std::cout << "veval-fast-refute run TASK.json [--out DIRECTORY]\n"
+                             "veval-fast-refute check TASK.json\n"
+                             "veval-fast-refute show DIRECTORY\n\n"
+                             "Prepared-SMT interface:\n"
+                             "veval-fast-refute MODEL.smt2 --seed INSTANCE --output RESULT.json\n"
                              "  --depth N --solver z3|cvc5 --strategy core|ancestor|direct\n"
                              "  --query-timeout MS --encoding lazy|eager --projection boundary|active\n"
                              "  --activation scoped|assumptions\n"

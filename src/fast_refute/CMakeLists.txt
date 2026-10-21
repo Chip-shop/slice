@@ -10,8 +10,11 @@ target_compile_features(fast_refute_core PUBLIC cxx_std_17)
 target_include_directories(fast_refute_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_options(fast_refute_core PRIVATE -Wall -Wextra -Wpedantic)
 
-add_executable(veval-fast-refute main.cpp)
+add_executable(veval-fast-refute main.cpp Task.cpp)
 target_link_libraries(veval-fast-refute PRIVATE fast_refute_core)
+target_compile_options(veval-fast-refute PRIVATE -Wall -Wextra -Wpedantic)
+get_filename_component(FAST_REFUTE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+target_compile_definitions(veval-fast-refute PRIVATE FAST_REFUTE_ROOT="${FAST_REFUTE_ROOT}")
 
 add_executable(fast_refute_solver_peer ../../test/fast_refute/SolverPeer.cpp)
 target_compile_features(fast_refute_solver_peer PRIVATE cxx_std_17)
@@ -23,7 +26,6 @@ set_tests_properties(fast_refute_session PROPERTIES TIMEOUT 30)
 
 add_executable(test_fast_refute_corpus ../../test/fast_refute/TestCorpus.cpp)
 target_link_libraries(test_fast_refute_corpus PRIVATE fast_refute_core)
-get_filename_component(FAST_REFUTE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 add_test(NAME fast_refute_corpus COMMAND test_fast_refute_corpus
          "${FAST_REFUTE_ROOT}" "${FAST_REFUTE_ROOT}/experiment/fast-refute-native-corpus")
 set_tests_properties(fast_refute_corpus PROPERTIES TIMEOUT 120)
@@ -34,6 +36,18 @@ add_test(NAME fast_refute_cli COMMAND test_fast_refute_cli
          "${FAST_REFUTE_ROOT}" "${FAST_REFUTE_ROOT}/experiment/fast-refute-native-cli"
          $<TARGET_FILE:veval-fast-refute> $<TARGET_FILE:fast_refute_solver_peer>)
 set_tests_properties(fast_refute_cli PROPERTIES TIMEOUT 30)
+
+add_executable(test_fast_refute_task ../../test/fast_refute/TestTask.cpp)
+target_compile_features(test_fast_refute_task PRIVATE cxx_std_17)
+target_include_directories(test_fast_refute_task PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_compile_options(test_fast_refute_task PRIVATE -Wall -Wextra -Wpedantic)
+option(FAST_REFUTE_TASK_TESTS "Register task tests requiring ConsFlow and a systemd user manager" OFF)
+if(FAST_REFUTE_TASK_TESTS)
+    add_test(NAME fast_refute_task COMMAND test_fast_refute_task
+             "${FAST_REFUTE_ROOT}" $<TARGET_FILE:veval-fast-refute>
+             "${FAST_REFUTE_ROOT}/experiment/fast-refute-task-tests")
+    set_tests_properties(fast_refute_task PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+endif()
 
 # Explicit unit-scale timing experiment; not part of the regular regression.
 add_executable(compare_fast_refute ../../test/fast_refute/CompareIncremental.cpp)
