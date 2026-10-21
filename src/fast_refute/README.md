@@ -28,13 +28,58 @@ Those experiments use `--seed . --strategy direct` on each product's complete
 module model; they do not equate a manual partial-SMT seed with a transported
 property landing.
 
+## Method and checking algorithms
+
+The project's module-level method is independent of BMC, k-induction and PDR.
+It chooses a tractable legal module problem, transports the property and its
+environment, and determines how a local result relates to the original task.
+A checking backend solves the resulting obligation. Fast refutation and fast
+proof describe desired outcomes of applying the method with a backend; they
+do not designate two mutually exclusive methods or require a new proof algorithm.
+
+The intended flow is: original model/property -> module-level obligation ->
+selected checking backend -> result attribution, confirmation or refinement.
+The method must remain active with both bounded and unbounded backends.
+Requests to a backend must describe the model, assertion, initialization and
+assumptions, rather than requiring every backend to consume partial SMT text.
+The current SMT implementation is one realization of the method; it does not
+rule out preparing an AIG for a PDR backend.
+
+| Backend | Local evidence | Method-level handling |
+| --- | --- | --- |
+| BMC | A reachable counterexample or bounded-clean result at a stated depth | Confirm a candidate against the original task; preserve the depth of a bounded conclusion. |
+| k-induction | An unbounded proof, a basecase counterexample, or an inconclusive induction attempt | Transfer a proof only through a justified property/environment correspondence; an induction-step failure alone is not a reachable counterexample. |
+| PDR | An unbounded proof or a reachable counterexample, when the run completes | Apply the same proof-transfer or counterexample-confirmation obligations; accept evidence through the PDR backend's own result contract. |
+
+A local proof can close the original task when its transport/abstraction
+relation justifies that implication. Module-contract reuse is one possible
+extension, not a prerequisite for all proof acceleration. Timeout or unknown
+from any backend remains inconclusive. Each result must retain its scope,
+assumptions, bounds where relevant and evidence before the method interprets it.
+
+In SBY, `mode` specifies the checking objective and `[engines]` selects the
+backend: `mode prove` supports both SMTBMC induction and `abc pdr`
+([SBY reference](https://yosyshq.readthedocs.io/projects/sby/en/latest/reference.html#engines-section)).
+The module method belongs around those selections; `prove` must not mean
+bypassing the method to run a full-model baseline.
+
+**Current implementation boundary:** `[engines] fast_refute` names the existing
+combined native bounded-search/refinement prototype. The C++ task runner's
+`smtbmc` path currently runs the supplied task directly. That runner is not yet
+the backend-independent module-method driver, and its induction-log checks are
+specific to the implemented SMTBMC adapter. PDR is not connected to this runner.
+The next architectural step is to separate obligation construction, backend
+execution and result attribution while retaining the tested bounded path.
+Adding a second engine name `fast_proof` would not accomplish that separation.
+
 ## SBY task interface (2026-10-21)
 
 Use a normal `.sby` file as the input. There is no separate JSON task format.
-The interface carries both fast refutation and unbounded proof: `fast_refute`
-selects the C++ bounded kernel; `smtbmc` uses SBY's original engine and options,
-including induction in `mode prove`. Native proof acceleration and verified
-module-contract replacement remain future work.
+The current runner exposes the combined native bounded prototype as
+`fast_refute`, and SBY's original engine and options as `smtbmc`, including
+induction in `mode prove`. These are the implemented execution paths, not a
+division of our method into BMC-only refutation and method-free proof. Applying
+the module method through interchangeable backends remains unfinished.
 
 From the repository root, after building:
 
@@ -113,8 +158,9 @@ ConsFlow property. Native refutations require fresh-session checking against
 the complete original SMT model. Native bounded success is `bounded-clean`;
 assumption consistency remains unchecked. Stock SMTBMC refutations retain the
 original-model BMC log and Yosys witness; this interface does not add a second
-independent replay of stock traces. `proved` requires both passed basecase and
-successful induction receipts. A basecase-only or induction-only SBY `PASS`
+independent replay of stock traces. For the current SMTBMC adapter, `proved`
+requires both passed basecase and successful induction receipts. A
+basecase-only or induction-only SBY `PASS`
 is reported as `unknown`, with the original SBY status retained.
 
 SBY's `expect` controls completed-run exit codes independently of the verdict:
