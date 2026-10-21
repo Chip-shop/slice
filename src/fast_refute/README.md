@@ -152,6 +152,14 @@ original design remains a behaviour of the cut design. Consequently:
   report, SBY status, verdict and original-model validation; `method` is
   `module-context-rtlil` and `abstraction` is `cut-by-construction`.
 
+Every run ends with `report.txt` in its output directory, a plain-text
+account of the result: the verdict and its reason, the task, mode and engine,
+the property by instance path, the method with every round (kept module, SBY
+status, verdict, original-model check), whether the proof transferred and
+whether an independent witness check ran, resources, and the evidence paths.
+`show DIRECTORY` prints the same text. `result.json` keeps the same facts for
+programs and the report is derived from it, so the two cannot disagree.
+
 Which module to start from, and how to grow, are deliberately not decided
 here: the start is the `consflow_context` value and the growth is one parent
 per round. Automatic selection from veval transport landings and the policy
