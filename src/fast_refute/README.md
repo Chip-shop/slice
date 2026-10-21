@@ -91,10 +91,14 @@ smtbmc z3                  ; or abc pdr (mode prove) / abc bmc3 (mode bmc)
 ```
 
 The driver reads the `consflow*` keys itself and hands stock SBY a copy of the
-task without them; the task file is otherwise an ordinary `.sby`. A key may be
-prefixed with the selected task's name exactly as SBY spells it (later lines
-override earlier ones); tag prefixes are refused. `consflow off` runs the stock
-task. Running with `--context` at the same time is refused.
+task without them; the task file is otherwise an ordinary `.sby`. Task and tag
+prefixes on these keys are expanded by SBY itself (`sby --dumpcfg TASK`), so
+they mean what they mean to SBY; later lines override earlier ones.
+`consflow off` runs the stock task. Running with `--context` at the same time
+is refused. Engine arguments that add constraints or change what is checked
+(`--smtc`, `--assume-skipped`, extra abc arguments) are refused, because the
+original-model confirmation would not see them; `-- --noincr` is the only
+extra smtbmc argument accepted.
 
 The cut is made at the RTLIL level by the Yosys pass `consflow_context`
 (`src/yosys/ModuleContext.cpp`, built as `build/consflow_context.so`; override
@@ -109,11 +113,15 @@ The pass:
   parameters, never standalone defaults;
 - keeps the named module whole, and requires every module above it to be used
   exactly once in the design;
-- requires exactly one assertion in the modules above the kept instance (that
-  is the property; cover/live/fair there, and any assert/cover/live/fair inside
-  the kept module, are refused);
+- requires exactly one assertion in the whole hierarchy, above or inside the
+  kept instance; an assertion in an instance the cut would remove, and cover,
+  live or fair anywhere, are refused (the cut would otherwise delete properties
+  the stock task checks);
 - keeps the property's input cone (A, EN, TRG, ARGS back through drivers) up to
-  the path cell, so monitor registers such as `$past` stay;
+  the path cell, so monitor registers such as `$past` stay; a kept memory read
+  port keeps the memory's write and init ports, since unpacked write ports have
+  no output wires and dropping them would freeze the memory, a restriction
+  rather than a relaxation;
 - keeps each assumption whose cone crosses no instance off the path, together
   with that cone; drops the others and says why;
 - hands every other cell above the kept instance to Yosys `cutpoint`: the cell
@@ -134,7 +142,10 @@ original design remains a behaviour of the cut design. Consequently:
   with a fresh-session witness check, at least as deep as the candidate trace;
   only a confirmed witness is `refuted`, and that trace describes the original.
   SBY's own trace files from the cut design remain in the round directory and
-  describe the cut design, not the original.
+  describe the cut design, not the original. A failure found at `.` by the
+  stock engine goes through the same check: `original_witness_checked` is true
+  only when the native check confirmed it, and `refutation_evidence` says
+  `original-model-native-witness` or `stock-engine-trace`.
 - Otherwise the context grows to the enclosing module and the round repeats;
   at `.` the stock task runs. `method.json` records every round, its cut
   report, SBY status, verdict and original-model validation; `method` is
@@ -153,8 +164,16 @@ single runs, 64-core host): `prove_pe` smtbmc proved at `dut/u_pe` in 1.54 s;
 gave a spurious failure that original BMC classified bounded-clean, then proved
 at `dut` in 2.69 s; `prove_root` (`.`) ran the stock task. The pass has its own
 known-answer check, `test/tools/module_context_check.sh` (CTest `module_context`,
-24 checks), and the opt-in `fast_refute_task` test covers the driver cases.
+31 checks), and the opt-in `fast_refute_task` test covers the driver cases.
 Evidence: `experiment/consflow-sby-context-20261021/`. No chip-scale run.
+
+The 2026-10-21 review (`experiment/consflow-review-20261021/summary.json`)
+reproduced five defects in the first version, all fixed and now covered by
+`test/fast_refute/tasks/consflow_review.sby` and the pass check: cut memory
+write ports proved a refuted property; an assertion inside an instance off the
+path was deleted silently; `--smtc` constraints were not carried into the
+original-model confirmation; a tag-prefixed `consflow on` was ignored; and a
+refutation at `.` claimed a witness check that never ran.
 
 ## SBY task interface (2026-10-21)
 
