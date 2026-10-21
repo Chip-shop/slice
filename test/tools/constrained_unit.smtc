@@ -1,0 +1,4 @@
+always
+assume (= [clear_accumulator] false)
+assume (= [elem] true)
+assume (= [rst] false)

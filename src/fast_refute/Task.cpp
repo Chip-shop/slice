@@ -332,38 +332,20 @@ void contextConfiguration(const Config& cfg) {
 }
 
 // The ConsFlow scheme is written in the .sby [options] section beside `mode'.
-// Stock SBY rejects keys it does not know, so the driver reads these keys
-// itself and hands SBY a copy without them. A line may carry the selected
-// task's name as its prefix, exactly as SBY spells it; later lines override
-// earlier ones. Tag prefixes and negations are not interpreted and are refused.
-bool consflowLine(const std::string& option, const std::string& taskName, std::string& rest) {
-    const auto colon = option.find(':');
-    const auto body = colon == option.npos ? option : trim(option.substr(colon + 1));
-    if (body.rfind("consflow", 0) != 0) return false;
-    if (colon == option.npos) { rest = body; return true; }
-    const auto prefix = trim(option.substr(0, colon));
-    need(!prefix.empty() && prefix == taskName,
-         "Only the selected task's name may prefix a consflow option (" + option + ")");
-    rest = body; return true;
-}
-void consflowOptions(const std::string& text, Task& task) {
-    std::istringstream input(text); std::string line, current;
+// SBY expands task and tag prefixes (`sby --dumpcfg TASK'); the driver reads
+// the consflow keys from that expansion, so a prefix means exactly what it
+// means to SBY, and hands SBY a copy of the file without any consflow line.
+// Later lines override earlier ones, as SBY's own options do.
+void consflowOptions(const std::string& expanded, Task& task) {
+    std::istringstream input(expanded); std::string line, current;
     while (std::getline(input, line)) {
         const auto header = section(sectionInput(line, current));
         if (!header.empty()) { current = header; continue; }
         if (current != "options") continue;
         const auto option = optionLine(line); if (option.empty()) continue;
-        std::string body;
-        const auto colon = option.find(':');
-        if (!(colon != option.npos ? trim(option.substr(colon + 1)) : option).rfind("consflow", 0) == 0) continue;
-        if (colon != option.npos && trim(option.substr(0, colon)) != task.name) {
-            need(trim(option.substr(0, colon)).find_first_of(" \t~") == std::string::npos,
-                 "Tag-prefixed consflow options are not supported: " + option);
-            continue;  // another task's line
-        }
-        (void)consflowLine(option, task.name, body);
-        std::istringstream words(body); std::string key, value; words >> key;
+        std::istringstream words(option); std::string key, value; words >> key;
         std::getline(words, value); value = trim(value);
+        if (key.rfind("consflow", 0) != 0) continue;
         if (key == "consflow") {
             need(value == "on" || value == "off", "consflow expects on or off, got: " + value);
             task.consflow = value == "on";
@@ -422,10 +404,27 @@ void consflowConfiguration(const Config& cfg) {
     for (const auto* key : {"skip", "append"})
         need(!cfg.options.count(key) || cfg.options.at(key) == "0", "consflow requires " + std::string(key) + " 0");
     need(!cfg.options.count("multiclock") || cfg.options.at("multiclock") == "off", "consflow requires multiclock off");
-    std::istringstream words(cfg.engines.front()); std::string name, command; words >> name >> command;
-    if (name == "abc")
-        need((cfg.mode == "prove" && command == "pdr") || (cfg.mode == "bmc" && command == "bmc3"),
+    // Engine arguments that add constraints or change what is checked are
+    // refused: the original-model confirmation would not see them. Only
+    // options that steer the solver survive.
+    std::istringstream words(cfg.engines.front()); std::string name, token; words >> name;
+    if (name == "abc") {
+        words >> token;
+        need((cfg.mode == "prove" && token == "pdr") || (cfg.mode == "bmc" && token == "bmc3"),
              "consflow supports abc pdr in mode prove and abc bmc3 in mode bmc");
+        need(!(words >> token), "consflow does not forward extra abc arguments: " + token);
+        return;
+    }
+    const std::set<std::string> flags{"--nomem", "--presat", "--nopresat", "--unroll", "--nounroll",
+        "--dumpsmt2", "--progress", "--basecase", "--induction", "--keep-going"};
+    const std::set<std::string> solvers{"yices", "boolector", "bitwuzla", "z3", "cvc4", "cvc5", "mathsat"};
+    bool solver = false, extra = false;
+    while (words >> token) {
+        if (token == "--" && solver && !extra) { extra = true; continue; }
+        if (extra) need(token == "--noincr", "consflow does not forward smtbmc constraint or trace arguments: " + token);
+        else if (solvers.count(token)) { need(!solver, "Select one smtbmc solver"); solver = true; }
+        else need(!solver && flags.count(token), "Unsupported smtbmc engine option under consflow: " + token);
+    }
 }
 // Length of the counterexample SBY wrote on the cut design; the original-model
 // check searches at least that deep.
@@ -532,7 +531,14 @@ int worker(const fs::path& out) {
             need(defaults.size() <= 1, "Several default tasks: select one after the .sby filename (use tasks to list them)");
             if (!defaults.empty()) task.name = defaults.front();
         }
-        consflowOptions(read(task.source), task);
+        {
+            // SBY's own task and tag expansion of the original file decides
+            // which consflow lines apply to this task.
+            auto expand = sbyArgs({"--dumpcfg", task.source.string()});
+            if (!task.name.empty()) expand.push_back(task.name);
+            need(stage("expand", expand, false, task.directory) == 0, "SBY could not expand the task configuration; see expand.log");
+            consflowOptions(read(out / "expand.log"), task);
+        }
         need(!(task.consflow && !task.context.empty()), "Use either `consflow on' in [options] or --context, not both");
         save(out / "effective.json", task.normalized());
         need(stage("input-hash", {"sha256sum", task.source.string()}) == 0, "Cannot fingerprint SBY input");
@@ -633,6 +639,14 @@ int worker(const fs::path& out) {
                 std::cout << "TASK consflow context=" << keep << " round=" << round << " mode=" << cfg.mode
                           << " engine=" << engineName << '\n' << std::flush;
                 const auto code = stage(name, sbyArgs({"sby"}), true, directory);
+                {
+                    // A refusal by the pass ends the task with its own reason,
+                    // not with SBY's generic model-preparation failure.
+                    std::istringstream log(read(out / (name + ".log"))); std::string line;
+                    while (std::getline(log, line))
+                        if (line.find("ERROR: consflow_context:") != std::string::npos)
+                            throw std::runtime_error("consflow_context refused the cut: " + trim(line.substr(line.find("consflow_context:") + 17)));
+                }
                 auto outcome = stockOutcome(cfg, directory / "sby", code);
                 const auto report = directory / "sby/model/consflow-context.json";
                 std::string cutRecord = "null";
@@ -651,34 +665,43 @@ int worker(const fs::path& out) {
                           (outcome.verdict == "proved" ? "unbounded proof on the cut design stands for the original SBY property"
                                                        : "bounded check on the cut design covers the original SBY property to the requested depth");
                 } else if (outcome.verdict == "refuted") {
-                    if (scope.empty()) {
+                    // Every counterexample, including one found at `.' by the
+                    // stock engine, goes through the independent original-model
+                    // check with a fresh witness check. At `.' the engine's own
+                    // trace already describes the original design, so when the
+                    // native check cannot run the refutation stands on the
+                    // engine's evidence alone and is reported as such.
+                    if (!originalPrepared) {
+                        // The untouched original model, prepared once from the same staged sources.
+                        fs::create_directories(out / "original/sby");
+                        fs::copy(out / "sby/src", out / "original/sby/src", fs::copy_options::recursive);
+                        save(out / "original/sby/config.sby", preparationConfig(read(out / "resolved.sby")));
+                        need(stage("original-model", sbyArgs({"sby"}), true, out / "original") == 0,
+                             "Original model preparation failed; see original-model.log");
+                        originalPrepared = true;
+                    }
+                    const auto result = directory / "original-result.json";
+                    const auto depth = std::max(cfg.depth, traceSteps(directory / "sby/engine_0", directory / "trace-steps.log"));
+                    const bool ran = stage(name + "-validate", {self, (out / "original/sby/model/design_smt2_nomem.smt2").string(),
+                        "--seed", ".", "--strategy", "direct", "--depth", std::to_string(depth), "--solver", "z3",
+                        "--output", result.string()}, true) == 0 && fs::exists(result);
+                    validation = ran ? trim(jq(".verdict", result, directory / "validation-verdict.log")) : "native-unavailable";
+                    if (validation == "refuted") {
+                        (void)jq(".witness_checked == true", result, directory / "witness-check.log");
                         confirmed = true;
-                        outcome.reason = "Original SBY property refuted on the whole design by the selected engine";
+                        outcome.reason = "Original SBY property refuted with a fresh original-model witness check";
+                    } else if (scope.empty()) {
+                        need(validation == "native-unavailable" || validation == "bounded-clean" || validation == "unknown",
+                             "Unexpected original-model validation result");
+                        outcome.reason = "Original SBY property refuted on the whole design by the selected engine; "
+                            "the independent witness check " + std::string(ran ? "did not confirm it (" + validation + ")" :
+                            "could not run (see " + name + "-validate.log)");
                     } else {
-                        if (!originalPrepared) {
-                            // The untouched original model, prepared once from the same staged sources.
-                            fs::create_directories(out / "original/sby");
-                            fs::copy(out / "sby/src", out / "original/sby/src", fs::copy_options::recursive);
-                            save(out / "original/sby/config.sby", preparationConfig(read(out / "resolved.sby")));
-                            need(stage("original-model", sbyArgs({"sby"}), true, out / "original") == 0,
-                                 "Original model preparation failed; see original-model.log");
-                            originalPrepared = true;
-                        }
-                        const auto result = directory / "original-result.json";
-                        const auto depth = std::max(cfg.depth, traceSteps(directory / "sby/engine_0", directory / "trace-steps.log"));
-                        need(stage(name + "-validate", {self, (out / "original/sby/model/design_smt2_nomem.smt2").string(),
-                            "--seed", ".", "--strategy", "direct", "--depth", std::to_string(depth), "--solver", "z3",
-                            "--output", result.string()}, true) == 0, "Original-model validation failed; see original-result.json");
-                        validation = trim(jq(".verdict", result, directory / "validation-verdict.log"));
-                        if (validation == "refuted") {
-                            (void)jq(".witness_checked == true", result, directory / "witness-check.log");
-                            confirmed = true;
-                            outcome.reason = "Original SBY property refuted with a fresh original-model witness check";
-                        } else {
-                            need(validation == "bounded-clean" || validation == "unknown", "Unexpected original-model validation result");
-                            outcome.verdict = "unknown";
-                            outcome.reason = "Counterexample on the cut design did not establish an original-model refutation";
-                        }
+                        need(validation == "native-unavailable" || validation == "bounded-clean" || validation == "unknown",
+                             "Unexpected original-model validation result");
+                        outcome.verdict = "unknown";
+                        outcome.reason = ran ? "Counterexample on the cut design did not establish an original-model refutation"
+                                             : "Counterexample on the cut design could not be checked on the original model (see " + name + "-validate.log)";
                     }
                 } else outcome.reason = "Checking was inconclusive on this context";
                 if (round) roundRecords += ',';
@@ -688,7 +711,10 @@ int worker(const fs::path& out) {
                 save(out / "method.json", "{\"method\":\"module-context-rtlil\",\"initial_context\":" + json(task.consflowContext) +
                     ",\"final_context\":" + json(keep) + ",\"abstraction\":\"cut-by-construction\",\"backend\":" + json(cfg.engines.front()) +
                     ",\"proof_transfer_checked\":" + (transferred && outcome.verdict == "proved" ? "true" : "false") +
-                    ",\"original_witness_checked\":" + (confirmed ? "true" : "false") + ",\"rounds\":" + roundRecords + "]}\n");
+                    ",\"original_witness_checked\":" + (confirmed ? "true" : "false") +
+                    ",\"refutation_evidence\":" + (outcome.verdict != "refuted" ? std::string("null") :
+                        json(confirmed ? "original-model-native-witness" : "stock-engine-trace")) +
+                    ",\"rounds\":" + roundRecords + "]}\n");
                 verdict = outcome.verdict; reason = outcome.reason;
                 if (verdict != "unknown" || scope.empty()) break;
                 scope.pop_back(); ++round;

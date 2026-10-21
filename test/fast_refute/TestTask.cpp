@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
         invoke("consflow-no-context", consflowVariant("no-context", "consflow_context dut/u_pe\n", ""), "prove_pe", 1,
             ".status == \"error\" and .verdict == null");
         invoke("consflow-tag-prefix", consflowVariant("tag-prefix", "consflow_context dut/u_pe", "prove: consflow_context dut/u_pe"),
-            "prove_pe", 1, ".status == \"error\" and .verdict == null");
+            "prove_pe", 0, ".verdict == \"proved\" and .method == \"module-context-rtlil\" and .method_evidence.final_context == \"dut/u_pe\"");
         invoke("consflow-missing-instance", consflowVariant("missing-instance", "consflow_context dut/u_pe", "consflow_context dut/nope"),
             "prove_pe", 1, ".status == \"error\" and .verdict == null");
         invoke("consflow-native-rejected", consflowVariant("native-consflow", "smt: smtbmc z3", "smt: fast_refute z3"), "bmc_pe", 1,
@@ -225,6 +225,30 @@ int main(int argc, char** argv) {
         invoke("consflow-with-context-flag", consflow, "prove_pe", 1, ".status == \"error\" and .verdict == null", "run", root, 30, "dut");
         invoke("consflow-off", consflowVariant("consflow-off", "\nconsflow on\n", "\nconsflow off\n"), "prove_pe", 0,
             ".verdict == \"proved\" and .method == \"direct\"");
+
+        // The 2026-10-21 review cases: an unpacked memory whose write ports
+        // must stay with the read port, a second assertion in an instance the
+        // cut would remove, engine-level constraints the confirmation cannot
+        // see, a tag-prefixed `consflow on', and a root refutation that must
+        // carry its own independent witness check.
+        const auto review = root / "test/fast_refute/tasks/consflow_review.sby";
+        const auto memoryCut = invoke("review-memory-cut", review, "memory_cut", 0,
+            ".verdict == \"refuted\" and .method == \"module-context-rtlil\" and .method_evidence.original_witness_checked"
+            " and .method_evidence.refutation_evidence == \"original-model-native-witness\"");
+        verify(memoryCut / "sby/model/consflow-context.json",
+               "([.modules[] | .cut_cells[] | select(.type | test(\"memwr|meminit\"))] | length) == 0"
+               " and ([.modules[] | .kept_cells[] | select(.type == \"$memwr_v2\")] | length) >= 1");
+        invoke("review-memory-direct", review, "memory_direct", 0, ".verdict == \"refuted\" and .method == \"direct\"");
+        const auto twoAsserts = invoke("review-two-assertions", review, "two_asserts", 1, ".status == \"error\" and .verdict == null");
+        need(read(twoAsserts / "worker-result.json").find("exactly one assertion") != std::string::npos, "Second assertion was not the stated reason");
+        invoke("review-engine-constraints", review, "smtc", 1, ".status == \"error\" and .verdict == null", "check");
+        invoke("review-tag-prefix", review, "tagged", 0,
+            ".verdict == \"refuted\" and .method == \"module-context-rtlil\" and .method_evidence.initial_context == \"dut/u_pe\"");
+        const auto rootRefuted = invoke("review-root-refuted", review, "root_refute", 0,
+            ".verdict == \"refuted\" and .method_evidence.final_context == \".\" and .method_evidence.original_witness_checked"
+            " and .method_evidence.rounds[0].original_validation == \"refuted\""
+            " and .method_evidence.refutation_evidence == \"original-model-native-witness\"");
+        verify(rootRefuted / "original-result.json", ".witness_checked == true and .verdict == \"refuted\"");
 
         // Reuse the exact clamped-capacity immediate monitor from TestCorpus.
         // Its hardware/property provenance is derived_premise_unit.sv (coral
