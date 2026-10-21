@@ -339,7 +339,7 @@ std::map<std::string, InstanceEnvironment> environment(
         // Not a landing at all: the property never reached this instance, so
         // there is nothing here to have swallowed. Warning per blocked row
         // would say `no premise' about every module a reset does not reach.
-        if (row.result == transport::TransportResult::Blocked) continue;
+        if (row.result == transport::TransportResult::Blocked || !row.placed) continue;
         // The same gate every assumption passes: a landing whose round trip
         // failed would constrain the child with a sentence nobody wrote, and
         // a wrong assumption is the one error that makes proofs succeed.

@@ -72,6 +72,9 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VEVAL = os.environ.get("VEVAL", os.path.join(ROOT, "build", "veval"))
+# The known answers below predate the single-path placement rule (2026-10-21)
+# and exercise the transport rewriting, products and discharge with every
+# landing placed, so veval runs here with --placement split.
 
 # A + B: the assume/assert pair, one file.
 DISCHARGE = [os.path.join(ROOT, "test", "tools", "discharge_unit.sv")]
@@ -125,7 +128,7 @@ def check(ok, what):
 
 
 def run(files, top, extra=(), outDir=None, logDir=None, environment=None):
-    cmd = [VEVAL, "transport"] + files + ["--top", top]
+    cmd = [VEVAL, "transport", "--placement", "split"] + files + ["--top", top]
     if outDir:
         cmd += ["--out", outDir]
     if logDir:

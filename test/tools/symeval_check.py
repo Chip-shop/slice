@@ -11,6 +11,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 VEVAL = ROOT / "build" / "veval"
+# The known answers below predate the single-path placement rule (2026-10-21)
+# and exercise the transport rewriting, products and discharge with every
+# landing placed, so veval runs here with --placement split.
 UNIT = ROOT / "test" / "tools" / "symeval_unit.sv"
 FROZEN = ("coral-npu", "PLENA_full", "tiny-tpu")
 
@@ -88,9 +91,9 @@ def main():
 
         plain_log = work / "plain-log"
         no_symeval_log = work / "no-symeval-log"
-        plain = run([VEVAL, "transport", UNIT, "--top", "symeval_unit",
+        plain = run([VEVAL, "transport", "--placement", "split", UNIT, "--top", "symeval_unit",
                      "--json", "--log", plain_log])
-        no_symeval = run([VEVAL, "transport", UNIT, "--top", "symeval_unit",
+        no_symeval = run([VEVAL, "transport", "--placement", "split", UNIT, "--top", "symeval_unit",
                           "--json", "--no-symeval", "--log", no_symeval_log])
         check(plain.stdout == no_symeval.stdout,
               "default transport differs from --no-symeval")
@@ -101,7 +104,7 @@ def main():
         print("  ok   default transport is byte-stable with --no-symeval")
 
         unattempted_result = work / "Result" / "unattempted"
-        run([VEVAL, "transport", UNIT, "--top", "symeval_unit",
+        run([VEVAL, "transport", "--placement", "split", UNIT, "--top", "symeval_unit",
              "--out", unattempted_result, "--result-layout"])
         unattempted_manifest = json.loads(
             (unattempted_result / "manifest.json").read_text()
@@ -115,7 +118,7 @@ def main():
 
         result = work / "Result" / "symeval-unit"
         log = work / "log"
-        fused = run([VEVAL, "transport", UNIT, "--top", "symeval_unit",
+        fused = run([VEVAL, "transport", "--placement", "split", UNIT, "--top", "symeval_unit",
                      "--out", result, "--result-layout", "--log", log, "--symeval",
                      "--symeval-cone-cap", "1", "--symeval-crosscheck", "--prove",
                      "--prove-timeout", "20", "--scout-bound", "0"])
@@ -194,7 +197,7 @@ def main():
         no_cvc_log = work / "no-cvc-log"
         no_cvc_env = dict(os.environ)
         no_cvc_env["PATH"] = "/home/magna/.local/bin:/usr/bin:/bin"
-        run([VEVAL, "transport", UNIT, "--top", "symeval_unit", "--json",
+        run([VEVAL, "transport", "--placement", "split", UNIT, "--top", "symeval_unit", "--json",
              "--log", no_cvc_log, "--symeval", "--symeval-cone-cap", "1"],
             env=no_cvc_env)
         no_cvc_records = json.loads((no_cvc_log / "symeval.json").read_text())

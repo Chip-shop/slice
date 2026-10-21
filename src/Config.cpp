@@ -145,6 +145,14 @@ Config readConfig(const std::string& path) {
                          "environment_profile must be full, isolation, or "
                          "allowlist, not `" + profile + "'");
                 config.environmentProfile = profile;
+            } else if (key == "placement") {
+                once(config.placement.has_value());
+                const auto placement = asString(path, number, key, value);
+                if (placement != "single-path" && placement != "split")
+                    fail(path, number,
+                         "placement must be single-path or split, not `" +
+                             placement + "'");
+                config.placement = placement;
             } else {
                 fail(path, number, "unknown key `" + key + "'");
             }

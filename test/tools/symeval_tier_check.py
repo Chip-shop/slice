@@ -10,6 +10,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 VEVAL = ROOT / "build" / "veval"
+# The known answers below predate the single-path placement rule (2026-10-21)
+# and exercise the transport rewriting, products and discharge with every
+# landing placed, so veval runs here with --placement split.
 UNIT = ROOT / "test" / "tools" / "symeval_tier_unit.sv"
 FROZEN = ("coral-npu", "PLENA_full", "tiny-tpu")
 
@@ -53,7 +56,7 @@ def tier_case(work, top, source, expected_tier, expected_antecedent,
     log = work / top / "log"
     result = work / top / "Result"
     args = [
-        VEVAL, "transport", UNIT, "--top", top, "--json", "--log", log,
+        VEVAL, "transport", "--placement", "split", UNIT, "--top", top, "--json", "--log", log,
         "--out", result, "--result-layout", "--symeval", "--prove",
         "--prove-timeout", timeout, "--scout-bound", "0",
     ]
@@ -151,10 +154,10 @@ def main():
 
         plain = work / "plain"
         disabled = work / "disabled"
-        plain_run = run([VEVAL, "transport", UNIT, "--top", "symeval_tier_host",
+        plain_run = run([VEVAL, "transport", "--placement", "split", UNIT, "--top", "symeval_tier_host",
                          "--json", "--log", plain])
         disabled_run = run([
-            VEVAL, "transport", UNIT, "--top", "symeval_tier_host", "--json",
+            VEVAL, "transport", "--placement", "split", UNIT, "--top", "symeval_tier_host", "--json",
             "--no-symeval", "--log", disabled,
         ])
         check(plain_run.stdout == disabled_run.stdout and all(

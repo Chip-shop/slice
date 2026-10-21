@@ -776,7 +776,7 @@ std::optional<Record> lowerOne(
     profile::count("field.owner-rows", transports.size());
     for (const auto& row : transports)
         if (row.property == source.property && row.result == transport::TransportResult::Full &&
-            !row.isAssumptionHere && edge.instance.compare(0, row.instance.size() + 1,
+            row.placed && !row.isAssumptionHere && edge.instance.compare(0, row.instance.size() + 1,
                                                           row.instance + ".") == 0 &&
             row.instance.size() > record.antecedent.instance.size())
             record.antecedent.instance = row.instance;
@@ -1032,7 +1032,7 @@ std::vector<Record> lowerFields(
     // Snapshot rows: appending a checked landing must not invalidate iteration.
     std::set<std::pair<std::string, std::string>> routes;
     for (const auto& row : transports)
-        if (row.result != transport::TransportResult::Full || !row.rebasePrintable)
+        if (row.result != transport::TransportResult::Full || !row.rebasePrintable || !row.placed)
             routes.emplace(row.property, row.instance);
     for (const auto& source : set.monitors) {
         profile::Phase sourcePhase("field.source", source.property);

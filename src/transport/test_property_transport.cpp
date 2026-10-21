@@ -1175,6 +1175,84 @@ void testPreparedEdgesKeepMonitorAndCallContext() {
 
 }  // namespace
 
+// THE PLACEMENT RULE (Leiqi, 2026-10-21; Overview: each property is checked
+// at the deepest instance that its path reaches, one path). Shape copied
+// from test/tools/sby_unit_design.v, the PLENA accumulator and its reader:
+// `u_pe' drives `acc_internal' and `u_sink' reads it, side by side under
+// `u_dut'. A property over the shared wire can be represented in both
+// children, so it stays at `u_dut'. A property over signals only `u_pe'
+// receives continues into `u_pe'. A property that every child merely reads
+// stays at the top. With the switch off, every landing is placed, which is
+// what the rewriting tests above rely on.
+void testSinglePathPlacement() {
+    const std::string source = R"(
+module pe(input clk, input clear, input valid, input elem, output acc_out);
+  reg acc;
+  always @(posedge clk) if (clear) acc <= 1'b0; else if (valid) acc <= elem;
+  assign acc_out = acc;
+endmodule
+module sink(input clear, input acc_in, output seen);
+  assign seen = acc_in & ~clear;
+endmodule
+module arr(input clk, input clear, input valid, input elem, output acc_out, output seen);
+  wire acc_internal;
+  pe u_pe(.clk(clk), .clear(clear), .valid(valid), .elem(elem), .acc_out(acc_internal));
+  sink u_sink(.clear(clear), .acc_in(acc_internal), .seen(seen));
+  assign acc_out = acc_internal;
+endmodule
+module top(input clk, input clear, input valid, input elem, output acc_out, output seen);
+  arr u_dut(.clk(clk), .clear(clear), .valid(valid), .elem(elem), .acc_out(acc_out), .seen(seen));
+  p_shared: assert property (@(posedge clk) clear |=> !acc_out);
+  p_pe_only: assert property (@(posedge clk) valid && elem |=> acc_out);
+  p_reads: assert property (@(posedge clk) !clear);
+endmodule
+)";
+    auto placedAt = [](const std::vector<Transport>& rows, const char* property,
+                       const char* instance) -> const Transport* {
+        const auto* row = find(rows, property, instance);
+        return row && row->result == TransportResult::Full ? row : nullptr;
+    };
+
+    veval::transport::singlePathPlacement = true;
+    auto rows = transportsOf("placement", source, "top");
+    const auto* sharedParent = placedAt(rows, "p_shared", "u_dut");
+    const auto* sharedPe = placedAt(rows, "p_shared", "u_dut.u_pe");
+    const auto* sharedSink = placedAt(rows, "p_shared", "u_dut.u_sink");
+    check(sharedParent && sharedParent->placed,
+          "p_shared: the property over the wire both children share is placed at their parent");
+    check(sharedPe && sharedSink && !sharedPe->placed && !sharedSink->placed,
+          "p_shared: both children can still represent it, and neither landing is placed");
+    check(sharedPe && sharedPe->stopReason == "shared-by-siblings" &&
+              sharedPe->stoppedAt == "top.u_dut" && sharedSink &&
+              sharedSink->stopReason == "shared-by-siblings",
+          "p_shared: each unplaced landing names the parent it stays at and says why");
+    const auto* peOnlyParent = placedAt(rows, "p_pe_only", "u_dut");
+    const auto* peOnlyLeaf = placedAt(rows, "p_pe_only", "u_dut.u_pe");
+    check(peOnlyParent && peOnlyParent->placed && peOnlyLeaf && peOnlyLeaf->placed,
+          "p_pe_only: the path continues into the only child that receives its signals");
+    check(find(rows, "p_pe_only", "u_dut.u_sink") == nullptr ||
+              find(rows, "p_pe_only", "u_dut.u_sink")->result != TransportResult::Full,
+          "p_pe_only: the sibling that lacks those signals is no landing at all");
+    const auto* readsChild = placedAt(rows, "p_reads", "u_dut");
+    check(readsChild && !readsChild->placed && readsChild->isAssumptionHere &&
+              readsChild->stopReason == "not-established-here" && readsChild->stoppedAt.empty(),
+          "p_reads: a child that only reads every signal cannot establish it; the property stays at the top");
+    std::size_t unplaced = 0;
+    for (const auto& row : rows) if (!row.placed) unplaced++;
+    check(unplaced == 5, "exactly the five landings above are unplaced (" + std::to_string(unplaced) + ")");
+
+    veval::transport::singlePathPlacement = false;
+    auto split = transportsOf("placement-split", source, "top");
+    std::size_t splitUnplaced = 0, splitFull = 0;
+    for (const auto& row : split) {
+        if (!row.placed) splitUnplaced++;
+        if (row.result == TransportResult::Full) splitFull++;
+    }
+    check(splitUnplaced == 0 && splitFull == 8,
+          "with the switch off every landing is placed, the reader's assumption included");
+    veval::transport::singlePathPlacement = true;
+}
+
 int main() {
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
@@ -1182,6 +1260,10 @@ int main() {
         return 0;
     }
 
+    // The rewriting tests look at every landing a property can be represented
+    // at, the reader's assumption-by-direction included; placement is a
+    // separate rule with its own test below.
+    veval::transport::singlePathPlacement = false;
     testLandsOnTheRightChild();
     testAlreadyLocalIsInJson();
     testBlockedSaysWhy();
@@ -1200,6 +1282,7 @@ int main() {
     testFixedLayoutCoverage();
     testFixedLayoutCastBoundaries();
     testPreparedEdgesKeepMonitorAndCallContext();
+    testSinglePathPlacement();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

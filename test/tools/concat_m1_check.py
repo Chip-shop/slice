@@ -40,6 +40,9 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VEVAL = os.environ.get("VEVAL", os.path.join(ROOT, "build/veval"))
+# The known answers below predate the single-path placement rule (2026-10-21)
+# and exercise the transport rewriting, products and discharge with every
+# landing placed, so veval runs here with --placement split.
 BASELINE = os.path.join(ROOT, "test/tools/baseline")
 
 failures = []
@@ -60,7 +63,7 @@ def run(design, top, outDir=None, logDir=None, asJson=False):
     """(stdout, stderr). Both matter: the per-instance report is on stdout and
     the product summary -- `N module spec(s) ... M notice(s)' -- is on
     stderr, and a check that reads only one of them misses half the tool."""
-    argv = [VEVAL, "transport", os.path.join(ROOT, design), "--top", top]
+    argv = [VEVAL, "transport", "--placement", "split", os.path.join(ROOT, design), "--top", top]
     if asJson:
         argv.append("--json")
     if outDir:

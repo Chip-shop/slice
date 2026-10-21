@@ -408,6 +408,16 @@ struct Transport {
     // constrains what is fed to it is about how the module is USED, and
     // nothing in the module says who uses it or how.
     bool mentionsInput = false;
+
+    // PLACEMENT (see singlePathPlacement). A Full landing the paper's rule
+    // does not check here: the property can be represented at this instance,
+    // which is what `result' and the reach report say, but it stays at
+    // `stoppedAt' because the path ended there. Products, proofs, discharge
+    // and lowering treat an unplaced landing as absent; the manifest keeps
+    // it, with the reason, so nothing goes silently missing.
+    bool placed = true;
+    std::string stoppedAt;
+    std::string stopReason;
     // How deep in the hierarchy the property landed. 1 is an immediate
     // child of the top.
     //
@@ -806,6 +816,33 @@ constexpr std::size_t maxSequentialHops = 4;
 // to widen the search there is no way to measure it.
 extern std::size_t sequentialHops;
 
+// PLACEMENT. The paper checks each property in P at the deepest instance
+// that its path reaches, and a path is one chain: from an instance it
+// continues into a child only when that child is the ONLY child that
+// represents the property completely and can establish it there. Two
+// children sharing the property's signals make it a property of their
+// parent, and a child that merely reads every signal it names cannot
+// establish it. In both cases the path ends at the parent (Leiqi,
+// 2026-10-21). Splitting such a property into an assertion at the driver and
+// an assumption at the reader is a different method and not this paper's.
+// Authored assumptions (entries of A) and reset contracts are restated at
+// every instance they reach and are not subject to this rule.
+//
+// `singlePathPlacement' is the switch: true is the paper's rule and the
+// default. False keeps every landing, including the assumption-by-direction
+// at the reader of a shared signal, which is what every run before
+// 2026-10-21 produced and what the discharge machinery consumes.
+extern bool singlePathPlacement;
+
+// A landing the placement rule removed, so the manifest still says where the
+// property stopped and why instead of silently having fewer rows.
+struct StoppedAbove {
+    std::string property;
+    std::string instance;   // the removed landing
+    std::string stoppedAt;  // where the property stays; "" is the top
+    std::string reason;     // shared-by-siblings, not-established-here, off-path
+};
+
 SequentialReach sequentialReach(const irep_idt& key,
                                 const std::map<irep_idt, irep_idt>& aliases,
                                 const AliasClasses&, const Attribution&);
@@ -920,11 +957,15 @@ automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
 // not kept for the whole subtree below a blocked edge: once a property does
 // not reach a child it cannot reach that child's children either, and
 // listing them would bury the result.
+//
+// `stopped' receives the landings the placement rule removed (see
+// singlePathPlacement); it may be null.
 std::vector<Transport> transportAll(const automaton::MonitorSet&,
                                     const std::vector<InstanceEdge>&,
                                     const std::map<irep_idt, irep_idt>& aliases,
                                     const Attribution& attribution = {},
-                                    const BlackboxSet& blackboxes = {});
+                                    const BlackboxSet& blackboxes = {},
+                                    std::vector<StoppedAbove>* stopped = nullptr);
 
 void writeText(const std::vector<Transport>&, std::ostream&);
 // `refused' is the exclusion ledger: properties the frontend would not turn
@@ -943,7 +984,8 @@ void writeText(const std::vector<Transport>&, std::ostream&);
 // what it was.
 void writeJson(const std::vector<Transport>&, std::ostream&,
                const std::vector<automaton::UnsupportedProperty>& refused = {},
-               const std::vector<AuthoredAssumeOverDriven>& driven = {});
+               const std::vector<AuthoredAssumeOverDriven>& driven = {},
+               const std::vector<StoppedAbove>& stopped = {});
 
 }  // namespace transport
 }  // namespace veval

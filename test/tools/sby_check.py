@@ -87,6 +87,9 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VEVAL = os.environ.get("VEVAL", os.path.join(ROOT, "build/veval"))
+# The known answers below predate the single-path placement rule (2026-10-21)
+# and exercise the transport rewriting, products and discharge with every
+# landing placed, so veval runs here with --placement split.
 ADAPTER = os.path.join(ROOT, "scripts/sby_engine.py")
 OSS_CAD_BIN = os.environ.get(
     "OSS_CAD_BIN", os.path.join(os.path.expanduser("~"), ".local/oss-cad-suite/bin")
@@ -122,7 +125,7 @@ def check(ok, what):
 
 
 def run(extra=(), outDir=None, logDir=None, expect=0):
-    cmd = [VEVAL, "transport", CORPUS, DESIGN, "--top", TOP]
+    cmd = [VEVAL, "transport", "--placement", "split", CORPUS, DESIGN, "--top", TOP]
     if outDir:
         cmd += ["--out", outDir]
     if logDir:
@@ -694,7 +697,7 @@ def relative_adapter():
     try:
         products = os.path.join(work, "products")
         subprocess.run(
-            [VEVAL, "transport", CORPUS, DESIGN, "--top", TOP, "--out", products],
+            [VEVAL, "transport", "--placement", "split", CORPUS, DESIGN, "--top", TOP, "--out", products],
             capture_output=True, text=True, timeout=3600, cwd=ROOT, check=True)
         product = os.path.join(products, "sby_acc_pe_spec.sv")
         check(os.path.exists(product), "a product to build the cell from")
@@ -768,7 +771,7 @@ def paths():
     # decided nothing.
     where = tempfile.mkdtemp(prefix="veval_sby_relcwd_")
     try:
-        cmd = [VEVAL, "transport", PATHS_CORPUS, PATHS_DESIGN,
+        cmd = [VEVAL, "transport", "--placement", "split", PATHS_CORPUS, PATHS_DESIGN,
                "--top", "sby_paths_unit", "--out", "relout", "--log", "rellog",
                "--prove", "--prove-timeout", "0.000000001", "--scout-bound", "0",
                "--escalate", "sby"]

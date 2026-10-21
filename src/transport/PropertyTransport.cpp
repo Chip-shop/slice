@@ -2351,11 +2351,65 @@ AliasClasses aliasClasses(const std::map<irep_idt, irep_idt>& aliases) {
     return classes;
 }
 
+bool singlePathPlacement = true;
+
+// The paper's placement rule, applied to the finished rows (see the header).
+// Per property, the chain starts at the top and descends while exactly one
+// child holds a Full landing that is not an assumption by direction. Every
+// other Full landing of the property stays in the rows -- the reach report
+// still says the property can be represented there -- but is marked
+// unplaced, with the instance the property stays at and the reason the chain
+// ended there, and is recorded in `stopped'.
+void placeSinglePath(std::vector<Transport>& rows, std::vector<StoppedAbove>* stopped) {
+    std::map<std::string, std::vector<std::size_t>> byProperty;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const auto& row = rows[i];
+        if (row.result != TransportResult::Full || row.isAssumption || row.isResetContract) continue;
+        byProperty[row.property].push_back(i);
+    }
+    std::size_t unplaced = 0;
+    auto parentOf = [](const Transport& row) {
+        if (row.depth <= 1) return std::string();
+        const auto dot = row.instance.rfind('.');
+        return dot == std::string::npos ? std::string() : row.instance.substr(0, dot);
+    };
+    for (const auto& [property, indices] : byProperty) {
+        std::map<std::string, std::vector<std::size_t>> children;
+        for (auto i : indices) children[parentOf(rows[i])].push_back(i);
+        std::set<std::string> chain;
+        std::string here, reason = "deepest";
+        for (;;) {
+            const auto next = children.find(here);
+            if (next == children.end() || next->second.empty()) break;
+            if (next->second.size() > 1) { reason = "shared-by-siblings"; break; }
+            const auto& child = rows[next->second.front()];
+            if (child.isAssumptionHere) { reason = "not-established-here"; break; }
+            chain.insert(child.instance);
+            here = child.instance;
+        }
+        if (reason == "deepest" && indices.size() == chain.size()) continue;
+        for (auto i : indices) {
+            auto& row = rows[i];
+            if (chain.count(row.instance)) continue;
+            const bool below = here.empty() || row.instance.rfind(here + ".", 0) == 0;
+            row.placed = false;
+            row.stoppedAt = here;
+            row.stopReason = below ? reason : "off-path";
+            unplaced++;
+            if (stopped) stopped->push_back({row.property, row.instance, here, row.stopReason});
+        }
+    }
+    if (unplaced)
+        std::cerr << "placement: " << unplaced << " landing(s) not placed by the single-path rule "
+                  << "(the property stays at the parent; see stopped_above in transport.json)\n";
+}
+
 std::vector<Transport> transportAll(
     const automaton::MonitorSet& set,
     const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases,
-    const Attribution& attribution, const BlackboxSet& blackboxes) {
+    const Attribution& attribution, const BlackboxSet& blackboxes,
+    std::vector<StoppedAbove>* stopped) {
     profile::Phase callPhase("transport.call");
     profile::count("transport.monitors", set.monitors.size());
     profile::count("transport.edges", edges.size());
@@ -2532,6 +2586,7 @@ std::vector<Transport> transportAll(
                      });
 
     profile::count("transport.rows-after-dedup", result.size());
+    if (singlePathPlacement) placeSinglePath(result, stopped);
     return result;
 }
 
@@ -2626,7 +2681,8 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
 
 void writeJson(const std::vector<Transport>& transports, std::ostream& out,
                const std::vector<automaton::UnsupportedProperty>& refused,
-               const std::vector<AuthoredAssumeOverDriven>& driven) {
+               const std::vector<AuthoredAssumeOverDriven>& driven,
+               const std::vector<StoppedAbove>& stopped) {
     out << "{\n \"excluded\": [";
     for (std::size_t i = 0; i < refused.size(); i++)
         out << (i ? ",\n  " : "\n  ")
@@ -2647,6 +2703,18 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
                 << (i + 1 == driven.size() ? "\n" : ",\n");
         out << " ],\n";
     }
+    // The placement rule's ledger, only when it removed something, for the
+    // same reason as the guard's ledger above.
+    if (!stopped.empty()) {
+        out << " \"stopped_above\": [\n";
+        for (std::size_t i = 0; i < stopped.size(); i++)
+            out << "  {\"property\": \"" << escape(stopped[i].property)
+                << "\", \"instance\": \"" << escape(stopped[i].instance)
+                << "\", \"stopped_at\": \"" << escape(stopped[i].stoppedAt)
+                << "\", \"reason\": \"" << escape(stopped[i].reason) << "\"}"
+                << (i + 1 == stopped.size() ? "\n" : ",\n");
+        out << " ],\n";
+    }
     out << " \"transports\": [\n";
     for (std::size_t i = 0; i < transports.size(); i++) {
         const auto& transport = transports[i];
@@ -2661,6 +2729,11 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
             << (transport.isAssumptionHere ? "true" : "false")
             << ", \"certified\": "
             << (transport.certified ? "true" : "false");
+        // Only on the rows the placement rule left unplaced; an absent key
+        // means placed, which keeps every earlier manifest readable as is.
+        if (!transport.placed)
+            out << ", \"placed\": false, \"stopped_at\": \"" << escape(transport.stoppedAt)
+                << "\", \"stop_reason\": \"" << escape(transport.stopReason) << "\"";
         // D6's two lists. Written on every record, including `full' (empty
         // `dropped') and `blocked' (empty `arrived'), so that a reader can
         // check `result' against them rather than take it, and so that a

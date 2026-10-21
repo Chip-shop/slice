@@ -124,8 +124,13 @@ void usage() {
            "                   manifest.json) below --out\n"
            "  --config FILE    transport: the run's settings file (a TOML\n"
            "                   subset: symeval, symeval_cone_cap,\n"
-           "                   symeval_timeout, environment_profile, and an\n"
-           "                   [engine] table parsed but not yet applied).\n"
+           "                   symeval_timeout, environment_profile, placement,\n"
+           "                   and an [engine] table parsed but not yet applied).\n"
+           "  --placement single-path|split  transport: single-path (default) is\n"
+           "                   the paper's rule, one chain per property ending at\n"
+           "                   the parent when two children share its signals or\n"
+           "                   the child only reads them; split keeps every\n"
+           "                   landing, assumptions by direction included\n"
            "                   The FILE WINS over the flags -- see src/Config.h\n"
            "                   -- and the merged values are written to\n"
            "                   <log>/effective_config.json\n"
@@ -353,6 +358,8 @@ struct Invocation {
     std::vector<std::string> propertyFilters;
     std::string environmentProfile = "full";
     std::string environmentAllowlist;
+    // `--placement single-path|split': see transport::singlePathPlacement.
+    std::string placement = "single-path";
     // `--config FILE': the run's settings file. Parsed after the command
     // line and applied OVER it -- see Config.h for why that direction.
     std::string configPath;
@@ -425,6 +432,10 @@ Invocation parseArgs(int argc, char** argv) {
             invocation.propertyFilters.push_back(next());
         } else if (arg == "--environment-profile") {
             invocation.environmentProfile = next();
+        } else if (arg == "--placement") {
+            invocation.placement = next();
+            if (invocation.placement != "single-path" && invocation.placement != "split")
+                throw std::runtime_error("--placement must be single-path or split");
         } else if (arg == "--environment-allowlist") {
             invocation.environmentAllowlist = next();
         } else if (arg == "--config") {
@@ -594,6 +605,7 @@ void applyConfig(Invocation& invocation) {
         invocation.symEvalTimeoutSeconds = *config.symEvalTimeoutSeconds;
     if (config.environmentProfile)
         invocation.environmentProfile = *config.environmentProfile;
+    if (config.placement) invocation.placement = *config.placement;
 
     // `engine' is parsed, validated and recorded, and it is NOT applied:
     // the engine adapter is a later spec. Recording it now means a settings
@@ -1109,7 +1121,8 @@ void writeEffectiveConfig(const Invocation& invocation) {
             << ",\n    \"symeval_timeout\": "
             << invocation.symEvalTimeoutSeconds
             << ",\n    \"environment_profile\": \""
-            << jsonEscape(invocation.environmentProfile) << "\"\n  },\n"
+            << jsonEscape(invocation.environmentProfile)
+            << "\",\n    \"placement\": \"" << jsonEscape(invocation.placement) << "\"\n  },\n"
             << "  \"from\": {\n"
             << "    \"symeval\": \""
             << from(config.symEval.has_value(),
@@ -1123,6 +1136,8 @@ void writeEffectiveConfig(const Invocation& invocation) {
             << "\",\n    \"environment_profile\": \""
             << from(config.environmentProfile.has_value(),
                     flagGiven("--environment-profile"))
+            << "\",\n    \"placement\": \""
+            << from(config.placement.has_value(), flagGiven("--placement"))
             << "\"\n  },\n";
         // Declared, recorded, not applied. `applied: false' is part of the
         // record: a reader who finds an engine here and no engine in the run has
@@ -1650,8 +1665,12 @@ int runTransport(const Invocation& invocation) {
     // not withhold it.
     auto blackboxes = veval::transport::blackboxInstances(
         design.transitionSystem(), edges);
+    // The placement switch, from the flag or the settings file (which wins).
+    veval::transport::singlePathPlacement = invocation.placement == "single-path";
+    std::vector<veval::transport::StoppedAbove> stoppedAbove;
     auto transports = generation::timed("transport.initial", [&] {
-        return veval::transport::transportAll(set, edges, aliases, attribution, blackboxes);
+        return veval::transport::transportAll(set, edges, aliases, attribution, blackboxes,
+                                              &stoppedAbove);
     });
     veval::transport::SymEvalSummary symEval;
     if (invocation.symEval) {
@@ -1720,7 +1739,7 @@ int runTransport(const Invocation& invocation) {
 
     if (invocation.json)
         veval::transport::writeJson(transports, std::cout, set.unsupported,
-                                    authoredOverDriven);
+                                    authoredOverDriven, stoppedAbove);
     else
         veval::transport::writeText(transports, std::cout);
 
@@ -2186,7 +2205,8 @@ int runTransport(const Invocation& invocation) {
         auto path =
             std::filesystem::path(invocation.logDir) / "transport.json";
         veval::util::writeAtomic(path.string(), [&](std::ostream& file) {
-            veval::transport::writeJson(transports, file, set.unsupported, authoredOverDriven);
+            veval::transport::writeJson(transports, file, set.unsupported, authoredOverDriven,
+                                        stoppedAbove);
         });
         std::cerr << "wrote log to " << path.string() << "\n";
 
@@ -2285,7 +2305,7 @@ int runTransport(const Invocation& invocation) {
     if (!invocation.jsonOut.empty()) {
         veval::util::writeAtomic(invocation.jsonOut, [&](std::ostream& file) {
             veval::transport::writeJson(transports, file, set.unsupported,
-                                        authoredOverDriven);
+                                        authoredOverDriven, stoppedAbove);
         });
         std::cerr << "wrote JSON report to " << invocation.jsonOut << "\n";
     }
@@ -2341,7 +2361,8 @@ int runProve(const Invocation& invocation) {
     std::size_t decided = 0, held = 0, assumed = 0;
 
     for (const auto& transport : transports) {
-        if (transport.result == veval::transport::TransportResult::Blocked)
+        if (transport.result == veval::transport::TransportResult::Blocked ||
+            !transport.placed)
             continue;
         // Not an obligation and not a landing: an environment fact, already
         // turned into a premise. See prove/Environment.h.

@@ -80,7 +80,7 @@ bool assertCopy(const Transport& transport) {
 // exactly when some observation the property makes did not arrive through an
 // input of this instance, which is to say the instance drives it.
 bool namesDriven(const Transport& transport) {
-    return transport.result != TransportResult::Blocked &&
+    return transport.placed && transport.result != TransportResult::Blocked &&
            !transport.isResetContract && transport.roundTrips &&
            !transport.isAssumptionHere;
 }
@@ -358,7 +358,7 @@ void foldSymEvalPremiseTiers(
     std::map<std::string, const Transport*> landing;
     std::map<std::string, std::vector<const Transport*>> destinations;
     for (const auto& transport : transports) {
-        if (transport.result != TransportResult::Blocked)
+        if (transport.result != TransportResult::Blocked && transport.placed)
             landing.emplace(proofKey(transport.instance, transport.property),
                             &transport);
         const auto key = proofKey(transport.instance, transport.property);

@@ -307,7 +307,7 @@ PremiseValidationReport validatePremises(
     // files for, which is where a derived premise is actually planted.
     std::set<std::string> landed;
     for (const auto& row : transports) {
-        if (row.result == transport::TransportResult::Blocked) continue;
+        if (row.result == transport::TransportResult::Blocked || !row.placed) continue;
         landed.insert(row.instance);
         landings[row.property].emplace(row.instance, &row);
         if (transport::usableAsAssumption(row))
@@ -516,6 +516,7 @@ PremiseValidationReport validatePremises(
                     if (candidate.property == row.property &&
                         candidate.instance != row.instance &&
                         candidate.result != transport::TransportResult::Blocked &&
+                        candidate.placed &&
                         !transport::usableAsAssumption(candidate) &&
                         !candidate.flowEdges.empty()) {
                         symevalSource = &candidate;

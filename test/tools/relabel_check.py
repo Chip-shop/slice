@@ -81,6 +81,9 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VEVAL = os.environ.get("VEVAL", os.path.join(ROOT, "build", "veval"))
+# The known answers below predate the single-path placement rule (2026-10-21)
+# and exercise the transport rewriting, products and discharge with every
+# landing placed, so veval runs here with --placement split.
 
 CONTROL = os.path.join(ROOT, "test", "tools", "discharge_unit.sv")
 TREATMENT = os.path.join(ROOT, "test", "tools", "relabel_unit.sv")
@@ -102,7 +105,7 @@ def check(ok, what):
 def run(spec, top, work):
     out, log = os.path.join(work, "out"), os.path.join(work, "log")
     done = subprocess.run(
-        [VEVAL, "transport", spec, "--top", top, "--prove", "--out", out,
+        [VEVAL, "transport", "--placement", "split", spec, "--top", top, "--prove", "--out", out,
          "--log", log],
         capture_output=True, text=True, timeout=1800, cwd=ROOT)
     if done.returncode != 0:

@@ -50,6 +50,9 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VEVAL = os.environ.get("VEVAL", os.path.join(ROOT, "build", "veval"))
+# The known answers below predate the single-path placement rule (2026-10-21)
+# and exercise the transport rewriting, products and discharge with every
+# landing placed, so veval runs here with --placement split.
 CORPUS = os.path.join(ROOT, "test", "tools", "decoder_reach_unit.sv")
 TOP = "decoder_reach_unit"
 ENTRY = TOP + ".a_mode_legal"
@@ -72,7 +75,7 @@ def run(work, name, extra):
     out = os.path.join(work, name + "-out")
     log = os.path.join(work, name + "-log")
     done = subprocess.run(
-        [VEVAL, "transport", CORPUS, "--top", TOP, "--out", out,
+        [VEVAL, "transport", "--placement", "split", CORPUS, "--top", TOP, "--out", out,
          "--log", log] + extra,
         capture_output=True, text=True, timeout=900, cwd=ROOT)
     if done.returncode != 0:
@@ -208,7 +211,7 @@ def main():
         # none" from "never looked".
         nothing = os.path.join(work, "nothing-log")
         done = subprocess.run(
-            [VEVAL, "transport",
+            [VEVAL, "transport", "--placement", "split",
              os.path.join(ROOT, "test", "tools", "discharge_unit.sv"),
              "--top", "discharge_unit",
              "--out", os.path.join(work, "nothing-out"), "--log", nothing,
@@ -243,7 +246,7 @@ def main():
               "new diagnostic attempts do not manufacture any recovered landing")
         control_out = os.path.join(work, "nothing-control-out")
         control = subprocess.run(
-            [VEVAL, "transport",
+            [VEVAL, "transport", "--placement", "split",
              os.path.join(ROOT, "test", "tools", "discharge_unit.sv"),
              "--top", "discharge_unit", "--out", control_out,
              "--log", os.path.join(work, "nothing-control-log"), "--no-symeval"],

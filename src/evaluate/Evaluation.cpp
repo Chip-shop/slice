@@ -182,6 +182,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
                 row.blockedEdges++;
                 continue;
             }
+            if (!transport.placed) continue;
 
             if (transport.depth < options.minDepth) continue;
 
@@ -250,7 +251,8 @@ Evaluation evaluate(const EvaluateOptions& options) {
                                                    : !other.isAssumptionHere)
                                 continue;
                             if (other.instance != transport.instance) continue;
-                            if (other.result == transport::TransportResult::Blocked)
+                            if (other.result == transport::TransportResult::Blocked ||
+                                !other.placed)
                                 continue;
                             given.push_back(
                                 transport::rerootToChild(other, childScope));
