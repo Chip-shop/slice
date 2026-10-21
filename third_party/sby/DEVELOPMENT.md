@@ -55,6 +55,24 @@ ConsFlow module obligations. This increment does not claim PDR integration or
 a speed advantage; it adds checked proof transfer without loosening proof
 admission. Each context round currently reruns SBY preparation and the backend.
 
+## Scheme, not engine (2026-10-21)
+
+Leiqi's rulings for the SBY integration: ConsFlow is a scheme at the flow
+level, not an engine, so it is selected in `[options]` (`consflow on`,
+`consflow_context PATH`) beside `mode`, and `[engines]` keeps naming the
+backend. The entry does not need to be `sby`: our C++ driver consumes the
+`.sby` and calls stock SBY and Yosys underneath, as AVR calls Yosys. The
+property is never rewritten; the design is cut at the RTLIL level around the
+kept module by the `consflow_context` Yosys pass, before SBY's model generation,
+so smtbmc, abc pdr and the btor/aig backends consume the same cut design. The
+cut only frees inputs and drops assumptions, so proofs and bounded-clean results
+transfer by construction; counterexamples are confirmed on the untouched
+original model. Where the property lands comes from veval transport; the start
+module and the growth policy are an isolation study, not fixed here. The word
+for what is checked is the property, not an obligation. See
+[`src/fast_refute/README.md`](../../src/fast_refute/README.md), "The ConsFlow
+scheme in the .sby task", and `docs/spec/SPEC-consflow-sby-context.md`.
+
 ## Initial product scope
 
 Start with a dependable single-clock safety checker. A task identifies the

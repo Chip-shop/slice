@@ -72,6 +72,90 @@ The new adapter demonstrates proof transfer for checked SMT relaxations; it is
 not automatic ConsFlow transport or landing selection. Its proof receipts are
 specific to SMTBMC induction. PDR is not connected to this runner.
 
+## The ConsFlow scheme in the .sby task (2026-10-21)
+
+ConsFlow is not an engine. It is the scheme that decides which cut of the
+design the property is checked on and what a result on that cut means for the
+original task. It is therefore written in `[options]`, beside `mode`, and the
+`[engines]` line stays the user's backend choice:
+
+```ini
+[options]
+mode prove                 ; or bmc, with SBY's meaning
+consflow on
+consflow_context dut/u_pe  ; the kept module, as an instance path; `.' keeps everything
+depth 8
+
+[engines]
+smtbmc z3                  ; or abc pdr (mode prove) / abc bmc3 (mode bmc)
+```
+
+The driver reads the `consflow*` keys itself and hands stock SBY a copy of the
+task without them; the task file is otherwise an ordinary `.sby`. A key may be
+prefixed with the selected task's name exactly as SBY spells it (later lines
+override earlier ones); tag prefixes are refused. `consflow off` runs the stock
+task. Running with `--context` at the same time is refused.
+
+The cut is made at the RTLIL level by the Yosys pass `consflow_context`
+(`src/yosys/ModuleContext.cpp`, built as `build/consflow_context.so`; override
+the location with `consflow_plugin FILE` or `CONSFLOW_CONTEXT_PLUGIN`). The
+driver appends `plugin -i` and `consflow_context -keep PATH -report FILE` to
+the resolved `[script]`, after the user's `prep -top` and before SBY's own
+model generation, so smt2, btor and aig backends all consume the cut design.
+The pass:
+
+- walks the instance path from the top; every component must be a cell whose
+  type is a module of the design, so the kept module has its elaborated
+  parameters, never standalone defaults;
+- keeps the named module whole, and requires every module above it to be used
+  exactly once in the design;
+- requires exactly one assertion in the modules above the kept instance (that
+  is the property; cover/live/fair there, and any assert/cover/live/fair inside
+  the kept module, are refused);
+- keeps the property's input cone (A, EN, TRG, ARGS back through drivers) up to
+  the path cell, so monitor registers such as `$past` stay;
+- keeps each assumption whose cone crosses no instance off the path, together
+  with that cone; drops the others and says why;
+- hands every other cell above the kept instance to Yosys `cutpoint`: the cell
+  is removed and its outputs are driven by `$anyseq`. Instances off the path are
+  freed the same way;
+- deletes modules no longer reachable from the top and writes a JSON report of
+  every decision (`<workdir>/model/consflow-context.json`).
+
+Every step only frees inputs or drops assumptions, so each behaviour of the
+original design remains a behaviour of the cut design. Consequently:
+
+- SBY `PASS` in `mode prove` is `proved` for the original SBY task (smtbmc
+  needs both the basecase and induction receipts; an `abc pdr` PASS is a
+  completed unbounded proof). No inclusion query is needed.
+- SBY `PASS` in `mode bmc` is `bounded-clean` at the requested depth.
+- SBY `FAIL` is a candidate. The driver prepares the untouched original model
+  once (SBY `mode prep`, `smt2_nomem`) and runs the native bounded check on it
+  with a fresh-session witness check, at least as deep as the candidate trace;
+  only a confirmed witness is `refuted`, and that trace describes the original.
+  SBY's own trace files from the cut design remain in the round directory and
+  describe the cut design, not the original.
+- Otherwise the context grows to the enclosing module and the round repeats;
+  at `.` the stock task runs. `method.json` records every round, its cut
+  report, SBY status, verdict and original-model validation; `method` is
+  `module-context-rtlil` and `abstraction` is `cut-by-construction`.
+
+Which module to start from, and how to grow, are deliberately not decided
+here: the start is the `consflow_context` value and the growth is one parent
+per round. Automatic selection from veval transport landings and the policy
+study belong to later work.
+
+Measured on the sourced accumulator corpus (`test/fast_refute/tasks/consflow.sby`,
+single runs, 64-core host): `prove_pe` smtbmc proved at `dut/u_pe` in 1.54 s;
+`prove_pe_pdr` abc pdr proved at `dut/u_pe` in 1.29 s; `bmc_pe` bounded-clean;
+`refute_pe` and `refute_pe_pdr` refuted with confirmed original witnesses in
+1.74 s and 2.42 s; `prove_sink` started at `dut/u_sink`, where the freed `u_pe`
+gave a spurious failure that original BMC classified bounded-clean, then proved
+at `dut` in 2.69 s; `prove_root` (`.`) ran the stock task. The pass has its own
+known-answer check, `test/tools/module_context_check.sh` (CTest `module_context`,
+24 checks), and the opt-in `fast_refute_task` test covers the driver cases.
+Evidence: `experiment/consflow-sby-context-20261021/`. No chip-scale run.
+
 ## SBY task interface (2026-10-21)
 
 Use a normal `.sby` file as the input. There is no separate JSON task format.
