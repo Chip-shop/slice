@@ -324,10 +324,21 @@ if(VEVAL_YOSYS_INCLUDE)
     target_compile_definitions(consflow_live2safety PRIVATE _YOSYS_)
     set_target_properties(consflow_live2safety PROPERTIES PREFIX "")
     add_dependencies(veval consflow_live2safety)
+    add_library(consflow_context MODULE ${VEVAL_SRC}/yosys/ModuleContext.cpp)
+    target_include_directories(consflow_context PRIVATE ${VEVAL_YOSYS_INCLUDE})
+    target_compile_definitions(consflow_context PRIVATE _YOSYS_)
+    set_target_properties(consflow_context PROPERTIES PREFIX "")
+    add_dependencies(veval consflow_context)
 endif()
 find_program(YOSYS_IDENTIFIER_TEST_YOSYS yosys
     HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
 if(YOSYS_IDENTIFIER_TEST_YOSYS)
+    if(TARGET consflow_context)
+        add_test(NAME module_context COMMAND bash
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/module_context_check.sh
+            ${YOSYS_IDENTIFIER_TEST_YOSYS} $<TARGET_FILE:consflow_context>
+            ${CMAKE_CURRENT_BINARY_DIR}/test-output/module-context)
+    endif()
     if(TARGET consflow_observation)
         veval_add_python_test(observation_runtime
             ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/observation_runtime_check.py

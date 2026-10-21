@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Known answers for the consflow_context Yosys pass on the existing
+# accumulator corpus (test/tools/sby_unit_design.v, shape copied from PLENA
+# mx_default_pe; fast_refute_unit.sv carries the immutable assertions).
+# Usage: module_context_check.sh YOSYS PLUGIN OUT_DIR
+set -u
+yosys=$1; plugin=$2; out=$3
+root=$(cd "$(dirname "$0")/../.." && pwd)
+design="$root/test/tools/sby_unit_design.v"
+harness="$root/test/tools/fast_refute_unit.sv"
+mkdir -p "$out"
+failures=0
+ok() { echo "  ok   $1"; }
+fail() { echo "  FAIL $1"; failures=$((failures + 1)); }
+check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }
+
+run() { # name keep [extra yosys commands before the pass]
+    local name=$1 keep=$2 extra=${3:-}
+    "$yosys" -q -l "$out/$name.log" -p "read_verilog -formal $design; read_verilog -formal -sv $harness; prep -top fast_refute_unit; $extra plugin -i $plugin; consflow_context -keep $keep -report $out/$name.json; write_rtlil $out/$name.il" >/dev/null 2>&1
+}
+cells() { awk "/^module \\\\$2\$/,/^end\$/" "$out/$1.il" | grep -E '^  cell' | awk '{print $2}' | tr '\n' ' '; }
+
+echo "== A. keep dut/u_pe: the leaf is kept, its sibling is freed, the property keeps its own logic"
+run a dut/u_pe; check "pass succeeds" "[ \$? -eq 0 ] && [ -f $out/a.json ]"
+check "report names the kept module" "[ \"\$(jq -r .kept_module $out/a.json)\" = sby_acc_pe ]"
+check "exactly u_sink is cut in sby_acc_array" "[ \"\$(jq -r '[.modules[]|select(.module==\"sby_acc_array\")|.cut_cells[].cell]|join(\",\")' $out/a.json)\" = u_sink ]"
+check "nothing is cut in the top: the monitor is the property's own logic" "[ \"\$(jq -r '[.modules[]|select(.module==\"fast_refute_unit\")|.cut_cells|length]|add' $out/a.json)\" = 0 ]"
+check "the assume on rst is kept" "[ \"\$(jq -r '[.modules[]|.kept_assumes|length]|add' $out/a.json)\" = 1 ]"
+check "no assume is dropped" "[ \"\$(jq -r '[.modules[]|.dropped_assumes|length]|add' $out/a.json)\" = 0 ]"
+check "the property cone crosses no cut instance" "[ \"\$(jq -r '.property_cone_cut_instances|length' $out/a.json)\" = 0 ]"
+check "sby_acc_sink leaves the design" "[ \"\$(jq -r '.removed_modules|join(\",\")' $out/a.json)\" = sby_acc_sink ] && ! grep -q '^module \\\\sby_acc_sink' $out/a.il"
+check "seen is driven by \$anyseq in sby_acc_array" "awk '/^module \\\\sby_acc_array\$/,/^end\$/' $out/a.il | grep -q 'cell \$anyseq'"
+check "u_pe survives with its module intact" "awk '/^module \\\\sby_acc_pe\$/,/^end\$/' $out/a.il | grep -q 'cell \$dff'"
+check "the top keeps its registers, muxes and formal cells" "[ \"\$(cells a fast_refute_unit | tr ' ' '\n' | grep -c .)\" = 9 ]"
+
+echo "== B. keep dut: nothing above it needs cutting"
+run b dut; check "pass succeeds" "[ \$? -eq 0 ]"
+check "no cell is cut anywhere" "[ \"\$(jq -r '[.modules[]|.cut_cells|length]|add' $out/b.json)\" = 0 ]"
+check "no module is removed" "[ \"\$(jq -r '.removed_modules|length' $out/b.json)\" = 0 ]"
+
+echo "== C. keep .: the design is unchanged"
+run c .; check "pass succeeds" "[ \$? -eq 0 ]"
+check "report says unchanged" "[ \"\$(jq -r .changed $out/c.json)\" = false ]"
+check "every module is still there" "grep -q '^module \\\\sby_acc_sink' $out/c.il && grep -q '^module \\\\sby_acc_pe' $out/c.il"
+
+echo "== D. keep dut/u_sink: the leaf the property is not about; u_pe is freed instead"
+run d dut/u_sink; check "pass succeeds" "[ \$? -eq 0 ]"
+check "u_pe is the cut cell" "[ \"\$(jq -r '[.modules[]|select(.module==\"sby_acc_array\")|.cut_cells[].cell]|join(\",\")' $out/d.json)\" = u_pe ]"
+check "sby_acc_pe leaves the design" "! grep -q '^module \\\\sby_acc_pe' $out/d.il"
+
+echo "== E. refusals"
+run e1 dut/nope; check "unknown instance is refused" "[ \$? -ne 0 ] && grep -q 'no cell .nope' $out/e1.log"
+run e2 dut/u_pe "chformal -assume2assert; "; check "a second assertion above the kept instance is refused" "[ \$? -ne 0 ] && grep -q 'more than one assertion' $out/e2.log"
+run e3 dut/u_pe/nope; check "a path through a leaf is refused" "[ \$? -ne 0 ]"
+
+echo
+if [ $failures -eq 0 ]; then echo "module_context_check: all checks passed"; exit 0; fi
+echo "module_context_check: $failures failure(s)"; exit 1
