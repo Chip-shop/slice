@@ -659,9 +659,10 @@ int worker(const fs::path& out) {
                     // The report must describe this round's cut: the kept path
                     // is the one requested, and the property sits either in a
                     // module above it or inside it, by instance path.
-                    (void)jq(".changed == true and .target != null and .keep == $keep and ("
-                             "(.target.location == \"above\" and (.target.instance == \".\" or (.keep | startswith(.target.instance + \"/\")))) or "
-                             "(.target.location == \"inside-kept\" and (.target.instance == .keep or (.target.instance | startswith(.keep + \"/\")))))",
+                    (void)jq(".changed == true and .target != null and .keep == $keep and "
+                             "(.target.instance as $ti | .keep as $k | "
+                             "(.target.location == \"above\" and ($ti == \".\" or ($k | startswith($ti + \"/\")))) or "
+                             "(.target.location == \"inside-kept\" and ($ti == $k or ($ti | startswith($k + \"/\")))))",
                              report, directory / "context-check.log", {"--arg", "keep", keep});
                     cutRecord = json(report.string());
                     // The property is named by its instance path, never by the
@@ -976,7 +977,11 @@ int supervise(const Task& task, const fs::path& out) {
         if (failure.empty() && fs::exists(out / "worker-result.json"))
             failure = trim(jq(".reason", out / "worker-result.json", out / "failure.log"));
         if (failure.empty()) failure = "Task stopped: " + result + "; see task.log and resource-receipt.txt";
-        payload = "{\"status\":" + json(state) + ",\"verdict\":null,\"reason\":" + json(failure) + '}';
+        // The process exit code, decided here once and written into the
+        // result so that the report shows what the caller will see.
+        const int code = stopSignal ? 128 + stopSignal : result == "timeout" ? 124 : 1;
+        payload = "{\"status\":" + json(state) + ",\"verdict\":null,\"exit_code\":" + std::to_string(code) +
+            ",\"reason\":" + json(failure) + '}';
     }
     save(out / "execution.json", payload);
     const auto peak = receipt["MemoryPeak"];
@@ -996,8 +1001,6 @@ int supervise(const Task& task, const fs::path& out) {
         "$execution[0] + {schema:\"veval-sby-result/1\",task:$task[0],selection:$selection[0],environment:$environment[0],"
         "method_evidence:$method[0],resources:$resources[0],directory:$directory}"}, out / "result-compose.log");
     save(out / "result.json", combined); render(out);
-    if (stopSignal) return 128 + stopSignal;
-    if (!success) return result == "timeout" ? 124 : 1;
     return static_cast<int>(number(trim(jq(".exit_code // 0", out / "result.json", out / "exit-code.log")), 0, 255));
 }
 } // namespace

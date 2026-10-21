@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
         need(!fs::exists(checked / "sby/model"), "check launched Yosys");
         const auto listed = invoke("listed", example, "", 0, ".status == \"listed\" and .verdict == null", "tasks");
         need(read(listed / "tasks.log") == "refute\nbounded\nprove\nstock_refute\n", "SBY task list changed");
-        invoke("wrong-task", example, "missing", 1, ".status == \"error\" and .verdict == null");
+        invoke("wrong-task", example, "missing", 1, ".status == \"error\" and .verdict == null and .exit_code == 1");
         invoke("ambiguous-default", root / "test/tools/fast_refute_unit.sby", "", 1, ".status == \"error\" and .verdict == null");
         invoke("existing-sby", root / "test/tools/fast_refute_unit.sby", "stream", 0, ".verdict == \"refuted\" and .backend == \"native-fast-refute\"");
         need(run({native.string(), "run", example.string(), "refute", "-d", refuted.string()}, root, out / "collision.log") == 1,
@@ -255,6 +255,11 @@ int main(int argc, char** argv) {
         // assertions, so keeping one of them is refused instead of proved.
         const auto shared = invoke("review-shared-monitor", review, "shared", 1, ".status == \"error\" and .verdict == null");
         need(read(shared / "worker-result.json").find("found 2") != std::string::npos, "Duplicate instance was not the stated reason");
+        // Latest review: the assertion in an ancestor that is not the top
+        // (stream_watch above stream_watch/dut) must pass the report check.
+        invoke("review-ancestor-above", review, "ancestor", 0,
+            ".verdict == \"refuted\" and .method_evidence.final_context == \"stream_watch/dut\""
+            " and .selection.property_instance == \"stream_watch\" and .selection.property_module == \"stream_monitor\"");
 
         // Reuse the exact clamped-capacity immediate monitor from TestCorpus.
         // Its hardware/property provenance is derived_premise_unit.sv (coral
@@ -327,7 +332,7 @@ int main(int argc, char** argv) {
         need(::chmod(fake.c_str(), 0700) == 0, "Cannot make fault tool executable");
         const auto* previous = std::getenv("SBY_DEV_PYTHON"); const std::string previousPython = previous ? previous : "";
         ::setenv("SBY_DEV_PYTHON", fake.c_str(), 1);
-        invoke("timeout", example, "refute", 124, ".status == \"timeout\" and .verdict == null", "run", root, 1);
+        invoke("timeout", example, "refute", 124, ".status == \"timeout\" and .verdict == null and .exit_code == 124", "run", root, 1);
         const auto suite = std::getenv("OSS_CAD_BIN");
         const std::string realPython = previousPython.empty() ?
             (fs::path(suite ? suite : (std::string(std::getenv("HOME")) + "/.local/oss-cad-suite/bin")) / "tabbypy3").string() : previousPython;
@@ -344,7 +349,8 @@ int main(int argc, char** argv) {
         while (!fs::exists(cancelled / "setup.log") && Clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(25));
         need(::kill(child, SIGINT) == 0, "Cannot cancel task");
         need(finish(child) == 130, "Cancelled task did not return signal exit status");
-        verify(cancelled / "result.json", ".status == \"cancelled\" and .verdict == null and .resources.cleanup_confirmed");
+        verify(cancelled / "result.json", ".status == \"cancelled\" and .verdict == null and .exit_code == 130 and .resources.cleanup_confirmed");
+        need(read(cancelled / "report.txt").find("exit code 130") != std::string::npos, "Report does not show the cancellation exit code");
         okay("cancelled-cleanup");
         write(fake, "#!/bin/sh\nexit 42\n");
         invoke("tool-error", example, "refute", 1, ".status == \"error\" and .verdict == null");
