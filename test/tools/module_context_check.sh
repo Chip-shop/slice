@@ -50,8 +50,27 @@ check "sby_acc_pe leaves the design" "! grep -q '^module \\\\sby_acc_pe' $out/d.
 
 echo "== E. refusals"
 run e1 dut/nope; check "unknown instance is refused" "[ \$? -ne 0 ] && grep -q 'no cell .nope' $out/e1.log"
-run e2 dut/u_pe "chformal -assume2assert; "; check "a second assertion above the kept instance is refused" "[ \$? -ne 0 ] && grep -q 'more than one assertion' $out/e2.log"
+run e2 dut/u_pe "chformal -assume2assert; "; check "a second assertion above the kept instance is refused" "[ \$? -ne 0 ] && grep -q 'exactly one assertion' $out/e2.log"
 run e3 dut/u_pe/nope; check "a path through a leaf is refused" "[ \$? -ne 0 ]"
+
+
+echo "== F. unpacked memory: a kept read port keeps the memory's write and init ports"
+memory="$root/test/tools/memory_context_unit.sv"
+"$yosys" -q -l "$out/f.log" -p "read_verilog -formal -sv $memory $design; prep -top array_desc; memory_unpack; plugin -i $plugin; consflow_context -keep keep_sink -report $out/f.json; write_rtlil $out/f.il" >/dev/null 2>&1
+check "pass succeeds" "[ \$? -eq 0 ] && [ -f $out/f.json ]"
+check "no memory write port is cut" "[ \"\$(jq -r '[.modules[]|.cut_cells[]|select(.type|test(\"memwr|meminit\"))]|length' $out/f.json)\" = 0 ]"
+check "the write ports are kept with the read port" "[ \"\$(jq -r '[.modules[]|.kept_cells[]|select(.type==\"\$memwr_v2\")]|length' $out/f.json)\" -ge 1 ]"
+check "the cut design still writes the memory" "awk '/^module \\\\array_desc\$/,/^end\$/' $out/f.il | grep -q 'cell \$memwr_v2'"
+
+echo "== G. assertions elsewhere in the hierarchy"
+two="$root/test/tools/fast_refute_two_asserts.sv"
+"$yosys" -q -l "$out/g1.log" -p "read_verilog -formal $design; read_verilog -formal -sv $two; prep -top two_assert_unit; plugin -i $plugin; consflow_context -keep dut -report $out/g1.json" >/dev/null 2>&1
+check "a second assertion inside an instance off the path is refused" "[ \$? -ne 0 ] && grep -q 'exactly one assertion' $out/g1.log"
+"$yosys" -q -l "$out/g2.log" -p "read_verilog -formal $design; read_verilog -formal -sv $two; prep -top two_assert_unit; cd two_assert_unit; chformal -assert -remove; cd ..; plugin -i $plugin; consflow_context -keep stream_watch -report $out/g2.json" >/dev/null 2>&1
+check "the single assertion may sit inside the kept instance" "[ \$? -eq 0 ] && [ \"\$(jq -r .target.location $out/g2.json)\" = inside-kept ]"
+check "then the top keeps only the path cell and the assume" "[ \"\$(jq -r '[.modules[]|select(.module==\"two_assert_unit\")|.cut_cells[].cell]|map(select(.==\"dut\"))|length' $out/g2.json)\" = 1 ]"
+"$yosys" -q -l "$out/g3.log" -p "read_verilog -formal $design; read_verilog -formal -sv $two; prep -top two_assert_unit; cd two_assert_unit; chformal -assert -remove; cd ..; plugin -i $plugin; consflow_context -keep dut -report $out/g3.json" >/dev/null 2>&1
+check "an assertion inside an instance the cut would remove is refused" "[ \$? -ne 0 ] && grep -q 'would remove' $out/g3.log"
 
 echo
 if [ $failures -eq 0 ]; then echo "module_context_check: all checks passed"; exit 0; fi

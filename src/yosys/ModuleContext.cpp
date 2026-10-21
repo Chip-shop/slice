@@ -33,15 +33,26 @@ std::string flavor(Cell *cell) {
     return "";
 }
 
+// Unpacked memories: the read ports have output wires, the write and init
+// ports do not. A memory's writers are its drivers, so a kept reader keeps
+// every writer of the same memory; removing writers would freeze the memory,
+// which is a restriction, not a relaxation.
+bool memoryReader(Cell *cell) { return cell->type.in(ID($memrd_v2), ID($memrd)); }
+bool memoryWriter(Cell *cell) { return cell->type.in(ID($memwr_v2), ID($memwr), ID($meminit_v2), ID($meminit)); }
+std::string memoryOf(Cell *cell) { return cell->getParam(ID(MEMID)).decode_string(); }
+
 struct Drivers {
     SigMap sigmap;
     dict<SigBit, Cell *> driver;
+    std::map<std::string, std::vector<Cell *>> memoryWriters;
     explicit Drivers(Module *module) : sigmap(module) {
-        for (auto cell : module->cells())
+        for (auto cell : module->cells()) {
+            if (memoryWriter(cell)) memoryWriters[memoryOf(cell)].push_back(cell);
             for (auto &conn : cell->connections())
                 if (cell->output(conn.first))
                     for (auto bit : sigmap(conn.second))
                         if (bit.wire) driver[bit] = cell;
+        }
     }
 };
 
@@ -49,10 +60,16 @@ struct Step { Module *parent; Cell *cell; Module *child; };
 
 // Walk the drivers of `start` inside one module. The path cell ends the walk
 // because it is kept whole; an instance off the path ends it because that is
-// exactly what the cut frees. Everything else reached is kept.
+// exactly what the cut frees. Everything else reached is kept, and a kept
+// memory read port brings the memory's write and init ports with it.
 void cone(Design *design, Drivers &drivers, const SigSpec &start, Cell *pathCell,
           pool<Cell *> &kept, std::set<Cell *> &instancesHit) {
     std::vector<SigBit> todo;
+    auto enqueue = [&](Cell *cell) {
+        for (auto &conn : cell->connections())
+            if (cell->input(conn.first))
+                for (auto next : drivers.sigmap(conn.second)) todo.push_back(next);
+    };
     for (auto bit : drivers.sigmap(start)) todo.push_back(bit);
     pool<SigBit> seen;
     while (!todo.empty()) {
@@ -64,9 +81,13 @@ void cone(Design *design, Drivers &drivers, const SigSpec &start, Cell *pathCell
         if (cell == pathCell) continue;
         if (design->module(cell->type)) { instancesHit.insert(cell); continue; }
         if (!kept.insert(cell).second) continue;
-        for (auto &conn : cell->connections())
-            if (cell->input(conn.first))
-                for (auto next : drivers.sigmap(conn.second)) todo.push_back(next);
+        enqueue(cell);
+        if (memoryReader(cell)) {
+            auto writers = drivers.memoryWriters.find(memoryOf(cell));
+            if (writers != drivers.memoryWriters.end())
+                for (auto writer : writers->second)
+                    if (kept.insert(writer).second) enqueue(writer);
+        }
     }
 }
 
@@ -82,11 +103,13 @@ struct ModuleContext : public Pass {
     void help() override {
         log("\n    consflow_context -keep INSTANCE/PATH [-report FILE.json]\n\n");
         log("Runs after `prep -top'. The instance named by the path (cells separated by\n");
-        log("`/', `.' for the whole design) is kept whole. In every module above it, the\n");
-        log("single assertion keeps its input cone, each assumption whose cone does not\n");
-        log("cross another instance is kept with its cone, and every other cell is removed\n");
-        log("with its outputs driven by $anyseq (Yosys `cutpoint'). Modules no longer\n");
-        log("reachable from the top are deleted. The report lists every decision.\n\n");
+        log("`/', `.' for the whole design) is kept whole. The design must hold exactly one\n");
+        log("assertion, above or inside the kept instance, and no cover/live/fair. Above the\n");
+        log("kept instance the assertion keeps its input cone (a kept memory read port keeps\n");
+        log("the memory's write and init ports), each assumption whose cone does not cross\n");
+        log("another instance is kept with its cone, and every other cell is removed with\n");
+        log("its outputs driven by $anyseq (Yosys `cutpoint'). Modules no longer reachable\n");
+        log("from the top are deleted. The report lists every decision.\n\n");
     }
     void execute(std::vector<std::string> args, Design *design) override {
         std::string keep, report;
@@ -147,42 +170,51 @@ struct ModuleContext : public Pass {
                     need(uses[step.parent->name] == 1, "module " + name(step.parent->name) +
                          " above the kept instance is used " + std::to_string(uses[step.parent->name]) + " times; not supported");
 
-            // Formal cells inside the kept subtree are not touched; assertions
-            // there would be verified alongside the property, so refuse them.
-            {
-                std::set<Module *> seen;
-                std::vector<Module *> todo{keptModule};
-                int assumes = 0;
+            // Every formal cell in the whole hierarchy. The cut removes
+            // instances off the path together with whatever they assert, so
+            // the single-property interface requires exactly one assertion in
+            // the design and refuses cover, live and fair anywhere.
+            auto subtree = [&](Module *from) {
+                std::set<Module *> found;
+                std::vector<Module *> todo{from};
                 while (!todo.empty()) {
                     Module *m = todo.back(); todo.pop_back();
-                    if (!seen.insert(m).second) continue;
-                    for (auto cell : m->cells()) {
-                        auto kind = flavor(cell);
-                        need(kind != "assert" && kind != "cover" && kind != "live" && kind != "fair",
-                             "formal " + kind + " cell inside kept module " + name(m->name) + " is not supported: " + name(cell->name));
-                        if (kind == "assume") assumes++;
+                    if (!found.insert(m).second) continue;
+                    for (auto cell : m->cells())
                         if (auto child = design->module(cell->type)) todo.push_back(child);
-                    }
                 }
-                out["kept_subtree_assumes"] = assumes;
-            }
-
-            // Exactly one assertion above the kept instance: the property.
-            Cell *target = nullptr; Module *targetModule = nullptr;
-            std::vector<std::pair<Module *, Cell *>> assumes;
-            for (auto &step : path)
-                for (auto cell : step.parent->cells()) {
+                return found;
+            };
+            const auto reachable = subtree(top), keptSubtree = subtree(keptModule);
+            std::set<Module *> pathModules;
+            for (auto &step : path) pathModules.insert(step.parent);
+            std::vector<std::pair<Module *, Cell *>> asserts, assumes;
+            int keptSubtreeAssumes = 0;
+            for (auto m : reachable)
+                for (auto cell : m->cells()) {
                     auto kind = flavor(cell);
                     if (kind.empty()) continue;
-                    need(kind == "assert" || kind == "assume", "formal " + kind + " cell is not supported here: " + name(cell->name));
-                    if (kind == "assume") { assumes.push_back({step.parent, cell}); continue; }
-                    need(target == nullptr, "more than one assertion above the kept instance: " +
-                         name(target ? target->name : cell->name) + " and " + name(cell->name));
-                    target = cell; targetModule = step.parent;
+                    need(kind == "assert" || kind == "assume",
+                         "formal " + kind + " cell is not supported: " + name(m->name) + "/" + name(cell->name));
+                    if (kind == "assert") asserts.push_back({m, cell});
+                    else if (!pathModules.count(m) && keptSubtree.count(m)) keptSubtreeAssumes++;
                 }
-            need(target != nullptr, "no assertion found in the modules above the kept instance");
+            for (auto &step : path)
+                for (auto cell : step.parent->cells())
+                    if (flavor(cell) == "assume") assumes.push_back({step.parent, cell});
+            out["kept_subtree_assumes"] = keptSubtreeAssumes;
+            out["assertions_in_design"] = static_cast<int>(asserts.size());
+            if (asserts.size() != 1) {
+                std::string list;
+                for (auto &entry : asserts) list += " " + name(entry.first->name) + "/" + name(entry.second->name);
+                need(false, "the design must hold exactly one assertion; found " + std::to_string(asserts.size()) + ":" + list);
+            }
+            Module *targetModule = asserts.front().first; Cell *target = asserts.front().second;
+            const bool targetAbove = pathModules.count(targetModule) > 0;
+            need(targetAbove || keptSubtree.count(targetModule), "the assertion " + name(targetModule->name) + "/" +
+                 name(target->name) + " sits in an instance the cut would remove");
             out["target"] = Json::object{{"module", name(targetModule->name)}, {"cell", name(target->name)},
-                                         {"src", target->get_src_attribute()}};
+                                         {"src", target->get_src_attribute()}, {"location", targetAbove ? "above" : "inside-kept"}};
 
             std::map<Module *, Drivers> drivers;
             std::map<Module *, pool<Cell *>> kept;
@@ -193,9 +225,11 @@ struct ModuleContext : public Pass {
                 kept[step.parent].insert(step.cell);
             }
             std::set<Cell *> crossed;
-            kept[targetModule].insert(target);
-            cone(design, drivers.at(targetModule), formalInputs(target), pathCellOf.at(targetModule),
-                 kept[targetModule], crossed);
+            if (targetAbove) {
+                kept[targetModule].insert(target);
+                cone(design, drivers.at(targetModule), formalInputs(target), pathCellOf.at(targetModule),
+                     kept[targetModule], crossed);
+            }
             Json::array crossedJson;
             for (auto cell : crossed) crossedJson.push_back(name(cell->name));
             out["property_cone_cut_instances"] = crossedJson;
@@ -229,7 +263,10 @@ struct ModuleContext : public Pass {
                 std::vector<Cell *> toCut;
                 for (auto cell : m->cells()) {
                     if (cell->type == ID($scopeinfo)) continue;
-                    if (kept[m].count(cell)) { keptJson.push_back(name(cell->name)); continue; }
+                    if (kept[m].count(cell)) {
+                        keptJson.push_back(Json::object{{"cell", name(cell->name)}, {"type", name(cell->type)}});
+                        continue;
+                    }
                     if (flavor(cell) == "assume") continue;  // dropped below
                     toCut.push_back(cell);
                 }
@@ -244,18 +281,11 @@ struct ModuleContext : public Pass {
             if (!cut.empty()) Pass::call_on_selection(design, cut, "cutpoint");
 
             // Modules no longer reachable from the top leave the design.
-            std::set<Module *> reachable;
-            std::vector<Module *> todo{top};
-            while (!todo.empty()) {
-                Module *m = todo.back(); todo.pop_back();
-                if (!reachable.insert(m).second) continue;
-                for (auto cell : m->cells())
-                    if (auto child = design->module(cell->type)) todo.push_back(child);
-            }
+            const auto stillReachable = subtree(top);
             Json::array removedJson;
             std::vector<Module *> removed;
             for (auto m : design->modules())
-                if (!reachable.count(m)) removed.push_back(m);
+                if (!stillReachable.count(m)) removed.push_back(m);
             for (auto m : removed) { removedJson.push_back(name(m->name)); design->remove(m); }
             out["modules"] = modulesJson;
             out["removed_modules"] = removedJson;
