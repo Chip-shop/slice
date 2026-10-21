@@ -37,6 +37,32 @@ if(NOT EXISTS ${EBMC_SRC}/verilog/verilog.a)
         "  make -C third_party/hw-cbmc/src -j\"$(nproc)\"")
 endif()
 
+# The archives are prebuilt by hw-cbmc's own make and linked here as files;
+# nothing below recompiles them. A patched source newer than its archive
+# would therefore be linked stale, which once hid a printer patch for twelve
+# days. Refuse to configure until the vendored tree has been rebuilt.
+foreach(_dir verilog temporal-logic trans-netlist trans-word-level aiger btor smvlang vhdl new-ic3)
+    file(GLOB _vendored_sources ${EBMC_SRC}/${_dir}/*.cpp ${EBMC_SRC}/${_dir}/*.h
+         ${EBMC_SRC}/${_dir}/*.y ${EBMC_SRC}/${_dir}/*.l)
+    foreach(_src ${_vendored_sources})
+        if(${_src} IS_NEWER_THAN ${EBMC_SRC}/${_dir}/${_dir}.a)
+            message(FATAL_ERROR
+                "${_src} is newer than ${EBMC_SRC}/${_dir}/${_dir}.a: the vendored "
+                "hw-cbmc tree must be rebuilt first:\n"
+                "  make -C third_party/hw-cbmc/src -j\"$(nproc)\"")
+        endif()
+    endforeach()
+endforeach()
+file(GLOB _vendored_sources ${EBMC_SRC}/ebmc/*.cpp ${EBMC_SRC}/ebmc/*.h ${EBMC_SRC}/ebmc/cegar/*.cpp ${EBMC_SRC}/ebmc/cegar/*.h)
+foreach(_src ${_vendored_sources})
+    if(${_src} IS_NEWER_THAN ${EBMC_SRC}/ebmc/ebmc)
+        message(FATAL_ERROR
+            "${_src} is newer than the vendored ebmc binary: rebuild the vendored tree first:\n"
+            "  make -C third_party/hw-cbmc/src -j\"$(nproc)\"")
+    endif()
+endforeach()
+unset(_vendored_sources)
+
 # --- the vendored engine, as one usage requirement --------------------------
 # LOCAL_IREP_IDS is load-bearing: hw-cbmc adds its own irep ids to CBMC's
 # table through it, and a translation unit compiled without it will disagree
