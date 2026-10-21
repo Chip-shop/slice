@@ -113,7 +113,8 @@ The pass:
   parameters, never standalone defaults;
 - keeps the named module whole, and requires every module above it to be used
   exactly once in the design;
-- requires exactly one assertion in the whole hierarchy, above or inside the
+- requires exactly one assertion instance in the whole hierarchy, counted per
+  instance path so that a module used twice asserts twice, above or inside the
   kept instance; an assertion in an instance the cut would remove, and cover,
   live or fair anywhere, are refused (the cut would otherwise delete properties
   the stock task checks);
@@ -164,7 +165,7 @@ single runs, 64-core host): `prove_pe` smtbmc proved at `dut/u_pe` in 1.54 s;
 gave a spurious failure that original BMC classified bounded-clean, then proved
 at `dut` in 2.69 s; `prove_root` (`.`) ran the stock task. The pass has its own
 known-answer check, `test/tools/module_context_check.sh` (CTest `module_context`,
-31 checks), and the opt-in `fast_refute_task` test covers the driver cases.
+34 checks), and the opt-in `fast_refute_task` test covers the driver cases.
 Evidence: `experiment/consflow-sby-context-20261021/`. No chip-scale run.
 
 The 2026-10-21 review (`experiment/consflow-review-20261021/summary.json`)
@@ -173,7 +174,11 @@ reproduced five defects in the first version, all fixed and now covered by
 write ports proved a refuted property; an assertion inside an instance off the
 path was deleted silently; `--smtc` constraints were not carried into the
 original-model confirmation; a tag-prefixed `consflow on` was ignored; and a
-refutation at `.` claimed a witness check that never ran.
+refutation at `.` claimed a witness check that never ran. The second review
+(`experiment/consflow-review2-20261021/summary.json`) found that assertions were
+counted per module definition, so one of two instances of the same monitor
+could be cut and the task proved; they are now counted per instance path
+(`test/tools/fast_refute_shared_monitor.sv`).
 
 ## SBY task interface (2026-10-21)
 
