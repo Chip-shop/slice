@@ -1,0 +1,37 @@
+# The ConsFlow scheme on the existing PLENA accumulator corpus
+# (test/tools/sby_unit_design.v) with the immutable fast_refute_unit assertions.
+# `consflow on' selects the scheme; `consflow_context' names the kept module;
+# mode and [engines] keep their SBY meaning.
+[tasks]
+prove_pe clear prove smt
+prove_pe_pdr clear prove pdr
+bmc_pe clear bmc smt
+refute_pe stream bmc smt
+refute_pe_pdr stream prove pdr
+prove_sink clear prove smt
+prove_root clear prove smt
+
+[options]
+consflow on
+consflow_context dut/u_pe
+prove_sink: consflow_context dut/u_sink
+prove_root: consflow_context .
+bmc: mode bmc
+prove: mode prove
+depth 8
+timeout 60
+stream: expect fail
+
+[engines]
+smt: smtbmc z3
+pdr: abc pdr
+
+[script]
+read_verilog -formal sby_unit_design.v
+clear: read_verilog -formal -sv fast_refute_unit.sv
+stream: read_verilog -formal -sv -D STREAM fast_refute_unit.sv
+prep -top fast_refute_unit
+
+[files]
+test/tools/sby_unit_design.v
+test/tools/fast_refute_unit.sv

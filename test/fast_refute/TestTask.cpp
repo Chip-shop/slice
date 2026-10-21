@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <sys/stat.h>
@@ -166,6 +167,64 @@ int main(int argc, char** argv) {
         need(read(absent / "context-0.log").find("absent from the elaborated model") != std::string::npos, "Missing context reason lost");
         invoke("context-native-rejected", example, "refute", 1, ".status == \"error\" and .verdict == null",
             "check", root, 30, "dut");
+
+        // The ConsFlow scheme at the RTLIL level, on the same corpus: the
+        // .sby carries `consflow on' and the kept module, the engine line is
+        // the user's, and the consflow_context pass cuts the design.
+        const auto consflow = root / "test/fast_refute/tasks/consflow.sby";
+        const auto cfProof = invoke("consflow-proved", consflow, "prove_pe", 0,
+            ".verdict == \"proved\" and .method == \"module-context-rtlil\" and .backend == \"sby-smtbmc\""
+            " and .method_evidence.proof_transfer_checked and .method_evidence.final_context == \"dut/u_pe\""
+            " and .method_evidence.abstraction == \"cut-by-construction\" and (.method_evidence.rounds | length) == 1");
+        verify(cfProof / "sby/model/consflow-context.json",
+               ".changed and .kept_module == \"sby_acc_pe\" and .removed_modules == [\"sby_acc_sink\"]"
+               " and ([.modules[] | .cut_cells[].cell] == [\"u_sink\"]) and ([.modules[] | .dropped_assumes | length] | add) == 0");
+        {
+            // Comments may mention the keys; no option line may carry them.
+            std::istringstream stripped(read(cfProof / "input-for-sby.sby")); std::string line;
+            while (std::getline(stripped, line)) {
+                const auto first = line.find_first_not_of(" \t");
+                if (first == std::string::npos || line[first] == '#') continue;
+                need(line.compare(first, 8, "consflow") != 0 && line.find(": consflow") == std::string::npos, "consflow keys reached SBY: " + line);
+            }
+        }
+        need(read(cfProof / "sby/config.sby").find("consflow_context -keep dut/u_pe") != std::string::npos, "Cut missing from the SBY script");
+        const auto cfPdr = invoke("consflow-pdr", consflow, "prove_pe_pdr", 0,
+            ".verdict == \"proved\" and .backend == \"sby-abc\" and .method_evidence.backend == \"abc pdr\""
+            " and .method_evidence.proof_transfer_checked");
+        need(fs::exists(cfPdr / "sby/model/design_aiger.aig"), "abc pdr did not consume the cut design as AIGER");
+        invoke("consflow-bounded", consflow, "bmc_pe", 0,
+            ".verdict == \"bounded-clean\" and .sby_status == \"PASS\" and .method_evidence.proof_transfer_checked == false");
+        const auto cfRefuted = invoke("consflow-refuted", consflow, "refute_pe", 0,
+            ".verdict == \"refuted\" and .method_evidence.original_witness_checked"
+            " and .method_evidence.rounds[0].original_validation == \"refuted\"");
+        verify(cfRefuted / "original-result.json", ".witness_checked == true and .verdict == \"refuted\"");
+        need(fs::exists(cfRefuted / "original/sby/model/design_smt2_nomem.smt2"), "Original model was not prepared");
+        invoke("consflow-refuted-pdr", consflow, "refute_pe_pdr", 0,
+            ".verdict == \"refuted\" and .backend == \"sby-abc\" and .method_evidence.original_witness_checked");
+        invoke("consflow-grown", consflow, "prove_sink", 0,
+            ".verdict == \"proved\" and .method_evidence.final_context == \"dut\" and (.method_evidence.rounds | length) == 2"
+            " and .method_evidence.rounds[0].scope == \"dut/u_sink\" and .method_evidence.rounds[0].sby_status == \"FAIL\""
+            " and .method_evidence.rounds[0].verdict == \"unknown\" and .method_evidence.rounds[0].original_validation == \"bounded-clean\"");
+        const auto cfRoot = invoke("consflow-root", consflow, "prove_root", 0,
+            ".verdict == \"proved\" and .method_evidence.final_context == \".\" and .method_evidence.rounds[0].cut_report == null");
+        need(read(cfRoot / "resolved.sby") == read(cfRoot / "sby/config.sby"), "Whole-design round changed the SBY script");
+        const auto consflowText = read(consflow);
+        auto consflowVariant = [&](const std::string& name, const std::string& from, const std::string& to) {
+            auto text = consflowText; const auto pos = text.find(from); need(pos != text.npos, "Missing consflow variant target");
+            text.replace(pos, from.size(), to); const auto path = out / (name + ".sby"); write(path, text); return path;
+        };
+        invoke("consflow-no-context", consflowVariant("no-context", "consflow_context dut/u_pe\n", ""), "prove_pe", 1,
+            ".status == \"error\" and .verdict == null");
+        invoke("consflow-tag-prefix", consflowVariant("tag-prefix", "consflow_context dut/u_pe", "prove: consflow_context dut/u_pe"),
+            "prove_pe", 1, ".status == \"error\" and .verdict == null");
+        invoke("consflow-missing-instance", consflowVariant("missing-instance", "consflow_context dut/u_pe", "consflow_context dut/nope"),
+            "prove_pe", 1, ".status == \"error\" and .verdict == null");
+        invoke("consflow-native-rejected", consflowVariant("native-consflow", "smt: smtbmc z3", "smt: fast_refute z3"), "bmc_pe", 1,
+            ".status == \"error\" and .verdict == null", "check");
+        invoke("consflow-with-context-flag", consflow, "prove_pe", 1, ".status == \"error\" and .verdict == null", "run", root, 30, "dut");
+        invoke("consflow-off", consflowVariant("consflow-off", "\nconsflow on\n", "\nconsflow off\n"), "prove_pe", 0,
+            ".verdict == \"proved\" and .method == \"direct\"");
 
         // Reuse the exact clamped-capacity immediate monitor from TestCorpus.
         // Its hardware/property provenance is derived_premise_unit.sv (coral

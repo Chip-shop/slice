@@ -135,11 +135,16 @@ struct Task {
     unsigned seconds = 1190;
     unsigned long long memory = 64000000000ULL;
     std::string context;
+    // The ConsFlow scheme, read from the .sby [options] section: `consflow on',
+    // `consflow_context INSTANCE/PATH' and an optional `consflow_plugin FILE'.
+    bool consflow = false;
+    std::string consflowContext, consflowPlugin;
     std::string normalized() const {
         return "{\"source\":" + json(source.string()) + ",\"cwd\":" + json(directory.string()) +
             ",\"name\":" + json(name) + ",\"action\":" + json(action) +
             ",\"time_limit_s\":" + std::to_string(seconds) + ",\"memory_limit_bytes\":" + std::to_string(memory) +
-            ",\"context\":" + json(context) + "}\n";
+            ",\"context\":" + json(context) + ",\"consflow\":" + (consflow ? "true" : "false") +
+            ",\"consflow_context\":" + json(consflowContext) + ",\"consflow_plugin\":" + json(consflowPlugin) + "}\n";
     }
 };
 unsigned long long number(const std::string& text, unsigned long long minimum, unsigned long long maximum) {
@@ -150,15 +155,20 @@ unsigned long long number(const std::string& text, unsigned long long minimum, u
 }
 Task loadTask(const fs::path& source, const fs::path& log) {
     const auto text = query({"jq", "-jr", "[.source,.cwd,.name,.action,(.time_limit_s|tostring),"
-        "(.memory_limit_bytes|tostring),(.context // \"\")] | .[] + \"\\u0000\"", source.string()}, log);
+        "(.memory_limit_bytes|tostring),(.context // \"\"),((.consflow // false)|tostring),"
+        "(.consflow_context // \"\"),(.consflow_plugin // \"\")] | .[] + \"\\u0000\"", source.string()}, log);
     std::vector<std::string> values;
     for (size_t pos = 0; pos < text.size();) {
         const auto end = text.find('\0', pos); need(end != text.npos, "Invalid internal task receipt");
         values.push_back(text.substr(pos, end - pos)); pos = end + 1;
     }
-    need(values.size() == 7, "Invalid internal task receipt");
-    return {values[0], values[1], values[2], values[3], static_cast<unsigned>(number(values[4], 1, 1190)),
-            number(values[5], 67108864, 64000000000ULL), values[6]};
+    need(values.size() == 10, "Invalid internal task receipt");
+    Task task;
+    task.source = values[0]; task.directory = values[1]; task.name = values[2]; task.action = values[3];
+    task.seconds = static_cast<unsigned>(number(values[4], 1, 1190)); task.memory = number(values[5], 67108864, 64000000000ULL);
+    task.context = values[6];
+    task.consflow = values[7] == "true"; task.consflowContext = values[8]; task.consflowPlugin = values[9];
+    return task;
 }
 struct TaskTimeout : std::runtime_error { using std::runtime_error::runtime_error; };
 void phase(const fs::path& out, const std::string& name, const std::string& state, double seconds = 0) {
@@ -205,7 +215,7 @@ std::string sectionInput(const std::string& line, const std::string& current) {
     return base == "options" || base == "engines" || base == "files" || base == "autotune" ||
            base == "setup" || base == "stage" ? optionLine(line) : line;
 }
-Config configuration(const fs::path& path, const fs::path& info, const fs::path& log) {
+Config configuration(const fs::path& path, const fs::path& info, const fs::path& log, bool consflow = false) {
     Config cfg; std::istringstream input(read(path)); std::string line, current;
     while (std::getline(input, line)) {
         const auto header = section(sectionInput(line, current));
@@ -225,9 +235,11 @@ Config configuration(const fs::path& path, const fs::path& info, const fs::path&
     need(!cfg.engines.empty(), "No engine selected by SBY");
     for (const auto& engine : cfg.engines) {
         const auto name = engine.substr(0, engine.find(' '));
-        need(name == "fast_refute" || name == "smtbmc", "Unsupported engine in this interface: " + name);
+        need(name == "fast_refute" || name == "smtbmc" || (consflow && name == "abc"),
+             "Unsupported engine in this interface: " + name);
         cfg.native |= name == "fast_refute";
     }
+    need(!(consflow && cfg.native), "consflow on does not route the native fast_refute engine; select smtbmc or abc");
     if (cfg.native) {
         need(cfg.engines.size() == 1 && cfg.mode == "bmc", "Native fast_refute requires one engine and mode bmc");
         const std::set<std::string> allowed{"mode", "depth", "timeout", "expect", "multiclock", "wait", "vcd", "fst",
@@ -319,6 +331,113 @@ void contextConfiguration(const Config& cfg) {
     need(solver, "Module contexts currently require an explicit z3 or cvc5 solver");
 }
 
+// The ConsFlow scheme is written in the .sby [options] section beside `mode'.
+// Stock SBY rejects keys it does not know, so the driver reads these keys
+// itself and hands SBY a copy without them. A line may carry the selected
+// task's name as its prefix, exactly as SBY spells it; later lines override
+// earlier ones. Tag prefixes and negations are not interpreted and are refused.
+bool consflowLine(const std::string& option, const std::string& taskName, std::string& rest) {
+    const auto colon = option.find(':');
+    const auto body = colon == option.npos ? option : trim(option.substr(colon + 1));
+    if (body.rfind("consflow", 0) != 0) return false;
+    if (colon == option.npos) { rest = body; return true; }
+    const auto prefix = trim(option.substr(0, colon));
+    need(!prefix.empty() && prefix == taskName,
+         "Only the selected task's name may prefix a consflow option (" + option + ")");
+    rest = body; return true;
+}
+void consflowOptions(const std::string& text, Task& task) {
+    std::istringstream input(text); std::string line, current;
+    while (std::getline(input, line)) {
+        const auto header = section(sectionInput(line, current));
+        if (!header.empty()) { current = header; continue; }
+        if (current != "options") continue;
+        const auto option = optionLine(line); if (option.empty()) continue;
+        std::string body;
+        const auto colon = option.find(':');
+        if (!(colon != option.npos ? trim(option.substr(colon + 1)) : option).rfind("consflow", 0) == 0) continue;
+        if (colon != option.npos && trim(option.substr(0, colon)) != task.name) {
+            need(trim(option.substr(0, colon)).find_first_of(" \t~") == std::string::npos,
+                 "Tag-prefixed consflow options are not supported: " + option);
+            continue;  // another task's line
+        }
+        (void)consflowLine(option, task.name, body);
+        std::istringstream words(body); std::string key, value; words >> key;
+        std::getline(words, value); value = trim(value);
+        if (key == "consflow") {
+            need(value == "on" || value == "off", "consflow expects on or off, got: " + value);
+            task.consflow = value == "on";
+        } else if (key == "consflow_context") {
+            need(!value.empty(), "consflow_context needs an instance path (`.' keeps the whole design)");
+            (void)contextPath(value); task.consflowContext = value;
+        } else if (key == "consflow_plugin") {
+            need(!value.empty(), "consflow_plugin needs a file path");
+            task.consflowPlugin = value;
+        } else throw std::runtime_error("Unknown consflow option: " + key);
+    }
+    need(!task.consflow || !task.consflowContext.empty(),
+         "consflow on needs consflow_context INSTANCE/PATH (`.' keeps the whole design)");
+}
+std::string withoutConsflow(const std::string& text) {
+    std::istringstream input(text); std::string line, current, result;
+    while (std::getline(input, line)) {
+        const auto header = section(sectionInput(line, current));
+        if (!header.empty()) current = header;
+        else if (current == "options") {
+            const auto option = optionLine(line);
+            const auto colon = option.find(':');
+            if ((colon != option.npos ? trim(option.substr(colon + 1)) : option).rfind("consflow", 0) == 0) continue;
+        }
+        result += line + '\n';
+    }
+    return result;
+}
+// The cut is appended to the resolved [script], after the user's own commands
+// and before SBY's model generation, so every backend model is built from the
+// cut design. SBY runs Yosys from <workdir>/src, hence the relative paths.
+std::string contextScript(const std::string& resolved, const std::string& plugin, const std::string& keep,
+                          const std::string& report) {
+    std::istringstream input(resolved); std::string line, current, result;
+    bool inserted = false;
+    const auto cut = "plugin -i " + plugin + "\nconsflow_context -keep " + keep + " -report " + report + "\n";
+    while (std::getline(input, line)) {
+        const auto header = section(sectionInput(line, current));
+        if (!header.empty()) {
+            if (current == "script" && !inserted) { result += cut; inserted = true; }
+            current = header;
+        }
+        result += line + '\n';
+    }
+    if (current == "script" && !inserted) { result += cut; inserted = true; }
+    need(inserted, "Resolved SBY configuration has no [script] section");
+    return result;
+}
+void consflowConfiguration(const Config& cfg) {
+    need(!cfg.native && cfg.engines.size() == 1, "consflow on requires exactly one SBY engine (smtbmc or abc)");
+    const std::set<std::string> allowed{"mode", "depth", "timeout", "expect", "wait", "vcd", "fst", "vcd_sim",
+        "witrename", "skip", "append", "append_assume", "skip_prep", "assume_early", "multiclock"};
+    for (const auto& [key, value] : cfg.options) {
+        (void)value; need(allowed.count(key), "consflow does not yet support SBY option: " + key);
+    }
+    for (const auto* key : {"skip", "append"})
+        need(!cfg.options.count(key) || cfg.options.at(key) == "0", "consflow requires " + std::string(key) + " 0");
+    need(!cfg.options.count("multiclock") || cfg.options.at("multiclock") == "off", "consflow requires multiclock off");
+    std::istringstream words(cfg.engines.front()); std::string name, command; words >> name >> command;
+    if (name == "abc")
+        need((cfg.mode == "prove" && command == "pdr") || (cfg.mode == "bmc" && command == "bmc3"),
+             "consflow supports abc pdr in mode prove and abc bmc3 in mode bmc");
+}
+// Length of the counterexample SBY wrote on the cut design; the original-model
+// check searches at least that deep.
+unsigned traceSteps(const fs::path& engine, const fs::path& log) {
+    unsigned steps = 0;
+    if (!fs::is_directory(engine)) return steps;
+    for (const auto& entry : fs::directory_iterator(engine))
+        if (entry.is_regular_file() && std::regex_match(entry.path().filename().string(), std::regex("trace[0-9]*(_aiw)?\\.yw")))
+            steps = std::max(steps, static_cast<unsigned>(number(trim(jq(".steps | length", entry.path(), log)), 0, 1000000)));
+    return steps;
+}
+
 struct Outcome { std::string verdict = "unknown", status, reason; int code = 0; };
 Outcome stockOutcome(const Config& cfg, const fs::path& directory, int code) {
     Outcome result; result.code = code;
@@ -331,6 +450,16 @@ Outcome stockOutcome(const Config& cfg, const fs::path& directory, int code) {
     if (result.status == "PASS" && cfg.mode == "bmc") result.verdict = "bounded-clean";
     for (size_t i = 0; i < cfg.engines.size(); ++i) {
         const auto engine = directory / ("engine_" + std::to_string(i));
+        if (cfg.engines[i].rfind("abc", 0) == 0) {
+            // SBY reports PASS for `abc pdr' only on a completed unbounded proof,
+            // and writes its counterexample as trace.aiw plus the converted .yw.
+            if (result.status == "PASS" && cfg.mode == "prove" && cfg.engines[i].rfind("abc pdr", 0) == 0) result.verdict = "proved";
+            if (result.status == "FAIL" && fs::is_directory(engine))
+                for (const auto& trace : fs::directory_iterator(engine))
+                    if (trace.is_regular_file() && std::regex_match(trace.path().filename().string(), std::regex("trace[0-9]*(_aiw)?\\.(yw|aiw)")))
+                        result.verdict = "refuted";
+            continue;
+        }
         if (result.status == "PASS" && cfg.mode == "prove" && fs::exists(engine / "logfile_basecase.txt") &&
                 fs::exists(engine / "logfile_induction.txt")) {
             const auto base = read(engine / "logfile_basecase.txt"), induction = read(engine / "logfile_induction.txt");
@@ -345,7 +474,7 @@ Outcome stockOutcome(const Config& cfg, const fs::path& directory, int code) {
                     result.verdict = "refuted";
         }
     }
-    result.reason = "Original SBY smtbmc configuration; see SBY logs and original-model traces";
+    result.reason = "Original SBY engine configuration; see SBY logs and traces";
     if (result.status == "PASS" && cfg.mode == "prove" && result.verdict != "proved")
         result.reason = "SBY returned PASS, but both basecase and induction receipts are required for proved";
     return result;
@@ -371,6 +500,11 @@ int worker(const fs::path& out) {
              "Task worker requires the run command's resource cgroup");
         auto task = loadTask(out / "effective.json", out / "parse.log");
         fs::copy_file(task.source, out / "input.sby");
+        // SBY sees the task without the consflow keys; the original file is
+        // what gets fingerprinted and recorded. The keys themselves are read
+        // below, once the task name is settled.
+        const auto input = out / "input-for-sby.sby";
+        save(input, withoutConsflow(read(task.source)));
         double budget = task.seconds;
         auto stage = [&](const std::string& name, const std::vector<std::string>& args,
                          bool forward = false, const fs::path& directory = fs::path{}) {
@@ -385,31 +519,35 @@ int worker(const fs::path& out) {
             std::vector<std::string> args = sby; args.insert(args.end(), tail.begin(), tail.end()); return args;
         };
         if (task.action == "tasks") {
-            need(stage("tasks", sbyArgs({"--dumptasks", task.source.string()}), false, task.directory) == 0,
+            need(stage("tasks", sbyArgs({"--dumptasks", input.string()}), false, task.directory) == 0,
                  "SBY could not list tasks; see tasks.log");
             save(out / "worker-result.json", "{\"status\":\"listed\",\"verdict\":null,\"exit_code\":0,\"reason\":\"SBY task list saved in tasks.log\"}\n");
             std::cout << read(out / "tasks.log"); return 0;
         }
         if (task.name.empty()) {
-            need(stage("defaults", sbyArgs({"--dumpdefaults", task.source.string()}), false, task.directory) == 0,
+            need(stage("defaults", sbyArgs({"--dumpdefaults", input.string()}), false, task.directory) == 0,
                  "SBY could not expand default tasks; see defaults.log");
             std::istringstream names(read(out / "defaults.log")); std::vector<std::string> defaults; std::string name;
             while (std::getline(names, name)) if (!trim(name).empty()) defaults.push_back(trim(name));
             need(defaults.size() <= 1, "Several default tasks: select one after the .sby filename (use tasks to list them)");
             if (!defaults.empty()) task.name = defaults.front();
         }
+        consflowOptions(read(task.source), task);
+        need(!(task.consflow && !task.context.empty()), "Use either `consflow on' in [options] or --context, not both");
         save(out / "effective.json", task.normalized());
         need(stage("input-hash", {"sha256sum", task.source.string()}) == 0, "Cannot fingerprint SBY input");
         fs::copy_file(out / "input-hash.log", out / "inputs.sha256");
-        auto setup = sbyArgs({"--setup", "-d", (out / "sby").string(), task.source.string()});
+        auto setup = sbyArgs({"--setup", "-d", (out / "sby").string(), input.string()});
         if (!task.name.empty()) setup.push_back(task.name);
         need(stage("setup", setup, false, task.directory) == 0, "SBY setup failed; see setup.log");
         const auto resolved = out / "sby/config.sby";
         fs::copy_file(resolved, out / "resolved.sby");
         need(stage("task-info", sbyArgs({"--dumptaskinfo", resolved.string()}), false, task.directory) == 0,
              "SBY could not inspect its resolved task; see task-info.log");
-        const auto cfg = configuration(resolved, out / "task-info.log", out / "engines.log");
+        const auto cfg = configuration(resolved, out / "task-info.log", out / "engines.log", task.consflow);
         if (!task.context.empty()) contextConfiguration(cfg);
+        if (task.consflow) consflowConfiguration(cfg);
+        const auto engineName = cfg.engines.front().substr(0, cfg.engines.front().find(' '));
         if (cfg.options.count("timeout")) budget = std::min(budget, static_cast<double>(number(cfg.options.at("timeout"), 1, 2147483647)));
         if (elapsed(start) >= budget) throw TaskTimeout("SBY task timeout was exhausted during setup");
         auto args = cfg.native ? nativeArguments(cfg, out) : std::vector<std::string>{};
@@ -419,7 +557,8 @@ int worker(const fs::path& out) {
         save(out / "effective.json", effective);
         save(out / "selection.json", "{\"scope\":\"sby-task\",\"task\":" + json(task.name) + ",\"source_verdict\":null}\n");
         std::cout << "TASK " << (task.name.empty() ? "default" : task.name) << " mode=" << cfg.mode << " depth=" << cfg.depth
-                  << " engine=" << (cfg.native ? "native C++ fast_refute" : "SBY smtbmc") << '\n' << std::flush;
+                  << " engine=" << (cfg.native ? "native C++ fast_refute" : "SBY " + engineName)
+                  << (task.consflow ? " consflow=on" : "") << '\n' << std::flush;
         // Fingerprint staged inputs, including [file] bodies and copied includes.
         std::vector<std::string> hashes{"sha256sum"};
         for (const auto& entry : fs::recursive_directory_iterator(out / "sby/src"))
@@ -453,6 +592,109 @@ int worker(const fs::path& out) {
             reason = "Native C++ bounded check of the SBY task; refutations require a fresh original-model witness check";
             exitCode = expectedExit(cfg, status);
             save(out / "native-status.txt", status + ' ' + std::to_string(exitCode) + '\n');
+        } else if (task.consflow) {
+            // The ConsFlow scheme at the RTLIL level. The consflow_context pass
+            // cuts the design around the chosen module, the user's engine checks
+            // the unchanged property on the cut design, and the driver reads the
+            // outcome. The cut only frees inputs and drops assumptions, so a
+            // proof or a bounded-clean result stands for the original by
+            // construction; a counterexample is confirmed on the untouched
+            // original model with a fresh witness check before it is reported.
+            auto scope = contextPath(task.consflowContext);
+            const auto self = fs::canonical("/proc/self/exe").string();
+            const fs::path plugin = !task.consflowPlugin.empty() ? task.consflowPlugin
+                : env("CONSFLOW_CONTEXT_PLUGIN", (repo / "build/consflow_context.so").string());
+            need(fs::is_regular_file(plugin), "consflow_context plugin is missing: " + plugin.string() + " (CMake target consflow_context)");
+            std::string roundRecords = "[";
+            bool confirmed = false, transferred = false, originalPrepared = false;
+            unsigned round = 0;
+            for (;;) {
+                const auto name = "context-" + std::to_string(round);
+                const auto directory = round == 0 ? out : out / name;
+                if (round != 0) {
+                    fs::create_directories(directory / "sby");
+                    fs::copy(out / "sby/src", directory / "sby/src", fs::copy_options::recursive);
+                    std::vector<std::string> roundHashes{"sha256sum"};
+                    for (const auto& entry : fs::recursive_directory_iterator(directory / "sby/src"))
+                        if (entry.is_regular_file() && entry.path().filename() != "consflow_context.so")
+                            roundHashes.push_back(entry.path().string());
+                    if (roundHashes.size() > 1) {
+                        need(stage(name + "-staged-hash", roundHashes) == 0, "Cannot fingerprint context sources");
+                        std::ofstream manifest(out / "inputs.sha256", std::ios::app);
+                        manifest << read(out / (name + "-staged-hash.log")); need(bool(manifest), "Cannot save context-source hashes");
+                    }
+                }
+                const auto keep = scope.empty() ? std::string(".") : pathName(scope);
+                // SBY runs Yosys from <workdir>/src, so the plugin is placed there
+                // and the report lands in <workdir>/model; no path needs quoting.
+                fs::copy_file(plugin, directory / "sby/src/consflow_context.so", fs::copy_options::overwrite_existing);
+                save(directory / "sby/config.sby", scope.empty() ? read(out / "resolved.sby")
+                    : contextScript(read(out / "resolved.sby"), "./consflow_context.so", keep, "../model/consflow-context.json"));
+                std::cout << "TASK consflow context=" << keep << " round=" << round << " mode=" << cfg.mode
+                          << " engine=" << engineName << '\n' << std::flush;
+                const auto code = stage(name, sbyArgs({"sby"}), true, directory);
+                auto outcome = stockOutcome(cfg, directory / "sby", code);
+                const auto report = directory / "sby/model/consflow-context.json";
+                std::string cutRecord = "null";
+                if (!scope.empty()) {
+                    need(fs::exists(report), "consflow_context wrote no report; see the SBY log");
+                    (void)jq(".changed == true and .target != null", report, directory / "context-check.log");
+                    cutRecord = json(report.string());
+                    save(out / "selection.json", jq("{scope:\"sby-task\",property:.target.cell,property_instance:.target.module,source_verdict:null}",
+                        report, directory / "selection.log"));
+                }
+                std::string validation = "not-needed";
+                if (outcome.verdict == "proved" || outcome.verdict == "bounded-clean") {
+                    transferred = true;
+                    outcome.reason = scope.empty() ? "Whole design checked by the selected SBY engine"
+                        : std::string("The cut only frees inputs and drops assumptions, so the ") +
+                          (outcome.verdict == "proved" ? "unbounded proof on the cut design stands for the original SBY property"
+                                                       : "bounded check on the cut design covers the original SBY property to the requested depth");
+                } else if (outcome.verdict == "refuted") {
+                    if (scope.empty()) {
+                        confirmed = true;
+                        outcome.reason = "Original SBY property refuted on the whole design by the selected engine";
+                    } else {
+                        if (!originalPrepared) {
+                            // The untouched original model, prepared once from the same staged sources.
+                            fs::create_directories(out / "original/sby");
+                            fs::copy(out / "sby/src", out / "original/sby/src", fs::copy_options::recursive);
+                            save(out / "original/sby/config.sby", preparationConfig(read(out / "resolved.sby")));
+                            need(stage("original-model", sbyArgs({"sby"}), true, out / "original") == 0,
+                                 "Original model preparation failed; see original-model.log");
+                            originalPrepared = true;
+                        }
+                        const auto result = directory / "original-result.json";
+                        const auto depth = std::max(cfg.depth, traceSteps(directory / "sby/engine_0", directory / "trace-steps.log"));
+                        need(stage(name + "-validate", {self, (out / "original/sby/model/design_smt2_nomem.smt2").string(),
+                            "--seed", ".", "--strategy", "direct", "--depth", std::to_string(depth), "--solver", "z3",
+                            "--output", result.string()}, true) == 0, "Original-model validation failed; see original-result.json");
+                        validation = trim(jq(".verdict", result, directory / "validation-verdict.log"));
+                        if (validation == "refuted") {
+                            (void)jq(".witness_checked == true", result, directory / "witness-check.log");
+                            confirmed = true;
+                            outcome.reason = "Original SBY property refuted with a fresh original-model witness check";
+                        } else {
+                            need(validation == "bounded-clean" || validation == "unknown", "Unexpected original-model validation result");
+                            outcome.verdict = "unknown";
+                            outcome.reason = "Counterexample on the cut design did not establish an original-model refutation";
+                        }
+                    }
+                } else outcome.reason = "Checking was inconclusive on this context";
+                if (round) roundRecords += ',';
+                roundRecords += "{\"scope\":" + json(keep) + ",\"directory\":" + json(directory.string()) +
+                    ",\"cut_report\":" + cutRecord + ",\"sby_status\":" + json(outcome.status) + ",\"verdict\":" + json(outcome.verdict) +
+                    ",\"original_validation\":" + json(validation) + '}';
+                save(out / "method.json", "{\"method\":\"module-context-rtlil\",\"initial_context\":" + json(task.consflowContext) +
+                    ",\"final_context\":" + json(keep) + ",\"abstraction\":\"cut-by-construction\",\"backend\":" + json(cfg.engines.front()) +
+                    ",\"proof_transfer_checked\":" + (transferred && outcome.verdict == "proved" ? "true" : "false") +
+                    ",\"original_witness_checked\":" + (confirmed ? "true" : "false") + ",\"rounds\":" + roundRecords + "]}\n");
+                verdict = outcome.verdict; reason = outcome.reason;
+                if (verdict != "unknown" || scope.empty()) break;
+                scope.pop_back(); ++round;
+            }
+            status = verdict == "refuted" ? "FAIL" : verdict == "unknown" ? "UNKNOWN" : "PASS";
+            exitCode = expectedExit(cfg, status);
         } else if (!task.context.empty()) {
             auto scope = contextPath(task.context);
             const auto self = fs::canonical("/proc/self/exe").string();
@@ -541,8 +783,9 @@ int worker(const fs::path& out) {
              "Input files changed during the run; result withheld");
         save(out / "worker-result.json", "{\"status\":\"completed\",\"verdict\":" + json(verdict) +
             ",\"sby_status\":" + json(status) + ",\"exit_code\":" + std::to_string(exitCode) +
-            ",\"backend\":" + json(cfg.native ? "native-fast-refute" : "sby-smtbmc") +
-            ",\"method\":" + json(task.context.empty() ? (cfg.native ? "native-bounded-context" : "direct") : "module-context") +
+            ",\"backend\":" + json(cfg.native ? "native-fast-refute" : "sby-" + engineName) +
+            ",\"method\":" + json(task.consflow ? "module-context-rtlil" :
+                task.context.empty() ? (cfg.native ? "native-bounded-context" : "direct") : "module-context") +
             ",\"assumption_consistency\":" + json(cfg.native ? "unchecked" : "see SBY logs") +
             ",\"reason\":" + json(reason) + ",\"elapsed_s\":" + std::to_string(elapsed(start)) + "}\n");
         phase(out, "complete", "done", elapsed(start)); return 0;
@@ -692,6 +935,9 @@ int taskMain(int argc, char** argv) {
                          "Use normal SBY [tasks], [options], [engines], [script], [files] and [file] sections.\n"
                          "Engine fast_refute: native C++ BMC; engine smtbmc: original SBY BMC or induction.\n"
                          "--context INSTANCE applies module-context checking with smtbmc in either bmc or prove mode.\n"
+                         "[options] consflow on + consflow_context INSTANCE/PATH applies the ConsFlow scheme at the RTLIL level:\n"
+                         "the design is cut around that module by the consflow_context Yosys pass and the selected engine\n"
+                         "(smtbmc, or abc pdr/bmc3) checks the unchanged property; counterexamples are confirmed on the original.\n"
                          "Contexts grow on inconclusive results; proofs require checked inclusion, failures require an original witness.\n"
                          "Select one task per invocation; a single default is selected automatically.\n"
                          "Paths and environment follow SBY: relative [files] paths use the caller's cwd.\n"
@@ -724,6 +970,7 @@ int taskMain(int argc, char** argv) {
                 task.name = arg;
             }
         }
+        // The consflow keys are read in the worker, once the task name is settled.
         fs::create_directories(repo / "experiment/sby-interface");
         if (out.empty()) out = repo / "experiment/sby-interface" /
             ("run-" + std::to_string(::getpid()) + '-' + std::to_string(Clock::now().time_since_epoch().count()));
