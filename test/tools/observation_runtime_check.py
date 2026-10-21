@@ -55,7 +55,15 @@ for name, src,rtl,top,cfg,labels in cases:
         assert not list(path.parent.rglob('observation-before*')), 'runtime full-netlist dump returned'
         assert not list(path.parent.rglob('observation-audit.json')), 'duplicate audit returned'
         assert result['resources']['peak_memory']['value_kb'] > 0
-        assert result['trace']['normalized'] and Path(result['trace']['normalized']).is_file() if expected=='refuted' else True
+        if expected=='refuted':
+            # Since 2026-10-15 (a2b77c8) a refuted attempt keeps a compact audit
+            # of its counterexample and retains the normalized trace only when
+            # CONSFLOW_RETAIN_DEBUG=1 is set; either form must be explicit.
+            trace=result['trace']
+            if trace['status']=='normalized':
+                assert trace['normalized'] and Path(trace['normalized']).is_file(), trace
+            else:
+                assert trace['status']=='audited-not-retained' and 'checks passed' in trace['reason'], trace
         cell=json.loads((path.parent/'engine/cell.json').read_text())
         binding=cell['observations']
         assert binding['schema']=='consflow-observation-binding/1'

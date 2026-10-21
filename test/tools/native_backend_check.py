@@ -114,10 +114,12 @@ for module in ("array_desc", "array_asc", "array_desc_offset", "array_asc_offset
     for value, expect in ((0, "proved-by-induction"), (1, "refuted")):
         text = parsed["prelude"] + "\n  p: assert property (@(posedge clk) rst |=> (" + term + " == %d));\nendmodule\n" % value
         result = run(module + "-" + str(value), text, "p", [corpus / "array-design.sv"], expect)
-        audit = result["observations"]["array_binding"]
-        binding = json.loads(Path(audit["binding"]).read_text())
-        assert len(binding["replacements"]) == 1
-        assert binding["replacements"][0]["original"]["array"]["declared_index"] == index
+        # Since 2026-10-14 (9104858) observations are routed natively in Yosys and
+        # the binding lives in cell.json under `observations.mapping'.
+        binding = result["observations"]
+        assert binding["schema"] == "consflow-observation-binding/1", binding.get("schema")
+        assert len(binding["mapping"]) == 1, binding["mapping"]
+        assert binding["mapping"][0]["array"]["declared_index"] == index, binding["mapping"][0]
 
 # Nested integration uses the same sourced leaf, adding only a test envelope.
 parsed = sby.parse_product(generated / "array_desc_spec.sv")

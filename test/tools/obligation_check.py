@@ -285,10 +285,10 @@ def offered(work):
 
     whole = {(instance, prop) for instance, prop, _ in handed
              if instance == S_DUT}
-    check(len(whole) == 3,
-          "three of the four whole-design landings reach an adapter; the "
-          "fourth is the liveness one, refused before any file is written "
-          "(%d)" % len(whole))
+    check(len(whole) == 4,
+          "all four whole-design landings reach an adapter, the liveness one "
+          "included: since 2026-10-09 a liveness landing is encoded for SBY "
+          "through liveness-to-safety instead of being refused (%d)" % len(whole))
     check(all(reason == "whole-design-not-attempted"
               for instance, _, reason in handed if instance == S_DUT),
           "each with the selection reason that says WHY it is a candidate, so "
@@ -299,23 +299,22 @@ def offered(work):
           "and each got a cell directory of its own, holding the request the "
           "run can be reproduced from")
 
-    # EVERY SAFETY PROPERTY OF THE ESCALATION SURVIVES THE WIDER SCOPE, and
-    # the liveness refusal is the one this corpus can show: `p_stream_eventually'
-    # lands on the whole design too, so it is a CANDIDATE under the ruling --
-    # and rule 4 stops it before a file is written, with the reason on its
-    # line. Offered, refused, said out loud: never silently skipped, and never
-    # handed to an encoding that would "prove" it vacuously.
+    # THE LIVENESS LANDING GOES TOO. Until 2026-10-09 rule 4 refused
+    # `p_stream_eventually' before any file was written, because no encoding
+    # could carry it without proving it vacuously. The liveness-to-safety
+    # encoding for SBY (commit 2fe0a29) changed that: the landing is now a
+    # candidate like the safety ones, handed over with its reason, and gets a
+    # cell of its own. The in-process line still never attempts it.
     live = (S_DUT, SBY_TOP + ".p_stream_eventually")
-    check(live not in {(instance, prop) for instance, prop, _ in handed},
-          "the whole-design LIVENESS landing never reaches the adapter -- "
-          "rule 4 refuses it first")
-    check("sby escalation REFUSED" in rows[live]["detail"] and
-          "liveness" in rows[live]["detail"],
-          "and the refusal is recorded on the row, with its reason: %s"
-          % rows[live]["detail"].split("REFUSED:")[-1][:70].strip())
-    check(not os.path.exists(os.path.join(log, "sby", S_DUT,
-                                          "p_stream_eventually")),
-          "and no cell was written for it at all")
+    check(live in {(instance, prop) for instance, prop, _ in handed},
+          "the whole-design LIVENESS landing reaches the adapter through the "
+          "liveness-to-safety encoding")
+    check("REFUSED" not in rows[live]["detail"],
+          "and nothing on its row calls it refused: %s"
+          % rows[live]["detail"][:70].strip())
+    check(os.path.exists(os.path.join(log, "sby", S_DUT,
+                                      "p_stream_eventually")),
+          "and it got a cell directory like every other candidate")
 
     # THE IN-PROCESS BEHAVIOUR IS UNCHANGED, which is the other half of the
     # ruling: no monolithic proof is attempted here, and the line still says
@@ -328,19 +327,17 @@ def offered(work):
 
     considered = re.search(r"^sby escalation: (\d+) landing\(s\) considered",
                            done.stderr, re.M)
-    check(bool(considered) and considered.group(1) == "4" and
-          len(handed) + 1 == 4,
-          "the escalation summary's `considered' counts the new candidates, "
-          "the refused one included -- %d reached the adapter plus 1 refused, "
-          "%s counted" % (len(handed), considered.group(1)
-                          if considered else "(no line)"))
+    check(bool(considered) and considered.group(1) == str(len(handed)),
+          "the escalation summary's `considered' counts every candidate handed "
+          "over, none refused -- %d reached the adapter, %s counted"
+          % (len(handed), considered.group(1) if considered else "(no line)"))
     split = re.search(r"^sby escalation, whole-design landings.*?: "
                       r"(\d+) landing\(s\) considered(.*)$", done.stderr, re.M)
     check(bool(split) and split.group(1) == "4",
           "and they are counted APART as well, so the paper can quote what "
           "became of the chip-level cells without re-deriving it")
-    check(bool(split) and "1 refused as liveness" in split.group(2),
-          "with the refusal in its own bucket there too -- %s"
+    check(bool(split) and "0 refused as liveness" in split.group(2),
+          "and the liveness bucket there reads zero -- %s"
           % (split.group(2)[:90].strip() if split else "(no line)"))
 
     # NOTHING WAS DOWNGRADED, and nothing went silently missing: the stub
