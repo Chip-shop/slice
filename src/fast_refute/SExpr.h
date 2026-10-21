@@ -3,6 +3,7 @@
 #include <string>
 #include <functional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace veval::fast_refute {
@@ -19,7 +20,9 @@ struct Expr {
 };
 
 // Strict tokenization: malformed quoted tokens must never be skipped.
-std::vector<Expr> parseSmt(std::string_view text, const std::function<void()>& checkpoint = {});
+using SourceRange = std::pair<std::size_t, std::size_t>;
+std::vector<Expr> parseSmt(std::string_view text, const std::function<void()>& checkpoint = {},
+                           std::vector<SourceRange>* ranges = nullptr);
 Expr parseOne(std::string_view text, const std::function<void()>& checkpoint = {});
 std::string emit(const Expr& expr);
 std::string bitString(const Expr& value);

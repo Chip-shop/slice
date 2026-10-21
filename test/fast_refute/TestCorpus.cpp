@@ -2,6 +2,7 @@
 // monitors encode their existing properties, as in fast_refute_check.py.
 // No source RTL or property file is modified by these checks.
 #include "fast_refute/Search.h"
+#include "fast_refute/Context.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -122,6 +123,58 @@ void partitionCheck(const Model& model) {
         solver.write("(pop 1)");
     }
     solver.finish();
+}
+void contextExportCheck(const std::string& source, const Model& model, const Path& scope, const fs::path& work) {
+    const auto exported = checkedContext(source, scope, {{"z3", "-smt2", "-in"}, std::chrono::seconds(5), {}, nullptr});
+    need(exported.relationChecks == 8 && exported.activeGroups <= exported.totalGroups, "Incomplete context evidence");
+    write(work / "context.smt2", exported.smt);
+    std::vector<SourceRange> ranges;
+    const auto forms = parseSmt(exported.smt, {}, &ranges);
+    need(forms.size() == model.forms.size(), "Context changed declaration count");
+    std::set<std::string> changed;
+    for (const auto ch : std::string("iuth")) changed.insert(quote(model.top + '_' + ch));
+    SolverSession solver({{"z3", "-smt2", "-in"}, std::chrono::seconds(5), {}, nullptr});
+    solver.write("(set-logic " + model.logic + ")");
+    for (const auto& form : model.forms) solver.write(emit(form));
+    for (unsigned frame = 0; frame < 2; ++frame)
+        solver.write("(declare-fun fr_s" + std::to_string(frame) + " () " + quote(model.top + "_s") + ")");
+    size_t oldEnd = 0, newEnd = 0;
+    for (size_t index = 0; index < forms.size(); ++index) {
+        const auto [oldBegin, oldNext] = model.formRanges[index];
+        const auto [newBegin, newNext] = ranges[index];
+        need(source.substr(oldEnd, oldBegin - oldEnd) == exported.smt.substr(newEnd, newBegin - newEnd),
+             "Context changed metadata/comments between declarations");
+        oldEnd = oldNext; newEnd = newNext;
+        const auto& original = model.forms[index];
+        auto actual = forms[index];
+        if (!changed.count(original.items[1].atom)) {
+            need(source.substr(oldBegin, oldNext - oldBegin) == exported.smt.substr(newBegin, newNext - newBegin),
+                 "Context changed a retained definition (including properties/state accessors)");
+            continue;
+        }
+        need(actual.items.size() == 5, "Context aggregate is malformed");
+        for (size_t i = 0; i < 4; ++i) need(actual.items[i] == original.items[i], "Context changed a predicate signature");
+        const auto name = "fr_context_export_" + std::to_string(index);
+        actual.items[1] = Expr::symbol(name); solver.write(emit(actual));
+        std::vector<Expr> args{model.state({}, 0)};
+        if (original.items[2].items.size() == 2) args.push_back(model.state({}, 1));
+        // Independently check the serialized function actually handed to
+        // SMTBMC, without using the partition expressions for this query.
+        solver.write("(push 1)");
+        solver.write("(assert " + emit(conjunction({call(original.items[1].atom, args), call("not", {call(name, args)})})) + ")");
+        need(solver.checkSat() == SatResult::unsat, "Serialized context is not an overapproximation");
+        solver.write("(pop 1)");
+    }
+    need(source.substr(oldEnd) == exported.smt.substr(newEnd), "Context changed trailing metadata");
+    solver.finish();
+    if (model.top == "fr_case" && scope == Path{"dut", "u_clamped"}) {
+        const auto malformed = source + "(define-fun |bad_cross_reference| ((state " + quote(model.top + "_s") +
+            ")) Bool (" + quote(model.top + "_h") + " state))\n";
+        bool rejected = false;
+        try { (void)checkedContext(malformed, scope, {{"z3", "-smt2", "-in"}, std::chrono::seconds(5), {}, nullptr}); }
+        catch (const std::runtime_error& error) { rejected = std::string(error.what()).find("referenced by another") != std::string::npos; }
+        need(rejected, "A retained definition may change when an aggregate is replaced");
+    }
 }
 SatResult originalQuery(const Model& model, unsigned frames, const std::vector<Expr>& extra) {
     SolverSession solver({{"z3", "-smt2", "-in"}, std::chrono::seconds(5), {}, nullptr});
@@ -271,6 +324,7 @@ int main(int argc, char** argv) {
             const auto text = read(smt); Model model(text);
             if (item.name == "nested_stream") need(model.propertyPath == Path{"monitor"}, "Property owner was flattened or changed");
             partitionCheck(model);
+            contextExportCheck(text, model, item.seed, work);
             semantics += semanticChecks(model, item.name);
             if (item.name == "clamped") importChecks(text, model, work);
             if (item.name == "clamped") for (unsigned bad = 0; bad < 3; ++bad) {

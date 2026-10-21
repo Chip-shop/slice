@@ -62,10 +62,12 @@ int main(int argc, char** argv) {
             need(status == 0, "JSON assertion failed: " + file.string() + ": " + expression + "; " + read(out / "assert.log"));
         };
         auto invoke = [&](const std::string& name, const fs::path& config, const std::string& task, int code,
-                          const std::string& expression, const std::string& verb = "run", const fs::path& cwd = fs::path{}, unsigned seconds = 30) {
+                          const std::string& expression, const std::string& verb = "run", const fs::path& cwd = fs::path{}, unsigned seconds = 30,
+                          const std::string& context = "") {
             const auto directory = out / name;
             std::vector<std::string> args{native.string(), verb, config.string()};
             if (!task.empty()) args.push_back(task);
+            if (!context.empty()) args.insert(args.end(), {"--context", context});
             args.insert(args.end(), {"-d", directory.string(), "--time-limit", std::to_string(seconds), "--memory-limit", "1000000000"});
             const auto status = run(args, cwd.empty() ? root : cwd, out / (name + ".log"));
             need(status == code, "Unexpected task exit: " + name + "; " + read(out / (name + ".log")));
@@ -143,6 +145,89 @@ int main(int argc, char** argv) {
         const auto kept = out / "keep-going.sby"; write(kept, keepGoing);
         invoke("stock-multiple-traces", kept, "stock_refute", 0, ".verdict == \"refuted\"");
         invoke("unnamed-task", refuted / "resolved.sby", "", 0, ".task.name == \"\" and .verdict == \"refuted\"");
+        const auto refined = invoke("context-proof", example, "prove", 0,
+            ".verdict == \"proved\" and .method == \"module-context\"", "run", root, 30, "dut/u_pe");
+        verify(refined / "method.json", ".proof_transfer_checked and (.rounds|length) == 3 and .final_context == \".\""
+            " and .rounds[0].original_validation == \"bounded-clean\" and .rounds[1].original_validation == \"bounded-clean\"");
+        const auto contextRefuted = invoke("context-refuted", example, "stock_refute", 0,
+            ".verdict == \"refuted\" and .method == \"module-context\"", "run", root, 30, "dut/u_pe");
+        verify(contextRefuted / "method.json", ".original_witness_checked and (.rounds|length) == 1");
+        verify(contextRefuted / "original-result.json", ".witness_checked and .verdict == \"refuted\"");
+        auto proveFailure = read(example);
+        proveFailure.replace(proveFailure.find("prove: mode prove"), std::string("prove: mode prove").size(),
+                             "prove: mode prove\nstock_refute: mode prove");
+        const auto failedProof = out / "prove-failure.sby"; write(failedProof, proveFailure);
+        invoke("context-proof-refuted", failedProof, "stock_refute", 0, ".verdict == \"refuted\"", "run", root, 30, "dut/u_pe");
+        const auto contextPartial = invoke("context-basecase-only", partial, "prove", 4,
+            ".verdict == \"unknown\" and .sby_status == \"UNKNOWN\"", "run", root, 30, "dut/u_pe");
+        verify(contextPartial / "method.json", ".proof_transfer_checked == false and .final_context == \".\"");
+        const auto absent = invoke("context-missing", example, "prove", 1, ".status == \"error\" and .verdict == null",
+            "run", root, 30, "missing");
+        need(read(absent / "context-0.log").find("absent from the elaborated model") != std::string::npos, "Missing context reason lost");
+        invoke("context-native-rejected", example, "refute", 1, ".status == \"error\" and .verdict == null",
+            "check", root, 30, "dut");
+
+        // Reuse the exact clamped-capacity immediate monitor from TestCorpus.
+        // Its hardware/property provenance is derived_premise_unit.sv (coral
+        // capacity clamp); this adds no new RTL or property shape.
+        const auto derived = read(root / "test/tools/derived_premise_unit.sv");
+        auto between = [&](const std::string& left, const std::string& right) {
+            const auto begin = derived.find(left); need(begin != derived.npos, "Missing corpus anchor");
+            const auto from = begin + left.size(), end = derived.find(right, from);
+            need(end != derived.npos, "Missing corpus terminator"); return derived.substr(from, end - from);
+        };
+        const auto hardware = derived.substr(0, derived.find("module derived_premise_unit"));
+        const auto monitor = "module fr_case" + between("module derived_premise_unit", ";") + ";\n" +
+            "    derived_premise_design dut" + between("    derived_premise_design u_dut", ";") + ";\n" +
+            "  always @(posedge clk) assert(clamped_capacity_o <= 4'd8);\nendmodule\n";
+        const auto clamped = out / "clamped.sby";
+        const std::string clampedConfig = "[options]\nmode prove\ndepth 8\ntimeout 30\n\n[engines]\nsmtbmc z3\n\n"
+            "[script]\nread_verilog -formal -sv hardware.sv monitor.sv\nprep -top fr_case\n\n"
+            "[file hardware.sv]\n" + hardware + "\n[file monitor.sv]\n" + monitor;
+        write(clamped, clampedConfig);
+        const auto early = invoke("context early proof", clamped, "", 0, ".verdict == \"proved\" and .task.mode == \"prove\"",
+            "run", root, 30, "dut");
+        verify(early / "method.json", ".proof_transfer_checked and (.rounds|length) == 1 and .final_context == \"dut\"");
+        for (const auto* part : {"basecase", "induction"})
+            verify(early / "context" / part / "relation.json", ".checked and .unsat_checks == 8 and .active_groups < .total_groups");
+        invoke("clamped-direct-baseline", clamped, "", 0, ".verdict == \"proved\"", "run", root, 30);
+        auto clampedVariant = [&](const std::string& name, const std::string& from, const std::string& to) {
+            auto text = clampedConfig; const auto pos = text.find(from); need(pos != text.npos, "Missing clamped variant target");
+            text.replace(pos, from.size(), to); const auto path = out / (name + ".sby"); write(path, text); return path;
+        };
+        invoke("context-cvc5", clampedVariant("cvc5", "smtbmc z3", "smtbmc cvc5"), "", 0,
+            ".verdict == \"proved\"", "run", root, 30, "dut");
+        invoke("context-noincr", clampedVariant("noincr-context", "smtbmc z3", "smtbmc z3 -- --noincr"), "", 0,
+            ".verdict == \"proved\"", "run", root, 30, "dut");
+        const auto boundedContext = invoke("context-bounded", clampedVariant("clamped-bmc", "mode prove", "mode bmc"), "", 0,
+            ".verdict == \"bounded-clean\" and .task.mode == \"bmc\"", "run", root, 30, "dut");
+        verify(boundedContext / "method.json", ".proof_transfer_checked == false and (.rounds|length) == 1");
+        invoke("context-induction-only", clampedVariant("induction-only", "smtbmc z3", "smtbmc --induction z3"), "", 4,
+            ".verdict == \"unknown\"", "run", root, 30, "dut");
+        invoke("context-unsupported-semantics", clampedVariant("skip-context", "depth 8", "depth 8\nskip 1"), "", 1,
+            ".status == \"error\" and .verdict == null", "check", root, 30, "dut");
+        invoke("context-unsupported-extra", clampedVariant("extra-context", "smtbmc z3", "smtbmc z3 -- --assume-skipped 1"), "", 1,
+            ".status == \"error\" and .verdict == null", "check", root, 30, "dut");
+        invoke("context-simulation-rejected", clampedVariant("sim-context", "depth 8", "depth 8\nvcd_sim on"), "", 1,
+            ".status == \"error\" and .verdict == null", "check", root, 30, "dut");
+        const auto fakeBackend = out / "fault-smtbmc";
+        write(fakeBackend, "#!/bin/sh\ntrap '' TERM\nsetsid sh -c 'trap \"\" TERM; sleep 30' &\nwait\n");
+        need(::chmod(fakeBackend.c_str(), 0700) == 0, "Cannot make fault backend executable");
+        const auto* priorBackend = std::getenv("SMTBMC"); const std::string previousBackend = priorBackend ? priorBackend : "";
+        ::setenv("SMTBMC", fakeBackend.c_str(), 1);
+        invoke("context-timeout", clamped, "", 124, ".status == \"timeout\" and .verdict == null", "run", root, 2, "dut");
+        const auto contextCancelled = out / "context-cancelled";
+        const auto contextChild = spawn({native.string(), "run", clamped.string(), "--context", "dut", "-d", contextCancelled.string(),
+            "--time-limit", "30", "--memory-limit", "1000000000"}, root, out / "context-cancel.log");
+        const auto contextUntil = Clock::now() + std::chrono::seconds(10);
+        while (!fs::exists(contextCancelled / "context/basecase/relation.json") && Clock::now() < contextUntil)
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        const bool reachedAdapter = fs::exists(contextCancelled / "context/basecase/relation.json");
+        need(::kill(contextChild, SIGINT) == 0, "Cannot cancel context task");
+        need(finish(contextChild) == 130 && reachedAdapter, "Context cancellation did not reach the adapter");
+        verify(contextCancelled / "result.json", ".status == \"cancelled\" and .verdict == null and .resources.cleanup_confirmed");
+        okay("context-cancelled-cleanup");
+        if (previousBackend.empty()) ::unsetenv("SMTBMC"); else ::setenv("SMTBMC", previousBackend.c_str(), 1);
         for (const auto& option : std::vector<std::pair<std::string, std::string>>{{"--time-limit", "1200"}, {"--memory-limit", "64000000001"}}) {
             need(run({native.string(), "run", example.string(), "refute", option.first, option.second}, root, out / "limits.log") == 1,
                  "Oversized resource budget accepted");

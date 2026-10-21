@@ -1,5 +1,6 @@
 #include "Search.h"
 #include "Task.h"
+#include "Context.h"
 #include "util/AtomicOutput.h"
 #include "util/ChildProcess.h"
 
@@ -36,6 +37,7 @@ Path instancePath(const std::string& value) {
 }
 
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "__smtbmc-context") return contextSmtbmcMain(argc, argv);
     if (argc > 1 && (std::string(argv[1]) == "run" || std::string(argv[1]) == "check" ||
                     std::string(argv[1]) == "show" || std::string(argv[1]) == "tasks" || std::string(argv[1]) == "__task-worker"))
         return taskMain(argc, argv);

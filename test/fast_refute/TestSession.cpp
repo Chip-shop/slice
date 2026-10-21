@@ -72,6 +72,18 @@ int main(int argc, char** argv) {
             failure(FailureKind::startup, [] { SolverSession solver({{"/nonexistent/veval-fr-solver"}, 250ms, {}, nullptr}); });
             noChildren();
         });
+        test("SMT source ranges preserve comments and quoted delimiters", [] {
+            const std::string text = "; leading\n(a |;) (| \"quote \"\" (\") ; between\n bare\n(b ; inner\n c) ; trailing";
+            std::vector<SourceRange> ranges;
+            const auto forms = parseSmt(text, {}, &ranges);
+            need(forms.size() == 3 && ranges.size() == forms.size(), "Wrong source range count");
+            for (size_t i = 0; i < forms.size(); ++i) {
+                const auto [begin, end] = ranges[i];
+                need(begin < end && end <= text.size() && parseOne(text.substr(begin, end - begin)) == forms[i],
+                     "Source range does not identify its complete expression");
+                if (i) need(ranges[i - 1].second < begin, "Source ranges overlap");
+            }
+        });
         test("invalid options start no process", [] {
             failure(FailureKind::startup, [] { SolverSession solver({{}, 250ms, {}, nullptr}); });
             failure(FailureKind::startup, [] { SolverSession solver({{"unused"}, 0ms, {}, nullptr}); });

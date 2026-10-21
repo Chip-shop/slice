@@ -1,4 +1,5 @@
 #include "Task.h"
+#include "Context.h"
 #include "util/AtomicOutput.h"
 #include "util/ChildProcess.h"
 #include "util/JsonEscape.h"
@@ -133,10 +134,12 @@ struct Task {
     std::string name, action = "run";
     unsigned seconds = 1190;
     unsigned long long memory = 64000000000ULL;
+    std::string context;
     std::string normalized() const {
         return "{\"source\":" + json(source.string()) + ",\"cwd\":" + json(directory.string()) +
             ",\"name\":" + json(name) + ",\"action\":" + json(action) +
-            ",\"time_limit_s\":" + std::to_string(seconds) + ",\"memory_limit_bytes\":" + std::to_string(memory) + "}\n";
+            ",\"time_limit_s\":" + std::to_string(seconds) + ",\"memory_limit_bytes\":" + std::to_string(memory) +
+            ",\"context\":" + json(context) + "}\n";
     }
 };
 unsigned long long number(const std::string& text, unsigned long long minimum, unsigned long long maximum) {
@@ -147,15 +150,15 @@ unsigned long long number(const std::string& text, unsigned long long minimum, u
 }
 Task loadTask(const fs::path& source, const fs::path& log) {
     const auto text = query({"jq", "-jr", "[.source,.cwd,.name,.action,(.time_limit_s|tostring),"
-        "(.memory_limit_bytes|tostring)] | .[] + \"\\u0000\"", source.string()}, log);
+        "(.memory_limit_bytes|tostring),(.context // \"\")] | .[] + \"\\u0000\"", source.string()}, log);
     std::vector<std::string> values;
     for (size_t pos = 0; pos < text.size();) {
         const auto end = text.find('\0', pos); need(end != text.npos, "Invalid internal task receipt");
         values.push_back(text.substr(pos, end - pos)); pos = end + 1;
     }
-    need(values.size() == 6, "Invalid internal task receipt");
+    need(values.size() == 7, "Invalid internal task receipt");
     return {values[0], values[1], values[2], values[3], static_cast<unsigned>(number(values[4], 1, 1190)),
-            number(values[5], 67108864, 64000000000ULL)};
+            number(values[5], 67108864, 64000000000ULL), values[6]};
 }
 struct TaskTimeout : std::runtime_error { using std::runtime_error::runtime_error; };
 void phase(const fs::path& out, const std::string& name, const std::string& state, double seconds = 0) {
@@ -288,6 +291,78 @@ std::string preparationConfig(const std::string& resolved) {
     return result;
 }
 
+void contextConfiguration(const Config& cfg) {
+    need(!cfg.native && cfg.engines.size() == 1, "--context currently requires one smtbmc engine (bmc or prove)");
+    const std::set<std::string> allowed{"mode", "depth", "timeout", "expect", "wait", "vcd", "fst", "vcd_sim",
+        "witrename", "skip", "append", "append_assume", "skip_prep", "assume_early", "multiclock"};
+    for (const auto& [key, value] : cfg.options) {
+        (void)value; need(allowed.count(key), "Module contexts do not yet support SBY option: " + key);
+    }
+    for (const auto* key : {"skip", "append"})
+        need(!cfg.options.count(key) || cfg.options.at(key) == "0", "Module contexts require " + std::string(key) + " 0");
+    need(!cfg.options.count("multiclock") || cfg.options.at("multiclock") == "off", "Module contexts require multiclock off");
+    // SBY's simulation trace converter uses the unrelaxed RTL. Abstract
+    // candidates must go through our confirmation step before such replay.
+    for (const auto* key : {"fst", "vcd_sim"})
+        need(!cfg.options.count(key) || cfg.options.at(key) == "off", "Module contexts require " + std::string(key) + " off");
+    need(!cfg.options.count("vcd") || cfg.options.at("vcd") == "on", "Module contexts currently require SMTBMC VCD traces (vcd on)");
+    const std::set<std::string> flags{"--nomem", "--presat", "--nopresat", "--unroll", "--nounroll",
+        "--dumpsmt2", "--progress", "--basecase", "--induction", "--keep-going"};
+    std::istringstream words(cfg.engines.front()); std::string token; words >> token;
+    bool solver = false, extra = false;
+    while (words >> token) {
+        if (token == "--" && solver && !extra) { extra = true; continue; }
+        if (extra) need(token == "--noincr", "Unsupported SMTBMC context extra option: " + token);
+        else if (token == "z3" || token == "cvc5") { need(!solver, "Select one context solver"); solver = true; }
+        else need(!solver && flags.count(token), "Unsupported SMTBMC context engine option: " + token);
+    }
+    need(solver, "Module contexts currently require an explicit z3 or cvc5 solver");
+}
+
+struct Outcome { std::string verdict = "unknown", status, reason; int code = 0; };
+Outcome stockOutcome(const Config& cfg, const fs::path& directory, int code) {
+    Outcome result; result.code = code;
+    const auto receipt = directory / "status";
+    need(fs::exists(receipt), "SBY produced no status; see verification log");
+    std::istringstream row(read(receipt)); int recorded = -1; row >> result.status >> recorded;
+    need(recorded == code, "SBY process/status receipt mismatch");
+    if (result.status == "TIMEOUT") throw TaskTimeout("SBY task timed out");
+    need(result.status == "PASS" || result.status == "FAIL" || result.status == "UNKNOWN", "SBY execution failed; see verification log");
+    if (result.status == "PASS" && cfg.mode == "bmc") result.verdict = "bounded-clean";
+    for (size_t i = 0; i < cfg.engines.size(); ++i) {
+        const auto engine = directory / ("engine_" + std::to_string(i));
+        if (result.status == "PASS" && cfg.mode == "prove" && fs::exists(engine / "logfile_basecase.txt") &&
+                fs::exists(engine / "logfile_induction.txt")) {
+            const auto base = read(engine / "logfile_basecase.txt"), induction = read(engine / "logfile_induction.txt");
+            if (base.find("Status: passed") != base.npos && induction.find("Status: passed") != induction.npos &&
+                    induction.find("Temporal induction successful") != induction.npos) result.verdict = "proved";
+        }
+        if (result.status == "FAIL") {
+            const auto log = engine / (cfg.mode == "prove" ? "logfile_basecase.txt" : "logfile.txt");
+            if (!fs::exists(log) || read(log).find("BMC failed") == std::string::npos) continue;
+            for (const auto& trace : fs::directory_iterator(engine))
+                if (trace.is_regular_file() && std::regex_match(trace.path().filename().string(), std::regex("trace[0-9]*\\.yw")))
+                    result.verdict = "refuted";
+        }
+    }
+    result.reason = "Original SBY smtbmc configuration; see SBY logs and original-model traces";
+    if (result.status == "PASS" && cfg.mode == "prove" && result.verdict != "proved")
+        result.reason = "SBY returned PASS, but both basecase and induction receipts are required for proved";
+    return result;
+}
+int expectedExit(const Config& cfg, const std::string& status) {
+    std::string expected = cfg.options.count("expect") ? cfg.options.at("expect") : "pass";
+    std::transform(expected.begin(), expected.end(), expected.begin(), [](unsigned char c) { return std::toupper(c); });
+    std::istringstream input(expected); std::string item;
+    while (std::getline(input, item, ',')) if (item == status) return 0;
+    return status == "PASS" ? 1 : status == "FAIL" ? 2 : 4;
+}
+std::string shellQuote(const std::string& value) {
+    std::string result = "'";
+    for (const auto ch : value) result += ch == '\'' ? "'\\''" : std::string(1, ch);
+    return result + '\'';
+}
+
 int worker(const fs::path& out) {
     const auto start = Clock::now();
     try {
@@ -334,6 +409,7 @@ int worker(const fs::path& out) {
         need(stage("task-info", sbyArgs({"--dumptaskinfo", resolved.string()}), false, task.directory) == 0,
              "SBY could not inspect its resolved task; see task-info.log");
         const auto cfg = configuration(resolved, out / "task-info.log", out / "engines.log");
+        if (!task.context.empty()) contextConfiguration(cfg);
         if (cfg.options.count("timeout")) budget = std::min(budget, static_cast<double>(number(cfg.options.at("timeout"), 1, 2147483647)));
         if (elapsed(start) >= budget) throw TaskTimeout("SBY task timeout was exhausted during setup");
         auto args = cfg.native ? nativeArguments(cfg, out) : std::vector<std::string>{};
@@ -375,53 +451,98 @@ int worker(const fs::path& out) {
                 out / "native-result.json", out / "selection.log"));
             status = verdict == "refuted" ? "FAIL" : verdict == "bounded-clean" ? "PASS" : "UNKNOWN";
             reason = "Native C++ bounded check of the SBY task; refutations require a fresh original-model witness check";
-            std::string expected = cfg.options.count("expect") ? cfg.options.at("expect") : "pass";
-            std::transform(expected.begin(), expected.end(), expected.begin(), [](unsigned char c) { return std::toupper(c); });
-            bool matched = false; std::istringstream expects(expected); std::string item;
-            while (std::getline(expects, item, ',')) matched |= item == status;
-            if (!matched) exitCode = status == "PASS" ? 1 : status == "FAIL" ? 2 : 4;
+            exitCode = expectedExit(cfg, status);
             save(out / "native-status.txt", status + ' ' + std::to_string(exitCode) + '\n');
+        } else if (!task.context.empty()) {
+            auto scope = contextPath(task.context);
+            const auto self = fs::canonical("/proc/self/exe").string();
+            // SBY executes its executable override as shell text. Quote only
+            // this required boundary; every outer subprocess still uses argv.
+            const auto realSmtbmc = env("SMTBMC", "yosys-smtbmc");
+            std::string roundRecords = "[";
+            bool confirmed = false, transferred = false;
+            unsigned round = 0;
+            for (;;) {
+                const auto name = "context-" + std::to_string(round);
+                const auto directory = round == 0 ? out : out / name;
+                if (round != 0) {
+                    fs::create_directories(directory / "sby");
+                    fs::copy(out / "sby/src", directory / "sby/src", fs::copy_options::recursive);
+                    fs::copy_file(out / "resolved.sby", directory / "sby/config.sby");
+                    std::vector<std::string> roundHashes{"sha256sum"};
+                    for (const auto& entry : fs::recursive_directory_iterator(directory / "sby/src"))
+                        if (entry.is_regular_file()) roundHashes.push_back(entry.path().string());
+                    if (roundHashes.size() > 1) {
+                        need(stage(name + "-staged-hash", roundHashes) == 0, "Cannot fingerprint context sources");
+                        std::ofstream manifest(out / "inputs.sha256", std::ios::app);
+                        manifest << read(out / (name + "-staged-hash.log")); need(bool(manifest), "Cannot save context-source hashes");
+                    }
+                }
+                const auto context = directory / "context";
+                const auto shim = shellQuote(self) + " __smtbmc-context " + shellQuote(pathName(scope)) + ' ' +
+                    shellQuote(context.string()) + ' ' + shellQuote(realSmtbmc);
+                std::cout << "TASK context=" << pathName(scope) << " round=" << round << " mode=" << cfg.mode << '\n' << std::flush;
+                const auto code = stage(name, sbyArgs({"--smtbmc", shim, "sby"}), true, directory);
+                auto outcome = stockOutcome(cfg, directory / "sby", code);
+                const auto relation = context / "basecase/relation.json";
+                const auto availableRelation = fs::exists(relation) ? relation : context / "induction/relation.json";
+                need(fs::exists(availableRelation), "No checked context relation receipt");
+                (void)jq(".checked and .unsat_checks == 8", availableRelation, directory / "relation-check.log");
+                const auto original = trim(jq(".original_model", availableRelation, directory / "original-model.log"));
+                std::string validation = "not-needed";
+                if (outcome.verdict == "proved" || outcome.verdict == "bounded-clean") {
+                    (void)jq(".checked and .unsat_checks == 8", relation, directory / "basecase-check.log");
+                    if (outcome.verdict == "proved")
+                        (void)jq(".checked and .unsat_checks == 8", context / "induction/relation.json", directory / "induction-check.log");
+                    transferred = true;
+                    outcome.reason = "Checked original-to-context inclusion; SMTBMC " + std::string(outcome.verdict == "proved" ?
+                        "basecase and unbounded induction prove the original SBY property" : "bounded check covers the original SBY property to the requested depth");
+                } else if (outcome.verdict == "refuted") {
+                    // Solve the original obligation independently. A fresh
+                    // witness check is mandatory; this need not reproduce the
+                    // same abstract trace and is not an exact-trace replay.
+                    const auto result = directory / "original-result.json";
+                    need(stage(name + "-validate", {self, original, "--seed", ".", "--strategy", "direct",
+                        "--depth", std::to_string(cfg.depth), "--solver", "z3", "--output", result.string()}, true) == 0,
+                        "Original-model validation failed; see original-result.json");
+                    validation = trim(jq(".verdict", result, directory / "validation-verdict.log"));
+                    if (validation == "refuted") {
+                        (void)jq(".witness_checked == true", result, directory / "witness-check.log");
+                        confirmed = true;
+                        outcome.reason = "Original SBY property refuted with a fresh original-model witness check";
+                    } else {
+                        need(validation == "bounded-clean" || validation == "unknown", "Unexpected original-model validation result");
+                        outcome.verdict = "unknown";
+                        outcome.reason = "Abstract counterexample did not establish an original-model refutation";
+                    }
+                } else outcome.reason = "Context checking was inconclusive; an induction-step failure is not a reachable counterexample";
+                if (round) roundRecords += ',';
+                roundRecords += "{\"scope\":" + json(pathName(scope)) + ",\"directory\":" + json(directory.string()) +
+                    ",\"sby_status\":" + json(outcome.status) + ",\"verdict\":" + json(outcome.verdict) +
+                    ",\"original_validation\":" + json(validation) + '}';
+                const auto record = "{\"method\":\"module-context\",\"initial_context\":" + json(task.context) +
+                    ",\"final_context\":" + json(pathName(scope)) + ",\"proof_transfer_checked\":" +
+                    (transferred && outcome.verdict == "proved" ? "true" : "false") + ",\"original_witness_checked\":" +
+                    (confirmed ? "true" : "false") + ",\"rounds\":" + roundRecords + "]}\n";
+                save(out / "method.json", record);
+                save(out / "selection.json", jq("{scope:\"sby-task\",property,property_instance,source_verdict:null}",
+                    availableRelation, directory / "selection.log"));
+                verdict = outcome.verdict; reason = outcome.reason;
+                if (verdict != "unknown" || scope.empty()) break;
+                scope.pop_back(); ++round;
+            }
+            status = verdict == "refuted" ? "FAIL" : verdict == "unknown" ? "UNKNOWN" : "PASS";
+            exitCode = expectedExit(cfg, status);
         } else {
-            exitCode = stage("verify", sbyArgs({"sby"}), true, out);
-            const auto receipt = out / "sby/status";
-            need(fs::exists(receipt), "SBY produced no status; see verify.log");
-            std::istringstream row(read(receipt)); int recorded = -1; row >> status >> recorded;
-            need(recorded == exitCode, "SBY process/status receipt mismatch");
-            if (status == "TIMEOUT") throw TaskTimeout("SBY task timed out");
-            need(status == "PASS" || status == "FAIL" || status == "UNKNOWN", "SBY execution failed; see verify.log");
-            verdict = "unknown";
-            if (status == "PASS" && cfg.mode == "bmc") verdict = "bounded-clean";
-            if (status == "PASS" && cfg.mode == "prove") {
-                bool complete = false;
-                for (size_t i = 0; i < cfg.engines.size(); ++i) {
-                    const auto engine = out / "sby" / ("engine_" + std::to_string(i));
-                    if (!fs::exists(engine / "logfile_basecase.txt") || !fs::exists(engine / "logfile_induction.txt")) continue;
-                    const auto base = read(engine / "logfile_basecase.txt"), induction = read(engine / "logfile_induction.txt");
-                    complete |= base.find("Status: passed") != base.npos && induction.find("Status: passed") != induction.npos &&
-                                induction.find("Temporal induction successful") != induction.npos;
-                }
-                if (complete) verdict = "proved";
-            }
-            if (status == "FAIL") {
-                bool originalTrace = false;
-                for (size_t i = 0; i < cfg.engines.size(); ++i) {
-                    const auto engine = out / "sby" / ("engine_" + std::to_string(i));
-                    const auto log = engine / (cfg.mode == "prove" ? "logfile_basecase.txt" : "logfile.txt");
-                    if (!fs::exists(log) || read(log).find("BMC failed") == std::string::npos) continue;
-                    for (const auto& trace : fs::directory_iterator(engine))
-                        originalTrace |= trace.is_regular_file() && std::regex_match(trace.path().filename().string(), std::regex("trace[0-9]*\\.yw"));
-                }
-                if (originalTrace) verdict = "refuted";
-            }
-            reason = "Original SBY smtbmc configuration; see SBY logs and original-model traces";
-            if (status == "PASS" && cfg.mode == "prove" && verdict != "proved")
-                reason = "SBY returned PASS, but both basecase and induction receipts are required for proved";
+            const auto outcome = stockOutcome(cfg, out / "sby", stage("verify", sbyArgs({"sby"}), true, out));
+            verdict = outcome.verdict; reason = outcome.reason; status = outcome.status; exitCode = outcome.code;
         }
         need(stage("input-check", {"sha256sum", "-c", (out / "inputs.sha256").string()}) == 0,
              "Input files changed during the run; result withheld");
         save(out / "worker-result.json", "{\"status\":\"completed\",\"verdict\":" + json(verdict) +
             ",\"sby_status\":" + json(status) + ",\"exit_code\":" + std::to_string(exitCode) +
             ",\"backend\":" + json(cfg.native ? "native-fast-refute" : "sby-smtbmc") +
+            ",\"method\":" + json(task.context.empty() ? (cfg.native ? "native-bounded-context" : "direct") : "module-context") +
             ",\"assumption_consistency\":" + json(cfg.native ? "unchecked" : "see SBY logs") +
             ",\"reason\":" + json(reason) + ",\"elapsed_s\":" + std::to_string(elapsed(start)) + "}\n");
         phase(out, "complete", "done", elapsed(start)); return 0;
@@ -541,12 +662,14 @@ int supervise(const Task& task, const fs::path& out) {
         std::to_string(task.seconds) + ",\"cleanup_grace_s\":5,\"cleanup_confirmed\":" + (cleaned ? "true" : "false") + "}\n");
     if (!fs::exists(out / "selection.json")) save(out / "selection.json", "null\n");
     if (!fs::exists(out / "environment.json")) save(out / "environment.json", "null\n");
+    if (!fs::exists(out / "method.json")) save(out / "method.json", "null\n");
     const auto combined = query({"jq", "-n", "--slurpfile", "execution", (out / "execution.json").string(),
         "--slurpfile", "task", (out / "effective.json").string(), "--slurpfile", "selection", (out / "selection.json").string(),
         "--slurpfile", "environment", (out / "environment.json").string(),
+        "--slurpfile", "method", (out / "method.json").string(),
         "--slurpfile", "resources", (out / "resources.json").string(), "--arg", "directory", out.string(),
         "$execution[0] + {schema:\"veval-sby-result/1\",task:$task[0],selection:$selection[0],environment:$environment[0],"
-        "resources:$resources[0],directory:$directory}"}, out / "result-compose.log");
+        "method_evidence:$method[0],resources:$resources[0],directory:$directory}"}, out / "result-compose.log");
     save(out / "result.json", combined); render(out);
     if (stopSignal) return 128 + stopSignal;
     if (!success) return result == "timeout" ? 124 : 1;
@@ -568,6 +691,8 @@ int taskMain(int argc, char** argv) {
                          "veval-fast-refute show DIRECTORY\n\n"
                          "Use normal SBY [tasks], [options], [engines], [script], [files] and [file] sections.\n"
                          "Engine fast_refute: native C++ BMC; engine smtbmc: original SBY BMC or induction.\n"
+                         "--context INSTANCE applies module-context checking with smtbmc in either bmc or prove mode.\n"
+                         "Contexts grow on inconclusive results; proofs require checked inclusion, failures require an original witness.\n"
                          "Select one task per invocation; a single default is selected automatically.\n"
                          "Paths and environment follow SBY: relative [files] paths use the caller's cwd.\n"
                          "--out is an alias for -d; output must be new and under experiment/.\n"
@@ -585,10 +710,14 @@ int taskMain(int argc, char** argv) {
         fs::path out;
         for (int i = 3; i < argc; ++i) {
             const std::string arg = argv[i];
-            if (arg == "--out" || arg == "-d" || arg == "--time-limit" || arg == "--memory-limit") {
+            if (arg == "--out" || arg == "-d" || arg == "--time-limit" || arg == "--memory-limit" || arg == "--context") {
                 need(i + 1 < argc, "Missing value for " + arg); const std::string value = argv[++i];
                 if (arg == "--time-limit") task.seconds = static_cast<unsigned>(number(value, 1, 1190));
                 else if (arg == "--memory-limit") task.memory = number(value, 67108864, 64000000000ULL);
+                else if (arg == "--context") {
+                    need(task.context.empty() && verb != "tasks", "Specify one context for run or check");
+                    (void)contextPath(value); task.context = value;
+                }
                 else { need(out.empty(), "Specify one output directory"); out = fs::weakly_canonical(fs::absolute(value)); }
             } else {
                 need(arg.rfind('-', 0) != 0 && task.name.empty() && verb != "tasks", "Unexpected argument: " + arg);

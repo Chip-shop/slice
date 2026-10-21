@@ -5,7 +5,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 find_package(Threads REQUIRED)
 
-add_library(fast_refute_core STATIC SExpr.cpp SolverSession.cpp Model.cpp Search.cpp)
+add_library(fast_refute_core STATIC SExpr.cpp SolverSession.cpp Model.cpp Search.cpp Context.cpp)
 target_compile_features(fast_refute_core PUBLIC cxx_std_17)
 target_include_directories(fast_refute_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_options(fast_refute_core PRIVATE -Wall -Wextra -Wpedantic)

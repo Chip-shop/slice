@@ -38,6 +38,7 @@ Expr substitute(const Expr& expr, const std::map<std::string, Expr>& bindings);
 class Model {
 public:
     explicit Model(const std::string& text, std::function<void()> checkpoint = {});
+    std::vector<SourceRange> formRanges;
     std::vector<Expr> forms;
     std::unordered_map<std::string, std::size_t> symbols;
     std::map<std::string, Module> modules;

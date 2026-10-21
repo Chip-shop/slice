@@ -13,9 +13,12 @@ bool Expr::operator==(const Expr& other) const {
     return list == other.list && atom == other.atom && items == other.items;
 }
 
-std::vector<Expr> parseSmt(std::string_view text, const std::function<void()>& checkpoint) {
+std::vector<Expr> parseSmt(std::string_view text, const std::function<void()>& checkpoint,
+                           std::vector<SourceRange>* ranges) {
     std::vector<std::vector<Expr>> stack(1);
     std::size_t pos = 0;
+    std::size_t formStart = 0;
+    if (ranges) ranges->clear();
     std::size_t nextCheckpoint = 0;
     while (pos < text.size()) {
         if (pos >= nextCheckpoint) {
@@ -31,12 +34,15 @@ std::vector<Expr> parseSmt(std::string_view text, const std::function<void()>& c
         }
         if (ch == '(') {
             if (stack.size() >= 1024) throw std::runtime_error("SMT nesting exceeds supported limit (1023)");
+            if (stack.size() == 1) formStart = pos;
             stack.emplace_back(); ++pos; continue;
         }
         if (ch == ')') {
             if (stack.size() == 1) throw std::runtime_error("Unbalanced SMT closing parenthesis");
             auto item = Expr::sequence(std::move(stack.back()));
-            stack.pop_back(); stack.back().push_back(std::move(item)); ++pos; continue;
+            stack.pop_back(); stack.back().push_back(std::move(item)); ++pos;
+            if (ranges && stack.size() == 1) ranges->emplace_back(formStart, pos);
+            continue;
         }
         const auto begin = pos++;
         if (ch == '|' || ch == '"') {
@@ -58,6 +64,7 @@ std::vector<Expr> parseSmt(std::string_view text, const std::function<void()>& c
             }
         }
         stack.back().push_back(Expr::symbol(std::string(text.substr(begin, pos - begin))));
+        if (ranges && stack.size() == 1) ranges->emplace_back(begin, pos);
     }
     if (stack.size() != 1) throw std::runtime_error("Unterminated SMT expression");
     return std::move(stack.front());

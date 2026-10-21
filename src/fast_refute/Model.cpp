@@ -69,7 +69,7 @@ Expr substitute(const Expr& expr, const std::map<std::string, Expr>& bindings) {
 }
 
 Model::Model(const std::string& text, std::function<void()> checkpoint)
-    : forms(parseSmt(text, checkpoint)), checkpoint_(std::move(checkpoint)) {
+    : forms(parseSmt(text, checkpoint, &formRanges)), checkpoint_(std::move(checkpoint)) {
     std::set<std::string> identities;
     for (std::size_t index = 0; index < forms.size(); ++index) {
         if (checkpoint_) checkpoint_();
