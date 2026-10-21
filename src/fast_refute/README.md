@@ -1,6 +1,6 @@
-# Native fast-refute kernel
+# Native checker and module-context driver
 
-This is the C++17 implementation of the M1 bounded kernel on `sby-fast-refute`.
+This is the C++17 bounded kernel and task driver on `sby-fast-refute`.
 It searches a relaxed module context, completes candidate counterexamples under
 the original model and assertion, and restores omitted context when completion
 is infeasible. New implementation and tests are C++; the installed SBY/Yosys
@@ -63,23 +63,23 @@ backend: `mode prove` supports both SMTBMC induction and `abc pdr`
 The module method belongs around those selections; `prove` must not mean
 bypassing the method to run a full-model baseline.
 
-**Current implementation boundary:** `[engines] fast_refute` names the existing
-combined native bounded-search/refinement prototype. The C++ task runner's
-`smtbmc` path currently runs the supplied task directly. That runner is not yet
-the backend-independent module-method driver, and its induction-log checks are
-specific to the implemented SMTBMC adapter. PDR is not connected to this runner.
-The next architectural step is to separate obligation construction, backend
-execution and result attribution while retaining the tested bounded path.
-Adding a second engine name `fast_proof` would not accomplish that separation.
+**Current implementation boundary:** `--context INSTANCE` activates module
+context construction, backend execution and result attribution with an ordinary
+`smtbmc` engine in either `mode bmc` or `mode prove`. Omitting that option runs
+the supplied SMTBMC task directly, providing a baseline. `[engines] fast_refute`
+still names the older combined native bounded-search/refinement prototype.
+The new adapter demonstrates proof transfer for checked SMT relaxations; it is
+not automatic ConsFlow transport or landing selection. Its proof receipts are
+specific to SMTBMC induction. PDR is not connected to this runner.
 
 ## SBY task interface (2026-10-21)
 
 Use a normal `.sby` file as the input. There is no separate JSON task format.
 The current runner exposes the combined native bounded prototype as
 `fast_refute`, and SBY's original engine and options as `smtbmc`, including
-induction in `mode prove`. These are the implemented execution paths, not a
-division of our method into BMC-only refutation and method-free proof. Applying
-the module method through interchangeable backends remains unfinished.
+induction in `mode prove`. The independent `--context` option applies the
+module-context method through SMTBMC in both modes. Further backend adapters
+and automatic module-obligation selection remain unfinished.
 
 From the repository root, after building:
 
@@ -92,6 +92,8 @@ fr_tool="$PWD/experiment/fast-refute/build/veval-fast-refute"
   -d experiment/accumulator-refute
 "$fr_tool" run test/fast_refute/tasks/accumulator.sby prove \
   -d experiment/accumulator-proof
+"$fr_tool" run test/fast_refute/tasks/accumulator.sby prove \
+  --context dut/u_pe -d experiment/accumulator-context-proof
 "$fr_tool" show experiment/accumulator-proof
 ```
 
@@ -115,6 +117,58 @@ For induction, use `mode prove` and `smtbmc z3`. Existing SMTBMC flags, includin
 interface currently accepts the `fast_refute` and `smtbmc` engines and the
 `bmc`/`prove` modes. It does not implement cover/live or arbitrary engine
 portfolios. A native engine must be the only engine and use `mode bmc`.
+
+### Module contexts in both checking modes
+
+Keep the same `.sby` engine and property; add `--context INSTANCE` to `run`.
+This is an explicit starting context in the elaborated instance hierarchy,
+not a request to find the smallest module. The current expansion policy
+restores the enclosing module context after an inconclusive local result.
+At `.` all constraint groups are restored. `check --context ...` validates
+configuration support; existence of the instance is checked after elaboration
+during `run`.
+
+The C++ adapter changes only the top `_i`, `_u`, `_t`, `_h` predicate bodies
+of SBY's hierarchical SMT export. It retains selected positive conjuncts,
+mandatory constraints and the original property. Other definitions, state
+sorts, metadata and instance parameters are preserved. Before invoking
+SMTBMC, Z3 checks full-partition reconstruction and original-to-context
+inclusion for each of the four predicates: eight UNSAT queries. References
+to those top aggregates from other definitions are rejected, so replacing
+them cannot silently change a retained assertion or accessor.
+
+- A passed basecase and successful unbounded induction, together with the
+  checked inclusion, establish `proved` for the original **SBY task**.
+- A successful bounded check establishes only `bounded-clean` at its depth.
+- An abstract basecase failure triggers independent BMC of the untouched
+  original SMT model, using the native checker and a fresh witness check.
+  Only that confirmed witness establishes `refuted`. This can find a different
+  witness; it is not exact replay of the abstract candidate.
+- An unconfirmed candidate or inconclusive induction attempt enlarges the
+  context. Inconclusive checking at the root remains `unknown`. Neither an
+  induction-only run nor a basecase-only run can establish `proved`.
+
+`method.json` and `result.json`'s `method_evidence` retain the contexts and
+rounds. Each round keeps SBY logs, abstract traces and separate basecase/
+induction relation checks under `context/`. An intermediate SBY `FAIL` is a
+local candidate, not the final task verdict. `original-result.json`, when
+present, carries original-model validation and its checked witness. The final
+method verdict determines the outer `expect` exit status.
+
+This first adapter requires one assertion, one SMTBMC engine, explicit `z3`
+or `cvc5`, and the native importer's Boolean/bit-vector single-clock encoding.
+Z3 is also required for inclusion and original-model validation. `--noincr`
+is supported after the engine's `--`; unsupported extra options, external
+SMTC assumptions, nonzero `skip`/`append`, arrays and alternate state encodings
+are refused. Abstract traces currently require `vcd on` (the default),
+`vcd_sim off` and `fst off`; SBY's RTL simulation converter would otherwise
+interpret an abstract candidate against the unrelaxed RTL too early.
+`SMTBMC`, if set, names one executable for this adapter.
+
+Every round and confirmation shares the original task's total resource budget.
+The current implementation prepares each round through SBY and starts fresh
+SMTBMC processes. It does not yet share proof solver state or avoid repeated
+preparation, and a smaller active constraint set is not a speedup claim.
 
 SBY itself expands tasks, tags and configuration code and stages `[files]` and
 `[file]` contents through `--setup`. **Relative `[files]` paths follow the
@@ -157,7 +211,7 @@ assumptions. They are not automatically a chip-level result for an original
 ConsFlow property. Native refutations require fresh-session checking against
 the complete original SMT model. Native bounded success is `bounded-clean`;
 assumption consistency remains unchecked. Stock SMTBMC refutations retain the
-original-model BMC log and Yosys witness; this interface does not add a second
+original-model BMC log and Yosys witness; the direct stock path does not add a second
 independent replay of stock traces. For the current SMTBMC adapter, `proved`
 requires both passed basecase and successful induction receipts. A
 basecase-only or induction-only SBY `PASS`
@@ -199,13 +253,34 @@ resource limits and timeout/cancellation cleanup. Run it separately from other
 FM tests: `ctest --test-dir <build> -R '^fast_refute_task$' --output-on-failure`.
 The prepared-SMT CLI remains available and compatible.
 
-Measured acceptance: 29 interface checks pass, including 25 supervised tasks;
+The earlier SBY-input acceptance passed 29 interface checks, including 25 supervised tasks;
 the original 75 native CLI fault paths also pass. Final task peak memory is
 78,757,888 bytes; the longest task, including timeout cleanup, takes 6.275 s.
 Every final task cgroup is empty or gone and the shared lock is free. Evidence:
 `experiment/sby-interface-20261021/acceptance-final-4038457/`,
 `resource-audit.json` and `legacy-cli/`. Only existing unit hardware/properties
 were used; no chip-scale run or Python edit was made.
+
+With the module-context proof path, **46 interface checks pass across 42
+supervised tasks**, including a proof before restoring full context, refinement
+to proof, confirmed refutations in both modes, partial-proof UNKNOWN,
+Z3/cvc5/`--noincr`, invalid-input refusal and adapter timeout/cancellation.
+Peak aggregate memory across these tasks is 83,750,912 bytes; the longest task
+including timeout cleanup takes 7.442 s. Every cgroup is empty or gone.
+The three native regression targets also pass: 23 syntax/session checks,
+308 bounded runs over the existing 11 sourced tasks, and 75 CLI fault checks.
+For each of those 11 models, the serialized context independently satisfies
+all four inclusion checks and preserves retained definitions/metadata.
+
+The existing clamped-capacity property proves at context `dut` with 28/35
+constraint groups in 1.661 s; its direct SMTBMC baseline takes 1.311 s.
+The clear-priority property needs three contexts (`dut/u_pe`, `dut`, `.`),
+rejects two abstract failures through original-model bounded checks, and
+proves in 3.365 s. These are single-run unit measurements: the proof path
+works, while this small comparison shows overhead rather than acceleration.
+Evidence: `experiment/context-proof-20261021/summary.json`,
+`interface-final-4053121/` and `native-regression/`. Automatic ConsFlow
+landing selection, PDR and scaling remain unimplemented or unmeasured.
 
 ## Build and run
 

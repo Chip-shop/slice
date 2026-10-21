@@ -21,14 +21,16 @@ older Python engine is retained for comparison, without new Python development.
 ## Method/backend boundary (2026-10-21 correction)
 
 The user clarified that our method is orthogonal to BMC, k-induction and PDR.
-The current native loop combines module-context refinement with BMC, and the
-task runner routes stock induction separately. That implementation does not
-yet realize the general method/backend boundary. Enabling `mode prove` must
-eventually apply the same module method with an unbounded backend, rather than
-automatically choosing a direct full-model baseline. A new native proof
-algorithm is not required to accomplish that.
+The earlier native loop combined module-context refinement with BMC, while
+the task runner routed stock induction separately. The C++ task driver now
+accepts `--context INSTANCE` with ordinary `smtbmc` engines in both `mode bmc`
+and `mode prove`. It constructs a checked SMT relaxation, runs the selected
+backend, transfers complete induction proofs through checked inclusion, and
+confirms abstract counterexamples against the original model. Omitting
+`--context` retains a direct SMTBMC baseline. No new native proof algorithm
+was required for this integration.
 
-The next architectural increment should separate these responsibilities:
+Continue separating these responsibilities beyond the initial SMT adapter:
 
 1. Construct a legal module obligation from the original elaborated design,
    property and environment, preserving parameters, initialization and the
@@ -47,9 +49,11 @@ Module-contract reuse and shared solver state are possible optimizations, not
 prerequisites for composing this method with a proof backend. Compare the
 method with direct checking under the same backend, property and budget;
 changing both the method and algorithm does not isolate the method's benefit.
-The current C++ runner still accepts only native bounded checking and stock
-SMTBMC. This correction does not claim PDR integration or method-level proof
-acceleration, and it does not loosen the implemented proof-admission checks.
+The current C++ runner still accepts only the legacy native bounded engine
+and SMTBMC. Manual partial-SMT contexts are not automatically transported
+ConsFlow module obligations. This increment does not claim PDR integration or
+a speed advantage; it adds checked proof transfer without loosening proof
+admission. Each context round currently reruns SBY preparation and the backend.
 
 ## Initial product scope
 
@@ -63,9 +67,9 @@ boundary correspondence rather than requiring hand-written per-module specs.
 
 Maturity within this scope does not require implementing every hardware formal
 feature. Additional clocks, liveness and further solver theories become supported
-only after their semantics and validation exist. Applying the same method with
-unbounded backends is a later integration stage, starting with existing
-induction or PDR machinery rather than requiring a new proof algorithm.
+only after their semantics and validation exist. The first unbounded adapter
+uses existing SMTBMC induction. Further proof backends, including PDR, require
+their own preparation and evidence contracts.
 
 ## Stages and completion evidence
 
