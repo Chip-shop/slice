@@ -175,7 +175,8 @@ int main(int argc, char** argv) {
         const auto cfProof = invoke("consflow-proved", consflow, "prove_pe", 0,
             ".verdict == \"proved\" and .method == \"module-context-rtlil\" and .backend == \"sby-smtbmc\""
             " and .method_evidence.proof_transfer_checked and .method_evidence.final_context == \"dut/u_pe\""
-            " and .method_evidence.abstraction == \"cut-by-construction\" and (.method_evidence.rounds | length) == 1");
+            " and .method_evidence.abstraction == \"cut-by-construction\" and (.method_evidence.rounds | length) == 1"
+            " and .selection.property_instance == \".\" and .selection.property_module == \"fast_refute_unit\"");
         verify(cfProof / "sby/model/consflow-context.json",
                ".changed and .kept_module == \"sby_acc_pe\" and .removed_modules == [\"sby_acc_sink\"]"
                " and ([.modules[] | .cut_cells[].cell] == [\"u_sink\"]) and ([.modules[] | .dropped_assumes | length] | add) == 0");

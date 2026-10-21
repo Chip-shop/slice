@@ -125,8 +125,12 @@ std::string query(const std::vector<std::string>& args, const fs::path& log) {
     need(code == 0, "Command failed (" + std::to_string(code) + "): " + read(log));
     return read(log);
 }
-std::string jq(const std::string& expression, const fs::path& source, const fs::path& log) {
-    return query({"jq", "-er", expression, source.string()}, log);
+std::string jq(const std::string& expression, const fs::path& source, const fs::path& log,
+               const std::vector<std::string>& extra = {}) {
+    std::vector<std::string> args{"jq", "-er"};
+    args.insert(args.end(), extra.begin(), extra.end());
+    args.insert(args.end(), {expression, source.string()});
+    return query(args, log);
 }
 
 struct Task {
@@ -652,10 +656,18 @@ int worker(const fs::path& out) {
                 std::string cutRecord = "null";
                 if (!scope.empty()) {
                     need(fs::exists(report), "consflow_context wrote no report; see the SBY log");
-                    (void)jq(".changed == true and .target != null", report, directory / "context-check.log");
+                    // The report must describe this round's cut: the kept path
+                    // is the one requested, and the property sits either in a
+                    // module above it or inside it, by instance path.
+                    (void)jq(".changed == true and .target != null and .keep == $keep and ("
+                             "(.target.location == \"above\" and (.target.instance == \".\" or (.keep | startswith(.target.instance + \"/\")))) or "
+                             "(.target.location == \"inside-kept\" and (.target.instance == .keep or (.target.instance | startswith(.keep + \"/\")))))",
+                             report, directory / "context-check.log", {"--arg", "keep", keep});
                     cutRecord = json(report.string());
-                    save(out / "selection.json", jq("{scope:\"sby-task\",property:.target.cell,property_instance:.target.module,source_verdict:null}",
-                        report, directory / "selection.log"));
+                    // The property is named by its instance path, never by the
+                    // module type: one module may be used at several paths.
+                    save(out / "selection.json", jq("{scope:\"sby-task\",property:.target.cell,property_instance:.target.instance,"
+                        "property_module:.target.module,source_verdict:null}", report, directory / "selection.log"));
                 }
                 std::string validation = "not-needed";
                 if (outcome.verdict == "proved" || outcome.verdict == "bounded-clean") {
