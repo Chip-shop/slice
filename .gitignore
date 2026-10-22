@@ -71,16 +71,9 @@ Result/
 log/
 /*.out
 
-# Historical/private working material stays local. The current repair
-# contract and completion report are selectively versioned (2026-10-22).
+# local-only working material (ruled 2026-08-23): never pushed
 review/
-/docs/*
-!/docs/spec/
-!/docs/report/
-/docs/spec/*
-!/docs/spec/SPEC-review-repairs-20261022.md
-/docs/report/*
-!/docs/report/REPORT-review-repairs-20261022.md
+docs/
 artifact/
 
 # Development-only dependency locations. The identity is in
