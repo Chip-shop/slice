@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <functional>
 #include <optional>
+
+#include <trans-word-level/next_symbol.h>
 #include <map>
 #include <iostream>
 #include <ostream>
@@ -1776,31 +1778,55 @@ void normalizeContiguousReads(exprt& expr) {
     }
 }
 
-// The only check there is that a landing says what it should. Everything else
-// counts landings, and a count is indifferent to whether a bit index was
-// rebased onto the wrong half of a port -- that failure produces a property
-// about the child which is perfectly provable and about the wrong thing.
-bool roundTripsBack(const automaton::Monitor& arrived,
-                    const automaton::Monitor& landed,
-                    const std::map<irep_idt, exprt>& substitution,
-                    const std::vector<Transport::ClaimedRebase>& rebased) {
-    auto back = landed;
-    bool undone = true;
+// A type conversion that keeps every bit is the same wires under another
+// declared shape -- a packed struct read as the vector it is laid out as, a
+// signed port fed from an unsigned net of the same width, a one-bit vector
+// where the property said bool. Undoing a transport leaves such a conversion
+// around the parent's symbol, and comparing with the original must look
+// through it. A conversion that changes the width is NOT looked through: it
+// is exactly the error the comparison exists to catch.
+void dropWidthPreservingCasts(exprt& expr) {
+    for (auto& op : expr.operands()) dropWidthPreservingCasts(op);
+    if (expr.id() != ID_typecast) return;
+    const auto& op = to_typecast_expr(expr).op();
+    if (op.type() == expr.type()) { exprt inner = op; expr = inner; return; }
+    const auto width = bitWidth(expr.type());
+    if (width <= 0 || width != bitWidth(op.type())) return;
+    if (op.id() == ID_symbol)
+        expr = symbol_exprt{to_symbol_expr(op).get_identifier(), expr.type()};
+    else if (op.id() == ID_next_symbol)
+        expr = next_symbol_exprt{to_next_symbol_expr(op).identifier(), expr.type()};
+}
 
+void normalizeForComparison(automaton::Monitor& monitor) {
+    for (exprt* part : {&monitor.errorSignal, &monitor.trans, &monitor.init}) {
+        normalizeContiguousReads(*part);
+        dropWidthPreservingCasts(*part);
+    }
+}
+
+bool sameMonitor(const automaton::Monitor& a, const automaton::Monitor& b) {
+    auto x = a, y = b;
+    normalizeForComparison(x);
+    normalizeForComparison(y);
+    return x.errorSignal == y.errorSignal && x.trans == y.trans && x.init == y.init;
+}
+
+// Undo one edge: substitute the parent's symbols back for the child's ports
+// and reverse every claimed rebase. Nothing when it cannot be undone.
+std::optional<automaton::Monitor> undoHop(
+    const automaton::Monitor& landed, const std::map<irep_idt, exprt>& substitution,
+    const std::vector<Transport::ClaimedRebase>& rebased) {
     std::map<irep_idt, exprt> reverse;
     for (const auto& entry : substitution) {
         const exprt* target = &entry.second;
         while (target->id() == ID_typecast)
             target = &to_typecast_expr(*target).op();
-        if (target->id() != ID_symbol) {
-            undone = false;
-            break;
-        }
+        if (target->id() != ID_symbol) return std::nullopt;
         reverse.emplace(to_symbol_expr(*target).get_identifier(),
                         symbol_exprt{entry.first, target->type()});
     }
-
-    if (undone) back = automaton::substituteAtoms(back, reverse);
+    auto back = automaton::substituteAtoms(landed, reverse);
 
     // Indexed by port, and undone in one pass: a whole-member concatenation
     // lands several signals on the same port, and a pass per signal would
@@ -1808,23 +1834,43 @@ bool roundTripsBack(const automaton::Monitor& arrived,
     RebasesByPort byPort;
     for (const auto& one : rebased)
         byPort[one.port.get_identifier()].push_back(&one);
+    if (!byPort.empty() &&
+        !(unrebase(back.init, byPort) && unrebase(back.trans, byPort) &&
+          unrebase(back.errorSignal, byPort) && unrebase(back.livenessSignal, byPort)))
+        return std::nullopt;
+    // The parent's symbols come back typed as the ports were; where the
+    // conversion kept every bit, give them their declared type again so the
+    // next edge up, which keys its reversal on the declared symbol, finds them.
+    normalizeForComparison(back);
+    return back;
+}
 
-    if (undone && !byPort.empty())
-        undone = unrebase(back.init, byPort) && unrebase(back.trans, byPort) &&
-                 unrebase(back.errorSignal, byPort) &&
-                 unrebase(back.livenessSignal, byPort);
+// The only check there is that a landing says what it should. Everything else
+// counts landings, and a count is indifferent to whether a bit index was
+// rebased onto the wrong half of a port -- that failure produces a property
+// about the child which is perfectly provable and about the wrong thing.
+//
+// One edge: undo it and compare with what arrived at the parent.
+bool roundTripsBack(const automaton::Monitor& arrived,
+                    const automaton::Monitor& landed,
+                    const std::map<irep_idt, exprt>& substitution,
+                    const std::vector<Transport::ClaimedRebase>& rebased) {
+    const auto back = undoHop(landed, substitution, rebased);
+    return back.has_value() && sameMonitor(arrived, *back);
+}
 
-    auto original = arrived;
-    if (undone) {
-        normalizeContiguousReads(back.errorSignal);
-        normalizeContiguousReads(back.trans);
-        normalizeContiguousReads(back.init);
-        normalizeContiguousReads(original.errorSignal);
-        normalizeContiguousReads(original.trans);
-        normalizeContiguousReads(original.init);
+// The whole route: undo this landing's edge, then each ancestor's, and
+// compare with the property as the author wrote it at the boundary.
+// `hops' holds the landing itself first and its ancestors in order up to
+// the top; each contributes the substitution and rebases it claimed.
+bool roundTripsToTop(const automaton::Monitor& original,
+                     const std::vector<const Transport*>& hops) {
+    std::optional<automaton::Monitor> back = hops.front()->monitor;
+    for (const auto* hop : hops) {
+        back = undoHop(*back, hop->claimedSubstitution, hop->claimedRebases);
+        if (!back) return false;
     }
-    return undone && back.errorSignal == original.errorSignal &&
-           back.trans == original.trans && back.init == original.init;
+    return sameMonitor(original, *back);
 }
 
 // ---- 5. the export -------------------------------------------------------
@@ -1963,6 +2009,7 @@ static Transport transportDownPrepared(const automaton::Monitor& monitor,
         transport.roundTrips = roundTripsBack(monitor, transport.monitor,
                                               carried.substitution,
                                               carried.rebased);
+        transport.roundTripsOneHop = transport.roundTrips;
     }
 
     return transport;
@@ -2441,9 +2488,13 @@ std::vector<Transport> transportAll(
             automaton::Monitor monitor;
             std::string instance;  // empty at the top
             std::size_t depth = 0;
+            // The rows this arrival came through, top first, as indices into
+            // `result': the round trip of anything pushed from here undoes
+            // every one of them.
+            std::vector<std::size_t> route;
         };
 
-        std::vector<Arrival> frontier{{monitor, std::string{}, 0}};
+        std::vector<Arrival> frontier{{monitor, std::string{}, 0, {}}};
         std::set<std::string> visited;
 
         while (!frontier.empty()) {
@@ -2480,15 +2531,28 @@ std::vector<Transport> transportAll(
                     std::count(edge.instance.begin(), edge.instance.end(), '.'));
                 transport.routeDepth = here.depth;
 
+                // Below the first edge the round trip is checked against the
+                // original, through every edge of the route, not against the
+                // parent's version alone.
+                if (transport.certified && !here.route.empty()) {
+                    std::vector<const Transport*> hops{&transport};
+                    for (auto it = here.route.rbegin(); it != here.route.rend(); ++it)
+                        hops.push_back(&result[*it]);
+                    transport.roundTrips = roundTripsToTop(monitor, hops);
+                }
+
                 if (transport.result != TransportResult::Blocked) {
                     visited.insert(edge.instance);
                     // Partial transports are not pushed further: the monitor
                     // is already about only some of the bits, and taking a
                     // slice of a slice compounds an approximation this code
                     // does not track.
-                    if (transport.result == TransportResult::Full)
+                    if (transport.result == TransportResult::Full) {
+                        auto route = here.route;
+                        route.push_back(result.size());
                         frontier.push_back(
-                            {transport.monitor, edge.instance, transport.depth});
+                            {transport.monitor, edge.instance, transport.depth, std::move(route)});
+                    }
                 }
 
                 result.push_back(std::move(transport));
@@ -2723,6 +2787,9 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
             << "\", \"module\": \"" << escape(transport.module)
             << "\", \"result\": \"" << toString(transport.result)
             << "\", \"round_trip\": " << (transport.roundTrips ? "true" : "false")
+            << (transport.roundTripsOneHop != transport.roundTrips
+                    ? std::string(", \"round_trip_one_hop\": ") + (transport.roundTripsOneHop ? "true" : "false")
+                    : std::string())
             << ", \"depth\": " << transport.depth
             << ", \"route_depth\": " << transport.routeDepth
             << ", \"assume_here\": "

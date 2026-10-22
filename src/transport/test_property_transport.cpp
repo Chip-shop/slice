@@ -1253,6 +1253,52 @@ endmodule
     veval::transport::singlePathPlacement = true;
 }
 
+// THE ROUND TRIP REACHES THE TOP (Leiqi, 2026-10-22). Two chains of two
+// edges each. In the first the top's 8-bit wire feeds a 4-bit port: the
+// first edge truncates, its one-edge round trip fails, and before this fix
+// the grandchild's round trip -- compared with its parent's already-wrong
+// sentence -- passed. In the second the top's signed wire feeds an unsigned
+// port of the same width: the same bits under another shape, which the
+// comparison now looks through at both depths.
+void testRoundTripComposesToTheTop() {
+    const std::string source = R"(
+module leaf_n(input [3:0] q, output [3:0] o);
+  assign o = q;
+endmodule
+module mid_n(input [3:0] p, output [3:0] o);
+  leaf_n u_leaf(.q(p), .o(o));
+endmodule
+module leaf_s(input [7:0] v, output [7:0] o);
+  assign o = v;
+endmodule
+module mid_s(input [7:0] u, output [7:0] o);
+  leaf_s u_leaf(.v(u), .o(o));
+endmodule
+module top(input clk, input [7:0] w, input signed [7:0] s, output [3:0] on, output [7:0] os);
+  mid_n u_narrow(.p(w), .o(on));
+  mid_s u_shape(.u(s), .o(os));
+  p_narrow: assert property (@(posedge clk) w != 8'd0);
+  p_shape: assert property (@(posedge clk) s != 8'sd0);
+endmodule
+)";
+    auto rows = transportsOf("roundtrip-to-top", source, "top");
+    const auto* narrowMid = find(rows, "p_narrow", "u_narrow");
+    const auto* narrowLeaf = find(rows, "p_narrow", "u_narrow.u_leaf");
+    check(narrowMid && narrowMid->result == TransportResult::Full && !narrowMid->roundTrips,
+          "p_narrow: the truncating first edge lands but does not round trip");
+    check(narrowLeaf && narrowLeaf->result == TransportResult::Full && narrowLeaf->roundTripsOneHop,
+          "p_narrow: the whole-wire second edge recovers its parent's sentence exactly");
+    check(narrowLeaf && !narrowLeaf->roundTrips,
+          "p_narrow: ... and still fails the round trip, because that sentence is not the author's");
+    const auto* shapeMid = find(rows, "p_shape", "u_shape");
+    const auto* shapeLeaf = find(rows, "p_shape", "u_shape.u_leaf");
+    check(shapeMid && shapeMid->result == TransportResult::Full && shapeMid->roundTrips,
+          "p_shape: a signed-to-unsigned connection of the same width is the same wires and round trips");
+    check(shapeLeaf && shapeLeaf->result == TransportResult::Full && shapeLeaf->roundTrips &&
+              shapeLeaf->roundTripsOneHop,
+          "p_shape: and so does the grandchild, through both edges");
+}
+
 int main() {
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
@@ -1283,6 +1329,8 @@ int main() {
     testFixedLayoutCastBoundaries();
     testPreparedEdgesKeepMonitorAndCallContext();
     testSinglePathPlacement();
+    veval::transport::singlePathPlacement = false;
+    testRoundTripComposesToTheTop();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

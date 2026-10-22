@@ -468,7 +468,20 @@ struct Transport {
     // provable and about the wrong thing.
     //
     // False on a Blocked transport, where there is nothing to check.
+    //
+    // Checked against the ORIGINAL property, all the way back up the route
+    // (Leiqi, 2026-10-22): a landing two edges down is undone twice and
+    // compared with what the author wrote at the boundary, not with its
+    // parent's version. Before that, a rewriting error at the first edge was
+    // invisible from the second: the grandchild recovered its parent's
+    // sentence exactly, and that sentence was already wrong. Width-preserving
+    // type conversions are ignored in the comparison -- the same bits under
+    // another declared shape are the same wires -- and width-changing ones
+    // are not, which is what makes a truncating connection fail at every
+    // depth below it.
     bool roundTrips = false;
+    // The one-edge check against the parent's version, kept for diagnosis.
+    bool roundTripsOneHop = false;
 
     // Did the PRINTABLE form survive the bit-select rebasing?
     //
