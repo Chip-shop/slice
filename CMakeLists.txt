@@ -323,6 +323,14 @@ add_test(NAME landing_admission COMMAND landing_admission_check
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment)
 set_tests_properties(landing_admission PROPERTIES TIMEOUT 60)
 
+add_executable(test_evaluation test/TestEvaluation.cpp)
+target_link_libraries(test_evaluation PRIVATE veval_evaluate veval_json)
+add_dependencies(test_evaluation veval)
+add_test(NAME evaluation COMMAND test_evaluation
+    $<TARGET_FILE:veval> ${CMAKE_CURRENT_SOURCE_DIR}/test/tools
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment)
+set_tests_properties(evaluation PROPERTIES TIMEOUT 60)
+
 add_executable(test_free_dont_care
     ${VEVAL_SRC}/frontend/test_free_dont_care.cpp
     ${VEVAL_SRC}/frontend/FreeDontCare.cpp)

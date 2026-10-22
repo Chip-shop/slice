@@ -363,6 +363,8 @@ struct Granted {
     // other, so auditing it past cycle 0 would be reading it as a claim it
     // does not make. See ruling D1 in prove/Environment.h.
     bool initialOnly = false;
+    // Display name of a derived condition; named assumptions leave it empty.
+    std::string environmentName;
 };
 
 // The values one timeframe assigns, as a substitution. Only constants: a
@@ -644,15 +646,28 @@ ProofResult prove(frontend::ElaboratedDesign& design,
         // property refuted AT CYCLE 0 by a free register stays refuted, and
         // that is the truthful answer rather than a hole plugged with an
         // invented register-zero assumption.
-        for (const auto& always : environment.always) {
+        auto environmentName = [](const exprt& constraint, const std::vector<std::string>& names,
+                                  std::size_t index, const char* when) {
+            if (index < names.size() && !names[index].empty()) return names[index];
+            std::ostringstream shown;
+            shown << format(constraint);
+            return std::string(when) + frontend::displayName(shown.str());
+        };
+        for (std::size_t i = 0; i < environment.always.size(); ++i) {
+            const auto& always = environment.always[i];
+            const auto name = environmentName(always, environment.alwaysNames, i, "always:  ");
             system.trans_expr.invar() =
                 and_exprt{system.trans_expr.invar(), always};
-            granted.push_back(Granted{std::string(), always, false});
+            granted.push_back(Granted{std::string(), always, false, name});
+            result.environmentInForce.push_back(name);
         }
-        for (const auto& initial : environment.initial) {
+        for (std::size_t i = 0; i < environment.initial.size(); ++i) {
+            const auto& initial = environment.initial[i];
+            const auto name = environmentName(initial, environment.initialNames, i, "initial: ");
             system.trans_expr.init() =
                 and_exprt{system.trans_expr.init(), initial};
-            granted.push_back(Granted{std::string(), initial, true});
+            granted.push_back(Granted{std::string(), initial, true, name});
+            result.environmentInForce.push_back(name);
         }
 
         // Reaching the error signal is the property failing: the automaton
@@ -711,16 +726,15 @@ ProofResult prove(frontend::ElaboratedDesign& design,
             // withdrawn once the engine's own words have been read off the
             // property, so that nothing overwrites the reason.
             std::string withdrawn;
-            auto markDropped = [&](const std::string& label) {
+            auto markDropped = [&](const Granted& premise) {
+                auto& kept = premise.environmentName.empty() ? result.assumptionsInForce : result.environmentInForce;
+                auto& dropped = premise.environmentName.empty() ? result.assumptionsDropped : result.environmentDropped;
+                const auto& label = premise.environmentName.empty() ? premise.label : premise.environmentName;
                 if (label.empty()) return;
-                auto inForce = std::find(result.assumptionsInForce.begin(),
-                                         result.assumptionsInForce.end(), label);
-                if (inForce != result.assumptionsInForce.end())
-                    result.assumptionsInForce.erase(inForce);
-                if (std::find(result.assumptionsDropped.begin(),
-                              result.assumptionsDropped.end(), label) ==
-                    result.assumptionsDropped.end())
-                    result.assumptionsDropped.push_back(label);
+                auto inForce = std::find(kept.begin(), kept.end(), label);
+                if (inForce != kept.end()) kept.erase(inForce);
+                if (std::find(dropped.begin(), dropped.end(), label) == dropped.end())
+                    dropped.push_back(label);
             };
             if (decided.has_witness_trace()) {
                 auto failing =
@@ -743,7 +757,7 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                     auto violation = premiseViolatedBy(
                         *decided.witness_trace, granted, auditNs, upTo);
                     if (violation.has_value()) {
-                        markDropped(violation->premise->label);
+                        markDropped(*violation->premise);
                         withdrawn =
                             "the engine's counterexample violates " +
                             nameOf(*violation->premise) +
@@ -815,6 +829,8 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                 // always was.
                 result.assumptionsDropped = result.assumptionsInForce;
                 result.assumptionsInForce.clear();
+                result.environmentDropped = result.environmentInForce;
+                result.environmentInForce.clear();
                 withdrawn =
                     "the engine refuted while holding " +
                     std::to_string(granted.size()) +
@@ -859,7 +875,7 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                        "*********************\n\n";
             } else if (result.verdict == Verdict::Refuted &&
                        !passedThrough.empty()) {
-                markDropped(passedThrough);
+                markDropped(Granted{passedThrough});
                 result.verdict = Verdict::Inconclusive;
                 result.detail =
                     "DROPPED PREMISE -- the engine declined the assumption `" +

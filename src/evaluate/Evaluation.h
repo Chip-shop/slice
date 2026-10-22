@@ -38,6 +38,7 @@
 #include "../frontend/ElaboratedDesign.h"
 #include "../prove/MonitorProof.h"
 #include "../transport/PropertyTransport.h"
+#include "../transport/EnvironmentProfile.h"
 
 namespace veval {
 namespace evaluate {
@@ -62,6 +63,15 @@ struct Attempt {
     // backend installed them. Dropped-premise guards remain authoritative.
     std::vector<std::string> assumptionsRequested;
     std::vector<std::string> environmentRequested;
+    // Derived candidates rejected by re-rooting, before backend submission.
+    std::vector<std::string> environmentRejected;
+    // A complete worker receipt is required to report actual installation.
+    // An interrupted/unstarted worker reports unknown (null), not empty lists.
+    bool premisesReported = false;
+    std::vector<std::string> assumptionsInForce;
+    std::vector<std::string> assumptionsDropped;
+    std::vector<std::string> environmentInForce;
+    std::vector<std::string> environmentDropped;
     // Could a synthesis don't-care have decided this? See CompletionCone.h.
     //
     // Only meaningful in one direction: true means the verdict stands as it
@@ -144,6 +154,7 @@ struct EvaluateOptions {
     // automaton::filter -- a real design's own assertions vastly outnumber a
     // hand-written spec's.
     std::vector<std::string> propertyFilters;
+    transport::EnvironmentProfile environmentProfile;
     // Ask a different question: would a specification written for the module
     // ALONE have said this?
     //

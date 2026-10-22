@@ -28,9 +28,11 @@ void customChildHandler(int) {}
 template<typename T> void put(std::string& s,const T& value) {s.append(reinterpret_cast<const char*>(&value),sizeof value);}
 std::string frame(std::int32_t verdict=0,std::uint32_t detail=0,std::uint32_t force=0,
                   std::uint32_t dropped=0,double seconds=0,std::int32_t independent=1,
-                  std::uint64_t bound=0) {
+                  std::uint64_t bound=0,std::int32_t reported=0,
+                  std::uint32_t environmentForce=0,std::uint32_t environmentDropped=0) {
     std::string s;put(s,verdict);put(s,seconds);put(s,bound);put(s,independent);put(s,detail);
-    std::uint32_t taint=0;put(s,taint);put(s,force);put(s,dropped);return s;
+    std::uint32_t taint=0;put(s,taint);put(s,force);put(s,dropped);
+    put(s,reported);put(s,environmentForce);put(s,environmentDropped);return s;
 }
 // The test child intentionally bypasses the ordinary writer to emulate corrupt
 // or interrupted receipts. The private pipe is the only writable FIFO >=3.
@@ -48,6 +50,8 @@ void bad(const std::string& payload,int status=0) {
     need(r.verdict==Verdict::Error&&!r.timedOut,"corrupt/abnormal receipt preserved verdict");
     need(r.bound==0,"partial receipt bound escaped");
     need(r.assumptionsInForce.empty()&&r.assumptionsDropped.empty(),"partial receipt assumptions escaped");
+    need(!r.premisesReported&&r.environmentInForce.empty()&&r.environmentDropped.empty(),
+         "partial receipt premise status escaped");
 }
 void writerLimit() {
     constexpr std::size_t cap=64u*1024u*1024u;
@@ -136,6 +140,9 @@ int main() {
         Work large=proved(std::string(2*1024*1024,'D'));
         large.completionTaint=std::string(1024*1024,'T');large.completionIndependent=false;
         large.elaborationSeconds=.125;
+        large.premisesReported=true;
+        large.environmentInForce={"initial: reset", "always: tie-off"};
+        large.environmentDropped={"always: clamp"};
         for(unsigned i=0;i<256;++i) {
             large.assumptionsInForce.push_back(std::to_string(i)+std::string(4096,'F'));
             large.assumptionsDropped.push_back(std::to_string(i)+std::string(4096,'X'));
@@ -144,6 +151,8 @@ int main() {
         need(r.verdict==Verdict::Proved&&!r.timedOut,"large unlimited receipt deadlocked or failed");
         need(r.detail==large.detail&&r.completionTaint==large.completionTaint&&
              r.assumptionsInForce==large.assumptionsInForce&&r.assumptionsDropped==large.assumptionsDropped&&
+             r.premisesReported&&r.environmentInForce==large.environmentInForce&&
+             r.environmentDropped==large.environmentDropped&&
              !r.completionIndependent&&r.elaborationSeconds==.125,"large receipt fields corrupted");
         r=isolate([&](){return large;},1);
         need(r.verdict==Verdict::Proved&&r.assumptionsDropped==large.assumptionsDropped,"large finite receipt failed");
@@ -156,6 +165,9 @@ int main() {
         bad(frame(static_cast<std::int32_t>(Verdict::ProvedWithBound),100,0,0,0,1,wideBound)+"short"); // truncated detail
         bad(frame(0,0,1)); // truncated force list
         bad(frame(0,0,0,1)); // truncated dropped list
+        bad(frame(0,0,0,0,0,1,0,2)); // invalid premise status
+        bad(frame(0,0,0,0,0,1,0,1,1)); // truncated environment in-force list
+        bad(frame(0,0,0,0,0,1,0,1,0,1)); // truncated environment dropped list
         auto truncatedName=frame(0,0,1);std::uint32_t length=32;put(truncatedName,length);truncatedName+="short";bad(truncatedName);
         bad(frame()+"trailing");bad(frame(-1));bad(frame(42));bad(frame(0,0,0,0,-1));
         bad(frame(0,0,0,0,std::numeric_limits<double>::quiet_NaN()));bad(frame(0,0,0,0,0,2));

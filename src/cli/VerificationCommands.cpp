@@ -191,6 +191,7 @@ int runProve(const Invocation& invocation) {
 // once against the whole design and once against each child it reaches.
 int runEvaluate(const Invocation& invocation) {
     veval::evaluate::EvaluateOptions options;
+    options.environmentProfile = environmentProfile(invocation);
     options.design = invocation.options;
     options.prove.bound = invocation.bound;
     options.prove.engine = invocation.engine;

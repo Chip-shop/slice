@@ -31,6 +31,34 @@ double since(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
 }
 
+void recordProof(Work& work, const prove::ProofResult& result) {
+    work.premisesReported = false;
+    work.verdict = result.verdict;
+    work.detail = result.detail;
+    work.bound = result.bound;
+    work.assumptionsInForce = result.assumptionsInForce;
+    work.assumptionsDropped = result.assumptionsDropped;
+    work.environmentInForce = result.environmentInForce;
+    work.environmentDropped = result.environmentDropped;
+    work.premisesReported = true;
+}
+
+void recordPremises(Attempt& attempt, const IsolatedResult& result) {
+    attempt.premisesReported = result.premisesReported;
+    attempt.assumptionsInForce = result.assumptionsInForce;
+    attempt.assumptionsDropped = result.assumptionsDropped;
+    attempt.environmentInForce = result.environmentInForce;
+    attempt.environmentDropped = result.environmentDropped;
+}
+
+// This classification needs only the already built monitor. Do it before
+// resource admission, so an unsupported question never becomes a solver loss.
+void unsupportedAttempt(Attempt& attempt, const std::string& detail) {
+    attempt.attempted = true;
+    attempt.verdict = prove::Verdict::Unsupported;
+    attempt.detail = detail;
+}
+
 // Decide `monitor' against a fresh elaboration of `options', in a child
 // process.
 //
@@ -45,6 +73,14 @@ Attempt decide(const frontend::ElaborateOptions& options,
                const prove::Environment& environment,
                const prove::ProveOptions& proveOptions, double timeoutSeconds,
                long memoryLimitKb) {
+    Attempt attempt;
+    for (const auto& premise : assumptions) attempt.assumptionsRequested.push_back(premise.property);
+    attempt.environmentRequested = environment.shown;
+    attempt.environmentRejected = environment.rejected;
+    if (!monitor.isSafetyOnly()) {
+        unsupportedAttempt(attempt, prove::livenessRefusalDetail());
+        return attempt;
+    }
     auto isolated = isolate(
         [&]() -> Work {
             Work work;
@@ -53,9 +89,7 @@ Attempt decide(const frontend::ElaborateOptions& options,
                 auto design = frontend::ElaboratedDesign::elaborate(options);
                 work.elaborationSeconds = since(started);
                 auto result = prove::prove(design, monitor, proveOptions, assumptions, environment);
-                work.verdict = result.verdict;
-                work.detail = result.detail;
-                work.bound = result.bound;
+                recordProof(work, result);
             } catch (const std::exception& error) {
                 work.verdict = prove::Verdict::Error;
                 work.detail = error.what();
@@ -64,7 +98,6 @@ Attempt decide(const frontend::ElaborateOptions& options,
         },
         timeoutSeconds, memoryLimitKb);
 
-    Attempt attempt;
     attempt.attempted = true;
     attempt.verdict = isolated.verdict;
     attempt.bound = isolated.bound;
@@ -72,8 +105,7 @@ Attempt decide(const frontend::ElaborateOptions& options,
     attempt.seconds = isolated.seconds;
     attempt.elaborationSeconds = isolated.elaborationSeconds;
     attempt.peakRssKb = isolated.peakRssKb;
-    for (const auto& premise : assumptions) attempt.assumptionsRequested.push_back(premise.property);
-    attempt.environmentRequested = environment.shown;
+    recordPremises(attempt, isolated);
     return attempt;
 }
 
@@ -168,15 +200,39 @@ void writeAttempt(std::ostream& out, const char* name, const Attempt& a) {
     };
     list("assumptions_requested", a.assumptionsRequested);
     list("environment_requested", a.environmentRequested);
+    list("environment_rejected", a.environmentRejected);
+    out << ", \"premises_reported\": " << (a.premisesReported ? "true" : "false");
+    auto actual = [&](const char* key, const std::vector<std::string>& values) {
+        if (a.premisesReported) list(key, values);
+        else out << ", \"" << key << "\": null";
+    };
+    actual("assumptions_in_force", a.assumptionsInForce);
+    actual("assumptions_dropped", a.assumptionsDropped);
+    actual("environment_in_force", a.environmentInForce);
+    actual("environment_dropped", a.environmentDropped);
     out << "}";
 }
 
 void writePremises(std::ostream& out, const Attempt& attempt) {
-    if (attempt.assumptionsRequested.empty() && attempt.environmentRequested.empty()) return;
     out << "  [query premises:";
     for (const auto& name : attempt.assumptionsRequested) out << " " << name << ';';
     for (const auto& fact : attempt.environmentRequested) out << " " << fact << ';';
     out << ']';
+    auto list = [&](const char* name, const std::vector<std::string>& values) {
+        if (values.empty()) return;
+        out << " [" << name << ':';
+        for (const auto& value : values) out << ' ' << value << ';';
+        out << ']';
+    };
+    list("environment rejected before submission", attempt.environmentRejected);
+    if (!attempt.premisesReported) out << " [backend premises: not reported]";
+    else {
+        out << " [backend premises: reported]";
+        list("assumptions in force", attempt.assumptionsInForce);
+        list("assumptions dropped", attempt.assumptionsDropped);
+        list("environment in force", attempt.environmentInForce);
+        list("environment dropped", attempt.environmentDropped);
+    }
 }
 
 }  // namespace
@@ -261,7 +317,8 @@ Evaluation evaluate(const EvaluateOptions& options) {
         std::vector<automaton::Monitor> sourceAssumptions;
         for (const auto& source : boundary)
             if (source.property != monitor.property &&
-                transport::admitLanding(source, transport::LandingUse::Assumption))
+                transport::admitLanding(source, transport::LandingUse::Assumption) &&
+                options.environmentProfile.usesAssumption(source.instance, source.property))
                 sourceAssumptions.push_back(source.monitor);
         const auto original = sourceBoundary(monitor, *parent);
         if (!options.skipMonolithic && transport::admitLanding(original, transport::LandingUse::Obligation))
@@ -306,13 +363,28 @@ Evaluation evaluate(const EvaluateOptions& options) {
                 if (other.instance != transport.instance || other.property == transport.property) continue;
                 if (!transport::admitLanding(other, options.entailment ? transport::LandingUse::SelfAssumption
                                                                        : transport::LandingUse::Assumption)) continue;
+                if (!options.environmentProfile.usesAssumption(other.instance, other.property)) continue;
                 premises.push_back(&other);
                 landed.transported.assumptionsRequested.push_back(other.property);
             }
             const auto context = environments.find(transport.instance);
-            if (context != environments.end())
-                for (const auto& premise : context->second.premises)
-                    landed.transported.environmentRequested.push_back(premise.shown);
+            if (context != environments.end()) {
+                // Eligibility depends on the source instance prefix, not on
+                // the new harness name. Run the same re-rooting gate here so
+                // requested conditions remain available even if the worker
+                // times out. Actual installation comes only from its receipt.
+                const auto prepared = prove::forChild(context->second, transport.instance, transport.instance);
+                landed.transported.environmentRequested = prepared.shown;
+                landed.transported.environmentRejected = prepared.rejected;
+            }
+
+            if (!transport.monitor.isSafetyOnly() || (options.entailment && premises.empty())) {
+                unsupportedAttempt(landed.transported, !transport.monitor.isSafetyOnly()
+                    ? prove::livenessRefusalDetail()
+                    : "no self-contained property at this module to assume; the entailment question is not posed here");
+                row.landed.push_back(std::move(landed));
+                continue;
+            }
 
             // Not `top = transport.module': that elaborates the module
             // with its DEFAULT parameters, which is usually a different
@@ -409,9 +481,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
 
                         auto result = prove::prove(child, rerooted,
                                                    options.prove, given, environment);
-                        work.verdict = result.verdict;
-                        work.detail = result.detail;
-                        work.bound = result.bound;
+                        recordProof(work, result);
 
                         // A refutation whose counterexample runs to the very
                         // end of the bound may be an artefact of the bound.
@@ -452,6 +522,15 @@ Evaluation evaluate(const EvaluateOptions& options) {
                             // triggers this dearer than the check itself.
                             wider.bound = options.prove.bound + 5;
 
+                            // The final answer will belong to the retry. If
+                            // it fails before returning, the first attempt's
+                            // receipt cannot describe that unfinished query.
+                            work.premisesReported = false;
+                            work.assumptionsInForce.clear();
+                            work.assumptionsDropped.clear();
+                            work.environmentInForce.clear();
+                            work.environmentDropped.clear();
+
                             auto again =
                                 frontend::ElaboratedDesign::elaborate(
                                     built.options);
@@ -466,6 +545,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
 
                             auto retry = prove::prove(again, againRerooted,
                                                       wider, againGiven, environment);
+                            recordProof(work, retry);
                             if (retry.verdict == prove::Verdict::Refuted &&
                                 retry.counterexampleAt >=
                                     static_cast<long>(wider.bound)) {
@@ -522,6 +602,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
             landed.transported.verdict = isolated.verdict;
             landed.transported.detail = isolated.detail;
             landed.transported.bound = isolated.bound;
+            recordPremises(landed.transported, isolated);
 
             // An allocation failure under the cap surfaces as whatever the
             // frontend or engine said when malloc failed -- "did not

@@ -504,6 +504,8 @@ Environment forChild(const InstanceEnvironment& instanceEnvironment,
     const auto instancePrefix = instance + '.';
 
     for (const auto& premise : instanceEnvironment.premises) {
+        const auto shown = (premise.when == Premise::When::Initial ? "initial: "
+                                                                 : "always:  ") + premise.shown;
         // The same rename transport::rerootToChild performs on a monitor:
         // `top.u_c1.port' is `<childTop>.port' in the child's own
         // elaboration. A premise mentioning anything outside the instance is
@@ -534,7 +536,10 @@ Environment forChild(const InstanceEnvironment& instanceEnvironment,
             for (const auto& op : expr.operands()) gather(op);
         };
         gather(premise.constraint);
-        if (outside) continue;
+        if (outside) {
+            environment.rejected.push_back(shown);
+            continue;
+        }
 
         auto constraint = premise.constraint;
         replace_expr(map, constraint);
@@ -544,10 +549,9 @@ Environment forChild(const InstanceEnvironment& instanceEnvironment,
         // Only now, past the two ways a premise can fail to be fed. What a
         // counterexample header lists has to be what the engine actually
         // stood on.
-        environment.shown.push_back(
-            (premise.when == Premise::When::Initial ? "initial: "
-                                                    : "always:  ") +
-            premise.shown);
+        environment.shown.push_back(shown);
+        (premise.when == Premise::When::Initial ? environment.initialNames
+                                               : environment.alwaysNames).push_back(shown);
     }
 
     return environment;

@@ -61,6 +61,9 @@ detail::WriteStatus detail::writeResult(int fd, const Work& work) {
     const auto taintLength = static_cast<std::uint32_t>(work.completionTaint.size());
     const auto inForce = static_cast<std::uint32_t>(work.assumptionsInForce.size());
     const auto dropped = static_cast<std::uint32_t>(work.assumptionsDropped.size());
+    const auto reported = static_cast<std::int32_t>(work.premisesReported);
+    const auto environmentInForce = static_cast<std::uint32_t>(work.environmentInForce.size());
+    const auto environmentDropped = static_cast<std::uint32_t>(work.environmentDropped.size());
     const std::uint64_t bound = work.bound;
     // Preflight and writing use the same fields, with no struct padding or
     // separately maintained header size. A new field is counted when written.
@@ -73,6 +76,9 @@ detail::WriteStatus detail::writeResult(int fd, const Work& work) {
         {&taintLength, sizeof taintLength},
         {&inForce, sizeof inForce},
         {&dropped, sizeof dropped},
+        {&reported, sizeof reported},
+        {&environmentInForce, sizeof environmentInForce},
+        {&environmentDropped, sizeof environmentDropped},
     };
     std::size_t bytes = 0;
     auto fits = [&](std::size_t size) {
@@ -81,11 +87,12 @@ detail::WriteStatus detail::writeResult(int fd, const Work& work) {
         return true;
     };
     for (const auto& field : header) if (!fits(field.size)) return WriteStatus::Oversized;
-    if (!fits(work.detail.size()) || !fits(work.completionTaint.size()) ||
-        work.assumptionsInForce.size() > std::numeric_limits<std::uint32_t>::max() ||
-        work.assumptionsDropped.size() > std::numeric_limits<std::uint32_t>::max()) return WriteStatus::Oversized;
-    for (const auto* names : {&work.assumptionsInForce, &work.assumptionsDropped})
+    if (!fits(work.detail.size()) || !fits(work.completionTaint.size())) return WriteStatus::Oversized;
+    for (const auto* names : {&work.assumptionsInForce, &work.assumptionsDropped,
+                             &work.environmentInForce, &work.environmentDropped}) {
+        if (names->size() > std::numeric_limits<std::uint32_t>::max()) return WriteStatus::Oversized;
         for (const auto& name : *names) if (!fits(sizeof(std::uint32_t)) || !fits(name.size())) return WriteStatus::Oversized;
+    }
     auto writeAll = [fd](const void* data, std::size_t size) {
         const char* p = static_cast<const char*>(data);
         while (size) {
@@ -99,7 +106,8 @@ detail::WriteStatus detail::writeResult(int fd, const Work& work) {
     for (const auto& field : header) if (!writeAll(field.data, field.size)) return WriteStatus::Failed;
     if (!writeAll(work.detail.data(), work.detail.size()) ||
         !writeAll(work.completionTaint.data(), work.completionTaint.size())) return WriteStatus::Failed;
-    for (const auto* names : {&work.assumptionsInForce, &work.assumptionsDropped})
+    for (const auto* names : {&work.assumptionsInForce, &work.assumptionsDropped,
+                             &work.environmentInForce, &work.environmentDropped})
         for (const auto& name : *names) {
             const auto size = static_cast<std::uint32_t>(name.size());
             if (!writeAll(&size, sizeof size) || !writeAll(name.data(), name.size())) return WriteStatus::Failed;
@@ -114,16 +122,19 @@ bool decode(const std::string& payload, Work& answer) {
         if (size > payload.size() - pos) return false;
         std::memcpy(into, payload.data() + pos, size); pos += size; return true;
     };
-    std::int32_t verdict, independent;
+    std::int32_t verdict, independent, reported;
     double elapsed;
     std::uint64_t bound;
-    std::uint32_t length, taint, inForce, dropped;
+    std::uint32_t length, taint, inForce, dropped, environmentInForce, environmentDropped;
     if (!take(&verdict, sizeof verdict) || !take(&elapsed, sizeof elapsed) || !take(&bound, sizeof bound) ||
         !take(&independent, sizeof independent) || !take(&length, sizeof length) ||
-        !take(&taint, sizeof taint) || !take(&inForce, sizeof inForce) || !take(&dropped, sizeof dropped)) return false;
+        !take(&taint, sizeof taint) || !take(&inForce, sizeof inForce) || !take(&dropped, sizeof dropped) ||
+        !take(&reported, sizeof reported) || !take(&environmentInForce, sizeof environmentInForce) ||
+        !take(&environmentDropped, sizeof environmentDropped)) return false;
     if (verdict < static_cast<std::int32_t>(prove::Verdict::Proved) ||
         verdict > static_cast<std::int32_t>(prove::Verdict::Error) ||
-        (independent != 0 && independent != 1) || !std::isfinite(elapsed) || elapsed < 0) return false;
+        (independent != 0 && independent != 1) || (reported != 0 && reported != 1) ||
+        !std::isfinite(elapsed) || elapsed < 0) return false;
     auto text = [&](std::uint32_t size, std::string& into) {
         if (size > payload.size() - pos) return false;
         into.assign(payload, pos, size); pos += size; return true;
@@ -138,12 +149,15 @@ bool decode(const std::string& payload, Work& answer) {
         }
         return true;
     };
-    if (!names(inForce, answer.assumptionsInForce) || !names(dropped, answer.assumptionsDropped) || pos != payload.size()) return false;
+    if (!names(inForce, answer.assumptionsInForce) || !names(dropped, answer.assumptionsDropped) ||
+        !names(environmentInForce, answer.environmentInForce) ||
+        !names(environmentDropped, answer.environmentDropped) || pos != payload.size()) return false;
     // Commit the verdict only after the complete, exact frame is validated.
     answer.verdict = static_cast<prove::Verdict>(verdict);
     answer.elaborationSeconds = elapsed;
     answer.bound = bound;
     answer.completionIndependent = independent != 0;
+    answer.premisesReported = reported != 0;
     return true;
 }
 } // namespace
@@ -296,6 +310,9 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
     result.completionTaint = std::move(answer.completionTaint);
     result.assumptionsInForce = std::move(answer.assumptionsInForce);
     result.assumptionsDropped = std::move(answer.assumptionsDropped);
+    result.premisesReported = answer.premisesReported;
+    result.environmentInForce = std::move(answer.environmentInForce);
+    result.environmentDropped = std::move(answer.environmentDropped);
     return result;
 }
 } // namespace evaluate

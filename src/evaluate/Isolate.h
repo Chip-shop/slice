@@ -47,6 +47,9 @@ struct IsolatedResult {
     std::string completionTaint;
     std::vector<std::string> assumptionsInForce;
     std::vector<std::string> assumptionsDropped;
+    bool premisesReported = false;
+    std::vector<std::string> environmentInForce;
+    std::vector<std::string> environmentDropped;
 };
 
 // What the child computes. It reports elaboration time separately because
@@ -62,6 +65,9 @@ struct Work {
     std::string completionTaint;
     std::vector<std::string> assumptionsInForce;
     std::vector<std::string> assumptionsDropped;
+    bool premisesReported = false;
+    std::vector<std::string> environmentInForce;
+    std::vector<std::string> environmentDropped;
 };
 
 // Run `work' in a forked child, killing it after `timeoutSeconds' (zero means

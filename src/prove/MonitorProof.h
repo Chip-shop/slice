@@ -143,6 +143,9 @@ struct ProofResult {
     // minimises authored/transported environment assumptions.
     std::vector<std::string> assumptionsInForce;
     std::vector<std::string> assumptionsDropped;
+    // Derived conditions stay separate from the named assumptions used by N7.
+    std::vector<std::string> environmentInForce;
+    std::vector<std::string> environmentDropped;
 };
 
 // The premises an attempt stands on, as expressions over THIS design's own
@@ -173,6 +176,12 @@ struct Environment {
     // Display only: the order is the order the premises were derived, which
     // is not index-aligned with either list above.
     std::vector<std::string> shown;
+    // Names aligned with the two expression lists, for installation/audit
+    // receipts. Hand-built environments may omit names; prove prints those
+    // expressions instead. Re-rooting refusals never enter the backend.
+    std::vector<std::string> initialNames;
+    std::vector<std::string> alwaysNames;
+    std::vector<std::string> rejected;
 
     bool empty() const { return initial.empty() && always.empty(); }
     std::size_t size() const { return initial.size() + always.size(); }
