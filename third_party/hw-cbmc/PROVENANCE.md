@@ -124,3 +124,15 @@ width. The fix is carried from isolated commit 0595eab; the CMake
 `coral_cast_print` regression checks the original two lanes and direct selects.
 No RTL or source specification is changed. Rebuild the Verilog archive before
 linking consumers; the evaluation's frozen archive is not modified in place.
+
+## Local patch 0030: completed `within` windows
+
+`0030-within-completed-window.patch` fixes `trans-word-level/sequence.cpp`.
+An inner match pending beyond the BMC bound cannot fit inside an outer match
+that already ends within that bound. It must not make that completed interval
+pending. A pending outer match still propagates, preserving upstream issue
+1763. The unchanged `sequence_ops.sv` corpus previously refuted `bad_within`
+only at bound 3 despite its outer interval ending at tick 2; it now refutes at
+bound 2. `sequence_boundary` checks the match representation, and
+`sva_crosscheck` checks the actual EBMC and transported-monitor verdicts.
+Rebuild the trans-word-level archive and EBMC before linking veval.

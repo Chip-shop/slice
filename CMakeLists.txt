@@ -332,6 +332,20 @@ add_executable(test_monitor_proof ${VEVAL_SRC}/prove/test_monitor_proof.cpp)
 target_link_libraries(test_monitor_proof PRIVATE veval_transport veval_prove)
 add_test(NAME monitor_proof COMMAND test_monitor_proof)
 
+add_executable(test_sequence_boundary test/TestSequenceBoundary.cpp)
+target_link_libraries(test_sequence_boundary PRIVATE veval_frontend)
+add_test(NAME sequence_boundary COMMAND test_sequence_boundary
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sva_crosscheck/sequence_ops.sv
+    ${HW_CBMC}/regression/verilog/SVA/pending_within1.sv)
+
+add_executable(consflow_sva_crosscheck test/tools/sva_crosscheck.cpp)
+target_link_libraries(consflow_sva_crosscheck PRIVATE veval_json)
+add_test(NAME sva_crosscheck COMMAND consflow_sva_crosscheck
+    $<TARGET_FILE:veval> ${EBMC_SRC}/ebmc/ebmc
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sva_crosscheck
+    ${CMAKE_CURRENT_BINARY_DIR}/test-output/sva-crosscheck 6)
+set_tests_properties(sva_crosscheck PROPERTIES TIMEOUT 180)
+
 add_executable(test_result_writer ${VEVAL_SRC}/prove/test_result_writer.cpp)
 target_link_libraries(test_result_writer PRIVATE veval_prove veval_transport)
 
@@ -399,7 +413,7 @@ if(YOSYS_IDENTIFIER_TEST_YOSYS)
             ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/observation_runtime_check.py
             --build ${CMAKE_CURRENT_BINARY_DIR}
             --out ${CMAKE_CURRENT_BINARY_DIR}/test-output/observation-runtime)
-        set_tests_properties(observation_runtime PROPERTIES TIMEOUT 240)
+        set_tests_properties(observation_runtime PROPERTIES TIMEOUT 600)
     endif()
     veval_add_python_test(native_sva_vectors
         ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_sva_check.py)

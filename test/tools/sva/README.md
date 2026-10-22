@@ -19,8 +19,8 @@ scripts/sva_coverage.sh              # rebuild the table
 
 Converting is also not the whole question. A construct that becomes a monitor
 still has to survive being lowered onto a child, being read by the backends,
-and meaning what it said. `scripts/sva_support_table.py` runs all five stages
-and both shell entries above call it; the two of them used to point at
+and meaning what it said. `scripts/sva_support_table.py` is the historical
+five-stage support report; its old shell entries used to point at
 `benchmark/sva` and `benchmark/sva_crosscheck`, which have never existed in
 this tree, so they could only ever report an empty run.
 
@@ -34,6 +34,36 @@ hand:
 ```sh
 scripts/sva_crosscheck.sh
 ```
+
+This entry now runs the C++ `consflow_sva_crosscheck` checker (also the
+`sva_crosscheck` CTest). It reads both unchanged hand-annotated corpora, checks
+every property's verdict at every bound from 0 to 6, and exits nonzero for a
+disagreement, missing result or failed command. `--bound` accepts 3 through 20;
+`--out` chooses an evidence directory. The default is `experiment/sva-crosscheck`;
+an existing nonempty directory gets a fresh run subdirectory. Each run retains
+the commands, raw results and `crosscheck.json`.
+
+The JSON separates the corpus's `hand_completion_tick` from each engine's
+`first_refuting_bound`. For `bad_within`, the outer sequence completes at tick
+2. EBMC's word-level encoding must refute at bound 2; pending inner matches
+that cannot fit the completed outer window previously delayed this until 3.
+The automaton rejects at bound 1: the length-two inner sequence can start only
+at ticks 0 or 1, and `never` is false at both. No continuation can make that
+prefix match. At bound 0 a continuation is still possible for the monitor,
+whose alphabet does not know that `never` is a constant in the design. This
+follows Spot's [weak-closure definition, section 2.6.1](https://spot.lre.epita.fr/tl.pdf).
+The checker records this explicit corpus timing contract, checks every bound
+on both sides, and leaves the original hand annotation and properties intact.
+The C++ `sequence_boundary` test additionally preserves genuinely pending
+outer matches using upstream `pending_within1.sv` (issue 1763).
+
+The historical Python support table's `5-tick` comparison and the corresponding
+section J of `sva_support_check.py` predate this distinction. They are retained
+for old report reproduction, not used as the current timing regression. In
+particular, that section expects the old three-way discrepancy and should not
+be interpreted as acceptance of the repaired encoder. The native entry above
+is the maintained semantics crosscheck; the broader support report still
+covers its other stages.
 
 | file | family |
 |---|---|

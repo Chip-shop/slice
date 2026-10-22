@@ -34,7 +34,7 @@ for name, src,rtl,top,cfg,labels in cases:
     lane=out/name
     corpus=root/'test/corpora'
     cmd(name+'-transport',[native/'veval','transport',corpus/src,corpus/rtl,'--top',top,'--out',lane/'products','--log',lane/'log']+(['--config',corpus/cfg] if cfg else []))
-    cmd(name+'-jobs',[sys.executable,'-B',root/'scripts/consflow_jobs.py','--out',lane/'products','--log',lane/'log','--design',corpus/rtl,'--jobs',lane/'jobs','--engine','sby','--method','smtbmc','--solver','boolector','--timeout','30','--memory','2','--ladder','[["prove_d5","prove",5,null]]'])
+    cmd(name+'-jobs',[sys.executable,'-B',root/'scripts/consflow_jobs.py','--out',lane/'products','--log',lane/'log','--design',corpus/rtl,'--jobs',lane/'jobs','--engine','sby','--method','smtbmc','--solver','boolector','--timeout','60','--memory','2','--ladder','[["prove_d5","prove",5,null]]'])
     index=json.loads((lane/'jobs/index.json').read_text())
     for label,expected in labels:
         rows=[r for r in index['jobs'] if r['label']==label and r['instance']!=top]

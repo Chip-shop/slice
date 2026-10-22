@@ -1,34 +1,25 @@
 #!/bin/sh
-# Do two independent implementations agree on a hand-checked answer?
-#
-# A thin entry: it points at the real corpus and calls the table.  Stage 5 of
-# `scripts/sva_support_table.py' is this question, and it does the comparison
-# properly:
-#
-#   * ebmc's status words are read with the grammar in
-#     scripts/engines/verdict.py -- `PROVED up to bound N' is bounded-clean
-#     at N, `REFUTED' is refuted;
-#   * `veval prove' is read exactly: `bounded-clean (bound N)' (older logs:
-#     `proved-with-bound (bound N)') is bounded-clean at N.
-#
-# The old script matched `.*proved.*', which folded `proved-with-bound' into
-# "holds", and counted `none == none' as agreement -- so two runs that had
-# produced nothing agreed.  Neither is done here.
-#
-# The corpus is test/tools/sva_crosscheck.  It used to say
-# benchmark/sva_crosscheck, which has never existed in this tree.
-
+# Native crosscheck: verdicts and first-refuting bounds have separate fields.
+# The historical support-table report conflates first-refuting bounds with
+# assertion completion ticks. It is not the regression oracle for this entry.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-corpus=$root/test/tools/sva_crosscheck
-out=${OUT:-$root/docs/report/evidence/generation-baseline/crosscheck}
+build=${CONSFLOW_BUILD_DIR:-$root/build}
+out=${OUT:-$root/experiment/sva-crosscheck}
 bound=${BOUND:-6}
-
-if [ ! -d "$corpus" ]; then
-    echo "no corpus at $corpus" >&2
-    exit 1
-fi
-
-exec python3 "$root/scripts/sva_support_table.py" --out "$out" \
-     --only crosscheck --bound "$bound" "$@"
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --out|--bound)
+            [ "$#" -ge 2 ] || { echo "missing value for $1" >&2; exit 2; }
+            case "$1" in --out) out=$2 ;; --bound) bound=$2 ;; esac
+            shift 2 ;;
+        --help|-h)
+            echo "usage: sva_crosscheck.sh [--out DIR] [--bound 3..20]"
+            exit 0 ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+exec "$build/consflow_sva_crosscheck" "${VEVAL:-$build/veval}" \
+    "${EBMC:-$root/third_party/hw-cbmc/src/ebmc/ebmc}" \
+    "$root/test/tools/sva_crosscheck" "$out" "$bound"
