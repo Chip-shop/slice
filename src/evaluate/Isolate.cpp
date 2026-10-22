@@ -4,6 +4,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <charconv>
 #include <cmath>
 #include <csignal>
 #include <cstdint>
@@ -26,6 +27,30 @@ using Clock = std::chrono::steady_clock;
 constexpr std::size_t maxPayload = 64u * 1024u * 1024u;
 double since(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+// RLIMIT_AS only refuses NEW mappings. A child can otherwise run entirely
+// inside the parent's inherited allocator arenas while already over its cap.
+// Inspect before lowering the limit, so even a tiny cap can return a receipt.
+std::string inheritedAddressSpaceRefusal(rlim_t bytes) {
+    const auto pageSize = ::sysconf(_SC_PAGESIZE);
+    const int fd = ::open("/proc/self/statm", O_RDONLY | O_CLOEXEC);
+    if (fd < 0 || pageSize <= 0) {
+        if (fd >= 0) ::close(fd);
+        return "cannot inspect inherited address space for RLIMIT_AS";
+    }
+    char buffer[128];
+    ssize_t count;
+    do { count = ::read(fd, buffer, sizeof buffer); } while (count < 0 && errno == EINTR);
+    ::close(fd);
+    unsigned long long pages = 0;
+    if (count <= 0) return "cannot read inherited address space for RLIMIT_AS";
+    const auto parsed = std::from_chars(buffer, buffer + count, pages);
+    if (parsed.ec != std::errc{} || parsed.ptr == buffer + count || *parsed.ptr != ' ')
+        return "cannot parse inherited address space for RLIMIT_AS";
+    if (pages > bytes / static_cast<rlim_t>(pageSize))
+        return "out of memory budget: inherited address space already exceeds RLIMIT_AS cap";
+    return {};
 }
 } // namespace
 
@@ -168,7 +193,10 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
                 } else {
                     const rlim_t bytes = static_cast<rlim_t>(memoryLimitKb) * 1024u;
                     const rlimit cap{bytes, bytes};
-                    if (::setrlimit(RLIMIT_AS, &cap) != 0) {
+                    computed.detail = inheritedAddressSpaceRefusal(bytes);
+                    if (!computed.detail.empty()) {
+                        limited = false;
+                    } else if (::setrlimit(RLIMIT_AS, &cap) != 0) {
                         limited = false; computed.detail = std::string("RLIMIT_AS: ") + std::strerror(errno);
                     }
                 }

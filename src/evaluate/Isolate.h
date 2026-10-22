@@ -81,6 +81,8 @@ struct Work {
 // With the cap, exhaustion becomes a deterministic verdict at a stated
 // budget: allocation fails, the engine's bad_alloc is caught, and the row
 // says so.
+// If inherited mappings already exceed the cap, work is refused before it
+// runs; allocator reuse cannot turn that exhausted budget into a verdict.
 IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
                        long memoryLimitKb = 0);
 

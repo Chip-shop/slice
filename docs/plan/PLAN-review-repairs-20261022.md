@@ -64,3 +64,16 @@ reset-only self premise; the test now pins the existing clock/reset convention.
 M5 validation: `m5-present/` passes 31 checks in 1.00 s; `m5-missing/` reports
 Skipped in 0.03 s (return 77); `m5-broken/` fails in 0.05 s with an executable
 but failing runtime. These outcomes are expected and recorded separately.
+
+Full-regression follow-up: the first `full-make-test/` passed all 39 CTests
+(205.33 s), then product_check reported 884/887. Its three tiny-memory-cap
+checks exposed inherited allocator reuse after the new SAT query: RLIMIT_AS
+blocks new mappings, but previously allowed an already over-budget child to
+reuse existing arenas and return a verdict. Isolate now checks inherited
+virtual size before work and refuses an exhausted cap with an explicit memory
+budget error. `inherited-memory-tests/` passes isolate and landing_admission;
+`inherited-memory-control/` linked with the old isolate fails the new arena
+reuse test. The unchanged product suite passes 887/887 in
+`inherited-memory-product/`. This regression fix is part of engineering
+closeout; the full entry is being rerun. No Python test or expected verdict
+was changed.

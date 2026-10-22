@@ -168,6 +168,12 @@ int main() {
             need(refused,"allocation escaped RLIMIT_AS");return proved("address space limit applied");
         },1,96u*1024u);
         need(r.verdict==Verdict::Proved&&r.detail=="address space limit applied","memory cap regression");
+        // Reusing inherited arenas needs no new mapping: setrlimit alone
+        // would let this work return a verdict despite an exhausted budget.
+        std::string inheritedArena(4u*1024u*1024u, 'x');
+        r=isolate([&](){inheritedArena[0]='y';return proved("reused arena");},1,1);
+        need(r.verdict==Verdict::Error && r.detail.find("inherited address space")!=std::string::npos &&
+             r.detail.find("out of memory")!=std::string::npos,"inherited mappings escaped the memory budget");
         r=isolate([](){return proved("must not run");},1,LONG_MAX);
         need(r.verdict==Verdict::Error&&r.detail.find("RLIMIT_AS")!=std::string::npos,"invalid memory cap ignored");
         r=isolate([](){return proved();},-1);
