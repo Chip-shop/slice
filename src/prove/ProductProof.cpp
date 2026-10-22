@@ -2,6 +2,7 @@
 #include "ProductProof.h"
 
 #include "Environment.h"
+#include "../transport/Landing.h"
 #include "../qualify/Json.h"
 
 #include "../evaluate/Isolate.h"
@@ -314,6 +315,9 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
             continue;
         }
 
+        const auto obligation = transport::admitLanding(transport, transport::LandingUse::Obligation);
+        if (!obligation) continue;
+
         // Neither is the design entire an obligation this tool takes on --
         // WHEN THE PROPERTY HAS SOMEWHERE ELSE TO LAND. The landing on the
         // wrapper's own child asks for the monolithic proof, the baseline
@@ -430,13 +434,12 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                         // assumption already refuses it, because granting it
                         // at every instant would hold the design in reset.
                         // It arrives below, as an initial-state premise.
-                        if (!veval::transport::usableAsAssumption(other))
-                            continue;
+                        const auto premise = transport::admitLanding(other, transport::LandingUse::Assumption);
+                        if (!premise) continue;
                         if (!useEnvironmentAssumption(options, other.instance,
                                                       other.property))
                             continue;
-                        given.push_back(
-                            veval::transport::rerootToChild(other, childScope));
+                        given.push_back(premise.forChild(childScope));
                         if (!withTrace.trace.path.empty())
                             withTrace.trace.assumptions.push_back(other.property);
                     }
@@ -453,8 +456,7 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                             : forChild(found->second, transport.instance,
                                        childScope);
 
-                    auto rerooted =
-                        veval::transport::rerootToChild(transport, childScope);
+                    auto rerooted = obligation.forChild(childScope);
                     auto result =
                         prove(child, rerooted, withTrace, given, premises);
 

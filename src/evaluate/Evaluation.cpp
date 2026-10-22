@@ -6,6 +6,7 @@
 #include "../prove/CompletionCone.h"
 #include "Isolate.h"
 #include "../transport/ConnectionMap.h"
+#include "../transport/Landing.h"
 
 #include <chrono>
 #include <cstdio>
@@ -178,11 +179,17 @@ Evaluation evaluate(const EvaluateOptions& options) {
         for (const auto& transport : transports) {
             if (transport.property != monitor.property) continue;
 
-            if (transport.result == transport::TransportResult::Blocked) {
-                row.blockedEdges++;
+            const auto landing = transport::admitLanding(transport, transport::LandingUse::Exact);
+            if (!landing) {
+                switch (landing.refusal()) {
+                    case transport::LandingRefusal::Blocked: ++row.blockedEdges; break;
+                    case transport::LandingRefusal::RoundTripFailed: ++row.roundTripFailed; break;
+                    case transport::LandingRefusal::MissingMonitor:
+                    case transport::LandingRefusal::Partial: ++row.incompleteLandings; break;
+                    default: break;
+                }
                 continue;
             }
-            if (!transport.placed) continue;
 
             if (transport.depth < options.minDepth) continue;
 
@@ -233,8 +240,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
                             return work;
                         }
 
-                        auto rerooted =
-                            transport::rerootToChild(transport, childScope);
+                        auto rerooted = landing.forChild(childScope);
 
                         // Everything that arrived at this same module as an
                         // assumption. A module cannot be expected to
@@ -247,15 +253,12 @@ Evaluation evaluate(const EvaluateOptions& options) {
                             // module-only specification -- everything a person
                             // handed this module and nothing else could have
                             // written -- rather than what arrived from above.
-                            if (options.entailment ? other.mentionsInput
-                                                   : !other.isAssumptionHere)
-                                continue;
                             if (other.instance != transport.instance) continue;
-                            if (other.result == transport::TransportResult::Blocked ||
-                                !other.placed)
-                                continue;
-                            given.push_back(
-                                transport::rerootToChild(other, childScope));
+                            const auto premise = transport::admitLanding(
+                                other, options.entailment ? transport::LandingUse::SelfAssumption
+                                                          : transport::LandingUse::Assumption);
+                            if (!premise) continue;
+                            given.push_back(premise.forChild(childScope));
                         }
 
                         // Nothing to assume means nothing was learned either
@@ -534,6 +537,12 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
         }
 
         blocked += row.blockedEdges;
+        if (row.roundTripFailed)
+            out << "  (" << row.roundTripFailed
+                << " landing(s) withheld: round trip failed)\n";
+        if (row.incompleteLandings)
+            out << "  (" << row.incompleteLandings
+                << " landing(s) withheld: incomplete transport)\n";
         if (row.landed.empty())
             out << "  (reached no child; " << row.blockedEdges
                 << " edge(s) blocked)\n";
@@ -579,7 +588,9 @@ void writeJson(const Evaluation& evaluation, std::ostream& out) {
 
         out << "  {\"property\": \"" << escape(row.property) << "\""
             << ", \"converted\": " << (row.converted ? "true" : "false")
-            << ", \"blocked_edges\": " << row.blockedEdges << ",\n ";
+            << ", \"blocked_edges\": " << row.blockedEdges
+            << ", \"round_trip_failed\": " << row.roundTripFailed
+            << ", \"incomplete_landings\": " << row.incompleteLandings << ",\n ";
         writeAttempt(out, "monolithic", row.monolithic);
         out << ",\n   \"properties\": [";
 

@@ -87,6 +87,11 @@ struct PropertyRow {
     // Edges the property could not cross, and why. Reported because a
     // decomposition that silently drops them would look excellent.
     std::size_t blockedEdges = 0;
+    // Landings that arrived whole but whose round trip failed: not attempted,
+    // because the transported sentence is not the author's (2026-10-22).
+    std::size_t roundTripFailed = 0;
+    // A partial arrival or a row with no monitor cannot prove the source.
+    std::size_t incompleteLandings = 0;
 };
 
 struct Evaluation {

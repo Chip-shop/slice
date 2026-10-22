@@ -429,7 +429,13 @@ void testProveFeedsBothAssumeSources() {
                                                parent.messageHandler());
     auto edges = veval::transport::connectionMap(parent.transitionSystem());
     auto aliases = veval::transport::signalAliases(parent.transitionSystem());
+    // This test exercises the split-placement method: the reader receives a
+    // direction-derived premise. Single-path placement leaves that property
+    // at its parent, and an unplaced copy must not be consumed as a premise.
+    const bool savedPlacement = veval::transport::singlePathPlacement;
+    veval::transport::singlePathPlacement = false;
     auto transports = veval::transport::transportAll(monitors, edges, aliases);
+    veval::transport::singlePathPlacement = savedPlacement;
 
     const veval::transport::Transport* obligation = nullptr;
     const veval::transport::Transport* authored = nullptr;   // source A

@@ -30,6 +30,7 @@ namespace generation = veval::profile;
 #include "transport/Discharge.h"
 #include "transport/SymbolicEval.h"
 #include "transport/ModuleSpec.h"
+#include "transport/Landing.h"
 #include "prove/Environment.h"
 #include "prove/MonitorProof.h"
 #include "prove/PremiseValidation.h"
@@ -126,7 +127,8 @@ void usage() {
            "                   subset: symeval, symeval_cone_cap,\n"
            "                   symeval_timeout, environment_profile, placement,\n"
            "                   and an [engine] table parsed but not yet applied).\n"
-           "  --placement single-path|split  transport: single-path (default) is\n"
+           "  --placement single-path|split  transport/prove/evaluate:\n"
+           "                   single-path (default) is\n"
            "                   the paper's rule, one chain per property ending at\n"
            "                   the parent when two children share its signals or\n"
            "                   the child only reads them; split keeps every\n"
@@ -1665,8 +1667,6 @@ int runTransport(const Invocation& invocation) {
     // not withhold it.
     auto blackboxes = veval::transport::blackboxInstances(
         design.transitionSystem(), edges);
-    // The placement switch, from the flag or the settings file (which wins).
-    veval::transport::singlePathPlacement = invocation.placement == "single-path";
     std::vector<veval::transport::StoppedAbove> stoppedAbove;
     auto transports = generation::timed("transport.initial", [&] {
         return veval::transport::transportAll(set, edges, aliases, attribution, blackboxes,
@@ -2358,34 +2358,25 @@ int runProve(const Invocation& invocation) {
     auto environment = veval::prove::environment(
         transports, edges, design.transitionSystem(), environmentNs);
 
-    std::size_t decided = 0, held = 0, assumed = 0;
+    std::size_t decided = 0, held = 0, assumed = 0, withheld = 0;
 
     for (const auto& transport : transports) {
-        if (transport.result == veval::transport::TransportResult::Blocked ||
-            !transport.placed)
-            continue;
-        // Not an obligation and not a landing: an environment fact, already
-        // turned into a premise. See prove/Environment.h.
-        if (transport.isResetContract) continue;
-
-
-        // An assumption is not an obligation. A module cannot be asked to
-        // establish something about signals it only receives, and asking
-        // anyway produces a refutation that says nothing about the module --
-        // it is the same property, assumed a few lines below, so proving it
-        // here would be proving what has just been granted.
         if (veval::transport::usableAsAssumption(transport)) {
             assumed++;
             continue;
         }
-
-        // AND A PART-ARRIVED LANDING IS NOT AN OBLIGATION EITHER (D6). Some
-        // of what the property observes did not carry, so a sentence stated
-        // here would name signals this module does not have -- the same test
-        // `tier1' applies to the product, applied to the attempt. Before D6
-        // such a record read `blocked' and the test above caught it.
-        if (transport.result != veval::transport::TransportResult::Full)
+        const auto obligation = veval::transport::admitLanding(
+            transport, veval::transport::LandingUse::Obligation);
+        if (!obligation) {
+            if (obligation.refusal() == veval::transport::LandingRefusal::RoundTripFailed) {
+                withheld++;
+                std::cout << transport.property << "  ->  " << transport.instance
+                          << " : " << transport.module
+                          << "   not attempted: " << toString(obligation.refusal())
+                          << " (the transported sentence does not recover the original)\n";
+            }
             continue;
+        }
 
         // The child, on its own. This is the claim being tested: that the
         // property can be discharged without the parent in the picture.
@@ -2417,8 +2408,7 @@ int runProve(const Invocation& invocation) {
                 continue;
             }
 
-            auto rerooted =
-                veval::transport::rerootToChild(transport, childScope);
+            auto rerooted = obligation.forChild(childScope);
 
             // Everything that arrived at THIS instance as an environment
             // constraint, spliced in alongside. Without it the module is
@@ -2441,11 +2431,12 @@ int runProve(const Invocation& invocation) {
             std::vector<veval::automaton::Monitor> given;
             for (const auto& other : transports) {
                 if (other.instance != transport.instance) continue;
-                if (!veval::transport::usableAsAssumption(other)) continue;
+                const auto premise = veval::transport::admitLanding(
+                    other, veval::transport::LandingUse::Assumption);
+                if (!premise) continue;
                 if (!profile.usesAssumption(other.instance, other.property))
                     continue;
-                given.push_back(
-                    veval::transport::rerootToChild(other, childScope));
+                given.push_back(premise.forChild(childScope));
             }
 
             auto found = environment.find(transport.instance);
@@ -2481,7 +2472,11 @@ int runProve(const Invocation& invocation) {
     std::cout << "\n" << held << " of " << decided
               << " decided properties hold; " << assumed
               << " landing(s) were environment constraints and were assumed "
-                 "rather than proved\n";
+                 "rather than proved"
+              << (withheld ? "; " + std::to_string(withheld) +
+                                 " landing(s) withheld: round trip failed"
+                           : std::string())
+              << "\n";
     return 0;
 }
 
@@ -2532,6 +2527,10 @@ int main(int argc, char** argv) {
             throw std::runtime_error(childError);
         auto invocation = parseArgs(argc, argv);
         applyConfig(invocation);
+        // Every verification entry applies the same merged placement policy.
+        if (invocation.command == "transport" || invocation.command == "prove" ||
+            invocation.command == "evaluate")
+            veval::transport::singlePathPlacement = invocation.placement == "single-path";
 
         if (!invocation.generationProfile.empty() && invocation.command != "transport")
             throw std::runtime_error("--generation-profile belongs to transport");

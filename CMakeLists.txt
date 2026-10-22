@@ -120,6 +120,7 @@ add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/Discharge.cpp
     ${VEVAL_SRC}/transport/SymbolicEval.cpp
     ${VEVAL_SRC}/transport/ModuleSpec.cpp
+    ${VEVAL_SRC}/transport/Landing.cpp
     ${VEVAL_SRC}/transport/PropertyTransport.cpp
     ${VEVAL_SRC}/transport/Reach.cpp
     ${VEVAL_SRC}/transport/ReachReport.cpp
@@ -293,6 +294,14 @@ add_executable(test_property_transport
 target_link_libraries(test_property_transport PRIVATE veval_transport)
 # Needs Spot's ltl2tgba on PATH to build a monitor at all.
 add_test(NAME property_transport COMMAND test_property_transport)
+
+add_executable(landing_admission_check test/tools/landing_admission_check.cpp)
+target_link_libraries(landing_admission_check PRIVATE veval_transport veval_json)
+add_dependencies(landing_admission_check veval)
+add_test(NAME landing_admission COMMAND landing_admission_check
+    $<TARGET_FILE:veval> ${CMAKE_CURRENT_SOURCE_DIR}/test/tools
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment)
+set_tests_properties(landing_admission PROPERTIES TIMEOUT 60)
 
 add_executable(test_free_dont_care
     ${VEVAL_SRC}/frontend/test_free_dont_care.cpp

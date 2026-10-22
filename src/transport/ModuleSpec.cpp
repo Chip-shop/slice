@@ -1,4 +1,5 @@
 #include "ModuleSpec.h"
+#include "Landing.h"
 #include "../util/AtomicOutput.h"
 
 #include "GraphExport.h"
@@ -827,7 +828,7 @@ exprt productExpression(exprt carried, exprt original) {
 // A pointer claims nothing; a Tier-1 property claims everything, and the two
 // must never be decided by the same test.
 bool tier1(const Transport& transport) {
-    return transport.placed && transport.result == TransportResult::Full && transport.roundTrips &&
+    return admitLanding(transport, LandingUse::Exact) &&
            transport.rebasePrintable &&
            transport.monitor.sourceProperty.is_not_nil() &&
            propertyText(transport.monitor.sourceProperty, nullptr).has_value();

@@ -64,6 +64,37 @@ gap is real and bounded; where it is not, elaborate a hand-written **abstract
 Verilog** stand-in that keeps the interface and the behaviour the property
 depends on, and record plainly that the proof was against an abstraction.
 
+## Verification boundaries
+
+[`transport/Landing.h`](src/transport/Landing.h) owns admission of transported
+obligations and assumptions. `prove`, `evaluate`, and the product proof path
+use this check before constructing a child monitor. `Full` describes signal
+coverage; admission also requires a built monitor, placement at that instance,
+and a round trip through the complete route to the original property.
+Initial-state contracts are never admitted as always-assumptions. A certified
+partial arrival can supply a weaker constraint, but cannot prove the full
+source assertion. Unplaced copies supply neither obligations nor assumptions.
+`--placement single-path|split` selects the same policy in `transport`,
+`prove`, and `evaluate`, including when supplied through the settings file.
+
+SVA export adds its printability checks to the same admission rule. Native
+monitor proofs can therefore use an exact monitor even when it has no
+printable SVA form. The `evaluate` report records refused attempts separately
+as `round_trip_failed` or `incomplete_landings`.
+
+Qualification applies source-history checks before resolving proof dependencies
+in [`qualify/ProofGraph.cpp`](src/qualify/ProofGraph.cpp). The final node state
+is the source of every eligibility decision; [`qualify/Ledger.cpp`](src/qualify/Ledger.cpp)
+only renders that state. Run failures revoke eligibility and root confirmation
+before rendering. The proof list, property summaries and database records
+therefore consume the same decisions.
+
+The C++ `landing_admission` CTest exercises these public verification entries
+on sourced unit corpora, including a rejected narrowing and a valid multi-cycle
+assumption. The `qualification` CTest checks dependency refusal, repeatable
+rendering, failure handling and database consistency. Both use the build's
+actual executable paths; `landing_admission` requires Spot's `ltl2tgba`.
+
 ## Building
 
 Needs a C++17 compiler, flex, bison, GNU make, curl and patch.

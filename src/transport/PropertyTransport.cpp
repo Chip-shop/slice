@@ -1332,38 +1332,6 @@ std::vector<std::string> stopReasons(const Transport& transport) {
     return named;
 }
 
-AssumeGrade assumeGrade(const Transport& transport) {
-    // The round trip is the only check there is that a transported sentence
-    // still says what it said at the boundary. Without it there is nothing to
-    // grade -- not the whole sentence, not a weaker one.
-    if (!transport.roundTrips) return AssumeGrade::Refused;
-
-    switch (transport.result) {
-        case TransportResult::Full:
-            return AssumeGrade::ClaimedSyntactic;
-        case TransportResult::Blocked:
-            return AssumeGrade::Refused;
-        case TransportResult::Partial:
-            break;
-    }
-
-    // THE LINE D6 DRAWS, and the reason widening `partial' does not widen
-    // what may be assumed.
-    //
-    // A slice binding carries some bits of the signal and the transport
-    // certifies the monitor over exactly those bits: what lands is a
-    // statement about this module's own port, weaker than the author's and
-    // implied by it. That is a sound constraint.
-    //
-    // A signal sigma has no entry for is not weaker, it is elsewhere. The
-    // atom cannot be dropped (that changes the sentence) and cannot be kept
-    // (it names something this module does not have). Refused -- and such a
-    // landing has no certified monitor either, so there would be nothing to
-    // grant even if the argument went the other way.
-    return transport.certified ? AssumeGrade::SoundAsConstraint
-                               : AssumeGrade::Refused;
-}
-
 // Clock and reset arrive at every module and are not what "context" means
 // here. Somebody writing a specification for one module in isolation uses
 // them freely -- they are in its port list and their meaning is not in
@@ -2040,26 +2008,6 @@ Transport transportDown(const automaton::Monitor& monitor,
                                  classes, cache, prepared);
 }
 
-
-bool usableAsAssumption(const Transport& transport) {
-    // A RESET CONTRACT IS NOT AN ALWAYS-ASSUMPTION. This function licenses
-    // splicing a monitor in and constraining it never to fail, i.e. `at every
-    // instant'; a reset contract says `at the initial instant', and granting
-    // it at every instant would hold the design in reset forever -- every
-    // held-in-reset property would then be vacuously true, which is precisely
-    // the failure ruling D1 excludes. It is fed as an initial-state premise
-    // instead; see prove::environment().
-    if (transport.isResetContract) return false;
-    // EVERYTHING ELSE IS THE GRADE, and only the grade (SPEC-broadcast D6).
-    //
-    // Blocked, a failed round trip, and a partial landing that lost a signal
-    // sigma has no binding for are all `refused' there, which is exactly the
-    // set this test excluded before D6 widened `partial'. A partial landing
-    // that lost only bits of a slice still grades sound-as-constraint and is
-    // still admitted, on the argument assumeGrade states.
-    if (assumeGrade(transport) == AssumeGrade::Refused) return false;
-    return transport.isAssumption || transport.isAssumptionHere;
-}
 
 std::vector<AuthoredAssumeOverDriven> authoredAssumesOverDriven(
     const std::vector<Transport>& transports) {
