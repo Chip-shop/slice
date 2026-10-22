@@ -63,6 +63,7 @@ work/
 benchmark/*/rtl/src
 benchmark/*/netlist/*.v
 benchmark/*/netlist/*.sv
+benchmark/*-copy/
 
 # What `make run BENCH=X' produces: the tool's product and the run's log.
 # Regenerated, never hand-edited, so never tracked.
@@ -70,9 +71,16 @@ Result/
 log/
 /*.out
 
-# local-only working material (ruled 2026-08-23): never pushed
+# Historical/private working material stays local. The current repair
+# contract and task book are selectively versioned (2026-10-22 closeout).
 review/
-docs/
+/docs/*
+!/docs/spec/
+!/docs/plan/
+/docs/spec/*
+!/docs/spec/SPEC-review-repairs-20261022.md
+/docs/plan/*
+!/docs/plan/PLAN-review-repairs-20261022.md
 artifact/
 
 # Development-only dependency locations. The identity is in

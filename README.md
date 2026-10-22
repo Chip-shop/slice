@@ -93,6 +93,17 @@ Assumptions are excluded from evaluation targets and reported separately as
 to the proved count. Single-path placement also excludes derived Partial
 reader assumptions while retaining their reach records and stopping reasons.
 
+`evaluate` uses the same assumption admission as `prove`, including explicit
+authored assumes over driven signals with the same warning. Its monolithic
+baseline receives the selected source assumes; local attempts receive the
+admitted transported assumptions and generated environment. Reset contracts
+remain initial-state conditions. Each attempt lists `assumptions_requested`
+and `environment_requested` (also shown in text), so conditional results do
+not hide their premises. These fields describe the configured question, not
+successful backend installation. `--entailment` retains its separate
+`SelfAssumption` policy and excludes the target's own source property.
+As in `prove`, `--property` filters the source set, including assumptions.
+
 Qualification applies source-history checks before resolving proof dependencies
 in [`qualify/ProofGraph.cpp`](src/qualify/ProofGraph.cpp). The final node state
 is the source of every eligibility decision; [`qualify/Ledger.cpp`](src/qualify/Ledger.cpp)
@@ -129,13 +140,27 @@ SBY workflows, including cancellation and timeout cleanup.
 
 ## Building
 
-Needs a C++17 compiler, flex, bison, GNU make, curl and patch.
+Needs a C++17 compiler, CMake 3.16+, SQLite3 development headers, flex,
+bison, GNU make, curl and patch. From the repository root:
 
 ```sh
 make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download
-make -C third_party/hw-cbmc/src -j"$(nproc)"
-# binary: third_party/hw-cbmc/src/ebmc/ebmc
+make -C third_party/hw-cbmc/src -j2
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j2
+# binaries: build/veval and third_party/hw-cbmc/src/ebmc/ebmc
 ```
+
+For the full unit regression, install Spot (`ltl2tgba`) and the OSS CAD Suite
+tools, then run `make test` from this directory. The existing CLI regression
+scripts require Python 3; task configuration expansion additionally needs
+SBY's Python runtime with `click`. `make test` runs CTest and those CLI suites.
+It adds `${OSS_CAD_BIN:-$HOME/.local/oss-cad-suite/bin}` to `PATH`; set
+`OSS_CAD_BIN` if the suite is installed elsewhere. The complete SBY interface
+suite is optional: configure with `-DFAST_REFUTE_TASK_TESTS=ON` when a systemd
+user manager is available. Use a conservative build job count while other
+experiments run. After editing vendored source, rebuild the affected archive
+and EBMC before the root CMake build; CMake rejects stale archives.
 
 Optional: install [Spot](https://spot.lre.epita.fr) for `ltl2tgba`, required by
 the automaton path (`--buechi`) and the engines built on it. Spot is GPL-3 and
