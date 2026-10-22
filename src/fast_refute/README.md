@@ -402,6 +402,36 @@ Evidence: `experiment/context-proof-20261021/summary.json`,
 `interface-final-4053121/` and `native-regression/`. Automatic ConsFlow
 landing selection, PDR and scaling remain unimplemented or unmeasured.
 
+## Code boundaries
+
+The `fast_refute_tasks` C++ library owns the `.sby` workflow. It links the native
+core and remains buildable without EBMC. Its internal headers live in the
+`veval::fast_refute::task` namespace; `Task.h` is the executable's entry point.
+
+| Component | Responsibility |
+| --- | --- |
+| `Task.cpp`, `TaskSpec` | CLI request, output ownership and internal request receipt |
+| `SbyConfig` | Inspect SBY's resolved configuration; extract scheme options and prepare derived scripts |
+| `TaskWorker` | Ask SBY to expand/stage the task, fingerprint inputs, select a workflow and publish its outcome |
+| `TaskBackend` | Native execution and stock backend receipt interpretation; `expect` exit status |
+| `TaskContext` | Construct successive contexts, check proof transfer, confirm failures on the original model |
+| `TaskRun`, `TaskProcess` | One shared deadline for stages, argv execution, cancellation and progress |
+| `TaskSupervisor` | Aggregate cgroup limits, descendant cleanup and resource receipts |
+| `TaskReport` | Combine completed receipts and render the saved result |
+
+SBY remains the authority for task/tag expansion and source staging. A backend
+answer concerns the model it checked; the context method decides whether that
+evidence transfers to the original task. Resource failure or unconfirmed cleanup
+withholds the property verdict. The report reads the finalized receipts and
+does not decide proof eligibility. Existing `.sby` syntax, engine selection,
+result schemas and the direct prepared-SMT interface are preserved.
+
+`fast_refute_task_contracts` checks configuration preservation, backend evidence
+requirements and the shared deadline on the sourced accumulator input and
+controlled receipt faults. `fast_refute_task` remains opt-in because it needs
+the OSS CAD Suite and a systemd user manager; it exercises complete native,
+stock, RTLIL-context and SMT-context runs, including resource failure paths.
+
 ## Build and run
 
 From the repository root, with a C++17 compiler, CMake 3.16+, GNU/Linux and the

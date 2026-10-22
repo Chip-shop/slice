@@ -10,11 +10,24 @@ target_compile_features(fast_refute_core PUBLIC cxx_std_17)
 target_include_directories(fast_refute_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_options(fast_refute_core PRIVATE -Wall -Wextra -Wpedantic)
 
-add_executable(veval-fast-refute main.cpp Task.cpp)
-target_link_libraries(veval-fast-refute PRIVATE fast_refute_core)
-target_compile_options(veval-fast-refute PRIVATE -Wall -Wextra -Wpedantic)
 get_filename_component(FAST_REFUTE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
-target_compile_definitions(veval-fast-refute PRIVATE FAST_REFUTE_ROOT="${FAST_REFUTE_ROOT}")
+add_library(fast_refute_tasks STATIC
+    Task.cpp TaskSpec.cpp TaskIO.cpp TaskProcess.cpp TaskRun.cpp
+    SbyConfig.cpp TaskBackend.cpp TaskContext.cpp TaskWorker.cpp
+    TaskSupervisor.cpp TaskReport.cpp)
+target_link_libraries(fast_refute_tasks PUBLIC fast_refute_core)
+target_compile_options(fast_refute_tasks PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(fast_refute_tasks PRIVATE FAST_REFUTE_ROOT="${FAST_REFUTE_ROOT}")
+add_executable(veval-fast-refute main.cpp)
+target_link_libraries(veval-fast-refute PRIVATE fast_refute_tasks)
+target_compile_options(veval-fast-refute PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(test_fast_refute_task_contracts ../../test/fast_refute/TestTaskContracts.cpp)
+target_link_libraries(test_fast_refute_task_contracts PRIVATE fast_refute_tasks)
+target_compile_options(test_fast_refute_task_contracts PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME fast_refute_task_contracts COMMAND test_fast_refute_task_contracts
+         "${FAST_REFUTE_ROOT}" "${FAST_REFUTE_ROOT}/experiment/task-contracts")
+set_tests_properties(fast_refute_task_contracts PROPERTIES TIMEOUT 30)
 
 add_executable(fast_refute_solver_peer ../../test/fast_refute/SolverPeer.cpp)
 target_compile_features(fast_refute_solver_peer PRIVATE cxx_std_17)
