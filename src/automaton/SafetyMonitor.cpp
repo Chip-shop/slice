@@ -46,11 +46,7 @@ void determinizeSafety(buechi_transt& nfa, message_handlert& handler) {
     if (!nfa.liveness_signal.is_false()) return;
     if (nfa.state_symbol.type().id() != ID_range) unexpected();
     const auto& range = to_integer_range_type(nfa.state_symbol.type());
-    // Match the SBY helper's finite-state safety monitor limit. This is the
-    // NFA state count, not enumeration of its potentially exponential subsets.
-    if (range.from() != 0 || range.to() < 0 || range.to() >= 4096)
-        throw std::runtime_error("safety monitor exceeds the 4096-state encoding limit");
-    const auto count = numeric_cast_v<std::size_t>(range.to()) + 1;
+    if (range.from() != 0 || range.to() < 0) unexpected();
     const auto identifier = nfa.state_symbol.get_identifier();
     const next_symbol_exprt oldNext{identifier, nfa.state_symbol.type()};
 
@@ -73,6 +69,11 @@ void determinizeSafety(buechi_transt& nfa, message_handlert& handler) {
         if (result != decision_proceduret::resultt::D_SATISFIABLE)
             throw std::runtime_error("failed to determine safety monitor determinism");
     }
+    // Only subset encoding needs one bit per NFA state. A deterministic
+    // monitor retains its compact range encoding regardless of this limit.
+    if (range.to() >= 4096)
+        throw std::runtime_error("safety monitor exceeds the 4096-state subset encoding limit");
+    const auto count = numeric_cast_v<std::size_t>(range.to()) + 1;
     const unsignedbv_typet bitmapType{count};
     const symbol_exprt active{identifier, bitmapType};
     const next_symbol_exprt next{identifier, bitmapType};

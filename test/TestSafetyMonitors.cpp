@@ -1,14 +1,17 @@
 // Safety-monitor semantics on unchanged sourced property corpora. Inputs are
 // constrained to explicit traces; no RTL or property statement is invented.
 #include "automaton/BuechiMonitor.h"
+#include "automaton/SafetyMonitor.h"
 #include "frontend/ElaboratedDesign.h"
 #include "prove/MonitorProof.h"
 #include <ebmc/transition_system.h>
+#include <temporal-logic/ltl_to_buechi.h>
 #include <trans-word-level/next_symbol.h>
 #include <util/arith_tools.h>
 #include <util/run.h>
 #include <util/replace_expr.h>
 #include <util/namespace.h>
+#include <util/mathematical_types.h>
 #include <solvers/flattening/bv_pointers.h>
 #include <solvers/sat/satcheck.h>
 #include <filesystem>
@@ -16,6 +19,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <unistd.h>
+#include <cstdlib>
 
 namespace fs = std::filesystem;
 using veval::automaton::Monitor;
@@ -106,7 +110,9 @@ void assumptionSemantics(const fs::path& corpus, const fs::path& out) {
     // Native-engine identity check over free signals, not a hardware proof:
     // splice independent copies of the same sourced monitor in opposite
     // roles. A property must imply itself even when its NFA has multiple runs.
-    for (const std::string engine : {"", "bdd"}) {
+    std::vector<std::string> engines{"", "bdd"};
+    if (std::getenv("VEVAL_DIAG_INDUCTION")) engines.insert(engines.end(), {"k-induction", "ic3", "new-ic3"});
+    for (const std::string& engine : engines) {
         auto native = design(selected, "implication");
         veval::prove::ProveOptions options;
         options.bound = 5;
@@ -115,8 +121,14 @@ void assumptionSemantics(const fs::path& corpus, const fs::path& out) {
         const auto result = veval::prove::prove(native, delayed, options, {delayed});
         std::cout << "two-cycle identity, " << (engine.empty() ? "bmc" : engine) << ": "
                   << veval::prove::toString(result.verdict) << '\n';
-        check(result.verdict == (engine.empty() ? Verdict::ProvedWithBound : Verdict::Proved),
-              "native engine must not refute a monitor implied by its independently spliced assumption");
+        if (engine.empty() || engine == "bdd")
+            check(result.verdict == (engine.empty() ? Verdict::ProvedWithBound : Verdict::Proved),
+                  "native engine must not refute a monitor implied by its independently spliced assumption");
+        else {
+            std::cout << "  diagnostic detail: " << result.detail << '\n';
+            check(result.verdict == Verdict::Proved || result.verdict == Verdict::Inconclusive,
+                  "induction diagnostic may decline but cannot refute monitor identity");
+        }
     }
     // Exhaust every four-cycle a/b trace, including simultaneous outstanding
     // obligations from a[0] and a[1]. In-flight obligations at the horizon
@@ -150,6 +162,46 @@ void assumptionSemantics(const fs::path& corpus, const fs::path& out) {
     }
 
     std::cout << "two-cycle and abort monitors: 768 exhaustive input traces\n";
+}
+void subsetLimit(const fs::path& corpus, const fs::path& out) {
+    auto source = design(corpus / "sva/implication.sv", "implication");
+    auto delayedSource = design(out / "two-cycle.sv", "implication");
+    // Widen only the state-ID range of monitors from real source sentences.
+    // The added encodings are unreachable: this changes representation size,
+    // not the language, and does not invent a large RTL/property fixture.
+    const std::vector<Monitor> originals{monitor(source, "implication.i_overlap"),
+                                        monitor(delayedSource, "implication.ok_impl_2")};
+    check(originals[0].stateSymbol.type().id() == ID_range &&
+              originals[1].stateSymbol.type().id() == ID_unsignedbv,
+          "source monitors exercise compact deterministic and subset encodings");
+    for (const auto& original : originals) {
+        auto nfa = ltl_to_buechi(not_exprt{original.sourceProperty}, source.messageHandler());
+        const auto old = nfa.state_symbol;
+        const symbol_exprt wide{old.get_identifier(), integer_range_typet{0, 4096}};
+        nfa.state_symbol = wide;
+        // Equality constants have the old range type; widen them along with
+        // the state symbol so the SAT miter compares well-typed expressions.
+        auto widen = [&](auto&& self, exprt& expression) -> void {
+            if (expression.type() == old.type()) expression.type() = wide.type();
+            for (auto& operand : expression.operands()) self(self, operand);
+        };
+        widen(widen, nfa.init); widen(widen, nfa.trans); widen(widen, nfa.error_signal);
+        const auto before = nfa;
+        bool refused = false;
+        try { veval::automaton::determinizeSafety(nfa, source.messageHandler()); }
+        catch (const std::runtime_error& error) {
+            refused = std::string(error.what()).find("4096-state subset encoding limit") != std::string::npos;
+            if (!refused) throw;
+        }
+        // A single-step violation has a deterministic range encoding; the
+        // two-cycle implication has concurrent candidate runs in Spot.
+        if (original.property == "implication.i_overlap")
+            check(!refused && nfa.state_symbol == before.state_symbol && nfa.init == before.init &&
+                      nfa.trans == before.trans && nfa.error_signal == before.error_signal,
+                  "a large deterministic monitor must keep its existing encoding byte for byte");
+        else
+            check(refused, "a large nondeterministic monitor must explicitly refuse subset encoding");
+    }
 }
 void rangedAlways(const fs::path& corpus, const fs::path& helper, const fs::path& out) {
     const auto input = corpus / "sva/property_ops.sv";
@@ -209,6 +261,7 @@ int main(int argc, char** argv) {
         check(fs::create_directory(out), "fresh output directory required");
         rangedAlways(fs::absolute(argv[1]), fs::absolute(argv[2]), out);
         assumptionSemantics(fs::absolute(argv[1]), out);
+        subsetLimit(fs::absolute(argv[1]), out);
         std::cout << checks << " safety monitor checks passed; evidence " << out << '\n';
         return 0;
     } catch (const std::exception& error) {
