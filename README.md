@@ -95,6 +95,24 @@ assumption. The `qualification` CTest checks dependency refusal, repeatable
 rendering, failure handling and database consistency. Both use the build's
 actual executable paths; `landing_admission` requires Spot's `ltl2tgba`.
 
+## Command and task structure
+
+`src/main.cpp` initializes the process and dispatches commands. The
+[`cli/`](src/cli/) library separates argument/configuration handling from the
+command workflows. Parsing retains values and provenance without changing
+runtime policy; validation and policy application happen before dispatch.
+`TransportCommand` orders transport, checking and discharge. `TransportOutput`
+renders the final records and shares product options with SBY escalation, so
+engine staging and exported products use the same environment and provenance.
+
+The SBY task runner is a separate C++ library, `fast_refute_tasks`, without an
+EBMC dependency. Its configuration, backend receipts, context method, resource
+supervision and reports have separate owners; see its
+[code boundaries](src/fast_refute/README.md#code-boundaries).
+The `cli_invocation` and `fast_refute_task_contracts` tests exercise these
+boundaries. The opt-in `fast_refute_task` suite also runs the complete supervised
+SBY workflows, including cancellation and timeout cleanup.
+
 ## Building
 
 Needs a C++17 compiler, flex, bison, GNU make, curl and patch.

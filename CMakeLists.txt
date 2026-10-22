@@ -193,10 +193,24 @@ add_executable(test_root_readback test/TestRootReadback.cpp)
 target_link_libraries(test_root_readback PRIVATE veval_qualification)
 add_dependencies(test_root_readback consflow_root_readback)
 
-add_executable(veval ${VEVAL_SRC}/main.cpp ${VEVAL_SRC}/Config.cpp ${VEVAL_SRC}/qualify/Export.cpp)
-add_dependencies(veval consflow_experiment_store)
-target_link_libraries(veval PRIVATE
+add_library(veval_cli STATIC
+    ${VEVAL_SRC}/Config.cpp
+    ${VEVAL_SRC}/qualify/Export.cpp
+    ${VEVAL_SRC}/cli/Invocation.cpp
+    ${VEVAL_SRC}/cli/Usage.cpp
+    ${VEVAL_SRC}/cli/CommandSupport.cpp
+    ${VEVAL_SRC}/cli/InspectCommands.cpp
+    ${VEVAL_SRC}/cli/RunMetadata.cpp
+    ${VEVAL_SRC}/cli/SymEvalCommands.cpp
+    ${VEVAL_SRC}/cli/SymEvalProvenance.cpp
+    ${VEVAL_SRC}/cli/TransportCommand.cpp
+    ${VEVAL_SRC}/cli/TransportOutput.cpp
+    ${VEVAL_SRC}/cli/VerificationCommands.cpp)
+target_link_libraries(veval_cli PUBLIC
     veval_transport veval_automaton veval_prove veval_evaluate veval_qualification)
+add_executable(veval ${VEVAL_SRC}/main.cpp)
+add_dependencies(veval consflow_experiment_store)
+target_link_libraries(veval PRIVATE veval_cli)
 
 # --- the smt2_convt reuse probe ---------------------------------------------
 #
@@ -215,6 +229,11 @@ target_include_directories(field_query_probe PRIVATE ${VEVAL_SRC})
 
 # --- tests ------------------------------------------------------------------
 enable_testing()
+add_executable(cli_invocation_check test/tools/cli_invocation_check.cpp)
+target_link_libraries(cli_invocation_check PRIVATE veval_cli)
+add_test(NAME cli_invocation COMMAND cli_invocation_check
+    "${CMAKE_SOURCE_DIR}/experiment/cli-invocation")
+set_tests_properties(cli_invocation PROPERTIES TIMEOUT 30)
 add_subdirectory(src/fast_refute)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(NOT Python3_Interpreter_FOUND)
