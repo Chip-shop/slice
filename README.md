@@ -82,7 +82,7 @@ Initial-state contracts are never admitted as always-assumptions. A certified
 partial arrival can supply a weaker constraint, but cannot prove the full
 source assertion. Unplaced copies supply neither obligations nor assumptions.
 `--placement single-path|split` selects the same policy in `transport`,
-`prove`, and `evaluate`, including when supplied through the settings file.
+`prove`, and `evaluate`. The `transport` settings file can also select it.
 
 SVA export adds its printability checks to the same admission rule. Native
 monitor proofs can therefore use an exact monitor even when it has no
@@ -98,11 +98,35 @@ authored assumes over driven signals with the same warning. Its monolithic
 baseline receives the selected source assumes; local attempts receive the
 admitted transported assumptions and generated environment. Reset contracts
 remain initial-state conditions. Each attempt lists `assumptions_requested`
-and `environment_requested` (also shown in text), so conditional results do
-not hide their premises. These fields describe the configured question, not
-successful backend installation. `--entailment` retains its separate
-`SelfAssumption` policy and excludes the target's own source property.
+and `environment_requested` (also shown in text). The latter contains only
+conditions that survive re-rooting, tagged `initial:` or `always:`;
+`environment_rejected` lists out-of-scope candidates. Backend receipts report
+`assumptions_in_force`, `assumptions_dropped`, `environment_in_force` and
+`environment_dropped` separately. These four fields are null when
+`premises_reported` is false: an interrupted or unstarted attempt has no
+installation receipt, even though its requested conditions remain visible.
+`--entailment` retains its separate `SelfAssumption` policy and excludes the
+target's own source property; its monolithic comparison still uses authored
+source assumptions, so the two columns can ask different conditional questions.
 As in `prove`, `--property` filters the source set, including assumptions.
+`--environment-profile full|isolation|allowlist` filters the admitted
+assumptions in both evaluation columns, including `--entailment`. An allowlist
+matches exact `instance<TAB>property` pairs: the top boundary's instance names
+its source premises, while each child has its own entries. It does not remove
+derived reset/tie-off/clamp conditions, matching `prove`. The settings-file
+option `--config` remains specific to `transport`.
+
+Evaluation classifies known liveness refusals before worker resource admission,
+so even a very small `--memory` preserves `unsupported`. Other attempts still
+require the inherited parent address space to fit that cap, including local
+attempts. A cap below the inherited mappings refuses work explicitly.
+
+Native safety monitors keep compact deterministic encodings. Nondeterministic
+monitors use a subset encoding with a 4096-state input limit; this limit does
+not reject already deterministic monitors. Subset encoding preserves reachable
+trace semantics, but arbitrary unreachable subsets can weaken induction.
+An induction failure remains `unknown`; it is not a counterexample. Encoding
+changes intended to improve induction require separate measurements.
 
 Qualification applies source-history checks before resolving proof dependencies
 in [`qualify/ProofGraph.cpp`](src/qualify/ProofGraph.cpp). The final node state
