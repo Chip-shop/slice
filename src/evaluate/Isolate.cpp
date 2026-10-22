@@ -27,14 +27,35 @@ constexpr std::size_t maxPayload = 64u * 1024u * 1024u;
 double since(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
 }
-enum class WriteStatus { Complete, Oversized, Failed };
-WriteStatus writeResult(int fd, const Work& work) {
-    std::size_t bytes = 32;
+} // namespace
+
+detail::WriteStatus detail::writeResult(int fd, const Work& work) {
+    const auto verdict = static_cast<std::int32_t>(work.verdict);
+    const auto independent = static_cast<std::int32_t>(work.completionIndependent);
+    const auto length = static_cast<std::uint32_t>(work.detail.size());
+    const auto taintLength = static_cast<std::uint32_t>(work.completionTaint.size());
+    const auto inForce = static_cast<std::uint32_t>(work.assumptionsInForce.size());
+    const auto dropped = static_cast<std::uint32_t>(work.assumptionsDropped.size());
+    const std::uint64_t bound = work.bound;
+    // Preflight and writing use the same fields, with no struct padding or
+    // separately maintained header size. A new field is counted when written.
+    const struct { const void* data; std::size_t size; } header[] = {
+        {&verdict, sizeof verdict},
+        {&work.elaborationSeconds, sizeof work.elaborationSeconds},
+        {&bound, sizeof bound},
+        {&independent, sizeof independent},
+        {&length, sizeof length},
+        {&taintLength, sizeof taintLength},
+        {&inForce, sizeof inForce},
+        {&dropped, sizeof dropped},
+    };
+    std::size_t bytes = 0;
     auto fits = [&](std::size_t size) {
         if (size > std::numeric_limits<std::uint32_t>::max() || size > maxPayload - bytes) return false;
         bytes += size;
         return true;
     };
+    for (const auto& field : header) if (!fits(field.size)) return WriteStatus::Oversized;
     if (!fits(work.detail.size()) || !fits(work.completionTaint.size()) ||
         work.assumptionsInForce.size() > std::numeric_limits<std::uint32_t>::max() ||
         work.assumptionsDropped.size() > std::numeric_limits<std::uint32_t>::max()) return WriteStatus::Oversized;
@@ -50,16 +71,8 @@ WriteStatus writeResult(int fd, const Work& work) {
         }
         return true;
     };
-    const auto verdict = static_cast<std::int32_t>(work.verdict);
-    const auto independent = static_cast<std::int32_t>(work.completionIndependent);
-    const auto length = static_cast<std::uint32_t>(work.detail.size());
-    const auto taintLength = static_cast<std::uint32_t>(work.completionTaint.size());
-    const auto inForce = static_cast<std::uint32_t>(work.assumptionsInForce.size());
-    const auto dropped = static_cast<std::uint32_t>(work.assumptionsDropped.size());
-    if (!writeAll(&verdict, sizeof verdict) || !writeAll(&work.elaborationSeconds, sizeof work.elaborationSeconds) ||
-        !writeAll(&independent, sizeof independent) || !writeAll(&length, sizeof length) ||
-        !writeAll(&taintLength, sizeof taintLength) || !writeAll(&inForce, sizeof inForce) ||
-        !writeAll(&dropped, sizeof dropped) || !writeAll(work.detail.data(), work.detail.size()) ||
+    for (const auto& field : header) if (!writeAll(field.data, field.size)) return WriteStatus::Failed;
+    if (!writeAll(work.detail.data(), work.detail.size()) ||
         !writeAll(work.completionTaint.data(), work.completionTaint.size())) return WriteStatus::Failed;
     for (const auto* names : {&work.assumptionsInForce, &work.assumptionsDropped})
         for (const auto& name : *names) {
@@ -68,6 +81,8 @@ WriteStatus writeResult(int fd, const Work& work) {
         }
     return WriteStatus::Complete;
 }
+
+namespace {
 bool decode(const std::string& payload, Work& answer) {
     std::size_t pos = 0;
     auto take = [&](void* into, std::size_t size) {
@@ -76,8 +91,9 @@ bool decode(const std::string& payload, Work& answer) {
     };
     std::int32_t verdict, independent;
     double elapsed;
+    std::uint64_t bound;
     std::uint32_t length, taint, inForce, dropped;
-    if (!take(&verdict, sizeof verdict) || !take(&elapsed, sizeof elapsed) ||
+    if (!take(&verdict, sizeof verdict) || !take(&elapsed, sizeof elapsed) || !take(&bound, sizeof bound) ||
         !take(&independent, sizeof independent) || !take(&length, sizeof length) ||
         !take(&taint, sizeof taint) || !take(&inForce, sizeof inForce) || !take(&dropped, sizeof dropped)) return false;
     if (verdict < static_cast<std::int32_t>(prove::Verdict::Proved) ||
@@ -101,6 +117,7 @@ bool decode(const std::string& payload, Work& answer) {
     // Commit the verdict only after the complete, exact frame is validated.
     answer.verdict = static_cast<prove::Verdict>(verdict);
     answer.elaborationSeconds = elapsed;
+    answer.bound = bound;
     answer.completionIndependent = independent != 0;
     return true;
 }
@@ -160,15 +177,15 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
                 try { computed = work(); }
                 catch (...) { computed.verdict = prove::Verdict::Error; computed.detail = "the attempt threw out of the isolate"; }
             }
-            auto written = writeResult(pipes[1], computed);
-            if (written == WriteStatus::Oversized) {
+            auto written = detail::writeResult(pipes[1], computed);
+            if (written == detail::WriteStatus::Oversized) {
                 // Size validation precedes any write, so this error is a clean
                 // frame, not a truncation of an otherwise successful verdict.
                 Work failed;
                 failed.detail = "isolate answer exceeds 64 MiB transport limit";
-                written = writeResult(pipes[1], failed);
+                written = detail::writeResult(pipes[1], failed);
             }
-            ::close(pipes[1]); ::_exit(written == WriteStatus::Complete ? 0 : 1);
+            ::close(pipes[1]); ::_exit(written == detail::WriteStatus::Complete ? 0 : 1);
         } catch (...) { ::close(pipes[1]); ::_exit(1); }
     }
     ::close(pipes[1]);
@@ -245,6 +262,7 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
         if (!decode(payload, answer)) { result.detail = "the attempt produced a malformed or truncated answer"; return result; }
     } catch (...) { result.detail = "cannot decode isolate answer"; return result; }
     result.verdict = answer.verdict; result.detail = std::move(answer.detail);
+    result.bound = answer.bound;
     result.elaborationSeconds = answer.elaborationSeconds;
     result.completionIndependent = answer.completionIndependent;
     result.completionTaint = std::move(answer.completionTaint);

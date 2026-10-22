@@ -27,8 +27,9 @@ Work proved(const std::string& detail="normal") {Work w;w.verdict=Verdict::Prove
 void customChildHandler(int) {}
 template<typename T> void put(std::string& s,const T& value) {s.append(reinterpret_cast<const char*>(&value),sizeof value);}
 std::string frame(std::int32_t verdict=0,std::uint32_t detail=0,std::uint32_t force=0,
-                  std::uint32_t dropped=0,double seconds=0,std::int32_t independent=1) {
-    std::string s;put(s,verdict);put(s,seconds);put(s,independent);put(s,detail);
+                  std::uint32_t dropped=0,double seconds=0,std::int32_t independent=1,
+                  std::uint64_t bound=0) {
+    std::string s;put(s,verdict);put(s,seconds);put(s,bound);put(s,independent);put(s,detail);
     std::uint32_t taint=0;put(s,taint);put(s,force);put(s,dropped);return s;
 }
 // The test child intentionally bypasses the ordinary writer to emulate corrupt
@@ -45,7 +46,28 @@ std::string frame(std::int32_t verdict=0,std::uint32_t detail=0,std::uint32_t fo
 void bad(const std::string& payload,int status=0) {
     const auto r=isolate([&]() -> Work {inject(payload,status);},1);
     need(r.verdict==Verdict::Error&&!r.timedOut,"corrupt/abnormal receipt preserved verdict");
+    need(r.bound==0,"partial receipt bound escaped");
     need(r.assumptionsInForce.empty()&&r.assumptionsDropped.empty(),"partial receipt assumptions escaped");
+}
+void writerLimit() {
+    constexpr std::size_t cap=64u*1024u*1024u;
+    auto work=proved();
+    // Check actual writes: parent-side rejection alone also passes when the
+    // writer wrongly emits an oversized frame and the parent catches it.
+    for(const auto extra : {0u,1u,8u}) {
+        work.detail.assign(cap-frame().size()+extra,'L');
+        const int fd=memfd_create("isolate-receipt-limit",MFD_CLOEXEC);
+        need(fd>=0,"create receipt boundary file");
+        const auto status=veval::evaluate::detail::writeResult(fd,work);
+        struct stat st{};const int inspected=fstat(fd,&st);close(fd);
+        need(inspected==0,"inspect receipt boundary file");
+        if(extra==0)
+            need(status==veval::evaluate::detail::WriteStatus::Complete&&st.st_size==static_cast<off_t>(cap),
+                 "exact-limit receipt did not fit");
+        else
+            need(status==veval::evaluate::detail::WriteStatus::Oversized&&st.st_size==0,
+                 "oversized receipt wrote bytes before rejection");
+    }
 }
 }
 int main() {
@@ -58,6 +80,17 @@ int main() {
              "isolate deadline equality must expire (end-exclusive policy)");
         auto r=isolate([](){return proved();},1);
         need(r.verdict==Verdict::Proved&&r.detail=="normal"&&!r.timedOut,"normal answer lost");
+        constexpr std::uint64_t wideBound=(std::uint64_t{1}<<40)+17;
+        r=isolate([&](){auto w=proved();w.verdict=Verdict::ProvedWithBound;w.bound=wideBound;return w;},1);
+        need(r.verdict==Verdict::ProvedWithBound&&r.bound==wideBound&&!r.timedOut,
+             "64-bit bound lost in ordinary receipt round trip");
+        // A successful control ensures malformed frames exercise their intended
+        // validation, rather than all failing on an obsolete header layout.
+        const auto valid=frame(static_cast<std::int32_t>(Verdict::ProvedWithBound),3,0,0,.125,0,wideBound)+"ok!";
+        r=isolate([&]() -> Work {inject(valid);},1);
+        need(r.verdict==Verdict::ProvedWithBound&&r.detail=="ok!"&&r.bound==wideBound&&
+             r.elaborationSeconds==.125&&!r.completionIndependent&&!r.timedOut,
+             "valid injected receipt rejected or misdecoded");
         r=isolate([](){
             for(int fd=3;fd<128;++fd) {
                 struct stat st{};
@@ -120,11 +153,11 @@ int main() {
         need(r.verdict==Verdict::Error&&!r.timedOut,"exception became a proof");
         r=isolate([]()->Work{raise(SIGKILL);return proved();},1);
         need(r.verdict==Verdict::Error&&r.detail.find("signal")!=std::string::npos,"signal became a proof");
-        bad(frame(0,100)+"short"); // truncated detail
+        bad(frame(static_cast<std::int32_t>(Verdict::ProvedWithBound),100,0,0,0,1,wideBound)+"short"); // truncated detail
         bad(frame(0,0,1)); // truncated force list
         bad(frame(0,0,0,1)); // truncated dropped list
         auto truncatedName=frame(0,0,1);std::uint32_t length=32;put(truncatedName,length);truncatedName+="short";bad(truncatedName);
-        bad(frame()+"trailing");bad(frame(42));bad(frame(0,0,0,0,-1));
+        bad(frame()+"trailing");bad(frame(-1));bad(frame(42));bad(frame(0,0,0,0,-1));
         bad(frame(0,0,0,0,std::numeric_limits<double>::quiet_NaN()));bad(frame(0,0,0,0,0,2));
         bad(frame(),3); // complete proved bytes cannot override child failure
         bad("partial header");
@@ -145,6 +178,10 @@ int main() {
         need(r.verdict==Verdict::Error&&!r.timedOut&&
              r.detail.find("finite and nonnegative")!=std::string::npos,
              "infinite isolate timeout was accepted");
+        writerLimit();
+        r=isolate([](){return proved(std::string(64u*1024u*1024u-frame().size(),'L'));},2);
+        need(r.verdict==Verdict::Proved&&r.detail.size()==64u*1024u*1024u-frame().size()&&!r.timedOut,
+             "exact-limit receipt rejected by parent");
         r=isolate([](){auto w=proved();w.detail.assign(64u*1024u*1024u,'L');return w;},2);
         need(r.verdict==Verdict::Error&&r.detail=="isolate answer exceeds 64 MiB transport limit",
              "oversized receipt was truncated or retained a proof");

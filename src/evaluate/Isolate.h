@@ -35,6 +35,8 @@ namespace evaluate {
 struct IsolatedResult {
     prove::Verdict verdict = prove::Verdict::Error;
     std::string detail;
+    // The bound a bounded answer reached; zero otherwise.
+    std::uint64_t bound = 0;
     double seconds = 0;
     double elaborationSeconds = 0;
     // Peak resident set of the child, in kilobytes. Zero when the platform
@@ -52,6 +54,7 @@ struct IsolatedResult {
 struct Work {
     prove::Verdict verdict = prove::Verdict::Error;
     std::string detail;
+    std::uint64_t bound = 0;
     double elaborationSeconds = 0;
     // Could a synthesis don't-care have decided this verdict? Crosses back
     // with it because the check runs in the child, where the design is.
