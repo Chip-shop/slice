@@ -81,6 +81,10 @@ SVA export adds its printability checks to the same admission rule. Native
 monitor proofs can therefore use an exact monitor even when it has no
 printable SVA form. The `evaluate` report records refused attempts separately
 as `round_trip_failed` or `incomplete_landings`.
+Assumptions are excluded from evaluation targets and reported separately as
+`assume_only` source entries or `assume_only_landings`; they never contribute
+to the proved count. Single-path placement also excludes derived Partial
+reader assumptions while retaining their reach records and stopping reasons.
 
 Qualification applies source-history checks before resolving proof dependencies
 in [`qualify/ProofGraph.cpp`](src/qualify/ProofGraph.cpp). The final node state

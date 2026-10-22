@@ -97,6 +97,43 @@ static void admissionTests(const fs::path& corpus) {
               !admitLanding(weaker, LandingUse::Exact),
           "a certified weaker constraint remains usable without becoming a proof obligation");
 
+    // Placement consumes metadata, so vary the role and sibling identities of
+    // these real arrival records without inventing RTL or property sentences.
+    auto partialReader = weaker;
+    partialReader.isAssumption = false;
+    auto producer = unprintable;
+    producer.property = partialReader.property;
+    producer.instance = "top.producer";
+    producer.isAssumptionHere = false;
+    auto wholeReader = producer;
+    wholeReader.instance = "top.reader";
+    wholeReader.isAssumptionHere = true;
+    std::vector<Transport> siblings{producer, wholeReader, partialReader};
+    std::vector<StoppedAbove> stopped;
+    placeSinglePath(siblings, &stopped);
+    check(stopped.size() == 3 && !siblings[2].placed &&
+              siblings[2].result == TransportResult::Partial &&
+              siblings[2].stopReason == "shared-by-siblings" &&
+              siblings[2].stoppedAt.empty() && !usableAsAssumption(siblings[2]),
+          "a partial reader cannot survive beside two complete sibling arrivals");
+    std::vector<Transport> soleProducer{producer, partialReader};
+    placeSinglePath(soleProducer);
+    check(soleProducer[0].placed && !soleProducer[1].placed &&
+              soleProducer[1].stopReason == "off-path",
+          "a partial reader cannot choose or branch the sole complete producer path");
+    std::vector<Transport> loneReader{partialReader};
+    placeSinglePath(loneReader);
+    check(!loneReader[0].placed && loneReader[0].stopReason == "not-established-here",
+          "a partial reader alone still cannot establish the source property");
+    auto partialProducer = partialReader;
+    partialProducer.isAssumptionHere = false;
+    auto reset = partialReader;
+    reset.isResetContract = true;
+    std::vector<Transport> exempt{weaker, reset, partialProducer};
+    placeSinglePath(exempt);
+    check(exempt[0].placed && usableAsAssumption(exempt[0]) && exempt[1].placed && exempt[2].placed,
+          "authored assumptions, reset contracts and other partial records retain their roles");
+
     singlePathPlacement = true;
     const auto placed = landings(corpus / "assume_unit.sv", "assume_unit");
     const auto& reader = find(placed, "assume_unit.p_clear_not_streaming", "assume_unit.u_pe");
@@ -181,13 +218,32 @@ static void cliTests(const fs::path& binary, const fs::path& corpus, const fs::p
         args.insert(args.end(), {"--json", "--timeout", "5"});
         const auto evaluation = parse(run(binary, args, out / ("placement-evaluate-" + mode)));
         bool found = false;
+        bool authoredAssume = false, directionalAssume = false;
         for (const auto& source : items(evaluation["properties"])) {
+            if (text(source["property"]) == "assume_unit.a_no_reset")
+                authoredAssume = source["assume_only"].is_true() && source["monolithic"].is_null() &&
+                                 items(source["properties"]).empty() &&
+                                 equal(source["assume_only_landings"], num(1));
+            if (text(source["property"]) == "assume_unit.p_clear_not_streaming")
+                directionalAssume = !source["assume_only"].is_true() &&
+                                    !source["monolithic"].is_null() &&
+                                    items(source["properties"]).empty() &&
+                                    equal(source["assume_only_landings"], num(split ? 1 : 0));
             if (text(source["property"]) != "assume_unit.p_accumulate") continue;
             for (const auto& landing : items(source["properties"]))
                 if (text(landing["instance"]) == "assume_unit.u_pe")
                     found = text(landing["transported"]["verdict"]) == (split ? "proved" : "refuted");
         }
         check(found, "evaluate applies the requested placement policy: " + mode);
+        check(authoredAssume && directionalAssume,
+              "evaluate reports assumptions separately from attempted targets: " + mode);
+        args.erase(args.end() - 3); // --json; keep the timeout for the text report.
+        const auto report = run(binary, args, out / ("placement-evaluate-text-" + mode));
+        const auto summary = report.substr(report.find("----\n"));
+        check(summary.find(split ? "transported   1 proved, 0 refuted" : "transported   0 proved, 1 refuted")
+                  != std::string::npos &&
+                  summary.find(split ? "2 assume-only;" : "1 assume-only;") != std::string::npos,
+              "evaluate's held count excludes both kinds of assumption: " + mode);
     }
 }
 

@@ -2363,7 +2363,7 @@ bool singlePathPlacement = true;
 // The paper's placement rule, applied to the finished rows (see the header).
 // Per property, the chain starts at the top and descends while exactly one
 // child holds a Full landing that is not an assumption by direction. Every
-// other Full landing of the property stays in the rows -- the reach report
+// other Full landing and every Partial reader stay in the rows -- the reach report
 // still says the property can be represented there -- but is marked
 // unplaced, with the instance the property stays at and the reason the chain
 // ended there, and is recorded in `stopped'.
@@ -2371,7 +2371,9 @@ void placeSinglePath(std::vector<Transport>& rows, std::vector<StoppedAbove>* st
     std::map<std::string, std::vector<std::size_t>> byProperty;
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const auto& row = rows[i];
-        if (row.result != TransportResult::Full || row.isAssumption || row.isResetContract) continue;
+        if (row.isAssumption || row.isResetContract) continue;
+        if (row.result != TransportResult::Full &&
+            !(row.result == TransportResult::Partial && row.isAssumptionHere)) continue;
         byProperty[row.property].push_back(i);
     }
     std::size_t unplaced = 0;
@@ -2382,7 +2384,9 @@ void placeSinglePath(std::vector<Transport>& rows, std::vector<StoppedAbove>* st
     };
     for (const auto& [property, indices] : byProperty) {
         std::map<std::string, std::vector<std::size_t>> children;
-        for (auto i : indices) children[parentOf(rows[i])].push_back(i);
+        for (auto i : indices)
+            if (rows[i].result == TransportResult::Full)
+                children[parentOf(rows[i])].push_back(i);
         std::set<std::string> chain;
         std::string here, reason = "deepest";
         for (;;) {
@@ -2402,6 +2406,8 @@ void placeSinglePath(std::vector<Transport>& rows, std::vector<StoppedAbove>* st
             row.placed = false;
             row.stoppedAt = here;
             row.stopReason = below ? reason : "off-path";
+            if (below && row.result == TransportResult::Partial && reason == "deepest")
+                row.stopReason = "not-established-here";
             unplaced++;
             if (stopped) stopped->push_back({row.property, row.instance, here, row.stopReason});
         }

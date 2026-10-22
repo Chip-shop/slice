@@ -192,10 +192,12 @@ Evaluation evaluate(const EvaluateOptions& options) {
         PropertyRow row;
         row.property = monitor.property;
         row.sourceExpr = monitor.sourceExpr;
+        row.assumptionOnly = monitor.isAssumption && !monitor.isResetContract;
+        row.resetContract = monitor.isResetContract;
 
         // The baseline: the same monitor, against the top with everything
         // elaborated into it.
-        if (!options.skipMonolithic)
+        if (!options.skipMonolithic && !row.assumptionOnly && !row.resetContract)
             row.monolithic =
                 decide(options.design, monitor, options.prove,
                        options.timeoutSeconds,
@@ -204,7 +206,11 @@ Evaluation evaluate(const EvaluateOptions& options) {
         for (const auto& transport : transports) {
             if (transport.property != monitor.property) continue;
 
-            const auto landing = transport::admitLanding(transport, transport::LandingUse::Exact);
+            if (transport::usableAsAssumption(transport)) {
+                ++row.assumedLandings;
+                continue;
+            }
+            const auto landing = transport::admitLanding(transport, transport::LandingUse::Obligation);
             if (!landing) {
                 switch (landing.refusal()) {
                     case transport::LandingRefusal::Blocked: ++row.blockedEdges; break;
@@ -279,6 +285,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
                             // handed this module and nothing else could have
                             // written -- rather than what arrived from above.
                             if (other.instance != transport.instance) continue;
+                            if (other.property == transport.property) continue;
                             const auto premise = transport::admitLanding(
                                 other, options.entailment ? transport::LandingUse::SelfAssumption
                                                           : transport::LandingUse::Assumption);
@@ -494,9 +501,10 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
         << evaluation.propertiesFound << " properties converted\n\n";
 
     std::size_t monolithicHeld = 0, monolithicDecided = 0, monolithicBounded = 0, monolithicUnsupported = 0,
-                monolithicUnknown = 0, monolithicUnattempted = 0;
+                monolithicUnknown = 0, monolithicUnattempted = 0, monolithicAssumed = 0,
+                monolithicContracts = 0;
     std::size_t transportedHeld = 0, transportedDecided = 0, transportedBounded = 0, transportedUnsupported = 0,
-                transportedUnknown = 0, transportedUnattempted = 0;
+                transportedUnknown = 0, transportedUnattempted = 0, transportedAssumed = 0;
     double monolithicSeconds = 0, transportedSeconds = 0;
     // Slowest among the properties that were ANSWERED (proved, refuted or
     // bounded-clean). An attempt that ran
@@ -515,8 +523,17 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
         }
 
         out << row.property << "\n";
+        transportedAssumed += row.assumedLandings;
+        if (row.assumedLandings)
+            out << "  (" << row.assumedLandings << " assume-only landing(s))\n";
 
-        if (row.monolithic.attempted) {
+        if (row.assumptionOnly) {
+            ++monolithicAssumed;
+            out << "  monolithic   assume-only\n";
+        } else if (row.resetContract) {
+            ++monolithicContracts;
+            out << "  monolithic   initial-state contract\n";
+        } else if (row.monolithic.attempted) {
             monolithicSeconds += row.monolithic.seconds;
             if (row.monolithic.peakRssKb > monolithicPeakKb)
                 monolithicPeakKb = row.monolithic.peakRssKb;
@@ -597,14 +614,15 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
     out << "monolithic    " << monolithicHeld << " proved, "
         << monolithicDecided - monolithicHeld << " refuted, " << monolithicBounded
         << " bounded-clean, " << monolithicUnknown << " unknown, " << monolithicUnsupported
-        << " unsupported; " << monolithicSeconds << "s total, " << monolithicPeakKb / 1024 << "MB peak";
+        << " unsupported; " << monolithicAssumed << " assume-only, " << monolithicContracts
+        << " initial-state contracts; " << monolithicSeconds << "s total, " << monolithicPeakKb / 1024 << "MB peak";
     if (monolithicUnattempted != 0)
         out << "; " << monolithicUnattempted << " not attempted";
     out << "\n";
     out << "transported   " << transportedHeld << " proved, "
         << transportedDecided - transportedHeld << " refuted, " << transportedBounded
         << " bounded-clean, " << transportedUnknown << " unknown, " << transportedUnsupported
-        << " unsupported; " << transportedSeconds << "s total, ";
+        << " unsupported; " << transportedAssumed << " assume-only; " << transportedSeconds << "s total, ";
     if (slowestAnswered > 0)
         out << slowestAnswered << "s slowest answered, ";
     else
@@ -639,6 +657,9 @@ void writeJson(const Evaluation& evaluation, std::ostream& out) {
 
         out << "  {\"property\": \"" << escape(row.property) << "\""
             << ", \"converted\": " << (row.converted ? "true" : "false")
+            << ", \"assume_only\": " << (row.assumptionOnly ? "true" : "false")
+            << ", \"reset_contract\": " << (row.resetContract ? "true" : "false")
+            << ", \"assume_only_landings\": " << row.assumedLandings
             << ", \"blocked_edges\": " << row.blockedEdges
             << ", \"round_trip_failed\": " << row.roundTripFailed
             << ", \"incomplete_landings\": " << row.incompleteLandings << ",\n ";

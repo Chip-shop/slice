@@ -409,7 +409,7 @@ struct Transport {
     // nothing in the module says who uses it or how.
     bool mentionsInput = false;
 
-    // PLACEMENT (see singlePathPlacement). A Full landing the paper's rule
+    // PLACEMENT (see singlePathPlacement). A landing the paper's rule
     // does not check here: the property can be represented at this instance,
     // which is what `result' and the reach report say, but it stays at
     // `stoppedAt' because the path ended there. Products, proofs, discharge
@@ -855,6 +855,9 @@ struct StoppedAbove {
     std::string stoppedAt;  // where the property stays; "" is the top
     std::string reason;     // shared-by-siblings, not-established-here, off-path
 };
+
+// Apply placement to completed reach records without changing their coverage.
+void placeSinglePath(std::vector<Transport>&, std::vector<StoppedAbove>* = nullptr);
 
 SequentialReach sequentialReach(const irep_idt& key,
                                 const std::map<irep_idt, irep_idt>& aliases,

@@ -83,6 +83,8 @@ struct PropertyRow {
     std::string sourceExpr;
     // No monitor could be built -- the property is outside the fragment.
     bool converted = true;
+    bool assumptionOnly = false;
+    bool resetContract = false;
     Attempt monolithic;
     // Where this property landed, one entry per child it reached.
     std::vector<TransportedProperty> landed;
@@ -94,6 +96,8 @@ struct PropertyRow {
     std::size_t roundTripFailed = 0;
     // A partial arrival or a row with no monitor cannot prove the source.
     std::size_t incompleteLandings = 0;
+    // Constraints are reported separately and never counted as held targets.
+    std::size_t assumedLandings = 0;
 };
 
 struct Evaluation {
