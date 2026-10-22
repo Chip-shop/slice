@@ -72,15 +72,15 @@ log/
 /*.out
 
 # Historical/private working material stays local. The current repair
-# contract and task book are selectively versioned (2026-10-22 closeout).
+# contract and completion report are selectively versioned (2026-10-22).
 review/
 /docs/*
 !/docs/spec/
-!/docs/plan/
+!/docs/report/
 /docs/spec/*
 !/docs/spec/SPEC-review-repairs-20261022.md
-/docs/plan/*
-!/docs/plan/PLAN-review-repairs-20261022.md
+/docs/report/*
+!/docs/report/REPORT-review-repairs-20261022.md
 artifact/
 
 # Development-only dependency locations. The identity is in

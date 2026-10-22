@@ -68,3 +68,11 @@ reopening of every historical review finding.
   maturity milestones and separately deferred wave2 hardening are outside this
   goal. The unresolved larger historical review is not silently marked done.
 - Completion requires an item-by-item evidence audit, not just a green suite.
+
+## Completion
+
+Completed on 2026-10-22. The measured acceptance, local commits, retained
+negative controls and scope limits are in
+[the completion report](../report/REPORT-review-repairs-20261022.md).
+The active execution book was versioned in d497f92/ed81617 and archived into
+that report after the final regression and resource audit.

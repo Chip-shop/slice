@@ -1,4 +1,4 @@
-# Review repair execution — 2026-10-22
+# Review repair completion — 2026-10-22
 
 Contract: `docs/spec/SPEC-review-repairs-20261022.md`.
 Branch: `sby-fast-refute`. Starting commit for the remaining work: `b6cd219`.
@@ -14,13 +14,12 @@ The lead implements, reviews and commits. No delegated agents are running.
 | H5 | Complete at 44a3717 | Patch 0031; safety_monitors: 14 checks, 0.10 s; old printer object fails the alternating-input verdict |
 | H4 | Complete at 04f6715 | 768 exhaustive traces, native BMC/BDD implication, existing monitor_proof; old automaton library produces the spurious native refutation |
 | M5 | Complete at 200c1fd | 31 checks pass; absent runtime skips (77); present /bin/false fails, as required |
-| Engineering | Implemented | Selective docs tracking, copy ignore, configure instructions; awaiting final audit |
-| Final audit | Running | Full make test in an independent build, then evidence/readback audit |
+| Engineering | Complete at d497f92 and ed81617 | Selective docs tracking, copy ignore, configure instructions; inherited memory-cap regression fixed |
+| Final audit | Complete | Full make test: 39/39 CTests and all 19 CLI suites; 36 resource groups cleaned; source/binary hashes verified |
 
-Implementation order remains M6/M4, H5, H4; M3/M5 and engineering may be
-completed alongside the relevant shared code. Preserve the separate M1/M2
-evidence and the running campaign. Record actual measurements here before
-marking an item complete.
+The active task book was versioned in d497f92 and updated in ed81617. It is
+archived here after completion, per Agent.md; no active repair task remains.
+The M1/M2 evidence is retained separately. The running campaign was untouched.
 
 M6/M4 validation: independent Release build; `property_transport` 0.33 s and
 `landing_admission` 0.88 s, 2/2 CTests passed. New controls cover a Partial
@@ -75,5 +74,35 @@ budget error. `inherited-memory-tests/` passes isolate and landing_admission;
 `inherited-memory-control/` linked with the old isolate fails the new arena
 reuse test. The unchanged product suite passes 887/887 in
 `inherited-memory-product/`. This regression fix is part of engineering
-closeout; the full entry is being rerun. No Python test or expected verdict
+closeout; the full entry was rerun successfully. No Python test or expected verdict
 was changed.
+
+## Final acceptance and resources
+
+`full-make-test-final/` exits 0 on the final source state: all 39 CTests in
+205.02 s and all 19 CLI suites. Full entry elapsed time is 295.856215 s.
+Key readbacks: qualification 1,225 checks; landing admission 99; safety monitors
+3,092; task contracts 31; product 887/887; abort 40/40; SBY 162/162.
+The opt-in complete SBY task interface suite was not rerun in this repair
+batch; the normal SBY and native-backend suites are part of the passing entry.
+
+All 36 command groups in this evidence root have confirmed cleanup and are
+inactive or failed with no remaining work. Each had a 64,000,000,000-byte
+aggregate memory cap, zero swap and at most 1190 s plus 5 s cleanup. The maximum
+measured peak was 2,463,559,680 bytes; the longest group was the final full
+entry at 295.856215 s. The separately retained M1/M2 batch had four confirmed
+cleanup receipts and a maximum peak of 799,625,216 bytes.
+
+Audit artifacts: `review-audit.txt`, `resource-audit.jsonl`,
+`resource-audit-summary.json`, `final-sources.sha256`, `final-binaries.sha256`,
+`full-make-test-final/task.log`, and the CTest transcript copied as
+`final-ctest.log`. Source and binary hash readbacks match. `git diff --check`
+passes and patch 0031 reverse-applies. No existing .sv, .v or .py file changed.
+The pre-existing benchmark copy remains on disk and is now ignored. No push.
+
+The completed scope is M1–M6, H4/H5 and engineering closeout. Later SBY landing
+selection, SMT/RTLIL comparisons, isolation study, wave2 hardening, campaigns,
+paper changes and remeasurement remain outside this scope. Historical database
+rows were not rewritten. Safety monitoring retains its documented 4096-state
+limit and existing liveness refusal; these repairs do not claim broader
+temporal-logic support or benchmark performance improvements.
