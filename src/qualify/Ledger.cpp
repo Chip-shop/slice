@@ -64,7 +64,7 @@ J makeLedger(const std::vector<Node> &nodes, const LedgerContext &context) {
         for (auto n : sorted) {
             const J judgement = qualificationDecision(*n);
             J hist = n->history.is_null()
-                         ? object({{"history_tier", J()}, {"now", str(n->tier)}, {"kind", str("no-history")}})
+                         ? object({{"history_tier", J()}, {"now", J()}, {"kind", str("not-evaluated")}})
                          : n->history;
             if (judgement["eligible"].is_true())
                 good.push_back(n);

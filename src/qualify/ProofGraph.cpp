@@ -51,7 +51,6 @@ void refuseQualification(std::vector<Node> &nodes, const std::string &failure) {
     if (failure.empty()) return;
     for (auto &n : nodes) {
         n.local = n.eligible = false;
-        n.resolved = true;
         reason(n.errors, failure);
         n.dispositions = list();
         for (auto &support : items(n.support))

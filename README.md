@@ -87,7 +87,10 @@ in [`qualify/ProofGraph.cpp`](src/qualify/ProofGraph.cpp). The final node state
 is the source of every eligibility decision; [`qualify/Ledger.cpp`](src/qualify/Ledger.cpp)
 only renders that state. Run failures revoke eligibility and root confirmation
 before rendering. The proof list, property summaries and database records
-therefore consume the same decisions.
+therefore consume the same decisions. An unfinished qualification has a null
+tier; history that was not checked is `not-evaluated`, distinct from a completed
+lookup with `no-history`. A later run failure preserves completed tier and
+history judgements while revoking eligibility.
 
 The C++ `landing_admission` CTest exercises these public verification entries
 on sourced unit corpora, including a rejected narrowing and a valid multi-cycle

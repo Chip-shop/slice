@@ -98,6 +98,18 @@ static Node proof(const std::string &id, std::initializer_list<J> support = {}, 
     n.verdict = "proved";
     return n;
 }
+static std::vector<Node> recordedProofs() {
+    std::vector<Node> nodes{proof("a"), proof("b", {str("a")})};
+    for (auto &n : nodes) {
+        n.entry = n.proof;
+        n.instance = "top.u_" + n.proof;
+        n.attempt = "attempt-" + n.proof;
+        n.result = object({{"outcome", str(n.outcome)}, {"verdict", str(n.verdict)},
+                           {"target", object({{"source_entry", str(n.entry)},
+                                               {"instance", str(n.instance)}})}});
+    }
+    return nodes;
+}
 static int command(const std::vector<std::string> &args) {
     auto child = fork();
     if (child == 0) {
@@ -155,18 +167,6 @@ static void graphTests() {
 // Source history is judged before resolution and reaches the dependants.
 static void historyTests(const fs::path &work) {
     Budget budget(30);
-    auto pair = [] {
-        std::vector<Node> v{proof("a"), proof("b", {str("a")})};
-        for (auto &n : v) {
-            n.entry = n.proof;
-            n.instance = "top.u_" + n.proof;
-            n.attempt = "attempt-" + n.proof;
-            n.result = object({{"outcome", str(n.outcome)}, {"verdict", str(n.verdict)},
-                               {"target", object({{"source_entry", str(n.entry)},
-                                                   {"instance", str(n.instance)}})}});
-        }
-        return v;
-    };
     const std::map<std::pair<std::string, std::string>, J> disagreeing{
         {{"a", "top.u_a"}, str("conditional-undecided")}};
     const std::map<std::pair<std::string, std::string>, J> agreeing{
@@ -174,7 +174,7 @@ static void historyTests(const fs::path &work) {
     auto none = [](const Node &) { return list(); };
     auto some = [](const Node &) { return list({object({{"premise", str("p")}})}); };
 
-    auto refused = pair();
+    auto refused = recordedProofs();
     qualify(refused, budget, disagreeing, none);
     const J refusedDecision = qualificationDecision(refused[0]);
     check(!refused[0].eligible && !refusedDecision["eligible"].is_true(),
@@ -187,12 +187,12 @@ static void historyTests(const fs::path &work) {
         stated |= text(r).find("source history differs") != std::string::npos;
     check(stated, "the proof node states the reason the ledger will state");
 
-    auto agreed = pair();
+    auto agreed = recordedProofs();
     qualify(agreed, budget, agreeing, none);
     check(agreed[0].eligible && agreed[1].eligible && text(agreed[0].history["kind"]) == "agrees",
           "an agreeing history changes nothing");
 
-    auto resolved = pair();
+    auto resolved = recordedProofs();
     qualify(resolved, budget, disagreeing, some);
     check(resolved[0].eligible && resolved[1].eligible &&
               text(resolved[0].history["kind"]) == "new-evidence-resolved",
@@ -240,7 +240,7 @@ static void historyTests(const fs::path &work) {
     check(!first(failed["proof_nodes"])["d2"]["eligible"].is_true() &&
               text(first(first(failed["properties"])["arms"])["source"]["status"]) == "unknown",
           "failure proof and source views agree");
-    auto pending = pair();
+    auto pending = recordedProofs();
     check(!qualificationDecision(pending[0])["eligible"].is_true(),
           "unresolved node cannot claim eligibility");
     Budget expired(0);
@@ -248,6 +248,113 @@ static void historyTests(const fs::path &work) {
     try { qualify(pending, expired, disagreeing, none); }
     catch (const Expired &) { stopped = true; }
     check(stopped, "history checks obey the qualification deadline");
+}
+static void failureMetadataTests(const fs::path &work) {
+    // Controlled graph states model interruption between nodes without timing
+    // races. The production renderer and SQLite writer consume every case.
+    auto inspect = [&](const std::string &name, std::vector<Node> nodes,
+                       const std::string &failure, const std::vector<J> &tiers,
+                       const std::vector<std::string> &historyKinds) {
+        std::vector<J> histories;
+        for (auto &n : nodes) {
+            histories.push_back(n.history);
+            n.rootReport = object({{"confirmed", boolean(true)}, {"reasons", list()}});
+        }
+        refuseQualification(nodes, failure);
+        const LedgerContext context{name, "local", "controlled", "top", work, failure};
+        auto ledger = makeLedger(nodes, context);
+        check(equal(ledger, makeLedger(nodes, context)), name + " rendering is repeatable");
+        save(work / (name + ".json"), ledger);
+        Files files;
+        ledger = files.json(work / (name + ".json"));
+        check(items(ledger["proof_nodes"]).size() == nodes.size() &&
+                  items(ledger["properties"]).size() == nodes.size(),
+              name + " retains every proof and property in serialized JSON");
+        const auto &proofs = items(ledger["proof_nodes"]);
+        size_t i = 0;
+        for (const auto &property : items(ledger["properties"])) {
+            const auto &source = first(property["arms"])["source"];
+            const auto &landing = first(source["landings"]);
+            const auto &decision = (proofs.begin() + i)->operator[]("d2");
+            check(equal(decision["tier"], tiers[i]) && equal(landing["d2"], decision),
+                  name + " proof and landing retain only completed qualification tiers");
+            check(decision["eligible"].is_true() == failure.empty() &&
+                      text(source["status"]) == (failure.empty() ? "verified" : "unknown"),
+                  name + " failure revokes proof and source eligibility");
+            check(landing["root_context"]["confirmed"].is_true() == failure.empty(),
+                  name + " failure revokes root confirmation");
+            const auto &hist = landing["history"];
+            check(text(hist["kind"]) == historyKinds[i], name + " states whether history was checked");
+            if (histories[i].is_null())
+                check(hist["now"].is_null() && hist["history_tier"].is_null(),
+                      name + " unassessed history contains no invented tier");
+            else
+                check(equal(hist, histories[i]), name + " completed history judgement is preserved");
+            ++i;
+        }
+        Database db(work / (name + ".sqlite"), true);
+        db.qualification(ledger, object({{"implementation", str("test")},
+                                        {"requested_total_s", num(30)},
+                                        {"reason", failure.empty() ? J() : str(failure)},
+                                        {"stages", list({object({{"started_monotonic", num(0)},
+                                                                  {"wall_s", num(0)}})})}}));
+        auto rows = db.rows("SELECT proof_id,eligible,tier FROM proof_qualification ORDER BY proof_id");
+        check(rows.size() == nodes.size(), name + " retains every database proof");
+        for (size_t j = 0; j < rows.size(); ++j)
+            check(text(rows[j]["proof_id"]) == nodes[j].proof && equal(rows[j]["tier"], tiers[j]) &&
+                      text(rows[j]["eligible"]) == (failure.empty() ? "1" : "0"),
+                  name + " SQL tiers and eligibility agree with JSON");
+        rows = db.rows("SELECT status,tier FROM source_status ORDER BY entry");
+        check(rows.size() == nodes.size(), name + " retains every database source");
+        for (size_t j = 0; j < rows.size(); ++j)
+            check(text(rows[j]["status"]) == (failure.empty() ? "verified" : "unknown") &&
+                      equal(rows[j]["tier"], failure.empty() ? tiers[j] : J()),
+                  name + " SQL source status and tier agree with JSON");
+    };
+    const std::string timeout = "qualification deadline exhausted";
+    inspect("before-timeout", recordedProofs(), timeout, {J(), J()},
+            {"not-evaluated", "not-evaluated"});
+    inspect("before-input-error", recordedProofs(), "qualification input error: controlled refusal",
+            {J(), J()}, {"not-evaluated", "not-evaluated"});
+
+    Budget budget(30);
+    const SourceHistory history{{{"a", "top.u_a"}, str("unconditional")}};
+    auto partial = recordedProofs();
+    partial[1].tier = "conditional-granted";
+    qualify(partial, budget, history, {});
+    // Resolution can stop before finalizing the last node, after all history
+    // comparisons and graph traversal have finished.
+    partial.back().resolved = false;
+    partial.back().dispositions = list();
+    inspect("partial-resolution", partial, timeout, {str("unconditional"), J()},
+            {"agrees", "no-history"});
+
+    // Interrupt the real history loop after its first comparison. The next
+    // node and dependency resolution must remain explicitly unassessed.
+    auto interrupted = recordedProofs();
+    Budget interruptedBudget(30);
+    bool stopped = false;
+    try {
+        qualify(interrupted, interruptedBudget,
+                {{{"a", "top.u_a"}, str("conditional-undecided")}},
+                [&](const Node &) {
+                    interruptedBudget.deadline = monotonic() - 1;
+                    return list({object({{"premise", str("controlled new evidence")}})});
+                });
+    } catch (const Expired &) {
+        stopped = true;
+    }
+    check(stopped, "history interruption actually exhausted the production budget");
+    inspect("during-history", interrupted, timeout, {J(), J()},
+            {"new-evidence-resolved", "not-evaluated"});
+
+    auto complete = recordedProofs();
+    complete[1].tier = "conditional-granted";
+    qualify(complete, budget, history, {});
+    inspect("after-resolution", complete, timeout,
+            {str("unconditional"), str("conditional-granted")}, {"agrees", "no-history"});
+    inspect("normal-completion", complete, "",
+            {str("unconditional"), str("conditional-granted")}, {"agrees", "no-history"});
 }
 static void inputTests(const fs::path &fixture, const fs::path &work) {
     Files files;
@@ -394,6 +501,13 @@ static void foldTests(const fs::path &fixture, const fs::path &work, const fs::p
         check(text(first(first(ledger["properties"])["arms"])["source"]["status"]) ==
                   (expected ? "verified" : "unknown"),
               name + " source status");
+        Database db(log / "consflow.sqlite");
+        const auto stored = db.rows("SELECT eligible,tier FROM proof_qualification "
+                                    "WHERE run_id=(SELECT MAX(id) FROM qualification_runs)");
+        check(stored.size() == 1 && text(stored.front()["eligible"]) == (expected ? "1" : "0") &&
+                  equal(stored.front()["tier"], first(ledger["proof_nodes"])["d2"]["tier"]),
+              name + " actual CLI writes the same qualification to SQLite and JSON");
+        return ledger;
     };
     run("positive", original, job, "10", true);
     auto changed = original;
@@ -412,7 +526,12 @@ static void foldTests(const fs::path &fixture, const fs::path &work, const fs::p
     changed = original;
     put(changed.make_object()["evidence"], "method_token", str("bmc"));
     run("bounded-proof", changed, job, "10", false);
-    run("expired", original, job, "0.000001", false);
+    const auto expired = run("expired", original, job, "0.000001", false);
+    check(first(expired["proof_nodes"])["d2"]["tier"].is_null(),
+          "actual CLI budget exhaustion leaves the unassessed tier null");
+    const auto &history = first(first(first(expired["properties"])["arms"])["source"]["landings"])["history"];
+    check(text(history["kind"]) == "not-evaluated" && history["now"].is_null(),
+          "actual CLI budget exhaustion does not claim to have checked history");
 }
 int main(int argc, char **argv) {
     if (argc > 1 && std::string(argv[1]) == "sigma") {
@@ -512,6 +631,7 @@ int main(int argc, char **argv) {
         fs::path work = temp, fixture = fs::absolute(argv[1]);
         graphTests();
         historyTests(work);
+        failureMetadataTests(work);
         replayRuleTests(fixture);
         inputTests(fixture, work);
         sourceCacheTests(fixture, work, fs::canonical(argv[0]));
