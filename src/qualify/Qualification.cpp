@@ -2,6 +2,7 @@
 #include "Json.h"
 #include "Product.h"
 #include "ProofGraph.h"
+#include "Ledger.h"
 #include "Replay.h"
 #include "Source.h"
 #include <algorithm>
@@ -15,9 +16,6 @@
 
 namespace veval::qualify {
 using Key = std::pair<std::string, std::string>;
-static const std::vector<std::string> events{"t_first_local",     "t_first_proof_lift",
-                                             "t_first_guarantee", "t_first_replay",
-                                             "t_source",          "t_direct"};
 static bool usable(const std::string &tier) {
     return tier == "unconditional" || tier == "conditional-granted";
 }
@@ -30,12 +28,6 @@ static std::string worst(const std::vector<std::string> &tiers) {
 }
 static void reason(J &errors, const std::string &s) {
     append(errors, str(s));
-}
-static J emptyEvents() {
-    J j = object();
-    for (auto &e : events)
-        put(j, e, J());
-    return j;
 }
 struct Static {
     J graph = object();
@@ -142,6 +134,28 @@ class Qualifier {
                 if (nodes[i].verdict == v)
                     return &nodes[i];
         return &nodes[f->second.front()];
+    }
+    // New evidence that resolves a disagreement between this attempt's tier
+    // and the recorded one: an owner of one of its transported premises that
+    // has since been decided. Read by qualify, before dependency resolution.
+    J resolvedByNewEvidence(const Node &n) {
+        J resolved = list();
+        for (auto &p : items(n.result["premises"]))
+            if (text(p["kind"]) == "transported-assume") {
+                auto name = text(p["source_entry"], text(p["label"]));
+                for (auto &o : stat.owners[name]) {
+                    auto proof = owner(name, text(o["instance"]));
+                    auto was = text(o["status"]);
+                    if (proof && (proof->verdict == "proved" || proof->verdict == "refuted") &&
+                        was != "proved" && was != "refuted")
+                        append(resolved, object({{"premise", str(name)},
+                                                 {"owner", o["instance"]},
+                                                 {"was", o["status"]},
+                                                 {"now", str(proof->verdict)},
+                                                 {"attempt", str(proof->attempt)}}));
+                }
+            }
+        return resolved;
     }
     bool field(const std::string &id);
     void prepare(Node &n) {
@@ -491,194 +505,6 @@ class Qualifier {
             n.checked = true;
         }
     }
-    J ledger(const std::string &failure) {
-        J attempts = list(), proofs = list(), properties = list();
-        std::map<std::string, std::vector<Node *>> groups;
-        for (auto &n : nodes) {
-            if (!n.entry.empty())
-                groups[n.entry].push_back(&n);
-            J hashes = list(), ps = list();
-            std::set<std::string> unique;
-            for (auto &v : items(n.result["verified_inputs"]))
-                unique.insert(text(v["role"]) + ":" + text(v["sha256"]));
-            for (auto &v : unique)
-                append(hashes, str(v));
-            for (auto &v : items(n.result["premises"]))
-                append(ps,
-                       object({{"label", v["label"]}, {"kind", v["kind"]}, {"scope", v["scope"]}}));
-            append(attempts, object({{"attempt_id", str(n.attempt)},
-                                     {"arm_id", str(arm)},
-                                     {"job_id", str(n.jobId)},
-                                     {"result_ref", str(n.path.string())},
-                                     {"outcome", n.result["outcome"]},
-                                     {"verdict", n.result["verdict"]},
-                                     {"method", n.result["evidence"]["method_token"]},
-                                     {"engine", n.result["config"]["requested"]["name"]},
-                                     {"input_hashes", hashes},
-                                     {"premises", ps},
-                                     {"work_id", J()},
-                                     {"elapsed_s", J()},
-                                     {"wall_s", J()},
-                                     {"epoch", J()}}));
-            if (!failure.empty()) {
-                n.eligible = false;
-                put(n.d2, "eligible", boolean(false));
-                J es = n.d2["reasons"];
-                append(es, str(failure));
-                put(n.d2, "reasons", es);
-                if (truth(n.rootReport)) {
-                    put(n.rootReport, "confirmed", boolean(false));
-                    J rs = n.rootReport["reasons"];
-                    append(rs, str(failure));
-                    put(n.rootReport, "reasons", rs);
-                }
-            }
-            append(proofs, object({{"proof_id", str(n.proof)},
-                                   {"arm_id", str(arm)},
-                                   {"attempt_ref", str(n.attempt)},
-                                   {"source", n.result["target"]["source_entry"]},
-                                   {"instance", n.result["target"]["instance"]},
-                                   {"d2", n.d2}}));
-        }
-        for (auto &group : groups) {
-            auto sorted = group.second;
-            std::stable_sort(sorted.begin(), sorted.end(),
-                             [](auto a, auto b) { return a->attempt < b->attempt; });
-            J landings = list();
-            std::vector<Node *> good;
-            bool refuted = false, below = false;
-            for (auto n : sorted) {
-                J judgement = n->d2;
-                J hist = object(
-                    {{"history_tier", J()}, {"now", str(n->tier)}, {"kind", str("no-history")}});
-                auto h = stat.history.find({n->entry, n->instance});
-                if (h != stat.history.end()) {
-                    put(hist, "history_tier", h->second);
-                    put(hist, "kind",
-                        str(equal(h->second, str(n->tier)) ? "agrees" : "metadata-inconsistent"));
-                    if (!equal(h->second, str(n->tier))) {
-                        J resolved = list();
-                        for (auto &p : items(n->result["premises"]))
-                            if (text(p["kind"]) == "transported-assume") {
-                                auto name = text(p["source_entry"], text(p["label"]));
-                                for (auto &o : stat.owners[name]) {
-                                    auto proof = owner(name, text(o["instance"]));
-                                    auto was = text(o["status"]);
-                                    if (proof &&
-                                        (proof->verdict == "proved" ||
-                                         proof->verdict == "refuted") &&
-                                        was != "proved" && was != "refuted")
-                                        append(resolved,
-                                               object({{"premise", str(name)},
-                                                       {"owner", o["instance"]},
-                                                       {"was", o["status"]},
-                                                       {"now", str(proof->verdict)},
-                                                       {"attempt", str(proof->attempt)}}));
-                                }
-                            }
-                        if (truth(resolved)) {
-                            put(hist, "kind", str("new-evidence-resolved"));
-                            put(hist, "resolved_by", resolved);
-                        } else if (n->eligible) {
-                            put(judgement, "eligible", boolean(false));
-                            put(judgement, "reasons",
-                                list({str(
-                                    "source history differs without resolving proof evidence")}));
-                        }
-                    }
-                }
-                if (judgement["eligible"].is_true())
-                    good.push_back(n);
-                if (n->verdict == "refuted") {
-                    below = true;
-                    if (n->rootReport["confirmed"].is_true())
-                        refuted = true;
-                }
-                append(landings, object({{"instance", str(n->instance)},
-                                         {"attempt", str(n->attempt)},
-                                         {"job_id", str(n->jobId)},
-                                         {"outcome", n->result["outcome"]},
-                                         {"verdict", n->result["verdict"]},
-                                         {"method", n->result["evidence"]["method_token"]},
-                                         {"result_ref", str(n->path.string())},
-                                         {"d2", judgement},
-                                         {"history", hist},
-                                         {"root_context", n->rootReport}}));
-            }
-            std::string status = !failure.empty()           ? "unknown"
-                                 : !good.empty() && refuted ? "conflict"
-                                 : !good.empty()            ? "verified"
-                                 : refuted                  ? "refuted"
-                                 : below                    ? "refuted-below"
-                                                            : "unknown";
-            J why =
-                status == "unknown"
-                    ? str(failure.empty() ? "generated, and nothing qualifying came back" : failure)
-                : status == "refuted-below"
-                    ? str("a local counterexample, with no qualifying source proof yet")
-                : status == "conflict" ? str("a qualifying proof and a source-level counterexample "
-                                             "in the same context")
-                                       : J();
-            auto landing = [](Node *n) {
-                return object({{"instance", str(n->instance)}, {"attempt", str(n->attempt)}});
-            };
-            Node *representative = nullptr;
-            for (auto n : good)
-                if (!representative || std::count(n->instance.begin(), n->instance.end(), '.') <
-                                           std::count(representative->instance.begin(),
-                                                      representative->instance.end(), '.'))
-                    representative = n;
-            J extra = list();
-            for (size_t i = 1; i < good.size(); ++i)
-                append(extra, str(good[i]->instance));
-            J sourceRow =
-                object({{"status", str(status)},
-                        {"reason", why},
-                        {"tier", good.empty() ? J() : str(good.front()->tier)},
-                        {"landings", landings},
-                        {"used_landing", good.empty() ? J() : landing(good.front())},
-                        {"representative_landing", representative ? landing(representative) : J()},
-                        {"extra_contracts", extra}});
-            append(properties, object({{"entry", str(group.first)},
-                                       {"origin", object({{"kind", str("authored")}})},
-                                       {"arms", list({object({{"arm_id", str(arm)},
-                                                              {"source", sourceRow},
-                                                              {"events", emptyEvents()}})})}}));
-        }
-        J armRow = object({{"arm_id", str(arm)},
-                           {"role", str(role)},
-                           {"measurement_scope", str(scope)},
-                           {"epochs", list()},
-                           {"totals", object()},
-                           {"input_ready", J()},
-                           {"input_ready_monotonic", J()},
-                           {"policy", object()},
-                           {"stages", object()},
-                           {"guarantees", list()},
-                           {"replay", J()},
-                           {"events", emptyEvents()}});
-        return object(
-            {{"schema", str("consflow-lift/1")},
-             {"run", object({{"id", str(arm)},
-                             {"manifest", J()},
-                             {"design_under_study", str(stat.root)},
-                             {"output_root", J()},
-                             {"versions", object({{"qualification", str("native-sqlite/1")},
-                                                  {"hash_validation", boolean(false)}})},
-                             {"log", str(log.string())}})},
-             {"arms", list({armRow})},
-             {"attempts", attempts},
-             {"proof_nodes", proofs},
-             {"guarantee_records", list()},
-             {"work_items", list()},
-             {"events", object()},
-             {"properties", properties},
-             {"history", object({{"recount_view", J()},
-                                 {"recovered_evidence", list()},
-                                 {"missing_evidence", list()}})},
-             {"totals",
-              object({{"attempts", num(nodes.size())}, {"properties", num(groups.size())}})}});
-    }
 };
 
 // Field and legacy consumers are native semantic readers, not solver calls.
@@ -862,7 +688,8 @@ int mainNative(int argc, char **argv) {
         for (auto &n : q.nodes)
             q.evaluate(n);
         localEnd = monotonic();
-        resolve(q.nodes, budget);
+        qualify(q.nodes, budget, q.stat.history,
+                [&](const Node &n) { return q.resolvedByNewEvidence(n); });
         graphEnd = monotonic();
     } catch (const Expired &e) {
         failure = e.what();
@@ -871,7 +698,8 @@ int mainNative(int argc, char **argv) {
     }
     if (budget.left() == 0 && failure.empty())
         failure = "qualification deadline exhausted";
-    J ledger = q.ledger(failure);
+    refuseQualification(q.nodes, failure);
+    const J ledger = makeLedger(q.nodes, {q.arm, q.role, q.scope, q.stat.root, q.log, failure});
     J stages = list({object({{"name", str("fold.build")},
                              {"started_monotonic", num(budget.started)},
                              {"ended_monotonic", num(monotonic())},

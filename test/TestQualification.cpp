@@ -1,5 +1,6 @@
 #include "qualify/Database.h"
 #include "qualify/ProofGraph.h"
+#include "qualify/Ledger.h"
 #include "qualify/Replay.h"
 #include "qualify/Source.h"
 #include <chrono>
@@ -150,6 +151,103 @@ static void graphTests() {
         refused = true;
     }
     check(refused, "graph obeys continuous deadline");
+}
+// Source history is judged before resolution and reaches the dependants.
+static void historyTests(const fs::path &work) {
+    Budget budget(30);
+    auto pair = [] {
+        std::vector<Node> v{proof("a"), proof("b", {str("a")})};
+        for (auto &n : v) {
+            n.entry = n.proof;
+            n.instance = "top.u_" + n.proof;
+            n.attempt = "attempt-" + n.proof;
+            n.result = object({{"outcome", str(n.outcome)}, {"verdict", str(n.verdict)},
+                               {"target", object({{"source_entry", str(n.entry)},
+                                                   {"instance", str(n.instance)}})}});
+        }
+        return v;
+    };
+    const std::map<std::pair<std::string, std::string>, J> disagreeing{
+        {{"a", "top.u_a"}, str("conditional-undecided")}};
+    const std::map<std::pair<std::string, std::string>, J> agreeing{
+        {{"a", "top.u_a"}, str("unconditional")}};
+    auto none = [](const Node &) { return list(); };
+    auto some = [](const Node &) { return list({object({{"premise", str("p")}})}); };
+
+    auto refused = pair();
+    qualify(refused, budget, disagreeing, none);
+    const J refusedDecision = qualificationDecision(refused[0]);
+    check(!refused[0].eligible && !refusedDecision["eligible"].is_true(),
+          "a disagreeing history with no new evidence refuses the proof itself");
+    check(text(refused[0].history["kind"]) == "metadata-inconsistent",
+          "and records the disagreement");
+    check(!refused[1].eligible, "the proof that cites it is refused with it");
+    bool stated = false;
+    for (auto &r : items(refusedDecision["reasons"]))
+        stated |= text(r).find("source history differs") != std::string::npos;
+    check(stated, "the proof node states the reason the ledger will state");
+
+    auto agreed = pair();
+    qualify(agreed, budget, agreeing, none);
+    check(agreed[0].eligible && agreed[1].eligible && text(agreed[0].history["kind"]) == "agrees",
+          "an agreeing history changes nothing");
+
+    auto resolved = pair();
+    qualify(resolved, budget, disagreeing, some);
+    check(resolved[0].eligible && resolved[1].eligible &&
+              text(resolved[0].history["kind"]) == "new-evidence-resolved",
+          "a disagreement resolved by new evidence keeps the proof and its dependants");
+
+    // Controlled proof-graph states exercise the actual ledger and SQL sink,
+    // including the dependent that formerly survived a history refusal.
+    const LedgerContext context{"history-test", "local", "controlled", "top", work, ""};
+    auto ledger = makeLedger(refused, context);
+    check(equal(ledger, makeLedger(refused, context)) &&
+              equal(refusedDecision, qualificationDecision(refused[0])),
+          "rendering twice neither changes the decision nor adds reasons");
+    for (const auto &p : items(ledger["properties"])) {
+        const auto &source = first(p["arms"])["source"];
+        check(text(source["status"]) == "unknown", "source and dependent remain unknown");
+        const auto &landing = first(source["landings"]);
+        for (const auto &proof : items(ledger["proof_nodes"]))
+            if (equal(proof["attempt_ref"], landing["attempt"]))
+                check(equal(proof["d2"], landing["d2"]),
+                      "proof and property views carry the same complete decision");
+    }
+    Database db(work / "history.sqlite", true);
+    db.qualification(ledger, object({{"implementation", str("test")},
+                                    {"requested_total_s", num(30)},
+                                    {"stages", list({object({{"started_monotonic", num(0)},
+                                                              {"wall_s", num(0)}})})}}));
+    check(db.rows("SELECT * FROM proof_qualification WHERE eligible != 0").empty(),
+          "database retains no eligible proof after history refusal");
+    check(db.rows("SELECT * FROM source_status WHERE status != 'unknown'").empty(),
+          "database source status agrees with refused proofs");
+
+    auto positive = makeLedger(resolved, context);
+    check(text(first(first(positive["properties"])["arms"])["source"]["status"]) == "verified",
+          "resolved history still produces a verified source");
+    resolved[0].rootReport = object({{"confirmed", boolean(true)}, {"reasons", list()}});
+    refuseQualification(resolved, "controlled deadline");
+    auto failedContext = context;
+    failedContext.failure = "controlled deadline";
+    auto failed = makeLedger(resolved, failedContext);
+    check(!resolved[0].eligible && !resolved[1].eligible &&
+              !resolved[0].rootReport["confirmed"].is_true(),
+          "run failure revokes proof and root confirmation before rendering");
+    check(equal(failed, makeLedger(resolved, failedContext)),
+          "failure rendering is repeatable too");
+    check(!first(failed["proof_nodes"])["d2"]["eligible"].is_true() &&
+              text(first(first(failed["properties"])["arms"])["source"]["status"]) == "unknown",
+          "failure proof and source views agree");
+    auto pending = pair();
+    check(!qualificationDecision(pending[0])["eligible"].is_true(),
+          "unresolved node cannot claim eligibility");
+    Budget expired(0);
+    bool stopped = false;
+    try { qualify(pending, expired, disagreeing, none); }
+    catch (const Expired &) { stopped = true; }
+    check(stopped, "history checks obey the qualification deadline");
 }
 static void inputTests(const fs::path &fixture, const fs::path &work) {
     Files files;
@@ -413,6 +511,7 @@ int main(int argc, char **argv) {
             throw std::runtime_error("mkdtemp failed");
         fs::path work = temp, fixture = fs::absolute(argv[1]);
         graphTests();
+        historyTests(work);
         replayRuleTests(fixture);
         inputTests(fixture, work);
         sourceCacheTests(fixture, work, fs::canonical(argv[0]));

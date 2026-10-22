@@ -6,6 +6,66 @@ namespace veval::qualify {
 static void reason(J &errors, const std::string &s) {
     append(errors, str(s));
 }
+static void applyHistory(std::vector<Node> &nodes, Budget &budget,
+                         const SourceHistory &history, const HistoryEvidence &resolvedBy) {
+    for (auto &n : nodes) {
+        budget.check();
+        J hist = object({{"history_tier", J()}, {"now", str(n.tier)}, {"kind", str("no-history")}});
+        auto h = history.find({n.entry, n.instance});
+        if (h != history.end()) {
+            put(hist, "history_tier", h->second);
+            const bool agrees = equal(h->second, str(n.tier));
+            put(hist, "kind", str(agrees ? "agrees" : "metadata-inconsistent"));
+            if (!agrees) {
+                J resolved = resolvedBy ? resolvedBy(n) : list();
+                if (truth(resolved)) {
+                    put(hist, "kind", str("new-evidence-resolved"));
+                    put(hist, "resolved_by", resolved);
+                } else if (n.local) {
+                    n.local = false;
+                    reason(n.errors, "source history differs without resolving proof evidence");
+                }
+            }
+        }
+        n.history = hist;
+    }
+}
+
+void qualify(std::vector<Node> &nodes, Budget &budget,
+             const SourceHistory &history, const HistoryEvidence &resolvedBy) {
+    applyHistory(nodes, budget, history, resolvedBy);
+    resolve(nodes, budget);
+}
+
+J qualificationDecision(const Node &n) {
+    J reasons = n.errors;
+    if (!n.resolved) reason(reasons, "qualification incomplete");
+    return object({{"eligible", boolean(n.resolved && n.eligible)},
+                   {"tier", n.resolved ? str(n.tier) : J()},
+                   {"reasons", reasons},
+                   {"support", n.support},
+                   {"support_qualification", n.dispositions}});
+}
+
+void refuseQualification(std::vector<Node> &nodes, const std::string &failure) {
+    if (failure.empty()) return;
+    for (auto &n : nodes) {
+        n.local = n.eligible = false;
+        n.resolved = true;
+        reason(n.errors, failure);
+        n.dispositions = list();
+        for (auto &support : items(n.support))
+            append(n.dispositions, object({{"proof_id", support},
+                                           {"status", str("not-evaluated")},
+                                           {"reason", str(failure)}}));
+        if (truth(n.rootReport)) {
+            put(n.rootReport, "confirmed", boolean(false));
+            J reasons = n.rootReport["reasons"];
+            reason(reasons, failure);
+            put(n.rootReport, "reasons", reasons);
+        }
+    }
+}
 // Qualified proofs form a conjunction of their local checks and actual owner
 // proofs. Reverse topological resolution rejects cycles and their dependants;
 // it does not enumerate exponentially many root-to-owner paths.
@@ -22,6 +82,8 @@ void resolve(std::vector<Node> &nodes, Budget &budget) {
     for (size_t i = 0; i < nodes.size(); ++i) {
         budget.check();
         auto &n = nodes[i];
+        n.resolved = false;
+        n.dispositions = list();
         ok[i] = n.local;
         if (n.outcome == "completed" && n.verdict == "proved")
             for (auto &ref : items(n.support)) {
@@ -70,11 +132,7 @@ void resolve(std::vector<Node> &nodes, Budget &budget) {
                 append(n.dispositions, object({{"proof_id", r},
                                                {"status", str("not-evaluated")},
                                                {"reason", str("current-attempt-not-proof")}}));
-        n.d2 = object({{"eligible", boolean(n.eligible)},
-                       {"tier", str(n.tier)},
-                       {"reasons", n.errors},
-                       {"support", n.support},
-                       {"support_qualification", n.dispositions}});
+        n.resolved = true;
     }
 }
 

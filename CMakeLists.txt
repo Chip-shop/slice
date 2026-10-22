@@ -171,6 +171,7 @@ add_library(veval_qualification STATIC
     ${VEVAL_SRC}/qualify/Field.cpp
     ${VEVAL_SRC}/qualify/Legacy.cpp
     ${VEVAL_SRC}/qualify/ReplayRules.cpp
+    ${VEVAL_SRC}/qualify/Ledger.cpp
     ${VEVAL_SRC}/qualify/ProofGraph.cpp)
 target_link_libraries(veval_qualification PUBLIC ebmc_engine veval_json ${SQLite3_LIBRARIES})
 target_include_directories(veval_qualification PUBLIC ${SQLite3_INCLUDE_DIRS})
