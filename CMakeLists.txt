@@ -373,6 +373,14 @@ add_dependencies(veval consflow_yosys_identifier)
 add_executable(consflow_sva_monitor ${VEVAL_SRC}/frontend/SvaMonitor.cpp)
 target_link_libraries(consflow_sva_monitor PRIVATE veval_automaton)
 add_dependencies(veval consflow_sva_monitor)
+
+add_executable(test_safety_monitors test/TestSafetyMonitors.cpp)
+target_link_libraries(test_safety_monitors PRIVATE veval_prove)
+add_dependencies(test_safety_monitors consflow_sva_monitor)
+add_test(NAME safety_monitors COMMAND test_safety_monitors
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools $<TARGET_FILE:consflow_sva_monitor>
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment)
+set_tests_properties(safety_monitors PROPERTIES TIMEOUT 60)
 add_executable(consflow_array_observation ${VEVAL_SRC}/qualify/ArrayObservation.cpp)
 target_link_libraries(consflow_array_observation PRIVATE veval_qualification)
 add_dependencies(veval consflow_array_observation)

@@ -136,3 +136,15 @@ only at bound 3 despite its outer interval ending at tick 2; it now refutes at
 bound 2. `sequence_boundary` checks the match representation, and
 `sva_crosscheck` checks the actual EBMC and transported-monitor verdicts.
 Rebuild the trans-word-level archive and EBMC before linking veval.
+
+## Local patch 0031: ranged `always`
+
+`0031-ranged-always-globally.patch` prints `sva_ranged_always` as `G`, not
+`F`, including finite, singleton and unbounded ranges. Singleton ranges
+have the same truth value under either operator. The unchanged
+`test/tools/sva/property_ops.sv` assertion `always [1:3] a` distinguishes
+them on alternating input: always refutes, whereas eventually holds.
+The `safety_monitors` CTest checks that known answer through the native
+monitor engine and checks the SBY helper's formula. This was a latent
+defect; no current benchmark specification is claimed to have triggered it.
+Rebuild the temporal-logic archive and EBMC before linking veval.
