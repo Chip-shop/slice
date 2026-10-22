@@ -1812,21 +1812,40 @@ bool sameMonitor(const automaton::Monitor& a, const automaton::Monitor& b) {
     return x.errorSignal == y.errorSignal && x.trans == y.trans && x.init == y.init;
 }
 
-// Undo one edge: substitute the parent's symbols back for the child's ports
-// and reverse every claimed rebase. Nothing when it cannot be undone.
+// Rename atoms by identifier, keeping each occurrence's own type. Undoing an
+// edge must not retype anything: the next edge up keys its own reversal on
+// the symbols exactly as the forward substitution left them, casts and all,
+// and the casts are judged once, at the final comparison. (The first version
+// normalized between edges and so could not undo a route that changed shape
+// twice -- a false rejection the 2026-10-22 review reproduced on the Coral
+// concat corpus.)
+void renameAtoms(exprt& expr, const std::map<irep_idt, irep_idt>& rename) {
+    for (auto& op : expr.operands()) renameAtoms(op, rename);
+    if (expr.id() == ID_symbol) {
+        const auto it = rename.find(to_symbol_expr(expr).get_identifier());
+        if (it != rename.end()) expr = symbol_exprt{it->second, expr.type()};
+    } else if (expr.id() == ID_next_symbol) {
+        const auto it = rename.find(to_next_symbol_expr(expr).identifier());
+        if (it != rename.end()) expr = next_symbol_exprt{it->second, expr.type()};
+    }
+}
+
+// Undo one edge: put the parent's names back for the child's ports and
+// reverse every claimed rebase. Nothing when it cannot be undone.
 std::optional<automaton::Monitor> undoHop(
     const automaton::Monitor& landed, const std::map<irep_idt, exprt>& substitution,
     const std::vector<Transport::ClaimedRebase>& rebased) {
-    std::map<irep_idt, exprt> reverse;
+    std::map<irep_idt, irep_idt> reverse;
     for (const auto& entry : substitution) {
         const exprt* target = &entry.second;
         while (target->id() == ID_typecast)
             target = &to_typecast_expr(*target).op();
         if (target->id() != ID_symbol) return std::nullopt;
-        reverse.emplace(to_symbol_expr(*target).get_identifier(),
-                        symbol_exprt{entry.first, target->type()});
+        reverse.emplace(to_symbol_expr(*target).get_identifier(), entry.first);
     }
-    auto back = automaton::substituteAtoms(landed, reverse);
+    auto back = landed;
+    for (exprt* part : {&back.init, &back.trans, &back.errorSignal, &back.livenessSignal})
+        renameAtoms(*part, reverse);
 
     // Indexed by port, and undone in one pass: a whole-member concatenation
     // lands several signals on the same port, and a pass per signal would
@@ -1838,10 +1857,6 @@ std::optional<automaton::Monitor> undoHop(
         !(unrebase(back.init, byPort) && unrebase(back.trans, byPort) &&
           unrebase(back.errorSignal, byPort) && unrebase(back.livenessSignal, byPort)))
         return std::nullopt;
-    // The parent's symbols come back typed as the ports were; where the
-    // conversion kept every bit, give them their declared type again so the
-    // next edge up, which keys its reversal on the declared symbol, finds them.
-    normalizeForComparison(back);
     return back;
 }
 
@@ -1859,19 +1874,6 @@ bool roundTripsBack(const automaton::Monitor& arrived,
     return back.has_value() && sameMonitor(arrived, *back);
 }
 
-// The whole route: undo this landing's edge, then each ancestor's, and
-// compare with the property as the author wrote it at the boundary.
-// `hops' holds the landing itself first and its ancestors in order up to
-// the top; each contributes the substitution and rebases it claimed.
-bool roundTripsToTop(const automaton::Monitor& original,
-                     const std::vector<const Transport*>& hops) {
-    std::optional<automaton::Monitor> back = hops.front()->monitor;
-    for (const auto* hop : hops) {
-        back = undoHop(*back, hop->claimedSubstitution, hop->claimedRebases);
-        if (!back) return false;
-    }
-    return sameMonitor(original, *back);
-}
 
 // ---- 5. the export -------------------------------------------------------
 
@@ -1894,6 +1896,16 @@ void exportClaims(Transport& transport, const automaton::Monitor& source,
 }
 
 }  // namespace
+
+bool roundTripsToTop(const automaton::Monitor& original,
+                     const std::vector<const Transport*>& hops) {
+    std::optional<automaton::Monitor> back = hops.front()->monitor;
+    for (const auto* hop : hops) {
+        back = undoHop(*back, hop->claimedSubstitution, hop->claimedRebases);
+        if (!back) return false;
+    }
+    return sameMonitor(original, *back);
+}
 
 static Transport transportDownPrepared(const automaton::Monitor& monitor,
                         const InstanceEdge& edge,

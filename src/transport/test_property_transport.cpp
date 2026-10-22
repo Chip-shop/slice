@@ -1299,6 +1299,111 @@ endmodule
           "p_shape: and so does the grandchild, through both edges");
 }
 
+// THE ROUTE IS UNDONE EDGE BY EDGE (2026-10-22 review). The alias map lets
+// a property jump from the top straight to a grandchild, so the earlier test
+// above never undid two edges in a row. This one forces the edges: the Coral
+// command-bundle corpus of test/tools/concat_cmd_unit.sv, copied verbatim,
+// under a wiring-only top whose signed input feeds the unsigned `evl' member
+// (the reviewer's fixture). The first edge changes shape, the second is a
+// concatenation no alias can skip, the third is a whole wire. Every landing
+// must round trip to the top. Then two explicit chains through transportDown:
+// a route that changes shape twice still round trips, and a route that
+// truncates does not, however exact its later edges are.
+void testRoundTripUndoesEveryEdge() {
+    const std::string composed = R"(
+module cmd_sink(input clk, input [19:0] cmd_i, output logic o);
+    always_ff @(posedge clk) o <= |cmd_i;
+endmodule
+module cmd_queue(input clk, input [19:0] lcmd, output logic o);
+    cmd_sink u_sink(.clk(clk), .cmd_i(lcmd), .o(o));
+endmodule
+module concat_cmd_unit(input clk,
+                       input [4:0] uop_vstart,
+                       input [4:0] uop_index_max,
+                       input [7:0] evl,
+                       input force_vma_agnostic,
+                       input force_vta_agnostic,
+                       output logic o_q);
+    cmd_queue u_lcq(.clk(clk),
+                    .lcmd({uop_vstart, uop_index_max, evl,
+                           force_vma_agnostic, force_vta_agnostic}),
+                    .o(o_q));
+endmodule
+module top(input clk, input signed [7:0] s, output o);
+  concat_cmd_unit u_shape(.clk(clk), .uop_vstart(5'b0), .uop_index_max(5'b0),
+    .evl(s), .force_vma_agnostic(1'b0), .force_vta_agnostic(1'b0), .o_q(o));
+  p_shape: assert property (@(posedge clk) s != 8'sd0);
+endmodule
+)";
+    auto rows = transportsOf("roundtrip-every-edge", composed, "top");
+    for (const char* instance : {"u_shape", "u_shape.u_lcq", "u_shape.u_lcq.u_sink"}) {
+        const auto* row = find(rows, "p_shape", instance);
+        check(row && row->result == TransportResult::Full && row->roundTrips,
+              std::string("p_shape @ ") + instance + ": lands and round trips to the top");
+    }
+    const auto* deepest = find(rows, "p_shape", "u_shape.u_lcq.u_sink");
+    check(deepest && deepest->routeDepth == 2,
+          "the deepest landing came through two earlier edges, so two edges were undone");
+
+    const std::string chains = R"(
+module leaf_n(input [3:0] q, output [3:0] o);
+  assign o = q;
+endmodule
+module mid_n(input [3:0] p, output [3:0] o);
+  leaf_n u_leaf(.q(p), .o(o));
+endmodule
+module leaf_t(input signed [7:0] v, output signed [7:0] o);
+  assign o = v;
+endmodule
+module mid_t(input [7:0] u, output signed [7:0] o);
+  leaf_t u_leaf(.v(u), .o(o));
+endmodule
+module top(input clk, input [7:0] w, input signed [7:0] s, output [3:0] on, output signed [7:0] ot);
+  mid_n u_narrow(.p(w), .o(on));
+  mid_t u_twice(.u(s), .o(ot));
+  p_narrow: assert property (@(posedge clk) w != 8'd0);
+  p_twice: assert property (@(posedge clk) s != 8'sd0);
+endmodule
+)";
+    ElaborateOptions options;
+    options.files.push_back(writeTemp("roundtrip-chains", chains));
+    options.top = "top";
+    options.verbosity = 0;
+    auto design = ElaboratedDesign::elaborate(options);
+    auto monitors = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto edges = veval::transport::connectionMap(design.transitionSystem());
+    auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    auto monitorOf = [&](const std::string& suffix) -> const veval::automaton::Monitor* {
+        for (const auto& monitor : monitors.monitors)
+            if (monitor.property.size() >= suffix.size() &&
+                monitor.property.compare(monitor.property.size() - suffix.size(), suffix.size(), suffix) == 0)
+                return &monitor;
+        return nullptr;
+    };
+    auto edgeOf = [&](const std::string& suffix) -> const veval::transport::InstanceEdge* {
+        for (const auto& edge : edges)
+            if (edge.instance.size() >= suffix.size() &&
+                edge.instance.compare(edge.instance.size() - suffix.size(), suffix.size(), suffix) == 0)
+                return &edge;
+        return nullptr;
+    };
+    auto chain = [&](const char* property, const char* mid, const char* leaf, bool expected, const std::string& label) {
+        const auto* original = monitorOf(property);
+        const auto* first = edgeOf(mid);
+        const auto* second = edgeOf(leaf);
+        if (!original || !first || !second) { check(false, label + ": fixture pieces missing"); return; }
+        auto hop1 = veval::transport::transportDown(*original, *first, aliases);
+        auto hop2 = veval::transport::transportDown(hop1.monitor, *second, aliases);
+        check(hop1.result == TransportResult::Full && hop2.result == TransportResult::Full,
+              label + ": both explicit edges land");
+        check(veval::transport::roundTripsToTop(*original, {&hop2, &hop1}) == expected, label);
+    };
+    chain("p_twice", "u_twice", "u_twice.u_leaf", true,
+          "p_twice: signed to unsigned to signed, same width twice, round trips through both edges");
+    chain("p_narrow", "u_narrow", "u_narrow.u_leaf", false,
+          "p_narrow: a truncating first edge fails the composed round trip whatever follows");
+}
+
 int main() {
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
@@ -1331,6 +1436,7 @@ int main() {
     testSinglePathPlacement();
     veval::transport::singlePathPlacement = false;
     testRoundTripComposesToTheTop();
+    testRoundTripUndoesEveryEdge();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

@@ -890,6 +890,15 @@ Transport transportDown(const automaton::Monitor&, const InstanceEdge&,
 // everything else treats as a report is a gate here.
 bool usableAsAssumption(const Transport&);
 
+// The round trip of a landing below the first edge: undo this landing's
+// edge, then each ancestor's, and compare with the property as the author
+// wrote it at the boundary. `hops' holds the landing first and its ancestors
+// in order up to the top; each contributes the substitution and rebases it
+// claimed. transportAll applies this to every deep landing; it is exposed so
+// a test can drive two explicit edges through it.
+bool roundTripsToTop(const automaton::Monitor& original,
+                     const std::vector<const Transport*>& hops);
+
 // AN AUTHORED `assume' OVER A NET THE DESIGN ITSELF DRIVES.
 //
 // The two sources of an assumption are not equal. A landing that is an
