@@ -171,9 +171,12 @@ def main():
                   for line in fetch),
               "and neither `proved' nor `refuted' appears for it -- no finite "
               "trace can witness either")
-        check(any("p_low_until_stream" in line and "proved" in line
-                  for line in stdout.splitlines()) or engine,
-              "while the weak-until safety property is still decided")
+        # The bounded engine answers a clean run `bounded-clean', never
+        # `proved' (rule 7); bdd proves it outright.
+        word = "proved" if engine else "bounded-clean"
+        check(any("p_low_until_stream" in line and word in line
+                  for line in stdout.splitlines()),
+              f"while the weak-until safety property is still answered ({word})")
 
     print()
     if failures:

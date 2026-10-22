@@ -44,7 +44,11 @@ int runProve(const Invocation& invocation) {
     auto environment = veval::prove::environment(
         transports, edges, design.transitionSystem(), environmentNs);
 
-    std::size_t decided = 0, held = 0, assumed = 0, withheld = 0;
+    // One bucket per word, in the words the requested engine admits (rule 7):
+    // a bounded engine answers bounded-clean, never proved, and nothing here
+    // adds the two together.
+    std::size_t proved = 0, boundedClean = 0, refuted = 0, unknown = 0, unsupported = 0,
+                assumed = 0, withheld = 0, notElaborated = 0;
 
     for (const auto& transport : transports) {
         if (veval::transport::usableAsAssumption(transport)) {
@@ -90,6 +94,9 @@ int runProve(const Invocation& invocation) {
                 design.transitionSystem(), transport.edge,
                 child.transitionSystem(), childScope);
             if (!mismatch.empty()) {
+                // The standalone child is not the instance the design has:
+                // not a verdict, and counted as such.
+                unsupported++;
                 std::cout << "unsupported  " << mismatch << "\n";
                 continue;
             }
@@ -135,10 +142,15 @@ int runProve(const Invocation& invocation) {
             auto result = veval::prove::prove(child, rerooted, proveOptions,
                                               given, premises);
 
-            decided++;
-            if (result.verdict == veval::prove::Verdict::Proved ||
-                result.verdict == veval::prove::Verdict::ProvedWithBound)
-                held++;
+            switch (result.verdict) {
+                case veval::prove::Verdict::Proved: proved++; break;
+                case veval::prove::Verdict::ProvedWithBound: boundedClean++; break;
+                case veval::prove::Verdict::Refuted: refuted++; break;
+                case veval::prove::Verdict::Unsupported: unsupported++; break;
+                case veval::prove::Verdict::Inconclusive:
+                case veval::prove::Verdict::Timeout:
+                case veval::prove::Verdict::Error: unknown++; break;
+            }
 
             std::cout << veval::prove::toString(result.verdict);
             if (result.bound != 0) std::cout << " (bound " << result.bound << ")";
@@ -149,19 +161,28 @@ int runProve(const Invocation& invocation) {
             std::cout << "  [assuming " << given.size() << "]";
             if (!result.detail.empty()) std::cout << "  " << result.detail;
         } catch (const std::exception& error) {
+            notElaborated++;
             std::cout << "child did not elaborate: " << error.what();
         }
 
         std::cout << "\n";
     }
 
-    std::cout << "\n" << held << " of " << decided
-              << " decided properties hold; " << assumed
-              << " landing(s) were environment constraints and were assumed "
-                 "rather than proved"
+    // The question asked, in the words the user used: the bounded engine is
+    // the empty name internally, and its answers mean nothing without the
+    // bound they were asked at.
+    std::cout << "\nengine " << (invocation.engine.empty() ? "bounded" : invocation.engine)
+              << (invocation.engine.empty() ? " (bound " + std::to_string(invocation.bound) + ")" : std::string())
+              << ": " << proved << " proved, " << boundedClean
+              << " bounded-clean, " << refuted << " refuted, " << unknown << " unknown"
+              << "; non-verdicts: " << unsupported << " unsupported, " << assumed
+              << " assume-only (environment constraints, assumed rather than proved)"
               << (withheld ? "; " + std::to_string(withheld) +
                                  " landing(s) withheld: round trip failed"
                            : std::string())
+              << (notElaborated ? "; " + std::to_string(notElaborated) +
+                                      " landing(s) not attempted: child did not elaborate"
+                                : std::string())
               << "\n";
     return 0;
 }

@@ -612,11 +612,18 @@ void writeEngineSplit(const VerdictMap& verdicts, const SbyStats& stats,
         // so counting it here would move the pollution the word was created
         // to remove out of the undecided column and into "decided
         // in-process". Its own bucket is printed by the proving pass.
+        // NEITHER IS `unsupported' (a non-verdict) NOR `bounded-clean' (an
+        // answer to a bounded question, not a decision either way): both
+        // keep their own bucket in the per-status list below and stay out
+        // of the "decided" numbers (rule 7).
+        const bool decision = line.status == "proved" || line.status == "refuted";
         if (line.status == "assume-only") continue;
-        if (line.engine.empty())
-            inProcess++;
-        else
-            escalated++;
+        if (decision) {
+            if (line.engine.empty())
+                inProcess++;
+            else
+                escalated++;
+        }
         byEngineStatus[(line.engine.empty() ? std::string("in-process")
                                             : line.engine) +
                        " " + line.status]++;

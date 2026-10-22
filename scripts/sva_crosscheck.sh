@@ -8,8 +8,8 @@
 #   * ebmc's status words are read with the grammar in
 #     scripts/engines/verdict.py -- `PROVED up to bound N' is bounded-clean
 #     at N, `REFUTED' is refuted;
-#   * `veval prove' is read exactly: `proved-with-bound (bound N)' is
-#     bounded-clean at N.
+#   * `veval prove' is read exactly: `bounded-clean (bound N)' (older logs:
+#     `proved-with-bound (bound N)') is bounded-clean at N.
 #
 # The old script matched `.*proved.*', which folded `proved-with-bound' into
 # "holds", and counted `none == none' as agreement -- so two runs that had

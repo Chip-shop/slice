@@ -46,6 +46,8 @@ namespace evaluate {
 struct Attempt {
     bool attempted = false;
     prove::Verdict verdict = prove::Verdict::Error;
+    // The bound a bounded-clean answer reached; zero for every other word.
+    std::uint64_t bound = 0;
     // Wall time for the whole attempt: elaboration plus the decision. Both
     // are the cost of the attempt, and elaborating the child instead of the
     // parent is a large part of what transport saves.

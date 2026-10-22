@@ -39,7 +39,9 @@ std::string toString(Verdict verdict) {
         case Verdict::Proved:
             return "proved";
         case Verdict::ProvedWithBound:
-            return "proved-with-bound";
+            // The public word (rule 7): an answer to a bounded question, never
+            // a proof. The bound travels beside it, not inside the word.
+            return "bounded-clean";
         case Verdict::Refuted:
             return "refuted";
         case Verdict::Inconclusive:

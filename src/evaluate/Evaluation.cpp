@@ -50,6 +50,7 @@ Attempt decide(const frontend::ElaborateOptions& options,
                 auto result = prove::prove(design, monitor, proveOptions);
                 work.verdict = result.verdict;
                 work.detail = result.detail;
+                work.bound = result.bound;
             } catch (const std::exception& error) {
                 work.verdict = prove::Verdict::Error;
                 work.detail = error.what();
@@ -61,6 +62,7 @@ Attempt decide(const frontend::ElaborateOptions& options,
     Attempt attempt;
     attempt.attempted = true;
     attempt.verdict = isolated.verdict;
+    attempt.bound = isolated.bound;
     attempt.detail = isolated.detail;
     attempt.seconds = isolated.seconds;
     attempt.elaborationSeconds = isolated.elaborationSeconds;
@@ -70,21 +72,43 @@ Attempt decide(const frontend::ElaborateOptions& options,
 
 // A verdict either way. A timeout, an error and an "inconclusive" are all
 // the engine declining to answer, and lumping them in with the answers is
-// exactly how a decomposition flatters itself.
+// exactly how a decomposition flatters itself. A bounded answer is not a
+// decision either way and is counted in its own bucket (rule 7): the
+// engine the user asked for defines which words can appear, and the summary
+// never folds bounded-clean into proved.
 bool decided(const Attempt& attempt) {
-    switch (attempt.verdict) {
-        case prove::Verdict::Proved:
-        case prove::Verdict::ProvedWithBound:
-        case prove::Verdict::Refuted:
-            return attempt.attempted;
-        default:
-            return false;
-    }
+    return attempt.attempted && (attempt.verdict == prove::Verdict::Proved ||
+                                 attempt.verdict == prove::Verdict::Refuted);
 }
 
 bool held(const Attempt& attempt) {
+    return attempt.attempted && attempt.verdict == prove::Verdict::Proved;
+}
+
+// Did the engine answer the question it was asked -- proved, refuted or
+// bounded-clean? These are the attempts whose cost is worth comparing.
+bool answered(const Attempt& attempt) {
     return attempt.attempted && (attempt.verdict == prove::Verdict::Proved ||
+                                 attempt.verdict == prove::Verdict::Refuted ||
                                  attempt.verdict == prove::Verdict::ProvedWithBound);
+}
+
+// The engine declined: inconclusive, timeout or error. A verdict word of its
+// own in every summary, so an attempt that ran out of time is counted and
+// not lost between the buckets.
+bool unknown(const Attempt& attempt) {
+    return attempt.attempted && (attempt.verdict == prove::Verdict::Inconclusive ||
+                                 attempt.verdict == prove::Verdict::Timeout ||
+                                 attempt.verdict == prove::Verdict::Error);
+}
+
+bool boundedClean(const Attempt& attempt) {
+    return attempt.attempted && attempt.verdict == prove::Verdict::ProvedWithBound;
+}
+
+// Not a verdict: the engine cannot take the property at all.
+bool unsupported(const Attempt& attempt) {
+    return attempt.attempted && attempt.verdict == prove::Verdict::Unsupported;
 }
 
 std::string escape(const std::string& text) {
@@ -98,6 +122,7 @@ void writeAttempt(std::ostream& out, const char* name, const Attempt& a) {
         return;
     }
     out << "{\"verdict\": \"" << prove::toString(a.verdict) << "\""
+        << ", \"bound\": " << a.bound
         << ", \"seconds\": " << a.seconds
         << ", \"elaboration_seconds\": " << a.elaborationSeconds
         << ", \"peak_rss_kb\": " << a.peakRssKb;
@@ -300,6 +325,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
                                                    options.prove, given);
                         work.verdict = result.verdict;
                         work.detail = result.detail;
+                        work.bound = result.bound;
 
                         // A refutation whose counterexample runs to the very
                         // end of the bound may be an artefact of the bound.
@@ -367,6 +393,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
                                     ", so it is the window and not the module";
                             } else {
                                 work.verdict = retry.verdict;
+                                work.bound = retry.bound;
                                 work.detail =
                                     retry.detail +
                                     (retry.verdict == prove::Verdict::Refuted
@@ -408,6 +435,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
             landed.transported.attempted = true;
             landed.transported.verdict = isolated.verdict;
             landed.transported.detail = isolated.detail;
+            landed.transported.bound = isolated.bound;
 
             // An allocation failure under the cap surfaces as whatever the
             // frontend or engine said when malloc failed -- "did not
@@ -465,14 +493,16 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
         << evaluation.propertiesConverted << " of "
         << evaluation.propertiesFound << " properties converted\n\n";
 
-    std::size_t monolithicHeld = 0, monolithicDecided = 0;
-    std::size_t transportedHeld = 0, transportedDecided = 0;
+    std::size_t monolithicHeld = 0, monolithicDecided = 0, monolithicBounded = 0, monolithicUnsupported = 0,
+                monolithicUnknown = 0, monolithicUnattempted = 0;
+    std::size_t transportedHeld = 0, transportedDecided = 0, transportedBounded = 0, transportedUnsupported = 0,
+                transportedUnknown = 0, transportedUnattempted = 0;
     double monolithicSeconds = 0, transportedSeconds = 0;
-    // Slowest among the properties that were DECIDED. An attempt that ran
+    // Slowest among the properties that were ANSWERED (proved, refuted or
+    // bounded-clean). An attempt that ran
     // out of memory after six minutes is not a cost of the decomposition and
     // reporting it as one invites exactly the wrong comparison.
-    double slowestDecided = 0;
-    std::size_t undecided = 0;
+    double slowestAnswered = 0;
     std::size_t properties = 0, blocked = 0;
     long monolithicPeakKb = 0, transportedPeakKb = 0;
     std::set<std::string> modulesReached;
@@ -492,14 +522,20 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
                 monolithicPeakKb = row.monolithic.peakRssKb;
             if (decided(row.monolithic)) monolithicDecided++;
             if (held(row.monolithic)) monolithicHeld++;
+            if (boundedClean(row.monolithic)) monolithicBounded++;
+            if (unsupported(row.monolithic)) monolithicUnsupported++;
+            if (unknown(row.monolithic)) monolithicUnknown++;
 
-            out << "  monolithic   " << prove::toString(row.monolithic.verdict)
-                << "  " << row.monolithic.seconds << "s ("
+            out << "  monolithic   " << prove::toString(row.monolithic.verdict);
+            if (row.monolithic.bound != 0) out << " (bound " << row.monolithic.bound << ")";
+            out << "  " << row.monolithic.seconds << "s ("
                 << row.monolithic.elaborationSeconds << "s elaborating)  "
                 << row.monolithic.peakRssKb / 1024 << "MB";
             if (!row.monolithic.detail.empty())
                 out << "  " << row.monolithic.detail;
             out << "\n";
+        } else {
+            monolithicUnattempted++;
         }
 
         for (const auto& landed : row.landed) {
@@ -508,18 +544,20 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
             transportedSeconds += landed.transported.seconds;
             if (landed.transported.peakRssKb > transportedPeakKb)
                 transportedPeakKb = landed.transported.peakRssKb;
-            if (decided(landed.transported)) {
-                if (landed.transported.seconds > slowestDecided)
-                    slowestDecided = landed.transported.seconds;
-            } else {
-                undecided++;
-            }
+            if (answered(landed.transported) && landed.transported.seconds > slowestAnswered)
+                slowestAnswered = landed.transported.seconds;
             if (decided(landed.transported)) transportedDecided++;
             if (held(landed.transported)) transportedHeld++;
+            if (boundedClean(landed.transported)) transportedBounded++;
+            if (unsupported(landed.transported)) transportedUnsupported++;
+            if (unknown(landed.transported)) transportedUnknown++;
+            if (!landed.transported.attempted) transportedUnattempted++;
 
             out << "  -> " << landed.instance << " : " << landed.module
                 << "  (" << transport::toString(landed.result) << ")  "
-                << prove::toString(landed.transported.verdict) << "  "
+                << prove::toString(landed.transported.verdict)
+                << (landed.transported.bound != 0 ? " (bound " + std::to_string(landed.transported.bound) + ")" : "")
+                << "  "
                 << landed.transported.seconds << "s ("
                 << landed.transported.elaborationSeconds
                 << "s elaborating)  "
@@ -553,20 +591,33 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
     out << "----\n";
     out << "properties   " << properties << " at " << modulesReached.size()
         << " module(s); " << blocked << " edge(s) blocked\n";
-    out << "monolithic    " << monolithicHeld << " held, " << monolithicDecided
-        << " decided, " << monolithicSeconds << "s total, "
-        << monolithicPeakKb / 1024 << "MB peak\n";
-    out << "transported   " << transportedHeld << " held, " << transportedDecided
-        << " decided, " << transportedSeconds << "s total, " << slowestDecided
-        << "s slowest decided, " << transportedPeakKb / 1024 << "MB peak";
-    if (undecided != 0)
-        out << "; " << undecided << " not decided";
+    // Each word in its own bucket (rule 7): proved, refuted, bounded-clean,
+    // unknown and unsupported are never added together, and every attempt
+    // falls into exactly one of them.
+    out << "monolithic    " << monolithicHeld << " proved, "
+        << monolithicDecided - monolithicHeld << " refuted, " << monolithicBounded
+        << " bounded-clean, " << monolithicUnknown << " unknown, " << monolithicUnsupported
+        << " unsupported; " << monolithicSeconds << "s total, " << monolithicPeakKb / 1024 << "MB peak";
+    if (monolithicUnattempted != 0)
+        out << "; " << monolithicUnattempted << " not attempted";
     out << "\n";
-    out << "\nThe slowest DECIDED property is the number to compare against "
-           "the\nmonolithic time: the properties are independent, so a real "
-           "flow runs\nthem in parallel. Properties that were not decided "
-           "are counted, not\ntimed -- an attempt that ran out of memory "
-           "after six minutes is not a\ncost of the decomposition.\n";
+    out << "transported   " << transportedHeld << " proved, "
+        << transportedDecided - transportedHeld << " refuted, " << transportedBounded
+        << " bounded-clean, " << transportedUnknown << " unknown, " << transportedUnsupported
+        << " unsupported; " << transportedSeconds << "s total, ";
+    if (slowestAnswered > 0)
+        out << slowestAnswered << "s slowest answered, ";
+    else
+        out << "no answered attempt to time, ";
+    out << transportedPeakKb / 1024 << "MB peak";
+    if (transportedUnattempted != 0)
+        out << "; " << transportedUnattempted << " not attempted";
+    out << "\n";
+    out << "\nThe slowest ANSWERED property (proved, refuted or bounded-clean) is the "
+           "number to\ncompare against the monolithic time: the properties are "
+           "independent, so a real\nflow runs them in parallel. Unknown and "
+           "unattempted properties are counted, not\ntimed -- an attempt that ran "
+           "out of memory after six minutes is not a cost of\nthe decomposition.\n";
 }
 
 void writeJson(const Evaluation& evaluation, std::ostream& out) {

@@ -56,17 +56,25 @@ cmake --build build -j8     build; after editing third_party/hw-cbmc/src/**,
    top takes default parameters, which is a different design (fp_sfu came
    out 16-bit against the chip's 12).
 7. **Claims never mix.** The product speaks Tier-1 (compilable obligations,
-   each carrying a `proof:` line — proved / refuted / bounded-clean /
-   unknown, and only unbounded induction may say proved; plus two
-   NON-VERDICTS that are never counted as undecided obligations —
-   `unsupported` for a property no safety encoding can carry, and
-   `assume-only` for a landing that is assumed there and discharged where it
-   is asserted) and Tier-2
-   (pointer notes that assert nothing), plus the design's own tied-off
-   constants as a non-tier fact; numbers with different denominators are
-   never summed or compared bare. The four PLENA
-   benchmarks are nested views of one design — their tables sit side by
-   side and are NEVER added.
+   each carrying a `proof:` line) and Tier-2 (pointer notes that assert
+   nothing), plus the design's own tied-off constants as a non-tier fact.
+   A verdict is stated in the words of the question the user asked (Leiqi,
+   2026-10-22): the task's `mode` and engine in the `.sby`, or `--engine`
+   and `--bound` at the older entries, define the question, and the answer
+   uses only the words that question admits. A bounded check answers
+   `bounded-clean` (with its depth), `refuted` or `unknown`, never `proved`.
+   A proof request answers `proved` only on the backend's complete proof
+   receipt (smtbmc: basecase AND induction; abc pdr: its own proved),
+   `refuted`, or `unknown` — an induction-step failure alone is not a
+   counterexample. When the design was cut, `refuted` is said only after the
+   counterexample is confirmed on the original model. Two NON-VERDICTS are
+   never counted as undecided obligations — `unsupported` for a property no
+   safety encoding can carry, and `assume-only` for a landing that is assumed
+   there and discharged where it is asserted. Numbers with different
+   denominators are never summed or compared bare; a summary counts each
+   word in its own bucket and never folds bounded-clean into proved. The
+   four PLENA benchmarks are nested views of one design — their tables sit
+   side by side and are NEVER added.
 8. **Report by attribution:** what was verified (with the measured numbers),
    what is blocked and by what — never a bald failure count, never an
    expected number written before it is measured.
@@ -95,7 +103,8 @@ cmake --build build -j8     build; after editing third_party/hw-cbmc/src/**,
   now enforced by type. Sequential search is bounded (4 hops) so REGISTERED
   means something; the bound is a disclosed criterion, not a budget.
 - One row per (property, instance); the shallowest route survives.
-- `proved-with-bound` is not a proof; only k-induction results are.
+- `bounded-clean` (the word was `proved-with-bound` until 2026-10-22) is not a
+  proof; rule 7 says which words a proof request may answer with.
 - The netlist is reproducible only up to the order of independent
   continuous assignments; the frozen artefact is the file.
 - Frozen numbers from before 2026-08-01 (157/796/…) are void; every paper

@@ -622,7 +622,7 @@ def stage4(table, case, origin, product, design, top, work):
 # ---------------------------------------------------------------------------
 
 VEVAL_VERDICT = re.compile(
-    r"^(\S+)\s+->\s+(\S+)\s+:\s+\S+\s+(refuted|proved-with-bound|proved|"
+    r"^(\S+)\s+->\s+(\S+)\s+:\s+\S+\s+(refuted|bounded-clean|proved-with-bound|proved|"
     r"unknown|unsupported)(?:\s+\(bound (\d+)\))?")
 
 
@@ -634,7 +634,8 @@ def parse_veval_prove(text):
         if not match:
             continue
         entry, instance, word, bound = match.groups()
-        if word == "proved-with-bound":
+        if word in ("bounded-clean", "proved-with-bound"):
+            # `proved-with-bound' is the word older logs used.
             state, at = "bounded-clean", int(bound) if bound else None
         elif word == "refuted":
             state, at = "refuted", None
