@@ -4,9 +4,12 @@
 #include "../automaton/BuechiMonitor.h"
 #include "../frontend/InstanceHarness.h"
 #include "../prove/CompletionCone.h"
+#include "../prove/Environment.h"
 #include "Isolate.h"
 #include "../transport/ConnectionMap.h"
 #include "../transport/Landing.h"
+#include <ebmc/transition_system.h>
+#include <util/namespace.h>
 
 #include <chrono>
 #include <cstdio>
@@ -38,6 +41,8 @@ double since(Clock::time_point start) {
 // n times, and the whole claim is that paying it for a child is cheap.
 Attempt decide(const frontend::ElaborateOptions& options,
                const automaton::Monitor& monitor,
+               const std::vector<automaton::Monitor>& assumptions,
+               const prove::Environment& environment,
                const prove::ProveOptions& proveOptions, double timeoutSeconds,
                long memoryLimitKb) {
     auto isolated = isolate(
@@ -47,7 +52,7 @@ Attempt decide(const frontend::ElaborateOptions& options,
             try {
                 auto design = frontend::ElaboratedDesign::elaborate(options);
                 work.elaborationSeconds = since(started);
-                auto result = prove::prove(design, monitor, proveOptions);
+                auto result = prove::prove(design, monitor, proveOptions, assumptions, environment);
                 work.verdict = result.verdict;
                 work.detail = result.detail;
                 work.bound = result.bound;
@@ -67,7 +72,35 @@ Attempt decide(const frontend::ElaborateOptions& options,
     attempt.seconds = isolated.seconds;
     attempt.elaborationSeconds = isolated.elaborationSeconds;
     attempt.peakRssKb = isolated.peakRssKb;
+    for (const auto& premise : assumptions) attempt.assumptionsRequested.push_back(premise.property);
+    attempt.environmentRequested = environment.shown;
     return attempt;
+}
+
+// Identity landing: use the shared role policy on the unchanged source.
+// Source assertions remain obligations even over inputs. Reset contracts
+// retain environment()'s input-direction gate at this boundary too.
+transport::Transport sourceBoundary(const automaton::Monitor& monitor,
+                                    const frontend::ElaboratedDesign& parent) {
+    transport::Transport row;
+    row.property = monitor.property;
+    row.instance = frontend::displayName(parent.topInstance());
+    row.result = transport::TransportResult::Full;
+    row.monitor = monitor;
+    row.certified = row.roundTrips = true;
+    row.isAssumption = monitor.isAssumption;
+    row.isResetContract = monitor.isResetContract;
+    if (row.isResetContract) {
+        row.isAssumptionHere = true;
+        const auto prefix = parent.topInstance() + '.';
+        for (const auto& atom : monitor.atomSymbols()) {
+            const auto id = id2string(atom.get_identifier());
+            const auto* symbol = parent.transitionSystem().symbol_table.lookup(atom.get_identifier());
+            if (!symbol || !symbol->is_input || id.compare(0, prefix.size(), prefix) != 0 ||
+                id.find('.', prefix.size()) != std::string::npos) row.isAssumptionHere = false;
+        }
+    }
+    return row;
 }
 
 // A verdict either way. A timeout, an error and an "inconclusive" are all
@@ -127,7 +160,23 @@ void writeAttempt(std::ostream& out, const char* name, const Attempt& a) {
         << ", \"elaboration_seconds\": " << a.elaborationSeconds
         << ", \"peak_rss_kb\": " << a.peakRssKb;
     if (!a.detail.empty()) out << ", \"detail\": \"" << escape(a.detail) << '"';
+    auto list = [&](const char* key, const std::vector<std::string>& values) {
+        out << ", \"" << key << "\": [";
+        for (std::size_t i = 0; i < values.size(); ++i)
+            out << (i ? ", " : "") << '"' << escape(values[i]) << '"';
+        out << ']';
+    };
+    list("assumptions_requested", a.assumptionsRequested);
+    list("environment_requested", a.environmentRequested);
     out << "}";
+}
+
+void writePremises(std::ostream& out, const Attempt& attempt) {
+    if (attempt.assumptionsRequested.empty() && attempt.environmentRequested.empty()) return;
+    out << "  [query premises:";
+    for (const auto& name : attempt.assumptionsRequested) out << " " << name << ';';
+    for (const auto& fact : attempt.environmentRequested) out << " " << fact << ';';
+    out << ']';
 }
 
 }  // namespace
@@ -180,6 +229,18 @@ Evaluation evaluate(const EvaluateOptions& options) {
         set, edges, aliases, {},
         transport::blackboxInstances(parent->transitionSystem(), edges));
 
+    transport::warnAuthoredAssumesOverDriven(
+        transport::authoredAssumesOverDriven(transports), std::cerr, false);
+    namespacet environmentNs(parent->transitionSystem().symbol_table);
+    const auto environments = prove::environment(transports, edges, parent->transitionSystem(), environmentNs);
+    std::vector<transport::Transport> boundary;
+    for (const auto& monitor : set.monitors) boundary.push_back(sourceBoundary(monitor, *parent));
+    const auto boundaryEnvironments = prove::environment(boundary, {}, parent->transitionSystem(), environmentNs);
+    prove::Environment topEnvironment;
+    if (const auto found = boundaryEnvironments.find(frontend::displayName(parent->topInstance()));
+        found != boundaryEnvironments.end())
+        topEnvironment = prove::forChild(found->second, found->first, parent->topInstance());
+
     std::size_t index = 0;
 
     for (const auto& monitor : set.monitors) {
@@ -197,9 +258,15 @@ Evaluation evaluate(const EvaluateOptions& options) {
 
         // The baseline: the same monitor, against the top with everything
         // elaborated into it.
-        if (!options.skipMonolithic && !row.assumptionOnly && !row.resetContract)
+        std::vector<automaton::Monitor> sourceAssumptions;
+        for (const auto& source : boundary)
+            if (source.property != monitor.property &&
+                transport::admitLanding(source, transport::LandingUse::Assumption))
+                sourceAssumptions.push_back(source.monitor);
+        const auto original = sourceBoundary(monitor, *parent);
+        if (!options.skipMonolithic && transport::admitLanding(original, transport::LandingUse::Obligation))
             row.monolithic =
-                decide(options.design, monitor, options.prove,
+                decide(options.design, monitor, sourceAssumptions, topEnvironment, options.prove,
                        options.timeoutSeconds,
                        static_cast<long>(options.memoryLimitGb * 1024 * 1024));
 
@@ -234,6 +301,18 @@ Evaluation evaluate(const EvaluateOptions& options) {
             landed.instance = transport.instance;
             landed.module = transport.module;
             landed.result = transport.result;
+            std::vector<const transport::Transport*> premises;
+            for (const auto& other : transports) {
+                if (other.instance != transport.instance || other.property == transport.property) continue;
+                if (!transport::admitLanding(other, options.entailment ? transport::LandingUse::SelfAssumption
+                                                                       : transport::LandingUse::Assumption)) continue;
+                premises.push_back(&other);
+                landed.transported.assumptionsRequested.push_back(other.property);
+            }
+            const auto context = environments.find(transport.instance);
+            if (context != environments.end())
+                for (const auto& premise : context->second.premises)
+                    landed.transported.environmentRequested.push_back(premise.shown);
 
             // Not `top = transport.module': that elaborates the module
             // with its DEFAULT parameters, which is usually a different
@@ -279,19 +358,19 @@ Evaluation evaluate(const EvaluateOptions& options) {
                         // so without these its assertions are refuted for
                         // reasons that have nothing to do with it.
                         std::vector<automaton::Monitor> given;
-                        for (const auto& other : transports) {
+                        for (const auto* other : premises) {
                             // In entailment mode the assumptions are the
                             // module-only specification -- everything a person
                             // handed this module and nothing else could have
                             // written -- rather than what arrived from above.
-                            if (other.instance != transport.instance) continue;
-                            if (other.property == transport.property) continue;
                             const auto premise = transport::admitLanding(
-                                other, options.entailment ? transport::LandingUse::SelfAssumption
+                                *other, options.entailment ? transport::LandingUse::SelfAssumption
                                                           : transport::LandingUse::Assumption);
                             if (!premise) continue;
                             given.push_back(premise.forChild(childScope));
                         }
+                        const auto environment = context == environments.end() ? prove::Environment{}
+                            : prove::forChild(context->second, transport.instance, childScope);
 
                         // Nothing to assume means nothing was learned either
                         // way: a refutation would only say the property does
@@ -329,7 +408,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
                         }
 
                         auto result = prove::prove(child, rerooted,
-                                                   options.prove, given);
+                                                   options.prove, given, environment);
                         work.verdict = result.verdict;
                         work.detail = result.detail;
                         work.bound = result.bound;
@@ -386,7 +465,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
                                 againGiven.push_back(one);
 
                             auto retry = prove::prove(again, againRerooted,
-                                                      wider, againGiven);
+                                                      wider, againGiven, environment);
                             if (retry.verdict == prove::Verdict::Refuted &&
                                 retry.counterexampleAt >=
                                     static_cast<long>(wider.bound)) {
@@ -475,7 +554,8 @@ Evaluation evaluate(const EvaluateOptions& options) {
             row.landed.push_back(std::move(landed));
         }
 
-        std::cerr << "  monolithic " << prove::toString(row.monolithic.verdict)
+        std::cerr << "  monolithic " << (row.assumptionOnly ? "assume-only" : row.resetContract ? "initial-state contract"
+            : !row.monolithic.attempted ? "not attempted" : prove::toString(row.monolithic.verdict))
                   << " " << row.monolithic.seconds << "s; " << row.landed.size()
                   << " landed\n" << std::flush;
 
@@ -550,6 +630,7 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
                 << row.monolithic.peakRssKb / 1024 << "MB";
             if (!row.monolithic.detail.empty())
                 out << "  " << row.monolithic.detail;
+            writePremises(out, row.monolithic);
             out << "\n";
         } else {
             monolithicUnattempted++;
@@ -588,6 +669,7 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
                     << landed.transported.completionTaint << "]";
             if (!landed.transported.detail.empty())
                 out << "  " << landed.transported.detail;
+            writePremises(out, landed.transported);
             out << "\n";
         }
 

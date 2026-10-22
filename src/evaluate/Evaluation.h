@@ -8,10 +8,10 @@
 //   transported  the same property, carried down one edge and decided
 //                against that child ALONE
 //
-// Both use the same monitor, the same engine and the same bound. The ONLY
-// difference is what was elaborated, which is what makes the comparison
-// worth anything: a speedup here is attributable to the decomposition and
-// to nothing else.
+// Both use the same target monitor, engine and bound. The top receives the
+// selected source assumptions; each child receives its admitted transported
+// assumptions and generated environment. Reports list these conditions so
+// timing comparisons do not hide a difference in the questions being asked.
 //
 // Two outcomes matter and they are different claims:
 //
@@ -58,6 +58,10 @@ struct Attempt {
     // and time alone understates the difference.
     long peakRssKb = 0;
     std::string detail;
+    // Configured query conditions, not certification that an interrupted
+    // backend installed them. Dropped-premise guards remain authoritative.
+    std::vector<std::string> assumptionsRequested;
+    std::vector<std::string> environmentRequested;
     // Could a synthesis don't-care have decided this? See CompletionCone.h.
     //
     // Only meaningful in one direction: true means the verdict stands as it

@@ -247,6 +247,77 @@ static void cliTests(const fs::path& binary, const fs::path& corpus, const fs::p
     }
 }
 
+static void premiseTests(const fs::path& binary, const fs::path& corpus, const fs::path& out) {
+    auto evaluate = [&](const std::string& file, const std::string& top,
+                        const std::string& name, const std::vector<std::string>& extra = {}) {
+        std::vector<std::string> args{"evaluate", (corpus / file).string(), "--top", top,
+            "--placement", "split", "--engine", "k-induction", "--bound", "4",
+            "--timeout", "5", "--json", "-v", "0"};
+        args.insert(args.end(), extra.begin(), extra.end());
+        return parse(run(binary, args, out / name));
+    };
+    for (bool withAssumption : {true, false}) {
+        const auto result = evaluate("dropped_assumption_unit.sv", "dropped_assumption_unit",
+            withAssumption ? "premises-present" : "premises-absent",
+            withAssumption ? std::vector<std::string>{} : std::vector<std::string>{"--property", "p_lockstep"});
+        bool found = false;
+        for (const auto& row : items(result["properties"])) {
+            if (text(row["property"]) != "dropped_assumption_unit.p_lockstep") continue;
+            const auto verdict = withAssumption ? "proved" : "refuted";
+            check(text(row["monolithic"]["verdict"]) == verdict,
+                  "monolithic baseline must explicitly receive the selected source assumptions");
+            check(items(row["monolithic"]["assumptions_requested"]).size() == (withAssumption ? 1u : 0u),
+                  "monolithic premises are disclosed");
+            for (const auto& landing : items(row["properties"])) {
+                found = true;
+                check(text(landing["transported"]["verdict"]) == verdict &&
+                          items(landing["transported"]["assumptions_requested"]).size() == (withAssumption ? 1u : 0u),
+                      "local and monolithic queries share authored premise semantics");
+            }
+        }
+        check(found, "the premise-dependent property must reach its child");
+    }
+    const auto driven = evaluate("relabel_unit.sv", "relabel_unit", "premises-driven");
+    bool sawDriven = false;
+    for (const auto& row : items(driven["properties"])) {
+        if (row["assume_only"].is_true()) continue;
+        for (const auto& premise : items(row["monolithic"]["assumptions_requested"]))
+            sawDriven |= text(premise) == "relabel_unit.a_gnt_holds_copy";
+        for (const auto& landing : items(row["properties"]))
+            for (const auto& premise : items(landing["transported"]["assumptions_requested"]))
+                check(text(premise) != text(row["property"]), "no source property can be its own premise");
+    }
+    check(sawDriven && read(out / "premises-driven.stderr").find("a_gnt_holds_copy") != std::string::npos,
+          "authored assumptions over driven signals remain explicit disclosed conditions");
+
+    const auto reset = evaluate("reset_contract_unit.sv", "reset_contract_driven_unit", "premises-reset");
+    bool sawInitial = false, sawLocal = false;
+    for (const auto& row : items(reset["properties"])) {
+        for (const auto& premise : items(row["monolithic"]["environment_requested"])) {
+            sawInitial = true;
+            check(text(premise).find("reset_contract_power_on") != std::string::npos,
+                  "only the valid input contract constrains the initial state");
+        }
+        for (const auto& landing : items(row["properties"]))
+            sawLocal |= !items(landing["transported"]["environment_requested"]).empty();
+    }
+    check(sawInitial && sawLocal, "top and local queries preserve reset as an initial-state premise");
+
+    const auto entailment = evaluate("assume_unit.sv", "assume_unit", "premises-entailment", {"--entailment"});
+    bool sawEntailment = false;
+    for (const auto& row : items(entailment["properties"]))
+        for (const auto& landing : items(row["properties"])) {
+            sawEntailment = true;
+            const auto& premises = items(landing["transported"]["assumptions_requested"]);
+            // Clock/reset are excluded from mentionsInput by the existing
+            // policy: a_no_reset is self-contained, p_clear_not_streaming is not.
+            check(premises.size() == 1 && text(*premises.begin()) == "assume_unit.a_no_reset" &&
+                      text(landing["transported"]["verdict"]) == "refuted",
+                  "entailment keeps SelfAssumption admission and excludes contextual/self premises");
+        }
+    check(sawEntailment, "the entailment control must pose a local question");
+}
+
 int main(int argc, char** argv) {
     try {
         if (argc != 4) throw std::runtime_error("usage: check VEVAL CORPUS EXPERIMENT_DIR");
@@ -254,6 +325,7 @@ int main(int argc, char** argv) {
         fs::create_directories(out);
         admissionTests(argv[2]);
         cliTests(fs::absolute(argv[1]), fs::absolute(argv[2]), out);
+        premiseTests(fs::absolute(argv[1]), fs::absolute(argv[2]), out);
         std::cout << checks << " landing admission checks passed; evidence: " << out << '\n';
         return 0;
     } catch (const std::exception& error) {
