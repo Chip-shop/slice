@@ -449,6 +449,12 @@ also includes these targets. Tests use `bash scripts/sby_dev.sh`, Yosys,
 `yosys-smtbmc`, Z3, cvc5 and GNU `timeout`. Test hardware comes from existing
 sourced unit corpora; generated copies, models and logs go under `experiment/`.
 
+`fast_refute_task_contracts` expands configurations with SBY and therefore
+requires its runtime: `$SBY_DEV_PYTHON`, or `tabbypy3` in `$OSS_CAD_BIN`
+(default `~/.local/oss-cad-suite/bin`). Without that executable CTest reports
+an explicit skip. A present runtime lacking `click`, or a failing SBY query,
+still fails the test; it is not treated as a missing optional dependency.
+
 Prepare the sourced accumulator example, then run the C++ checker:
 
 ```bash

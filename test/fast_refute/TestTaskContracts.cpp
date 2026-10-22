@@ -32,6 +32,19 @@ int main(int argc, char** argv) {
         const auto root = fs::canonical(argv[1]);
         const fs::path out = std::string(argv[2]) + '-' + std::to_string(getpid());
         check(fs::create_directories(out), "fresh output directory required");
+        // Match scripts/sby_dev.sh's runtime selection. Missing executables
+        // are an explicit dependency skip; a present but broken runtime must
+        // proceed to the real SBY query and fail normally.
+        const auto runtime = env("SBY_DEV_PYTHON", env("OSS_CAD_BIN", env("HOME") +
+                                 "/.local/oss-cad-suite/bin") + "/tabbypy3");
+        const auto available = command({"bash", "-c", "command -v -- \"$1\" >/dev/null 2>&1",
+                                        "check-sby-runtime", runtime}, out / "runtime.log");
+        check(available == 0 || available == 1, "could not inspect SBY runtime dependency");
+        if (available == 1) {
+            std::cout << "SKIP: SBY runtime not found: " << runtime
+                      << "; set OSS_CAD_BIN or SBY_DEV_PYTHON (Python with click).\n";
+            return 77;
+        }
         const auto input = root / "test/fast_refute/tasks/consflow.sby";
         // SBY itself, not a second parser, resolves task/tag prefixes.
         auto expand = sbyArgs({"--dumpcfg", input.string(), "prove_sink"});

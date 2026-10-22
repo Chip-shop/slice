@@ -27,7 +27,7 @@ target_link_libraries(test_fast_refute_task_contracts PRIVATE fast_refute_tasks)
 target_compile_options(test_fast_refute_task_contracts PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME fast_refute_task_contracts COMMAND test_fast_refute_task_contracts
          "${FAST_REFUTE_ROOT}" "${FAST_REFUTE_ROOT}/experiment/task-contracts")
-set_tests_properties(fast_refute_task_contracts PROPERTIES TIMEOUT 30)
+set_tests_properties(fast_refute_task_contracts PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
 
 add_executable(fast_refute_solver_peer ../../test/fast_refute/SolverPeer.cpp)
 target_compile_features(fast_refute_solver_peer PRIVATE cxx_std_17)
