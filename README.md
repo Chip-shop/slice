@@ -43,6 +43,13 @@ renames those atomic propositions and leaves the automaton structure untouched,
 so the transported property accepts the corresponding language by construction
 rather than by argument.
 
+Native safety monitors retain every reachable violating run before they can
+be used as assumptions. Already deterministic monitors keep their compact
+encoding; others use a bitmap subset construction, capped at 4096 source
+states. This covers assertions that become assumptions after transport as
+well as authored assumptions. `disable iff` resets the entire active set.
+Liveness monitors retain their existing encoding and refusal policy.
+
 ## Status
 
 Early. What works today:

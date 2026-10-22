@@ -1,11 +1,13 @@
 #include "../util/JsonEscape.h"
 #include "BuechiMonitor.h"
+#include "SafetyMonitor.h"
 
 #include "../frontend/ElaboratedDesign.h"
 
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>
 #include <util/format_expr.h>
+#include <util/mathematical_types.h>
 #include <util/replace_expr.h>
 #include <util/std_expr.h>
 
@@ -21,6 +23,7 @@
 #include <algorithm>
 #include <ostream>
 #include <functional>
+#include <limits>
 #include <set>
 #include <sstream>
 
@@ -68,12 +71,18 @@ void collectAtomSymbols(const exprt& expr, const irep_idt& stateSymbol,
 }  // namespace
 
 std::size_t Monitor::stateCount() const {
-    // ltl_to_buechi types the state as an unsigned bitvector wide enough for
-    // the highest state number, so this is an upper bound rather than the
-    // exact count. Good enough to report the automaton's size.
-    if (stateSymbol.type().id() == ID_unsignedbv)
-        return std::size_t{1} << to_unsignedbv_type(stateSymbol.type())
-                                     .get_width();
+    // The safety monitor is a subset bitmap. Report an upper bound, saturating
+    // instead of overflowing for an automaton with a wide bitmap.
+    if (stateSymbol.type().id() == ID_unsignedbv) {
+        const auto width = to_unsignedbv_type(stateSymbol.type()).get_width();
+        return width >= std::numeric_limits<std::size_t>::digits
+                   ? std::numeric_limits<std::size_t>::max() : std::size_t{1} << width;
+    }
+    if (stateSymbol.type().id() == ID_range) {
+        const auto size = to_integer_range_type(stateSymbol.type()).size();
+        return size > std::numeric_limits<std::size_t>::max()
+                   ? std::numeric_limits<std::size_t>::max() : numeric_cast_v<std::size_t>(size);
+    }
     return 0;
 }
 
@@ -361,6 +370,11 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             // The automaton is built for the negation, so it accepts exactly
             // the violating traces.
             auto buechi = ltl_to_buechi(not_exprt{carried}, messageHandler);
+
+            // Any assertion can become an assumption after transport. Keep
+            // all reachable NFA states, so !error excludes EVERY violating
+            // run instead of allowing the solver to choose a harmless run.
+            determinizeSafety(buechi, messageHandler);
 
             // THE ABORT, RE-APPLIED WHERE IT BELONGS. Two lines, and each
             // says one half of what `disable iff' means for an attempt:

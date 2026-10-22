@@ -7,6 +7,10 @@
 #include <trans-word-level/next_symbol.h>
 #include <util/arith_tools.h>
 #include <util/run.h>
+#include <util/replace_expr.h>
+#include <util/namespace.h>
+#include <solvers/flattening/bv_pointers.h>
+#include <solvers/sat/satcheck.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -40,6 +44,112 @@ Monitor monitor(ElaboratedDesign& source, const std::string& name) {
     for (auto& candidate : set.monitors)
         if (candidate.property == name) return candidate;
     throw std::runtime_error("missing monitor " + name + "; check Spot and the source property");
+}
+
+// Query the monitor alone on explicit input traces, independent of the
+// corpus's hardware. Both accepting and rejecting runs are checked; a
+// nondeterministic monitor must not allow the solver to evade a violation.
+bool permits(const Monitor& m, const std::vector<std::map<std::string, bool>>& trace,
+             bool violation, message_handlert& handler) {
+    symbol_tablet symbols;
+    namespacet ns{symbols};
+    satcheckt sat{handler};
+    bv_pointerst solver{ns, sat, handler};
+    auto frame = [&](exprt expression, std::size_t tick) {
+        replace_mapt replacements;
+        replacements.insert({m.stateSymbol, symbol_exprt{"state" + std::to_string(tick),
+                                                        m.stateSymbol.type()}});
+        replacements.insert({next_symbol_exprt{m.stateSymbol.get_identifier(), m.stateSymbol.type()},
+                             symbol_exprt{"state" + std::to_string(tick + 1), m.stateSymbol.type()}});
+        for (const auto& atom : m.atomSymbols()) {
+            const auto name = id2string(atom.get_identifier());
+            const auto leaf = name.substr(name.find_last_of('.') + 1);
+            const auto value = trace.at(tick).at(leaf);
+            replacements.insert({atom, from_integer(value ? 1 : 0, atom.type())});
+        }
+        replace_expr(replacements, expression);
+        return expression;
+    };
+    solver.set_to_true(frame(m.init, 0));
+    std::vector<exprt> errors;
+    for (std::size_t tick = 0; tick < trace.size(); ++tick) {
+        solver.set_to_true(frame(m.trans, tick));
+        errors.push_back(frame(m.errorSignal, tick));
+    }
+    solver.set_to(disjunction(errors), violation);
+    const auto result = solver();
+    check(result != decision_proceduret::resultt::D_ERROR, "trace query must not fail");
+    return result == decision_proceduret::resultt::D_SATISFIABLE;
+}
+
+void assumptionSemantics(const fs::path& corpus, const fs::path& out) {
+    // Copy the unchanged two-cycle assertion onto the existing free-input
+    // interface. No hardware logic or property sentence is invented.
+    const auto statements = read(corpus / "sva_crosscheck/implication.sv");
+    const auto interfaces = read(corpus / "sva/implication.sv");
+    const auto module = interfaces.find("module implication(");
+    const auto endModule = interfaces.find(';', module);
+    const auto property = statements.find("  ok_impl_2:");
+    const auto endProperty = statements.find(';', property);
+    check(module != interfaces.npos && endModule != interfaces.npos &&
+              property != statements.npos && endProperty != statements.npos, "select two-cycle sources");
+    const auto selected = out / "two-cycle.sv";
+    {
+        std::ofstream copy(selected);
+        copy << "// Interface: test/tools/sva/implication.sv; assertion: test/tools/sva_crosscheck/implication.sv.\n"
+             << interfaces.substr(module, endModule - module + 1) << '\n'
+             << statements.substr(property, endProperty - property + 1) << "\nendmodule\n";
+        check(bool(copy), "write sourced two-cycle interface");
+    }
+    auto source = design(selected, "implication");
+    const auto delayed = monitor(source, "implication.ok_impl_2");
+    // Native-engine identity check over free signals, not a hardware proof:
+    // splice independent copies of the same sourced monitor in opposite
+    // roles. A property must imply itself even when its NFA has multiple runs.
+    for (const std::string engine : {"", "bdd"}) {
+        auto native = design(selected, "implication");
+        veval::prove::ProveOptions options;
+        options.bound = 5;
+        options.engine = engine;
+        options.verbosity = 0;
+        const auto result = veval::prove::prove(native, delayed, options, {delayed});
+        std::cout << "two-cycle identity, " << (engine.empty() ? "bmc" : engine) << ": "
+                  << veval::prove::toString(result.verdict) << '\n';
+        check(result.verdict == (engine.empty() ? Verdict::ProvedWithBound : Verdict::Proved),
+              "native engine must not refute a monitor implied by its independently spliced assumption");
+    }
+    // Exhaust every four-cycle a/b trace, including simultaneous outstanding
+    // obligations from a[0] and a[1]. In-flight obligations at the horizon
+    // must not forbid a valid prefix.
+    for (unsigned bits = 0; bits < 256; ++bits) {
+        std::vector<std::map<std::string, bool>> trace;
+        for (unsigned t = 0; t < 4; ++t)
+            trace.push_back({{"a", bool(bits & (1u << t))}, {"b", bool(bits & (1u << (t + 4)))}});
+        const bool fails = (trace[0]["a"] && !trace[2]["b"]) ||
+                           (trace[1]["a"] && !trace[3]["b"]);
+        check(permits(delayed, trace, false, source.messageHandler()) == !fails,
+              "two-cycle assumption accepts exactly the allowed prefixes, trace " + std::to_string(bits));
+        check(permits(delayed, trace, true, source.messageHandler()) == fails,
+              "two-cycle assertion detects exactly the violating prefixes");
+    }
+
+    auto guardedSource = design(corpus / "sva/implication.sv", "implication");
+    const auto guarded = monitor(guardedSource, "implication.i_guarded");
+    for (unsigned bits = 0; bits < 512; ++bits) {
+        std::vector<std::map<std::string, bool>> trace;
+        for (unsigned t = 0; t < 3; ++t)
+            trace.push_back({{"a", bool(bits & (1u << t))}, {"b", bool(bits & (1u << (t + 3)))},
+                             {"rst_n", bool(bits & (1u << (t + 6)))}});
+        bool fails = false;
+        for (unsigned t = 0; t < 2; ++t)
+            fails |= trace[t]["rst_n"] && trace[t + 1]["rst_n"] && trace[t]["a"] && !trace[t + 1]["b"];
+        check(permits(guarded, trace, false, guardedSource.messageHandler()) == !fails,
+              "abort kills in-flight obligations and allows later restarts");
+        check(permits(guarded, trace, true, guardedSource.messageHandler()) == fails,
+              "abort preserves the assertion's failure cycle");
+    }
+
+    std::cout << "two-cycle and abort monitors: 768 exhaustive input traces\n";
 }
 void rangedAlways(const fs::path& corpus, const fs::path& helper, const fs::path& out) {
     const auto input = corpus / "sva/property_ops.sv";
@@ -98,6 +208,7 @@ int main(int argc, char** argv) {
         const auto out = fs::path(argv[3]) / ("safety-monitors-" + std::to_string(getpid()));
         check(fs::create_directory(out), "fresh output directory required");
         rangedAlways(fs::absolute(argv[1]), fs::absolute(argv[2]), out);
+        assumptionSemantics(fs::absolute(argv[1]), out);
         std::cout << checks << " safety monitor checks passed; evidence " << out << '\n';
         return 0;
     } catch (const std::exception& error) {

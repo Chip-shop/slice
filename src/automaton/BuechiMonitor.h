@@ -126,7 +126,8 @@ struct Monitor {
     // Non-false when the property has a liveness part.
     exprt livenessSignal;
 
-    // How many states the automaton has, counting from the type width.
+    // Upper bound on encoded states, saturated at size_t's maximum. Safety
+    // monitors use one bit per NFA state, representing a set of active runs.
     std::size_t stateCount() const;
 
     // Every accepting state has an unconditional self-loop, so the property

@@ -109,7 +109,8 @@ add_library(veval_frontend STATIC
 target_link_libraries(veval_frontend PUBLIC ebmc_engine)
 target_include_directories(veval_frontend PUBLIC ${VEVAL_SRC})
 
-add_library(veval_automaton STATIC ${VEVAL_SRC}/automaton/BuechiMonitor.cpp)
+add_library(veval_automaton STATIC ${VEVAL_SRC}/automaton/BuechiMonitor.cpp
+    ${VEVAL_SRC}/automaton/SafetyMonitor.cpp)
 target_link_libraries(veval_automaton PUBLIC veval_frontend)
 
 add_library(veval_transport STATIC
