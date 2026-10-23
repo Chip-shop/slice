@@ -101,6 +101,14 @@ After a finalized infrastructure failure, inspect its log and use
 solving it again. A run with unconfirmed live processes cannot start more work.
 Only one command owns a run at a time. There is no whole-campaign time cap.
 
+If a Result records incomplete inner cleanup but its final outer command receipt
+confirms no survivors, `reconcile` can finalize a stale `running` checkpoint as
+failed. It still refuses to adopt that Result. After inspecting the receipt,
+`run --arm ARM --retry-failed` creates a fresh attempt for that Job; the old
+Result, request, receipt and elapsed cost remain in history. A valid existing
+Result must instead be reconciled, and mismatched or malformed Results remain
+errors. Recovery never signals process IDs read from historical receipts.
+
 Keep the run's shared snapshot, generated products and selected build unchanged
 during a run; the live benchmark checkout can be edited. Execution does not scan every file
 for tampering. On another machine initialize a new run from the same inputs

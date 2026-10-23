@@ -21,6 +21,132 @@ from experiments import artifact_process as process
 
 
 class RunnerChecks(unittest.TestCase):
+    def recovery_run(self, directory):
+        run = object.__new__(runner.Run)
+        run.path = Path(directory)
+        run.state = {'operations': {}}
+        run.manifest = {'environment': dict(os.environ), 'tools': {}}
+        run.execution_commit = 'controlled-recovery-test'
+        run.config = {'reserve_gb': 0, 'cleanup_s': 2}
+        run.retry_failed = True
+        return run
+
+    def recovery_fixture(self, directory):
+        # Controlled orchestration receipts, not hardware or solver evidence.
+        run = self.recovery_run(directory)
+        key = 'unit/local/selected/first'
+        dest = run.path / 'commands' / key / 'try-000'
+        result = dest / 'adapter/attempts/controlled/result.json'
+        result.parent.mkdir(parents=True)
+        result.write_text('{"controlled": "quarantined cleanup snapshot"}\n')
+        job_path = run.path / 'job.json'
+        runner.save(job_path, {'job_id': 'controlled-job'})
+        job_ref = runner.ref(job_path)
+        runner.save(result.parent / 'request.json', {'job_id': 'controlled-job'})
+        command = dict(status='success', cleanup_confirmed=True, survivors=[],
+                       cleanup_error=None, ownership_error=None, wall_s=3.25,
+                       cwd=str(ROOT), argv=runner.py('engine_adapter.py', 'run', '--job',
+                           str(job_path), '--out', dest / 'adapter'))
+        runner.save(dest / 'command.json', command)
+        run.state['operations'][key] = [dict(status='failed', directory=str(dest),
+            cleanup_confirmed=True, outputs=[], evidence=[runner.ref(result)], wall_s=3.25)]
+        return run, key, job_ref, dest, result, command
+
+    def test_result_reader_runtime_error_finalizes_checkpoint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.recovery_run(tmp)
+            def rejected(_):
+                raise RuntimeError('controlled output reader rejection')
+            with self.assertRaisesRegex(RuntimeError, 'controlled output reader rejection'):
+                run.command('output', lambda _: [sys.executable, '-c', 'pass'],
+                            {'timeout_s': 5, 'memory_gb': 1}, rejected)
+            row = runner.load(run.path / 'state.json')['operations']['output'][-1]
+            self.assertEqual(row['status'], 'failed')
+            self.assertTrue(row['cleanup_confirmed'])
+            self.assertGreater(row['wall_s'], 0)
+            self.assertEqual(row['outputs'], [])
+            self.assertTrue(row['evidence'])
+
+    def test_execution_exception_does_not_claim_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.recovery_run(tmp)
+            with patch.object(process, 'execute', side_effect=RuntimeError('controlled launch failure')):
+                with self.assertRaisesRegex(RuntimeError, 'controlled launch failure'):
+                    run.command('launch', lambda _: ['unused'], {'timeout_s': 5, 'memory_gb': 1})
+            row = runner.load(run.path / 'state.json')['operations']['launch'][-1]
+            self.assertEqual(row['status'], 'failed')
+            self.assertFalse(row['cleanup_confirmed'])
+            with self.assertRaisesRegex(ValueError, 'ownership'):
+                run.previous('launch')
+
+    def test_quarantined_result_can_be_retried_without_rewriting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, key, job, dest, result, _ = self.recovery_fixture(tmp)
+            old = {p: p.read_bytes() for p in (result, result.parent/'request.json', dest/'command.json')}
+            with patch.object(runner, 'result_in', side_effect=runner.IncompleteResultCleanup('controlled inner snapshot')):
+                run.retry_failed = False
+                with self.assertRaisesRegex(ValueError, '--retry-failed'):
+                    runner.check_existing_result_retry(run, key, job)
+                run.retry_failed = True
+                runner.check_existing_result_retry(run, key, job)
+            new = run.command(key, lambda p: [sys.executable, '-c',
+                'from pathlib import Path; Path(__import__("sys").argv[1]).write_text("done")', str(p/'done')],
+                {'timeout_s': 5, 'memory_gb': 1}, ['done'])
+            history = run.state['operations'][key]
+            self.assertEqual(new.name, 'try-001')
+            self.assertEqual(history[-1]['execution_role'], 'infrastructure-recovery')
+            self.assertEqual(history[-1]['recovers'], str(dest))
+            self.assertGreater(sum(r['wall_s'] for r in history), 3.25)
+            self.assertTrue(all(p.read_bytes() == b for p, b in old.items()))
+
+    def test_retry_requires_clean_exact_outer_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, key, job, dest, result, original = self.recovery_fixture(tmp)
+            cases = [dict(cleanup_confirmed=False), dict(survivors=[{'pid': 123}]),
+                     dict(status='running'), dict(cleanup_error='unreadable'),
+                     dict(ownership_error='unreadable'), dict(argv=['another-job']),
+                     dict(cwd='/another-root'), dict(wall_s=None)]
+            with patch.object(runner, 'result_in', side_effect=runner.IncompleteResultCleanup('controlled')):
+                for edits in cases:
+                    with self.subTest(edits=edits):
+                        runner.save(dest/'command.json', dict(original, **edits))
+                        with self.assertRaises(ValueError):
+                            runner.check_existing_result_retry(run, key, job)
+                runner.save(dest/'command.json', original)
+                runner.save(result.parent/'request.json', {'job_id': 'another-job'})
+                with self.assertRaisesRegex(ValueError, 'saved request'):
+                    runner.check_existing_result_retry(run, key, job)
+            self.assertEqual(len(run.state['operations'][key]), 1)
+
+    def test_valid_and_mismatched_results_are_not_retried(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, key, job, _, result, _ = self.recovery_fixture(tmp)
+            with patch.object(runner, 'result_in', return_value=(result, {'verdict': 'proved'})):
+                with self.assertRaisesRegex(ValueError, 'reconcile'):
+                    runner.check_existing_result_retry(run, key, job)
+            with patch.object(runner, 'result_in', side_effect=ValueError('mismatched Job')):
+                with self.assertRaisesRegex(ValueError, 'mismatched Job'):
+                    runner.check_existing_result_retry(run, key, job)
+            self.assertEqual(len(run.state['operations'][key]), 1)
+
+    def test_reconcile_stale_running_snapshot_retains_cost_and_quarantine(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, key, job, dest, result, _ = self.recovery_fixture(tmp)
+            run.state['operations'][key][-1].update(status='running', cleanup_confirmed=False, wall_s=0)
+            before = result.read_bytes()
+            row = {'id': 'selected', 'job': job, 'retry_job': None}
+            with patch.object(runner, 'queues', side_effect=lambda _run, arm:
+                              [({'name': 'unit'}, row)] if arm == 'local' else []), \
+                 patch.object(runner, 'result_in', side_effect=runner.IncompleteResultCleanup('controlled inner snapshot')):
+                with self.assertRaisesRegex(ValueError, 'quarantined'):
+                    runner.reconcile(run)
+            saved = runner.load(run.path/'state.json')['operations'][key][-1]
+            self.assertEqual(saved['status'], 'failed')
+            self.assertTrue(saved['cleanup_confirmed'])
+            self.assertEqual(saved['wall_s'], 3.25)
+            self.assertEqual(result.read_bytes(), before)
+            self.assertEqual(runner.load(run.path/'reconciliation.json')['adopted'], [])
+
     def test_original_source_denominators(self):
         config = runner.load(ROOT / 'config/evaluation-isca.json')
         for design in config['designs']:
@@ -248,16 +374,51 @@ def integration():
                 result_path.write_bytes(original)
         # Controlled wrapper-failure state over a real, unchanged Result:
         # quarantine before explicit reconciliation, without another solve.
-        history = next(v for k, v in first['operations'].items() if '/local/' in k)
+        history = first['operations'][key]
         history[-1].update(status='failed', reason='controlled post-Result wrapper failure for runner test')
         runner.save(out / 'state.json', first)
         cli('report', '--run', out)
         quarantined = runner.load(out / 'summary/raw-results.json')
         assert any(r['present_unadopted_results'] for r in quarantined)
         count = len(list(out.rglob('result.json')))
+        refused = cli('run', '--run', out, '--arm', 'local', '--retry-failed', ok=False)
+        assert refused.returncode and 'reconcile' in refused.stderr
+        assert len(list(out.rglob('result.json'))) == count
         cli('reconcile', '--run', out)
         cli('run', '--run', out, '--arm', 'local')
         assert len(list(out.rglob('result.json'))) == count, 'reconcile launched a duplicate solve'
+        # Inject only a controlled cleanup snapshot into this sourced unit's
+        # saved Result. The subsequent recovery runs its real, unchanged Job.
+        recovered_key = key
+        design, selected = next((d, r) for d, r in runner.queues(live, 'local')
+                                if r['status'] == 'ready' and
+                                d['name'] + '/local/' + r['id'] + '/first' != recovered_key)
+        key = design['name'] + '/local/' + selected['id'] + '/first'
+        interrupted = runner.load(out/'state.json')
+        directory = Path(interrupted['operations'][key][-1]['directory'])
+        result_path, _ = runner.result_in(directory, selected['job'], live.manifest['tools'])
+        original_cost = interrupted['operations'][key][-1]['wall_s']
+        controlled = runner.load(result_path)
+        controlled['timing']['cleanup'] = {'s': 0, 'status': 'incomplete: controlled historical snapshot', 'reaped': []}
+        runner.save(result_path, controlled)
+        preserved = result_path.read_bytes()
+        interrupted['operations'][key][-1].update(status='running', cleanup_confirmed=False, outputs=[], wall_s=0)
+        runner.save(out/'state.json', interrupted)
+        refused = cli('reconcile', '--run', out, ok=False)
+        assert refused.returncode and 'quarantined' in refused.stderr
+        prior = runner.load(out/'state.json')['operations'][key][-1]
+        assert prior['status'] == 'failed' and prior['cleanup_confirmed']
+        assert prior['wall_s'] == original_cost
+        cli('run', '--run', out, '--arm', 'local', '--retry-failed')
+        repaired = runner.load(out/'state.json')
+        new = repaired['operations'][key][-1]
+        assert new['status'] == 'success' and new['execution_role'] == 'infrastructure-recovery'
+        assert len(repaired['operations'][key]) == 2
+        assert repaired['operations'][key][0]['wall_s'] == original_cost
+        assert Path(new['directory']) != directory and result_path.read_bytes() == preserved
+        assert len(list(out.rglob('result.json'))) == count + 1
+        cli('run', '--run', out, '--arm', 'local')
+        assert runner.load(out/'state.json') == repaired, 'recovery solved an accepted result twice'
         cli('qualify', '--run', out, '--arm', 'local')
         cli('replay', '--run', out, '--arm', 'local')
         cli('report', '--run', out)
