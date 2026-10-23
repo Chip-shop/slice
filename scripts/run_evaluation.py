@@ -39,6 +39,10 @@ ARMS = ('local', 'all-depth', 'ablation', 'direct')
 PATH_MAPPINGS = []
 
 
+class IncompleteResultCleanup(RuntimeError):
+    """A matching Result is quarantined by its inner cleanup snapshot."""
+
+
 def relocated(value):
     if isinstance(value, str):
         for old, new in PATH_MAPPINGS:
@@ -378,26 +382,30 @@ class Run:
         self.flush()
         print('[%s] %s -> %s' % (time.strftime('%H:%M:%S'), key, directory), flush=True)
         timeout_s = budget['timeout_s'] + extra_s if budget['timeout_s'] is not None else None
-        result = artifact_process.execute(argv, directory, ROOT, self.manifest['environment'],
-                                          timeout_s, budget['memory_gb'],
-                                          self.config['reserve_gb'], self.config['cleanup_s'], save)
-        row.update(status=result['status'], cleanup_confirmed=result['cleanup_confirmed'], wall_s=result['wall_s'])
-        row['reason'] = result.get('reason')
-        evidence = [directory / p for p in ('command.json', 'stdout.log', 'stderr.log', 'resources.jsonl')]
-        evidence += list((directory / 'adapter/attempts').glob('*/result.json'))
-        evidence += list((directory / 'adapter/attempts').glob('*/request.json'))
-        row['evidence'] = [ref(p) for p in evidence if p.is_file()]
-        if row['status'] == 'success':
-            try:
+        try:
+            result = artifact_process.execute(argv, directory, ROOT, self.manifest['environment'],
+                                              timeout_s, budget['memory_gb'],
+                                              self.config['reserve_gb'], self.config['cleanup_s'], save)
+            row.update(status=result['status'], cleanup_confirmed=result['cleanup_confirmed'], wall_s=result['wall_s'])
+            row['reason'] = result.get('reason')
+            evidence = [directory / p for p in ('command.json', 'stdout.log', 'stderr.log', 'resources.jsonl')]
+            evidence += list((directory / 'adapter/attempts').glob('*/result.json'))
+            evidence += list((directory / 'adapter/attempts').glob('*/request.json'))
+            row['evidence'] = [ref(p) for p in evidence if p.is_file()]
+            if row['status'] == 'success':
                 outputs = list(expected(directory)) if callable(expected) else [directory / p for p in expected]
                 if not outputs:
                     raise ValueError('command produced no registered output')
                 row['outputs'] = [ref(p) for p in outputs] + row['evidence']
-            except (OSError, ValueError) as exc:
-                row.update(status='failed', reason=str(exc))
-        self.flush()
+        except Exception as exc:
+            # Result readers can raise RuntimeError after execute has already
+            # cleaned up. Keep that receipt/cost, but never publish the Result
+            # or leave the checkpoint at its provisional running status.
+            row.update(status='failed', reason='%s: %s' % (type(exc).__name__, exc), outputs=[])
+        finally:
+            self.flush()
         if row['status'] != 'success':
-            raise RuntimeError('%s: %s (%s); see %s' % (key, row['status'], row.get('reason', result.get('reason', 'command failed')), directory / 'command.json'))
+            raise RuntimeError('%s: %s (%s); see %s' % (key, row['status'], row.get('reason') or 'command failed', directory / 'command.json'))
         return directory
 
     def operation_path(self, key):
@@ -631,8 +639,47 @@ def result_in(directory, job_ref, tools=None):
             if name not in tools or path != tools[name]['path']:
                 raise ValueError('Result effective tool differs from manifest: ' + name)
     from consflow_lift import require_finished_cleanup
-    require_finished_cleanup(r)
+    try:
+        require_finished_cleanup(r)
+    except RuntimeError as exc:
+        raise IncompleteResultCleanup(str(exc)) from exc
     return files[0], r
+
+
+def finished_command(directory, job_ref):
+    """Bind a final, clean outer receipt to this Job; never signal saved PIDs."""
+    command = load(directory / 'command.json')
+    expected = py('engine_adapter.py', 'run', '--job', job_ref['path'], '--out', directory / 'adapter')
+    if (command.get('argv') != expected or command.get('cwd') != str(ROOT)
+            or command.get('status') not in ('success', 'failed', 'interrupted')
+            or command.get('cleanup_confirmed') is not True
+            or command.get('survivors') != []
+            or command.get('cleanup_error') or command.get('ownership_error')):
+        raise ValueError('outer receipt does not bind this exact Job and complete cleanup')
+    positive(command.get('wall_s'), 'completed command wall time', zero=True)
+    requests = list((directory / 'adapter/attempts').glob('*/request.json'))
+    job = load(job_ref['path'])
+    if len(requests) != 1 or load(requests[0]).get('job_id') != job['job_id']:
+        raise ValueError('saved request differs from the selected Job')
+    return command
+
+
+def check_existing_result_retry(run, key, job_ref):
+    history = run.state['operations'].get(key, [])
+    if not history or history[-1]['status'] == 'success':
+        return
+    directory = Path(history[-1]['directory'])
+    if not list((directory / 'adapter/attempts').glob('*/result.json')):
+        return
+    try:
+        result_in(directory, job_ref, run.manifest['tools'])
+    except IncompleteResultCleanup:
+        if not run.retry_failed:
+            raise ValueError('Result cleanup is quarantined for %s; inspect its outer receipt and use --retry-failed' % key)
+        run.previous(key)  # Requires a finalized failed row and confirmed cleanup.
+        finished_command(directory, job_ref)
+        return  # Retain the old Result; Run.command creates a new try directory.
+    raise ValueError('a finalized Result already exists for %s; use reconcile rather than duplicate a valid solve' % key)
 
 
 def hit_budget(result):
@@ -662,11 +709,7 @@ def solve(run, arm, max_jobs=None):
             check_refs([job_ref])
             job = load(job_ref['path'])
             key = design['name'] + '/' + arm + '/' + row['id'] + '/' + which
-            history = run.state['operations'].get(key, [])
-            if history and history[-1]['status'] != 'success':
-                existing = list((Path(history[-1]['directory']) / 'adapter/attempts').glob('*/result.json'))
-                if existing:
-                    raise ValueError('a finalized Result already exists for %s; refuse a duplicate solve. Inspect %s and the command receipt' % (key, existing[0]))
+            check_existing_result_retry(run, key, job_ref)
             if not run.previous(key) and max_jobs is not None and count >= max_jobs:
                 print('Stopped at --max-jobs; remaining work stays not-run.')
                 return
@@ -698,16 +741,22 @@ def reconcile(run):
                 if not list((directory / 'adapter/attempts').glob('*/result.json')):
                     continue
                 try:
-                    if prior['status'] == 'running' or not prior.get('cleanup_confirmed'):
-                        raise ValueError('outer process ownership/cleanup is unverified')
-                    check_refs(prior['evidence'])
                     job_ref = row['job' if which == 'first' else 'retry_job']
                     check_refs([job_ref])
+                    command = finished_command(directory, job_ref)
+                    if prior['status'] == 'running' or not prior.get('cleanup_confirmed'):
+                        # A crashed output reader may leave a running checkpoint
+                        # after the outer supervisor finalized its clean receipt.
+                        # Recover the cost and failure state, not a solver verdict.
+                        evidence = [directory / p for p in ('command.json', 'stdout.log', 'stderr.log', 'resources.jsonl')]
+                        evidence += list((directory / 'adapter/attempts').glob('*/result.json'))
+                        evidence += list((directory / 'adapter/attempts').glob('*/request.json'))
+                        prior.update(status='failed', cleanup_confirmed=True, wall_s=command['wall_s'],
+                                     reason='recovered interrupted checkpoint from completed outer receipt',
+                                     evidence=[ref(p) for p in evidence if p.is_file()], outputs=[])
+                        run.flush()
+                    check_refs(prior['evidence'])
                     path, result = result_in(directory, job_ref, run.manifest['tools'])
-                    command = load(directory / 'command.json')
-                    expected = py('engine_adapter.py', 'run', '--job', job_ref['path'], '--out', directory / 'adapter')
-                    if not command['cleanup_confirmed'] or command['argv'] != expected:
-                        raise ValueError('outer receipt does not bind this exact Job and clean execution')
                     request = path.parent / 'request.json'
                     if load(request)['job_id'] != load(job_ref['path'])['job_id']:
                         raise ValueError('saved request differs')
@@ -717,7 +766,7 @@ def reconcile(run):
                                         recovers=directory.as_posix(), wall_s=0,
                                         note='Explicit reconcile; original command status/cost retained in prior history; no solve'))
                     adopted.append(key)
-                except (KeyError, ValueError, OSError) as exc:
+                except (KeyError, ValueError, OSError, RuntimeError) as exc:
                     refused.append(dict(operation=key, reason=str(exc)))
     run.flush()
     save(run.path / 'reconciliation.json', dict(adopted=adopted, refused=refused))
