@@ -346,12 +346,11 @@ def integration():
         cli('init', '--config', path, '--out', out, '--allow-dirty',
             '--oss-cad-bin', oss, '--tool-dir', cvc5)
         cli('prepare', '--run', out)
-        for arm in ('local', 'all-depth', 'ablation', 'direct'):
-            cli('run', '--run', out, '--arm', arm)
-        first = runner.load(out / 'state.json')
-        cli('run', '--run', out, '--arm', 'local')
-        assert first == runner.load(out / 'state.json'), 'resume changed completed work'
+        # Model interruption before the CLI's final SQL import. Never rewrite
+        # an already imported successful measurement to manufacture a failure.
         live = runner.Run(out)
+        runner.solve(live, 'local', max_jobs=2)
+        first = runner.load(out / 'state.json')
         design, selected = next((d, r) for d, r in runner.queues(live, 'local') if r['status'] == 'ready')
         key = design['name'] + '/local/' + selected['id'] + '/first'
         directory = Path(first['operations'][key][-1]['directory'])
@@ -376,17 +375,6 @@ def integration():
         # quarantine before explicit reconciliation, without another solve.
         history = first['operations'][key]
         history[-1].update(status='failed', reason='controlled post-Result wrapper failure for runner test')
-        runner.save(out / 'state.json', first)
-        cli('report', '--run', out)
-        quarantined = runner.load(out / 'summary/raw-results.json')
-        assert any(r['present_unadopted_results'] for r in quarantined)
-        count = len(list(out.rglob('result.json')))
-        refused = cli('run', '--run', out, '--arm', 'local', '--retry-failed', ok=False)
-        assert refused.returncode and 'reconcile' in refused.stderr
-        assert len(list(out.rglob('result.json'))) == count
-        cli('reconcile', '--run', out)
-        cli('run', '--run', out, '--arm', 'local')
-        assert len(list(out.rglob('result.json'))) == count, 'reconcile launched a duplicate solve'
         # Inject only a controlled cleanup snapshot into this sourced unit's
         # saved Result. The subsequent recovery runs its real, unchanged Job.
         recovered_key = key
@@ -394,7 +382,7 @@ def integration():
                                 if r['status'] == 'ready' and
                                 d['name'] + '/local/' + r['id'] + '/first' != recovered_key)
         key = design['name'] + '/local/' + selected['id'] + '/first'
-        interrupted = runner.load(out/'state.json')
+        interrupted = first
         directory = Path(interrupted['operations'][key][-1]['directory'])
         result_path, _ = runner.result_in(directory, selected['job'], live.manifest['tools'])
         original_cost = interrupted['operations'][key][-1]['wall_s']
@@ -404,12 +392,22 @@ def integration():
         preserved = result_path.read_bytes()
         interrupted['operations'][key][-1].update(status='running', cleanup_confirmed=False, outputs=[], wall_s=0)
         runner.save(out/'state.json', interrupted)
+        count = len(list(out.rglob('result.json')))
+        refused = cli('run', '--run', out, '--arm', 'local', '--retry-failed', ok=False)
+        assert refused.returncode and 'reconcile' in refused.stderr
+        assert len(list(out.rglob('result.json'))) == count
         refused = cli('reconcile', '--run', out, ok=False)
         assert refused.returncode and 'quarantined' in refused.stderr
+        reconciled = runner.load(out/'reconciliation.json')
+        assert recovered_key in reconciled['adopted']
+        assert len(list(out.rglob('result.json'))) == count, 'reconcile launched a duplicate solve'
         prior = runner.load(out/'state.json')['operations'][key][-1]
         assert prior['status'] == 'failed' and prior['cleanup_confirmed']
         assert prior['wall_s'] == original_cost
-        cli('run', '--run', out, '--arm', 'local', '--retry-failed')
+        cli('report', '--run', out)
+        quarantined = runner.load(out / 'summary/raw-results.json')
+        assert any(r['present_unadopted_results'] for r in quarantined)
+        cli('run', '--run', out, '--arm', 'local', '--retry-failed', '--max-jobs', 1)
         repaired = runner.load(out/'state.json')
         new = repaired['operations'][key][-1]
         assert new['status'] == 'success' and new['execution_role'] == 'infrastructure-recovery'
@@ -417,8 +415,11 @@ def integration():
         assert repaired['operations'][key][0]['wall_s'] == original_cost
         assert Path(new['directory']) != directory and result_path.read_bytes() == preserved
         assert len(list(out.rglob('result.json'))) == count + 1
+        for arm in ('local', 'all-depth', 'ablation', 'direct'):
+            cli('run', '--run', out, '--arm', arm)
+        finished = runner.load(out/'state.json')
         cli('run', '--run', out, '--arm', 'local')
-        assert runner.load(out/'state.json') == repaired, 'recovery solved an accepted result twice'
+        assert runner.load(out/'state.json') == finished, 'resume changed completed work'
         cli('qualify', '--run', out, '--arm', 'local')
         cli('replay', '--run', out, '--arm', 'local')
         cli('report', '--run', out)
