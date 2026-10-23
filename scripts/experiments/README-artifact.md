@@ -109,6 +109,10 @@ Result, request, receipt and elapsed cost remain in history. A valid existing
 Result must instead be reconciled, and mismatched or malformed Results remain
 errors. Recovery never signals process IDs read from historical receipts.
 
+The configured `cleanup_s` is passed to the adapter as its cleanup margin as
+well as used by the outer supervisor. The Job's solve deadline is unchanged;
+this allowance is only for stopping/reaping processes and writing the Result.
+
 Keep the run's shared snapshot, generated products and selected build unchanged
 during a run; the live benchmark checkout can be edited. Execution does not scan every file
 for tampering. On another machine initialize a new run from the same inputs
