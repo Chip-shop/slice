@@ -646,11 +646,20 @@ def result_in(directory, job_ref, tools=None):
     return files[0], r
 
 
-def finished_command(directory, job_ref):
+def adapter_command(directory, job_ref, cleanup_s):
+    # The runner already reserves this margin outside the Job's solve budget.
+    # Pass it into the adapter too, instead of silently using its 2s default.
+    return py('engine_adapter.py', 'run', '--job', job_ref['path'],
+              '--out', directory / 'adapter', '--cleanup-margin', cleanup_s)
+
+
+def finished_command(directory, job_ref, cleanup_s):
     """Bind a final, clean outer receipt to this Job; never signal saved PIDs."""
     command = load(directory / 'command.json')
     expected = py('engine_adapter.py', 'run', '--job', job_ref['path'], '--out', directory / 'adapter')
-    if (command.get('argv') != expected or command.get('cwd') != str(ROOT)
+    # Read old receipts written before the explicit margin was wired through.
+    if (command.get('argv') not in (expected, adapter_command(directory, job_ref, cleanup_s))
+            or command.get('cwd') != str(ROOT)
             or command.get('status') not in ('success', 'failed', 'interrupted')
             or command.get('cleanup_confirmed') is not True
             or command.get('survivors') != []
@@ -677,7 +686,7 @@ def check_existing_result_retry(run, key, job_ref):
         if not run.retry_failed:
             raise ValueError('Result cleanup is quarantined for %s; inspect its outer receipt and use --retry-failed' % key)
         run.previous(key)  # Requires a finalized failed row and confirmed cleanup.
-        finished_command(directory, job_ref)
+        finished_command(directory, job_ref, run.config['cleanup_s'])
         return  # Retain the old Result; Run.command creates a new try directory.
     raise ValueError('a finalized Result already exists for %s; use reconcile rather than duplicate a valid solve' % key)
 
@@ -719,7 +728,7 @@ def solve(run, arm, max_jobs=None):
                 path, answer = result_in(dest, job_ref, run.manifest['tools'])
                 return [path, path.parent / 'request.json']
 
-            run.command(key, lambda dest: py('engine_adapter.py', 'run', '--job', job_ref['path'], '--out', dest / 'adapter'),
+            run.command(key, lambda dest: adapter_command(dest, job_ref, run.config['cleanup_s']),
                         job['engine'], outputs, extra_s=run.config['cleanup_s'] + 5)
             if not existed:
                 count += 1
@@ -743,7 +752,7 @@ def reconcile(run):
                 try:
                     job_ref = row['job' if which == 'first' else 'retry_job']
                     check_refs([job_ref])
-                    command = finished_command(directory, job_ref)
+                    command = finished_command(directory, job_ref, run.config['cleanup_s'])
                     if prior['status'] == 'running' or not prior.get('cleanup_confirmed'):
                         # A crashed output reader may leave a running checkpoint
                         # after the outer supervisor finalized its clean receipt.

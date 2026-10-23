@@ -129,6 +129,19 @@ class RunnerChecks(unittest.TestCase):
                     runner.check_existing_result_retry(run, key, job)
             self.assertEqual(len(run.state['operations'][key]), 1)
 
+    def test_explicit_cleanup_margin_matches_runner_allowance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _, job, dest, _, original = self.recovery_fixture(tmp)
+            run.config['cleanup_s'] = 10
+            runner.finished_command(dest, job, run.config['cleanup_s'])
+            command = dict(original, argv=runner.adapter_command(dest, job, 10))
+            runner.save(dest/'command.json', command)
+            runner.finished_command(dest, job, run.config['cleanup_s'])
+            command['argv'][-1] = '60'
+            runner.save(dest/'command.json', command)
+            with self.assertRaisesRegex(ValueError, 'outer receipt'):
+                runner.finished_command(dest, job, run.config['cleanup_s'])
+
     def test_reconcile_stale_running_snapshot_retains_cost_and_quarantine(self):
         with tempfile.TemporaryDirectory() as tmp:
             run, key, job, dest, result, _ = self.recovery_fixture(tmp)
@@ -355,6 +368,11 @@ def integration():
         key = design['name'] + '/local/' + selected['id'] + '/first'
         directory = Path(first['operations'][key][-1]['directory'])
         result_path, actual = runner.result_in(directory, selected['job'], live.manifest['tools'])
+        control = runner.load(result_path.parent/'control.json')
+        receipt = runner.load(directory/'command.json')
+        assert control['cleanup_margin_s'] == config['cleanup_s']
+        assert receipt['argv'][-2:] == ['--cleanup-margin', str(config['cleanup_s'])]
+        assert actual['timing']['budget_s'] == config['budgets']['local']['timeout_s']
         original = result_path.read_bytes()
         for mutation in ('attempt', 'tool'):
             tampered = copy.deepcopy(actual)
