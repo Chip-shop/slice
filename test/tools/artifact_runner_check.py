@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,67 @@ from experiments import artifact_process as process
 
 
 class RunnerChecks(unittest.TestCase):
+    def test_writable_snapshot_from_readonly_checkpointed_wal_database(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.recovery_run(tmp)
+            log = Path(tmp) / 'generation/log'
+            log.mkdir(parents=True)
+            source = log / 'consflow.sqlite'
+            db = sqlite3.connect(source)
+            db.execute('PRAGMA journal_mode=WAL')
+            db.execute('CREATE TABLE content(value INTEGER)')
+            db.execute('INSERT INTO content VALUES(17)')
+            db.commit()
+            db.close()
+            original = source.read_bytes()
+            self.assertFalse(Path(str(source) + '-shm').exists())
+            source.chmod(0o444)
+            log.chmod(0o555)
+            try:
+                target = runner.working_database(run, 'unit', 'full', log)
+                db = sqlite3.connect(target)
+                self.assertEqual(db.execute('SELECT value FROM content').fetchall(), [(17,)])
+                db.execute('INSERT INTO content VALUES(23)')
+                db.commit()
+                db.close()
+                saved = copy.deepcopy(run.state['database_copies'])
+                self.assertEqual(runner.working_database(run, 'unit', 'full', log), target)
+                self.assertEqual(saved, run.state['database_copies'])
+                db = sqlite3.connect(target)
+                self.assertEqual(db.execute('SELECT count(*) FROM content').fetchone()[0], 2)
+                db.close()
+                self.assertEqual(source.read_bytes(), original)
+                self.assertFalse(Path(str(source) + '-shm').exists())
+                self.assertFalse(Path(str(source) + '-wal').exists())
+            finally:
+                log.chmod(0o755)
+                source.chmod(0o644)
+
+    def test_database_snapshot_includes_committed_wal_transactions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self.recovery_run(tmp)
+            log = Path(tmp) / 'generation/log'
+            log.mkdir(parents=True)
+            source = log / 'consflow.sqlite'
+            db = sqlite3.connect(source)
+            try:
+                db.execute('PRAGMA journal_mode=WAL')
+                db.execute('PRAGMA wal_autocheckpoint=0')
+                db.execute('CREATE TABLE content(value TEXT)')
+                db.execute("INSERT INTO content VALUES('committed-in-wal')")
+                db.commit()
+                self.assertGreater(Path(str(source) + '-wal').stat().st_size, 0)
+                target = runner.working_database(run, 'unit', 'full', log)
+                snapshot = sqlite3.connect(target)
+                try:
+                    self.assertEqual(snapshot.execute('SELECT value FROM content').fetchall(),
+                                     [('committed-in-wal',)])
+                finally:
+                    snapshot.close()
+                self.assertEqual(db.execute('SELECT count(*) FROM content').fetchone()[0], 1)
+            finally:
+                db.close()
+
     def recovery_run(self, directory):
         run = object.__new__(runner.Run)
         run.path = Path(directory)

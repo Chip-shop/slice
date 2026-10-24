@@ -27,6 +27,11 @@ The normal path now keeps paper measurements rather than full-design audits:
 - Each finished phase imports measurements into `results.sqlite` through the
   C++ `consflow_experiment_store`. SQL exports appear in `summary/sql/` after
   `report`. There is no repeated hash sweep of tools, logs or input files.
+- Qualification and replay share one writable database snapshot per design
+  and generation configuration under `context-databases/`. SQLite backup
+  preserves committed transactions; the original generation database and log
+  remain read-only. Snapshot preparation is recorded once in runner state and
+  reported separately as `database_copy_wall_s`, outside solver measurements.
 
 This removes the large snapshots; it is **not** a complete migration of every
 consumer to SQL. Small Job/Result JSON files, runner state and the native

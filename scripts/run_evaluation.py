@@ -8,7 +8,7 @@ Use --out experiment/<run-id> for init and --run experiment/<run-id> thereafter
 """
 import argparse
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import copy
 import csv
 import fcntl
@@ -20,6 +20,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -802,6 +803,48 @@ def attempt_roots(run, design, arm):
     return roots
 
 
+def working_database(run, design, side, log):
+    """Prepare one writable SQLite snapshot; generation remains read-only."""
+    source = (Path(log) / 'consflow.sqlite').resolve()
+    key = design + '/' + side
+    copies = run.state.setdefault('database_copies', {})
+    if key in copies:
+        saved = copies[key]
+        if saved['source'] != str(source) or not Path(saved['path']).is_file():
+            raise ValueError('missing or mismatched qualification database: ' + key)
+        return Path(saved['path'])
+    if not source.is_file():
+        raise ValueError('generation database missing: ' + str(source))
+    target = run.path / 'context-databases' / design / side / 'consflow.sqlite'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    pending = target.with_suffix('.pending')
+    for path in (pending, Path(str(pending) + '-wal'), Path(str(pending) + '-shm')):
+        path.unlink(missing_ok=True)
+    started = time.monotonic()
+    wal = Path(str(source) + '-wal')
+    # A frozen, checkpointed WAL database may lack its SHM file. Immutable
+    # read access avoids trying to create one on the read-only mount. If WAL
+    # contains transactions, use SQLite's normal read path and backup API so
+    # committed WAL data is included, never silently ignored.
+    uri = source.as_uri() + '?mode=ro'
+    if not wal.exists() or wal.stat().st_size == 0:
+        uri += '&immutable=1'
+    try:
+        with closing(sqlite3.connect(uri, uri=True)) as original, \
+                closing(sqlite3.connect(pending)) as snapshot:
+            original.backup(snapshot)
+            snapshot.execute('PRAGMA journal_mode=DELETE')
+        os.replace(pending, target)
+    finally:
+        for path in (pending, Path(str(pending) + '-wal'), Path(str(pending) + '-shm')):
+            path.unlink(missing_ok=True)
+    copies[key] = dict(source=str(source), path=str(target),
+                       prepared_wall_s=time.monotonic() - started,
+                       execution_commit=run.execution_commit)
+    run.flush()
+    return target
+
+
 def qualify(run, arm):
     for d in run.config['designs']:
         roots = attempt_roots(run, d, arm)
@@ -810,13 +853,17 @@ def qualify(run, arm):
             continue
         version = digest([r['result'] for r in roots])[:24]
         key = d['name'] + '/' + arm + '/qualify/' + version
+        if run.previous(key):
+            continue
         side = 'isolation' if arm == 'ablation' else 'full'
         log = run.operation_path(d['name'] + '/' + side + '/transport') / 'log'
+        database = working_database(run, d['name'], side, log)
         b = run.config['budgets']['qualification']
 
         def command(dest):
             save(dest / 'inputs.json', [r['result'] for r in roots])
-            return [str(BUILD / 'consflow_qualify'), '--log', str(log), '--arm', arm,
+            return [str(BUILD / 'consflow_qualify'), '--database', str(database),
+                    '--log', str(log), '--arm', arm,
                     '--role', 'direct' if arm == 'direct' else 'workflow', '--out', str(dest / 'lift.json'),
                     '--inputs', str(dest / 'inputs.json'), '--qualification-budget-s', str(b['timeout_s']),
                     '--qualification-read-cap-s', str(b['read_cap_s']), '--memory-gb', str(b['memory_gb'])]
@@ -834,8 +881,11 @@ def replay(run, arm):
             continue
         version = digest([r['result'] for r in roots])[:24]
         key = d['name'] + '/' + arm + '/replay/' + version
+        if run.previous(key):
+            continue
         side = 'isolation' if arm == 'ablation' else 'full'
         generation = run.operation_path(d['name'] + '/' + side + '/transport')
+        database = working_database(run, d['name'], side, generation / 'log')
         qualification_key = d['name'] + '/' + arm + '/qualify/' + version
         qualification_history = run.state['operations'].get(qualification_key, [])
         if not qualification_history or qualification_history[-1]['status'] != 'success':
@@ -854,7 +904,7 @@ def replay(run, arm):
 
         def command(dest):
             save(dest / 'inputs.json', [r['result'] for r in roots])
-            return [str(BUILD / 'consflow_replay'), '--database', str(generation / 'log/consflow.sqlite'),
+            return [str(BUILD / 'consflow_replay'), '--database', str(database),
                     '--jobs', str(jobs_dir / 'jobs'), '--work', str(session), '--arm', arm,
                     '--initial-ledger', str(qualification_dir / 'lift.json'), '--runtime', str(ROOT),
                     '--manifest', str(run.path / 'manifest.json'), '--qualifier', str(BUILD / 'consflow_qualify'),
@@ -980,6 +1030,7 @@ def report(run):
     total = sum(r.get('wall_s', 0) for history in run.state['operations'].values() for r in history)
     save(target / 'status.json', dict(work_items=len(rows), command_status=status,
                                     measured_command_wall_s=total,
+                                    database_copy_wall_s=sum(r['prepared_wall_s'] for r in run.state.get('database_copies', {}).values()),
                                     generation_reused_from=run.manifest.get('generation_reuse', {}).get('run'),
                                     precommand_identity_check_s=sum(r.get('identity_check_s', 0) for h in run.state['operations'].values() for r in h),
                                     infrastructure_recoveries=sum(r['infrastructure_recoveries'] for r in rows),
