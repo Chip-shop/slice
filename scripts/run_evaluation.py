@@ -362,10 +362,23 @@ class Run:
         prior = self.previous(key)
         if prior:
             return Path(prior['directory'])
+        directory, argv = self.begin_command(key, make_argv)
+        timeout_s = budget['timeout_s'] + extra_s if budget['timeout_s'] is not None else None
+        result, error = None, None
+        try:
+            result = artifact_process.execute(argv, directory, ROOT, self.manifest['environment'],
+                                              timeout_s, budget['memory_gb'],
+                                              self.config['reserve_gb'], self.config['cleanup_s'], save)
+        except Exception as exc:
+            error = exc
+        return self.finish_command(key, directory, result, expected, error)
+
+    def begin_command(self, key, make_argv, concurrent_keys=(), scheduling=None):
+        """Only the coordinator owns operation histories; workers own receipts."""
         identity_check_s = 0.0
-        # Any incomplete command in this run prevents new work, even in another arm.
         for name, rows in self.state['operations'].items():
-            if rows and (rows[-1]['status'] == 'running' or not rows[-1].get('cleanup_confirmed', False)):
+            if (name not in concurrent_keys and rows
+                    and (rows[-1]['status'] == 'running' or not rows[-1].get('cleanup_confirmed', False))):
                 raise ValueError('resolve incomplete command before continuing: ' + name)
         history = self.state['operations'].setdefault(key, [])
         directory = self.path / 'commands' / key / ('try-%03d' % len(history))
@@ -379,20 +392,30 @@ class Run:
             row['recovers'] = history[-1]['directory']
         else:
             row['execution_role'] = 'initial-execution'
+        if scheduling:
+            row['scheduling'] = scheduling
         history.append(row)
         self.flush()
         print('[%s] %s -> %s' % (time.strftime('%H:%M:%S'), key, directory), flush=True)
-        timeout_s = budget['timeout_s'] + extra_s if budget['timeout_s'] is not None else None
+        return directory, argv
+
+    def finish_command(self, key, directory, result, expected=(), error=None):
+        row = self.state['operations'][key][-1]
+        if row['directory'] != str(directory):
+            raise ValueError('completion does not match the active attempt: ' + key)
         try:
-            result = artifact_process.execute(argv, directory, ROOT, self.manifest['environment'],
-                                              timeout_s, budget['memory_gb'],
-                                              self.config['reserve_gb'], self.config['cleanup_s'], save)
+            if result is None:
+                raise error or ValueError('worker exited without a receipt')
+            if result.get('status') == 'running':
+                raise ValueError('worker exited without a terminal receipt')
             row.update(status=result['status'], cleanup_confirmed=result['cleanup_confirmed'], wall_s=result['wall_s'])
             row['reason'] = result.get('reason')
             evidence = [directory / p for p in ('command.json', 'stdout.log', 'stderr.log', 'resources.jsonl')]
             evidence += list((directory / 'adapter/attempts').glob('*/result.json'))
             evidence += list((directory / 'adapter/attempts').glob('*/request.json'))
             row['evidence'] = [ref(p) for p in evidence if p.is_file()]
+            if error is not None:
+                raise error
             if row['status'] == 'success':
                 outputs = list(expected(directory)) if callable(expected) else [directory / p for p in expected]
                 if not outputs:
@@ -702,9 +725,11 @@ def hit_budget(result):
                  or (result.get('evidence') or {}).get('status_token') == 'adapter-timeout'))
 
 
-def solve(run, arm, max_jobs=None):
+def solve(run, arm, max_jobs=None, designs=None):
     count = 0
     for design, row in queues(run, arm):
+        if designs and design['name'] not in designs:
+            continue
         if row['status'] != 'ready':
             continue
         for which in ('first', 'retry'):
@@ -845,8 +870,10 @@ def working_database(run, design, side, log):
     return target
 
 
-def qualify(run, arm):
+def qualify(run, arm, designs=None):
     for d in run.config['designs']:
+        if designs and d['name'] not in designs:
+            continue
         roots = attempt_roots(run, d, arm)
         if not roots:
             print('%s/%s: no completed adapter commands to qualify' % (d['name'], arm))
@@ -920,6 +947,7 @@ def report(run):
     for arm in ARMS:
         for d, row in queues(run, arm):
             execution_commits = set()
+            execution_modes = set()
             output = dict(design=d['name'], arm=arm, source_entry=row['source_entry'], work_id=row['id'],
                           instance=(row.get('candidate') or {}).get('instance'), depth=(row.get('candidate') or {}).get('relative_depth'),
                           eligibility=row['status'], reason=row['reason'], command_status='not-run',
@@ -935,6 +963,7 @@ def report(run):
                 for h in history:
                     check_refs(h.get('evidence', []))
                     execution_commits.add(h.get('execution_commit', run.manifest['commit']))
+                    execution_modes.add(h.get('scheduling', {}).get('mode', 'serial'))
                 output['command_status'] = history[-1]['status']
                 output['command_reason'] = history[-1].get('reason')
                 if history[-1]['status'] != 'success':
@@ -951,6 +980,7 @@ def report(run):
                                            classification='unconfirmed', root_cause=None,
                                            note='Raw local refutation; inspect replay/context before claiming a source bug.'))
             output['execution_commits'] = ','.join(sorted(execution_commits))
+            output['execution_modes'] = ','.join(sorted(execution_modes))
             rows.append(output)
     # Qualification and replay are separate snapshots. Do not merge across
     # per-depth placements, arms or input populations into a made-up verdict.
@@ -994,7 +1024,7 @@ def report(run):
     save(target / 'source-results.json', source_rows)
     save(target / 'replay-index.json', replays)
     save(target / 'audit-queue.json', audits)
-    columns = ['design', 'arm', 'source_entry', 'instance', 'depth', 'eligibility', 'command_status', 'outcome', 'verdict', 'reason', 'wall_s', 'execution_commits']
+    columns = ['design', 'arm', 'source_entry', 'instance', 'depth', 'eligibility', 'command_status', 'outcome', 'verdict', 'reason', 'wall_s', 'execution_commits', 'execution_modes']
     with (target / 'raw-results.csv').open('w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=columns, extrasaction='ignore')
         writer.writeheader()
@@ -1062,6 +1092,10 @@ def seal(run):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='command', required=True)
+    worker = sub.add_parser('_parallel-worker', help=argparse.SUPPRESS)
+    worker.add_argument('--run', required=True)
+    worker.add_argument('--job', required=True)
+    worker.add_argument('--directory', required=True)
     pilot = sub.add_parser('pilot', help='small sourced-unit SQLite/retention feasibility run; not the main campaign')
     pilot.add_argument('--out', required=True)
     pilot.add_argument('--native-bin', required=True, help='directory of the recorded native ConsFlow executables')
@@ -1103,8 +1137,13 @@ def main():
             cmd.add_argument('--retry-failed', action='store_true', help='new execution after a safely finalized failure/interruption; retains old evidence')
         if name in ('run', 'qualify', 'replay'):
             cmd.add_argument('--arm', choices=ARMS, required=True)
+        if name in ('run', 'qualify'):
+            cmd.add_argument('--design', action='append', help='select designs from the frozen queue')
         if name == 'run':
             cmd.add_argument('--max-jobs', type=int, help='stop cleanly after this many new attempts')
+            cmd.add_argument('--workers', type=int, default=1, help='direct-only parallel worker slots')
+            cmd.add_argument('--pool-memory-gb', type=float, default=192, help='required aggregate cgroup memory ceiling')
+            cmd.add_argument('--admission-gb', type=float, default=24, help='startup memory estimate per worker, not an attempt limit')
     inv = sub.add_parser('_inventory', help='internal inventory worker')
     inv.add_argument('--point', required=True)
     inv.add_argument('--out', required=True)
@@ -1113,6 +1152,9 @@ def main():
     queue.add_argument('--design', required=True)
     queue.add_argument('--out', required=True)
     args = p.parse_args()
+    if args.command == '_parallel-worker':
+        from experiments.parallel_solve import worker
+        return worker(sys.modules[__name__], args)
     if args.command == 'upgrade-runtime':
         from experiments.runtime_update import upgrade
         with locked(args.run):
@@ -1145,6 +1187,10 @@ def main():
         return 0
     with locked(args.run):
         run = Run(args.run, verify=args.command not in ('report', 'status', 'seal'), retry_failed=getattr(args, 'retry_failed', False))
+        if getattr(args, 'design', None):
+            names = {d['name'] for d in run.config['designs']}
+            if not set(args.design) <= names:
+                raise ValueError('unknown selected design: ' + ', '.join(sorted(set(args.design) - names)))
         if args.command == 'retry-unsupported':
             from experiments.runtime_update import retry_unsupported
             if not args.reason.strip():
@@ -1164,9 +1210,18 @@ def main():
         elif args.command == 'run':
             if args.max_jobs is not None and args.max_jobs <= 0:
                 raise ValueError('--max-jobs must be positive')
-            solve(run, args.arm, args.max_jobs)
+            if args.workers < 1:
+                raise ValueError('--workers must be positive')
+            if args.workers > 1:
+                from experiments.parallel_solve import solve as parallel_solve
+                positive(args.pool_memory_gb, '--pool-memory-gb')
+                positive(args.admission_gb, '--admission-gb')
+                parallel_solve(sys.modules[__name__], run, args.arm, args.workers,
+                               args.pool_memory_gb, args.admission_gb, args.design, args.max_jobs)
+            else:
+                solve(run, args.arm, args.max_jobs, args.design)
         elif args.command == 'qualify':
-            qualify(run, args.arm)
+            qualify(run, args.arm, args.design)
         elif args.command == 'replay':
             replay(run, args.arm)
         elif args.command == 'reconcile':

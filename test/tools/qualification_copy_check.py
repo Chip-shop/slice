@@ -20,6 +20,7 @@ def main():
     parser.add_argument('phase', choices=('prepare', 'consume'))
     parser.add_argument('--out', required=True)
     parser.add_argument('--build', required=True)
+    parser.add_argument('--parallel', action='store_true', help='exercise the direct process pool under a hard cgroup cap')
     args = parser.parse_args()
     out = Path(args.out).resolve()
     fresh = out / 'fresh'
@@ -38,6 +39,10 @@ def main():
 
     if args.phase == 'prepare':
         config = _inputs(out)
+        if args.parallel:
+            settings = json.loads(config.read_text())
+            settings['reserve_gb'] = 0
+            config.write_text(json.dumps(settings, indent=2) + '\n')
         cli('init', '--config', config, '--out', generation,
             '--oss-cad-bin', Path('~/.local/oss-cad-suite/bin').expanduser(), '--tool-dir', '/usr/local/bin')
         cli('prepare', '--run', generation)
@@ -57,7 +62,8 @@ def main():
         else:
             raise AssertionError('generation must actually be mounted read-only: ' + str(path))
     for arm in ('local', 'ablation', 'all-depth', 'direct'):
-        cli('run', '--run', fresh, '--arm', arm)
+        flags = ('--workers', '4', '--pool-memory-gb', '16', '--admission-gb', '.25') if args.parallel and arm == 'direct' else ()
+        cli('run', '--run', fresh, '--arm', arm, *flags)
     for arm in ('local', 'ablation', 'all-depth', 'direct'):
         cli('qualify', '--run', fresh, '--arm', arm)
     for arm in ('local', 'all-depth'):
@@ -84,6 +90,15 @@ def main():
     assert states['verified'] == 4 and states['refuted'] == 1, states
     with sqlite3.connect(fresh / 'results.sqlite') as database:
         assert database.execute('SELECT count(*) FROM attempts').fetchone()[0] == 26
+    if args.parallel:
+        session = state['scheduling_runs'][-1]
+        assert session['status'] == 'completed' and session['started'] == session['completed'] == 5, session
+        assert session['pool_memory_bytes'] <= 16 * 1024 ** 3
+        assert all(history[-1]['scheduling']['mode'] == 'parallel'
+                   for key, history in state['operations'].items() if '/direct/' in key and key.endswith('/first'))
+        pool_state = (fresh / 'state.json').read_bytes()
+        cli('run', '--run', fresh, '--arm', 'direct', '--workers', '4', '--pool-memory-gb', '16', '--admission-gb', '.25')
+        assert (fresh / 'state.json').read_bytes() == pool_state, 'resume repeated pool work'
     before = (fresh / 'state.json').read_bytes()
     cli('qualify', '--run', fresh, '--arm', 'all-depth')
     cli('replay', '--run', fresh, '--arm', 'local')

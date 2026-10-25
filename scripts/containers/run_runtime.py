@@ -47,6 +47,7 @@ def main():
     parser.add_argument('--check', action='store_true', help='read-only continuation check; no solver')
     parser.add_argument('--resume', action='store_true', help='explicitly release the scheduled gate and continue')
     parser.add_argument('--out', help='writable directory for unit tests or other explicit commands')
+    parser.add_argument('--memory-gb', type=float, help='hard aggregate container memory limit; disables swap')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
@@ -60,6 +61,11 @@ def main():
     image_id = inspected['Id']
     argv = [*engine, 'run', '--rm', '--read-only', '--network=none', '--cgroupns=host',
             '--security-opt=label=disable', '--pids-limit=-1']
+    if args.memory_gb is not None:
+        if not 0 < args.memory_gb <= 1048576:
+            parser.error('--memory-gb must be finite and positive')
+        limit = str(int(args.memory_gb * 1024 ** 3))
+        argv += ['--memory', limit, '--memory-swap', limit]
     # Detect the compatibility wrapper too; both spellings use the same store
     # and UID mapping on this host.
     if is_podman:

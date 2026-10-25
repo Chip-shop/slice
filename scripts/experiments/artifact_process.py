@@ -72,7 +72,7 @@ def enable_subreaper():
 
 
 def execute(argv, directory, cwd, env, timeout_s, memory_gb, reserve_gb,
-            cleanup_s, save):
+            cleanup_s, save, shared_memory=False):
     """Run one command, preserving a receipt even for cancellation or refusal.
 
     This function owns every child of its calling CLI process. Do not call it
@@ -92,6 +92,8 @@ def execute(argv, directory, cwd, env, timeout_s, memory_gb, reserve_gb,
                   memory_gb=memory_gb, reserve_gb=reserve_gb, cleanup_s=cleanup_s,
                   memory_scope='RLIMIT_AS per process; sampled descendant RSS sum is observational',
                   status='running', returncode=None, cleanup_confirmed=False, owned=[])
+    if shared_memory:
+        record['memory_admission'] = 'coordinator admits against aggregate cgroup headroom; host reserve retained'
     receipt = directory / 'command.json'
     save(receipt, record)
     proc = None
@@ -105,7 +107,9 @@ def execute(argv, directory, cwd, env, timeout_s, memory_gb, reserve_gb,
     try:
         before = memory()
         record['memory_before'] = before
-        if before.get('controller_gap') or before['effective_available_bytes'] < (memory_gb + reserve_gb) * 1024**3:
+        required = reserve_gb if shared_memory else memory_gb + reserve_gb
+        available_before = before['MemAvailable'] if shared_memory else before['effective_available_bytes']
+        if before.get('controller_gap') or available_before < required * 1024**3:
             record.update(status='not-started', reason='insufficient available memory plus reserve')
             return record
 
@@ -131,6 +135,8 @@ def execute(argv, directory, cwd, env, timeout_s, memory_gb, reserve_gb,
                 # peak is a paper result; no permanent 10 Hz sample stream.
                 if elapsed >= next_receipt:
                     record['owned'] = list(tracked.values())
+                    record['live_rss_sum_bytes'] = rss
+                    record['sampled_rss_sum_peak_bytes'] = peak
                     save(receipt, record)
                     next_receipt = elapsed + 1
                 if interrupted:
@@ -142,7 +148,8 @@ def execute(argv, directory, cwd, env, timeout_s, memory_gb, reserve_gb,
                 if timeout_s is not None and elapsed >= timeout_s:
                     record.update(status='failed', reason='outer command deadline (not a solver verdict)')
                     break
-                if available.get('controller_gap') or available['effective_available_bytes'] < reserve_gb * 1024**3:
+                remaining = available['MemAvailable'] if shared_memory else available['effective_available_bytes']
+                if available.get('controller_gap') or remaining < reserve_gb * 1024**3:
                     record.update(status='failed', reason='available memory fell below reserve')
                     break
                 time.sleep(.1)

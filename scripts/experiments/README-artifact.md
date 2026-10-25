@@ -40,6 +40,40 @@ stores normalized measurement columns, not copies of whole JSON documents.
 Inputs, actual premise dependencies, bounded versus unbounded proof status,
 and local versus source refutation still have their original meanings.
 
+## Concurrent direct checks
+
+`run --arm direct --workers N` uses independent command-owner processes and
+one coordinator for the campaign ledger. It accepts only direct queues without
+short-trial retries. `--design` selects frozen queue entries without changing
+their Jobs; the same filter is available on `qualify`. Completed tasks are reused.
+
+Run the pool inside a container with a hard aggregate memory limit. For example:
+
+```bash
+python3 -B scripts/containers/run_runtime.py --image "$image" \
+  --run "$eval_run" --memory-gb 192 -- \
+  /usr/bin/python3 -B scripts/run_evaluation.py run --run "$eval_run" \
+  --arm direct --design coral-npu --workers 16 \
+  --pool-memory-gb 192 --admission-gb 24
+```
+
+The launcher sets the container RAM ceiling and disables swap. The coordinator
+requires that ceiling, preserves the host reserve, and reserves 24 GiB for each
+worker until its observed RSS reaches that estimate. This is an admission
+estimate, not a per-task limit or a guaranteed memory allocation. At most one
+new worker starts every two seconds. Existing tasks can grow after admission;
+the kernel's shared limit remains authoritative. An OOM/error is retained as
+such and is never converted into a proof or a solver timeout. Infrastructure
+failures stop admission while existing workers finish.
+
+Saved operation histories identify parallel execution, shared limit, worker
+count and observed concurrency. Pool summaries include sampled aggregate peak
+and cgroup events; CSV rows include `execution_modes`. Parallel and serial wall
+times are different scheduling conditions and must be reported separately.
+Native tools, per-Job budgets, premise checks and Result validation are unchanged.
+The 2026-10-25 continuation selects Coral only; PLENA needs a separate resource
+decision and is not launched automatically after it.
+
 ## Build and initialize
 
 Linux, Python 3, SQLite development files, Spot (`ltl2tgba`), cvc5 and OSS CAD
