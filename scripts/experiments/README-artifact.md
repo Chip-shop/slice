@@ -53,12 +53,13 @@ Run the pool inside a container with a hard aggregate memory limit. For example:
 python3 -B scripts/containers/run_runtime.py --image "$image" \
   --run "$eval_run" --memory-gb 192 -- \
   /usr/bin/python3 -B scripts/run_evaluation.py run --run "$eval_run" \
-  --arm direct --design coral-npu --workers 16 \
-  --pool-memory-gb 192 --admission-gb 24
+  --arm direct --design coral-npu --workers 8 \
+  --pool-memory-gb 192 --admission-gb 22
 ```
 
 The launcher sets the container RAM ceiling and disables swap. The coordinator
-requires that ceiling, preserves the host reserve, and reserves 24 GiB for each
+requires that ceiling, preserves the host reserve, and reserves the requested
+startup estimate (22 GiB in this example) for each
 worker until its observed RSS reaches that estimate. This is an admission
 estimate, not a per-task limit or a guaranteed memory allocation. At most one
 new worker starts every half second. Existing tasks can grow after admission;
@@ -73,6 +74,8 @@ times are different scheduling conditions and must be reported separately.
 Native tools, per-Job budgets, premise checks and Result validation are unchanged.
 The 2026-10-25 continuation selects Coral only; PLENA needs a separate resource
 decision and is not launched automatically after it.
+The latest operator setting is eight slots and a 22 GiB startup estimate;
+the earlier 16-slot / 24 GiB session drains its current workers before handoff.
 
 ## Build and initialize
 
