@@ -93,6 +93,7 @@ def main():
     if args.parallel:
         session = state['scheduling_runs'][-1]
         assert session['status'] == 'completed' and session['started'] == session['completed'] == 5, session
+        assert 2 <= session['max_observed_concurrency'] <= 4, session
         assert session['pool_memory_bytes'] <= 16 * 1024 ** 3
         assert all(history[-1]['scheduling']['mode'] == 'parallel'
                    for key, history in state['operations'].items() if '/direct/' in key and key.endswith('/first'))

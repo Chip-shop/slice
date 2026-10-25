@@ -179,7 +179,7 @@ def solve(runner, run, arm, workers, pool_memory_gb, admission_gb,
                 run.flush()
                 print('pool active=%d/%d; effective headroom=%.1f GiB; pending=%d' %
                       (len(active), workers, snapshot['effective_available_bytes'] / GIB, len(pending)), flush=True)
-                next_launch = now + 2
+                next_launch = now + .5
             elif not active and pending and not errors and not signals and now >= next_wait_note:
                 print('Waiting for memory headroom before launching the next task.', flush=True)
                 next_wait_note = now + 30

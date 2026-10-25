@@ -61,7 +61,7 @@ The launcher sets the container RAM ceiling and disables swap. The coordinator
 requires that ceiling, preserves the host reserve, and reserves 24 GiB for each
 worker until its observed RSS reaches that estimate. This is an admission
 estimate, not a per-task limit or a guaranteed memory allocation. At most one
-new worker starts every two seconds. Existing tasks can grow after admission;
+new worker starts every half second. Existing tasks can grow after admission;
 the kernel's shared limit remains authoritative. An OOM/error is retained as
 such and is never converted into a proof or a solver timeout. Infrastructure
 failures stop admission while existing workers finish.
