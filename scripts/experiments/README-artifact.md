@@ -147,9 +147,14 @@ If a Result records incomplete inner cleanup but its final outer command receipt
 confirms no survivors, `reconcile` can finalize a stale `running` checkpoint as
 failed. It still refuses to adopt that Result. After inspecting the receipt,
 `run --arm ARM --retry-failed` creates a fresh attempt for that Job; the old
-Result, request, receipt and elapsed cost remain in history. A valid existing
-Result must instead be reconciled, and mismatched or malformed Results remain
-errors. Recovery never signals process IDs read from historical receipts.
+Result, request, receipt and elapsed cost remain in history. An explicit
+`--retry-failed` also permits `unknown` with reason `cancelled` when the matching
+outer command failed or was interrupted and both cleanup records are complete.
+This covers host-memory-reserve cancellation without counting it as an exhausted
+solve budget. Other valid Results must instead be reconciled; proved, refuted,
+bounded-clean and ordinary budget-unknown answers are not retried by this rule.
+Mismatched or malformed Results remain errors. Recovery never signals process
+IDs read from historical receipts.
 
 The configured `cleanup_s` is passed to the adapter as its cleanup margin as
 well as used by the outer supervisor. The Job's solve deadline is unchanged;

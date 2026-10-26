@@ -191,6 +191,57 @@ class RunnerChecks(unittest.TestCase):
                     runner.check_existing_result_retry(run, key, job)
             self.assertEqual(len(run.state['operations'][key]), 1)
 
+    def test_cancelled_result_retry_preserves_prior_receipt_and_cost(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, key, job, dest, result, command = self.recovery_fixture(tmp)
+            runner.save(dest/'command.json', dict(command, status='failed', reason='available memory fell below reserve'))
+            before = {p: p.read_bytes() for p in (result, result.parent/'request.json', dest/'command.json')}
+            cancelled = {'verdict': 'unknown', 'reason': {'code': 'cancelled'}}
+            with patch.object(runner, 'result_in', return_value=(result, cancelled)):
+                run.retry_failed = False
+                with self.assertRaisesRegex(ValueError, '--retry-failed'):
+                    runner.check_existing_result_retry(run, key, job)
+                run.retry_failed = True
+                runner.check_existing_result_retry(run, key, job)
+            new = run.command(key, lambda p: [sys.executable, '-c',
+                'from pathlib import Path; Path(__import__("sys").argv[1]).write_text("done")', str(p/'done')],
+                {'timeout_s': 5, 'memory_gb': 1}, ['done'])
+            self.assertEqual(new.name, 'try-001')
+            self.assertEqual(run.state['operations'][key][-1]['recovers'], str(dest))
+            self.assertGreater(sum(row['wall_s'] for row in run.state['operations'][key]), 3.25)
+            self.assertTrue(all(p.read_bytes() == data for p, data in before.items()))
+
+    def test_cancelled_retry_requires_clean_failed_outer_and_matching_job(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, key, job, dest, result, original = self.recovery_fixture(tmp)
+            cancelled = {'verdict': 'unknown', 'reason': {'code': 'cancelled'}}
+            bad = [dict(status='success'), dict(cleanup_confirmed=False), dict(survivors=[{'pid': 123}]),
+                   dict(cleanup_error='unreadable'), dict(ownership_error='unreadable'), dict(argv=['another-job'])]
+            with patch.object(runner, 'result_in', return_value=(result, cancelled)):
+                for edits in bad:
+                    with self.subTest(edits=edits):
+                        command = dict(original, status='failed')
+                        command.update(edits)
+                        runner.save(dest/'command.json', command)
+                        with self.assertRaises(ValueError):
+                            runner.check_existing_result_retry(run, key, job)
+                runner.save(dest/'command.json', dict(original, status='failed'))
+                runner.save(result.parent/'request.json', {'job_id': 'another-job'})
+                with self.assertRaisesRegex(ValueError, 'saved request'):
+                    runner.check_existing_result_retry(run, key, job)
+
+    def test_cancelled_exception_does_not_retry_decisions_or_budget_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, key, job, _, result, _ = self.recovery_fixture(tmp)
+            for answer in ({'verdict': v, 'reason': {'code': 'cancelled'}}
+                           for v in ('proved', 'refuted', 'bounded-clean')):
+                with patch.object(runner, 'result_in', return_value=(result, answer)):
+                    with self.assertRaisesRegex(ValueError, 'reconcile'):
+                        runner.check_existing_result_retry(run, key, job)
+            with patch.object(runner, 'result_in', return_value=(result, {'verdict': 'unknown', 'reason': {'code': 'budget-exhausted'}})):
+                with self.assertRaisesRegex(ValueError, 'reconcile'):
+                    runner.check_existing_result_retry(run, key, job)
+
     def test_explicit_cleanup_margin_matches_runner_allowance(self):
         with tempfile.TemporaryDirectory() as tmp:
             run, _, job, dest, _, original = self.recovery_fixture(tmp)

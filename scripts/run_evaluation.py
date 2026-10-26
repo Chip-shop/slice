@@ -705,13 +705,21 @@ def check_existing_result_retry(run, key, job_ref):
     if not list((directory / 'adapter/attempts').glob('*/result.json')):
         return
     try:
-        result_in(directory, job_ref, run.manifest['tools'])
+        _, answer = result_in(directory, job_ref, run.manifest['tools'])
     except IncompleteResultCleanup:
         if not run.retry_failed:
             raise ValueError('Result cleanup is quarantined for %s; inspect its outer receipt and use --retry-failed' % key)
         run.previous(key)  # Requires a finalized failed row and confirmed cleanup.
         finished_command(directory, job_ref, run.config['cleanup_s'])
         return  # Retain the old Result; Run.command creates a new try directory.
+    if answer.get('verdict') == 'unknown' and (answer.get('reason') or {}).get('code') == 'cancelled':
+        if not run.retry_failed:
+            raise ValueError('cancelled attempt for %s; use --retry-failed after inspecting its command receipt' % key)
+        run.previous(key)
+        command = finished_command(directory, job_ref, run.config['cleanup_s'])
+        if command['status'] not in ('failed', 'interrupted'):
+            raise ValueError('cancelled Result requires a failed/interrupted outer command before retry: ' + key)
+        return  # Preserve cancellation and spent time; the new attempt gets a new directory.
     raise ValueError('a finalized Result already exists for %s; use reconcile rather than duplicate a valid solve' % key)
 
 
