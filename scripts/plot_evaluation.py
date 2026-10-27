@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""One command to export the retained ConsFlow paper tables and figures."""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+
+def main():
+    repository = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--experiment-root", type=Path, default=repository / "experiment",
+                        help="Root containing the retained October 27 snapshot inputs")
+    parser.add_argument("--out", type=Path, help="Output directory under the experiment root (default: paper-figures)")
+    parser.add_argument("--dpi", type=int, default=180, help="PNG resolution; PDF remains vector")
+    args = parser.parse_args()
+    root = args.experiment_root.resolve()
+    out = (args.out or root / "paper-figures").resolve()
+    if root not in out.parents:
+        parser.error("--out must be a subdirectory of --experiment-root")
+    if not 72 <= args.dpi <= 600:
+        parser.error("--dpi must be between 72 and 600")
+    # Keep both bytecode and the Matplotlib font cache in the experiment tree.
+    sys.dont_write_bytecode = True
+    os.environ["MPLCONFIGDIR"] = str(root / ".plot-cache")
+    from paper_figures.dataset import load
+    from paper_figures.export import export
+    try:
+        from paper_figures.charts import render
+    except ImportError as error:
+        parser.exit(2, f"Plotting dependency unavailable: {error}\n"
+                    "Install with: python -m pip install -r scripts/paper_figures/requirements.txt\n")
+    try:
+        data = load(root)
+        tables = export(data, out)
+        figures = render(data, tables, out, args.dpi)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"Cannot render retained results: {error}\n")
+    print(f"Saved {len(figures)} PDF/PNG figures (including table previews), {len(tables)} summary tables.")
+    print(f"Gallery: {out / 'index.html'}")
+    print(f"Combined PDF: {out / 'evaluation.pdf'}")
+    print("Current source conclusions: verified / refuted / local CE only / unknown / not run")
+    for row in data["conclusions"]:
+        counts = " / ".join(str(row[s]) for s in ("verified", "refuted", "refuted-below", "unknown", "not-run"))
+        print(f"  {row['design']:12} {row['arm']:12} {counts}")
+    print("Read saved results only; no verification task was started.")
+
+
+if __name__ == "__main__":
+    main()

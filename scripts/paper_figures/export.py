@@ -1,0 +1,191 @@
+"""Small, inspectable table exports; no raw solver files are copied."""
+
+import csv
+
+from .dataset import DESIGNS, LABELS, RAW_STATES, SOURCE_STATES
+
+
+NOTES = """# ConsFlow evaluation snapshot — 2026-10-27
+
+All counts come from retained records. PLENA direct is not run.
+
+## Reading the results
+
+- `verified` and `refuted` are conclusions about the original source property.
+  `refuted-below` means a local counterexample without a confirmed source
+  refutation. `unknown` is the remaining undecided source category, including
+  bounded-clean checks and proofs whose use conditions are not satisfied.
+- Current local+replay includes both Coral resource supplements. Five identical
+  root Jobs reuse direct Results; three backend extensions use their existing
+  direct Results for root confirmation. This is not eight independent new
+  local solves. All-depth remains the historical, unsupplemented arm.
+- The Tiny local+replay source result retains three unknowns despite local
+  engine proofs: required premise-owner copies are absent at the root. The
+  all-depth inputs contain those copies. The figures do not change this rule.
+
+## Time measurements
+
+The time figures compare the same source properties verified by both paths.
+They use the **adopted single local/direct check**, including adapter work,
+not solver CPU time or complete workflow latency. Generation, qualification,
+replay, prior 60-second attempts, and root confirmation are not included in
+these time axes. Root fallbacks are retained and identified. A curve counts
+checks finishing within a per-check time threshold; it is not a campaign
+timeline. The ratio of sums is the sum of direct check times divided by the
+sum of local check times, not the mean or median of per-property speedups.
+
+The main local/direct measurements have different resource limits, runtime
+versions, and concurrency. Treat these as observed check-time comparisons,
+not a controlled end-to-end speedup. `data/proof_pairs.csv` retains budgets,
+versions, modes, prior trials, instances, and Result paths. Supplemental
+timeouts are censored at the recorded budget; they are not predicted solve
+times. No timeout is treated as a proof or refutation.
+
+The same-budget depth plot separately uses pairs with the same runtime,
+60 seconds and 32 GiB on both sides; it retains runtime strata in the CSV.
+Its local refutations are local engine answers. The large decode family is
+identified; property counts do not imply independent workloads.
+
+## Other experiments
+
+- Coverage counts source properties with a selected below-root landing, not
+  the number of output copies. Generation seconds are reused measurements
+  from October 11, not newly measured by this plotting command.
+- PLENA's seven cases are seven properties from four templates. The matrix
+  shows original all-depth checks, including 600-second root attempts, not
+  the deferred 3600-second PLENA direct experiment. A middle proof excludes
+  the deep counterexample in that context; no specific premise is credited.
+- Assume ablation shows matched first attempts on the same runtime version.
+  Empty-assumption outcomes are local engine answers, not source guarantees.
+  The data show no added proof-count benefit from retaining these assumptions
+  in this cohort. Two Coral outcomes change in the other direction.
+- The remaining 21 Coral supplements add no decisions: 15 remain unknown
+  at one hour and six are bounded-clean (induction did not prove them).
+
+## Files and reproduction
+
+- `evaluation.pdf`: all figures and table previews in one PDF.
+- `figures/*.pdf`: vector figures for the paper; `*.png`: previews.
+- `tables/*`: each summary in CSV, Markdown, and LaTeX (`booktabs` required).
+- `data/*.csv`: per-property data behind the summaries.
+- `index.html`: local gallery; `sources.txt`: input file list relative to the
+  experiment root. No copied netlists, traces, VCDs, or large inventories.
+
+Run `experiment/plot-env/bin/python scripts/plot_evaluation.py` from the
+repository, or use any Python >= 3.9 with the supplied plotting requirements.
+This command reads saved data; it never starts verification or changes results.
+"""
+
+
+def display(value):
+    if value is None:
+        return "—"
+    if isinstance(value, float):
+        return f"{value:.2f}"
+    return str(value)
+
+
+def write_csv(path, rows, fields=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if fields is None:
+        fields = list(dict.fromkeys(key for row in rows for key in row))
+    with path.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def tex(value):
+    replacements = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$",
+                    "#": r"\#", "_": r"\_", "{": r"\{", "}": r"\}",
+                    "~": r"\textasciitilde{}", "^": r"\textasciicircum{}", "—": "--"}
+    return "".join(replacements.get(ch, ch) for ch in display(value))
+
+
+def summary_tables(data):
+    tables = []
+
+    def add(name, title, headers, rows, note):
+        tables.append(dict(name=name, title=title, headers=headers, rows=rows, note=note))
+
+    coverage = {(r["design"], r["side"]): r for r in data["coverage"]}
+    rows = []
+    for design in DESIGNS:
+        full, ports = coverage[(design, "full")], coverage[(design, "ports-only")]
+        rows.append([LABELS[design], full["properties"], full["assumptions"],
+                     ports["below_root"], full["below_root"], full["root_fallback"],
+                     full["generation_s"]])
+    add("coverage", "Generation and below-root coverage",
+        ["Design", "Source P", "Source A", "Ports below", "Full below", "Root only", "Full gen. (s)"], rows,
+        "Each design also has one reset contract. Coverage counts source properties, not output copies. Generation measured Oct. 11.")
+
+    arm = {"local-replay": "Local + replay", "all-depth": "All-depth (original)", "direct": "Direct"}
+    rows = [[LABELS[r["design"]], arm[r["arm"]], r["total"]] + [r[s] for s in SOURCE_STATES]
+            for r in data["conclusions"]]
+    add("source_outcomes", "Current source-property conclusions",
+        ["Design", "Evidence", "Total", "Verified", "Refuted", "Local CE only", "Unknown", "Not run"], rows,
+        "Coral local + replay includes supplements and disclosed direct-evidence reuse; all-depth is the original arm. Local CE only is refuted-below.")
+
+    rows = [[LABELS[r["design"]], r["paired_source_proofs"], r["root_fallbacks"],
+             r["local_sum_s"], r["direct_sum_s"],
+             r["direct_over_local_sum"], r["local_median_s"], r["direct_median_s"], r["local_faster"]]
+            for r in data["timing"]]
+    add("proof_check_times", "Adopted check times for common source proofs",
+        ["Design", "Pairs", "At root", "Local sum (s)", "Direct sum (s)", "Sum ratio", "Local med. (s)", "Direct med. (s)", "Local faster"], rows,
+        "Same source-proof cohort; single adopted checks, not end-to-end. Different budgets/runtime versions/concurrency; root fallbacks included.")
+
+    included = [r for r in data["depth_pairs"] if r["included_same_conditions"]]
+    rows = [[side.title(), len(included)] + [sum(r[f"{side}_raw"] == s for r in included) for s in RAW_STATES]
+            for side in ("root", "deepest")]
+    add("matched_depth", "Coral: same-budget root and deepest checks",
+        ["Landing", "Pairs", "Proved", "Local CE", "Bounded", "Unknown"], rows,
+        "Each pair uses the same runtime version, 60 s and 32 GiB. Local CE is not a confirmed source refutation.")
+
+    rows = []
+    for r in data["ablation_summary"]:
+        rows.append([LABELS[r["design"]], r["pairs"], r["with_proved"], r["without_proved"],
+                     r["with_refuted"], r["without_refuted"], r["changed"]])
+    add("assumption_ablation", "Assumption ablation: matched first attempts",
+        ["Design", "Pairs", "Proof + A", "Proof - A", "Local CE + A", "Local CE - A", "Changed"], rows,
+        "Same runtime version within each pair. Engine verdicts, not source conclusions. This cohort shows no extra proof-count benefit from retained A.")
+
+    rows = []
+    for batch in dict.fromkeys(r["batch"] for r in data["supplements"]):
+        group = [r for r in data["supplements"] if r["batch"] == batch]
+        rows.append(["First 8" if batch.endswith("local-3600-20261026") else "Remaining 21", len(group),
+                     sum(r["action"] != "reuse-identical-direct" for r in group),
+                     sum(r["action"] == "reuse-identical-direct" for r in group)] +
+                    [sum(r["after"] == s for r in group) for s in RAW_STATES])
+    add("coral_supplements", "Coral resource extensions: 3600 s / 192 GiB",
+        ["Batch", "Cases", "New checks", "Reused root", "Proved", "CE", "Bounded", "Unknown"], rows,
+        "Five root Results reused; three new backend CEs confirmed using existing direct Results. The remaining 21 add no decisions. Pool memory is shared.")
+    return tables
+
+
+def export(data, out):
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "README.md").write_text(NOTES)
+    (out / "sources.txt").write_text("\n".join(data["sources"]) + "\n")
+    for key, rows in data.items():
+        if key == "sources":
+            continue
+        fields = list(data["pairs"][0]) if key.startswith("direct_only_") else None
+        write_csv(out / "data" / f"{key}.csv", rows, fields)
+    tables = summary_tables(data)
+    (out / "tables").mkdir(exist_ok=True)
+    for table in tables:
+        stem = out / "tables" / table["name"]
+        records = [dict(zip(table["headers"], row)) for row in table["rows"]]
+        write_csv(stem.with_suffix(".csv"), records, table["headers"])
+        markdown = [f"# {table['title']}", "", " | ".join(table["headers"]),
+                    " | ".join("---" for _ in table["headers"])]
+        markdown += [" | ".join(display(v) for v in row) for row in table["rows"]]
+        markdown += ["", table["note"], ""]
+        stem.with_suffix(".md").write_text("\n".join(markdown))
+        latex = ["% Requires \\usepackage{booktabs}", "% " + table["note"],
+                 r"\begin{tabular}{" + "l" * len(table["headers"]) + "}", r"\toprule",
+                 " & ".join(tex(v) for v in table["headers"]) + r" \\", r"\midrule"]
+        latex += [" & ".join(tex(v) for v in row) + r" \\" for row in table["rows"]]
+        latex += [r"\bottomrule", r"\end{tabular}", ""]
+        stem.with_suffix(".tex").write_text("\n".join(latex))
+    return tables

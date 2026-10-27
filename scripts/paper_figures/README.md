@@ -1,0 +1,57 @@
+# Paper figures
+
+从已保存的数据一键生成论文图表，不运行 solver，也不修改实验结论。
+当前输入固定为 2026-10-27 整理的 snapshot：修正后的 recount、Coral 两批补测、
+已经完成的源性质检查，以及原始生成记录。PLENA direct 显示为未运行。
+
+仓库根目录直接执行（本机环境已安装）：
+
+```bash
+experiment/plot-env/bin/python scripts/plot_evaluation.py
+```
+
+换机器时的一次性安装（Python >= 3.9）：
+
+```bash
+python3 -m venv experiment/plot-env
+experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requirements.txt
+```
+
+默认输出 `experiment/paper-figures/`：
+
+- `index.html`：浏览全部图表。
+- `evaluation.pdf`：合并的图表 PDF。
+- `figures/`：8 张实验图及 6 张表格预览，每张都有矢量 PDF 和 PNG。
+- `tables/`：6 张汇总表，每张都有 CSV、Markdown、LaTeX。
+- `data/`：逐性质比较、两批补测、同预算分层、PLENA 七例、消融等 CSV。
+- `README.md`：统计口径和限制；`sources.txt`：所读输入的相对路径。
+
+自定义输出和 PNG 清晰度：
+
+```bash
+experiment/plot-env/bin/python scripts/plot_evaluation.py \
+  --out experiment/paper-figures-draft --dpi 240
+```
+
+搬移完整实验目录后可用 `--experiment-root /path/to/experiment`。
+`sources.txt` 列出了所需的原始/汇总文件，无需搬移 solver scratch、VCD 或 trace。
+输入记录里的 Result 路径作为出处保留；出图不再打开这些 Result。
+输出必须在指定 experiment 根目录内。依赖缓存、图表也都留在 experiment 下。
+这些输出可直接覆盖重建；此命令不清理任何原始实验材料。
+
+统计口径：
+
+- 源性质成立/反驳与局部引擎 verdict 分开；`bounded-clean` 不是 proof。
+- Coral 当前 local+replay 纳入补测，明确标出 5 条复用 direct 的根检查，以及
+  3 条实际 backend 补测复用 direct 进行根确认。All-depth 保留原始结果。
+- Tiny 的 3 条局部 proved、源结论 unknown 保持原样，不在画图时修正 checker。
+- 耗时图只用两边均已确认成立的同一批源性质，保留没有下沉的 root fallback。
+  画单次采用的检查时间，不冒充完整流程时间，也不计入旧的 60 秒调度重试。
+  原始版本、预算、并发模式、重试时间均在逐条 CSV；主对比不是严格同配置实验。
+- 同预算层次图另用同版本、同 60 秒/32 GiB 的成对样本；保留版本分层和家族说明。
+- assume 消融仅画版本一致的 first attempt，包含无收益及反方向变化。
+
+修改图形样式：`charts.py`。修改表头/脚注：`export.py`。
+`dataset.py` 只从已有 SQLite 和小型生成摘要读取数据；没有写死表里的统计数。
+若增加新实验，请先更新正式数据整理结果，再扩展这里明确列出的输入，
+不要扫描整个 experiment 自动挑选所谓“最新结果”。

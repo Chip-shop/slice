@@ -1,0 +1,271 @@
+"""The October 27 paper snapshot, read without invoking verification tools."""
+
+import csv
+import json
+import math
+import sqlite3
+import statistics
+from collections import Counter
+from contextlib import closing
+
+
+DESIGNS = ("tiny-tpu", "coral-npu", "PLENA_full")
+LABELS = dict(zip(DESIGNS, ("Tiny TPU", "Coral", "PLENA")))
+SOURCE_STATES = ("verified", "refuted", "refuted-below", "unknown", "not-run")
+RAW_STATES = ("proved", "refuted", "bounded-clean", "unknown")
+RECOUNT = "result-repair-20261026/recount/results.sqlite"
+CURRENT = "supplement-accounting-20261026/current/results.sqlite"
+CAMPAIGN = "isca-20261014-01"
+SUPPLEMENTS = (
+    "coral-local-3600-20261026",
+    "coral-remaining21-20261026",
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+class Reader:
+    def __init__(self, root):
+        self.root = root
+        self.sources = set()
+
+    def path(self, relative):
+        path = self.root / relative
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing saved input: {path}")
+        self.sources.add(str(relative))
+        return path
+
+    def rows(self, relative, query):
+        uri = self.path(relative).resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            connection.row_factory = sqlite3.Row
+            return [dict(row) for row in connection.execute(query)]
+
+    def json(self, relative):
+        return json.loads(self.path(relative).read_text())
+
+    def csv(self, relative):
+        with self.path(relative).open(newline="") as stream:
+            return list(csv.DictReader(stream))
+
+
+def generation(reader):
+    measurements = reader.json(f"{CAMPAIGN}/summary/generation.json")
+    records, placements = [], []
+    for item in measurements:
+        if item["side"] not in ("ports-only", "full"):
+            continue
+        design, side = item["design"], item["side"]
+        directory = f"isca-20261011-01/commands/{design}/{side}/inventory/try-000"
+        sources = reader.json(f"{directory}/source.json")
+        selected = reader.json(f"{directory}/placements.json")
+        entries = {row["entry"] for row in sources["entries"] if row["kind"] == "P"}
+        require(entries == {row["source"]["entry"] for row in selected},
+                f"Generation inventory differs: {design}/{side}")
+        below = root = missing = 0
+        for row in selected:
+            landing = row.get("selected") or {}
+            depth = landing.get("relative_depth")
+            below += depth is not None and depth > 0
+            root += depth == 0
+            missing += depth is None
+            placements.append(dict(design=design, side=side,
+                                   source_entry=row["source"]["entry"],
+                                   instance=landing.get("instance"), depth=depth))
+        measure = item["generation_measurement"]
+        records.append(dict(design=design, side=side, properties=len(entries),
+                            assumptions=sources["counts"]["A"],
+                            reset_contracts=sources["counts"]["reset-contract"],
+                            below_root=below, root_fallback=root, unavailable=missing,
+                            generation_s=measure["wall_s"],
+                            generation_commit=measure["execution_commit"]))
+    return records, placements
+
+
+def conclusions(historical, current):
+    # Only local+replay is supplemented. All-depth retains its original campaign.
+    combined = [dict(row, snapshot="current") for row in current]
+    combined += [dict(row, snapshot="historical") for row in historical
+                 if row["arm"] == "all-depth"]
+    seen = set()
+    for row in combined:
+        key = (row["design"], row["arm"], row["entry"])
+        require(key not in seen, f"Duplicate source conclusion: {key}")
+        require(row["status"] in SOURCE_STATES, f"Unexpected conclusion: {row}")
+        seen.add(key)
+    counts = []
+    for design in DESIGNS:
+        for arm in ("local-replay", "all-depth", "direct"):
+            rows = [r for r in combined if r["design"] == design and r["arm"] == arm]
+            tally = Counter(r["status"] for r in rows)
+            counts.append(dict(design=design, arm=arm, total=len(rows),
+                               **{s: tally[s] for s in SOURCE_STATES}))
+    return combined, counts
+
+
+def comparisons(reader, current):
+    pairs = reader.rows(RECOUNT, "SELECT * FROM local_direct ORDER BY design,source_entry")
+    by_key = {(r["design"], r["source_entry"]): r for r in pairs}
+    source_map = {(r["design"], r["arm"], r["entry"]): r["status"] for r in current}
+    for row in pairs:
+        row["historical_local_source"] = row.pop("local_source")
+        row["historical_all_depth_source"] = row.pop("all_depth_source")
+        row.update(old_local_raw=row["local_raw"], old_local_check_s=row["local_check_s"],
+                   old_local_budget_s=row["local_budget_s"], old_local_result=row["local_result"],
+                   old_local_execution_commit=row["local_execution_commit"],
+                   old_local_execution_modes=row["local_execution_modes"], local_evidence="campaign")
+        key = (row["design"], "local-replay", row["source_entry"])
+        row["local_replay_source"] = source_map[key]
+        row["direct_source"] = source_map[(row["design"], "direct", row["source_entry"])]
+
+    supplements, changed = [], set()
+    confirmations = {r["entry"]: r for r in reader.rows(CURRENT, "SELECT * FROM supplement_results")}
+    for batch in SUPPLEMENTS:
+        path = f"{CAMPAIGN}/supplements/{batch}/results.sqlite"
+        meta = {r["key"]: r["value"] for r in reader.rows(path, "SELECT * FROM metadata")}
+        for case in reader.rows(path, "SELECT * FROM cases ORDER BY source_entry"):
+            entry = case["source_entry"]
+            require(entry not in changed, f"Overlapping supplement batches: {entry}")
+            changed.add(entry)
+            require(case["status"] in ("completed", "reused") and case["outcome"] == "completed",
+                    f"Supplement is unfinished: {entry}")
+            row = by_key[("coral-npu", entry)]
+            require(row["local_instance"] == case["instance"], f"Supplement changed landing: {entry}")
+            require(row["local_result"] == case["old_local_result"], f"Supplement prior result differs: {entry}")
+            before = row["local_raw"]
+            if batch == SUPPLEMENTS[1]:
+                require(case["verdict"] == before,
+                        "The remaining-21 outcomes changed; regenerate source accounting before plotting")
+            reused = case["action"] == "reuse-identical-direct"
+            confirmation = confirmations.get(entry, {})
+            row.update(local_raw=case["verdict"], local_check_s=case["elapsed_s"],
+                       local_budget_s=float(meta["timeout_s"]), local_result=case["result_path"],
+                       local_execution_commit=(row["direct_execution_commit"] if reused
+                                               else meta["execution_commit"]),
+                       local_execution_modes=(row["direct_execution_modes"] if reused
+                                              else f"shared-pool-{meta['max_workers']}"),
+                       local_evidence=case["action"],
+                       root_confirmation=confirmation.get("root_confirmation"))
+            supplements.append(dict(batch=batch, source_entry=entry, instance=case["instance"],
+                                    action=case["action"], before=before, after=case["verdict"],
+                                    before_s=case["old_local_elapsed_s"], after_s=case["elapsed_s"],
+                                    budget_s=float(meta["timeout_s"]), memory_gib=int(meta["job_memory_gib"]),
+                                    workers=int(meta["max_workers"]), reason=case["reason"],
+                                    result=case["result_path"],
+                                    root_confirmation=confirmation.get("root_confirmation"),
+                                    root_confirmation_reused=confirmation.get("root_result_reused", 0)))
+    return pairs, supplements
+
+
+def timing_summary(pairs):
+    cohort = [r for r in pairs if r["local_replay_source"] == r["direct_source"] == "verified"
+              and r["local_raw"] == r["direct_raw"] == "proved"]
+    summaries = []
+    for design in DESIGNS[:2]:
+        rows = [r for r in cohort if r["design"] == design]
+        require(bool(rows), f"No common source proofs for {design}")
+        local = [r["local_check_s"] for r in rows]
+        direct = [r["direct_check_s"] for r in rows]
+        require(all(t and t > 0 for t in local + direct), "Missing or zero check time")
+        summaries.append(dict(
+            design=design, paired_source_proofs=len(rows),
+            root_fallbacks=sum(r["local_depth"] == 0 for r in rows),
+            local_sum_s=sum(local), direct_sum_s=sum(direct),
+            direct_over_local_sum=sum(direct) / sum(local),
+            local_median_s=statistics.median(local), direct_median_s=statistics.median(direct),
+            median_paired_ratio=statistics.median(d / l for l, d in zip(local, direct)),
+            geometric_mean_ratio=math.exp(statistics.mean(math.log(d / l) for l, d in zip(local, direct))),
+            local_faster=sum(l < d for l, d in zip(local, direct)),
+            prior_local_trials_s=sum(r["local_prior_trial_s"] or 0 for r in rows)))
+    return cohort, summaries
+
+
+def depth_pairs(reader):
+    rows = reader.rows(RECOUNT, "SELECT * FROM same_budget_depth ORDER BY source_entry")
+    included = [r for r in rows if r["included_same_conditions"]]
+    for row in included:
+        for field in ("execution_commit", "budget_s", "memory_gib"):
+            require(row[f"root_{field}"] == row[f"deepest_{field}"],
+                    f"Unmatched depth pair: {row['source_entry']}/{field}")
+        if row["deepest_raw"] == "proved":
+            require(row["deepest_d2_eligible"] == 1, "Unqualified depth proof")
+    summary = []
+    for commit in sorted({r["root_execution_commit"] for r in included}):
+        group = [r for r in included if r["root_execution_commit"] == commit]
+        for side in ("root", "deepest"):
+            tally = Counter(r[f"{side}_raw"] for r in group)
+            summary.append(dict(execution_commit=commit, side=side, total=len(group),
+                                **{s: tally[s] for s in RAW_STATES}))
+    return rows, summary
+
+
+def plena_cases(reader, historical, current):
+    old = {(r["design"], r["arm"], r["entry"]): r["status"] for r in historical}
+    recovered = {r["entry"] for r in current if r["design"] == "PLENA_full"
+                 and r["arm"] == "local-replay" and r["status"] == "verified"
+                 and old[("PLENA_full", "local", r["entry"])] == "refuted-below"}
+    cases = reader.csv(f"{CAMPAIGN}/analysis-20261024/depth-cases.csv")
+    require(recovered == {r["source_entry"] for r in cases}, "PLENA depth cases differ from source recount")
+    raw = reader.rows(RECOUNT, "SELECT * FROM raw WHERE design='PLENA_full' AND arm='all-depth'")
+    cells = []
+    for case in cases:
+        selected = [r for r in raw if r["entry"] == case["source_entry"]]
+        by_instance = {r["instance"]: r for r in selected}
+        require(by_instance[case["leaf_instance"]]["verdict"] == "refuted", "PLENA leaf is not refuted")
+        require(by_instance[case["middle_instance"]]["verdict"] == "proved", "PLENA middle is not proved")
+        for row in sorted(selected, key=lambda r: r["depth"]):
+            attempt = json.loads(row["data"])["attempts"][-1]
+            cells.append(dict(source_entry=row["entry"], instance=row["instance"], depth=row["depth"],
+                              verdict=row["verdict"], elapsed_s=attempt["elapsed_s"],
+                              budget_s=attempt["budget_s"], execution_commit=attempt["execution_commit"],
+                              result=attempt["result"]["path"],
+                              source_status="verified", attributed_premise=case["attributed_premise"]))
+    return cases, cells
+
+
+def ablation(reader):
+    rows = reader.rows(RECOUNT, "SELECT * FROM ablation ORDER BY design,cohort,full_raw,empty_raw")
+    summary = []
+    for design in DESIGNS:
+        group = [r for r in rows if r["design"] == design and r["cohort"] == "same-version-first-pairs"]
+        n = sum(r["count"] for r in group)
+        require(group and all(r["total_pairs"] == n for r in group), f"Ablation denominator differs: {design}")
+        record = dict(design=design, pairs=n)
+        for side, column in (("with", "full_raw"), ("without", "empty_raw")):
+            for state in RAW_STATES:
+                record[f"{side}_{state}"] = sum(r["count"] for r in group if r[column] == state)
+        record["changed"] = sum(r["count"] for r in group if r["full_raw"] != r["empty_raw"])
+        summary.append(record)
+    return rows, summary
+
+
+def load(root):
+    reader = Reader(root)
+    historical = reader.rows(RECOUNT, "SELECT * FROM source_results ORDER BY design,arm,entry")
+    current = reader.rows(CURRENT, "SELECT * FROM source_results ORDER BY design,arm,entry")
+    records, counts = conclusions(historical, current)
+    coverage, placements = generation(reader)
+    for row in counts:
+        expected = next(r["properties"] for r in coverage
+                        if r["design"] == row["design"] and r["side"] == "full")
+        require(row["total"] == expected, f"Source denominator differs: {row}")
+    pairs, supplements = comparisons(reader, current)
+    cohort, times = timing_summary(pairs)
+    depth, strata = depth_pairs(reader)
+    cases, cells = plena_cases(reader, historical, current)
+    transitions, ablation_counts = ablation(reader)
+    gaps = [r for r in pairs if r["direct_source"] in ("verified", "refuted")
+            and r["local_replay_source"] not in ("verified", "refuted")]
+    raw_gaps = [r for r in pairs if r["direct_raw"] in ("proved", "refuted")
+                and r["local_raw"] not in ("proved", "refuted")]
+    data = dict(coverage=coverage, placements=placements, source_rows=records, conclusions=counts,
+                pairs=pairs, supplements=supplements, proof_pairs=cohort, timing=times,
+                depth_pairs=depth, depth_strata=strata, plena_cases=cases, plena_cells=cells,
+                ablation=transitions, ablation_summary=ablation_counts,
+                direct_only_sources=gaps, direct_only_raw=raw_gaps)
+    data["sources"] = sorted(reader.sources)
+    return data
