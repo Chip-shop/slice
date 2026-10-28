@@ -39,6 +39,8 @@ chosen from generation records before looking at verification outcomes.
 
 Saved data identifiers remain `local-replay`, `all-depth`, and `direct`,
 respectively; columns prefixed `local_` and `direct_` refer to Deepest and Top.
+The first-refutation figure instead compares **ConsFlow vs. Top**, measuring
+first-counterexample feedback rather than the cost of different depth strategies.
 
 ## Reading the results
 
@@ -104,26 +106,27 @@ versions, modes, prior trials, instances, and Result paths. Supplemental
 timeouts are censored at the recorded budget; they are not predicted solve
 times. No timeout is treated as a proof or refutation.
 
-The **first-refutation distribution** uses the same 2 Tiny and 21 Coral
-properties refuted by all three approaches. For Deepest and All depth it
-measures the first local counterexample, before replay or Top confirmation;
-Top measures its own counterexample check. This paired cohort excludes two
+The **first-refutation distribution** compares **ConsFlow vs. Top**, using the
+same 2 Tiny and 21 Coral properties refuted by both. ConsFlow measures its
+first local counterexample, before replay or Top confirmation; Top measures
+its own direct root check. This paired cohort excludes two
 additional Coral local counterexamples whose Top checks remain unknown.
 PLENA has no completed Top arm and is not included in this timing comparison.
 
-All depth orders the adopted below-top checks by their saved start times
-and accumulates check time until the first counterexample, including any
-preceding inconclusive checks. It does not select the fastest check, sum
-checks after the first counterexample, or use a top-level check. In this
-snapshot every common refutation already appears at the first (deepest)
-placement. Deepest and All depth therefore have similar first-feedback
-times, despite All depth doing more work afterward on some properties.
+ConsFlow's curve uses the saved All depth sequence: it orders the adopted
+below-top checks by their saved start times and accumulates check time until
+the first counterexample, including any preceding inconclusive checks.
+It does not choose the faster of the separate Deepest and All depth runs,
+sum checks after the first counterexample, or use a top-level check. In this
+snapshot every common refutation already appears at the first, deepest
+placement. All depth is the measurement source, not a third curve here.
 
 The three Coral backend supplements replace their original resource-limited
 attempts, just as in the proof-time figure. Their measurements are explicitly
 reused by All depth after matching the original Jobs; these are not three
-new All depth measurements. Previous trials, including earlier 60/600-second
-attempts, are excluded from the curves and recorded separately. The time
+new All depth measurements. Generation and previous trials, including earlier
+60/600-second attempts, are excluded from the curves; prior trial times are
+recorded separately. The time
 axis is adopted check time, not the wall-clock duration of the historical
 campaign or the latency of confirming a local counterexample at Top.
 
@@ -172,11 +175,11 @@ Its local refutations are local engine answers.
 - `data/all_depth_timing_components.csv`: each All depth placement's adopted
   time, Result, budget, runtime version, and separately excluded retry time.
   Every component has depth greater than zero.
-- `data/first_refutation_distribution.csv`: per-property first-counterexample
-  times for the common-refuted cohort; `data/refutation_timing.csv` gives
-  medians and sums.
-- `data/first_refutation_components.csv`: All depth's ordered below-top
-  checks, which contribute before the first counterexample, their Result
+- `data/first_refutation_distribution.csv`: per-property ConsFlow/Top
+  first-counterexample times for the common-refuted cohort;
+  `data/refutation_timing.csv` gives their medians and sums.
+- `data/first_refutation_components.csv`: the saved below-top checks used
+  for ConsFlow, which contribute before the first counterexample, their Result
   paths, excluded earlier trials, and supplemental reuse.
 - `index.html`: local gallery; `sources.txt`: input file list relative to the
   experiment root. No copied netlists, traces, VCDs, or large inventories.

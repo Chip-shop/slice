@@ -404,8 +404,8 @@ def proof_distribution(reader, cohort, all_depth):
 
 def first_refutation_distribution(reader, pairs, reused):
     """Accumulate adopted checks in recorded order, stopping at the first CE."""
-    cohort = [p for p in pairs if p["local_raw"] == p["direct_raw"] == "refuted"
-              and p["local_replay_source"] == p["all_depth_source"] == p["direct_source"] == "refuted"]
+    cohort = [p for p in pairs if p["direct_raw"] == "refuted"
+              and p["all_depth_source"] == p["direct_source"] == "refuted"]
     pair_by_key = {(p["design"], p["source_entry"]): p for p in cohort}
     by_property = {key: [] for key in pair_by_key}
     supplements = {("coral-npu", r["source_entry"], r["instance"]): r for r in reused}
@@ -476,34 +476,30 @@ def first_refutation_distribution(reader, pairs, reused):
                     first = check
             components.append(dict(check, sequence=index + 1, counted_to_first=int(counted)))
         require(first is not None, f"All depth has no measured refutation: {key}")
-        for side in ("local", "direct"):
-            measured(pair[f"{side}_result"], pair[f"{side}_check_s"], "completed", "refuted")
-        row = {field: pair[field] for field in (
-            "design", "source_entry", "local_instance", "local_result", "direct_result",
-            "local_budget_s", "direct_budget_s", "local_execution_commit", "direct_execution_commit",
-            "local_execution_modes", "direct_execution_modes", "local_evidence")}
-        row.update(local_first_refute_s=pair["local_check_s"],
-                   all_depth_first_refute_s=total, direct_first_refute_s=pair["direct_check_s"],
-                   all_depth_first_instance=first["instance"], all_depth_first_result=first["result"],
-                   all_depth_checks_to_first=checks.index(first) + 1,
-                   all_depth_evaluated_placements=len(checks),
-                   all_depth_excluded_trial_s=prior,
-                   all_depth_reused_supplements=sum(c["reused_supplement"] for c in checks[:checks.index(first) + 1]),
-                   local_excluded_trial_s=(pair["local_prior_trial_s"] or 0)
-                   + (pair["old_local_check_s"] if pair["local_evidence"] != "campaign" else 0),
-                   all_depth_basis="recorded order of adopted below-top checks, stopping at first counterexample")
+        measured(pair["direct_result"], pair["direct_check_s"], "completed", "refuted")
+        row = dict(design=pair["design"], source_entry=pair["source_entry"],
+                   consflow_first_refute_s=total, top_first_refute_s=pair["direct_check_s"],
+                   consflow_first_instance=first["instance"], consflow_first_result=first["result"],
+                   consflow_checks_to_first=checks.index(first) + 1,
+                   consflow_evaluated_placements=len(checks),
+                   consflow_excluded_trial_s=prior,
+                   consflow_reused_supplements=sum(c["reused_supplement"] for c in checks[:checks.index(first) + 1]),
+                   consflow_basis="recorded all-depth below-top checks, stopping at first counterexample",
+                   top_result=pair["direct_result"], top_budget_s=pair["direct_budget_s"],
+                   top_execution_commit=pair["direct_execution_commit"],
+                   top_execution_modes=pair["direct_execution_modes"])
         rows.append(row)
     for design in DESIGNS:
         group = [r for r in rows if r["design"] == design]
         if not group:
             continue
         summary = dict(design=design, common_refuted_properties=len(group))
-        for side in ("local", "all_depth", "direct"):
+        for side in ("consflow", "top"):
             times = [r[f"{side}_first_refute_s"] for r in group]
             summary[f"{side}_sum_s"] = sum(times)
             summary[f"{side}_median_s"] = statistics.median(times)
-        summary.update(local_faster=sum(r["local_first_refute_s"] < r["direct_first_refute_s"] for r in group),
-                       direct_over_local_sum=summary["direct_sum_s"] / summary["local_sum_s"])
+        summary.update(consflow_faster=sum(r["consflow_first_refute_s"] < r["top_first_refute_s"] for r in group),
+                       top_over_consflow_sum=summary["top_sum_s"] / summary["consflow_sum_s"])
         summaries.append(summary)
     return rows, components, summaries
 

@@ -4,12 +4,13 @@
 当前输入固定为 2026-10-27 整理的 snapshot：修正后的 recount、Coral 两批补测、
 已经完成的源性质检查，以及原始生成记录。PLENA Top 在这份快照中显示为未运行。
 
-图表统一使用 **Deepest / All depth / Top**：分别是最深可用落点、全部可用落点、
+层次对比使用 **Deepest / All depth / Top**：分别是最深可用落点、全部可用落点、
 设计顶层。这里 Deepest 和 All depth 的落点均严格在顶层以下，All depth 不含 Top。
 Table 1 之后，只比较可以生成完整局部检查的性质：Tiny 17、Coral 259、PLENA 106。
 Top 也只检查同一批性质，Deepest 不再计入 top fallback。时间图和消融采用明确注明
 的子集；源结论仍包含可用的 replay，顶层反例确认在单独的图中说明。
 原始记录的 `local-replay` / `all-depth` / `direct` 标识和数据字段保持不变。
+首次反例时间图单独比较 **ConsFlow / Top**，展示工具首次反例反馈的速度。
 
 第一张表是 **Property propagation**：源性质数、成功下放的不同源性质数及比例、
 生成的局部性质副本数、仅留在顶层的源性质数。副本按（源性质，模块实例）去重，
@@ -46,10 +47,10 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 - `data/historical_conclusions.csv`：原始轮次计数；主图采用 `data/conclusions.csv` 的当前计数。
 - `data/proof_distribution.csv`：三条时间曲线的共同性质集合与各性质的检查时间总和。
 - `data/all_depth_timing_components.csv`：All depth 每个落点的采用时间与原始 Result 引用。
-- `figures/10_first_refutation_time.*`：每条性质首次得到反例的时间分布。
+- `figures/10_first_refutation_time.*`：ConsFlow / Top 每条性质首次得到反例的时间分布。
 - `data/first_refutation_distribution.csv`：首次反例图的逐性质时间；
   `data/refutation_timing.csv` 给出中位数和总和。
-- `data/first_refutation_components.csv`：All depth 的检查顺序、首次反例之前
+- `data/first_refutation_components.csv`：ConsFlow 所用的检查顺序、首次反例之前
   纳入的检查、被排除的早期重试和补测复用。
 - `data/paper_cohort.csv`：后续图表采用的 382 条可以局部检查的源性质。
 - `data/all_depth_scope.csv`：删除顶层检查和顶层 proof 依赖后的 All depth 统计依据。
@@ -93,10 +94,11 @@ All depth 补测复用会读取对应的轻量 Job/Result 和已有源性质检�
   旧 60 秒调度重试单列，不加到主图；生成、qualification、replay 不在此时间轴。
   累加的是各检查耗时，不冒充并发墙钟延迟或完整流程时间。
   原始版本、预算、并发模式、重试时间均在逐条 CSV；主对比不是严格同配置实验。
-- 首次反例时间图使用三方都已反驳的同一批性质（Tiny 2、Coral 21）。局部路径
-  计首次局部反例的检查时间，不加 replay/顶层确认。All depth 按保存的检查起始
-  时间排序，累计到首次反例为止；这批性质恰好全部在第一个、也是最深的落点得到
-  反例，所以其曲线接近 Deepest。不是挑最快的一次，也不把后续所有检查时间相加。
+- 首次反例时间图比较 **ConsFlow / Top**，采用双方都已反驳的同一批性质
+  （Tiny 2、Coral 21）。ConsFlow 计首次局部反例的检查时间，不加生成或
+  replay/顶层确认。统一采用已保存的 All depth 检查序列，按检查起始时间排序，
+  累计到首次反例为止；这批性质恰好全部在第一个、也是最深的落点得到反例。
+  不是在 Deepest / All depth 两次运行中择快，也不把后续所有检查时间相加。
   每个落点仍采用最终一轮；旧 60/600 秒资源不足的尝试单列、不加进主图。
   三条 Coral backend 补测复用于 All depth，不是独立重复测量。Coral 另外两条
   顶层未确认的局部反例和尚无 Top 的 PLENA 不进入这个共同反驳子集。
