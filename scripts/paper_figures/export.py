@@ -294,8 +294,12 @@ def export(data, out):
     if data.get("plena_refresh"):
         notes = notes.replace("# ConsFlow evaluation snapshot — 2026-10-27", "# ConsFlow evaluation — updated PLENA counts")
         notes = notes.replace("The PLENA Top arm is not run in this snapshot.", snapshot_note(data))
-        notes = notes.replace("and PLENA Top remains not run.", "and PLENA Top is still in progress.")
+        top_done = data["plena_refresh"][0]["top_completed"] == 106
+        notes = notes.replace("and PLENA Top remains not run.",
+                              "and PLENA Top has finished." if top_done else "and PLENA Top is still in progress.")
         notes = notes.replace("PLENA has no completed Top arm and is not included in this timing comparison.",
+                              "PLENA's current update covers result counts and counterexample confirmation. Its timing curves have not yet been refreshed from the completed campaign."
+                              if top_done else
                               "PLENA's current update covers result counts and counterexample confirmation. Its timing curves will be added after the Top campaign finishes.")
         notes = notes.replace("Top-unresolved", "Unconfirmed").replace("Top unresolved", "Unconfirmed")
         notes = notes.replace("`refuted-below` means a local counterexample without a confirmed source\n  refutation.",
