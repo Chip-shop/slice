@@ -33,6 +33,8 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 - `figures/`：8 张实验图及 6 张表格预览，每张都有矢量 PDF 和 PNG。
 - `tables/`：6 张汇总表，每张都有 CSV、Markdown、LaTeX。
 - `data/`：逐性质比较、两批补测、同预算分层、PLENA 七例、消融等 CSV。
+- `data/all_depth_reuse.csv`：补测与 All depth 原任务的对应及复用记录。
+- `data/historical_conclusions.csv`：原始轮次计数；主图采用 `data/conclusions.csv` 的当前计数。
 - `README.md`：统计口径和限制；`sources.txt`：所读输入的相对路径。
 
 按 Leiqi 2026-10-28 的要求，Ports only / Full 对比图及其汇总表不再进入论文
@@ -47,7 +49,8 @@ experiment/plot-env/bin/python scripts/plot_evaluation.py \
 
 搬移完整实验目录后可用 `--experiment-root /path/to/experiment`。
 `sources.txt` 列出了所需的原始/汇总文件，无需搬移 solver scratch、VCD 或 trace。
-输入记录里的 Result 路径作为出处保留；出图不再打开这些 Result。
+All depth 补测复用会读取对应的轻量 Job/Result 和已有源性质检查记录，核对同一任务
+及顶层确认；不读取网表、波形或 solver scratch，也不重新运行求解器。
 图表默认输出到 `docs/evaluation/`；自定义输出可放在 `docs/` 或指定 experiment
 根目录的子目录。原始实验数据、Python 环境和字体缓存仍在 experiment 下。
 这些输出可直接覆盖重建；此命令不清理任何原始实验材料。
@@ -56,7 +59,9 @@ experiment/plot-env/bin/python scripts/plot_evaluation.py \
 
 - 源性质成立/反驳与局部引擎 verdict 分开；`bounded-clean` 不是 proof。
 - Coral 当前 Deepest 包含 replay 和补测，明确标出 5 条复用 Top 的根检查，以及
-  3 条实际 backend 补测复用 Top 进行根确认。All depth 保留原始结果。
+  3 条实际 backend 补测复用 Top 进行根确认。All depth 也纳入这两批补测：逐项
+  检查其 Job 与原 All depth 任务只差预算和派生 ID，8 条决定性结果复用已有的
+  源性质检查和顶层确认。其余 21 条仍未决定。原始测量保留，未伪造新的运行或耗时。
 - Tiny 的 3 条局部 proved、源结论 unknown 保持原样，不在画图时修正 checker。
 - 耗时图只用两边均已确认成立的同一批源性质，保留没有下沉的 top fallback。
   画单次采用的检查时间，不冒充完整流程时间，也不计入旧的 60 秒调度重试。

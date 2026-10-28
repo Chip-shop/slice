@@ -43,7 +43,7 @@ def page(title, note, ncols=1, size=(10, 4.3)):
 
 
 def outcome_plot(data):
-    fig, axes = page("Verification feedback overview", "Refuted includes Top-confirmed and Top-unresolved counterexamples; see the confirmation figure. Deepest includes replay and Coral supplements/Top reuse. All depth is the original arm.", 3, (11, 4.8))
+    fig, axes = page("Verification feedback overview", "Refuted includes Top-confirmed and Top-unresolved counterexamples. Both Deepest and All depth include Coral supplements; matching checks and Top confirmations are reused. No new All depth runs or timing totals.", 3, (11, 4.8))
     for ax, design in zip(axes, DESIGNS):
         rows = [r for r in data["conclusions"] if r["design"] == design]
         for y, row in enumerate(rows):
@@ -298,6 +298,7 @@ def render(data, tables, out, dpi=180):
             "<p><a href='evaluation.pdf'>All figures (PDF)</a> · <a href='README.md'>Definitions and limits</a> · <a href='tables/'>Tables</a> · <a href='data/'>Per-property data</a></p>",
             "<p><b>Deepest</b>: deepest eligible placement (top fallback if needed). <b>All depth</b>: every eligible placement. <b>Top</b>: the design root. Source conclusions include replay where applicable.</p>",
             "<p>The overview merges local counterexamples and Top-confirmed violations into <b>Refuted</b>. See <a href='figures/09_refutation_confirmation.pdf'>confirmation breakdown</a> for the distinction; unresolved cases need further investigation. Manual effort was not measured.</p>",
+            "<p>Both Deepest and All depth include the completed Coral supplements. All depth reuses matching saved checks and checked Top confirmations; it was not rerun. <a href='data/all_depth_reuse.csv'>Reuse records</a> · <a href='data/historical_conclusions.csv'>Original counts</a>.</p>",
             "<p>The PLENA Top arm is not run in this snapshot. Time plots show adopted individual checks, not end-to-end latency.</p>"]
     body += [f"<section><h2>{html.escape(name)}</h2><a href='figures/{name}.pdf'>Vector PDF</a><img src='figures/{name}.png' alt='{html.escape(name)}'></section>" for name in gallery]
     body.append("</html>")

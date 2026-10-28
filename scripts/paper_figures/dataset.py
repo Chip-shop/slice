@@ -31,6 +31,7 @@ class Reader:
     def __init__(self, root):
         self.root = root
         self.sources = set()
+        self._json = {}
 
     def path(self, relative):
         path = self.root / relative
@@ -46,7 +47,16 @@ class Reader:
             return [dict(row) for row in connection.execute(query)]
 
     def json(self, relative):
-        return json.loads(self.path(relative).read_text())
+        key = str(relative)
+        if key not in self._json:
+            self._json[key] = json.loads(self.path(relative).read_text())
+        return self._json[key]
+
+    def saved_json(self, path):
+        # Saved receipts use absolute paths from the original machine.
+        _, separator, relative = str(path).partition("/experiment/")
+        require(bool(separator), f"Saved input is outside the experiment tree: {path}")
+        return self.json(relative)
 
     def csv(self, relative):
         with self.path(relative).open(newline="") as stream:
@@ -86,11 +96,9 @@ def generation(reader):
     return records, placements
 
 
-def conclusions(historical, current):
-    # Only local+replay is supplemented. All-depth retains its original campaign.
+def conclusions(current, all_depth):
     combined = [dict(row, snapshot="current") for row in current]
-    combined += [dict(row, snapshot="historical") for row in historical
-                 if row["arm"] == "all-depth"]
+    combined += [dict(row) for row in all_depth]
     seen = set()
     for row in combined:
         key = (row["design"], row["arm"], row["entry"])
@@ -105,6 +113,89 @@ def conclusions(historical, current):
             counts.append(dict(design=design, arm=arm, total=len(rows),
                                **{s: tally[s] for s in SOURCE_STATES}))
     return combined, counts
+
+
+def without_budget(job):
+    return {key: ({k: v for k, v in value.items() if k not in ("timeout_s", "memory_gb")}
+                  if key == "engine" else value)
+            for key, value in job.items() if key != "job_id"}
+
+
+def updated_all_depth(reader, historical, current):
+    """Reuse completed checks only for matching saved All depth tasks."""
+    rows = [dict(r, snapshot="historical") for r in historical if r["arm"] == "all-depth"]
+    by_entry = {r["entry"]: r for r in rows if r["design"] == "coral-npu"}
+    current_by_entry = {r["entry"]: r for r in current
+                        if r["design"] == "coral-npu" and r["arm"] == "local-replay"}
+    qualification_paths = {r["qualification"] for r in by_entry.values()}
+    require(len(qualification_paths) == 1, "Ambiguous Coral All depth qualification")
+    original = reader.saved_json(next(iter(qualification_paths)))
+    original_sources = {p["entry"]: p["arms"][0]["source"] for p in original["properties"]}
+    confirmations = {r["entry"]: r for r in reader.rows(CURRENT, "SELECT * FROM supplement_results")}
+
+    def match(entry, instance, result_path):
+        request = reader.saved_json(str(result_path).rsplit("/", 1)[0] + "/request.json")
+        for landing in reversed(original_sources[entry]["landings"]):
+            if landing["instance"] != instance:
+                continue
+            old_path = landing["result_ref"]
+            prior = reader.saved_json(old_path.rsplit("/", 1)[0] + "/request.json")
+            if without_budget(prior) == without_budget(request):
+                return old_path, request
+        raise ValueError(f"Supplement has no matching All depth task: {entry} at {instance}")
+
+    reused, seen = [], set()
+    for batch in SUPPLEMENTS:
+        for case in reader.rows(f"{CAMPAIGN}/supplements/{batch}/results.sqlite",
+                                "SELECT * FROM cases ORDER BY source_entry"):
+            entry = case["source_entry"]
+            require(entry not in seen, f"Duplicate All depth supplement: {entry}")
+            seen.add(entry)
+            row, now = by_entry[entry], current_by_entry[entry]
+            require(row["status"] == "unknown", f"Unexpected original All depth status: {entry}")
+            old_result, job = match(entry, case["instance"], case["result_path"])
+            result = reader.saved_json(case["result_path"])
+            require(case["status"] in ("completed", "reused") and
+                    case["outcome"] == result["outcome"] == "completed" and
+                    result["identity"]["job_id"] == job["job_id"] and result["verdict"] == case["verdict"],
+                    f"Supplement receipt differs: {entry}")
+            require(result["timing"]["elapsed_s"] == case["elapsed_s"], f"Changed elapsed time: {entry}")
+            root_result = original_root_result = qualification = None
+            if result["verdict"] == "refuted":
+                confirmation = confirmations[entry]
+                require(confirmation["local_result"] == case["result_path"], f"Different checked Result: {entry}")
+                qualification = now["qualification"]
+                checked = reader.saved_json(qualification)
+                source = next(p["arms"][0]["source"] for p in checked["properties"] if p["entry"] == entry)
+                require(source["status"] == now["status"] == "refuted", f"Unconfirmed source refutation: {entry}")
+                local = [l for l in source["landings"] if l["result_ref"] == case["result_path"]]
+                require(len(local) == 1 and local[0]["outcome"] == "completed" and local[0]["verdict"] == "refuted",
+                        f"Supplement was not read by the source checker: {entry}")
+                root_result = confirmation["root_confirmation"]
+                roots = [l for l in source["landings"] if l["result_ref"] == root_result]
+                require(len(roots) == 1 and roots[0]["outcome"] == "completed" and
+                        roots[0]["verdict"] == "refuted" and (roots[0].get("root_context") or {}).get("confirmed"),
+                        f"Missing checked Top confirmation: {entry}")
+                original_root_result, root_job = match(entry, roots[0]["instance"], root_result)
+                root_receipt = reader.saved_json(root_result)
+                require(root_receipt["identity"]["job_id"] == root_job["job_id"] and
+                        root_receipt["outcome"] == "completed" and root_receipt["verdict"] == "refuted",
+                        f"Top receipt differs: {entry}")
+            else:
+                require(result["verdict"] in ("unknown", "bounded-clean") and now["status"] == "unknown",
+                        f"New decisive supplement requires source recount: {entry}")
+            reused.append(dict(source_entry=entry, instance=case["instance"], batch=batch,
+                               original_all_depth_result=old_result, reused_result=case["result_path"],
+                               original_action=case["action"], root_confirmation=root_result,
+                               original_all_depth_root_result=original_root_result,
+                               qualification=qualification, prior_status=row["status"], status=now["status"],
+                               raw_verdict=result["verdict"], elapsed_s=case["elapsed_s"],
+                               budget_s=job["engine"]["timeout_s"], memory_gib=job["engine"]["memory_gb"],
+                               new_solver_jobs=0, comparison="same Job except id and time/memory budgets"))
+            row.update(prior_status=row["status"], status=now["status"], snapshot="current-with-supplement-reuse",
+                       reused_result=case["result_path"], original_qualification=row["qualification"],
+                       qualification=qualification or row["qualification"])
+    return rows, reused
 
 
 def comparisons(reader, current):
@@ -247,7 +338,11 @@ def load(root):
     reader = Reader(root)
     historical = reader.rows(RECOUNT, "SELECT * FROM source_results ORDER BY design,arm,entry")
     current = reader.rows(CURRENT, "SELECT * FROM source_results ORDER BY design,arm,entry")
-    records, counts = conclusions(historical, current)
+    all_depth, reused = updated_all_depth(reader, historical, current)
+    records, counts = conclusions(current, all_depth)
+    _, historical_counts = conclusions(
+        [r for r in historical if r["arm"] in ("local-replay", "direct")],
+        [dict(r, snapshot="historical") for r in historical if r["arm"] == "all-depth"])
     coverage, placements = generation(reader)
     for row in counts:
         expected = next(r["properties"] for r in coverage
@@ -263,6 +358,7 @@ def load(root):
     raw_gaps = [r for r in pairs if r["direct_raw"] in ("proved", "refuted")
                 and r["local_raw"] not in ("proved", "refuted")]
     data = dict(coverage=coverage, placements=placements, source_rows=records, conclusions=counts,
+                historical_conclusions=historical_counts, all_depth_reuse=reused,
                 pairs=pairs, supplements=supplements, proof_pairs=cohort, timing=times,
                 depth_pairs=depth, depth_strata=strata, plena_cases=cases, plena_cells=cells,
                 ablation=transitions, ablation_summary=ablation_counts,

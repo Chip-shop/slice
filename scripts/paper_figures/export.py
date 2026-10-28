@@ -53,7 +53,11 @@ respectively; columns prefixed `local_` and `direct_` refer to Deepest and Top.
 - Current Deepest includes replay and both Coral resource supplements. Five identical
   root Jobs reuse Top Results; three backend extensions use their existing
   Top Results for root confirmation. This is not eight independent new
-  local solves. All depth remains the historical, unsupplemented arm.
+  local solves. All depth also incorporates both completed supplements when
+  their saved Jobs match an existing All depth task, allowing only different
+  time/memory budgets and the resulting Job ID. Checked Top confirmations
+  are reused for the eight decisive cases. This is evidence reuse, not a new
+  All depth run or a new measurement of its total cost.
 - The Tiny Deepest source result retains three unknowns despite local
   engine proofs: required premise-owner copies are absent at the root. The
   All depth inputs contain those copies. The figures do not change this rule.
@@ -103,6 +107,10 @@ identified; property counts do not imply independent workloads.
 - `figures/*.pdf`: vector figures for the paper; `*.png`: previews.
 - `tables/*`: each summary in CSV, Markdown, and LaTeX (`booktabs` required).
 - `data/*.csv`: per-property data behind the summaries.
+- `data/all_depth_reuse.csv`: each matching original task, reused Result,
+  confirmation, actual budget/time, and source-status change.
+- `data/historical_conclusions.csv`: the original unsupplemented counts;
+  current overview counts are in `data/conclusions.csv`.
 - `index.html`: local gallery; `sources.txt`: input file list relative to the
   experiment root. No copied netlists, traces, VCDs, or large inventories.
 
@@ -148,7 +156,7 @@ def summary_tables(data):
             [overview_counts(r)[s] for s in OVERVIEW_STATES] for r in data["conclusions"]]
     add("source_outcomes", "Verification feedback overview",
         ["Design", "Evidence", "Total", "Verified", "Refuted", "Unknown", "Not run"], rows,
-        "Refuted combines Top-confirmed violations and local CEs awaiting Top confirmation; see the confirmation breakdown. Deepest includes replay and Coral supplements/Top reuse. All depth is the original arm.")
+        "Refuted includes Top-unresolved local CEs. Both Deepest and All depth include completed Coral supplements and checked Top-confirmation reuse. All depth reuses matching saved checks; no new runs or timing totals.")
 
     rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]],
              r["refuted"] + r["refuted-below"], r["refuted"], r["refuted-below"], r["not-run"]]
