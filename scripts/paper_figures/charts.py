@@ -279,10 +279,12 @@ def render(data, tables, out, dpi=180):
             gallery.append(name)
             plt.close(fig)
 
+        first_table = next(table for table in tables if table["name"] == "propagation")
+        save("table_propagation", table_figure(first_table))
         for name, plot in charts:
             save(name, plot(data))
         for table in tables:
-            if table["name"] != "matched_depth":
+            if table["name"] not in ("propagation", "matched_depth"):
                 save("table_" + table["name"], table_figure(table))
     body = ["<!doctype html><html lang='en'><meta charset='utf-8'><title>ConsFlow evaluation</title>",
             "<style>body{max-width:1100px;margin:2em auto;font:16px sans-serif;color:#21354d}img{width:100%;height:auto}section{border-top:1px solid #ddd;padding-top:1em;margin-top:2em}a{color:#0072b2}</style>",

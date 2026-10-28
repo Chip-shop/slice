@@ -35,6 +35,13 @@ respectively; columns prefixed `local_` and `direct_` refer to Deepest and Top.
 
 ## Reading the results
 
+- **Table 1: Property propagation** reports the production configuration's
+  source properties, distinct sources propagated below the top, and generated
+  local property copies. A source is counted once in Propagated below top;
+  Local property copies counts distinct (source property, module instance)
+  pairs below the top. Original top copies and assumptions are excluded from
+  that copy count. Top only means no complete below-top assertion was generated.
+  These are generation counts, not proof results.
 - The overview figure and `tables/source_outcomes.*` use **Refuted** for the
   combined counterexample feedback: Top-confirmed violations plus local
   counterexamples whose feasibility at Top remains unresolved. This column
@@ -169,6 +176,13 @@ def summary_tables(data):
 
     def add(name, title, headers, rows, note):
         tables.append(dict(name=name, title=title, headers=headers, rows=rows, note=note))
+
+    rows = [[LABELS[r["design"]], r["source_properties"], r["propagated_below_top"],
+             f"{r['propagated_percent']:.1f}", r["local_property_copies"], r["top_only"]]
+            for r in data["propagation"]]
+    add("propagation", "Table 1. Property propagation",
+        ["Design", "Source properties", "Propagated below top", "Propagated (%)", "Local property copies", "Top only"], rows,
+        "Propagated counts distinct source properties. Local copies counts distinct (source property, module instance) pairs below top, excluding assumptions. Top only has no complete below-top assertion. Generation counts, not proof results.")
 
     rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]], r["total"]] +
             [overview_counts(r)[s] for s in OVERVIEW_STATES] for r in data["conclusions"]]

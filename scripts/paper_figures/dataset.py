@@ -65,7 +65,7 @@ class Reader:
 
 def generation(reader):
     measurements = reader.json(f"{CAMPAIGN}/summary/generation.json")
-    records, placements = [], []
+    records, placements, propagation = [], [], []
     for item in measurements:
         if item["side"] not in ("ports-only", "full"):
             continue
@@ -93,7 +93,21 @@ def generation(reader):
                             below_root=below, root_fallback=root, unavailable=missing,
                             generation_s=measure["wall_s"],
                             generation_commit=measure["execution_commit"]))
-    return records, placements
+        if side == "full":
+            local_copies = {(row["source"]["entry"], candidate["instance"])
+                            for row in selected for candidate in row["all_candidates"]
+                            if candidate["relative_depth"] > 0
+                            and candidate["keyword"] == "assert"
+                            and candidate["route_evidence"]["complete_source_restatement"]
+                            and not candidate.get("excluded_reasons")}
+            require(len({entry for entry, _ in local_copies}) == below,
+                    f"Propagated-source count differs from selected placements: {design}")
+            require(below + root == len(entries) and missing == 0,
+                    f"Propagation table has unavailable source properties: {design}")
+            propagation.append(dict(design=design, source_properties=len(entries),
+                                    propagated_below_top=below, propagated_percent=100 * below / len(entries),
+                                    local_property_copies=len(local_copies), top_only=root))
+    return records, placements, propagation
 
 
 def conclusions(current, all_depth):
@@ -398,7 +412,7 @@ def load(root):
     _, historical_counts = conclusions(
         [r for r in historical if r["arm"] in ("local-replay", "direct")],
         [dict(r, snapshot="historical") for r in historical if r["arm"] == "all-depth"])
-    coverage, placements = generation(reader)
+    coverage, placements, propagation = generation(reader)
     for row in counts:
         expected = next(r["properties"] for r in coverage
                         if r["design"] == row["design"] and r["side"] == "full")
@@ -413,7 +427,8 @@ def load(root):
             and r["local_replay_source"] not in ("verified", "refuted")]
     raw_gaps = [r for r in pairs if r["direct_raw"] in ("proved", "refuted")
                 and r["local_raw"] not in ("proved", "refuted")]
-    data = dict(coverage=coverage, placements=placements, source_rows=records, conclusions=counts,
+    data = dict(coverage=coverage, placements=placements, propagation=propagation,
+                source_rows=records, conclusions=counts,
                 historical_conclusions=historical_counts, all_depth_reuse=reused,
                 pairs=pairs, supplements=supplements, proof_pairs=cohort, timing=times,
                 proof_distribution=distribution,

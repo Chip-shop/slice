@@ -8,7 +8,12 @@
 设计顶层。Deepest 无法下沉时保留 top fallback；源结论仍包含 replay。
 原始记录的 `local-replay` / `all-depth` / `direct` 标识和数据字段保持不变。
 
-主图和主表将局部反例与顶层已确认的反驳合并到 **Refuted**，表示反例反馈，
+第一张表是 **Property propagation**：源性质数、成功下放的不同源性质数及比例、
+生成的局部性质副本数、仅留在顶层的源性质数。副本按（源性质，模块实例）去重，
+只数顶层以下的完整 assertion，不混入 assume 或顶层原件。这是生成数量，
+不表示这些性质已经证明。表格放在 PDF 和网页预览最前面。
+
+验证结果图和对应表将局部反例与顶层已确认的反驳合并到 **Refuted**，表示反例反馈，
 不表示这些都是整设计已确认的 bug。`09_refutation_confirmation` 和对应表格
 另列 Top confirmed / Top unresolved。未确认的反例留待后续调查；本轮没有测量
 人工调查时间。该合并不更改已经成立的性质、unknown 或底层保存的判定。
@@ -30,8 +35,9 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 
 - `index.html`：浏览全部图表。
 - `evaluation.pdf`：合并的图表 PDF。
-- `figures/`：7 张实验图及 5 张表格预览，每张都有矢量 PDF 和 PNG。
-- `tables/`：6 张汇总表，每张都有 CSV、Markdown、LaTeX。
+- `figures/`：7 张实验图及 6 张表格预览，每张都有矢量 PDF 和 PNG。
+- `tables/`：7 张汇总表，每张都有 CSV、Markdown、LaTeX。
+- `tables/propagation.*`：Table 1，性质下放数量；数值数据另存 `data/propagation.csv`。
 - `data/`：逐性质比较、两批补测、同预算分层、PLENA 七例、消融等 CSV。
 - `data/all_depth_reuse.csv`：补测与 All depth 原任务的对应及复用记录。
 - `data/historical_conclusions.csv`：原始轮次计数；主图采用 `data/conclusions.csv` 的当前计数。
