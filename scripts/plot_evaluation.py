@@ -27,7 +27,7 @@ def main():
     sys.dont_write_bytecode = True
     os.environ["MPLCONFIGDIR"] = str(root / ".plot-cache")
     from paper_figures.dataset import load
-    from paper_figures.export import export
+    from paper_figures.export import ARM_LABELS, export
     try:
         from paper_figures.charts import render
     except ImportError as error:
@@ -45,7 +45,7 @@ def main():
     print("Current source conclusions: verified / refuted / local CE only / unknown / not run")
     for row in data["conclusions"]:
         counts = " / ".join(str(row[s]) for s in ("verified", "refuted", "refuted-below", "unknown", "not-run"))
-        print(f"  {row['design']:12} {row['arm']:12} {counts}")
+        print(f"  {row['design']:12} {ARM_LABELS[row['arm']]:12} {counts}")
     print("Read saved results only; no verification task was started.")
 
 

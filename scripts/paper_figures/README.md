@@ -2,7 +2,11 @@
 
 从已保存的数据一键生成论文图表，不运行 solver，也不修改实验结论。
 当前输入固定为 2026-10-27 整理的 snapshot：修正后的 recount、Coral 两批补测、
-已经完成的源性质检查，以及原始生成记录。PLENA direct 显示为未运行。
+已经完成的源性质检查，以及原始生成记录。PLENA Top 在这份快照中显示为未运行。
+
+图表统一使用 **Deepest / All depth / Top**：分别是最深可用落点、全部可用落点、
+设计顶层。Deepest 无法下沉时保留 top fallback；源结论仍包含 replay。
+原始记录的 `local-replay` / `all-depth` / `direct` 标识和数据字段保持不变。
 
 仓库根目录直接执行（本机环境已安装）：
 
@@ -43,10 +47,10 @@ experiment/plot-env/bin/python scripts/plot_evaluation.py \
 统计口径：
 
 - 源性质成立/反驳与局部引擎 verdict 分开；`bounded-clean` 不是 proof。
-- Coral 当前 local+replay 纳入补测，明确标出 5 条复用 direct 的根检查，以及
-  3 条实际 backend 补测复用 direct 进行根确认。All-depth 保留原始结果。
+- Coral 当前 Deepest 包含 replay 和补测，明确标出 5 条复用 Top 的根检查，以及
+  3 条实际 backend 补测复用 Top 进行根确认。All depth 保留原始结果。
 - Tiny 的 3 条局部 proved、源结论 unknown 保持原样，不在画图时修正 checker。
-- 耗时图只用两边均已确认成立的同一批源性质，保留没有下沉的 root fallback。
+- 耗时图只用两边均已确认成立的同一批源性质，保留没有下沉的 top fallback。
   画单次采用的检查时间，不冒充完整流程时间，也不计入旧的 60 秒调度重试。
   原始版本、预算、并发模式、重试时间均在逐条 CSV；主对比不是严格同配置实验。
 - 同预算层次图另用同版本、同 60 秒/32 GiB 的成对样本；保留版本分层和家族说明。

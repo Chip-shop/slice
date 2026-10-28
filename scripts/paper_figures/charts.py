@@ -13,7 +13,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.patches import Patch
 
 from .dataset import DESIGNS, LABELS, RAW_STATES, SOURCE_STATES
-from .export import display
+from .export import ARM_LABELS, display
 
 
 COLORS = {"verified": "#0072B2", "proved": "#0072B2", "refuted": "#D55E00",
@@ -43,7 +43,7 @@ def page(title, note, ncols=1, size=(10, 4.3)):
 
 
 def outcome_plot(data):
-    fig, axes = page("Source-property conclusions", "Local + replay includes the Coral supplements and direct-evidence reuse. All-depth is the original arm. Local CE only does not confirm a source refutation.", 3, (11, 4.8))
+    fig, axes = page("Source-property conclusions", "Deepest includes replay, Coral supplements and disclosed Top-evidence reuse. All depth is the original arm. Local CE only does not confirm a source refutation.", 3, (11, 4.8))
     for ax, design in zip(axes, DESIGNS):
         rows = [r for r in data["conclusions"] if r["design"] == design]
         for y, row in enumerate(rows):
@@ -60,7 +60,7 @@ def outcome_plot(data):
                             color="white" if state in ("verified", "refuted") else "#202C3D", fontsize=9)
                 left += width
         ax.set_title(f"{LABELS[design]} · {rows[0]['total']} properties")
-        ax.set_yticks(range(3), ["Local + replay", "All-depth\n(original)", "Direct"])
+        ax.set_yticks(range(3), [ARM_LABELS[r["arm"]] for r in rows])
         ax.invert_yaxis()
         ax.set_xlim(0, 100)
         ax.set_xlabel("Source properties (%)")
@@ -70,7 +70,7 @@ def outcome_plot(data):
 
 
 def coverage_plot(data):
-    fig, axes = page("Propagation coverage and generation time", "Coverage counts source properties with a selected below-root landing. Properties remaining at the root stay in the denominator. Generation times are the saved Oct. 11 measurements.", 2, (10, 4.6))
+    fig, axes = page("Propagation coverage and generation time", "Coverage counts source properties with a selected below-top landing. Properties remaining at the top stay in the denominator. Generation times are the saved Oct. 11 measurements.", 2, (10, 4.6))
     ax, timing = axes
     for offset, side, label, color in ((-0.18, "ports-only", "Ports only", "#56B4E9"),
                                        (0.18, "full", "Full", "#0072B2")):
@@ -81,7 +81,7 @@ def coverage_plot(data):
         bars = timing.bar(x, [r["generation_s"] for r in rows], 0.34, color=color, label=label)
         timing.bar_label(bars, labels=[f"{r['generation_s']:.1f}" for r in rows], fontsize=8, padding=3)
     ax.set_ylim(0, 112)
-    ax.set_ylabel("Source properties below root (%)")
+    ax.set_ylabel("Source properties below top (%)")
     timing.set_yscale("log")
     timing.set_ylim(1, 5500)
     timing.set_ylabel("Generation time (s, log scale)")
@@ -92,11 +92,11 @@ def coverage_plot(data):
 
 
 def time_scatter(data):
-    fig, axes = page("Adopted proof-check times on the same source properties", "Only properties verified by both paths; root fallbacks included. Single adopted checks, excluding generation, replay, qualification and earlier trials. Budgets, runtime versions and concurrency differ.", 2, (10, 5.1))
+    fig, axes = page("Adopted proof-check times on the same source properties", "Only properties verified by both paths; top fallbacks included. Single adopted checks, excluding generation, replay, qualification and earlier trials. Budgets, runtime versions and concurrency differ.", 2, (10, 5.1))
     for ax, design, summary in zip(axes, DESIGNS[:2], data["timing"]):
         rows = [r for r in data["proof_pairs"] if r["design"] == design]
-        for root, marker, color, label in ((False, "o", "#0072B2", "Below-root check"),
-                                           (True, "^", "#E69F00", "Root fallback")):
+        for root, marker, color, label in ((False, "o", "#0072B2", "Below-top check"),
+                                           (True, "^", "#E69F00", "Top fallback")):
             group = [r for r in rows if (r["local_depth"] == 0) == root]
             if group:
                 ax.scatter([r["direct_check_s"] for r in group], [r["local_check_s"] for r in group],
@@ -106,8 +106,8 @@ def time_scatter(data):
         lo, hi = 10 ** math.floor(math.log10(min(times))), 10 ** math.ceil(math.log10(max(times)))
         ax.plot([lo, hi], [lo, hi], "--", color="#77808E", linewidth=1, label="Equal time")
         ax.set(xscale="log", yscale="log", xlim=(lo, hi), ylim=(lo, hi),
-               xlabel="Direct check (s)", ylabel="Local check (s)")
-        ax.set_title(f"{LABELS[design]} · n={len(rows)}\nSum(direct) / sum(local) = {summary['direct_over_local_sum']:.2f}×")
+               xlabel="Top check (s)", ylabel="Deepest check (s)")
+        ax.set_title(f"{LABELS[design]} · n={len(rows)}\nSum(Top) / sum(Deepest) = {summary['direct_over_local_sum']:.2f}×")
         ax.legend(loc="upper left", frameon=False)
         ax.grid(True, which="major", color="#E5E7EB", linewidth=0.6)
     return fig
@@ -117,7 +117,7 @@ def time_curve(data):
     fig, axes = page("Distribution of individual proof-check times", "The common source-proof cohort is the same on both curves. The x-axis is a per-check threshold, not total experiment time or end-to-end feedback latency. No unresolved property is counted as proved.", 2, (10, 4.7))
     for ax, design in zip(axes, DESIGNS[:2]):
         rows = [r for r in data["proof_pairs"] if r["design"] == design]
-        for key, label, color in (("local_check_s", "Local", "#0072B2"), ("direct_check_s", "Direct", "#D55E00")):
+        for key, label, color in (("local_check_s", "Deepest", "#0072B2"), ("direct_check_s", "Top", "#D55E00")):
             times = sorted(r[key] for r in rows)
             ax.step([times[0] * 0.95] + times, [0] + list(range(1, len(times) + 1)), where="post", label=label, color=color, linewidth=1.8)
         ax.set_xscale("log")
@@ -145,7 +145,7 @@ def matched_depth(data):
                 ax.barh(y, n, left=left, color=COLORS[state], height=0.5, edgecolor="white")
                 ax.text(left + n / 2, y, str(n), ha="center", va="center", color="white" if state in ("proved", "refuted") else "#202C3D")
             left += n
-    ax.set_yticks([0, 1], ["Root", "Deepest selected"])
+    ax.set_yticks([0, 1], ["Top", "Deepest"])
     ax.invert_yaxis()
     ax.set_xlabel("Matched property checks")
     ax.set_xlim(0, len(rows))
@@ -155,7 +155,7 @@ def matched_depth(data):
 
 
 def plena_depth(data):
-    fig, (ax,) = page("PLENA: deep counterexamples excluded at an intermediate level", "Seven properties from four templates. Original all-depth checks; each cell shows its last attempt, not summed retries. Root unknowns use 600 s, not the deferred 3600 s direct run. Source conclusions become verified after replay.", size=(10.5, 5.4))
+    fig, (ax,) = page("PLENA: deep counterexamples excluded at an intermediate level", "Seven properties from four templates. Original All depth checks; each cell shows its last attempt, not summed retries. Top unknowns use 600 s, not the deferred 3600 s Top arm. Source conclusions become verified after replay.", size=(10.5, 5.4))
     entries = [r["source_entry"] for r in data["plena_cases"]]
     max_depth = max(r["depth"] for r in data["plena_cells"])
     cells = {(r["source_entry"], r["depth"]): r for r in data["plena_cells"]}
@@ -171,7 +171,7 @@ def plena_depth(data):
             ax.text(x, y, label, ha="center", va="center", fontsize=8,
                     color="white" if row and row["verdict"] in ("proved", "refuted") else "#202C3D")
     ax.set(xlim=(-0.5, max_depth + 0.5), ylim=(len(entries) - 0.5, -0.5))
-    ax.set_xticks(range(max_depth + 1), ["Root (depth 0)"] + [f"Depth {i}" for i in range(1, max_depth + 1)])
+    ax.set_xticks(range(max_depth + 1), ["Top (depth 0)"] + [f"Depth {i}" for i in range(1, max_depth + 1)])
     ax.set_yticks(range(len(entries)), [entry.split(".")[-1] for entry in entries])
     ax.tick_params(length=0)
     for spine in ax.spines.values():
@@ -205,7 +205,7 @@ def supplements(data):
     rows = data["supplements"]
     before = Counter(r["before"] for r in rows)
     after = Counter("reused" if r["action"] == "reuse-identical-direct" else r["after"] for r in rows)
-    fig, (ax,) = page("Coral: results after extending the 29 unresolved local checks", "3600 s / 192 GiB per Job, with shared pool memory. Five identical root Results are reused; three new backend CEs use existing direct Results for root confirmation. The other 21 checks add no decisions.", size=(10, 4.1))
+    fig, (ax,) = page("Coral: results after extending the 29 unresolved Deepest checks", "3600 s / 192 GiB per Job, with shared pool memory. Five identical Top Results are reused; three new backend CEs use existing Top Results for root confirmation. The other 21 checks add no decisions.", size=(10, 4.1))
     states = ("proved", "refuted", "reused", "bounded-clean", "unknown")
     for y, tally in enumerate((before, after)):
         left = 0
@@ -219,7 +219,7 @@ def supplements(data):
     ax.invert_yaxis()
     ax.set_xlim(0, len(rows))
     ax.set_xlabel("Source properties in the extension cohort")
-    labels = {"refuted": "New local CE", "reused": "Reused root CE", "bounded-clean": "Bounded-clean", "unknown": "Unknown"}
+    labels = {"refuted": "New local CE", "reused": "Reused Top CE", "bounded-clean": "Bounded-clean", "unknown": "Unknown"}
     ax.legend(handles=[Patch(facecolor=COLORS[s], label=labels[s], hatch="//" if s == "reused" else None)
                        for s in labels], loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=4, frameon=False)
     return fig
@@ -274,7 +274,8 @@ def render(data, tables, out, dpi=180):
             "<style>body{max-width:1100px;margin:2em auto;font:16px sans-serif;color:#21354d}img{width:100%;height:auto}section{border-top:1px solid #ddd;padding-top:1em;margin-top:2em}a{color:#0072b2}</style>",
             "<h1>ConsFlow evaluation — October 27 snapshot</h1>",
             "<p><a href='evaluation.pdf'>All figures (PDF)</a> · <a href='README.md'>Definitions and limits</a> · <a href='tables/'>Tables</a> · <a href='data/'>Per-property data</a></p>",
-            "<p>PLENA direct is not run. Source conclusions and local engine verdicts are distinct. Time plots show adopted individual checks, not end-to-end latency.</p>"]
+            "<p><b>Deepest</b>: deepest eligible placement (top fallback if needed). <b>All depth</b>: every eligible placement. <b>Top</b>: the design root. Source conclusions include replay where applicable.</p>",
+            "<p>The PLENA Top arm is not run in this snapshot. Source conclusions and local engine verdicts are distinct. Time plots show adopted individual checks, not end-to-end latency.</p>"]
     body += [f"<section><h2>{html.escape(name)}</h2><a href='figures/{name}.pdf'>Vector PDF</a><img src='figures/{name}.png' alt='{html.escape(name)}'></section>" for name in gallery]
     body.append("</html>")
     (out / "index.html").write_text("\n".join(body))

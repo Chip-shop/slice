@@ -5,12 +5,25 @@ import csv
 from .dataset import DESIGNS, LABELS, RAW_STATES, SOURCE_STATES
 
 
+ARM_LABELS = {"local-replay": "Deepest", "all-depth": "All depth", "direct": "Top"}
+
+
 NOTES = """# ConsFlow evaluation snapshot — 2026-10-27
 
 Start with [all figures and tables (PDF)](evaluation.pdf) or the
 [HTML gallery](index.html). Editable summaries are in [tables/](tables/).
 
-All counts come from retained records. PLENA direct is not run.
+All counts come from retained records. The PLENA Top arm is not run in this snapshot.
+
+## Experiment names
+
+- **Deepest**: check the deepest eligible placement for each property, with a
+  top fallback when no lowering is possible. Source conclusions include replay.
+- **All depth**: check every available eligible placement, including the top.
+- **Top**: check at the design root.
+
+Saved data identifiers remain `local-replay`, `all-depth`, and `direct`,
+respectively; columns prefixed `local_` and `direct_` refer to Deepest and Top.
 
 ## Reading the results
 
@@ -18,26 +31,26 @@ All counts come from retained records. PLENA direct is not run.
   `refuted-below` means a local counterexample without a confirmed source
   refutation. `unknown` is the remaining undecided source category, including
   bounded-clean checks and proofs whose use conditions are not satisfied.
-- Current local+replay includes both Coral resource supplements. Five identical
-  root Jobs reuse direct Results; three backend extensions use their existing
-  direct Results for root confirmation. This is not eight independent new
-  local solves. All-depth remains the historical, unsupplemented arm.
-- The Tiny local+replay source result retains three unknowns despite local
+- Current Deepest includes replay and both Coral resource supplements. Five identical
+  root Jobs reuse Top Results; three backend extensions use their existing
+  Top Results for root confirmation. This is not eight independent new
+  local solves. All depth remains the historical, unsupplemented arm.
+- The Tiny Deepest source result retains three unknowns despite local
   engine proofs: required premise-owner copies are absent at the root. The
-  all-depth inputs contain those copies. The figures do not change this rule.
+  All depth inputs contain those copies. The figures do not change this rule.
 
 ## Time measurements
 
 The time figures compare the same source properties verified by both paths.
-They use the **adopted single local/direct check**, including adapter work,
+They use the **adopted single Deepest/Top check**, including adapter work,
 not solver CPU time or complete workflow latency. Generation, qualification,
 replay, prior 60-second attempts, and root confirmation are not included in
-these time axes. Root fallbacks are retained and identified. A curve counts
+these time axes. Top fallbacks are retained and identified. A curve counts
 checks finishing within a per-check time threshold; it is not a campaign
-timeline. The ratio of sums is the sum of direct check times divided by the
-sum of local check times, not the mean or median of per-property speedups.
+timeline. The ratio of sums is the sum of Top check times divided by the
+sum of Deepest check times, not the mean or median of per-property speedups.
 
-The main local/direct measurements have different resource limits, runtime
+The main Deepest/Top measurements have different resource limits, runtime
 versions, and concurrency. Treat these as observed check-time comparisons,
 not a controlled end-to-end speedup. `data/proof_pairs.csv` retains budgets,
 versions, modes, prior trials, instances, and Result paths. Supplemental
@@ -55,8 +68,8 @@ identified; property counts do not imply independent workloads.
   the number of output copies. Generation seconds are reused measurements
   from October 11, not newly measured by this plotting command.
 - PLENA's seven cases are seven properties from four templates. The matrix
-  shows original all-depth checks, including 600-second root attempts, not
-  the deferred 3600-second PLENA direct experiment. A middle proof excludes
+  shows original All depth checks, including 600-second top attempts, not
+  the deferred 3600-second PLENA Top experiment. A middle proof excludes
   the deep counterexample in that context; no specific premise is credited.
 - Assume ablation shows matched first attempts on the same runtime version.
   Empty-assumption outcomes are local engine answers, not source guarantees.
@@ -119,29 +132,28 @@ def summary_tables(data):
         rows.append([LABELS[design], full["properties"], full["assumptions"],
                      ports["below_root"], full["below_root"], full["root_fallback"],
                      full["generation_s"]])
-    add("coverage", "Generation and below-root coverage",
-        ["Design", "Source P", "Source A", "Ports below", "Full below", "Root only", "Full gen. (s)"], rows,
+    add("coverage", "Generation and below-top coverage",
+        ["Design", "Source P", "Source A", "Ports below", "Full below", "Top only", "Full gen. (s)"], rows,
         "Each design also has one reset contract. Coverage counts source properties, not output copies. Generation measured Oct. 11.")
 
-    arm = {"local-replay": "Local + replay", "all-depth": "All-depth (original)", "direct": "Direct"}
-    rows = [[LABELS[r["design"]], arm[r["arm"]], r["total"]] + [r[s] for s in SOURCE_STATES]
+    rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]], r["total"]] + [r[s] for s in SOURCE_STATES]
             for r in data["conclusions"]]
     add("source_outcomes", "Current source-property conclusions",
         ["Design", "Evidence", "Total", "Verified", "Refuted", "Local CE only", "Unknown", "Not run"], rows,
-        "Coral local + replay includes supplements and disclosed direct-evidence reuse; all-depth is the original arm. Local CE only is refuted-below.")
+        "Deepest includes replay; Coral also includes supplements and disclosed Top-evidence reuse. All depth is the original arm. Local CE only is refuted-below.")
 
     rows = [[LABELS[r["design"]], r["paired_source_proofs"], r["root_fallbacks"],
              r["local_sum_s"], r["direct_sum_s"],
              r["direct_over_local_sum"], r["local_median_s"], r["direct_median_s"], r["local_faster"]]
             for r in data["timing"]]
     add("proof_check_times", "Adopted check times for common source proofs",
-        ["Design", "Pairs", "At root", "Local sum (s)", "Direct sum (s)", "Sum ratio", "Local med. (s)", "Direct med. (s)", "Local faster"], rows,
-        "Same source-proof cohort; single adopted checks, not end-to-end. Different budgets/runtime versions/concurrency; root fallbacks included.")
+        ["Design", "Pairs", "At top", "Deepest sum (s)", "Top sum (s)", "Top / Deepest", "Deepest med. (s)", "Top med. (s)", "Deepest faster"], rows,
+        "Same source-proof cohort; single adopted checks, not end-to-end. Different budgets/runtime versions/concurrency; top fallbacks included.")
 
     included = [r for r in data["depth_pairs"] if r["included_same_conditions"]]
-    rows = [[side.title(), len(included)] + [sum(r[f"{side}_raw"] == s for r in included) for s in RAW_STATES]
+    rows = [[{"root": "Top", "deepest": "Deepest"}[side], len(included)] + [sum(r[f"{side}_raw"] == s for r in included) for s in RAW_STATES]
             for side in ("root", "deepest")]
-    add("matched_depth", "Coral: same-budget root and deepest checks",
+    add("matched_depth", "Coral: same-budget Top and Deepest checks",
         ["Landing", "Pairs", "Proved", "Local CE", "Bounded", "Unknown"], rows,
         "Each pair uses the same runtime version, 60 s and 32 GiB. Local CE is not a confirmed source refutation.")
 
@@ -161,8 +173,8 @@ def summary_tables(data):
                      sum(r["action"] == "reuse-identical-direct" for r in group)] +
                     [sum(r["after"] == s for r in group) for s in RAW_STATES])
     add("coral_supplements", "Coral resource extensions: 3600 s / 192 GiB",
-        ["Batch", "Cases", "New checks", "Reused root", "Proved", "CE", "Bounded", "Unknown"], rows,
-        "Five root Results reused; three new backend CEs confirmed using existing direct Results. The remaining 21 add no decisions. Pool memory is shared.")
+        ["Batch", "Cases", "New checks", "Reused Top", "Proved", "CE", "Bounded", "Unknown"], rows,
+        "Five Top Results reused; three new backend CEs confirmed using existing Top Results. The remaining 21 add no decisions. Pool memory is shared.")
     return tables
 
 
