@@ -17,7 +17,7 @@ python3 -m venv experiment/plot-env
 experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requirements.txt
 ```
 
-默认输出 `experiment/paper-figures/`：
+默认输出 `docs/evaluation/`（按 Leiqi 2026-10-28 的要求迁入 docs）：
 
 - `index.html`：浏览全部图表。
 - `evaluation.pdf`：合并的图表 PDF。
@@ -30,13 +30,14 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 
 ```bash
 experiment/plot-env/bin/python scripts/plot_evaluation.py \
-  --out experiment/paper-figures-draft --dpi 240
+  --out docs/evaluation-draft --dpi 240
 ```
 
 搬移完整实验目录后可用 `--experiment-root /path/to/experiment`。
 `sources.txt` 列出了所需的原始/汇总文件，无需搬移 solver scratch、VCD 或 trace。
 输入记录里的 Result 路径作为出处保留；出图不再打开这些 Result。
-输出必须在指定 experiment 根目录内。依赖缓存、图表也都留在 experiment 下。
+图表默认输出到 `docs/evaluation/`；自定义输出可放在 `docs/` 或指定 experiment
+根目录的子目录。原始实验数据、Python 环境和字体缓存仍在 experiment 下。
 这些输出可直接覆盖重建；此命令不清理任何原始实验材料。
 
 统计口径：

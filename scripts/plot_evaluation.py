@@ -12,13 +12,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--experiment-root", type=Path, default=repository / "experiment",
                         help="Root containing the retained October 27 snapshot inputs")
-    parser.add_argument("--out", type=Path, help="Output directory under the experiment root (default: paper-figures)")
+    parser.add_argument("--out", type=Path,
+                        help="Output directory under docs/ or the experiment root (default: docs/evaluation)")
     parser.add_argument("--dpi", type=int, default=180, help="PNG resolution; PDF remains vector")
     args = parser.parse_args()
     root = args.experiment_root.resolve()
-    out = (args.out or root / "paper-figures").resolve()
-    if root not in out.parents:
-        parser.error("--out must be a subdirectory of --experiment-root")
+    docs = (repository / "docs").resolve()
+    out = (args.out or docs / "evaluation").resolve()
+    if docs not in out.parents and root not in out.parents:
+        parser.error("--out must be a subdirectory of docs/ or --experiment-root")
     if not 72 <= args.dpi <= 600:
         parser.error("--dpi must be between 72 and 600")
     # Keep both bytecode and the Matplotlib font cache in the experiment tree.

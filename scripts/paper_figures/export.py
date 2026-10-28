@@ -7,6 +7,9 @@ from .dataset import DESIGNS, LABELS, RAW_STATES, SOURCE_STATES
 
 NOTES = """# ConsFlow evaluation snapshot — 2026-10-27
 
+Start with [all figures and tables (PDF)](evaluation.pdf) or the
+[HTML gallery](index.html). Editable summaries are in [tables/](tables/).
+
 All counts come from retained records. PLENA direct is not run.
 
 ## Reading the results
@@ -73,6 +76,7 @@ identified; property counts do not imply independent workloads.
 
 Run `experiment/plot-env/bin/python scripts/plot_evaluation.py` from the
 repository, or use any Python >= 3.9 with the supplied plotting requirements.
+The default output is `docs/evaluation/`; retained input data stays in `experiment/`.
 This command reads saved data; it never starts verification or changes results.
 """
 
