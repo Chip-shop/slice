@@ -23,12 +23,19 @@ Start with [all figures and tables (PDF)](evaluation.pdf) or the
 
 All counts come from retained records. The PLENA Top arm is not run in this snapshot.
 
+Table 1 describes all source properties. Every later figure and table includes
+only properties for which a complete check can be generated below the top:
+**17 Tiny, 259 Coral, and 106 PLENA properties**. Timing and ablation use
+explicitly stated subsets of these same eligible sources. Eligibility is
+chosen from generation records before looking at verification outcomes.
+
 ## Experiment names
 
-- **Deepest**: check the deepest eligible placement for each property, with a
-  top fallback when no lowering is possible. Source conclusions include replay.
-- **All depth**: check every available eligible placement, including the top.
-- **Top**: check at the design root.
+- **Deepest**: check the deepest eligible below-top placement. Source
+  conclusions include replay where available.
+- **All depth**: check eligible placements **below the top only**. Root checks
+  and proofs that require root proof support are excluded.
+- **Top**: check the same locally checkable source properties at the design root.
 
 Saved data identifiers remain `local-replay`, `all-depth`, and `direct`,
 respectively; columns prefixed `local_` and `direct_` refer to Deepest and Top.
@@ -48,34 +55,35 @@ respectively; columns prefixed `local_` and `direct_` refer to Deepest and Top.
   is not a count of confirmed whole-design bugs. Its two parts are shown in
   [the confirmation figure](figures/09_refutation_confirmation.pdf) and
   `tables/refutation_confirmation.*`.
-- Cases resolved by a qualified higher-level proof remain Verified. This
-  presentation change only merges `refuted` and `refuted-below`; it does not
-  reclassify any proofs or unknowns.
+- Cases resolved by a qualified intermediate proof remain Verified. The
+  below-top All depth count is recomputed from saved local proofs whose
+  recorded proof dependencies can also be satisfied below top. No root proof
+  is counted, directly or as a premise for a local proof. Confirmation of a
+  local counterexample at Top is separate evidence in the confirmation figure.
 - In the retained data, `verified` and `refuted` are source-level conclusions.
   `refuted-below` means a local counterexample without a confirmed source
   refutation. `unknown` is the remaining undecided source category, including
   bounded-clean checks and proofs whose use conditions are not satisfied.
 - Top-unresolved counterexamples remain open for further investigation. No
   engineer time or manual investigation effort was measured in this campaign.
-- Current Deepest includes replay and both Coral resource supplements. Five identical
-  root Jobs reuse Top Results; three backend extensions use their existing
-  Top Results for root confirmation. This is not eight independent new
-  local solves. All depth also incorporates both completed supplements when
-  their saved Jobs match an existing All depth task, allowing only different
-  time/memory budgets and the resulting Job ID. Checked Top confirmations
-  are reused for the eight decisive cases. This is evidence reuse, not a new
-  All depth run or a new measurement of its total cost.
-- The Tiny Deepest source result retains three unknowns despite local
-  engine proofs: required premise-owner copies are absent at the root. The
-  All depth inputs contain those copies. The figures do not change this rule.
+- Both local arms include the 16 below-top Coral resource extensions. Three
+  backend refutations have separate saved Top confirmations; the remaining
+  13 add no decisions. Five reused root-only results and eight other root-only
+  extensions are outside the paper cohort. All depth reuses a supplement only
+  when its saved Job matches an original task except budget and derived ID.
+  This reuses completed checks and does not start a new All depth run.
+- Three Tiny properties have local engine proofs that require top-level
+  premise proofs under the saved qualification rules. Excluding those proofs
+  makes the All depth source conclusions Unknown, matching Deepest. The
+  three raw local engine answers remain Proved in the original records.
 
 ## Time measurements
 
 The distribution compares **total check time per source property** across
-Deepest, All depth, and Top, using the same 14 Tiny and 224 Coral properties
+Deepest, All depth, and Top, using the same 11 Tiny and 223 Coral properties
 verified by all three paths. Deepest and Top each contribute one adopted
-check. All depth sums the adopted check at **every evaluated placement** of
-that property, including the root. It does not choose the fastest proof or
+check. All depth sums the adopted check at **every evaluated below-top placement**
+of that property. Top-level check time is excluded. It does not choose the fastest proof or
 stop counting after a proof is found. An inconclusive placement still costs
 time and would be included. In this common-proof cohort, all recorded final
 placement checks happen to be proved.
@@ -85,7 +93,7 @@ Earlier 60-second scheduling retries are stored separately, as in the existing
 Deepest/Top comparison. The sum is accumulated check time, not parallel wall
 latency. Generation, qualification, replay, and separate root confirmation
 are excluded. A curve counts properties whose summed check times fall within
-a threshold; it is not a campaign timeline. Top fallbacks remain included.
+a threshold; it is not a campaign timeline. No top fallback is included.
 The scatter plot still compares individual Deepest/Top checks. The table's
 Top / Deepest ratio divides their sums, not their per-property speedups.
 
@@ -106,20 +114,20 @@ Its local refutations are local engine answers.
 - The Ports only / Full comparison is omitted from the paper figures and
   summary tables. Its saved measurements remain in `data/coverage.csv` and
   `data/placements.csv`. Generation times there were measured on October 11.
-- PLENA's seven cases are seven properties from four templates. The matrix
-  shows original All depth checks, including 600-second top attempts, not
-  the deferred 3600-second PLENA Top experiment. A middle proof excludes
+- PLENA's seven cases are seven locally checkable properties from four templates.
+  The matrix shows only original below-top checks. A middle proof excludes
   the deep counterexample in that context; no specific premise is credited.
 - The assumption comparison checks each property at the same module twice:
   with and without the propagated assumptions. It shows only the first
   60-second attempt, using the same runtime version within each comparison.
+  The resulting subsets contain 15 Tiny, 45 Coral and 85 PLENA properties.
   The two bars show counts of Proved, Local counterexample, Bounded only, and
   Unknown. Bounded only is not a proof. These are local engine results.
   Tiny and PLENA outcomes are unchanged. In Coral, removing assumptions turns
   one Unknown into Proved and another into Bounded only. This sample shows
   no extra proofs from retaining the assumptions; it does not establish that
   assumptions are unnecessary in general.
-- The remaining 21 Coral supplements add no decisions: 15 remain unknown
+- The remaining 13 below-top Coral supplements add no decisions: seven remain unknown
   at one hour and six are bounded-clean (induction did not prove them).
 
 ## Files and reproduction
@@ -128,14 +136,19 @@ Its local refutations are local engine answers.
 - `figures/*.pdf`: vector figures for the paper; `*.png`: previews.
 - `tables/*`: each summary in CSV, Markdown, and LaTeX (`booktabs` required).
 - `data/*.csv`: per-property data behind the summaries.
+- `data/paper_cohort.csv`: the 382 source properties eligible for below-top checking.
+- `data/all_depth_scope.csv`: below-top proof support and the three Tiny changes
+  caused by excluding root proof dependencies.
 - `data/all_depth_reuse.csv`: each matching original task, reused Result,
   confirmation, actual budget/time, and source-status change.
-- `data/historical_conclusions.csv`: the original unsupplemented counts;
-  current overview counts are in `data/conclusions.csv`.
+- `data/historical_conclusions.csv`: original unsupplemented counts over all
+  source properties, including root checks; not used in the current figures.
+  Current restricted-cohort counts are in `data/conclusions.csv`.
 - `data/proof_distribution.csv`: per-property check-time totals for the common
-  three-path cohort and the number of All depth placements included.
+  three-path cohort and the number of below-top All depth placements included.
 - `data/all_depth_timing_components.csv`: each All depth placement's adopted
   time, Result, budget, runtime version, and separately excluded retry time.
+  Every component has depth greater than zero.
 - `index.html`: local gallery; `sources.txt`: input file list relative to the
   experiment root. No copied netlists, traces, VCDs, or large inventories.
 
@@ -186,26 +199,26 @@ def summary_tables(data):
 
     rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]], r["total"]] +
             [overview_counts(r)[s] for s in OVERVIEW_STATES] for r in data["conclusions"]]
-    add("source_outcomes", "Verification feedback overview",
+    add("source_outcomes", "Verification feedback for locally checkable properties",
         ["Design", "Evidence", "Total", "Verified", "Refuted", "Unknown", "Not run"], rows,
-        "Refuted includes Top-unresolved local CEs. Both Deepest and All depth include completed Coral supplements and checked Top-confirmation reuse. All depth reuses matching saved checks; no new runs or timing totals.")
+        "Same below-top-checkable sources in every arm. All depth excludes Top checks and their proof support. Refuted includes Top-unresolved local CEs. Completed below-top Coral supplements are included; Top confirmations are separate.")
 
     rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]],
              r["refuted"] + r["refuted-below"], r["refuted"], r["refuted-below"], r["not-run"]]
             for r in data["conclusions"]]
     add("refutation_confirmation", "Confirmation of counterexample feedback",
         ["Design", "Evidence", "Refuted total", "Top confirmed", "Top unresolved", "Not run"], rows,
-        "Refuted total is the overview's combined category. Top unresolved means a local CE with no confirmed source refutation or qualifying source proof. It does not mean the CE is spurious. Manual investigation effort was not measured.")
+        "Locally checkable sources only. Refuted total is the overview's combined category. Top confirmation is separate evidence, not a local check. Top unresolved does not mean spurious. Manual investigation effort was not measured.")
 
     all_depth_s = {design: sum(r["all_depth_check_s"] for r in data["proof_distribution"]
                               if r["design"] == design) for design in DESIGNS[:2]}
-    rows = [[LABELS[r["design"]], r["paired_source_proofs"], r["root_fallbacks"],
+    rows = [[LABELS[r["design"]], r["paired_source_proofs"],
              r["local_sum_s"], all_depth_s[r["design"]], r["direct_sum_s"],
              r["direct_over_local_sum"], r["local_median_s"], r["direct_median_s"], r["local_faster"]]
             for r in data["timing"]]
     add("proof_check_times", "Check times for common source proofs",
-        ["Design", "Properties", "At top", "Deepest sum (s)", "All depth sum (s)", "Top sum (s)", "Top / Deepest", "Deepest med. (s)", "Top med. (s)", "Deepest faster"], rows,
-        "Same properties. All depth sums adopted checks at every evaluated placement; Deepest/Top use one per property. Earlier retries excluded. Different budgets/runtime versions/concurrency; not end-to-end latency.")
+        ["Design", "Properties", "Deepest sum (s)", "All depth sum (s)", "Top sum (s)", "Top / Deepest", "Deepest med. (s)", "Top med. (s)", "Deepest faster"], rows,
+        "Same locally checkable properties proved by all three approaches. All depth sums adopted checks below top only; Deepest/Top use one each. Earlier retries excluded. Budgets/runtime versions/concurrency differ; not end-to-end latency.")
 
     included = [r for r in data["depth_pairs"] if r["included_same_conditions"]]
     rows = [[{"root": "Top", "deepest": "Deepest"}[side], len(included)] + [sum(r[f"{side}_raw"] == s for r in included) for s in RAW_STATES]
@@ -220,18 +233,16 @@ def summary_tables(data):
                      r["with_refuted"], r["without_refuted"], r["changed"]])
     add("assumption_ablation", "Local checks with and without propagated assumptions",
         ["Design", "Properties", "Proved with", "Proved without", "Local CE with", "Local CE without", "Changed"], rows,
-        "With/without refers to propagated assumptions. Same properties, modules and runtime version; first 60-second attempt only. These are local results. Keeping assumptions adds no proofs in this sample.")
+        "With/without refers to propagated assumptions. Only below-top checks at matching modules/runtime versions; first 60-second attempt. These are local results. Keeping assumptions adds no proofs in this sample.")
 
     rows = []
     for batch in dict.fromkeys(r["batch"] for r in data["supplements"]):
         group = [r for r in data["supplements"] if r["batch"] == batch]
-        rows.append(["First 8" if batch.endswith("local-3600-20261026") else "Remaining 21", len(group),
-                     sum(r["action"] != "reuse-identical-direct" for r in group),
-                     sum(r["action"] == "reuse-identical-direct" for r in group)] +
+        rows.append(["First extension" if batch.endswith("local-3600-20261026") else "Remaining local checks", len(group)] +
                     [sum(r["after"] == s for r in group) for s in RAW_STATES])
-    add("coral_supplements", "Coral resource extensions: 3600 s / 192 GiB",
-        ["Batch", "Cases", "New checks", "Reused Top", "Proved", "CE", "Bounded", "Unknown"], rows,
-        "Five Top Results reused; three new backend CEs confirmed using existing Top Results. The remaining 21 add no decisions. Pool memory is shared.")
+    add("coral_supplements", "Coral below-top extensions: 3600 s / 192 GiB",
+        ["Batch", "Cases", "Proved", "Local CE", "Bounded", "Unknown"], rows,
+        "Below-top cases only: three new backend CEs, with separate existing Top confirmations; the other 13 checks add no decisions. Top-only extensions are excluded. Pool memory is shared.")
     return tables
 
 

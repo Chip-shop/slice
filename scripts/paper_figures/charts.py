@@ -44,7 +44,7 @@ def page(title, note, ncols=1, size=(10, 4.3)):
 
 
 def outcome_plot(data):
-    fig, axes = page("Verification feedback overview", "Refuted includes Top-confirmed and Top-unresolved counterexamples. Both Deepest and All depth include Coral supplements; matching checks and Top confirmations are reused. No new All depth runs or timing totals.", 3, (11, 4.8))
+    fig, axes = page("Verification feedback for locally checkable properties", "Same locally checkable properties in every row. All depth excludes top-level checks and proofs that depend on them. Refuted includes local counterexamples; Top confirmation is shown separately. Completed local Coral supplements are included.", 3, (11, 4.8))
     for ax, design in zip(axes, DESIGNS):
         rows = [r for r in data["conclusions"] if r["design"] == design]
         for y, row in enumerate(rows):
@@ -114,16 +114,12 @@ def refutation_confirmation(data):
 
 
 def time_scatter(data):
-    fig, axes = page("Adopted proof-check times on the same source properties", "Only properties verified by both paths; top fallbacks included. Single adopted checks, excluding generation, replay, qualification and earlier trials. Budgets, runtime versions and concurrency differ.", 2, (10, 5.1))
+    fig, axes = page("Deepest and Top check times for locally checkable properties", "Only locally checkable properties proved by all three approaches. Single adopted checks, excluding generation, replay, qualification and earlier trials. Budgets, runtime versions and concurrency differ.", 2, (10, 5.1))
     for ax, design, summary in zip(axes, DESIGNS[:2], data["timing"]):
         rows = [r for r in data["proof_pairs"] if r["design"] == design]
-        for root, marker, color, label in ((False, "o", "#0072B2", "Below-top check"),
-                                           (True, "^", "#E69F00", "Top fallback")):
-            group = [r for r in rows if (r["local_depth"] == 0) == root]
-            if group:
-                ax.scatter([r["direct_check_s"] for r in group], [r["local_check_s"] for r in group],
-                           marker=marker, c=color, alpha=0.65, s=28, label=f"{label} (n={len(group)})",
-                           linewidths=0.4, edgecolors="white")
+        ax.scatter([r["direct_check_s"] for r in rows], [r["local_check_s"] for r in rows],
+                   marker="o", c="#0072B2", alpha=0.65, s=28, label=f"Properties (n={len(rows)})",
+                   linewidths=0.4, edgecolors="white")
         times = [r[k] for r in rows for k in ("local_check_s", "direct_check_s")]
         lo, hi = 10 ** math.floor(math.log10(min(times))), 10 ** math.ceil(math.log10(max(times)))
         ax.plot([lo, hi], [lo, hi], "--", color="#77808E", linewidth=1, label="Equal time")
@@ -136,7 +132,7 @@ def time_scatter(data):
 
 
 def time_curve(data):
-    fig, axes = page("Total proof-check time per property", "Same properties on all three curves. All depth sums the adopted check time at every evaluated placement; Deepest and Top use one check. Earlier retries and generation/replay are excluded. Budgets, runtime versions and concurrency differ.", 2, (10, 4.7))
+    fig, axes = page("Total proof-check time per locally checkable property", "Same properties on all three curves. All depth sums checks below top only; Deepest and Top each use one check. Earlier retries and generation/replay are excluded. Budgets, runtime versions and concurrency differ.", 2, (10, 4.7))
     for ax, design in zip(axes, DESIGNS[:2]):
         rows = [r for r in data["proof_distribution"] if r["design"] == design]
         for key, label, color, style in (
@@ -157,12 +153,12 @@ def time_curve(data):
 
 
 def plena_depth(data):
-    fig, (ax,) = page("PLENA: deep counterexamples excluded at an intermediate level", "Seven properties from four templates. Original All depth checks; each cell shows its last attempt, not summed retries. Top unknowns use 600 s, not the deferred 3600 s Top arm. Source conclusions become verified after replay.", size=(10.5, 5.4))
+    fig, (ax,) = page("PLENA: deep counterexamples excluded at an intermediate level", "Seven locally checkable properties from four templates. Only below-top checks are shown. Each cell gives its adopted check time, excluding earlier retries. A qualifying intermediate proof excludes the deeper counterexample.", size=(10.5, 5.4))
     entries = [r["source_entry"] for r in data["plena_cases"]]
     max_depth = max(r["depth"] for r in data["plena_cells"])
     cells = {(r["source_entry"], r["depth"]): r for r in data["plena_cells"]}
     for y, entry in enumerate(entries):
-        for x in range(max_depth + 1):
+        for x in range(1, max_depth + 1):
             row = cells.get((entry, x))
             color = COLORS[row["verdict"]] if row else "#F6F7F9"
             ax.add_patch(plt.Rectangle((x - 0.5, y - 0.5), 1, 1, facecolor=color, edgecolor="white", linewidth=2))
@@ -172,8 +168,8 @@ def plena_depth(data):
                 label = f"{word}\n{row['elapsed_s']:.1f} s"
             ax.text(x, y, label, ha="center", va="center", fontsize=8,
                     color="white" if row and row["verdict"] in ("proved", "refuted") else "#202C3D")
-    ax.set(xlim=(-0.5, max_depth + 0.5), ylim=(len(entries) - 0.5, -0.5))
-    ax.set_xticks(range(max_depth + 1), ["Top (depth 0)"] + [f"Depth {i}" for i in range(1, max_depth + 1)])
+    ax.set(xlim=(0.5, max_depth + 0.5), ylim=(len(entries) - 0.5, -0.5))
+    ax.set_xticks(range(1, max_depth + 1), [f"Depth {i}" for i in range(1, max_depth + 1)])
     ax.set_yticks(range(len(entries)), [entry.split(".")[-1] for entry in entries])
     ax.tick_params(length=0)
     for spine in ax.spines.values():
@@ -182,7 +178,7 @@ def plena_depth(data):
 
 
 def assume_ablation(data):
-    fig, axes = page("Local verification with and without propagated assumptions", "Each property is checked with and without the generated assumptions, at the same module and runtime version. Only the first 60-second attempt is shown. Counts are local results; bounded only is not a proof.", 3, (11, 4.8))
+    fig, axes = page("Local verification with and without propagated assumptions", "Locally checkable properties with matching first attempts: same below-top module and runtime version, with/without generated assumptions. Only the first 60-second attempt is shown. Bounded only is not a proof.", 3, (11, 4.8))
     for ax, design in zip(axes, DESIGNS):
         row = next(r for r in data["ablation_summary"] if r["design"] == design)
         for y, side in enumerate(("with", "without")):
@@ -217,8 +213,9 @@ def supplements(data):
     rows = data["supplements"]
     before = Counter(r["before"] for r in rows)
     after = Counter("reused" if r["action"] == "reuse-identical-direct" else r["after"] for r in rows)
-    fig, (ax,) = page("Coral: results after extending the 29 unresolved Deepest checks", "3600 s / 192 GiB per Job, with shared pool memory. Five identical Top Results are reused; three new backend CEs use existing Top Results for root confirmation. The other 21 checks add no decisions.", size=(10, 4.1))
-    states = ("proved", "refuted", "reused", "bounded-clean", "unknown")
+    fig, (ax,) = page(f"Coral: extending {len(rows)} unresolved local checks", "3600 s / 192 GiB per below-top Job, with shared pool memory. Three new backend counterexamples have separate Top confirmations. The other 13 checks add no decisions.", size=(10, 4.1))
+    states = tuple(s for s in ("proved", "refuted", "reused", "bounded-clean", "unknown")
+                   if before[s] or after[s])
     for y, tally in enumerate((before, after)):
         left = 0
         for state in states:
@@ -227,13 +224,13 @@ def supplements(data):
                 ax.barh(y, n, left=left, color=COLORS[state], height=0.55, edgecolor="white", hatch="//" if state == "reused" else None)
                 ax.text(left + n / 2, y, str(n), ha="center", va="center", color="white" if state in ("proved", "refuted", "reused") else "#202C3D")
             left += n
-    ax.set_yticks([0, 1], ["Before", "After / reused"])
+    ax.set_yticks([0, 1], ["Before", "After"])
     ax.invert_yaxis()
     ax.set_xlim(0, len(rows))
     ax.set_xlabel("Source properties in the extension cohort")
-    labels = {"refuted": "New local CE", "reused": "Reused Top CE", "bounded-clean": "Bounded-clean", "unknown": "Unknown"}
+    labels = {"proved": "Proved", "refuted": "New local CE", "reused": "Reused Top CE", "bounded-clean": "Bounded only", "unknown": "Unknown"}
     ax.legend(handles=[Patch(facecolor=COLORS[s], label=labels[s], hatch="//" if s == "reused" else None)
-                       for s in labels], loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=4, frameon=False)
+                       for s in states], loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=len(states), frameon=False)
     return fig
 
 
@@ -290,10 +287,11 @@ def render(data, tables, out, dpi=180):
             "<style>body{max-width:1100px;margin:2em auto;font:16px sans-serif;color:#21354d}img{width:100%;height:auto}section{border-top:1px solid #ddd;padding-top:1em;margin-top:2em}a{color:#0072b2}</style>",
             "<h1>ConsFlow evaluation — October 27 snapshot</h1>",
             "<p><a href='evaluation.pdf'>All figures (PDF)</a> · <a href='README.md'>Definitions and limits</a> · <a href='tables/'>Tables</a> · <a href='data/'>Per-property data</a></p>",
-            "<p><b>Deepest</b>: deepest eligible placement (top fallback if needed). <b>All depth</b>: every eligible placement. <b>Top</b>: the design root. Source conclusions include replay where applicable.</p>",
+            "<p>Table 1 covers all source properties. Every later figure/table uses only properties with a complete below-top check: Tiny 17, Coral 259, PLENA 106 (or a stated subset of these).</p>",
+            "<p><b>Deepest</b>: deepest eligible below-top placement. <b>All depth</b>: eligible placements below top only. <b>Top</b>: the root check for those same properties. Replay and Top confirmations are reported separately from local check times.</p>",
             "<p>The overview merges local counterexamples and Top-confirmed violations into <b>Refuted</b>. See <a href='figures/09_refutation_confirmation.pdf'>confirmation breakdown</a> for the distinction; unresolved cases need further investigation. Manual effort was not measured.</p>",
-            "<p>Both Deepest and All depth include the completed Coral supplements. All depth reuses matching saved checks and checked Top confirmations; it was not rerun. <a href='data/all_depth_reuse.csv'>Reuse records</a> · <a href='data/historical_conclusions.csv'>Original counts</a>.</p>",
-            "<p>The PLENA Top arm is not run in this snapshot. The time distribution sums adopted checks at every All depth placement per property; Deepest and Top use one check. This is accumulated check time, not end-to-end latency.</p>"]
+            "<p>Both Deepest and All depth include the 16 below-top Coral extensions. All depth proof support excludes top-level proofs. <a href='data/paper_cohort.csv'>Included properties</a> · <a href='data/all_depth_scope.csv'>All depth proof support</a> · <a href='data/all_depth_reuse.csv'>Supplement reuse</a>.</p>",
+            "<p>The PLENA Top arm is not run in this snapshot. All depth time sums adopted below-top checks for each property; Deepest and Top use one check. This is accumulated check time, not end-to-end latency.</p>"]
     body += [f"<section><h2>{html.escape(name)}</h2><a href='figures/{name}.pdf'>Vector PDF</a><img src='figures/{name}.png' alt='{html.escape(name)}'></section>" for name in gallery]
     body.append("</html>")
     (out / "index.html").write_text("\n".join(body))

@@ -5,7 +5,7 @@ import json
 import math
 import sqlite3
 import statistics
-from collections import Counter
+from collections import Counter, defaultdict, deque
 from contextlib import closing
 
 
@@ -212,6 +212,67 @@ def updated_all_depth(reader, historical, current):
     return rows, reused
 
 
+def all_depth_below_top(reader, original, cohort, reused):
+    """Exclude root checks and their proof dependencies from the paper arm."""
+    original_by_key = {(r["design"], r["entry"]): r for r in original}
+    supplement_ces = {("coral-npu", r["source_entry"]): r for r in reused
+                      if r["raw_verdict"] == "refuted"}
+    rows, evidence = [], []
+    for record in reader.rows(RECOUNT, "SELECT design,path FROM qualifications WHERE arm='all-depth'"):
+        design = record["design"]
+        checked = reader.saved_json(record["path"])
+        root = checked["run"]["design_under_study"]
+        nodes = {n["proof_id"]: n for n in checked["proof_nodes"]}
+        candidates = {pid: n for pid, n in nodes.items()
+                      if n["instance"].startswith(root + ".") and n["d2"]["eligible"]}
+        pending, consumers = {}, defaultdict(list)
+        for pid, node in candidates.items():
+            dependencies = set(node["d2"]["support"])
+            require(dependencies <= nodes.keys(), f"Missing recorded proof support: {pid}")
+            pending[pid] = len(dependencies)
+            for dependency in dependencies:
+                consumers[dependency].append(pid)
+        ready = deque(pid for pid, count in pending.items() if count == 0)
+        accepted = set()
+        while ready:
+            pid = ready.popleft()
+            accepted.add(pid)
+            for consumer in consumers[pid]:
+                pending[consumer] -= 1
+                if pending[consumer] == 0:
+                    ready.append(consumer)
+        for prop in checked["properties"]:
+            key = (design, prop["entry"])
+            if key not in cohort:
+                continue
+            old = original_by_key[key]
+            source = next(a["source"] for a in prop["arms"] if a["arm_id"] == "all-depth")
+            landings = [l for l in source["landings"] if l["instance"].startswith(root + ".")]
+            proofs = [l for l in landings if "proof:" + l["attempt"] in accepted]
+            refutations = {l["result_ref"] for l in landings
+                           if l["outcome"] == "completed" and l["verdict"] == "refuted"}
+            supplement = supplement_ces.get(key)
+            if supplement:
+                require(supplement["instance"].startswith(root + "."), "Top-only supplement in local cohort")
+                refutations.add(supplement["reused_result"])
+            status = ("verified" if proofs else
+                      ("refuted" if old["status"] == "refuted" else "refuted-below")
+                      if refutations else "unknown")
+            require(status != "verified" or old["status"] == "verified",
+                    f"Removing Top unexpectedly created a source proof: {key}")
+            rows.append(dict(old, status=status, prior_with_top_status=old["status"],
+                             snapshot="below-top-only", scope_qualification=record["path"]))
+            evidence.append(dict(design=design, source_entry=prop["entry"],
+                                 prior_with_top_status=old["status"], status=status,
+                                 local_proofs=sum(l["verdict"] == "proved" for l in landings),
+                                 qualified_local_proofs=len(proofs), local_counterexamples=len(refutations),
+                                 accepted_proofs=";".join("proof:" + l["attempt"] for l in proofs),
+                                 supplement_result=supplement["reused_result"] if supplement else None,
+                                 qualification=record["path"]))
+    require({(r["design"], r["entry"]) for r in rows} == cohort, "Incomplete below-top All depth cohort")
+    return rows, evidence
+
+
 def comparisons(reader, current):
     pairs = reader.rows(RECOUNT, "SELECT * FROM local_direct ORDER BY design,source_entry")
     by_key = {(r["design"], r["source_entry"]): r for r in pairs}
@@ -268,6 +329,7 @@ def comparisons(reader, current):
 
 def timing_summary(pairs):
     cohort = [r for r in pairs if r["local_replay_source"] == r["direct_source"] == "verified"
+              and r["all_depth_source"] == "verified"
               and r["local_raw"] == r["direct_raw"] == "proved"]
     summaries = []
     for design in DESIGNS[:2]:
@@ -289,15 +351,15 @@ def timing_summary(pairs):
     return cohort, summaries
 
 
-def proof_distribution(reader, cohort):
-    """Sum one adopted check per evaluated placement for each source property."""
+def proof_distribution(reader, cohort, all_depth):
+    """Sum one adopted check per evaluated below-top placement of each property."""
     by_property = {(p["design"], p["source_entry"]): [] for p in cohort}
     components, seen = [], set()
     for row in reader.rows(RECOUNT, "SELECT data FROM raw WHERE arm='all-depth' "
                            "AND design IN ('tiny-tpu','coral-npu')"):
         raw = json.loads(row["data"])
         key = (raw["design"], raw["source_entry"])
-        if key not in by_property:
+        if key not in by_property or raw["depth"] <= 0:
             continue
         placement = (*key, raw["instance"])
         require(placement not in seen, f"Duplicate All depth placement: {placement}")
@@ -319,16 +381,11 @@ def proof_distribution(reader, cohort):
                          execution_modes=raw["execution_modes"])
         by_property[key].append(component)
         components.append(component)
-    properties = {}
-    for row in reader.rows(RECOUNT, "SELECT design,path FROM qualifications WHERE arm='all-depth' "
-                           "AND design IN ('tiny-tpu','coral-npu')"):
-        for prop in reader.saved_json(row["path"])["properties"]:
-            arm = next(a for a in prop["arms"] if a["arm_id"] == "all-depth")
-            properties[(row["design"], prop["entry"])] = (arm["source"], row["path"])
+    properties = {(row["design"], row["entry"]): row for row in all_depth}
     rows = []
     for pair in cohort:
         key = (pair["design"], pair["source_entry"])
-        source, qualification = properties[key]
+        source = properties[key]
         require(source["status"] == "verified", f"All depth has no source proof: {key}")
         checks = by_property[key]
         require(bool(checks), f"Missing All depth placements: {key}")
@@ -338,8 +395,8 @@ def proof_distribution(reader, cohort):
         row.update(all_depth_check_s=sum(c["check_s"] for c in checks),
                    all_depth_placements=len(checks),
                    all_depth_prior_trial_s=sum(c["prior_trial_s"] for c in checks),
-                   all_depth_qualification=qualification,
-                   all_depth_basis="sum of adopted checks at every evaluated placement")
+                   all_depth_qualification=source["qualification"],
+                   all_depth_basis="sum of adopted checks at every evaluated below-top placement")
         rows.append(row)
     return rows, sorted(components, key=lambda c: (c["design"], c["source_entry"], c["instance"]))
 
@@ -370,7 +427,7 @@ def plena_cases(reader, historical, current):
                  and old[("PLENA_full", "local", r["entry"])] == "refuted-below"}
     cases = reader.csv(f"{CAMPAIGN}/analysis-20261024/depth-cases.csv")
     require(recovered == {r["source_entry"] for r in cases}, "PLENA depth cases differ from source recount")
-    raw = reader.rows(RECOUNT, "SELECT * FROM raw WHERE design='PLENA_full' AND arm='all-depth'")
+    raw = reader.rows(RECOUNT, "SELECT * FROM raw WHERE design='PLENA_full' AND arm='all-depth' AND depth>0")
     cells = []
     for case in cases:
         selected = [r for r in raw if r["entry"] == case["source_entry"]]
@@ -387,8 +444,21 @@ def plena_cases(reader, historical, current):
     return cases, cells
 
 
-def ablation(reader):
-    rows = reader.rows(RECOUNT, "SELECT * FROM ablation ORDER BY design,cohort,full_raw,empty_raw")
+def ablation(reader, cohort):
+    pairs = [r for r in reader.json(f"{CAMPAIGN}/summary/ablation-pairs.json")
+             if r["eligibility"] == "ready" and (r["design"], r["source_entry"]) in cohort]
+    rows = []
+    for design in DESIGNS:
+        for name in ("all-first-pairs", "same-version-first-pairs"):
+            group = [r for r in pairs if r["design"] == design and
+                     (name == "all-first-pairs" or r["full"]["execution_commit"] == r["empty"]["execution_commit"])]
+            for r in group:
+                require(all(r[side]["which"] == "first" and r[side]["budget_s"] == 60
+                            for side in ("full", "empty")), "Changed ablation first-attempt protocol")
+            counts = Counter((r["full"]["verdict"], r["empty"]["verdict"]) for r in group)
+            rows.extend(dict(design=design, cohort=name, total_pairs=len(group),
+                             full_raw=full, empty_raw=empty, count=count)
+                        for (full, empty), count in sorted(counts.items()))
     summary = []
     for design in DESIGNS:
         group = [r for r in rows if r["design"] == design and r["cohort"] == "same-version-first-pairs"]
@@ -406,29 +476,39 @@ def ablation(reader):
 def load(root):
     reader = Reader(root)
     historical = reader.rows(RECOUNT, "SELECT * FROM source_results ORDER BY design,arm,entry")
-    current = reader.rows(CURRENT, "SELECT * FROM source_results ORDER BY design,arm,entry")
-    all_depth, reused = updated_all_depth(reader, historical, current)
-    records, counts = conclusions(current, all_depth)
+    all_current = reader.rows(CURRENT, "SELECT * FROM source_results ORDER BY design,arm,entry")
+    all_depth, reused = updated_all_depth(reader, historical, all_current)
     _, historical_counts = conclusions(
         [r for r in historical if r["arm"] in ("local-replay", "direct")],
         [dict(r, snapshot="historical") for r in historical if r["arm"] == "all-depth"])
     coverage, placements, propagation = generation(reader)
+    paper_cohort = [r for r in placements if r["side"] == "full" and r["depth"] > 0]
+    keys = {(r["design"], r["source_entry"]) for r in paper_cohort}
+    current = [r for r in all_current if (r["design"], r["entry"]) in keys]
+    reused = [r for r in reused if ("coral-npu", r["source_entry"]) in keys]
+    all_depth, scope = all_depth_below_top(reader, all_depth, keys, reused)
+    records, counts = conclusions(current, all_depth)
     for row in counts:
-        expected = next(r["properties"] for r in coverage
-                        if r["design"] == row["design"] and r["side"] == "full")
+        expected = next(r["propagated_below_top"] for r in propagation if r["design"] == row["design"])
         require(row["total"] == expected, f"Source denominator differs: {row}")
-    pairs, supplements = comparisons(reader, current)
+    pairs, supplements = comparisons(reader, all_current)
+    pairs = [r for r in pairs if (r["design"], r["source_entry"]) in keys]
+    supplements = [r for r in supplements if ("coral-npu", r["source_entry"]) in keys]
+    all_depth_status = {(r["design"], r["entry"]): r["status"] for r in all_depth}
+    for row in pairs:
+        require(row["local_depth"] > 0, "Top fallback in paper comparison")
+        row["all_depth_source"] = all_depth_status[(row["design"], row["source_entry"])]
     cohort, times = timing_summary(pairs)
-    distribution, depth_checks = proof_distribution(reader, cohort)
+    distribution, depth_checks = proof_distribution(reader, cohort, all_depth)
     depth, strata = depth_pairs(reader)
     cases, cells = plena_cases(reader, historical, current)
-    transitions, ablation_counts = ablation(reader)
+    transitions, ablation_counts = ablation(reader, keys)
     gaps = [r for r in pairs if r["direct_source"] in ("verified", "refuted")
             and r["local_replay_source"] not in ("verified", "refuted")]
     raw_gaps = [r for r in pairs if r["direct_raw"] in ("proved", "refuted")
                 and r["local_raw"] not in ("proved", "refuted")]
     data = dict(coverage=coverage, placements=placements, propagation=propagation,
-                source_rows=records, conclusions=counts,
+                paper_cohort=paper_cohort, all_depth_scope=scope, source_rows=records, conclusions=counts,
                 historical_conclusions=historical_counts, all_depth_reuse=reused,
                 pairs=pairs, supplements=supplements, proof_pairs=cohort, timing=times,
                 proof_distribution=distribution,

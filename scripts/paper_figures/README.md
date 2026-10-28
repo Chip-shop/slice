@@ -5,7 +5,10 @@
 已经完成的源性质检查，以及原始生成记录。PLENA Top 在这份快照中显示为未运行。
 
 图表统一使用 **Deepest / All depth / Top**：分别是最深可用落点、全部可用落点、
-设计顶层。Deepest 无法下沉时保留 top fallback；源结论仍包含 replay。
+设计顶层。这里 Deepest 和 All depth 的落点均严格在顶层以下，All depth 不含 Top。
+Table 1 之后，只比较可以生成完整局部检查的性质：Tiny 17、Coral 259、PLENA 106。
+Top 也只检查同一批性质，Deepest 不再计入 top fallback。时间图和消融采用明确注明
+的子集；源结论仍包含可用的 replay，顶层反例确认在单独的图中说明。
 原始记录的 `local-replay` / `all-depth` / `direct` 标识和数据字段保持不变。
 
 第一张表是 **Property propagation**：源性质数、成功下放的不同源性质数及比例、
@@ -43,6 +46,8 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 - `data/historical_conclusions.csv`：原始轮次计数；主图采用 `data/conclusions.csv` 的当前计数。
 - `data/proof_distribution.csv`：三条时间曲线的共同性质集合与各性质的检查时间总和。
 - `data/all_depth_timing_components.csv`：All depth 每个落点的采用时间与原始 Result 引用。
+- `data/paper_cohort.csv`：后续图表采用的 382 条可以局部检查的源性质。
+- `data/all_depth_scope.csv`：删除顶层检查和顶层 proof 依赖后的 All depth 统计依据。
 - `README.md`：统计口径和限制；`sources.txt`：所读输入的相对路径。
 
 按 Leiqi 2026-10-28 的要求，Ports only / Full 对比图及其汇总表不再进入论文
@@ -69,22 +74,23 @@ All depth 补测复用会读取对应的轻量 Job/Result 和已有源性质检�
 统计口径：
 
 - 源性质成立/反驳与局部引擎 verdict 分开；`bounded-clean` 不是 proof。
-- Coral 当前 Deepest 包含 replay 和补测，明确标出 5 条复用 Top 的根检查，以及
-  3 条实际 backend 补测复用 Top 进行根确认。All depth 也纳入这两批补测：逐项
-  检查其 Job 与原 All depth 任务只差预算和派生 ID，8 条决定性结果复用已有的
-  源性质检查和顶层确认。其余 21 条仍未决定。原始测量保留，未伪造新的运行或耗时。
-- Tiny 的 3 条局部 proved、源结论 unknown 保持原样，不在画图时修正 checker。
-- 散点耗时图只用 Deepest / Top 均已确认成立的同一批源性质，保留 top fallback。
-  时间分布图新增 All depth：对每条性质，把所有实际检查落点（包括根层）的
-  耗时相加，每个落点采用最终一轮检查时间；不选最快的位置，也不在找到 proof
-  后停止计数。未判定的落点同样计时。三条曲线共同包含 Tiny 14、Coral 224 条
+- Coral 当前局部结果纳入 16 条实际顶层以下补测：3 条 backend 反例使用已有 Top
+  结果单独确认，另 13 条仍未决定。5 条复用 Top 的根检查及其余 8 条根层补测
+  不属于可局部检查集合。All depth 仅复用匹配原任务的局部补测；没有新运行。
+- All depth 必须同时排除顶层 proof 的间接作用：按保存的 proof 依赖图移除顶层
+  节点及无法独立成立的消费者。Tiny 3 条依赖根层前提 proof 的源结论因此变为
+  unknown，与 Deepest 一致；原始局部 proved 和保存的引擎记录不改。
+- 散点耗时图和分布图只用三种方法都已确认成立的同一批、可局部检查的性质。
+  All depth 对每条性质，把所有实际顶层以下检查的耗时相加，每个落点采用最终
+  一轮检查时间；不选最快的位置，也不在找到 proof 后停止计数。顶层时间不计入。
+  未判定的落点同样计时。三条曲线共同包含 Tiny 11、Coral 223 条
   性质，这批性质的最终落点检查恰好均为 proved。Deepest / Top 仍各取单次检查。
   旧 60 秒调度重试单列，不加到主图；生成、qualification、replay 不在此时间轴。
   累加的是各检查耗时，不冒充并发墙钟延迟或完整流程时间。
   原始版本、预算、并发模式、重试时间均在逐条 CSV；主对比不是严格同配置实验。
 - 同预算层次数据采用同版本、同 60 秒/32 GiB 的成对样本；保留在支持材料中。
 - assume 消融改用 with/without assumptions 两条柱：同一性质、同一模块、同一运行
-  版本的首次 60 秒检查。Tiny/PLENA 不变；Coral 去掉 assume 后多一条 proved 和
+  版本的首次 60 秒局部检查，三个子集分别是 15/45/85 条。Tiny/PLENA 不变；Coral 去掉 assume 后多一条 proved 和
   一条 bounded-clean。本样本未体现 assume 提升证明数量，不外推为 assume 普遍无用。
 
 修改图形样式：`charts.py`。修改表头/脚注：`export.py`。
