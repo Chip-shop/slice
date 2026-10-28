@@ -12,15 +12,15 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.patches import Patch
 
-from .dataset import DESIGNS, LABELS, RAW_STATES, SOURCE_STATES
-from .export import ARM_LABELS, display
+from .dataset import DESIGNS, LABELS, RAW_STATES
+from .export import ARM_LABELS, OVERVIEW_STATES, display, overview_counts
 
 
 COLORS = {"verified": "#0072B2", "proved": "#0072B2", "refuted": "#D55E00",
           "refuted-below": "#E69F00", "bounded-clean": "#56B4E9", "unknown": "#B7BEC7",
           "not-run": "#F1F2F4", "reused": "#CC79A7"}
 NAMES = {"verified": "Verified", "proved": "Proved", "refuted": "Refuted",
-         "refuted-below": "Local CE only", "bounded-clean": "Bounded-clean",
+         "refuted-below": "Top unresolved", "bounded-clean": "Bounded-clean",
          "unknown": "Unknown", "not-run": "Not run"}
 
 
@@ -43,13 +43,14 @@ def page(title, note, ncols=1, size=(10, 4.3)):
 
 
 def outcome_plot(data):
-    fig, axes = page("Source-property conclusions", "Deepest includes replay, Coral supplements and disclosed Top-evidence reuse. All depth is the original arm. Local CE only does not confirm a source refutation.", 3, (11, 4.8))
+    fig, axes = page("Verification feedback overview", "Refuted includes Top-confirmed and Top-unresolved counterexamples; see the confirmation figure. Deepest includes replay and Coral supplements/Top reuse. All depth is the original arm.", 3, (11, 4.8))
     for ax, design in zip(axes, DESIGNS):
         rows = [r for r in data["conclusions"] if r["design"] == design]
         for y, row in enumerate(rows):
             left = 0
-            for state in SOURCE_STATES:
-                n = row[state]
+            counts = overview_counts(row)
+            for state in OVERVIEW_STATES:
+                n = counts[state]
                 if not n:
                     continue
                 width = 100 * n / row["total"]
@@ -70,7 +71,44 @@ def outcome_plot(data):
         ax.set_xlim(0, 100)
         ax.set_xlabel("Source properties (%)")
     fig.legend(handles=[Patch(facecolor=COLORS[s], label=NAMES[s], hatch="///" if s == "not-run" else None)
-                        for s in SOURCE_STATES], ncol=5, loc="lower center", bbox_to_anchor=(0.5, 0.11), frameon=False)
+                        for s in OVERVIEW_STATES], ncol=4, loc="lower center", bbox_to_anchor=(0.5, 0.11), frameon=False)
+    return fig
+
+
+def refutation_confirmation(data):
+    fig, axes = page("Confirmation of counterexample feedback", "Breakdown of the overview's Refuted category. Top-unresolved cases have local counterexamples whose feasibility at Top remains unknown. Manual investigation effort was not measured.", 3, (11, 4.8))
+    states = ("refuted", "refuted-below")
+    for ax, design in zip(axes, DESIGNS):
+        rows = [r for r in data["conclusions"] if r["design"] == design]
+        maximum = max(1, max(sum(r[s] for s in states) for r in rows))
+        for y, row in enumerate(rows):
+            left = 0
+            for state in states:
+                n = row[state]
+                if not n:
+                    continue
+                ax.barh(y, n, left=left, color=COLORS[state], height=0.58, edgecolor="white")
+                if n / maximum >= 0.07:
+                    ax.text(left + n / 2, y, str(n), ha="center", va="center",
+                            color="white" if state == "refuted" else "#202C3D", fontsize=9)
+                else:
+                    ax.annotate(str(n), xy=(left + n / 2, y - 0.29),
+                                xytext=(left + n / 2, y - 0.43),
+                                ha="center", va="bottom", fontsize=9, color="#202C3D",
+                                arrowprops={"arrowstyle": "-", "color": "#4B5563", "lw": 0.7})
+                left += n
+            if left == 0:
+                ax.text(0, y, "Not run" if row["not-run"] == row["total"] else "0",
+                        ha="left", va="center", color="#4B5563", fontsize=9)
+        ax.set_title(LABELS[design])
+        ax.set_yticks(range(len(rows)), [ARM_LABELS[r["arm"]] for r in rows])
+        ax.set_ylim(len(rows) - 0.5, -0.65)
+        ax.set_xlim(0, maximum * 1.08)
+        ax.xaxis.get_major_locator().set_params(integer=True)
+        ax.set_xlabel("Properties in Refuted category")
+    fig.legend(handles=[Patch(facecolor=COLORS["refuted"], label="Top confirmed"),
+                        Patch(facecolor=COLORS["refuted-below"], label="Top unresolved")],
+               ncol=2, loc="lower center", bbox_to_anchor=(0.5, 0.11), frameon=False)
     return fig
 
 
@@ -261,6 +299,7 @@ def render(data, tables, out, dpi=180):
         ("03_proof_time_pairs", time_scatter), ("04_proof_time_distribution", time_curve),
         ("05_matched_depth", matched_depth), ("06_plena_depth_cases", plena_depth),
         ("07_assumption_ablation", assume_ablation), ("08_coral_supplements", supplements),
+        ("09_refutation_confirmation", refutation_confirmation),
     ]
     gallery = []
     with PdfPages(out / "evaluation.pdf", metadata={"Title": "ConsFlow evaluation — October 27 snapshot"}) as pdf:
@@ -280,7 +319,8 @@ def render(data, tables, out, dpi=180):
             "<h1>ConsFlow evaluation — October 27 snapshot</h1>",
             "<p><a href='evaluation.pdf'>All figures (PDF)</a> · <a href='README.md'>Definitions and limits</a> · <a href='tables/'>Tables</a> · <a href='data/'>Per-property data</a></p>",
             "<p><b>Deepest</b>: deepest eligible placement (top fallback if needed). <b>All depth</b>: every eligible placement. <b>Top</b>: the design root. Source conclusions include replay where applicable.</p>",
-            "<p>The PLENA Top arm is not run in this snapshot. Source conclusions and local engine verdicts are distinct. Time plots show adopted individual checks, not end-to-end latency.</p>"]
+            "<p>The overview merges local counterexamples and Top-confirmed violations into <b>Refuted</b>. See <a href='figures/09_refutation_confirmation.pdf'>confirmation breakdown</a> for the distinction; unresolved cases need further investigation. Manual effort was not measured.</p>",
+            "<p>The PLENA Top arm is not run in this snapshot. Time plots show adopted individual checks, not end-to-end latency.</p>"]
     body += [f"<section><h2>{html.escape(name)}</h2><a href='figures/{name}.pdf'>Vector PDF</a><img src='figures/{name}.png' alt='{html.escape(name)}'></section>" for name in gallery]
     body.append("</html>")
     (out / "index.html").write_text("\n".join(body))

@@ -27,7 +27,7 @@ def main():
     sys.dont_write_bytecode = True
     os.environ["MPLCONFIGDIR"] = str(root / ".plot-cache")
     from paper_figures.dataset import load
-    from paper_figures.export import ARM_LABELS, export
+    from paper_figures.export import ARM_LABELS, OVERVIEW_STATES, export, overview_counts
     try:
         from paper_figures.charts import render
     except ImportError as error:
@@ -42,9 +42,10 @@ def main():
     print(f"Saved {len(figures)} PDF/PNG figures (including table previews), {len(tables)} summary tables.")
     print(f"Gallery: {out / 'index.html'}")
     print(f"Combined PDF: {out / 'evaluation.pdf'}")
-    print("Current source conclusions: verified / refuted / local CE only / unknown / not run")
+    print("Verification feedback: verified / refuted (Top confirmed + local CE) / unknown / not run")
     for row in data["conclusions"]:
-        counts = " / ".join(str(row[s]) for s in ("verified", "refuted", "refuted-below", "unknown", "not-run"))
+        overview = overview_counts(row)
+        counts = " / ".join(str(overview[s]) for s in OVERVIEW_STATES)
         print(f"  {row['design']:12} {ARM_LABELS[row['arm']]:12} {counts}")
     print("Read saved results only; no verification task was started.")
 

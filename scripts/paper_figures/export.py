@@ -2,10 +2,18 @@
 
 import csv
 
-from .dataset import DESIGNS, LABELS, RAW_STATES, SOURCE_STATES
+from .dataset import DESIGNS, LABELS, RAW_STATES
 
 
 ARM_LABELS = {"local-replay": "Deepest", "all-depth": "All depth", "direct": "Top"}
+OVERVIEW_STATES = ("verified", "refuted", "unknown", "not-run")
+
+
+def overview_counts(row):
+    """Combine counterexample feedback without changing source-level records."""
+    return {"verified": row["verified"],
+            "refuted": row["refuted"] + row["refuted-below"],
+            "unknown": row["unknown"], "not-run": row["not-run"]}
 
 
 NOTES = """# ConsFlow evaluation snapshot — 2026-10-27
@@ -27,10 +35,21 @@ respectively; columns prefixed `local_` and `direct_` refer to Deepest and Top.
 
 ## Reading the results
 
-- `verified` and `refuted` are conclusions about the original source property.
+- The overview figure and `tables/source_outcomes.*` use **Refuted** for the
+  combined counterexample feedback: Top-confirmed violations plus local
+  counterexamples whose feasibility at Top remains unresolved. This column
+  is not a count of confirmed whole-design bugs. Its two parts are shown in
+  [the confirmation figure](figures/09_refutation_confirmation.pdf) and
+  `tables/refutation_confirmation.*`.
+- Cases resolved by a qualified higher-level proof remain Verified. This
+  presentation change only merges `refuted` and `refuted-below`; it does not
+  reclassify any proofs or unknowns.
+- In the retained data, `verified` and `refuted` are source-level conclusions.
   `refuted-below` means a local counterexample without a confirmed source
   refutation. `unknown` is the remaining undecided source category, including
   bounded-clean checks and proofs whose use conditions are not satisfied.
+- Top-unresolved counterexamples remain open for further investigation. No
+  engineer time or manual investigation effort was measured in this campaign.
 - Current Deepest includes replay and both Coral resource supplements. Five identical
   root Jobs reuse Top Results; three backend extensions use their existing
   Top Results for root confirmation. This is not eight independent new
@@ -136,11 +155,18 @@ def summary_tables(data):
         ["Design", "Source P", "Source A", "Ports below", "Full below", "Top only", "Full gen. (s)"], rows,
         "Each design also has one reset contract. Coverage counts source properties, not output copies. Generation measured Oct. 11.")
 
-    rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]], r["total"]] + [r[s] for s in SOURCE_STATES]
+    rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]], r["total"]] +
+            [overview_counts(r)[s] for s in OVERVIEW_STATES] for r in data["conclusions"]]
+    add("source_outcomes", "Verification feedback overview",
+        ["Design", "Evidence", "Total", "Verified", "Refuted", "Unknown", "Not run"], rows,
+        "Refuted combines Top-confirmed violations and local CEs awaiting Top confirmation; see the confirmation breakdown. Deepest includes replay and Coral supplements/Top reuse. All depth is the original arm.")
+
+    rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]],
+             r["refuted"] + r["refuted-below"], r["refuted"], r["refuted-below"], r["not-run"]]
             for r in data["conclusions"]]
-    add("source_outcomes", "Current source-property conclusions",
-        ["Design", "Evidence", "Total", "Verified", "Refuted", "Local CE only", "Unknown", "Not run"], rows,
-        "Deepest includes replay; Coral also includes supplements and disclosed Top-evidence reuse. All depth is the original arm. Local CE only is refuted-below.")
+    add("refutation_confirmation", "Confirmation of counterexample feedback",
+        ["Design", "Evidence", "Refuted total", "Top confirmed", "Top unresolved", "Not run"], rows,
+        "Refuted total is the overview's combined category. Top unresolved means a local CE with no confirmed source refutation or qualifying source proof. It does not mean the CE is spurious. Manual investigation effort was not measured.")
 
     rows = [[LABELS[r["design"]], r["paired_source_proofs"], r["root_fallbacks"],
              r["local_sum_s"], r["direct_sum_s"],

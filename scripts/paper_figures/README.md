@@ -8,6 +8,11 @@
 设计顶层。Deepest 无法下沉时保留 top fallback；源结论仍包含 replay。
 原始记录的 `local-replay` / `all-depth` / `direct` 标识和数据字段保持不变。
 
+主图和主表将局部反例与顶层已确认的反驳合并到 **Refuted**，表示反例反馈，
+不表示这些都是整设计已确认的 bug。`09_refutation_confirmation` 和对应表格
+另列 Top confirmed / Top unresolved。未确认的反例留待后续调查；本轮没有测量
+人工调查时间。该合并不更改已经成立的性质、unknown 或底层保存的判定。
+
 仓库根目录直接执行（本机环境已安装）：
 
 ```bash
@@ -25,8 +30,8 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 
 - `index.html`：浏览全部图表。
 - `evaluation.pdf`：合并的图表 PDF。
-- `figures/`：8 张实验图及 6 张表格预览，每张都有矢量 PDF 和 PNG。
-- `tables/`：6 张汇总表，每张都有 CSV、Markdown、LaTeX。
+- `figures/`：9 张实验图及 7 张表格预览，每张都有矢量 PDF 和 PNG。
+- `tables/`：7 张汇总表，每张都有 CSV、Markdown、LaTeX。
 - `data/`：逐性质比较、两批补测、同预算分层、PLENA 七例、消融等 CSV。
 - `README.md`：统计口径和限制；`sources.txt`：所读输入的相对路径。
 
