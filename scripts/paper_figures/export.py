@@ -298,7 +298,7 @@ def export(data, out):
         notes = notes.replace("and PLENA Top remains not run.",
                               "and PLENA Top has finished." if top_done else "and PLENA Top is still in progress.")
         notes = notes.replace("PLENA has no completed Top arm and is not included in this timing comparison.",
-                              "PLENA's current update covers result counts and counterexample confirmation. Its timing curves have not yet been refreshed from the completed campaign."
+                              "PLENA now contributes its final source-matched measurements to the timing curves."
                               if top_done else
                               "PLENA's current update covers result counts and counterexample confirmation. Its timing curves will be added after the Top campaign finishes.")
         notes = notes.replace("Top-unresolved", "Unconfirmed").replace("Top unresolved", "Unconfirmed")
@@ -313,7 +313,17 @@ def export(data, out):
                   "confirmation of the same source. The unlimited single-case probe is excluded.\n\n"
                   "`data/plena_refresh.csv` records the update time and queue counts; "
                   "`data/plena_refresh_checks.csv` lists the new check results and their original paths. "
-                  "PLENA timing figures and the historical first-60-second ablation are not updated by this temporary count refresh.\n")
+                  "The final PLENA timing figures adopt refreshed checks where available and retain unaffected checks. "
+                  "The first-60-second ablation remains a separate historical measurement.\n")
+        if top_done:
+            notes = notes.replace("same 11 Tiny and 223 Coral properties", "same 11 Tiny, 223 Coral and 17 PLENA properties")
+            notes = notes.replace("same 2 Tiny and 21 Coral properties", "same 2 Tiny, 21 Coral and 80 PLENA properties")
+            notes += ("\nPLENA has 24 source proofs, but only 17 have a proof at the deepest placement itself. "
+                      "The seven deeper-counterexample/intermediate-proof cases remain in the source outcomes "
+                      "and depth-case figure, and are excluded from the single-Deepest-proof timing comparison. "
+                      "For the PLENA first-counterexample plot, the original All depth placement order is retained "
+                      "and each check uses its final adopted measurement; all 80 common CEs occur at the first "
+                      "placement. This does not measure the wall time of a mixed historical campaign.\n")
         if data.get("plena_confirmation_gaps"):
             notes += (f"\n{len(data['plena_confirmation_gaps'])} completed Top counterexamples still lack a successful "
                       "source-correspondence check. These remain counterexample feedback "

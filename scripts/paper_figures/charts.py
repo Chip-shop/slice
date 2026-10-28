@@ -113,8 +113,9 @@ def refutation_confirmation(data):
 
 
 def time_scatter(data):
-    fig, axes = page("Deepest and Top check times for locally checkable properties", "Only locally checkable properties proved by all three approaches. Single adopted checks, excluding generation, replay, qualification and earlier trials. Default cap: 1 h / 192 GiB per check; completed lower-budget checks are included.", 2, (10, 5.1))
-    for ax, design, summary in zip(axes, DESIGNS[:2], data["timing"]):
+    designs = [d for d in DESIGNS if any(r["design"] == d for r in data["timing"])]
+    fig, axes = page("Deepest and Top check times for locally checkable properties", "Only locally checkable properties proved by all three approaches. Single adopted checks, excluding generation, replay, qualification and earlier trials. Default cap: 1 h / 192 GiB per check; completed lower-budget checks are included.", len(designs), (12, 5.1))
+    for ax, design, summary in zip(axes, designs, data["timing"]):
         rows = [r for r in data["proof_pairs"] if r["design"] == design]
         ax.scatter([r["direct_check_s"] for r in rows], [r["local_check_s"] for r in rows],
                    marker="o", c="#0072B2", alpha=0.65, s=28, label=f"Properties (n={len(rows)})",
@@ -131,8 +132,9 @@ def time_scatter(data):
 
 
 def time_curve(data):
-    fig, axes = page("Total proof-check time per locally checkable property", "Same properties on all three curves. All depth sums checks below top only; Deepest and Top each use one check. Earlier retries and generation/replay are excluded. Default cap: 1 h / 192 GiB per check, including completed lower-budget checks.", 2, (10, 4.7))
-    for ax, design in zip(axes, DESIGNS[:2]):
+    designs = [d for d in DESIGNS if any(r["design"] == d for r in data["proof_distribution"])]
+    fig, axes = page("Total proof-check time per locally checkable property", "Same properties on all three curves. All depth sums checks below top only; Deepest and Top each use one check. Earlier retries and generation/replay are excluded. Default cap: 1 h / 192 GiB per check, including completed lower-budget checks.", len(designs), (12, 4.7))
+    for ax, design in zip(axes, designs):
         rows = [r for r in data["proof_distribution"] if r["design"] == design]
         for key, label, color, style in (
                 ("local_check_s", "Deepest", "#0072B2", "-"),
@@ -152,8 +154,9 @@ def time_curve(data):
 
 
 def first_refutation_curve(data):
-    fig, axes = page("First refutation time per property", "ConsFlow: below-top checks up to the first local counterexample. Top: direct root check. Same properties refuted by both. Generation, earlier trials and replay/confirmation are excluded. Default cap: 1 h / 192 GiB per check.", 2, (10, 4.7))
-    for ax, design in zip(axes, DESIGNS[:2]):
+    designs = [d for d in DESIGNS if any(r["design"] == d for r in data["first_refutation_distribution"])]
+    fig, axes = page("First refutation time per property", "ConsFlow: below-top checks up to the first local counterexample. Top: direct root check. Same properties refuted by both. Generation, earlier trials and replay/confirmation are excluded. PLENA preserves original placement order with final adopted check costs; this is not campaign wall time.", len(designs), (12, 4.7))
+    for ax, design in zip(axes, designs):
         rows = [r for r in data["first_refutation_distribution"] if r["design"] == design]
         all_times = [r[f"{side}_first_refute_s"] for r in rows for side in ("consflow", "top")]
         lo, hi = min(all_times) * 0.9, max(all_times) * 1.08
@@ -295,8 +298,10 @@ def render(data, tables, out, dpi=180):
             "<p><b>Deepest</b>: deepest eligible below-top placement. <b>All depth</b>: eligible placements below top only. <b>Top</b>: the root check for those same properties. Replay and Top confirmations are reported separately from local check times.</p>",
             "<p>The overview merges local counterexamples and Top-confirmed violations into <b>Refuted</b>. See <a href='figures/09_refutation_confirmation.pdf'>confirmation breakdown</a> for the distinction; unresolved cases need further investigation. Manual effort was not measured.</p>",
             "<p>All completed checks are included in the final results. All depth proof support excludes top-level proofs. <a href='data/paper_cohort.csv'>Included properties</a> · <a href='data/all_depth_scope.csv'>All depth proof support</a> · <a href='data/all_depth_reuse.csv'>Reused checks</a>.</p>",
-            "<p>" + html.escape(snapshot_note(data)) + " PLENA timing curves await the completed Top campaign. All depth proof time sums adopted below-top checks for each property; Deepest and Top use one check. These are check times, excluding earlier trials and replay/confirmation, not end-to-end latency.</p>",
-            "<p>The first-refutation figure compares <b>ConsFlow vs. Top</b> on the same 2 Tiny and 21 Coral properties. ConsFlow accumulates below-top checks in recorded order up to its first local counterexample, using the saved All depth sequence and three matched Coral supplements. Two additional Coral local CEs with unresolved Top checks are outside this paired time comparison. Generation, earlier trials and replay/Top confirmation are excluded.</p>"]
+            "<p>" + html.escape(snapshot_note(data)) + " Timing curves include completed source-matched measurements. All depth proof time sums adopted below-top checks for each property; Deepest and Top use one check. These are check times, excluding earlier trials and replay/confirmation, not end-to-end latency.</p>",
+            "<p>The first-refutation figure compares <b>ConsFlow vs. Top</b> on the same common-refuted properties: "
+            + html.escape(", ".join(f"{LABELS[r['design']]} {r['common_refuted_properties']}" for r in data["refutation_timing"]))
+            + ". ConsFlow accumulates below-top checks in recorded placement order up to its first local counterexample, using final adopted check costs and three matched Coral supplements. Two additional Coral local CEs with unresolved Top checks are outside this paired time comparison. Generation, earlier trials and replay/Top confirmation are excluded.</p>"]
     body += [f"<section><h2>{html.escape(name)}</h2><a href='figures/{name}.pdf'>Vector PDF</a><img src='figures/{name}.png' alt='{html.escape(name)}'></section>" for name in gallery]
     body.append("</html>")
     (out / "index.html").write_text("\n".join(body))

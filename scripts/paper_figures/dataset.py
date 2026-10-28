@@ -338,9 +338,10 @@ def timing_summary(pairs):
               and r["all_depth_source"] == "verified"
               and r["local_raw"] == r["direct_raw"] == "proved"]
     summaries = []
-    for design in DESIGNS[:2]:
+    for design in DESIGNS:
         rows = [r for r in cohort if r["design"] == design]
-        require(bool(rows), f"No common source proofs for {design}")
+        if not rows:
+            continue
         local = [r["local_check_s"] for r in rows]
         direct = [r["direct_check_s"] for r in rows]
         require(all(t and t > 0 for t in local + direct), "Missing or zero check time")
@@ -698,5 +699,7 @@ def load(root):
                 ablation=transitions, ablation_summary=ablation_counts,
                 direct_only_sources=gaps, direct_only_raw=raw_gaps)
     apply_plena_refresh(reader, data)
+    from .plena_timing import apply as apply_plena_timing
+    apply_plena_timing(reader, data)
     data["sources"] = sorted(reader.sources)
     return data

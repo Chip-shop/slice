@@ -16,11 +16,11 @@ experiment/plot-env/bin/python scripts/plot_evaluation.py
 `experiment/plena-refresh-20261028/paper-current.txt` 指向的结果。
 Deepest 只替换其原有检查/replay 位置的相同 Job；不加入其他新 All depth 落点。
 All depth 的证明输入严格不含 Top，Top 反例只用于单独确认同一源性质。
-这次临时更新覆盖结果数量及确认表，PLENA 时间曲线等待 Top 完成后统一整理。
+Top 已全部完成；最终更新同时覆盖数量、确认、耗时曲线和七例深度图。
 `data/plena_confirmation_gaps.csv` 明确记录检查器尚未确认的 Top 反例，
 不把求解器给出的反例直接冒充原始源性质已确认的违背。
 
-层次对比使用 **Deepest / All depth / Top**：分别是最深可用落点、全部可用落点、
+层次对比使用 **Deepest / All depth / Top**：分别是最深可用落点、所测各深度落点、
 设计顶层。这里 Deepest 和 All depth 的落点均严格在顶层以下，All depth 不含 Top。
 Table 1 之后，只比较可以生成完整局部检查的性质：Tiny 17、Coral 259、PLENA 106。
 Top 也只检查同一批性质，Deepest 不再计入 top fallback。时间图和消融采用明确注明
@@ -31,7 +31,7 @@ Top 也只检查同一批性质，Deepest 不再计入 top fallback。时间图�
 默认资源上限为 **每次检查 1 小时／192 GiB**。较低预算下已经得到的 proof 或
 反例直接纳入最终结果，耗时保留实测值；早期短预算尝试和后续补跑不再单独画成
 论文对比。原始数据保留各次实际预算，未判定记录仍对应实际截止时间。assume
-消融图单独注明采用首次 60 秒检查；PLENA Top 尚未完成。
+消融图单独注明采用首次 60 秒检查，不与最终一小时预算结果混为同一批测量。
 
 第一张表是 **Property propagation**：源性质数、成功下放的不同源性质数及比例、
 生成的局部性质副本数、仅留在顶层的源性质数。副本按（源性质，模块实例）去重，
@@ -116,19 +116,22 @@ All depth 补测复用会读取对应的轻量 Job/Result 和已有源性质检�
 - 散点耗时图和 proof 分布图只用三种方法都已确认成立的同一批、可局部检查的性质。
   All depth 对每条性质，把所有实际顶层以下检查的耗时相加，每个落点采用最终
   一轮检查时间；不选最快的位置，也不在找到 proof 后停止计数。顶层时间不计入。
-  未判定的落点同样计时。三条曲线共同包含 Tiny 11、Coral 223 条
+  未判定的落点同样计时。三条曲线共同包含 Tiny 11、Coral 223、PLENA 17 条
   性质，这批性质的最终落点检查恰好均为 proved。Deepest / Top 仍各取单次检查。
   旧 60 秒调度重试单列，不加到主图；生成、qualification、replay 不在此时间轴。
   累加的是各检查耗时，不冒充并发墙钟延迟或完整流程时间。
   原始版本、预算、并发模式、重试时间均在逐条 CSV；主对比不是严格同配置实验。
 - 首次反例时间图比较 **ConsFlow / Top**，采用双方都已反驳的同一批性质
-  （Tiny 2、Coral 21）。ConsFlow 计首次局部反例的检查时间，不加生成或
+  （Tiny 2、Coral 21、PLENA 80）。ConsFlow 计首次局部反例的检查时间，不加生成或
   replay/顶层确认。统一采用已保存的 All depth 检查序列，按检查起始时间排序，
   累计到首次反例为止；这批性质恰好全部在第一个、也是最深的落点得到反例。
   不是在 Deepest / All depth 两次运行中择快，也不把后续所有检查时间相加。
   每个落点仍采用最终一轮；旧 60/600 秒资源不足的尝试单列、不加进主图。
   三条 Coral backend 补测复用于 All depth，不是独立重复测量。Coral 另外两条
-  顶层未确认的局部反例和尚无 Top 的 PLENA 不进入这个共同反驳子集。
+  顶层未确认的局部反例不进入这个共同反驳子集。PLENA 保留原 All depth 落点顺序，
+  用重测后的采用时间替换对应旧检查成本；80 条均在首个位置出现反例。
+  PLENA 的另外 7 条源证明由中间层排除深层反例得到，不加入单次最深层 proof 的时间子集。
+  七例深度图中的浅层格子也采用最终重测结果，不再显示已被替换的旧 Unknown。
 - 同预算层次数据采用同版本、同 60 秒/32 GiB 的成对样本；保留在支持材料中。
 - assume 消融改用 with/without assumptions 两条柱：同一性质、同一模块、同一运行
   版本的首次 60 秒局部检查，三个子集分别是 15/45/85 条。Tiny/PLENA 不变；Coral 去掉 assume 后多一条 proved 和
