@@ -213,6 +213,30 @@ def updated_all_depth(reader, historical, current):
     return rows, reused
 
 
+def accepted_below_top(checked):
+    root = checked["run"]["design_under_study"]
+    nodes = {n["proof_id"]: n for n in checked["proof_nodes"]}
+    candidates = {pid: n for pid, n in nodes.items()
+                  if n["instance"].startswith(root + ".") and n["d2"]["eligible"]}
+    pending, consumers = {}, defaultdict(list)
+    for pid, node in candidates.items():
+        dependencies = set(node["d2"]["support"])
+        require(dependencies <= nodes.keys(), f"Missing recorded proof support: {pid}")
+        pending[pid] = len(dependencies)
+        for dependency in dependencies:
+            consumers[dependency].append(pid)
+    ready = deque(pid for pid, count in pending.items() if count == 0)
+    accepted = set()
+    while ready:
+        pid = ready.popleft()
+        accepted.add(pid)
+        for consumer in consumers[pid]:
+            pending[consumer] -= 1
+            if pending[consumer] == 0:
+                ready.append(consumer)
+    return root, accepted
+
+
 def all_depth_below_top(reader, original, cohort, reused):
     """Exclude root checks and their proof dependencies from the paper arm."""
     original_by_key = {(r["design"], r["entry"]): r for r in original}
@@ -222,26 +246,7 @@ def all_depth_below_top(reader, original, cohort, reused):
     for record in reader.rows(RECOUNT, "SELECT design,path FROM qualifications WHERE arm='all-depth'"):
         design = record["design"]
         checked = reader.saved_json(record["path"])
-        root = checked["run"]["design_under_study"]
-        nodes = {n["proof_id"]: n for n in checked["proof_nodes"]}
-        candidates = {pid: n for pid, n in nodes.items()
-                      if n["instance"].startswith(root + ".") and n["d2"]["eligible"]}
-        pending, consumers = {}, defaultdict(list)
-        for pid, node in candidates.items():
-            dependencies = set(node["d2"]["support"])
-            require(dependencies <= nodes.keys(), f"Missing recorded proof support: {pid}")
-            pending[pid] = len(dependencies)
-            for dependency in dependencies:
-                consumers[dependency].append(pid)
-        ready = deque(pid for pid, count in pending.items() if count == 0)
-        accepted = set()
-        while ready:
-            pid = ready.popleft()
-            accepted.add(pid)
-            for consumer in consumers[pid]:
-                pending[consumer] -= 1
-                if pending[consumer] == 0:
-                    ready.append(consumer)
+        root, accepted = accepted_below_top(checked)
         for prop in checked["properties"]:
             key = (design, prop["entry"])
             if key not in cohort:
@@ -576,6 +581,76 @@ def ablation(reader, cohort):
     return rows, summary
 
 
+def apply_plena_refresh(reader, data):
+    """Update counts from an explicitly published, qualified PLENA snapshot."""
+    marker = "plena-refresh-20261028/paper-current.txt"
+    if not (reader.root / marker).is_file():
+        return
+    database = reader.path(marker).read_text().strip()
+    refreshed = reader.rows(database, "SELECT * FROM source_results ORDER BY arm,entry")
+    cohort = {r["source_entry"] for r in data["paper_cohort"] if r["design"] == "PLENA_full"}
+    require(len(refreshed) == 3 * len(cohort), "Incomplete PLENA table snapshot")
+    pending = {r["source_entry"] for r in reader.rows(database, """
+        SELECT m.source_entry FROM members m JOIN jobs j USING(job_id)
+        WHERE m.arm='direct' AND j.status IN ('pending','running')""")}
+    require(pending == {r["entry"] for r in refreshed if r["arm"] == "direct" and r["status"] == "not-run"},
+            "PLENA pending count differs from the saved queue")
+    for arm in ("local-replay", "all-depth", "direct"):
+        rows = [r for r in refreshed if r["arm"] == arm]
+        require({r["entry"] for r in rows} == cohort, f"PLENA {arm} cohort changed")
+        for row in rows:
+            checked = reader.saved_json(row["qualification"])
+            if arm == "direct" and row["status"] == "not-run":
+                continue
+            source = next(p["arms"][0]["source"] for p in checked["properties"] if p["entry"] == row["entry"])
+            expected = source["status"]
+            if row["root_confirmation"]:
+                root_check = reader.saved_json(row["root_confirmation"])
+                root_source = next(p["arms"][0]["source"] for p in root_check["properties"] if p["entry"] == row["entry"])
+                require(expected == "refuted-below" and root_source["status"] == "refuted",
+                        f"Missing qualified PLENA root confirmation: {row['entry']}")
+                expected = "refuted"
+            require(row["status"] == expected,
+                    f"PLENA source conclusion differs from its saved check: {row['entry']}")
+    scope = [r for r in data["all_depth_scope"] if r["design"] != "PLENA_full"]
+    for row in (r for r in refreshed if r["arm"] == "all-depth"):
+        checked = reader.saved_json(row["qualification"])
+        root, accepted = accepted_below_top(checked)
+        source = next(p["arms"][0]["source"] for p in checked["properties"] if p["entry"] == row["entry"])
+        landings = source["landings"]
+        require(all(l["instance"].startswith(root + ".") for l in landings), "Top check entered refreshed All depth")
+        proofs = ["proof:" + l["attempt"] for l in landings if "proof:" + l["attempt"] in accepted]
+        require(bool(proofs) == (row["status"] == "verified"), "Refreshed All depth proof support differs")
+        scope.append(dict(design="PLENA_full", source_entry=row["entry"],
+                          prior_with_top_status=None, status=row["status"],
+                          local_proofs=sum(l["verdict"] == "proved" for l in landings),
+                          qualified_local_proofs=len(proofs),
+                          local_counterexamples=sum(l["verdict"] == "refuted" for l in landings),
+                          accepted_proofs=";".join(proofs), supplement_result=None,
+                          qualification=row["qualification"]))
+    data["all_depth_scope"] = scope
+    old = {(r["arm"], r["entry"]): r for r in data["source_rows"] if r["design"] == "PLENA_full"}
+    refreshed = [dict(old[(r["arm"], r["entry"])], **r,
+                      prior_status=old[(r["arm"], r["entry"])]["status"], snapshot="plena-refresh")
+                 for r in refreshed]
+    combined = [r for r in data["source_rows"] if r["design"] != "PLENA_full"] + refreshed
+    data["source_rows"], data["conclusions"] = conclusions(
+        [r for r in combined if r["arm"] != "all-depth"],
+        [r for r in combined if r["arm"] == "all-depth"])
+    data["plena_refresh"] = reader.rows(database, """
+        SELECT (SELECT value FROM metadata WHERE key='snapshot_at') snapshot_at,
+          count(*) total_jobs,sum(status='completed') completed_jobs,
+          sum(status='running') running_jobs,sum(status='pending') pending_jobs,
+          (SELECT count(*) FROM members m JOIN jobs j USING(job_id)
+           WHERE m.arm='direct' AND j.status='completed') top_completed
+        FROM jobs""")
+    data["plena_refresh_checks"] = reader.rows(database, """
+        SELECT m.arm,m.source_entry,m.instance,j.status,j.outcome,j.verdict,
+          j.elapsed_s,j.peak_rss_kb,j.result_path,j.job_path
+        FROM members m JOIN jobs j USING(job_id) ORDER BY m.priority,m.source_entry,m.instance""")
+    data["plena_confirmation_gaps"] = reader.rows(database, "SELECT * FROM confirmation_gaps ORDER BY entry")
+
+
 def load(root):
     reader = Reader(root)
     historical = reader.rows(RECOUNT, "SELECT * FROM source_results ORDER BY design,arm,entry")
@@ -622,5 +697,6 @@ def load(root):
                 depth_pairs=depth, depth_strata=strata, plena_cases=cases, plena_cells=cells,
                 ablation=transitions, ablation_summary=ablation_counts,
                 direct_only_sources=gaps, direct_only_raw=raw_gaps)
+    apply_plena_refresh(reader, data)
     data["sources"] = sorted(reader.sources)
     return data

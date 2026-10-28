@@ -13,15 +13,15 @@ from matplotlib.patches import Patch
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 
 from .dataset import DESIGNS, LABELS, RAW_STATES
-from .export import ARM_LABELS, OVERVIEW_STATES, display, overview_counts
+from .export import ARM_LABELS, OVERVIEW_STATES, display, overview_counts, snapshot_note
 
 
 COLORS = {"verified": "#0072B2", "proved": "#0072B2", "refuted": "#D55E00",
           "refuted-below": "#E69F00", "bounded-clean": "#56B4E9", "unknown": "#B7BEC7",
           "not-run": "#F1F2F4"}
 NAMES = {"verified": "Verified", "proved": "Proved", "refuted": "Refuted",
-         "refuted-below": "Top unresolved", "bounded-clean": "Bounded-clean",
-         "unknown": "Unknown", "not-run": "Not run"}
+          "refuted-below": "Unconfirmed", "bounded-clean": "Bounded-clean",
+          "unknown": "Unknown", "not-run": "Pending"}
 
 
 def setup():
@@ -43,7 +43,7 @@ def page(title, note, ncols=1, size=(10, 4.3)):
 
 
 def outcome_plot(data):
-    fig, axes = page("Verification feedback for locally checkable properties", "Same locally checkable properties in every row. All depth excludes top-level checks and proofs that depend on them. Refuted includes local counterexamples; Top confirmation is shown separately. Completed local Coral supplements are included.", 3, (11, 4.8))
+    fig, axes = page("Verification feedback for locally checkable properties", "All depth excludes Top and its proof support. Refuted includes local counterexamples; Top confirmation is separate. " + snapshot_note(data), 3, (11, 4.8))
     for ax, design in zip(axes, DESIGNS):
         rows = [r for r in data["conclusions"] if r["design"] == design]
         for y, row in enumerate(rows):
@@ -76,7 +76,7 @@ def outcome_plot(data):
 
 
 def refutation_confirmation(data):
-    fig, axes = page("Confirmation of counterexample feedback", "Breakdown of the overview's Refuted category. Top-unresolved cases have local counterexamples whose feasibility at Top remains unknown. Manual investigation effort was not measured.", 3, (11, 4.8))
+    fig, axes = page("Confirmation of counterexample feedback", "Breakdown of Refuted feedback. Unconfirmed includes local counterexamples awaiting Top checks and Top counterexamples awaiting source-correspondence checks. Manual investigation effort was not measured.", 3, (11, 4.8))
     states = ("refuted", "refuted-below")
     for ax, design in zip(axes, DESIGNS):
         rows = [r for r in data["conclusions"] if r["design"] == design]
@@ -98,7 +98,7 @@ def refutation_confirmation(data):
                                 arrowprops={"arrowstyle": "-", "color": "#4B5563", "lw": 0.7})
                 left += n
             if left == 0:
-                ax.text(0, y, "Not run" if row["not-run"] == row["total"] else "0",
+                ax.text(0, y, "Pending" if row["not-run"] == row["total"] else "0",
                         ha="left", va="center", color="#4B5563", fontsize=9)
         ax.set_title(LABELS[design])
         ax.set_yticks(range(len(rows)), [ARM_LABELS[r["arm"]] for r in rows])
@@ -107,7 +107,7 @@ def refutation_confirmation(data):
         ax.xaxis.get_major_locator().set_params(integer=True)
         ax.set_xlabel("Properties in Refuted category")
     fig.legend(handles=[Patch(facecolor=COLORS["refuted"], label="Top confirmed"),
-                        Patch(facecolor=COLORS["refuted-below"], label="Top unresolved")],
+                        Patch(facecolor=COLORS["refuted-below"], label="Unconfirmed")],
                ncol=2, loc="lower center", bbox_to_anchor=(0.5, 0.11), frameon=False)
     return fig
 
@@ -271,7 +271,7 @@ def render(data, tables, out, dpi=180):
         ("06_plena_depth_cases", plena_depth),
     ]
     gallery = []
-    with PdfPages(out / "evaluation.pdf", metadata={"Title": "ConsFlow evaluation — October 27 snapshot"}) as pdf:
+    with PdfPages(out / "evaluation.pdf", metadata={"Title": "ConsFlow evaluation"}) as pdf:
         def save(name, fig):
             fig.savefig(directory / f"{name}.pdf", bbox_inches="tight")
             fig.savefig(directory / f"{name}.png", dpi=dpi, bbox_inches="tight")
@@ -288,14 +288,14 @@ def render(data, tables, out, dpi=180):
                 save("table_" + table["name"], table_figure(table))
     body = ["<!doctype html><html lang='en'><meta charset='utf-8'><title>ConsFlow evaluation</title>",
             "<style>body{max-width:1100px;margin:2em auto;font:16px sans-serif;color:#21354d}img{width:100%;height:auto}section{border-top:1px solid #ddd;padding-top:1em;margin-top:2em}a{color:#0072b2}</style>",
-            "<h1>ConsFlow evaluation — October 27 snapshot</h1>",
+            "<h1>ConsFlow evaluation</h1>",
             "<p><a href='evaluation.pdf'>All figures (PDF)</a> · <a href='README.md'>Definitions and limits</a> · <a href='tables/'>Tables</a> · <a href='data/'>Per-property data</a></p>",
             "<p>Default resource ceiling: <b>1 hour / 192 GiB per check</b>. Completed lower-budget checks are included in the final results. Actual run limits and elapsed times remain in the data; the assumption comparison is a separate first-60-second measurement.</p>",
             "<p>Table 1 covers all source properties. Every later figure/table uses only properties with a complete below-top check: Tiny 17, Coral 259, PLENA 106 (or a stated subset of these).</p>",
             "<p><b>Deepest</b>: deepest eligible below-top placement. <b>All depth</b>: eligible placements below top only. <b>Top</b>: the root check for those same properties. Replay and Top confirmations are reported separately from local check times.</p>",
             "<p>The overview merges local counterexamples and Top-confirmed violations into <b>Refuted</b>. See <a href='figures/09_refutation_confirmation.pdf'>confirmation breakdown</a> for the distinction; unresolved cases need further investigation. Manual effort was not measured.</p>",
             "<p>All completed checks are included in the final results. All depth proof support excludes top-level proofs. <a href='data/paper_cohort.csv'>Included properties</a> · <a href='data/all_depth_scope.csv'>All depth proof support</a> · <a href='data/all_depth_reuse.csv'>Reused checks</a>.</p>",
-            "<p>The PLENA Top arm is not run in this snapshot. All depth proof time sums adopted below-top checks for each property; Deepest and Top use one check. These are check times, excluding earlier trials and replay/confirmation, not end-to-end latency.</p>",
+            "<p>" + html.escape(snapshot_note(data)) + " PLENA timing curves await the completed Top campaign. All depth proof time sums adopted below-top checks for each property; Deepest and Top use one check. These are check times, excluding earlier trials and replay/confirmation, not end-to-end latency.</p>",
             "<p>The first-refutation figure compares <b>ConsFlow vs. Top</b> on the same 2 Tiny and 21 Coral properties. ConsFlow accumulates below-top checks in recorded order up to its first local counterexample, using the saved All depth sequence and three matched Coral supplements. Two additional Coral local CEs with unresolved Top checks are outside this paired time comparison. Generation, earlier trials and replay/Top confirmation are excluded.</p>"]
     body += [f"<section><h2>{html.escape(name)}</h2><a href='figures/{name}.pdf'>Vector PDF</a><img src='figures/{name}.png' alt='{html.escape(name)}'></section>" for name in gallery]
     body.append("</html>")

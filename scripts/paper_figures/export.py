@@ -16,6 +16,14 @@ def overview_counts(row):
             "unknown": row["unknown"], "not-run": row["not-run"]}
 
 
+def snapshot_note(data):
+    if not data.get("plena_refresh"):
+        return "PLENA Top has not been run in this snapshot."
+    row = data["plena_refresh"][0]
+    return (f"PLENA updated {row['snapshot_at']}: Top {row['top_completed']}/106 completed. "
+            "Pending includes queued and running checks; it is not a timeout.")
+
+
 NOTES = """# ConsFlow evaluation snapshot — 2026-10-27
 
 Start with [all figures and tables (PDF)](evaluation.pdf) or the
@@ -252,15 +260,15 @@ def summary_tables(data):
     rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]], r["total"]] +
             [overview_counts(r)[s] for s in OVERVIEW_STATES] for r in data["conclusions"]]
     add("source_outcomes", "Verification feedback for locally checkable properties",
-        ["Design", "Evidence", "Total", "Verified", "Refuted", "Unknown", "Not run"], rows,
-        "Same below-top-checkable sources in every arm. All depth excludes Top checks and their proof support. Refuted includes Top-unresolved local CEs. Completed below-top Coral supplements are included; Top confirmations are separate.")
+        ["Design", "Evidence", "Total", "Verified", "Refuted", "Unknown", "Pending"], rows,
+        "Same below-top-checkable sources in every arm. All depth excludes Top checks and their proof support. Refuted includes Top-unresolved local CEs. " + snapshot_note(data))
 
     rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]],
              r["refuted"] + r["refuted-below"], r["refuted"], r["refuted-below"], r["not-run"]]
             for r in data["conclusions"]]
     add("refutation_confirmation", "Confirmation of counterexample feedback",
-        ["Design", "Evidence", "Refuted total", "Top confirmed", "Top unresolved", "Not run"], rows,
-        "Locally checkable sources only. Refuted total is the overview's combined category. Top confirmation is separate evidence, not a local check. Top unresolved does not mean spurious. Manual investigation effort was not measured.")
+        ["Design", "Evidence", "Refuted total", "Top confirmed", "Unconfirmed", "Pending"], rows,
+        "Locally checkable sources only. Unconfirmed includes incomplete source-correspondence checks; it does not mean spurious. " + snapshot_note(data))
 
     included = [r for r in data["depth_pairs"] if r["included_same_conditions"]]
     rows = [[{"root": "Top", "deepest": "Deepest"}[side], len(included)] + [sum(r[f"{side}_raw"] == s for r in included) for s in RAW_STATES]
@@ -282,7 +290,34 @@ def export(data, out):
             (out / "figures" / f"table_{name}.{suffix}").unlink(missing_ok=True)
     for suffix in ("pdf", "png"):
         (out / "figures" / f"08_coral_supplements.{suffix}").unlink(missing_ok=True)
-    (out / "README.md").write_text(NOTES)
+    notes = NOTES
+    if data.get("plena_refresh"):
+        notes = notes.replace("# ConsFlow evaluation snapshot — 2026-10-27", "# ConsFlow evaluation — updated PLENA counts")
+        notes = notes.replace("The PLENA Top arm is not run in this snapshot.", snapshot_note(data))
+        notes = notes.replace("and PLENA Top remains not run.", "and PLENA Top is still in progress.")
+        notes = notes.replace("PLENA has no completed Top arm and is not included in this timing comparison.",
+                              "PLENA's current update covers result counts and counterexample confirmation. Its timing curves will be added after the Top campaign finishes.")
+        notes = notes.replace("Top-unresolved", "Unconfirmed").replace("Top unresolved", "Unconfirmed")
+        notes = notes.replace("`refuted-below` means a local counterexample without a confirmed source\n  refutation.",
+                              "`refuted-below` means counterexample feedback without a completed confirmation against the original source property.")
+        notes += ("\n## Updating the PLENA counts\n\n"
+                  "Run `bash scripts/experiments/refresh_plena_tables.sh`, then the plotting command above. "
+                  "The refresh takes a consistent SQLite snapshot, rechecks saved results with the native source checker, "
+                  "and publishes it only after validation. It starts no solver. Unaffected saved local checks and "
+                  "existing replay placements are retained; replacement replay Jobs must match apart from budgets. "
+                  "Top proofs never enter below-top proof support. Qualified Top refutations are used only for "
+                  "confirmation of the same source. The unlimited single-case probe is excluded.\n\n"
+                  "`data/plena_refresh.csv` records the update time and queue counts; "
+                  "`data/plena_refresh_checks.csv` lists the new check results and their original paths. "
+                  "PLENA timing figures and the historical first-60-second ablation are not updated by this temporary count refresh.\n")
+        if data.get("plena_confirmation_gaps"):
+            notes += (f"\n{len(data['plena_confirmation_gaps'])} completed Top counterexamples still lack a successful "
+                      "source-correspondence check. The root reader rejects the array observation metadata "
+                      "(`consflow-observation/2`) in the saved product. These remain counterexample feedback "
+                      "in the overview, but are **Unconfirmed** in the confirmation table; they are not "
+                      "classified as source-confirmed refutations or solver timeouts. "
+                      "See `data/plena_confirmation_gaps.csv` for the recorded reasons.\n")
+    (out / "README.md").write_text(notes)
     (out / "sources.txt").write_text("\n".join(data["sources"]) + "\n")
     for key, rows in data.items():
         if key == "sources":

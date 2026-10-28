@@ -42,7 +42,7 @@ def main():
     print(f"Saved {len(figures)} PDF/PNG figures (including table previews), {len(tables)} summary tables.")
     print(f"Gallery: {out / 'index.html'}")
     print(f"Combined PDF: {out / 'evaluation.pdf'}")
-    print("Verification feedback: verified / refuted (Top confirmed + local CE) / unknown / not run")
+    print("Verification feedback: verified / refuted (Top confirmed + local CE) / unknown / pending")
     for row in data["conclusions"]:
         overview = overview_counts(row)
         counts = " / ".join(str(overview[s]) for s in OVERVIEW_STATES)

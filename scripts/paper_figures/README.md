@@ -1,8 +1,24 @@
 # Paper figures
 
 从已保存的数据一键生成论文图表，不运行 solver，也不修改实验结论。
-当前输入固定为 2026-10-27 整理的 snapshot：修正后的 recount、Coral 两批补测、
-已经完成的源性质检查，以及原始生成记录。PLENA Top 在这份快照中显示为未运行。
+基础输入是 2026-10-27 整理的 snapshot：修正后的 recount、Coral 两批补测、
+已经完成的源性质检查，以及原始生成记录。PLENA 结果表另接入显式发布的重测快照，
+更新日期与进度写在表下注释；尚在运行或排队的 Top 检查列为 Pending。
+
+更新 PLENA 结果表（只核对保存结果，不启动 solver）：
+
+```bash
+bash scripts/experiments/refresh_plena_tables.sh
+experiment/plot-env/bin/python scripts/plot_evaluation.py
+```
+
+更新采用一致的 SQLite 快照。原生检查器先核对源性质，再发布
+`experiment/plena-refresh-20261028/paper-current.txt` 指向的结果。
+Deepest 只替换其原有检查/replay 位置的相同 Job；不加入其他新 All depth 落点。
+All depth 的证明输入严格不含 Top，Top 反例只用于单独确认同一源性质。
+这次临时更新覆盖结果数量及确认表，PLENA 时间曲线等待 Top 完成后统一整理。
+`data/plena_confirmation_gaps.csv` 明确记录检查器尚未确认的 Top 反例，
+不把求解器给出的反例直接冒充原始源性质已确认的违背。
 
 层次对比使用 **Deepest / All depth / Top**：分别是最深可用落点、全部可用落点、
 设计顶层。这里 Deepest 和 All depth 的落点均严格在顶层以下，All depth 不含 Top。
