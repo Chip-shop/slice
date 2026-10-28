@@ -112,28 +112,6 @@ def refutation_confirmation(data):
     return fig
 
 
-def coverage_plot(data):
-    fig, axes = page("Propagation coverage and generation time", "Coverage counts source properties with a selected below-top landing. Properties remaining at the top stay in the denominator. Generation times are the saved Oct. 11 measurements.", 2, (10, 4.6))
-    ax, timing = axes
-    for offset, side, label, color in ((-0.18, "ports-only", "Ports only", "#56B4E9"),
-                                       (0.18, "full", "Full", "#0072B2")):
-        rows = [next(r for r in data["coverage"] if r["design"] == d and r["side"] == side) for d in DESIGNS]
-        x = [i + offset for i in range(3)]
-        bars = ax.bar(x, [100 * r["below_root"] / r["properties"] for r in rows], 0.34, label=label, color=color)
-        ax.bar_label(bars, labels=[f"{r['below_root']}/{r['properties']}" for r in rows], fontsize=8, padding=3)
-        bars = timing.bar(x, [r["generation_s"] for r in rows], 0.34, color=color, label=label)
-        timing.bar_label(bars, labels=[f"{r['generation_s']:.1f}" for r in rows], fontsize=8, padding=3)
-    ax.set_ylim(0, 112)
-    ax.set_ylabel("Source properties below top (%)")
-    timing.set_yscale("log")
-    timing.set_ylim(1, 5500)
-    timing.set_ylabel("Generation time (s, log scale)")
-    for ax in axes:
-        ax.set_xticks(range(3), [LABELS[d] for d in DESIGNS])
-        ax.legend(frameon=False, loc="upper left")
-    return fig
-
-
 def time_scatter(data):
     fig, axes = page("Adopted proof-check times on the same source properties", "Only properties verified by both paths; top fallbacks included. Single adopted checks, excluding generation, replay, qualification and earlier trials. Budgets, runtime versions and concurrency differ.", 2, (10, 5.1))
     for ax, design, summary in zip(axes, DESIGNS[:2], data["timing"]):
@@ -295,7 +273,7 @@ def render(data, tables, out, dpi=180):
     directory = out / "figures"
     directory.mkdir(exist_ok=True)
     charts = [
-        ("01_source_outcomes", outcome_plot), ("02_generation", coverage_plot),
+        ("01_source_outcomes", outcome_plot),
         ("03_proof_time_pairs", time_scatter), ("04_proof_time_distribution", time_curve),
         ("05_matched_depth", matched_depth), ("06_plena_depth_cases", plena_depth),
         ("07_assumption_ablation", assume_ablation), ("08_coral_supplements", supplements),

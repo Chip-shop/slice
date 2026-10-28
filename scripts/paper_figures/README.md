@@ -30,10 +30,13 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 
 - `index.html`：浏览全部图表。
 - `evaluation.pdf`：合并的图表 PDF。
-- `figures/`：9 张实验图及 7 张表格预览，每张都有矢量 PDF 和 PNG。
-- `tables/`：7 张汇总表，每张都有 CSV、Markdown、LaTeX。
+- `figures/`：8 张实验图及 6 张表格预览，每张都有矢量 PDF 和 PNG。
+- `tables/`：6 张汇总表，每张都有 CSV、Markdown、LaTeX。
 - `data/`：逐性质比较、两批补测、同预算分层、PLENA 七例、消融等 CSV。
 - `README.md`：统计口径和限制；`sources.txt`：所读输入的相对路径。
+
+按 Leiqi 2026-10-28 的要求，Ports only / Full 对比图及其汇总表不再进入论文
+图表集。原始测量保留在 `data/coverage.csv`、`data/placements.csv`。
 
 自定义输出和 PNG 清晰度：
 

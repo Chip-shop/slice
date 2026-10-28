@@ -2,7 +2,7 @@
 
 import csv
 
-from .dataset import DESIGNS, LABELS, RAW_STATES
+from .dataset import LABELS, RAW_STATES
 
 
 ARM_LABELS = {"local-replay": "Deepest", "all-depth": "All depth", "direct": "Top"}
@@ -83,9 +83,9 @@ identified; property counts do not imply independent workloads.
 
 ## Other experiments
 
-- Coverage counts source properties with a selected below-root landing, not
-  the number of output copies. Generation seconds are reused measurements
-  from October 11, not newly measured by this plotting command.
+- The Ports only / Full comparison is omitted from the paper figures and
+  summary tables. Its saved measurements remain in `data/coverage.csv` and
+  `data/placements.csv`. Generation times there were measured on October 11.
 - PLENA's seven cases are seven properties from four templates. The matrix
   shows original All depth checks, including 600-second top attempts, not
   the deferred 3600-second PLENA Top experiment. A middle proof excludes
@@ -143,17 +143,6 @@ def summary_tables(data):
 
     def add(name, title, headers, rows, note):
         tables.append(dict(name=name, title=title, headers=headers, rows=rows, note=note))
-
-    coverage = {(r["design"], r["side"]): r for r in data["coverage"]}
-    rows = []
-    for design in DESIGNS:
-        full, ports = coverage[(design, "full")], coverage[(design, "ports-only")]
-        rows.append([LABELS[design], full["properties"], full["assumptions"],
-                     ports["below_root"], full["below_root"], full["root_fallback"],
-                     full["generation_s"]])
-    add("coverage", "Generation and below-top coverage",
-        ["Design", "Source P", "Source A", "Ports below", "Full below", "Top only", "Full gen. (s)"], rows,
-        "Each design also has one reset contract. Coverage counts source properties, not output copies. Generation measured Oct. 11.")
 
     rows = [[LABELS[r["design"]], ARM_LABELS[r["arm"]], r["total"]] +
             [overview_counts(r)[s] for s in OVERVIEW_STATES] for r in data["conclusions"]]
