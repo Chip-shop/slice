@@ -179,7 +179,7 @@ def first_refutation_curve(data):
 
 
 def plena_depth(data):
-    fig, (ax,) = page("PLENA: deep counterexamples excluded at an intermediate level", "Seven locally checkable properties from four templates. Only below-top checks are shown. Each cell gives its adopted check time, excluding earlier retries. A qualifying intermediate proof excludes the deeper counterexample.", size=(10.5, 5.4))
+    fig, (ax,) = page("PLENA: the deepest check is not always the best choice", "Seven properties from four templates. Intermediate proofs exclude the deeper local counterexamples. A deeper cut can lose environmental constraints not fully captured by local assumptions. Below-top checks; adopted times exclude retries.", size=(10.5, 5.4))
     entries = [r["source_entry"] for r in data["plena_cases"]]
     max_depth = max(r["depth"] for r in data["plena_cells"])
     cells = {(r["source_entry"], r["depth"]): r for r in data["plena_cells"]}
@@ -264,10 +264,11 @@ def render(data, tables, out, dpi=180):
     charts = [
         ("01_source_outcomes", outcome_plot),
         ("04_proof_time_distribution", time_curve),
-        ("10_first_refutation_time", first_refutation_curve), ("06_plena_depth_cases", plena_depth),
+        ("10_first_refutation_time", first_refutation_curve),
         ("07_assumption_ablation", assume_ablation),
         ("09_refutation_confirmation", refutation_confirmation),
         ("03_proof_time_pairs", time_scatter),
+        ("06_plena_depth_cases", plena_depth),
     ]
     gallery = []
     with PdfPages(out / "evaluation.pdf", metadata={"Title": "ConsFlow evaluation — October 27 snapshot"}) as pdf:

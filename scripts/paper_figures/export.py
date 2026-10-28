@@ -153,8 +153,15 @@ Its local refutations are local engine answers.
   summary tables. Its saved measurements remain in `data/coverage.csv` and
   `data/placements.csv`. Generation times there were measured on October 11.
 - PLENA's seven cases are seven locally checkable properties from four templates.
-  The matrix shows only original below-top checks. A middle proof excludes
-  the deep counterexample in that context; no specific premise is credited.
+  This matrix closes the experiment figures as a discussion of verification
+  placement: the deepest check is not always the best choice. An intermediate
+  proof excludes the deeper counterexample in its context. A deeper cut can
+  admit behaviors ruled out by the surrounding hardware when local assumptions
+  do not capture all of that environment. Such a counterexample is spurious
+  relative to the verified intermediate context, even though it is a valid
+  counterexample for the isolated module. The saved checks establish the
+  exclusion; they do not identify a specific missing assumption or propagation
+  rule as its cause. Only original below-top checks are shown.
 - The assumption comparison checks each property at the same module twice:
   with and without the propagated assumptions. It shows only the first
   60-second attempt, using the same runtime version within each comparison.
