@@ -47,6 +47,7 @@ def compact(result, result_path):
                 except OSError as exc:
                     errors.append(str(exc))
     discard(engine / 'observation-design.v')
+    discard(engine / 'observation-design.il')
     discard(root / 'trace.json')
     for path in engine.rglob('*'):
         if not path.is_file() or path.is_symlink():

@@ -856,7 +856,7 @@ def build_wrapper(product: dict, targets, *, native_dir=None, request=None) -> d
 # ---------------------------------------------------------------------------
 
 
-def read_command(design_files, systemverilog: bool, include_paths, defines) -> str:
+def read_command(design_files, systemverilog: bool, include_paths, defines, defer=False) -> str:
     """The yosys `read_verilog' line for the design under the product.
 
     `-sv' mirrors the veval run's own front-end setting rather than being fixed
@@ -865,6 +865,8 @@ def read_command(design_files, systemverilog: bool, include_paths, defines) -> s
     different parse than the one the in-process attempt made.
     """
     flags = ["-sv"] if systemverilog else []
+    if defer:
+        flags.append("-defer")
     for path in include_paths:
         flags.append("-I%s" % path)
     for define in defines:
@@ -906,14 +908,14 @@ def route_observations(product, request, cell_dir, module, observations, labels=
         raise Unsupported("observation compilation requires yosys")
     selection = cell_dir / "observation-request.json"
     bindings = cell_dir / "observation-bindings.json"
-    design_path = cell_dir / "observation-design.v"
+    design_path = cell_dir / "observation-design.il"
     atomic_json(selection, dict(module=module, instance=product["instance"],
         observations=observations, bodies=[block for block in product["blocks"]
             if block["kind"] == "assume" or labels is None or block["label"] in labels]))
     script = cell_dir / "observation.ys"
     script.write_text(read_command(request["design_files"], bool(request.get("systemverilog", True)),
         request.get("include_paths", []), request.get("defines", [])) +
-        "\nhierarchy -check -top %s\nproc\nplugin -i %s\nconsflow_observe %s %s\nwrite_verilog -noattr %s\n" %
+        "\nhierarchy -check -top %s\nproc\nplugin -i %s\nconsflow_observe %s %s\nwrite_rtlil %s\n" %
         (module, plugin, selection, bindings, design_path))
     remaining = budget_remaining(request)
     cap = remaining if remaining is not None else request.get("wall_limit_s")
@@ -1807,7 +1809,7 @@ def source_constants(product, request, cell_dir, label):
         return None
     remaining = budget_remaining(request)
     cap = remaining if remaining is not None else request.get('wall_limit_s')
-    if cap is None or cap <= 0:
+    if cap is not None and cap <= 0:
         raise Interrupted('compilation-unit constant preprocessing lacks remaining bounded attempt budget')
     input_path, output_path = cell_dir / 'source-constants-request.json', cell_dir / 'source-constants.json'
     atomic_json(input_path, {'names': names, 'job': request.get('job')})
@@ -2057,11 +2059,22 @@ def cell(args) -> int:
     record["tools"] = tool_versions(
         oss_bin, 60.0 if remaining is None else remaining)
     read_design = read_command(
-        [observation_audit["design"]] if observation_audit else request["design_files"],
-        bool(request.get("systemverilog", True)),
-        request.get("include_paths", []),
-        request.get("defines", []),
-    )
+        request["design_files"], bool(request.get("systemverilog", True)),
+        request.get("include_paths", []), request.get("defines", []))
+    if observation_audit:
+        # RTLIL preserves the already elaborated observation ports and avoids
+        # re-elaborating a potentially enormous generated Verilog netlist.
+        # Packages live in the Verilog frontend, outside that RTLIL design.
+        # Reload their original context without elaborating its modules, then
+        # delete those deferred modules before loading the observed design.
+        # `design -reset` would also discard the package declarations.
+        context = ""
+        if QUALIFIED_NAME_RE.search(wrapper["text"]):
+            context = read_command(
+                request["design_files"], bool(request.get("systemverilog", True)),
+                request.get("include_paths", []), request.get("defines", []),
+                defer=True) + "\ndelete\n"
+        read_design = context + "read_rtlil " + observation_audit["design"]
     record["read_design"] = read_design
 
     record["stages"] = []

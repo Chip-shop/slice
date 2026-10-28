@@ -52,6 +52,7 @@ for name, src,rtl,top,cfg,labels in cases:
         assert all(v['original_path']==v['execution_path']==v['snapshot_path'] for v in result['verified_inputs'])
         assert not list((path.parent/'engine').glob('*.work/model')), 'solver encodings retained'
         assert not (path.parent/'engine/observation-design.v').exists(), 'finished observation design retained'
+        assert not (path.parent/'engine/observation-design.il').exists(), 'finished RTLIL design retained'
         assert not list(path.parent.rglob('observation-before*')), 'runtime full-netlist dump returned'
         assert not list(path.parent.rglob('observation-audit.json')), 'duplicate audit returned'
         assert result['resources']['peak_memory']['value_kb'] > 0
@@ -66,6 +67,7 @@ for name, src,rtl,top,cfg,labels in cases:
                 assert trace['status']=='audited-not-retained' and 'checks passed' in trace['reason'], trace
         cell=json.loads((path.parent/'engine/cell.json').read_text())
         binding=cell['observations']
+        write_design = 'write_rtlil ' if binding['design'].endswith('.il') else 'write_verilog -noattr '
         assert binding['schema']=='consflow-observation-binding/1'
         assert binding['preprocess']['address_space_bytes']==2*1024**3
         assert 'json_bit_bijections_by_module' not in binding
@@ -76,7 +78,7 @@ for name, src,rtl,top,cfg,labels in cases:
             script=checkdir/'check.ys'
             script.write_text((path.parent/'engine/observation.ys').read_text().replace(
                 'plugin -i ', 'write_json '+str(checkdir/'before.json')+'\nplugin -i ').replace(
-                'write_verilog -noattr '+str(path.parent/'engine/observation-design.v'),
+                write_design+binding['design'],
                 'write_json '+str(checkdir/'after.json')))
             cmd(name+'-'+label+'-development',[Path.home()/'.local/oss-cad-suite/bin/yosys','-Q','-T','-s',script])
             sys.path.insert(0,str(root/'scripts'))
