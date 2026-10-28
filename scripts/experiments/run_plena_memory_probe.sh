@@ -15,6 +15,9 @@ sql() { sqlite3 -cmd '.timeout 30000' "$study/results.sqlite" "$1"; }
 exec 9>"$study/run.lock"
 flock -n 9
 [[ $(sql 'SELECT status FROM run') == prepared ]] || { echo 'This probe has already been started; inspect its saved result.' >&2; exit 2; }
+jq -e '.engine.timeout_s == null and .engine.memory_gb == null and
+  all(.engine.ladder[]; .[3] == null)' "$study/job.json" >/dev/null
+source_entry=$(jq -er '.target.source_entry' "$study/job.json")
 exec > >(tee -a "$study/workflow.txt") 2>&1
 
 sample() {
@@ -61,11 +64,11 @@ finish() {
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-printf '[%s] PLENA direct: cfg_hbm_addr5_upper_zero; one Job; 3600 s / 192 GiB; swap disabled.\n' "$(date --iso-8601=seconds)"
-container=$("${engine[@]}" run -d --name plena-memory-probe-20261028 \
+printf '[%s] PLENA direct: %s; one Job; no time, RAM, swap or CPU quota.\n' "$(date --iso-8601=seconds)" "$source_entry"
+container=$("${engine[@]}" run -d --name "$(basename -- "$study")" \
   --read-only --network=none --cgroupns=host --security-opt=label=disable \
   --pids-limit=-1 --userns=keep-id --user "$(id -u):$(id -g)" \
-  --memory=192g --memory-swap=192g --cpus=0 --ulimit cpu=-1:-1 --ulimit core=0:0 \
+  --memory=0 --memory-swap=-1 --cpus=0 --ulimit cpu=-1:-1 --ulimit core=0:0 \
   --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
   --mount "type=bind,src=$campaign,dst=$campaign,ro" \
   --mount "type=bind,src=$generation,dst=$generation,ro" \
@@ -76,9 +79,6 @@ container=$("${engine[@]}" run -d --name plena-memory-probe-20261028 \
 printf '%s\n' "$container" > "$study/container.id"
 pid=$("${engine[@]}" inspect --format '{{.State.Pid}}' "$container")
 group=/sys/fs/cgroup$(awk -F:: '$1==0 {print $2}' "/proc/$pid/cgroup")
-while [[ $(cat "$group/memory.max") == max && $group != /sys/fs/cgroup ]]; do
-  group=$(dirname "$group")
-done
 [[ -r $group/memory.current ]] || { echo 'Cannot read container memory counters.'; exit 2; }
 printf '%s\n' "$group" > "$study/cgroup.txt"
 {
@@ -92,7 +92,7 @@ printf '%s\n' "$group" > "$study/cgroup.txt"
     parent=$(dirname "$parent")
   done
 } > "$study/cgroup-limits.txt"
-[[ $(cat "$group/memory.max") == 206158430208 && $(cat "$group/memory.swap.max") == 0 ]] || { echo 'Container limit differs from 192 GiB without swap.'; exit 2; }
+[[ $(cat "$group/memory.max") == max && $(cat "$group/memory.swap.max") == max ]] || { echo 'Unexpected finite container memory/swap limit.'; exit 2; }
 cat "$group/memory.events" > "$study/memory-events-before.txt"
 start_uptime=$(awk '{print $1}' /proc/uptime)
 sql "UPDATE run SET status='running',started=$(q "$(date --iso-8601=seconds)");"
