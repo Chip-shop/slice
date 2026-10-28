@@ -3,7 +3,6 @@
 import html
 import math
 import textwrap
-from collections import Counter
 
 import matplotlib
 
@@ -19,7 +18,7 @@ from .export import ARM_LABELS, OVERVIEW_STATES, display, overview_counts
 
 COLORS = {"verified": "#0072B2", "proved": "#0072B2", "refuted": "#D55E00",
           "refuted-below": "#E69F00", "bounded-clean": "#56B4E9", "unknown": "#B7BEC7",
-          "not-run": "#F1F2F4", "reused": "#CC79A7"}
+          "not-run": "#F1F2F4"}
 NAMES = {"verified": "Verified", "proved": "Proved", "refuted": "Refuted",
          "refuted-below": "Top unresolved", "bounded-clean": "Bounded-clean",
          "unknown": "Unknown", "not-run": "Not run"}
@@ -114,7 +113,7 @@ def refutation_confirmation(data):
 
 
 def time_scatter(data):
-    fig, axes = page("Deepest and Top check times for locally checkable properties", "Only locally checkable properties proved by all three approaches. Single adopted checks, excluding generation, replay, qualification and earlier trials. Budgets, runtime versions and concurrency differ.", 2, (10, 5.1))
+    fig, axes = page("Deepest and Top check times for locally checkable properties", "Only locally checkable properties proved by all three approaches. Single adopted checks, excluding generation, replay, qualification and earlier trials. Default cap: 1 h / 192 GiB per check; completed lower-budget checks are included.", 2, (10, 5.1))
     for ax, design, summary in zip(axes, DESIGNS[:2], data["timing"]):
         rows = [r for r in data["proof_pairs"] if r["design"] == design]
         ax.scatter([r["direct_check_s"] for r in rows], [r["local_check_s"] for r in rows],
@@ -132,7 +131,7 @@ def time_scatter(data):
 
 
 def time_curve(data):
-    fig, axes = page("Total proof-check time per locally checkable property", "Same properties on all three curves. All depth sums checks below top only; Deepest and Top each use one check. Earlier retries and generation/replay are excluded. Budgets, runtime versions and concurrency differ.", 2, (10, 4.7))
+    fig, axes = page("Total proof-check time per locally checkable property", "Same properties on all three curves. All depth sums checks below top only; Deepest and Top each use one check. Earlier retries and generation/replay are excluded. Default cap: 1 h / 192 GiB per check, including completed lower-budget checks.", 2, (10, 4.7))
     for ax, design in zip(axes, DESIGNS[:2]):
         rows = [r for r in data["proof_distribution"] if r["design"] == design]
         for key, label, color, style in (
@@ -153,7 +152,7 @@ def time_curve(data):
 
 
 def first_refutation_curve(data):
-    fig, axes = page("First refutation time per property", "ConsFlow: below-top checks up to the first local counterexample. Top: direct root check. Same properties refuted by both. Generation, earlier trials and replay/confirmation are excluded. Budgets and runtime versions differ.", 2, (10, 4.7))
+    fig, axes = page("First refutation time per property", "ConsFlow: below-top checks up to the first local counterexample. Top: direct root check. Same properties refuted by both. Generation, earlier trials and replay/confirmation are excluded. Default cap: 1 h / 192 GiB per check.", 2, (10, 4.7))
     for ax, design in zip(axes, DESIGNS[:2]):
         rows = [r for r in data["first_refutation_distribution"] if r["design"] == design]
         all_times = [r[f"{side}_first_refute_s"] for r in rows for side in ("consflow", "top")]
@@ -236,31 +235,6 @@ def assume_ablation(data):
     return fig
 
 
-def supplements(data):
-    rows = data["supplements"]
-    before = Counter(r["before"] for r in rows)
-    after = Counter("reused" if r["action"] == "reuse-identical-direct" else r["after"] for r in rows)
-    fig, (ax,) = page(f"Coral: extending {len(rows)} unresolved local checks", "3600 s / 192 GiB per below-top Job, with shared pool memory. Three new backend counterexamples have separate Top confirmations. The other 13 checks add no decisions.", size=(10, 4.1))
-    states = tuple(s for s in ("proved", "refuted", "reused", "bounded-clean", "unknown")
-                   if before[s] or after[s])
-    for y, tally in enumerate((before, after)):
-        left = 0
-        for state in states:
-            n = tally[state]
-            if n:
-                ax.barh(y, n, left=left, color=COLORS[state], height=0.55, edgecolor="white", hatch="//" if state == "reused" else None)
-                ax.text(left + n / 2, y, str(n), ha="center", va="center", color="white" if state in ("proved", "refuted", "reused") else "#202C3D")
-            left += n
-    ax.set_yticks([0, 1], ["Before", "After"])
-    ax.invert_yaxis()
-    ax.set_xlim(0, len(rows))
-    ax.set_xlabel("Source properties in the extension cohort")
-    labels = {"proved": "Proved", "refuted": "New local CE", "reused": "Reused Top CE", "bounded-clean": "Bounded only", "unknown": "Unknown"}
-    ax.legend(handles=[Patch(facecolor=COLORS[s], label=labels[s], hatch="//" if s == "reused" else None)
-                       for s in states], loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=len(states), frameon=False)
-    return fig
-
-
 def table_figure(table):
     height = 1.8 + 0.35 * (len(table["rows"]) + 1)
     fig, (ax,) = page(table["title"], table["note"], size=(12, height))
@@ -291,7 +265,7 @@ def render(data, tables, out, dpi=180):
         ("01_source_outcomes", outcome_plot),
         ("04_proof_time_distribution", time_curve),
         ("10_first_refutation_time", first_refutation_curve), ("06_plena_depth_cases", plena_depth),
-        ("07_assumption_ablation", assume_ablation), ("08_coral_supplements", supplements),
+        ("07_assumption_ablation", assume_ablation),
         ("09_refutation_confirmation", refutation_confirmation),
         ("03_proof_time_pairs", time_scatter),
     ]
@@ -315,10 +289,11 @@ def render(data, tables, out, dpi=180):
             "<style>body{max-width:1100px;margin:2em auto;font:16px sans-serif;color:#21354d}img{width:100%;height:auto}section{border-top:1px solid #ddd;padding-top:1em;margin-top:2em}a{color:#0072b2}</style>",
             "<h1>ConsFlow evaluation — October 27 snapshot</h1>",
             "<p><a href='evaluation.pdf'>All figures (PDF)</a> · <a href='README.md'>Definitions and limits</a> · <a href='tables/'>Tables</a> · <a href='data/'>Per-property data</a></p>",
+            "<p>Default resource ceiling: <b>1 hour / 192 GiB per check</b>. Completed lower-budget checks are included in the final results. Actual run limits and elapsed times remain in the data; the assumption comparison is a separate first-60-second measurement.</p>",
             "<p>Table 1 covers all source properties. Every later figure/table uses only properties with a complete below-top check: Tiny 17, Coral 259, PLENA 106 (or a stated subset of these).</p>",
             "<p><b>Deepest</b>: deepest eligible below-top placement. <b>All depth</b>: eligible placements below top only. <b>Top</b>: the root check for those same properties. Replay and Top confirmations are reported separately from local check times.</p>",
             "<p>The overview merges local counterexamples and Top-confirmed violations into <b>Refuted</b>. See <a href='figures/09_refutation_confirmation.pdf'>confirmation breakdown</a> for the distinction; unresolved cases need further investigation. Manual effort was not measured.</p>",
-            "<p>Both Deepest and All depth include the 16 below-top Coral extensions. All depth proof support excludes top-level proofs. <a href='data/paper_cohort.csv'>Included properties</a> · <a href='data/all_depth_scope.csv'>All depth proof support</a> · <a href='data/all_depth_reuse.csv'>Supplement reuse</a>.</p>",
+            "<p>All completed checks are included in the final results. All depth proof support excludes top-level proofs. <a href='data/paper_cohort.csv'>Included properties</a> · <a href='data/all_depth_scope.csv'>All depth proof support</a> · <a href='data/all_depth_reuse.csv'>Reused checks</a>.</p>",
             "<p>The PLENA Top arm is not run in this snapshot. All depth proof time sums adopted below-top checks for each property; Deepest and Top use one check. These are check times, excluding earlier trials and replay/confirmation, not end-to-end latency.</p>",
             "<p>The first-refutation figure compares <b>ConsFlow vs. Top</b> on the same 2 Tiny and 21 Coral properties. ConsFlow accumulates below-top checks in recorded order up to its first local counterexample, using the saved All depth sequence and three matched Coral supplements. Two additional Coral local CEs with unresolved Top checks are outside this paired time comparison. Generation, earlier trials and replay/Top confirmation are excluded.</p>"]
     body += [f"<section><h2>{html.escape(name)}</h2><a href='figures/{name}.pdf'>Vector PDF</a><img src='figures/{name}.png' alt='{html.escape(name)}'></section>" for name in gallery]

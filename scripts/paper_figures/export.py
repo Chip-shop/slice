@@ -2,7 +2,7 @@
 
 import csv
 
-from .dataset import DESIGNS, LABELS, RAW_STATES
+from .dataset import LABELS, RAW_STATES
 
 
 ARM_LABELS = {"local-replay": "Deepest", "all-depth": "All depth", "direct": "Top"}
@@ -28,6 +28,19 @@ only properties for which a complete check can be generated below the top:
 **17 Tiny, 259 Coral, and 106 PLENA properties**. Timing and ablation use
 explicitly stated subsets of these same eligible sources. Eligibility is
 chosen from generation records before looking at verification outcomes.
+
+## Resource ceiling
+
+The default ceiling is **1 hour / 192 GiB per check**. A proof or
+counterexample obtained under a smaller limit is included in the final
+results with its measured check time. The earlier short trials and later
+resource extensions are execution history, not separate paper comparisons.
+
+Actual per-attempt limits remain in the data. An unresolved check retains
+its actual cutoff; setting the default ceiling does not turn it into an
+observed one-hour timeout. Runtime versions and concurrency remain recorded,
+including shared memory pools. The assumption comparison is explicitly a
+first-60-second measurement, and PLENA Top remains not run.
 
 ## Experiment names
 
@@ -68,12 +81,10 @@ first-counterexample feedback rather than the cost of different depth strategies
   bounded-clean checks and proofs whose use conditions are not satisfied.
 - Top-unresolved counterexamples remain open for further investigation. No
   engineer time or manual investigation effort was measured in this campaign.
-- Both local arms include the 16 below-top Coral resource extensions. Three
-  backend refutations have separate saved Top confirmations; the remaining
-  13 add no decisions. Five reused root-only results and eight other root-only
-  extensions are outside the paper cohort. All depth reuses a supplement only
-  when its saved Job matches an original task except budget and derived ID.
-  This reuses completed checks and does not start a new All depth run.
+- Final local outcomes incorporate the completed Coral checks. All depth
+  reuses a saved result when its Job matches an original task except budget
+  and derived ID. Reuse and separate Top confirmations are retained in the
+  data; there is no separate extension figure or summary table.
 - Three Tiny properties have local engine proofs that require top-level
   premise proofs under the saved qualification rules. Excluding those proofs
   makes the All depth source conclusions Unknown, matching Deepest. The
@@ -96,12 +107,13 @@ Deepest/Top comparison. The sum is accumulated check time, not parallel wall
 latency. Generation, qualification, replay, and separate root confirmation
 are excluded. A curve counts properties whose summed check times fall within
 a threshold; it is not a campaign timeline. No top fallback is included.
-The scatter plot still compares individual Deepest/Top checks. The table's
-Top / Deepest ratio divides their sums, not their per-property speedups.
+The scatter plot still compares individual Deepest/Top checks. The saved
+Top / Deepest sum ratio divides their total times, not per-property speedups.
 
-The main Deepest/Top measurements have different resource limits, runtime
-versions, and concurrency. Treat these as observed check-time comparisons,
-not a controlled end-to-end speedup. `data/proof_pairs.csv` retains budgets,
+The default ceiling includes completed checks obtained under smaller limits.
+Runtime versions and concurrency varied across the retained measurements.
+Treat these as observed check-time comparisons, not a controlled end-to-end
+speedup. `data/proof_pairs.csv` retains actual budgets,
 versions, modes, prior trials, instances, and Result paths. Supplemental
 timeouts are censored at the recorded budget; they are not predicted solve
 times. No timeout is treated as a proof or refutation.
@@ -153,8 +165,9 @@ Its local refutations are local engine answers.
   one Unknown into Proved and another into Bounded only. This sample shows
   no extra proofs from retaining the assumptions; it does not establish that
   assumptions are unnecessary in general.
-- The remaining 13 below-top Coral supplements add no decisions: seven remain unknown
-  at one hour and six are bounded-clean (induction did not prove them).
+- The Coral extension figure and the proof-time, assumption-ablation and
+  extension summary tables are omitted. Their underlying measurements remain
+  available in the data CSVs and final outcomes.
 
 ## Files and reproduction
 
@@ -242,16 +255,6 @@ def summary_tables(data):
         ["Design", "Evidence", "Refuted total", "Top confirmed", "Top unresolved", "Not run"], rows,
         "Locally checkable sources only. Refuted total is the overview's combined category. Top confirmation is separate evidence, not a local check. Top unresolved does not mean spurious. Manual investigation effort was not measured.")
 
-    all_depth_s = {design: sum(r["all_depth_check_s"] for r in data["proof_distribution"]
-                              if r["design"] == design) for design in DESIGNS[:2]}
-    rows = [[LABELS[r["design"]], r["paired_source_proofs"],
-             r["local_sum_s"], all_depth_s[r["design"]], r["direct_sum_s"],
-             r["direct_over_local_sum"], r["local_median_s"], r["direct_median_s"], r["local_faster"]]
-            for r in data["timing"]]
-    add("proof_check_times", "Check times for common source proofs",
-        ["Design", "Properties", "Deepest sum (s)", "All depth sum (s)", "Top sum (s)", "Top / Deepest", "Deepest med. (s)", "Top med. (s)", "Deepest faster"], rows,
-        "Same locally checkable properties proved by all three approaches. All depth sums adopted checks below top only; Deepest/Top use one each. Earlier retries excluded. Budgets/runtime versions/concurrency differ; not end-to-end latency.")
-
     included = [r for r in data["depth_pairs"] if r["included_same_conditions"]]
     rows = [[{"root": "Top", "deepest": "Deepest"}[side], len(included)] + [sum(r[f"{side}_raw"] == s for r in included) for s in RAW_STATES]
             for side in ("root", "deepest")]
@@ -259,27 +262,19 @@ def summary_tables(data):
         ["Landing", "Pairs", "Proved", "Local CE", "Bounded", "Unknown"], rows,
         "Each pair uses the same runtime version, 60 s and 32 GiB. Local CE is not a confirmed source refutation.")
 
-    rows = []
-    for r in data["ablation_summary"]:
-        rows.append([LABELS[r["design"]], r["pairs"], r["with_proved"], r["without_proved"],
-                     r["with_refuted"], r["without_refuted"], r["changed"]])
-    add("assumption_ablation", "Local checks with and without propagated assumptions",
-        ["Design", "Properties", "Proved with", "Proved without", "Local CE with", "Local CE without", "Changed"], rows,
-        "With/without refers to propagated assumptions. Only below-top checks at matching modules/runtime versions; first 60-second attempt. These are local results. Keeping assumptions adds no proofs in this sample.")
-
-    rows = []
-    for batch in dict.fromkeys(r["batch"] for r in data["supplements"]):
-        group = [r for r in data["supplements"] if r["batch"] == batch]
-        rows.append(["First extension" if batch.endswith("local-3600-20261026") else "Remaining local checks", len(group)] +
-                    [sum(r["after"] == s for r in group) for s in RAW_STATES])
-    add("coral_supplements", "Coral below-top extensions: 3600 s / 192 GiB",
-        ["Batch", "Cases", "Proved", "Local CE", "Bounded", "Unknown"], rows,
-        "Below-top cases only: three new backend CEs, with separate existing Top confirmations; the other 13 checks add no decisions. Top-only extensions are excluded. Pool memory is shared.")
     return tables
 
 
 def export(data, out):
     out.mkdir(parents=True, exist_ok=True)
+    # Remove only the generated figures/tables retired from this paper bundle.
+    for name in ("proof_check_times", "assumption_ablation", "coral_supplements"):
+        for suffix in ("csv", "md", "tex"):
+            (out / "tables" / f"{name}.{suffix}").unlink(missing_ok=True)
+        for suffix in ("pdf", "png"):
+            (out / "figures" / f"table_{name}.{suffix}").unlink(missing_ok=True)
+    for suffix in ("pdf", "png"):
+        (out / "figures" / f"08_coral_supplements.{suffix}").unlink(missing_ok=True)
     (out / "README.md").write_text(NOTES)
     (out / "sources.txt").write_text("\n".join(data["sources"]) + "\n")
     for key, rows in data.items():

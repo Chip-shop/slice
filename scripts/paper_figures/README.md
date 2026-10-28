@@ -12,6 +12,11 @@ Top 也只检查同一批性质，Deepest 不再计入 top fallback。时间图�
 原始记录的 `local-replay` / `all-depth` / `direct` 标识和数据字段保持不变。
 首次反例时间图单独比较 **ConsFlow / Top**，展示工具首次反例反馈的速度。
 
+默认资源上限为 **每次检查 1 小时／192 GiB**。较低预算下已经得到的 proof 或
+反例直接纳入最终结果，耗时保留实测值；早期短预算尝试和后续补跑不再单独画成
+论文对比。原始数据保留各次实际预算，未判定记录仍对应实际截止时间。assume
+消融图单独注明采用首次 60 秒检查；PLENA Top 尚未完成。
+
 第一张表是 **Property propagation**：源性质数、成功下放的不同源性质数及比例、
 生成的局部性质副本数、仅留在顶层的源性质数。副本按（源性质，模块实例）去重，
 只数顶层以下的完整 assertion，不混入 assume 或顶层原件。这是生成数量，
@@ -39,8 +44,8 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 
 - `index.html`：浏览全部图表。
 - `evaluation.pdf`：合并的图表 PDF。
-- `figures/`：8 张实验图及 6 张表格预览，每张都有矢量 PDF 和 PNG。
-- `tables/`：7 张汇总表，每张都有 CSV、Markdown、LaTeX。
+- `figures/`：7 张实验图及 3 张表格预览，每张都有矢量 PDF 和 PNG。
+- `tables/`：4 张汇总表，每张都有 CSV、Markdown、LaTeX。
 - `tables/propagation.*`：Table 1，性质下放数量；数值数据另存 `data/propagation.csv`。
 - `data/`：逐性质比较、两批补测、同预算分层、PLENA 七例、消融等 CSV。
 - `data/all_depth_reuse.csv`：补测与 All depth 原任务的对应及复用记录。
@@ -60,6 +65,8 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 图表集。原始测量保留在 `data/coverage.csv`、`data/placements.csv`。
 Coral 同预算层次对比图也不再进入图集；对应表格保留在 `tables/` 供查阅，
 不再生成 PDF/PNG 预览。逐条数据保留在 `data/depth_pairs.csv`。
+Coral 补跑图以及共同 proof 耗时、assume 消融、Coral 补跑三张汇总表也已移除；
+重新生成时会清掉这些指定的旧图表文件。逐条数据继续保留，补跑结果已在总结果中。
 散点时间图移至实验图最后，proof 时间分布图紧跟总览，首次反例时间图紧随其后。
 
 自定义输出和 PNG 清晰度：
