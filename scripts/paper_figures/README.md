@@ -30,15 +30,20 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 
 - `index.html`：浏览全部图表。
 - `evaluation.pdf`：合并的图表 PDF。
-- `figures/`：8 张实验图及 6 张表格预览，每张都有矢量 PDF 和 PNG。
+- `figures/`：7 张实验图及 5 张表格预览，每张都有矢量 PDF 和 PNG。
 - `tables/`：6 张汇总表，每张都有 CSV、Markdown、LaTeX。
 - `data/`：逐性质比较、两批补测、同预算分层、PLENA 七例、消融等 CSV。
 - `data/all_depth_reuse.csv`：补测与 All depth 原任务的对应及复用记录。
 - `data/historical_conclusions.csv`：原始轮次计数；主图采用 `data/conclusions.csv` 的当前计数。
+- `data/proof_distribution.csv`：三条时间曲线的共同性质集合与各性质的检查时间总和。
+- `data/all_depth_timing_components.csv`：All depth 每个落点的采用时间与原始 Result 引用。
 - `README.md`：统计口径和限制；`sources.txt`：所读输入的相对路径。
 
 按 Leiqi 2026-10-28 的要求，Ports only / Full 对比图及其汇总表不再进入论文
 图表集。原始测量保留在 `data/coverage.csv`、`data/placements.csv`。
+Coral 同预算层次对比图也不再进入图集；对应表格保留在 `tables/` 供查阅，
+不再生成 PDF/PNG 预览。逐条数据保留在 `data/depth_pairs.csv`。
+散点时间图移至实验图最后，时间分布图紧跟总览。
 
 自定义输出和 PNG 清晰度：
 
@@ -63,11 +68,18 @@ All depth 补测复用会读取对应的轻量 Job/Result 和已有源性质检�
   检查其 Job 与原 All depth 任务只差预算和派生 ID，8 条决定性结果复用已有的
   源性质检查和顶层确认。其余 21 条仍未决定。原始测量保留，未伪造新的运行或耗时。
 - Tiny 的 3 条局部 proved、源结论 unknown 保持原样，不在画图时修正 checker。
-- 耗时图只用两边均已确认成立的同一批源性质，保留没有下沉的 top fallback。
-  画单次采用的检查时间，不冒充完整流程时间，也不计入旧的 60 秒调度重试。
+- 散点耗时图只用 Deepest / Top 均已确认成立的同一批源性质，保留 top fallback。
+  时间分布图新增 All depth：对每条性质，把所有实际检查落点（包括根层）的
+  耗时相加，每个落点采用最终一轮检查时间；不选最快的位置，也不在找到 proof
+  后停止计数。未判定的落点同样计时。三条曲线共同包含 Tiny 14、Coral 224 条
+  性质，这批性质的最终落点检查恰好均为 proved。Deepest / Top 仍各取单次检查。
+  旧 60 秒调度重试单列，不加到主图；生成、qualification、replay 不在此时间轴。
+  累加的是各检查耗时，不冒充并发墙钟延迟或完整流程时间。
   原始版本、预算、并发模式、重试时间均在逐条 CSV；主对比不是严格同配置实验。
-- 同预算层次图另用同版本、同 60 秒/32 GiB 的成对样本；保留版本分层和家族说明。
-- assume 消融仅画版本一致的 first attempt，包含无收益及反方向变化。
+- 同预算层次数据采用同版本、同 60 秒/32 GiB 的成对样本；保留在支持材料中。
+- assume 消融改用 with/without assumptions 两条柱：同一性质、同一模块、同一运行
+  版本的首次 60 秒检查。Tiny/PLENA 不变；Coral 去掉 assume 后多一条 proved 和
+  一条 bounded-clean。本样本未体现 assume 提升证明数量，不外推为 assume 普遍无用。
 
 修改图形样式：`charts.py`。修改表头/脚注：`export.py`。
 `dataset.py` 只从已有 SQLite 和小型生成摘要读取数据；没有写死表里的统计数。

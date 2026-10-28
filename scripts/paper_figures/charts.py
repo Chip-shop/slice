@@ -11,6 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.patches import Patch
+from matplotlib.ticker import MaxNLocator
 
 from .dataset import DESIGNS, LABELS, RAW_STATES
 from .export import ARM_LABELS, OVERVIEW_STATES, display, overview_counts
@@ -135,43 +136,23 @@ def time_scatter(data):
 
 
 def time_curve(data):
-    fig, axes = page("Distribution of individual proof-check times", "The common source-proof cohort is the same on both curves. The x-axis is a per-check threshold, not total experiment time or end-to-end feedback latency. No unresolved property is counted as proved.", 2, (10, 4.7))
+    fig, axes = page("Total proof-check time per property", "Same properties on all three curves. All depth sums the adopted check time at every evaluated placement; Deepest and Top use one check. Earlier retries and generation/replay are excluded. Budgets, runtime versions and concurrency differ.", 2, (10, 4.7))
     for ax, design in zip(axes, DESIGNS[:2]):
-        rows = [r for r in data["proof_pairs"] if r["design"] == design]
-        for key, label, color in (("local_check_s", "Deepest", "#0072B2"), ("direct_check_s", "Top", "#D55E00")):
+        rows = [r for r in data["proof_distribution"] if r["design"] == design]
+        for key, label, color, style in (
+                ("local_check_s", "Deepest", "#0072B2", "-"),
+                ("all_depth_check_s", "All depth", "#009E73", "--"),
+                ("direct_check_s", "Top", "#D55E00", "-")):
             times = sorted(r[key] for r in rows)
-            ax.step([times[0] * 0.95] + times, [0] + list(range(1, len(times) + 1)), where="post", label=label, color=color, linewidth=1.8)
+            ax.step([times[0] * 0.95] + times, [0] + list(range(1, len(times) + 1)),
+                    where="post", label=label, color=color, linestyle=style, linewidth=1.8)
         ax.set_xscale("log")
         ax.set_title(f"{LABELS[design]} · {len(rows)} common source proofs")
-        ax.set_xlabel("Individual check time threshold (s)")
-        ax.set_ylabel("Checks completed within threshold")
+        ax.set_xlabel("Total check time per property (s)")
+        ax.set_ylabel("Properties within time threshold")
         ax.set_ylim(0, len(rows) * 1.06)
         ax.legend(frameon=False)
         ax.grid(True, color="#E5E7EB", linewidth=0.6)
-    return fig
-
-
-def matched_depth(data):
-    rows = [r for r in data["depth_pairs"] if r["included_same_conditions"]]
-    proofs = [r for r in rows if r["deepest_raw"] == "proved"]
-    decode = sum(".rvvcore_decode_" in r["source_entry"] for r in proofs)
-    excluded = len(data["depth_pairs"]) - len(rows)
-    fig, (ax,) = page("Coral depth comparison under matched limits", f"Each of {len(rows)} pairs uses the same runtime version, 60 s and 32 GiB. {excluded} cross-version pair excluded. {decode}/{len(proofs)} deepest proofs belong to the decode family. Local CEs are unconfirmed at the source.", size=(9, 3.8))
-    for y, side in enumerate(("root", "deepest")):
-        tally = Counter(r[f"{side}_raw"] for r in rows)
-        left = 0
-        for state in RAW_STATES:
-            n = tally[state]
-            if n:
-                ax.barh(y, n, left=left, color=COLORS[state], height=0.5, edgecolor="white")
-                ax.text(left + n / 2, y, str(n), ha="center", va="center", color="white" if state in ("proved", "refuted") else "#202C3D")
-            left += n
-    ax.set_yticks([0, 1], ["Top", "Deepest"])
-    ax.invert_yaxis()
-    ax.set_xlabel("Matched property checks")
-    ax.set_xlim(0, len(rows))
-    ax.legend(handles=[Patch(facecolor=COLORS[s], label="Local CE" if s == "refuted" else NAMES[s])
-                       for s in ("proved", "refuted", "unknown")], loc="upper center", bbox_to_anchor=(0.5, -0.23), ncol=3, frameon=False)
     return fig
 
 
@@ -201,24 +182,34 @@ def plena_depth(data):
 
 
 def assume_ablation(data):
-    fig, axes = page("Assumption ablation: paired first-attempt outcomes", "Same-runtime pairs only; cells show property counts. Rows retain propagated assumptions; columns remove them. These are local engine answers. The observed cohort has no proof-count gain from retaining assumptions.", 3, (11, 5.0))
-    ticks = ["Proved", "Local CE", "Bounded", "Unknown"]
-    maximum = max(r["count"] for r in data["ablation"] if r["cohort"] == "same-version-first-pairs")
+    fig, axes = page("Local verification with and without propagated assumptions", "Each property is checked with and without the generated assumptions, at the same module and runtime version. Only the first 60-second attempt is shown. Counts are local results; bounded only is not a proof.", 3, (11, 4.8))
     for ax, design in zip(axes, DESIGNS):
-        rows = [r for r in data["ablation"] if r["design"] == design and r["cohort"] == "same-version-first-pairs"]
-        values = {(r["full_raw"], r["empty_raw"]): r["count"] for r in rows}
-        matrix = [[values.get((a, b), 0) for b in RAW_STATES] for a in RAW_STATES]
-        ax.imshow(matrix, cmap="Blues", vmin=0, vmax=maximum)
-        for y, row in enumerate(matrix):
-            for x, count in enumerate(row):
-                ax.text(x, y, str(count), ha="center", va="center",
-                        color="white" if count > maximum * 0.55 else "#202C3D")
-        ax.set_title(f"{LABELS[design]} · n={sum(r['count'] for r in rows)}")
-        ax.set_xticks(range(4), ticks, rotation=35, ha="right")
-        ax.set_yticks(range(4), ticks)
-        ax.set_xlabel("Without propagated A")
-        ax.set_ylabel("With propagated A")
-        ax.spines[["left", "bottom"]].set_visible(False)
+        row = next(r for r in data["ablation_summary"] if r["design"] == design)
+        for y, side in enumerate(("with", "without")):
+            left = 0
+            for state in RAW_STATES:
+                count = row[f"{side}_{state}"]
+                if count:
+                    ax.barh(y, count, left=left, color=COLORS[state], height=0.45, edgecolor="white")
+                    center = left + count / 2
+                    if count / row["pairs"] < 0.07:
+                        ax.annotate(str(count), (center, y - 0.225), xytext=(0, 10),
+                                    textcoords="offset points", ha="center", va="bottom",
+                                    arrowprops=dict(arrowstyle="-", color="#4B5563", lw=0.7))
+                    else:
+                        ax.text(center, y, str(count), ha="center", va="center",
+                                color="white" if state in ("proved", "refuted") else "#202C3D")
+                left += count
+        ax.set_title(f"{LABELS[design]} · {row['pairs']} properties")
+        ax.set_yticks([0, 1], ["With\nassumptions", "Without\nassumptions"])
+        ax.set_ylim(1.5, -0.65)
+        ax.set_xlim(0, row["pairs"] * 1.03)
+        ax.set_xlabel("Properties")
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
+        ax.grid(axis="x", color="#E5E7EB", linewidth=0.6)
+    labels = ("Proved", "Local counterexample", "Bounded only", "Unknown")
+    fig.legend(handles=[Patch(facecolor=COLORS[s], label=label) for s, label in zip(RAW_STATES, labels)],
+               ncol=4, loc="lower center", bbox_to_anchor=(0.5, 0.11), frameon=False)
     return fig
 
 
@@ -274,10 +265,10 @@ def render(data, tables, out, dpi=180):
     directory.mkdir(exist_ok=True)
     charts = [
         ("01_source_outcomes", outcome_plot),
-        ("03_proof_time_pairs", time_scatter), ("04_proof_time_distribution", time_curve),
-        ("05_matched_depth", matched_depth), ("06_plena_depth_cases", plena_depth),
+        ("04_proof_time_distribution", time_curve), ("06_plena_depth_cases", plena_depth),
         ("07_assumption_ablation", assume_ablation), ("08_coral_supplements", supplements),
         ("09_refutation_confirmation", refutation_confirmation),
+        ("03_proof_time_pairs", time_scatter),
     ]
     gallery = []
     with PdfPages(out / "evaluation.pdf", metadata={"Title": "ConsFlow evaluation — October 27 snapshot"}) as pdf:
@@ -291,7 +282,8 @@ def render(data, tables, out, dpi=180):
         for name, plot in charts:
             save(name, plot(data))
         for table in tables:
-            save("table_" + table["name"], table_figure(table))
+            if table["name"] != "matched_depth":
+                save("table_" + table["name"], table_figure(table))
     body = ["<!doctype html><html lang='en'><meta charset='utf-8'><title>ConsFlow evaluation</title>",
             "<style>body{max-width:1100px;margin:2em auto;font:16px sans-serif;color:#21354d}img{width:100%;height:auto}section{border-top:1px solid #ddd;padding-top:1em;margin-top:2em}a{color:#0072b2}</style>",
             "<h1>ConsFlow evaluation — October 27 snapshot</h1>",
@@ -299,7 +291,7 @@ def render(data, tables, out, dpi=180):
             "<p><b>Deepest</b>: deepest eligible placement (top fallback if needed). <b>All depth</b>: every eligible placement. <b>Top</b>: the design root. Source conclusions include replay where applicable.</p>",
             "<p>The overview merges local counterexamples and Top-confirmed violations into <b>Refuted</b>. See <a href='figures/09_refutation_confirmation.pdf'>confirmation breakdown</a> for the distinction; unresolved cases need further investigation. Manual effort was not measured.</p>",
             "<p>Both Deepest and All depth include the completed Coral supplements. All depth reuses matching saved checks and checked Top confirmations; it was not rerun. <a href='data/all_depth_reuse.csv'>Reuse records</a> · <a href='data/historical_conclusions.csv'>Original counts</a>.</p>",
-            "<p>The PLENA Top arm is not run in this snapshot. Time plots show adopted individual checks, not end-to-end latency.</p>"]
+            "<p>The PLENA Top arm is not run in this snapshot. The time distribution sums adopted checks at every All depth placement per property; Deepest and Top use one check. This is accumulated check time, not end-to-end latency.</p>"]
     body += [f"<section><h2>{html.escape(name)}</h2><a href='figures/{name}.pdf'>Vector PDF</a><img src='figures/{name}.png' alt='{html.escape(name)}'></section>" for name in gallery]
     body.append("</html>")
     (out / "index.html").write_text("\n".join(body))

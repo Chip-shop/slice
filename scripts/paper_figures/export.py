@@ -2,7 +2,7 @@
 
 import csv
 
-from .dataset import LABELS, RAW_STATES
+from .dataset import DESIGNS, LABELS, RAW_STATES
 
 
 ARM_LABELS = {"local-replay": "Deepest", "all-depth": "All depth", "direct": "Top"}
@@ -64,14 +64,23 @@ respectively; columns prefixed `local_` and `direct_` refer to Deepest and Top.
 
 ## Time measurements
 
-The time figures compare the same source properties verified by both paths.
-They use the **adopted single Deepest/Top check**, including adapter work,
-not solver CPU time or complete workflow latency. Generation, qualification,
-replay, prior 60-second attempts, and root confirmation are not included in
-these time axes. Top fallbacks are retained and identified. A curve counts
-checks finishing within a per-check time threshold; it is not a campaign
-timeline. The ratio of sums is the sum of Top check times divided by the
-sum of Deepest check times, not the mean or median of per-property speedups.
+The distribution compares **total check time per source property** across
+Deepest, All depth, and Top, using the same 14 Tiny and 224 Coral properties
+verified by all three paths. Deepest and Top each contribute one adopted
+check. All depth sums the adopted check at **every evaluated placement** of
+that property, including the root. It does not choose the fastest proof or
+stop counting after a proof is found. An inconclusive placement still costs
+time and would be included. In this common-proof cohort, all recorded final
+placement checks happen to be proved.
+
+Each placement contributes its last adopted attempt, including adapter work.
+Earlier 60-second scheduling retries are stored separately, as in the existing
+Deepest/Top comparison. The sum is accumulated check time, not parallel wall
+latency. Generation, qualification, replay, and separate root confirmation
+are excluded. A curve counts properties whose summed check times fall within
+a threshold; it is not a campaign timeline. Top fallbacks remain included.
+The scatter plot still compares individual Deepest/Top checks. The table's
+Top / Deepest ratio divides their sums, not their per-property speedups.
 
 The main Deepest/Top measurements have different resource limits, runtime
 versions, and concurrency. Treat these as observed check-time comparisons,
@@ -80,10 +89,10 @@ versions, modes, prior trials, instances, and Result paths. Supplemental
 timeouts are censored at the recorded budget; they are not predicted solve
 times. No timeout is treated as a proof or refutation.
 
-The same-budget depth plot separately uses pairs with the same runtime,
-60 seconds and 32 GiB on both sides; it retains runtime strata in the CSV.
-Its local refutations are local engine answers. The large decode family is
-identified; property counts do not imply independent workloads.
+The same-budget Coral depth comparison is omitted from the paper figures and
+PDF table previews. Its table and `data/depth_pairs.csv` remain available as
+supporting data: the same runtime, 60 seconds and 32 GiB within each pair.
+Its local refutations are local engine answers.
 
 ## Other experiments
 
@@ -94,10 +103,15 @@ identified; property counts do not imply independent workloads.
   shows original All depth checks, including 600-second top attempts, not
   the deferred 3600-second PLENA Top experiment. A middle proof excludes
   the deep counterexample in that context; no specific premise is credited.
-- Assume ablation shows matched first attempts on the same runtime version.
-  Empty-assumption outcomes are local engine answers, not source guarantees.
-  The data show no added proof-count benefit from retaining these assumptions
-  in this cohort. Two Coral outcomes change in the other direction.
+- The assumption comparison checks each property at the same module twice:
+  with and without the propagated assumptions. It shows only the first
+  60-second attempt, using the same runtime version within each comparison.
+  The two bars show counts of Proved, Local counterexample, Bounded only, and
+  Unknown. Bounded only is not a proof. These are local engine results.
+  Tiny and PLENA outcomes are unchanged. In Coral, removing assumptions turns
+  one Unknown into Proved and another into Bounded only. This sample shows
+  no extra proofs from retaining the assumptions; it does not establish that
+  assumptions are unnecessary in general.
 - The remaining 21 Coral supplements add no decisions: 15 remain unknown
   at one hour and six are bounded-clean (induction did not prove them).
 
@@ -111,6 +125,10 @@ identified; property counts do not imply independent workloads.
   confirmation, actual budget/time, and source-status change.
 - `data/historical_conclusions.csv`: the original unsupplemented counts;
   current overview counts are in `data/conclusions.csv`.
+- `data/proof_distribution.csv`: per-property check-time totals for the common
+  three-path cohort and the number of All depth placements included.
+- `data/all_depth_timing_components.csv`: each All depth placement's adopted
+  time, Result, budget, runtime version, and separately excluded retry time.
 - `index.html`: local gallery; `sources.txt`: input file list relative to the
   experiment root. No copied netlists, traces, VCDs, or large inventories.
 
@@ -165,13 +183,15 @@ def summary_tables(data):
         ["Design", "Evidence", "Refuted total", "Top confirmed", "Top unresolved", "Not run"], rows,
         "Refuted total is the overview's combined category. Top unresolved means a local CE with no confirmed source refutation or qualifying source proof. It does not mean the CE is spurious. Manual investigation effort was not measured.")
 
+    all_depth_s = {design: sum(r["all_depth_check_s"] for r in data["proof_distribution"]
+                              if r["design"] == design) for design in DESIGNS[:2]}
     rows = [[LABELS[r["design"]], r["paired_source_proofs"], r["root_fallbacks"],
-             r["local_sum_s"], r["direct_sum_s"],
+             r["local_sum_s"], all_depth_s[r["design"]], r["direct_sum_s"],
              r["direct_over_local_sum"], r["local_median_s"], r["direct_median_s"], r["local_faster"]]
             for r in data["timing"]]
-    add("proof_check_times", "Adopted check times for common source proofs",
-        ["Design", "Pairs", "At top", "Deepest sum (s)", "Top sum (s)", "Top / Deepest", "Deepest med. (s)", "Top med. (s)", "Deepest faster"], rows,
-        "Same source-proof cohort; single adopted checks, not end-to-end. Different budgets/runtime versions/concurrency; top fallbacks included.")
+    add("proof_check_times", "Check times for common source proofs",
+        ["Design", "Properties", "At top", "Deepest sum (s)", "All depth sum (s)", "Top sum (s)", "Top / Deepest", "Deepest med. (s)", "Top med. (s)", "Deepest faster"], rows,
+        "Same properties. All depth sums adopted checks at every evaluated placement; Deepest/Top use one per property. Earlier retries excluded. Different budgets/runtime versions/concurrency; not end-to-end latency.")
 
     included = [r for r in data["depth_pairs"] if r["included_same_conditions"]]
     rows = [[{"root": "Top", "deepest": "Deepest"}[side], len(included)] + [sum(r[f"{side}_raw"] == s for r in included) for s in RAW_STATES]
@@ -184,9 +204,9 @@ def summary_tables(data):
     for r in data["ablation_summary"]:
         rows.append([LABELS[r["design"]], r["pairs"], r["with_proved"], r["without_proved"],
                      r["with_refuted"], r["without_refuted"], r["changed"]])
-    add("assumption_ablation", "Assumption ablation: matched first attempts",
-        ["Design", "Pairs", "Proof + A", "Proof - A", "Local CE + A", "Local CE - A", "Changed"], rows,
-        "Same runtime version within each pair. Engine verdicts, not source conclusions. This cohort shows no extra proof-count benefit from retained A.")
+    add("assumption_ablation", "Local checks with and without propagated assumptions",
+        ["Design", "Properties", "Proved with", "Proved without", "Local CE with", "Local CE without", "Changed"], rows,
+        "With/without refers to propagated assumptions. Same properties, modules and runtime version; first 60-second attempt only. These are local results. Keeping assumptions adds no proofs in this sample.")
 
     rows = []
     for batch in dict.fromkeys(r["batch"] for r in data["supplements"]):

@@ -275,6 +275,61 @@ def timing_summary(pairs):
     return cohort, summaries
 
 
+def proof_distribution(reader, cohort):
+    """Sum one adopted check per evaluated placement for each source property."""
+    by_property = {(p["design"], p["source_entry"]): [] for p in cohort}
+    components, seen = [], set()
+    for row in reader.rows(RECOUNT, "SELECT data FROM raw WHERE arm='all-depth' "
+                           "AND design IN ('tiny-tpu','coral-npu')"):
+        raw = json.loads(row["data"])
+        key = (raw["design"], raw["source_entry"])
+        if key not in by_property:
+            continue
+        placement = (*key, raw["instance"])
+        require(placement not in seen, f"Duplicate All depth placement: {placement}")
+        seen.add(placement)
+        require(raw["eligibility"] == "ready" and raw["attempts"],
+                f"All depth placement has no measured check: {placement}")
+        attempt = raw["attempts"][-1]
+        require(attempt["outcome"] == raw["outcome"] and attempt["verdict"] == raw["verdict"],
+                f"Last attempt differs from adopted All depth result: {placement}")
+        elapsed = attempt["elapsed_s"]
+        require(elapsed is not None and elapsed > 0, f"Missing All depth check time: {placement}")
+        component = dict(design=raw["design"], source_entry=raw["source_entry"],
+                         instance=raw["instance"], depth=raw["depth"],
+                         outcome=attempt["outcome"], verdict=attempt["verdict"],
+                         check_s=elapsed, result=attempt["result"]["path"],
+                         budget_s=attempt["budget_s"],
+                         prior_trial_s=sum(a.get("elapsed_s") or 0 for a in raw["attempts"][:-1]),
+                         execution_commit=attempt["execution_commit"],
+                         execution_modes=raw["execution_modes"])
+        by_property[key].append(component)
+        components.append(component)
+    properties = {}
+    for row in reader.rows(RECOUNT, "SELECT design,path FROM qualifications WHERE arm='all-depth' "
+                           "AND design IN ('tiny-tpu','coral-npu')"):
+        for prop in reader.saved_json(row["path"])["properties"]:
+            arm = next(a for a in prop["arms"] if a["arm_id"] == "all-depth")
+            properties[(row["design"], prop["entry"])] = (arm["source"], row["path"])
+    rows = []
+    for pair in cohort:
+        key = (pair["design"], pair["source_entry"])
+        source, qualification = properties[key]
+        require(source["status"] == "verified", f"All depth has no source proof: {key}")
+        checks = by_property[key]
+        require(bool(checks), f"Missing All depth placements: {key}")
+        row = {field: pair[field] for field in (
+            "design", "source_entry", "local_check_s", "direct_check_s",
+            "local_instance", "local_result", "direct_result")}
+        row.update(all_depth_check_s=sum(c["check_s"] for c in checks),
+                   all_depth_placements=len(checks),
+                   all_depth_prior_trial_s=sum(c["prior_trial_s"] for c in checks),
+                   all_depth_qualification=qualification,
+                   all_depth_basis="sum of adopted checks at every evaluated placement")
+        rows.append(row)
+    return rows, sorted(components, key=lambda c: (c["design"], c["source_entry"], c["instance"]))
+
+
 def depth_pairs(reader):
     rows = reader.rows(RECOUNT, "SELECT * FROM same_budget_depth ORDER BY source_entry")
     included = [r for r in rows if r["included_same_conditions"]]
@@ -350,6 +405,7 @@ def load(root):
         require(row["total"] == expected, f"Source denominator differs: {row}")
     pairs, supplements = comparisons(reader, current)
     cohort, times = timing_summary(pairs)
+    distribution, depth_checks = proof_distribution(reader, cohort)
     depth, strata = depth_pairs(reader)
     cases, cells = plena_cases(reader, historical, current)
     transitions, ablation_counts = ablation(reader)
@@ -360,6 +416,8 @@ def load(root):
     data = dict(coverage=coverage, placements=placements, source_rows=records, conclusions=counts,
                 historical_conclusions=historical_counts, all_depth_reuse=reused,
                 pairs=pairs, supplements=supplements, proof_pairs=cohort, timing=times,
+                proof_distribution=distribution,
+                all_depth_timing_components=depth_checks,
                 depth_pairs=depth, depth_strata=strata, plena_cases=cases, plena_cells=cells,
                 ablation=transitions, ablation_summary=ablation_counts,
                 direct_only_sources=gaps, direct_only_raw=raw_gaps)
