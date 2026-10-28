@@ -11,6 +11,15 @@ generation=$root/experiment/isca-20261011-01
 image=sha256:94d4e3288b177c28fca6af93814132d7d2c878e711e65f79f0d6dcb30a3e786f
 q() { local value=${1//\'/\'\'}; printf "'%s'" "$value"; }
 sql() { sqlite3 -cmd '.timeout 30000' "$study/results.sqlite" "$1"; }
+worker_limit() {
+  local count
+  count=$(sql "SELECT coalesce((SELECT value FROM metadata WHERE key='max_workers'),'2');")
+  if [[ ! $count =~ ^[1-9][0-9]?$ ]] || (( count>64 )); then
+    echo 'metadata.max_workers must be an integer from 1 to 64.' >&2
+    return 2
+  fi
+  printf '%s\n' "$count"
+}
 report() {
   sqlite3 -readonly -header -csv "$study/results.sqlite" \
     'SELECT m.arm,m.source_entry,m.instance,j.* FROM members m JOIN jobs j USING(job_id) ORDER BY m.priority,m.source_entry,m.instance;' > "$study/checks.csv"
@@ -91,6 +100,7 @@ if [[ $action == report ]]; then report; exit 0; fi
 [[ $action == run ]] || exit 2
 exec 9>"$study/run.lock"; flock -n 9
 [[ $(sql "SELECT count(*) FROM jobs WHERE status='running';") == 0 ]] || { echo 'A prior run was interrupted; inspect running rows before resuming.' >&2; exit 2; }
+max_workers=$(worker_limit)
 exec > >(tee -a "$study/workflow.txt") 2>&1
 engine=(podman --root "$root/experiment/container-store" --runroot "$root/experiment/container-runroot")
 container= group= peak=0 failed=0
@@ -170,7 +180,7 @@ worker() {
   printf '[%s] DONE %s %s\n' "$(date +%T)" "$number" "$(sql "SELECT status||' '||coalesce(outcome,'')||' '||coalesce(verdict,'')||' '||coalesce(elapsed_s,outer_wall_s) FROM jobs WHERE case_id=$number;")"
 }
 start_s=$SECONDS; sampled=-1
-echo 'Running PLENA: at most 2 workers, shared 192 GiB, one-hour Jobs, no campaign deadline; Top last.'
+printf '[%s] Running PLENA: at most %s workers, shared 192 GiB, one-hour Jobs, no campaign deadline; Top last.\n' "$(date --iso-8601=seconds)" "$max_workers"
 while :; do
   for pid in "${!active[@]}"; do
     if ! kill -0 "$pid" 2>/dev/null; then
@@ -180,6 +190,11 @@ while :; do
       unset 'active[$pid]'
     fi
   done
+  configured_workers=$(worker_limit)
+  if [[ $configured_workers != "$max_workers" ]]; then
+    printf '[%s] Worker limit %s -> %s; active checks continue.\n' "$(date --iso-8601=seconds)" "$max_workers" "$configured_workers"
+    max_workers=$configured_workers
+  fi
   pending=$(sql "SELECT count(*) FROM jobs WHERE status='pending';")
   (( pending || ${#active[@]} )) || break
   if [[ -e $study/PAUSE ]] && (( ${#active[@]}==0 )); then break; fi
@@ -191,7 +206,7 @@ while :; do
   fi
   available=$(awk '$1=="MemAvailable:" {printf "%.0f",$2*1024}' /proc/meminfo)
   exclusive=$(sql "SELECT count(*) FROM jobs WHERE exclusive=1 AND status IN ('pending','running');")
-  if (( pending && ${#active[@]}<2 && used+51539607552<206158430208 && available>77309411328 )) && [[ ! -e $study/PAUSE ]]; then
+  if (( pending && ${#active[@]}<max_workers && used+51539607552<206158430208 && available>77309411328 )) && [[ ! -e $study/PAUSE ]]; then
     if (( exclusive && ${#active[@]} )); then sleep 1; continue; fi
     line=$(sql "SELECT case_id||char(9)||job_path||char(9)||(attempt+1)||char(9)||exclusive FROM jobs WHERE status='pending'
       AND priority <= (SELECT min(priority) FROM jobs WHERE status IN ('pending','running')) ORDER BY exclusive DESC,priority,source_entry,instance LIMIT 1;")
