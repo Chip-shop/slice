@@ -11,7 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.patches import Patch
-from matplotlib.ticker import MaxNLocator
+from matplotlib.ticker import FuncFormatter, MaxNLocator
 
 from .dataset import DESIGNS, LABELS, RAW_STATES
 from .export import ARM_LABELS, OVERVIEW_STATES, display, overview_counts
@@ -152,6 +152,34 @@ def time_curve(data):
     return fig
 
 
+def first_refutation_curve(data):
+    fig, axes = page("First refutation time per property", "Same properties refuted by all three approaches. All depth counts below-top checks up to the first counterexample. Earlier trials and replay/confirmation are excluded. Budgets and runtime versions differ. PLENA Top is not run.", 2, (10, 4.7))
+    for ax, design in zip(axes, DESIGNS[:2]):
+        rows = [r for r in data["first_refutation_distribution"] if r["design"] == design]
+        all_times = [r[f"{side}_first_refute_s"] for r in rows for side in ("local", "all_depth", "direct")]
+        lo, hi = min(all_times) * 0.9, max(all_times) * 1.08
+        for key, label, color, style, width in (
+                ("local_first_refute_s", "Deepest", "#0072B2", "-", 2.6),
+                ("all_depth_first_refute_s", "All depth", "#009E73", "--", 1.8),
+                ("direct_first_refute_s", "Top", "#D55E00", "-", 1.8)):
+            times = sorted(r[key] for r in rows)
+            ax.step([lo] + times + [hi], [0] + list(range(1, len(times) + 1)) + [len(times)],
+                    where="post", label=label, color=color, linestyle=style, linewidth=width)
+        ax.set_xscale("log")
+        ax.set_xlim(lo, hi)
+        if hi / lo < 10:
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}"))
+            ax.xaxis.set_minor_formatter(FuncFormatter(lambda value, _: f"{value:g}"))
+        ax.set_title(f"{LABELS[design]} · {len(rows)} common refuted properties")
+        ax.set_xlabel("Check time to first counterexample (s)")
+        ax.set_ylabel("Properties within time threshold")
+        ax.set_ylim(0, len(rows) * 1.06)
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
+        ax.legend(frameon=False)
+        ax.grid(True, color="#E5E7EB", linewidth=0.6)
+    return fig
+
+
 def plena_depth(data):
     fig, (ax,) = page("PLENA: deep counterexamples excluded at an intermediate level", "Seven locally checkable properties from four templates. Only below-top checks are shown. Each cell gives its adopted check time, excluding earlier retries. A qualifying intermediate proof excludes the deeper counterexample.", size=(10.5, 5.4))
     entries = [r["source_entry"] for r in data["plena_cases"]]
@@ -262,7 +290,8 @@ def render(data, tables, out, dpi=180):
     directory.mkdir(exist_ok=True)
     charts = [
         ("01_source_outcomes", outcome_plot),
-        ("04_proof_time_distribution", time_curve), ("06_plena_depth_cases", plena_depth),
+        ("04_proof_time_distribution", time_curve),
+        ("10_first_refutation_time", first_refutation_curve), ("06_plena_depth_cases", plena_depth),
         ("07_assumption_ablation", assume_ablation), ("08_coral_supplements", supplements),
         ("09_refutation_confirmation", refutation_confirmation),
         ("03_proof_time_pairs", time_scatter),
@@ -291,7 +320,8 @@ def render(data, tables, out, dpi=180):
             "<p><b>Deepest</b>: deepest eligible below-top placement. <b>All depth</b>: eligible placements below top only. <b>Top</b>: the root check for those same properties. Replay and Top confirmations are reported separately from local check times.</p>",
             "<p>The overview merges local counterexamples and Top-confirmed violations into <b>Refuted</b>. See <a href='figures/09_refutation_confirmation.pdf'>confirmation breakdown</a> for the distinction; unresolved cases need further investigation. Manual effort was not measured.</p>",
             "<p>Both Deepest and All depth include the 16 below-top Coral extensions. All depth proof support excludes top-level proofs. <a href='data/paper_cohort.csv'>Included properties</a> · <a href='data/all_depth_scope.csv'>All depth proof support</a> · <a href='data/all_depth_reuse.csv'>Supplement reuse</a>.</p>",
-            "<p>The PLENA Top arm is not run in this snapshot. All depth time sums adopted below-top checks for each property; Deepest and Top use one check. This is accumulated check time, not end-to-end latency.</p>"]
+            "<p>The PLENA Top arm is not run in this snapshot. All depth proof time sums adopted below-top checks for each property; first-refutation time stops at the first counterexample in recorded check order. Deepest and Top use one check. These are check times, excluding earlier trials and replay/confirmation, not end-to-end latency.</p>",
+            "<p>The first-refutation curves compare the same 2 Tiny and 21 Coral properties refuted by all three approaches. Two additional Coral local CEs with unresolved Top checks are outside this paired time comparison. Three Coral supplemental check times are reused by both local approaches.</p>"]
     body += [f"<section><h2>{html.escape(name)}</h2><a href='figures/{name}.pdf'>Vector PDF</a><img src='figures/{name}.png' alt='{html.escape(name)}'></section>" for name in gallery]
     body.append("</html>")
     (out / "index.html").write_text("\n".join(body))

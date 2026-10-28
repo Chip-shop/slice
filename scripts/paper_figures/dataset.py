@@ -7,6 +7,7 @@ import sqlite3
 import statistics
 from collections import Counter, defaultdict, deque
 from contextlib import closing
+from datetime import datetime
 
 
 DESIGNS = ("tiny-tpu", "coral-npu", "PLENA_full")
@@ -401,6 +402,112 @@ def proof_distribution(reader, cohort, all_depth):
     return rows, sorted(components, key=lambda c: (c["design"], c["source_entry"], c["instance"]))
 
 
+def first_refutation_distribution(reader, pairs, reused):
+    """Accumulate adopted checks in recorded order, stopping at the first CE."""
+    cohort = [p for p in pairs if p["local_raw"] == p["direct_raw"] == "refuted"
+              and p["local_replay_source"] == p["all_depth_source"] == p["direct_source"] == "refuted"]
+    pair_by_key = {(p["design"], p["source_entry"]): p for p in cohort}
+    by_property = {key: [] for key in pair_by_key}
+    supplements = {("coral-npu", r["source_entry"], r["instance"]): r for r in reused}
+
+    def measured(path, elapsed, outcome, verdict):
+        result = reader.saved_json(path)
+        timing = result["timing"]
+        require(result["outcome"] == outcome and result["verdict"] == verdict
+                and (verdict != "refuted" or outcome == "completed"),
+                f"Refutation timing receipt differs: {path}")
+        require(elapsed is not None and elapsed > 0
+                and math.isclose(timing["elapsed_s"], elapsed, rel_tol=0, abs_tol=1e-6),
+                f"Missing or inconsistent refutation check time: {path}")
+        start, finish = (timing.get(k) for k in ("started_utc", "finished_utc"))
+        require(bool(start and finish), f"Missing recorded check order: {path}")
+        require(datetime.fromisoformat(start.replace("Z", "+00:00"))
+                <= datetime.fromisoformat(finish.replace("Z", "+00:00")),
+                f"Invalid recorded check order: {path}")
+        return start, finish
+
+    seen = set()
+    for row in reader.rows(RECOUNT, "SELECT data FROM raw WHERE arm='all-depth'"):
+        raw = json.loads(row["data"])
+        key = (raw["design"], raw["source_entry"])
+        if key not in by_property or raw["depth"] <= 0:
+            continue
+        placement = (*key, raw["instance"])
+        require(placement not in seen, f"Duplicate refutation placement: {placement}")
+        seen.add(placement)
+        require(raw["eligibility"] == "ready" and raw["attempts"],
+                f"Refutation placement has no measured check: {placement}")
+        attempt = raw["attempts"][-1]
+        require(attempt["outcome"] == raw["outcome"] and attempt["verdict"] == raw["verdict"],
+                f"Last attempt differs from adopted refutation result: {placement}")
+        supplement = supplements.get(placement)
+        path = supplement["reused_result"] if supplement else attempt["result"]["path"]
+        elapsed = supplement["elapsed_s"] if supplement else attempt["elapsed_s"]
+        verdict = supplement["raw_verdict"] if supplement else attempt["verdict"]
+        outcome = "completed" if supplement else attempt["outcome"]
+        start, finish = measured(path, elapsed, outcome, verdict)
+        excluded = raw["attempts"] if supplement else raw["attempts"][:-1]
+        pair = pair_by_key[key]
+        by_property[key].append(dict(
+            design=raw["design"], source_entry=raw["source_entry"],
+            instance=raw["instance"], depth=raw["depth"], outcome=outcome, verdict=verdict,
+            check_s=elapsed, result=path, started_utc=start, finished_utc=finish,
+            reused_supplement=int(bool(supplement)),
+            budget_s=supplement["budget_s"] if supplement else attempt["budget_s"],
+            execution_commit=pair["local_execution_commit"] if supplement else attempt["execution_commit"],
+            execution_modes=pair["local_execution_modes"] if supplement else raw["execution_modes"],
+            excluded_trial_s=sum(a.get("elapsed_s") or 0 for a in excluded)))
+
+    rows, components, summaries = [], [], []
+    for pair in cohort:
+        key = (pair["design"], pair["source_entry"])
+        checks = sorted(by_property[key], key=lambda c: (c["started_utc"], c["instance"]))
+        require(bool(checks), f"Missing All depth refutation checks: {key}")
+        total, prior, first = 0, 0, None
+        for index, check in enumerate(checks):
+            if index:
+                require(checks[index - 1]["finished_utc"] <= check["started_utc"],
+                        f"Overlapping checks need a separate first-feedback time model: {key}")
+            counted = first is None
+            if counted:
+                total += check["check_s"]
+                prior += check["excluded_trial_s"]
+                if check["verdict"] == "refuted":
+                    first = check
+            components.append(dict(check, sequence=index + 1, counted_to_first=int(counted)))
+        require(first is not None, f"All depth has no measured refutation: {key}")
+        for side in ("local", "direct"):
+            measured(pair[f"{side}_result"], pair[f"{side}_check_s"], "completed", "refuted")
+        row = {field: pair[field] for field in (
+            "design", "source_entry", "local_instance", "local_result", "direct_result",
+            "local_budget_s", "direct_budget_s", "local_execution_commit", "direct_execution_commit",
+            "local_execution_modes", "direct_execution_modes", "local_evidence")}
+        row.update(local_first_refute_s=pair["local_check_s"],
+                   all_depth_first_refute_s=total, direct_first_refute_s=pair["direct_check_s"],
+                   all_depth_first_instance=first["instance"], all_depth_first_result=first["result"],
+                   all_depth_checks_to_first=checks.index(first) + 1,
+                   all_depth_evaluated_placements=len(checks),
+                   all_depth_excluded_trial_s=prior,
+                   all_depth_reused_supplements=sum(c["reused_supplement"] for c in checks[:checks.index(first) + 1]),
+                   local_excluded_trial_s=(pair["local_prior_trial_s"] or 0)
+                   + (pair["old_local_check_s"] if pair["local_evidence"] != "campaign" else 0),
+                   all_depth_basis="recorded order of adopted below-top checks, stopping at first counterexample")
+        rows.append(row)
+    for design in DESIGNS:
+        group = [r for r in rows if r["design"] == design]
+        if not group:
+            continue
+        summary = dict(design=design, common_refuted_properties=len(group))
+        for side in ("local", "all_depth", "direct"):
+            times = [r[f"{side}_first_refute_s"] for r in group]
+            summary[f"{side}_sum_s"] = sum(times)
+            summary[f"{side}_median_s"] = statistics.median(times)
+        summary.update(local_faster=sum(r["local_first_refute_s"] < r["direct_first_refute_s"] for r in group),
+                       direct_over_local_sum=summary["direct_sum_s"] / summary["local_sum_s"])
+        summaries.append(summary)
+    return rows, components, summaries
+
+
 def depth_pairs(reader):
     rows = reader.rows(RECOUNT, "SELECT * FROM same_budget_depth ORDER BY source_entry")
     included = [r for r in rows if r["included_same_conditions"]]
@@ -500,6 +607,7 @@ def load(root):
         row["all_depth_source"] = all_depth_status[(row["design"], row["source_entry"])]
     cohort, times = timing_summary(pairs)
     distribution, depth_checks = proof_distribution(reader, cohort, all_depth)
+    first_refutations, refutation_checks, refutation_times = first_refutation_distribution(reader, pairs, reused)
     depth, strata = depth_pairs(reader)
     cases, cells = plena_cases(reader, historical, current)
     transitions, ablation_counts = ablation(reader, keys)
@@ -513,6 +621,8 @@ def load(root):
                 pairs=pairs, supplements=supplements, proof_pairs=cohort, timing=times,
                 proof_distribution=distribution,
                 all_depth_timing_components=depth_checks,
+                first_refutation_distribution=first_refutations,
+                first_refutation_components=refutation_checks, refutation_timing=refutation_times,
                 depth_pairs=depth, depth_strata=strata, plena_cases=cases, plena_cells=cells,
                 ablation=transitions, ablation_summary=ablation_counts,
                 direct_only_sources=gaps, direct_only_raw=raw_gaps)

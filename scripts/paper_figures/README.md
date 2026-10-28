@@ -38,7 +38,7 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 
 - `index.html`：浏览全部图表。
 - `evaluation.pdf`：合并的图表 PDF。
-- `figures/`：7 张实验图及 6 张表格预览，每张都有矢量 PDF 和 PNG。
+- `figures/`：8 张实验图及 6 张表格预览，每张都有矢量 PDF 和 PNG。
 - `tables/`：7 张汇总表，每张都有 CSV、Markdown、LaTeX。
 - `tables/propagation.*`：Table 1，性质下放数量；数值数据另存 `data/propagation.csv`。
 - `data/`：逐性质比较、两批补测、同预算分层、PLENA 七例、消融等 CSV。
@@ -46,6 +46,11 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 - `data/historical_conclusions.csv`：原始轮次计数；主图采用 `data/conclusions.csv` 的当前计数。
 - `data/proof_distribution.csv`：三条时间曲线的共同性质集合与各性质的检查时间总和。
 - `data/all_depth_timing_components.csv`：All depth 每个落点的采用时间与原始 Result 引用。
+- `figures/10_first_refutation_time.*`：每条性质首次得到反例的时间分布。
+- `data/first_refutation_distribution.csv`：首次反例图的逐性质时间；
+  `data/refutation_timing.csv` 给出中位数和总和。
+- `data/first_refutation_components.csv`：All depth 的检查顺序、首次反例之前
+  纳入的检查、被排除的早期重试和补测复用。
 - `data/paper_cohort.csv`：后续图表采用的 382 条可以局部检查的源性质。
 - `data/all_depth_scope.csv`：删除顶层检查和顶层 proof 依赖后的 All depth 统计依据。
 - `README.md`：统计口径和限制；`sources.txt`：所读输入的相对路径。
@@ -54,7 +59,7 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 图表集。原始测量保留在 `data/coverage.csv`、`data/placements.csv`。
 Coral 同预算层次对比图也不再进入图集；对应表格保留在 `tables/` 供查阅，
 不再生成 PDF/PNG 预览。逐条数据保留在 `data/depth_pairs.csv`。
-散点时间图移至实验图最后，时间分布图紧跟总览。
+散点时间图移至实验图最后，proof 时间分布图紧跟总览，首次反例时间图紧随其后。
 
 自定义输出和 PNG 清晰度：
 
@@ -80,7 +85,7 @@ All depth 补测复用会读取对应的轻量 Job/Result 和已有源性质检�
 - All depth 必须同时排除顶层 proof 的间接作用：按保存的 proof 依赖图移除顶层
   节点及无法独立成立的消费者。Tiny 3 条依赖根层前提 proof 的源结论因此变为
   unknown，与 Deepest 一致；原始局部 proved 和保存的引擎记录不改。
-- 散点耗时图和分布图只用三种方法都已确认成立的同一批、可局部检查的性质。
+- 散点耗时图和 proof 分布图只用三种方法都已确认成立的同一批、可局部检查的性质。
   All depth 对每条性质，把所有实际顶层以下检查的耗时相加，每个落点采用最终
   一轮检查时间；不选最快的位置，也不在找到 proof 后停止计数。顶层时间不计入。
   未判定的落点同样计时。三条曲线共同包含 Tiny 11、Coral 223 条
@@ -88,6 +93,13 @@ All depth 补测复用会读取对应的轻量 Job/Result 和已有源性质检�
   旧 60 秒调度重试单列，不加到主图；生成、qualification、replay 不在此时间轴。
   累加的是各检查耗时，不冒充并发墙钟延迟或完整流程时间。
   原始版本、预算、并发模式、重试时间均在逐条 CSV；主对比不是严格同配置实验。
+- 首次反例时间图使用三方都已反驳的同一批性质（Tiny 2、Coral 21）。局部路径
+  计首次局部反例的检查时间，不加 replay/顶层确认。All depth 按保存的检查起始
+  时间排序，累计到首次反例为止；这批性质恰好全部在第一个、也是最深的落点得到
+  反例，所以其曲线接近 Deepest。不是挑最快的一次，也不把后续所有检查时间相加。
+  每个落点仍采用最终一轮；旧 60/600 秒资源不足的尝试单列、不加进主图。
+  三条 Coral backend 补测复用于 All depth，不是独立重复测量。Coral 另外两条
+  顶层未确认的局部反例和尚无 Top 的 PLENA 不进入这个共同反驳子集。
 - 同预算层次数据采用同版本、同 60 秒/32 GiB 的成对样本；保留在支持材料中。
 - assume 消融改用 with/without assumptions 两条柱：同一性质、同一模块、同一运行
   版本的首次 60 秒局部检查，三个子集分别是 15/45/85 条。Tiny/PLENA 不变；Coral 去掉 assume 后多一条 proved 和
