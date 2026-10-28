@@ -58,10 +58,15 @@ def outcome_plot(data):
                 if width >= 7:
                     ax.text(left + width / 2, y, str(n), ha="center", va="center",
                             color="white" if state in ("verified", "refuted") else "#202C3D", fontsize=9)
+                else:
+                    ax.annotate(str(n), xy=(left + width / 2, y - 0.29),
+                                xytext=(left + width / 2, y - 0.43),
+                                ha="center", va="bottom", fontsize=9, color="#202C3D",
+                                arrowprops={"arrowstyle": "-", "color": "#4B5563", "lw": 0.7})
                 left += width
         ax.set_title(f"{LABELS[design]} · {rows[0]['total']} properties")
         ax.set_yticks(range(3), [ARM_LABELS[r["arm"]] for r in rows])
-        ax.invert_yaxis()
+        ax.set_ylim(len(rows) - 0.5, -0.65)
         ax.set_xlim(0, 100)
         ax.set_xlabel("Source properties (%)")
     fig.legend(handles=[Patch(facecolor=COLORS[s], label=NAMES[s], hatch="///" if s == "not-run" else None)
