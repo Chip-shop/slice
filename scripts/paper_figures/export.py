@@ -312,8 +312,7 @@ def export(data, out):
                   "PLENA timing figures and the historical first-60-second ablation are not updated by this temporary count refresh.\n")
         if data.get("plena_confirmation_gaps"):
             notes += (f"\n{len(data['plena_confirmation_gaps'])} completed Top counterexamples still lack a successful "
-                      "source-correspondence check. The root reader rejects the array observation metadata "
-                      "(`consflow-observation/2`) in the saved product. These remain counterexample feedback "
+                      "source-correspondence check. These remain counterexample feedback "
                       "in the overview, but are **Unconfirmed** in the confirmation table; they are not "
                       "classified as source-confirmed refutations or solver timeouts. "
                       "See `data/plena_confirmation_gaps.csv` for the recorded reasons.\n")

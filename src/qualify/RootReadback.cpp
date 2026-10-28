@@ -4,6 +4,7 @@
 #include "Product.h"
 #include "automaton/BuechiMonitor.h"
 #include "frontend/ElaboratedDesign.h"
+#include "frontend/TypedPrint.h"
 #include "transport/ConnectionMap.h"
 #include <ebmc/ebmc_properties.h>
 #include <temporal-logic/normalize_property.h>
@@ -18,6 +19,8 @@
 #include <fstream>
 #include <set>
 #include <functional>
+#include <sstream>
+#include <cctype>
 
 namespace veval::qualify {
 static void need(bool ok, const std::string &reason) {
@@ -125,14 +128,138 @@ static frontend::ElaborateOptions options(const J &front) {
     for (const auto &s : items(front["defines"])) out.defines.push_back(text(s));
     return out;
 }
-static void checkSymbols(const exprt &e, const symbol_tablet &source, const symbol_tablet &target) {
+static std::string scopedReference(const symbol_tablet &symbols, std::string id,
+                                   const std::string &boundary) {
+    const auto stop = "Verilog::$root." + boundary;
+    std::vector<std::string> names;
+    while (id != stop) {
+        const auto *symbol = symbols.lookup(id);
+        need(symbol && id.rfind(stop + ".", 0) == 0, "observation scope absent: " + id);
+        const auto base = id2string(symbol->base_name), suffix = "." + base;
+        need(!base.empty() && id.size() > suffix.size() &&
+                 id.compare(id.size() - suffix.size(), suffix.size(), suffix) == 0,
+             "observation basename differs: " + id);
+        bool simple = std::isalpha(static_cast<unsigned char>(base[0])) || base[0] == '_';
+        for (unsigned char c : base) simple &= std::isalnum(c) || c == '_' || c == '$';
+        need(base.find_first_of(" \t\r\n\\") == base.npos, "unsupported observation identifier: " + base);
+        names.push_back(simple ? base : "\\" + base + " ");
+        id.resize(id.size() - suffix.size());
+    }
+    std::string out;
+    for (auto it = names.rbegin(); it != names.rend(); ++it) {
+        if (!out.empty()) out += '.';
+        out += *it;
+    }
+    return out;
+}
+static std::map<std::string, std::string> observationSpellings(
+    const std::string &content, const Product &product, const symbol_tablet &symbols) {
+    std::map<std::string, std::string> out;
+    std::istringstream in(content);
+    const std::string prefix = "// observation: ";
+    for (std::string line; std::getline(in, line);) {
+        if (line.rfind(prefix, 0) != 0) continue;
+        auto row = parse(line.substr(prefix.size()));
+        const bool arrayElement = text(row["schema"]) == "consflow-observation/2";
+        need(arrayElement || text(row["schema"]) == "consflow-observation/1",
+             "unsupported root observation schema");
+        const auto instance = text(product.head["instance"]), relative = text(row["relative"]);
+        const auto base = arrayElement ? text(row["base_relative"]) : relative;
+        need(text(row["instance"]) == instance &&
+                 text(row["reference"]) == "u_dut." + relative &&
+                 text(row["symbol"]) == "Verilog::$root." + instance + "." + base,
+             "root observation identity differs");
+        std::string elementSuffix;
+        if (arrayElement) {
+            const auto *symbol = symbols.lookup(text(row["symbol"]));
+            need(symbol && symbol->type.id() == ID_array &&
+                     to_verilog_array_type(symbol->type).is_unpacked(),
+                 "root observation is not an unpacked array");
+            const auto integer = [](const J &value) {
+                const auto s = text(value);
+                const auto first = !s.empty() && s.front() == '-' ? 1u : 0u;
+                need(value.is_number() && first < s.size() &&
+                         s.find_first_not_of("0123456789", first) == s.npos,
+                     "non-integral root array metadata");
+                return string2integer(s);
+            };
+            const auto &array = to_verilog_array_type(symbol->type);
+            const auto &layout = row["array"];
+            const index_exprt selected{symbol_exprt{symbol->name, symbol->type},
+                from_integer(integer(layout["internal_index"]), integer_typet{}), array.element_type()};
+            const auto element = frontend::staticArrayElement(selected);
+            need(element && element->offset == integer(layout["offset"]) &&
+                     element->size == integer(layout["size"]) &&
+                     layout["increasing"].is_boolean() &&
+                     element->increasing == layout["increasing"].is_true() &&
+                     element->declaredIndex == integer(layout["declared_index"]),
+                 "root array layout/index differs from original RTL");
+            const auto &type = array.element_type();
+            const auto width = type.id() == ID_bool ? 1u :
+                can_cast_type<bitvector_typet>(type) ? to_bitvector_type(type).get_width() : 0u;
+            const auto offset = id2string(type.get(ID_C_offset));
+            need(width && integer(row["width"]) == width &&
+                     integer(row["offset"]) == (offset.empty() ? mp_integer(0) : string2integer(offset)) &&
+                     row["signed"].is_boolean() && row["signed"].is_true() == (type.id() == ID_signedbv) &&
+                     row["increasing"].is_boolean() && row["increasing"].is_true() == type.get_bool(ID_C_increasing),
+                 "root array element type differs from original RTL");
+            elementSuffix = "[" + integer2string(element->declaredIndex) + "]";
+            need(relative == base + elementSuffix, "root array reference differs from typed element");
+        }
+        // Use actual elaborated basenames, not dots guessed from the flattened
+        // display name. A Yosys escaped instance may contain both dots and [].
+        auto spelling = scopedReference(symbols, text(row["symbol"]), text(product.head["boundary"])) + elementSuffix;
+        const auto root = scopedReference(symbols, "Verilog::$root." + instance, text(product.head["boundary"]));
+        need(spelling.rfind(root + ".", 0) == 0, "observation outside root instance");
+        spelling = "u_dut." + spelling.substr(root.size() + 1);
+        auto inserted = out.emplace(text(row["reference"]), spelling);
+        need(inserted.second || inserted.first->second == spelling, "ambiguous observation spelling");
+    }
+    return out;
+}
+static std::string spellObservations(std::string body, const std::map<std::string, std::string> &names) {
+    auto identifier = [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '$' || c == '.'; };
+    for (const auto &name : names) {
+        if (name.first == name.second) continue;
+        size_t pos = 0;
+        while ((pos = body.find(name.first, pos)) != body.npos) {
+            const auto end = pos + name.first.size();
+            if ((pos == 0 || !identifier(body[pos - 1])) && (end == body.size() || !identifier(body[end]))) {
+                body.replace(pos, name.first.size(), name.second);
+                pos += name.second.size();
+            } else pos = end;
+        }
+    }
+    return body;
+}
+struct RootNames {
+    std::string boundary, instance, otherBoundary, otherInstance;
+    irep_idt map(const irep_idt &id) const {
+        const auto name = id2string(id);
+        for (const auto &pair : {std::make_pair(instance, otherInstance),
+                                std::make_pair(boundary, otherBoundary)}) {
+            const auto prefix = "Verilog::$root." + pair.first + ".";
+            if (name.rfind(prefix, 0) == 0)
+                return "Verilog::$root." + pair.second + "." + name.substr(prefix.size());
+        }
+        return id;
+    }
+    exprt apply(exprt e) const {
+        if (e.id() == ID_symbol || e.id() == ID_next_symbol)
+            e.set(ID_identifier, map(e.get(ID_identifier)));
+        for (auto &op : e.operands()) op = apply(std::move(op));
+        return e;
+    }
+};
+static void checkSymbols(const exprt &e, const symbol_tablet &source, const symbol_tablet &target,
+                         const RootNames &names) {
     if (e.id() == ID_symbol || e.id() == ID_next_symbol) {
         auto id = e.get(ID_identifier);
-        const auto *a = source.lookup(id), *b = target.lookup(id);
+        const auto *a = source.lookup(id), *b = target.lookup(names.map(id));
         need(a && b && a->type == b->type && e.type() == a->type,
              "scoped symbol absent or type differs: " + id2string(id));
     }
-    for (const auto &op : e.operands()) checkSymbols(op, source, target);
+    for (const auto &op : e.operands()) checkSymbols(op, source, target, names);
 }
 static bool inside(const exprt &e, const std::string &prefix) {
     if (e.id() == ID_symbol && id2string(e.get(ID_identifier)).rfind(prefix, 0) == 0) return true;
@@ -207,24 +334,28 @@ static int run(int argc, char **argv) {
     Product product(args["--product"], files);
     auto cfg = files.json(text(job["provenance"]["effective_config"]["path"]));
     auto input = options(cfg["frontend"]);
-    need(input.top == text(product.head["boundary"]) &&
-             input.top == text(product.head["wrapper"]) && input.top == text(job["target"]["top"]),
-         "typed readback requires the original root wrapper scope");
+    const auto targetTop = text(product.head["wrapper"]);
+    need(input.top == text(product.head["boundary"]) && targetTop == text(job["target"]["top"]),
+         "typed readback boundary or compiled wrapper differs from Job");
     need(text(product.head["instance"]) == text(job["target"]["instance"]), "root instance differs");
     std::cerr << "Read original root: " << input.top << '\n';
     auto source = frontend::ElaboratedDesign::elaborate(input);
     auto sourceProps = properties(source);
     auto actualInput = input;
+    actualInput.top = targetTop;
     // Read only assertion expressions here. Assumptions are checked separately
     // by qualification and are never evidence for syntactic correspondence.
     // Do not inject source includes/macros to make a generated file compile.
     // Targets requiring a backend $unit-constant bridge stay unsupported.
     std::set<std::string> skipped;
     auto productText = files.read(product.path);
+    const auto spellings = observationSpellings(productText, product, source.transitionSystem().symbol_table);
     for (auto it = product.propertyRanges.rbegin(); it != product.propertyRanges.rend(); ++it) {
         bool unit = it->assertion && text(product.targets[it->label]["sentence"]).find("$unit::") != std::string::npos;
         if (unit) skipped.insert(it->label);
         if (!it->assertion || unit) productText.erase(it->begin, it->end - it->begin);
+        else productText.replace(it->begin, it->end - it->begin,
+                                 spellObservations(productText.substr(it->begin, it->end - it->begin), spellings));
     }
     auto readbackPath = fs::absolute(args["--out"]).parent_path() /
                         (fs::path(args["--out"]).filename().string() + ".product.sv");
@@ -248,15 +379,20 @@ static int run(int argc, char **argv) {
     for (const auto &e : srcEdges)
         if (e.instance == text(product.head["instance"])) aRoot = &e;
     for (const auto &e : dstEdges)
-        if (e.instance == input.top + ".u_dut") bRoot = &e;
+        if (e.instance == targetTop + ".u_dut") bRoot = &e;
     need(aRoot && bRoot && aRoot->module == bRoot->module && aRoot->parameters == bRoot->parameters,
          "root module or elaborated parameters differ");
     need(transport::elaborationMismatch(src, *aRoot, dst, bRoot->instance).empty(),
          "root instance signal types differ");
+    // Names are changed only between these two concrete wrapper/root scopes.
+    // Module identity, parameters, types and every external port are checked
+    // before any property can use the renaming.
+    const RootNames forward{input.top, aRoot->instance, targetTop, bRoot->instance};
+    const RootNames backward{targetTop, bRoot->instance, input.top, aRoot->instance};
     auto sourcePorts = externalPorts(src, *aRoot), targetPorts = externalPorts(dst, *bRoot);
     for (const auto &binding : targetPorts) {
         auto found = sourcePorts.find(binding.first);
-        need(found != sourcePorts.end() && found->second == binding.second,
+        need(found != sourcePorts.end() && forward.apply(found->second) == binding.second,
              "root port connection differs: " + binding.first + "\nsource: " +
                  (found == sourcePorts.end() ? "missing" : found->second.pretty()) +
                  "\ntarget: " + binding.second.pretty());
@@ -274,11 +410,11 @@ static int run(int argc, char **argv) {
         try {
             need(!skipped.count(label), "compilation-unit target requires backend constant evidence");
             need(entry.rfind(input.top + ".", 0) == 0, "source entry outside boundary");
-            auto a = sourceProps.find(entry), b = targetProps.find(input.top + "." + label);
+            auto a = sourceProps.find(entry), b = targetProps.find(targetTop + "." + label);
             need(a != sourceProps.end() && b != targetProps.end(), "exact property identifier absent");
-            checkSymbols(a->second, src.symbol_table, dst.symbol_table);
-            checkSymbols(b->second, src.symbol_table, dst.symbol_table);
-            auto left = normalized(a->second, srcNS), right = normalized(b->second, dstNS);
+            checkSymbols(a->second, src.symbol_table, dst.symbol_table, forward);
+            checkSymbols(b->second, dst.symbol_table, src.symbol_table, backward);
+            auto left = forward.apply(normalized(a->second, srcNS)), right = normalized(b->second, dstNS);
             aText = left.pretty(); bText = right.pretty();
             need(left == right, "normalized typed source and product differ");
             checked = true;

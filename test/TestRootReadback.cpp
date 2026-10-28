@@ -52,6 +52,20 @@ int main(int argc, char **argv) {
         }
         check(typedRuns == 1 && hits == 3, "one batched typed read plus three cache hits");
         auto raw = files.read(original.path);
+        // The real Coral generator names its root wrapper RvvCore_spec while
+        // the authored wrapper is rvvcore_spec. Exercise that wrapper-only
+        // rename on the retained small Tiny design, with unchanged circuitry.
+        auto renamedPath = work / "renamed-wrapper.sv";
+        std::ofstream(renamedPath) << replaceOne(raw, "module tpu_spec(", "module renamed_tpu_spec(");
+        Product renamed(renamedPath, files);
+        auto renamedJob = job;
+        put(renamedJob.make_object()["target"], "top", str("renamed_tpu_spec"));
+        for (const auto &label : {weight, stable}) {
+            std::string why;
+            const bool ok = reader.root(renamedJob, text(renamed.targets[label]["source_entry"]),
+                                        renamed.targets[label], renamed, view, why);
+            check(ok, "wrapper-only rename: " + why);
+        }
         size_t mutation = 0;
         auto change = [&](const std::string &label, const std::string &from, const std::string &to) {
             auto content = raw;
