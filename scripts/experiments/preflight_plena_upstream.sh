@@ -8,6 +8,11 @@ generation=$(cat "$study/extra-mounts.txt")
 [[ $study == "$root/experiment/"* && $generation == "$root/experiment/"* ]]
 engine=(podman --root "$root/experiment/container-store" --runroot "$root/experiment/container-runroot")
 image=$(sqlite3 -readonly "$study/results.sqlite" "SELECT value FROM metadata WHERE key='image';")
+source "$study/resources.sh"
+job_memory=$(sqlite3 -readonly "$study/results.sqlite" "SELECT value FROM metadata WHERE key='job_memory_bytes';")
+job_cores=$(sqlite3 -readonly "$study/results.sqlite" "SELECT value FROM metadata WHERE key='job_physical_cores';")
+[[ $job_memory =~ ^[1-9][0-9]*$ && $job_cores =~ ^[1-9][0-9]*$ ]]
+cpus=$(job_cpu_list "$job_cores")
 mkdir -p "$study/preflight"
 for item in \
  'array:plena_spec.cfg_hbm_addr0_upper_zero:plena_spec.u_plena.hbm_interface_init.address_mapper_inst' \
@@ -21,16 +26,16 @@ for item in \
     instance:.target.instance,property:.target.source_entry,label:.target.label,module:.target.module,
     work_dir:$out,design_files:[.inputs[]|select(.role=="design" or .role=="harness")|.path],
     include_paths:.frontend.include_order,defines:[],systemverilog:.frontend.systemverilog,
-    wall_limit_s:null,address_space_bytes:206158430208,oss_cad_bin:"/home/magna/.local/oss-cad-suite/bin",
+    wall_limit_s:null,address_space_bytes:null,oss_cad_bin:"/home/magna/.local/oss-cad-suite/bin",
     engines:"smtbmc boolector",stages:.engine.ladder,job_id:.job_id,job:.,prepare_only:true}' \
     "$study/full-jobs/$file" > "$directory/request.json"
 done
 "${engine[@]}" run --rm --name "$(basename -- "$study")-preflight" --read-only --network=none \
   --security-opt=label=disable --userns=keep-id --user "$(id -u):$(id -g)" --pids-limit=-1 \
-  --memory=192g --memory-swap=192g --tmpfs /tmp:rw,size=64m,mode=1777 \
+  --memory="$job_memory" --memory-swap="$job_memory" --tmpfs /tmp:rw,size=64m,mode=1777 \
   --mount "type=bind,src=$study,dst=$study,rw" --mount "type=bind,src=$generation,dst=$generation,ro" \
   --mount "type=bind,src=$study/sby_engine.py,dst=$root/scripts/sby_engine.py,ro" \
-  -e "STUDY=$study" "$image" /usr/bin/bash -c '
+  -e "STUDY=$study" "$image" "$study/tools/affinity-exec" "$cpus" /usr/bin/bash -c '
     set -Eeuo pipefail
     source "$STUDY/engine.env"
     for name in array decoder; do

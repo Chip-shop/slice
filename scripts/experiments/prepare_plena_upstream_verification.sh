@@ -11,17 +11,20 @@ image=sha256:94d4e3288b177c28fca6af93814132d7d2c878e711e65f79f0d6dcb30a3e786f
 engine=(podman --root "$root/experiment/container-store" --runroot "$root/experiment/container-runroot")
 q() { local value=${1//\'/\'\'}; printf "'%s'" "$value"; }
 sql() { sqlite3 -cmd '.timeout 30000' "$study/results.sqlite" "$1"; }
+source "$root/scripts/experiments/resources.sh"
 mkdir -p "$study"/{jobs,work,tmp,tools,full-jobs,isolation/products,isolation/log,isolation/jobs}
 exec > >(tee "$study/prepare.txt") 2>&1
 cp -- "$root/build/consflow_jobs" "$study/tools/consflow_jobs"
 cp -- "$prior/sby_engine.py" "$prior/retention.py" "$study/"
 cp -- "$root/scripts/experiments/rerun_plena.sh" "$study/runner-source.sh"
+cp -- "$root/scripts/experiments/resources.sh" "$study/resources.sh"
+build_affinity_exec "$root" "$study/tools/affinity-exec"
 cp -- "${BASH_SOURCE[0]}" "$study/prepare-source.sh"
 sed "s|$prior/tmp|$study/tmp|" "$prior/engine.env" | grep -v '^export CONSFLOW_PATH_MAP=' > "$study/engine.env"
 cp -- "$prior/engine.sh" "$study/engine.sh"
 printf '%s\n' "$generation" > "$study/extra-mounts.txt"
 git -C "$root" rev-parse HEAD > "$study/source-commit.txt"
-sha256sum "$study/tools/consflow_jobs" "$study/sby_engine.py" "$study/retention.py" "$study/runner-source.sh" > "$study/runtime.sha256"
+sha256sum "$study/tools/consflow_jobs" "$study/sby_engine.py" "$study/retention.py" "$study/runner-source.sh" "$study/resources.sh" "$study/tools/affinity-exec" > "$study/runtime.sha256"
 sql "PRAGMA journal_mode=WAL;
  CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);
  CREATE TABLE members(arm,source_entry,instance,priority INTEGER,old_result,source_job,job_id,
@@ -36,7 +39,9 @@ sql "PRAGMA journal_mode=WAL;
  CREATE TABLE ablation_skipped(source_entry,instance,reason);
  INSERT INTO metadata VALUES ('source_run',$(q "$generation")),('image',$(q "$image")),
    ('upstream_commit','0cb63778d71e94be7ba58a5d567c062bfc4d437e'),('max_workers','4'),
-   ('timeout_s','3600'),('memory_gib','192'),('pool_memory_gib','192'),
+   ('resource_policy','hwmcc-2025'),('timeout_s','$HWMCC_WALL_S'),
+   ('job_memory_bytes','$HWMCC_MEMORY_BYTES'),('job_physical_cores','$HWMCC_PHYSICAL_CORES'),
+   ('pool_memory_gib','192'),('admission_gib','22'),('reserve_gib','30'),
    ('policy','new RTL; all below-top instances; shared identical Jobs; original source cohort; Top last');" >/dev/null
 
 # Same source inputs and solver ladder as full generation and the old matrix.
@@ -46,7 +51,7 @@ for directory in "$generation/rtl/compat" "$generation/rtl/src/definitions" "$ge
   while IFS= read -r file; do args+=(--include-file "$file"); done < <(find "$directory" -type f | LC_ALL=C sort)
 done
 args+=(--whole-design plena_spec.u_plena --whole-design-policy keep --engine sby --method smtbmc
-       --solver boolector --timeout 3600 --memory 192
+       --solver boolector --timeout "$HWMCC_WALL_S" --no-memory-limit
        --ladder '[["prove_d5","prove",5,null],["prove_d10","prove",10,null],["prove_d20","prove",20,null]]')
 "$study/tools/consflow_jobs" --out "$generation/products" --log "$generation/log" --jobs "$study/full-jobs" "${args[@]}"
 
