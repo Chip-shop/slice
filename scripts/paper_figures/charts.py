@@ -114,7 +114,7 @@ def refutation_confirmation(data):
 
 def time_scatter(data):
     designs = [d for d in DESIGNS if any(r["design"] == d for r in data["timing"])]
-    fig, axes = page("Deepest and Top check times for locally checkable properties", "Only locally checkable properties proved by all three approaches. Single adopted checks, excluding generation, replay, qualification and earlier trials. Default cap: 1 h / 192 GiB per check; completed lower-budget checks are included.", len(designs), (12, 5.1))
+    fig, axes = page("Deepest and Top check times for locally checkable properties", "Only locally checkable properties proved by all three approaches. Single adopted checks, excluding generation, replay, qualification and earlier trials. Retained measurements checked against 1 h / 120 GB; original memory metrics are preserved.", len(designs), (12, 5.1))
     for ax, design, summary in zip(axes, designs, data["timing"]):
         rows = [r for r in data["proof_pairs"] if r["design"] == design]
         ax.scatter([r["direct_check_s"] for r in rows], [r["local_check_s"] for r in rows],
@@ -133,7 +133,7 @@ def time_scatter(data):
 
 def time_curve(data):
     designs = [d for d in DESIGNS if any(r["design"] == d for r in data["proof_distribution"])]
-    fig, axes = page("Total proof-check time per locally checkable property", "Same properties on all three curves. All depth sums checks below top only; Deepest and Top each use one check. Earlier retries and generation/replay are excluded. Default cap: 1 h / 192 GiB per check, including completed lower-budget checks.", len(designs), (12, 4.7))
+    fig, axes = page("Total proof-check time per locally checkable property", "Same properties on all three curves. All depth sums checks below top only; Deepest and Top each use one check. Earlier retries and generation/replay are excluded. Retained measurements checked against 1 h / 120 GB per check.", len(designs), (12, 4.7))
     for ax, design in zip(axes, designs):
         rows = [r for r in data["proof_distribution"] if r["design"] == design]
         for key, label, color, style in (
@@ -287,13 +287,13 @@ def render(data, tables, out, dpi=180):
         for name, plot in charts:
             save(name, plot(data))
         for table in tables:
-            if table["name"] not in ("propagation", "matched_depth"):
+            if table["name"] not in ("propagation", "matched_depth", "resource_reuse"):
                 save("table_" + table["name"], table_figure(table))
     body = ["<!doctype html><html lang='en'><meta charset='utf-8'><title>ConsFlow evaluation</title>",
             "<style>body{max-width:1100px;margin:2em auto;font:16px sans-serif;color:#21354d}img{width:100%;height:auto}section{border-top:1px solid #ddd;padding-top:1em;margin-top:2em}a{color:#0072b2}</style>",
             "<h1>ConsFlow evaluation</h1>",
             "<p><a href='evaluation.pdf'>All figures (PDF)</a> · <a href='README.md'>Definitions and limits</a> · <a href='tables/'>Tables</a> · <a href='data/'>Per-property data</a></p>",
-            "<p>Default resource ceiling: <b>1 hour / 192 GiB per check</b>. Completed lower-budget checks are included in the final results. Actual run limits and elapsed times remain in the data; the assumption comparison is a separate first-60-second measurement.</p>",
+            "<p>Resource threshold: <b>1 hour / 120 GB per check</b>. Existing measurements are reused by observed cost, not relabelled as new runs. Original memory metrics and any process-tree upper bounds remain explicit. <a href='tables/resource_reuse.md'>Resource accounting</a> · <a href='data/resource_measurements.csv'>Per-check measurements</a>. The assumption comparison retains its first-60-second observations.</p>",
             "<p>Table 1 covers all source properties. Every later figure/table uses only properties with a complete below-top check: Tiny 17, Coral 259, PLENA 106 (or a stated subset of these).</p>",
             "<p><b>Deepest</b>: deepest eligible below-top placement. <b>All depth</b>: eligible placements below top only. <b>Top</b>: the root check for those same properties. Replay and Top confirmations are reported separately from local check times.</p>",
             "<p>The overview merges local counterexamples and Top-confirmed violations into <b>Refuted</b>. See <a href='figures/09_refutation_confirmation.pdf'>confirmation breakdown</a> for the distinction; unresolved cases need further investigation. Manual effort was not measured.</p>",

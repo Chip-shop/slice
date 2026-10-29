@@ -27,6 +27,7 @@ def main():
     sys.dont_write_bytecode = True
     os.environ["MPLCONFIGDIR"] = str(root / ".plot-cache")
     from paper_figures.dataset import load
+    from paper_figures.resource_limits import write_database
     from paper_figures.export import ARM_LABELS, OVERVIEW_STATES, export, overview_counts
     try:
         from paper_figures.charts import render
@@ -35,6 +36,7 @@ def main():
                     "Install with: python -m pip install -r scripts/paper_figures/requirements.txt\n")
     try:
         data = load(root)
+        write_database(data, root / "paper-resources" / "results.sqlite")
         tables = export(data, out)
         figures = render(data, tables, out, args.dpi)
     except (OSError, ValueError) as error:
@@ -42,6 +44,7 @@ def main():
     print(f"Saved {len(figures)} PDF/PNG figures (including table previews), {len(tables)} summary tables.")
     print(f"Gallery: {out / 'index.html'}")
     print(f"Combined PDF: {out / 'evaluation.pdf'}")
+    print(f"Resource accounting: {root / 'paper-resources' / 'results.sqlite'}")
     print("Verification feedback: verified / refuted (Top confirmed + local CE) / unknown / pending")
     for row in data["conclusions"]:
         overview = overview_counts(row)

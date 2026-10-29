@@ -37,18 +37,30 @@ only properties for which a complete check can be generated below the top:
 explicitly stated subsets of these same eligible sources. Eligibility is
 chosen from generation records before looking at verification outcomes.
 
-## Resource ceiling
+## Resource ceiling and reuse
 
-The default ceiling is **1 hour / 192 GiB per check**. A proof or
-counterexample obtained under a smaller limit is included in the final
-results with its measured check time. The earlier short trials and later
-resource extensions are execution history, not separate paper comparisons.
+The resource threshold is **1 hour / 120 GB per check**, following
+[HWMCC](https://hwmcc.github.io/2025/#setup); GB means 1,000,000,000 bytes.
+Known completed measurements are reused by their actual elapsed time and
+recorded memory consumption. They are not rerun just because their original
+configured limit was different. Earlier trials remain separate overhead.
 
-Actual per-attempt limits remain in the data. An unresolved check retains
-its actual cutoff; setting the default ceiling does not turn it into an
-observed one-hour timeout. Runtime versions and concurrency remain recorded,
-including shared memory pools. The assumption comparison is explicitly a
-first-60-second measurement, and PLENA Top remains not run.
+`data/resource_measurements.csv` records every reused receipt's original
+budget, actual time, memory metric and assessment. Older memory measurements
+are maximum single-process RSS. Where a recorded enclosing pool peak is below
+120 GB, it also establishes an upper bound on the complete job's memory.
+These two forms of evidence remain distinct. The new runner measures and
+limits each complete job in its own cgroup.
+
+Actual limits, backend versions and concurrency remain unchanged in the
+original records; this is retrospective accounting, not a claim that old
+runs used the new CPU allocation. Early unresolved checks are explicitly
+`unresolved-short-budget`, not fabricated one-hour timeouts. The assumption
+comparison remains a first-60-second measurement, and PLENA Top remains not run.
+See `tables/resource_reuse.md` for the audit summary and
+`data/resource_followup.csv` for incomplete measurements. Nothing in this
+accounting starts new verification work. Its SQLite database is
+`experiment/paper-resources/results.sqlite`.
 
 ## Experiment names
 
@@ -118,7 +130,7 @@ a threshold; it is not a campaign timeline. No top fallback is included.
 The scatter plot still compares individual Deepest/Top checks. The saved
 Top / Deepest sum ratio divides their total times, not per-property speedups.
 
-The default ceiling includes completed checks obtained under smaller limits.
+The resource accounting reuses completed checks obtained under other limits.
 Runtime versions and concurrency varied across the retained measurements.
 Treat these as observed check-time comparisons, not a controlled end-to-end
 speedup. `data/proof_pairs.csv` retains actual budgets,
@@ -276,6 +288,15 @@ def summary_tables(data):
     add("matched_depth", "Coral: same-budget Top and Deepest checks",
         ["Landing", "Pairs", "Proved", "Local CE", "Bounded", "Unknown"], rows,
         "Each pair uses the same runtime version, 60 s and 32 GiB. Local CE is not a confirmed source refutation.")
+
+    rows = [[LABELS[r["design"]], ARM_LABELS.get(r["arm"], r["arm"]), r["checks"],
+             r["reused"], r["unresolved"], r["unresolved_short_budget"],
+             r["over_time"] + r["over_memory"], r["missing_measurement"], r["backend_failure"]]
+            for r in data["resource_summary"]]
+    add("resource_reuse", "Retained measurements under 3600 s / 120 GB thresholds",
+        ["Design", "Arm", "Checks", "Reused decisions", "Unresolved", "Short-budget unresolved",
+         "Over limit", "Missing measurement", "Backend failure"], rows,
+        "Counts checks, including source-support/replay checks, not distinct source properties. Arms may share receipts. Memory metric and any process-tree upper bound are preserved per receipt. No solver rerun.")
 
     return tables
 

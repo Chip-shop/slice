@@ -701,5 +701,7 @@ def load(root):
     apply_plena_refresh(reader, data)
     from .plena_timing import apply as apply_plena_timing
     apply_plena_timing(reader, data)
+    from .resource_limits import apply as apply_resource_limits
+    apply_resource_limits(reader, data)
     data["sources"] = sorted(reader.sources)
     return data

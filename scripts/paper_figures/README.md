@@ -1,5 +1,12 @@
 # Paper figures
 
+2026-10-29：单 Job 采用 HWMCC 资源设置：3600 秒、120 GB
+（120,000,000,000 bytes）、16 个物理核；机器的并发数和总内存池另配。
+按用户裁定复用已有实测，绘图时检查记录中的耗时和内存，不因原预算不同
+而重跑。历史 CPU 分配、并发和内存测量口径保持原样；这不是一批重新在
+相同竞赛机器上测得的数据。执行入口见 `scripts/experiments/README-hwmcc.md`，
+完整协议见 `docs/spec/SPEC-evaluation-isca.md`。
+
 从已保存的数据一键生成论文图表，不运行 solver，也不修改实验结论。
 基础输入是 2026-10-27 整理的 snapshot：修正后的 recount、Coral 两批补测、
 已经完成的源性质检查，以及原始生成记录。PLENA 结果表另接入显式发布的重测快照，
@@ -28,10 +35,11 @@ Top 也只检查同一批性质，Deepest 不再计入 top fallback。时间图�
 原始记录的 `local-replay` / `all-depth` / `direct` 标识和数据字段保持不变。
 首次反例时间图单独比较 **ConsFlow / Top**，展示工具首次反例反馈的速度。
 
-默认资源上限为 **每次检查 1 小时／192 GiB**。较低预算下已经得到的 proof 或
-反例直接纳入最终结果，耗时保留实测值；早期短预算尝试和后续补跑不再单独画成
-论文对比。原始数据保留各次实际预算，未判定记录仍对应实际截止时间。assume
-消融图单独注明采用首次 60 秒检查，不与最终一小时预算结果混为同一批测量。
+按 **每次检查 1 小时／120 GB** 阈值重新整理：已经得到的 proof 或反例只要
+记录中的实际消耗未超限，就保留结论和实测耗时。历史最大单进程 RSS 不改称
+整个任务的峰值；有完整共享池峰值时，另列它给出的单任务内存上界。缺测和
+提前结束的 unknown 单列，不冒充完整一小时后的结果，也不自动加入重跑队列。
+assume 消融图继续注明采用首次 60 秒检查。
 
 第一张表是 **Property propagation**：源性质数、成功下放的不同源性质数及比例、
 生成的局部性质副本数、仅留在顶层的源性质数。副本按（源性质，模块实例）去重，
@@ -61,7 +69,11 @@ experiment/plot-env/bin/python -m pip install -r scripts/paper_figures/requireme
 - `index.html`：浏览全部图表。
 - `evaluation.pdf`：合并的图表 PDF。
 - `figures/`：7 张实验图及 3 张表格预览，每张都有矢量 PDF 和 PNG。
-- `tables/`：4 张汇总表，每张都有 CSV、Markdown、LaTeX。
+- `tables/`：5 张汇总表，每张都有 CSV、Markdown、LaTeX；资源复用表仅供核对，不加入论文图集。
+- `tables/resource_reuse.*`：各臂记录的复用、未判定与缺测数量，计数单位是检查而非源性质。
+- `data/resource_measurements.csv`：逐检查实际成本、原预算、内存口径和资源分类。
+- `data/resource_followup.csv`：仍被未判定源性质引用的短预算或缺测记录；不是自动重跑清单。
+- `experiment/paper-resources/results.sqlite`（仓库根目录下）：同一份资源重统计，原实验数据库只读。
 - `tables/propagation.*`：Table 1，性质下放数量；数值数据另存 `data/propagation.csv`。
 - `data/`：逐性质比较、两批补测、同预算分层、PLENA 七例、消融等 CSV。
 - `data/all_depth_reuse.csv`：补测与 All depth 原任务的对应及复用记录。
