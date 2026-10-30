@@ -82,8 +82,8 @@ Hazard（今天没出错，只是因为调用方碰巧满足某个没人检查�
 - 旧版 root reader 不区分位宽。
 
 **最后两项**：
-- Verdict B3 按已有裁决（Agent.md 第 7 条）处理：translator 拒绝的 liveness 行保持 `unsupported`，不再算成待定；这一分支自己的注释也是这么说的。
-- `disable iff`（Automaton B1）先加了一道只拒绝、不改语义的保护：body 形状能保证 monitor 只在窗口结束时报错的才编译，其余拒绝。两个反例被拒绝，基准 spec 里全部 426 条 `disable iff` 属性都在允许范围内。是否换成能接受更多形状的精确编码，留在 `docs/PLAN.md` §4。
+- Verdict B3 按已有裁决（docs/agent.md 工作边界第 7 条）处理：translator 拒绝的 liveness 行保持 `unsupported`，不再算成待定；这一分支自己的注释也是这么说的。
+- `disable iff`（Automaton B1）先加了一道只拒绝、不改语义的保护：body 形状能保证 monitor 只在窗口结束时报错的才编译，其余拒绝。两个反例被拒绝，基准 spec 里全部 426 条 `disable iff` 属性都在允许范围内。是否换成能接受更多形状的精确编码，留在 `docs/archive/context-20261030/PLAN.md` §4。
 
 **原先列为未修、后来补上的**：
 - 属性时钟事件（Transport 9 / Sva S7）：按 `SPEC-generation-field-lowering` 的要求，拒绝 negedge、没有边沿、多个事件、宏写的事件，以及时钟不驱动任何 flop 的属性；
@@ -116,7 +116,7 @@ Hazard（今天没出错，只是因为调用方碰巧满足某个没人检查�
   并且它依赖的所有证明（递归地）都可用。结果与队列顺序、重复引用无关。处在依赖环上的证明
   永远不可用，依赖这种证明的也一样（`resolve_correct`、`cycle_never_eligible`）。
   也就是说，循环 assume-guarantee 被正确拒绝了。
-- **Agent.md 第 7 条（verdict 用词）**：bounded 请求永远得不到 `proved`；smtbmc 的 `proved`
+- **docs/agent.md 工作边界第 7 条（verdict 用词）**：bounded 请求永远得不到 `proved`；smtbmc 的 `proved`
   需要 basecase 和 induction 都通过；只有 induction 失败永远不会变成 `refuted`；被切过的设计
   只有在原模型上确认后才说 `refuted`；汇总时 bounded-clean 从不并进 proved（`Verdict/`）。
 - **Replay**：源属性的最终状态与 chain 的执行顺序无关，同一条 chain 重跑也不改变结果（续跑安全）。

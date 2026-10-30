@@ -207,7 +207,7 @@ Harness: harness/ (see README.txt).
 
 - Code:
   - The vendored frontend drops the event. This is known
-    (FieldLowering.cpp:559; docs/spec/SPEC-generation-field-lowering.md
+    (FieldLowering.cpp:559; docs/archive/closed-20261030/spec/SPEC-generation-field-lowering.md
     :65-67, which demands refusal), but P1 has no check.
   - ModuleSpec.cpp:1777,1969 hard-code posedge.
   - clockPort (ModuleSpec.cpp:174-181) picks the clock port by name.

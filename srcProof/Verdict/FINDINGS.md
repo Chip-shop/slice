@@ -17,7 +17,7 @@
   an escalation candidate.
 
 Scope: how an engine or backend status becomes a verdict word, and how the
-words are summarised. The reference is Agent.md hard rule 7, plus the
+words are summarised. The reference is docs/agent.md rule 7, plus the
 claims the code makes about itself in comments.
 
 Files (build in this order, `cd srcProof && coqc -R . VevalProof Verdict/<f>.v`):

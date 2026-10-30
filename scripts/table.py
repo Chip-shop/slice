@@ -59,7 +59,7 @@ def boundary(bench):
     accounting bugs at once: an extension batch written against its own top
     contaminated a frozen chip's table (116 intents where the corpus has 112),
     and coral-npu's two NESTED boundaries were summed into single rows -- the
-    thing Agent.md rule 7 forbids outright. So the top is read from config.mk
+    thing docs/agent.md rule 8 forbids outright. So the top is read from config.mk
     and the kinds come from the file that declares it, alone. The other spec
     files in the folder are other boundaries; each gets its own run and its own
     table, side by side, never added.

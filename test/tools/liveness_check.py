@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Known answers for the LIVENESS FAIL-CLOSED REFUSAL.
 
-Ruled in docs/PLAN.md (`SVA support matrix' item 1, 2026-08-08): a property
+Ruled in docs/archive/context-20261030/PLAN.md (`SVA support matrix' item 1, 2026-08-08): a property
 whose monitor automaton is not safety-only has NO finite-trace violation --
 the monitor is built for the property's negation, and when that negation is
 not co-safety the error line is constant false for the liveness part, so the

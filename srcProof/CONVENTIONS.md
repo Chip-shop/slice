@@ -34,7 +34,7 @@ Each directory has its `.v` files and one `FINDINGS.md`.
 4. Comments in English. Never modify `src/`. Never commit.
 5. `FINDINGS.md` entries are graded:
    - **Bug** — the code violates a property it claims (in a comment, a spec in
-     `docs/spec/`, or `Agent.md` rule 7), backed by a Coq counterexample
+     `docs/spec/`, or `docs/agent.md` rule 7), backed by a Coq counterexample
      lemma AND a concrete input; cite `file:line`.
    - **Hazard** — correct today only because of a caller's invariant that
      nothing enforces; name the invariant and the caller.

@@ -9,7 +9,7 @@
   `s_until`; the requirements satisfiable over their atoms). `a |=> 1'b0` and `a |=> b ##1 !b` (the two counterexamples) are refused; all
   426 `disable iff` properties of the benchmark specs are in the accepted class
   (compiled on stubs, PLENA classified by shape). An exact encoding that would accept
-  the refused shapes too is left in `docs/PLAN.md` §4. Campaign impact: none
+  the refused shapes too is left in `docs/archive/context-20261030/PLAN.md` §4. Campaign impact: none
   (`IMPACT-disable-iff.md`).
 
 Files: SafetyMonitor.v, AbortMonitor.v (needs SafetyMonitor.vo), LiveToSafety.v.

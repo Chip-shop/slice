@@ -42,7 +42,7 @@ tier/owner logic of `Qualification.cpp`. All files build with no
 - `ReplayRules.effect_verified_needs_qualified_proof`,
   `chain_verified_needs_excluding_rung` — a chain says verified only because
   an ancestor returned a completed, qualified proof; `bounded_ancestor_never_verifies`
-  — a bounded-clean ancestor never does (Agent.md rule 7).
+  — a bounded-clean ancestor never does (docs/agent.md rule 7).
 - `ReplayRules.chain_refuted_needs_root_refutation` — a chain says refuted
   only if the root's own answer is a continuing (audited, unguarded)
   refutation and the root context is confirmed; a missing root Job cannot

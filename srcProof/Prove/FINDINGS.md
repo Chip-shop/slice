@@ -102,7 +102,7 @@ B2. Qualification does not bind a Result to the lowering it qualifies; it
       --database lowering. The database records no design identity. Owner
       proofs are matched by name only. Only the lifted-guarantee path compares
       design inputs (:276-278).
-    This contradicts R1 of docs/spec/SPEC-qualification-read-reuse.md.
+    This contradicts R1 of docs/archive/closed-20261030/spec/SPEC-qualification-read-reuse.md.
     Input: repro/foreign-result/. v1 = test/tools/discharge_unit.sv. v2 is v1
       with drv's `assign gnt = req & !rst' changed to `assign gnt = !rst'.
       Each version is checked once.
