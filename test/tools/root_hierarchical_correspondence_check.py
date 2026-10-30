@@ -33,20 +33,22 @@ def controls(directory,which=0,change=None):
     directory.mkdir();(directory/'build').mkdir()
     binary=directory/'build/veval';binary.write_bytes(b'CONTROLLED NONEXECUTABLE: never launched')
     job=copy.deepcopy(TEMPLATES[which]['job'])
+    # Adapt the saved fixture to the current schema; source content is unchanged.
+    job['provenance'].pop('veval_binary_sha256',None)
     source=(CORPUS/'source.sv').read_text();design=(CORPUS/'design-fragment.v').read_text();product=(CORPUS/'product.sv').read_text()
     state=dict(source=source,design=design,product=product,sigma=copy.deepcopy(sigma),job=job,defines=[],includes=[],target_clock='clk',target_edge='posedge',update_design_identity=True)
     if change:change(state)
     source_path=directory/'source.sv';design_path=directory/'design.v';product_path=directory/'product.sv'
     source_path.write_text(state['source']);design_path.write_text(state['design'])
     old_source=re.search(r'^// boundary:\s+tpu_spec \(([^)]+)\)',state['product'],re.M)[1]
-    product=state['product'].replace(old_source,str(source_path)).replace(job['provenance']['veval_binary_sha256'],sha(binary))
+    product=state['product'].replace(old_source,str(source_path))
+    product=re.sub(r'^// binary:.*\n','',product,flags=re.M)
     product_path.write_text(product)
-    config={'frontend':{'top':'tpu_spec','file_order':[str(source_path),str(design_path)],'input_identities':[dict(path=str(source_path),sha256=sha(source_path)),dict(path=str(design_path),sha256=sha(design_path))], 'include_paths':state['includes'],'defines':state['defines'],'system_verilog':True},'binary':{'sha256':sha(binary)},'argv':[str(binary),'transport',str(source_path),str(design_path),'--top','tpu_spec']}
+    config={'frontend':{'top':'tpu_spec','file_order':[str(source_path),str(design_path)],'input_identities':[dict(path=str(source_path),sha256=sha(source_path)),dict(path=str(design_path),sha256=sha(design_path))], 'include_paths':state['includes'],'defines':state['defines'],'system_verilog':True},'argv':[str(binary),'transport',str(source_path),str(design_path),'--top','tpu_spec']}
     if not state['update_design_identity']:
         config['frontend']['input_identities'][1]['sha256']=hashlib.sha256(design.encode()).hexdigest()
     config_path=directory/'config.json';config_path.write_text(json.dumps(config))
     job['inputs']=[dict(role='design',path=str(design_path),sha256=config['frontend']['input_identities'][1]['sha256'],include_dir_index=None),dict(role='product',path=str(product_path),sha256=sha(product_path),include_dir_index=None)]
-    job['provenance']['veval_binary_sha256']=sha(binary)
     job['provenance']['effective_config']=dict(path=str(config_path),sha256=sha(config_path))
     job['target']['sentence_sha256']=hashlib.sha256(job['target']['sentence'].encode()).hexdigest()
     job['job_id']=contract.job_id(job)

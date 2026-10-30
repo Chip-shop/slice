@@ -91,7 +91,7 @@ for label,arguments in [('positive',{}),('no-facts',{'premises':[]}),('nonunique
     new,new_reads=environment(**arguments)
     check(semantic(old)==semantic(new),'baseline fact/conclusion equality excluding read refs: '+label)
     if label=='positive':check(old_reads==2 and new_reads==1,'physical read reduction measured at boundary')
-# source_sigma itself is unchanged; exercise its actual anti-tamper read logic.
+# Input identity still governs reuse; generator binary identity does not.
 with tempfile.TemporaryDirectory() as directory:
     temporary=Path(directory);(temporary/'build').mkdir()
     executable=temporary/'build/veval';executable.write_bytes(b'not executable: mocked boundary')
@@ -101,7 +101,7 @@ with tempfile.TemporaryDirectory() as directory:
     frontend={'top':'controlled','file_order':[str(design)],'input_identities':[{'path':str(design),'sha256':digest(design)}]}
     source_sigma._CACHE.clear()
     answer=SimpleNamespace(returncode=0,stdout=json.dumps(sigma),stderr='')
-    with patch.object(source_sigma,'ROOT',temporary),patch.object(source_sigma.subprocess,'run',return_value=answer) as boundary:
+    with patch.object(source_sigma,'ROOT',temporary),patch.object(source_sigma,'BUILD',temporary/'build'),patch.object(source_sigma.subprocess,'run',return_value=answer) as boundary:
         first,audit=source_sigma.read(frontend,True)
         second,hit=source_sigma.read(frontend,True)
         check(first==second and hit['cache_hit'] and boundary.call_count==1,'actual source read verifies repeated cache content')
@@ -110,9 +110,9 @@ with tempfile.TemporaryDirectory() as directory:
         check(recovered['edges'] and not audit['cache_hit'] and boundary.call_count==2,'actual corrupted cache is rebuilt not reused')
         executable.write_bytes(b'changed native identity: still not executable')
         recovered,audit=source_sigma.read(frontend,True)
-        check(not audit['cache_hit'] and boundary.call_count==3,'changed binary cannot reuse earlier cache')
+        check(recovered['edges'] and audit['cache_hit'] and boundary.call_count==2,'changed binary does not invalidate unchanged source inputs')
         design.write_bytes(design.read_bytes()+b'\n// changed bytes\n')
         rejected,audit=source_sigma.read(frontend,True)
-        check(rejected is None and boundary.call_count==3,'changed source bytes refuse before mocked native')
+        check(rejected is None and boundary.call_count==2,'changed source bytes refuse before mocked native')
     source_sigma._CACHE.clear()
 print(json.dumps({'passed':len(checks),'checks':checks,'scope':'real fact shapes; read/reset/compiled metadata boundaries controlled; no proof'},indent=2))
