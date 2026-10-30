@@ -168,8 +168,8 @@ def checked_cohort_job(step, plan, job):
     if contract.validate_job(baseline) or contract.job_id(baseline) != candidate["job"]["job_id"] or baseline["target"] != job["target"] or baseline["setup"] != job["setup"]:
         raise ValueError("registered candidate Job target/setup identity differs")
     stable_inputs = lambda j: [r for r in j["inputs"] if r["role"] != "product"]
-    if stable_inputs(baseline) != stable_inputs(job) or baseline["frontend"] != job["frontend"] or baseline["provenance"]["veval_binary_sha256"] != job["provenance"]["veval_binary_sha256"]:
-        raise ValueError("actual Job design/frontend/native differs from registered candidate")
+    if stable_inputs(baseline) != stable_inputs(job) or baseline["frontend"] != job["frontend"]:
+        raise ValueError("actual Job design/frontend differs from registered candidate")
     log = Path(job["provenance"]["effective_config"]["path"]).parent
     matching = []
     for record in lift.symeval_records(str(log)):
@@ -214,8 +214,6 @@ def validate_plan(plan, controlled=False):
             for name in ("generation_command", "inventory", "placements"):
                 if sha(row[name]["path"]) != row[name]["sha256"]:
                     raise ValueError("fresh generation artifact changed")
-            if row["native_sha256"] != sha(ROOT / "build/veval"):
-                raise ValueError("generation native differs from startup native")
         if Path(plan["pair_helper"]["path"]).resolve() != PAIR_HELPER.resolve():
             raise ValueError("cohort checker uses a different pair helper")
         registered_tools = checked_tool_refs(plan)
@@ -264,8 +262,6 @@ def validate_plan(plan, controlled=False):
             if sha(path) != step["job_sha256"]:
                 raise ValueError("selected exact Job changed")
             job = json.loads(Path(path).read_text())
-            if job["provenance"]["veval_binary_sha256"] != sha(ROOT / "build/veval"):
-                raise ValueError("old native Job cannot be reused in the tagged startup")
             side = "isolation" if step["arm_kind"] == "empty" else "full"
             roots = [Path(r["products"]).resolve() for r in fresh["completed"]
                      if r["design"] == step["cohort_member"]["design"] and r["side"] == side]

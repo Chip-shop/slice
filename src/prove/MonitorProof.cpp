@@ -580,6 +580,7 @@ ProofResult prove(frontend::ElaboratedDesign& design,
         // verdict.
         const bool injectDrop =
             getenv("VEVAL_INJECT_DROPPED_PREMISE") != nullptr;
+        std::vector<std::string> livenessSkipped;
 
         // Each assumption joins the design the same way, and is then
         // CONSTRAINED never to fail. That is what "assume" means here: the
@@ -587,6 +588,17 @@ ProofResult prove(frontend::ElaboratedDesign& design,
         // establish it.
         std::size_t index = 0;
         for (const auto& assumption : assumptions) {
+            // A liveness assumption has no safety half to splice: its error
+            // line is `false', so it constrained nothing while being listed
+            // as in force. It is left out, and said to be (one assumption
+            // fewer can only make the answer weaker, never wrong).
+            if (!assumption.isSafetyOnly()) {
+                livenessSkipped.push_back(frontend::displayName(assumption.property));
+                result.assumptionsDropped.push_back(
+                    livenessSkipped.back() +
+                    " (liveness; not enforceable as a safety constraint)");
+                continue;
+            }
             auxiliary_symbolt state{
                 id2string(system.main_symbol->name) + "::veval::assumption" +
                     std::to_string(index++),
@@ -873,6 +885,13 @@ ProofResult prove(frontend::ElaboratedDesign& design,
                        "into it.\n"
                     << "*******************************************************"
                        "*********************\n\n";
+            } else if (result.verdict == Verdict::Refuted && !livenessSkipped.empty()) {
+                // A counterexample found without a liveness assumption the
+                // question included is not a counterexample to the question.
+                result.verdict = Verdict::Inconclusive;
+                result.detail = "DROPPED PREMISE -- liveness assumption `" + livenessSkipped.front() +
+                                "' cannot be enforced as a safety constraint, so the "
+                                "counterexample may violate it. The refutation is withdrawn";
             } else if (result.verdict == Verdict::Refuted &&
                        !passedThrough.empty()) {
                 markDropped(Granted{passedThrough});

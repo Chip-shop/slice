@@ -12,12 +12,16 @@
 #include <util/bitvector_types.h>
 #include <util/arith_tools.h>
 #include <util/namespace.h>
+#include <util/simplify_expr.h>
 #include <util/std_expr.h>
 #include <util/symbol.h>
 #include <util/json_irep.h>
 #include <verilog/expr2verilog.h>
+#include <verilog/verilog_expr.h>
+#include <util/mathematical_types.h>
 
 #include <algorithm>
+#include <functional>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -204,6 +208,34 @@ exprt bare(exprt expr, const std::string& instanceDisplay,
         return expr;
     }
     for (auto& op : expr.operands()) op = bare(std::move(op), instanceDisplay, ns);
+    // A product port is declared [W-1:0] and the printer numbers selects from
+    // bit 0 to match. An internal object keeps its DECLARED range, so for
+    // `logic [8:1] w' the boundary's `w[2]' printed as `u_dut.w[2 - 1]' --
+    // one bit low, a different property. A size cast hides the identifier
+    // from the printer's select form; the shift form it takes instead,
+    // `(1'(8'(u_dut.w) >> 2 - 1))', is zero-based for any declared range.
+    if ((expr.id() == ID_extractbit || expr.id() == ID_extractbits) &&
+        !expr.operands().empty()) {
+        exprt* source = &expr.operands()[0];
+        if (source->id() == ID_lshr && !source->operands().empty())
+            source = &source->operands()[0];
+        const auto& type = source->type();
+        const auto offset = id2string(type.get(ID_C_offset));
+        // The select may sit on an element or a field of an internal object
+        // (`u_dut.m[1][2]' over `logic [8:1] m [0:3]', `u_dut.q.bits[2]'):
+        // the element keeps its declared range just the same.
+        const exprt* root = source;
+        while ((root->id() == ID_index || root->id() == ID_member) && !root->operands().empty())
+            root = &root->operands()[0];
+        if (root->id() == ID_symbol &&
+            id2string(to_symbol_expr(*root).get_identifier()).compare(0, 6, "u_dut.") == 0 &&
+            can_cast_type<bitvector_typet>(type) &&
+            ((!offset.empty() && offset != "0") || type.get_bool(ID_C_increasing))) {
+            const auto width = to_bitvector_type(type).get_width();
+            *source = verilog_explicit_size_cast_exprt{
+                from_integer(width, integer_typet{}), *source, type};
+        }
+    }
     return expr;
 }
 
@@ -827,10 +859,52 @@ exprt productExpression(exprt carried, exprt original) {
 // Anything else becomes a Tier-2 pointer that says which of the four failed.
 // A pointer claims nothing; a Tier-1 property claims everything, and the two
 // must never be decided by the same test.
+// Does the sentence read a port of array or struct type? The product
+// declares every port as a flat vector, and an element read printed on it
+// (`data_in[2][2:1]') selects a bit, not an element.
+bool readsAggregatePort(const Transport& transport) {
+    const auto prefix = transport.edge->instance + ".";
+    const auto isPort = [&](const irep_idt& id) {
+        const auto name = display(id);
+        return name.compare(0, prefix.size(), prefix) == 0 &&
+               transport.edge->ports.count(name.substr(prefix.size())) != 0;
+    };
+    bool found = false;
+    std::function<void(const exprt&)> walk = [&](const exprt& e) {
+        // Real ports of packed aggregate type only: an internal object is read
+        // through u_dut with its declared type, which prints correctly.
+        const auto& type = e.type();
+        const bool packed = (type.id() == ID_array &&
+                             type.get(ID_C_verilog_type) == ID_verilog_packed_array) ||
+                            type.id() == ID_struct || type.id() == ID_union;
+        if (e.id() == ID_symbol && isPort(to_symbol_expr(e).get_identifier()) && packed)
+            found = true;
+        for (const auto& op : e.operands()) walk(op);
+    };
+    walk(transport.monitor.sourceProperty);
+    return found;
+}
+
+// Does the printed sentence still name a signal outside this instance? An
+// atom the automaton dropped (a weak closure made it irrelevant) is never
+// bound, and `a |-> b ##[2:$] c' was printed with the parent's `top.c'.
+bool namesOutsideInstance(const Transport& transport) {
+    const auto prefix = transport.edge->instance + ".";
+    bool found = false;
+    std::function<void(const exprt&)> walk = [&](const exprt& e) {
+        if (e.id() == ID_symbol && display(to_symbol_expr(e).get_identifier()).compare(0, prefix.size(), prefix) != 0)
+            found = true;
+        for (const auto& op : e.operands()) walk(op);
+    };
+    walk(productExpression(transport.monitor.sourceProperty, transport.monitor.originalProperty));
+    return found;
+}
+
 bool tier1(const Transport& transport) {
-    return admitLanding(transport, LandingUse::Exact) &&
+    return admitLanding(transport, LandingUse::Exact) && !readsAggregatePort(transport) &&
            transport.rebasePrintable &&
            transport.monitor.sourceProperty.is_not_nil() &&
+           !namesOutsideInstance(transport) &&
            propertyText(transport.monitor.sourceProperty, nullptr).has_value();
 }
 
@@ -843,7 +917,7 @@ std::optional<std::string> printedProperty(const Transport& transport,
     return propertyText(
         bare(productExpression(transport.monitor.sourceProperty,
                                transport.monitor.originalProperty),
-             transport.edge.instance, ns), &ns);
+             transport.edge->instance, ns), &ns);
 }
 
 // Describe exact internal references to consumers. The product itself keeps
@@ -946,6 +1020,27 @@ void observations(const exprt& expression, const InstanceEdge& edge,
 // travel a second level down. So: the binding supplies the port's NAME, the
 // symbol table supplies its existence and its direction, and each port is
 // listed once however many equalities mention it.
+// The bits a value of this type occupies; 0 when it cannot be counted.
+std::size_t totalBits(const typet& type) {
+    if (type.id() == ID_bool) return 1;
+    if (can_cast_type<bitvector_typet>(type)) return to_bitvector_type(type).get_width();
+    if (type.id() == ID_array) {
+        const auto size = numeric_cast<mp_integer>(to_array_type(type).size());
+        const auto element = totalBits(to_array_type(type).element_type());
+        return size && element ? static_cast<std::size_t>(size->to_ulong()) * element : 0;
+    }
+    if (type.id() == ID_struct) {
+        std::size_t sum = 0;
+        for (const auto& component : to_struct_type(type).components()) {
+            const auto bits = totalBits(component.type());
+            if (bits == 0) return 0;
+            sum += bits;
+        }
+        return sum;
+    }
+    return 0;
+}
+
 std::vector<Port> declaredPorts(const InstanceEdge& edge,
                                 const namespacet& ns) {
     std::vector<Port> declared;
@@ -958,12 +1053,11 @@ std::vector<Port> declaredPorts(const InstanceEdge& edge,
         const symbolt* symbol = nullptr;
         if (ns.lookup(id, symbol)) continue;
         if (!symbol->is_input && !symbol->is_output) continue;
-        std::size_t width = 1;
         const auto& type = symbol->type;
-        if (type.id() == ID_unsignedbv)
-            width = to_unsignedbv_type(type).get_width();
-        else if (type.id() == ID_signedbv)
-            width = to_signedbv_type(type).get_width();
+        // Every bit of the port: a packed array `[3:0][7:0]' was declared
+        // one bit wide and 31 of its 32 input bits ran tied to 0.
+        std::size_t width = totalBits(type);
+        if (width == 0) width = 1;
         declared.push_back({bareName(binding.port), symbol->is_output, width,
                             type.id() == ID_signedbv});
     }
@@ -980,10 +1074,25 @@ struct DesignContract {
 std::vector<DesignContract> designContracts(const InstanceEdge& edge,
                                             const namespacet& ns) {
     std::vector<DesignContract> contracts;
-    for (const auto& binding : constantInputBindings(edge, ns))
+    // Printed with its casts: the printer drops an implicit cast, so a
+    // 16-bit constant tied to a 4-bit port printed as `t4 == 16'hABCD', an
+    // assumption nothing satisfies, and every assertion of the product then
+    // held vacuously.
+    for (const auto& binding : constantInputBindings(edge, ns)) {
+        const auto bits = [](const typet& t) -> std::size_t {
+            return t.id() == ID_bool ? 1 : can_cast_type<bitvector_typet>(t) ? to_bitvector_type(t).get_width() : 0;
+        };
+        // Folded to the port only when the constant itself is wider or
+        // narrower than the port; otherwise it prints as it always did.
+        const exprt* inner = &binding.value;
+        while (inner->id() == ID_typecast && inner->operands().size() == 1) inner = &inner->operands()[0];
+        const bool sameWidth = bits(inner->type()) != 0 && bits(inner->type()) == bits(binding.port.type());
+        const auto value = sameWidth ? binding.value
+            : simplify_expr(typecast_exprt::conditional_cast(binding.value, binding.port.type()), ns);
         contracts.push_back(
-            {bareName(binding.port), expr2verilog(binding.value, ns),
+            {bareName(binding.port), expr2verilog(frontend::prepareTypedPrint(value), ns),
              equal_exprt{binding.port, binding.value}});
+    }
     return contracts;
 }
 
@@ -1173,6 +1282,17 @@ void writePartialNote(std::ostream& out, const ModuleSpecOptions& options,
         }
     }
 
+    if (row.monitor.sourceProperty.is_not_nil() && namesOutsideInstance(row)) {
+        out << "Stopped by: the sentence still names a signal outside this\n"
+               "instance (an atom the monitor did not need was never bound).\n";
+    }
+
+    if (readsAggregatePort(row)) {
+        out << "Stopped by: it reads a port of array or struct type. The product\n"
+               "declares every port as a flat vector, where an element read\n"
+               "would select bits instead of elements.\n";
+    }
+
     // Same distinction. `sourceProperty' is nil here for two quite different
     // reasons: the frontend kept no printable form of a property it DID
     // carry, or the transport never built a monitor at all because part of
@@ -1182,7 +1302,8 @@ void writePartialNote(std::ostream& out, const ModuleSpecOptions& options,
         out << "Stopped by: the frontend kept no printable form of this "
                "property.\n";
     else if (row.result == TransportResult::Full && row.roundTrips &&
-             row.rebasePrintable)
+             row.rebasePrintable && !readsAggregatePort(row) &&
+             !namesOutsideInstance(row))
         // Everything carried; only the SPELLING defeated us. Said plainly,
         // because a reader who sees nothing else here would otherwise assume
         // the transport failed.
@@ -1284,7 +1405,9 @@ std::optional<std::string> renderProperty(const exprt& expression,
                                           const namespacet& ns) {
     return propertyText(productExpression(expression, original), &ns);
 }
-std::string productClockPort(const InstanceEdge& edge) { return clockPort(edge); }
+std::string productClockPort(const InstanceEdge& edge, const std::string& overridePort) {
+    return overridePort.empty() ? clockPort(edge) : overridePort;
+}
 
 std::string proofKey(const std::string& instance,
                      const std::string& property) {
@@ -1379,6 +1502,9 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             boundaryProperties.insert(transport.property);
     }
 
+    if (!options.instanceOnly.empty() && !byInstance.count(options.instanceOnly))
+        throw std::runtime_error("--product-instance has no transport instance: " + options.instanceOnly);
+
     // How many properties the boundary states. Supplied by the caller, which
     // knows the monitor set; falling back to what this run saw keeps the
     // ledger honest when it is not.
@@ -1405,8 +1531,10 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
     // lets the sweep below delete a `_notes.md' the pre-split layout left at
     // the root while this run writes the same name one level down.
     std::set<std::string> writtenSpecs, writtenNotes;
+    std::map<std::string, std::string> stemOwners;
 
     for (const auto& [instanceKey, rows] : byInstance) {
+        if (!options.instanceOnly.empty() && instanceKey != options.instanceOnly) continue;
         const auto& module = rows.front()->module;
         bool shared = instancesOf.at(module).size() > 1;
         std::vector<const Transport*> carried, partial, blocked;
@@ -1461,14 +1589,22 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                 if (concerned(*row)) aggregated++;
             }
         }
-        const auto& edge = rows.front()->edge;
+        const auto& edge = *rows.front()->edge;
         auto contracts = designContracts(edge, ns);
         if (carried.empty() && partial.empty() && blocked.empty() &&
             aggregated == 0 && contracts.empty())
             continue;
 
-        const auto stem =
-            sanitize(shared ? module + "__" + instanceKey : module);
+        const auto identity = shared ? module + "__" + instanceKey : module;
+        auto stem = sanitize(identity);
+        // Deep generated hierarchies (for example NVDLA's HLS blocks) can
+        // exceed NAME_MAX. Keep normal names unchanged and preserve the
+        // complete instance/module identity in the existing file headers.
+        if(stem.size() > 200)
+            stem = stem.substr(0, 180) + "__" + fingerprint(identity);
+        const auto owner = stemOwners.emplace(stem, identity);
+        if(!owner.second && owner.first->second != identity)
+            throw std::runtime_error("generated product filename collision: " + stem);
         const auto wrapper = stem + "_spec";
         const auto notesName = stem + "_notes.md";
         // HOW EACH FILE NAMES THE OTHER. The two live one directory apart
@@ -1563,7 +1699,16 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         // ------------------------------------------------------------------
         if (carried.empty() && contracts.empty()) continue;
 
-        auto clock = clockPort(edge);
+        const auto ports = declaredPorts(edge, ns);
+        // Constant-only products have no sampled sentence. Do not require a
+        // clock on unrelated combinational helpers that merely have tie-offs.
+        auto clock = productClockPort(edge, carried.empty() ? "" : options.clockPort);
+        if (!carried.empty() && !options.clockPort.empty()) {
+            const auto port = std::find_if(ports.begin(), ports.end(),
+                [&](const Port& p) { return p.name == clock; });
+            if (port == ports.end() || port->isOutput || port->width != 1)
+                throw std::runtime_error("--clock " + clock + ": expected a one-bit input port at " + edge.instance);
+        }
         bool virtualClock = clock.empty();
         if (virtualClock) clock = "clk";
 
@@ -1619,19 +1764,11 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             << "// arrived:  " << arrivedWhole << " whole, " << arrivedPart
             << " in part; " << stoppedHere << " stopped here, " << unrelated
             << " unrelated\n";
-        // WHAT GENERATED IT (SPEC-broadcast D5), and NOT the command line
-        // itself. The product is a byte stream other things fingerprint, and
-        // one command has to rebuild it byte for byte -- the proving run and
-        // the regeneration that replays its verdicts differ in their argv by
-        // construction, so an argv in the header would make that guarantee
-        // false for the one pair of runs it matters for. The binary is
-        // stable and goes here; the command is recorded verbatim, in the
-        // run's own log, by the same execution.
+        // Keep the command in the run log so regenerated property files do
+        // not change when only invocation paths or flags change.
         if (!options.command.empty())
             out << "// command:  recorded verbatim in the run's "
                    "effective_config.json\n";
-        if (!options.binarySha256.empty())
-            out << "// binary:   " << options.binarySha256 << "\n";
         out << "//\n"
             << "// ledger: boundary states " << properties(stated) << "; "
             << arrive(carried.size()) << " here; the rest: "
@@ -1700,7 +1837,6 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             out << "// observation: " << record << "\n";
         out << "\n" << "module " << wrapper << "(\n";
 
-        auto ports = declaredPorts(edge, ns);
         bool first = true;
         if (virtualClock) {
             out << "    input logic clk";
@@ -1710,7 +1846,19 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             out << (first ? "" : ",\n") << "    " << portDeclaration(port);
             first = false;
         }
-        out << "\n);\n\n  " << identifier(module) << " u_dut(\n";
+        // The instance's own parameters: without them the product elaborated
+        // the module's defaults, another module (Agent.md rule 6).
+        out << "\n);\n\n  " << identifier(module);
+        if (!edge.parameters.empty()) {
+            out << " #(";
+            bool firstParameter = true;
+            for (const auto& [parameter, value] : edge.parameters) {
+                out << (firstParameter ? "" : ", ") << "." << parameter << "(" << value << ")";
+                firstParameter = false;
+            }
+            out << ")";
+        }
+        out << " u_dut(\n";
         first = true;
         for (const auto& port : ports) {
             out << (first ? "" : ",\n") << "      ." << port.name << "("

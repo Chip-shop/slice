@@ -1,0 +1,20 @@
+# Existing discharge corpus, with its original statements unchanged.
+[tasks]
+prove
+bmc
+
+[options]
+prove: mode prove
+bmc: mode bmc
+depth 5
+timeout 240
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv discharge_unit.sv
+prep -top discharge_unit
+
+[files]
+discharge_unit.sv ../tools/discharge_unit.sv

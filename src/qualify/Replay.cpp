@@ -2,8 +2,10 @@
 #include "Database.h"
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <fcntl.h>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <signal.h>
 #include <sys/file.h>
@@ -65,7 +67,7 @@ int replayMain(int argc, char **argv) {
     std::map<std::string, std::string> options;
     const std::set<std::string> known{
         "--database",  "--jobs",           "--work", "--initial-ledger", "--runtime", "--manifest",
-        "--qualifier", "--process-helper", "--arm",  "--reuse-only"};
+        "--qualifier", "--process-helper", "--native-supervisor", "--arm",  "--reuse-only"};
     for (int i = 1; i < argc; i += 2) {
         need(known.count(argv[i]), std::string("unknown option: ") + argv[i]);
         need(i + 1 < argc, "missing option value");
@@ -73,8 +75,11 @@ int replayMain(int argc, char **argv) {
         options[argv[i]] = argv[i + 1];
     }
     for (auto key : {"--database", "--jobs", "--work", "--initial-ledger", "--runtime",
-                     "--manifest", "--qualifier", "--process-helper"})
+                     "--manifest", "--qualifier"})
         need(!options[key].empty(), std::string("required: ") + key);
+    const bool nativeSupervisor = !options["--native-supervisor"].empty();
+    if(options["--process-helper"].empty())
+        options["--process-helper"]=(fs::canonical("/proc/self/exe").parent_path()/"consflow_process").string();
     auto arm = options.count("--arm") ? options["--arm"] : "local";
     bool reuseOnly = options["--reuse-only"] == "true";
     fs::path work = fs::absolute(options["--work"]), database = fs::absolute(options["--database"]),
@@ -88,8 +93,12 @@ int replayMain(int argc, char **argv) {
          "initial ledger arm/schema differs");
     double attemptCap = number(manifest["config"]["budgets"]["replay"]["timeout_s"]);
     double memory = number(manifest["config"]["budgets"]["replay"]["memory_gb"]);
-    need((attemptCap > 0 || (reuseOnly && attemptCap == 0)) && memory > 0,
+    need(std::isfinite(attemptCap) && std::isfinite(memory) &&
+             (attemptCap > 0 || (reuseOnly && attemptCap == 0)) &&
+             (memory > 0 || (reuseOnly && memory == 0)),
          "replay budgets unavailable");
+    if (nativeSupervisor) need(reuseOnly && attemptCap == 0 && memory == 0,
+                               "native supervision requires unlimited reuse-only replay");
     const double started = monotonic();
     auto checkCancellation = [] { need(!cancelled(), "replay interrupted"); };
     std::cout << "Replay has no overall time limit; ancestor budget " << attemptCap
@@ -211,6 +220,11 @@ int replayMain(int argc, char **argv) {
     }
     J chains = list(), executed = list(), reused = list();
     std::map<std::string, std::string> states;
+    const auto originalEntries = sourceEntries(initial);
+    auto originalEntry = [&](const std::string &attempt, const std::string &entry) {
+        auto found = originalEntries.find(attempt);
+        return found == originalEntries.end() ? entry : found->second;
+    };
     for (auto &p : items(initial["properties"]))
         for (auto &a : items(p["arms"]))
             if (text(a["arm_id"]) == arm)
@@ -253,15 +267,23 @@ int replayMain(int argc, char **argv) {
                  "saved chains are not the original candidate prefix");
             ++candidate;
             append(chains, chain);
-            auto entry = text(chain["entry"]);
+            auto entry = originalEntry(text(chain["candidate"]["attempt_id"]), text(chain["entry"]));
             states[entry] = mergeReplayState(states[entry], text(chain["source_effect"]["source_status"]));
         }
     }
     const size_t resumedChains = savedChains.size();
     if (resumedChains)
         std::cout << "Resuming after " << resumedChains << " completed chains" << std::endl;
-    double qualificationLeft =
-        number(manifest["config"]["budgets"]["qualification"]["timeout_s"], 1800);
+    const auto qualificationBudget = manifest["config"]["budgets"]["qualification"];
+    // Preserve the legacy helper's omitted-budget default. Explicit null/zero
+    // and the new native supervision path request unlimited qualification.
+    bool specifiedQualification = false;
+    for (const auto &field : members(qualificationBudget))
+        if (field.first == "timeout_s") specifiedQualification = true;
+    double qualificationLeft = specifiedQualification
+        ? number(qualificationBudget["timeout_s"]) : nativeSupervisor ? 0 : 1800;
+    need(std::isfinite(qualificationLeft) && qualificationLeft >= 0, "invalid qualification budget");
+    if (qualificationLeft == 0) qualificationLeft = std::numeric_limits<double>::infinity();
     std::string failure;
     size_t serial = 0;
     auto fresh = [&](const std::string &name) {
@@ -274,8 +296,13 @@ int replayMain(int argc, char **argv) {
     auto supervise = [&](const std::vector<std::string> &command, const fs::path &directory,
                          double cap) {
         checkCancellation();
-        std::vector<std::string> args{text(manifest["environment"]["PYTHON"], "/usr/bin/python3"),
-                                      options["--process-helper"],
+        std::vector<std::string> args;
+        if (nativeSupervisor) {
+            need(cap == 0, "native reuse-only supervision cannot add an internal deadline");
+            args = {options["--native-supervisor"], "__check-command", directory.string(), options["--runtime"], "--"};
+        } else {
+            need(cap >= 0 && memory > 0, "invalid replay subprocess limits");
+            args = {options["--process-helper"],
                                       "--runtime",
                                       options["--runtime"],
                                       "--manifest",
@@ -287,6 +314,7 @@ int replayMain(int argc, char **argv) {
                                       "--memory",
                                       std::to_string(memory),
                                       "--"};
+        }
         args.insert(args.end(), command.begin(), command.end());
         auto code = invoke(args);
         auto receipt = reread(directory / "command.json");
@@ -309,9 +337,10 @@ int replayMain(int argc, char **argv) {
         supervise({options["--qualifier"], "--database", database.string(), "--arm", arm,
                    "--inputs", (output / "inputs.json").string(), "--out",
                    (output / "lift.json").string(), "--qualification-budget-s",
-                   std::to_string(qualificationLeft), "--qualification-read-cap-s", "180",
+                   std::isfinite(qualificationLeft) ? std::to_string(qualificationLeft) : "0",
+                   "--qualification-read-cap-s", std::isfinite(qualificationLeft) ? "180" : "0",
                    "--memory-gb", std::to_string(memory)},
-                  output / "process", qualificationLeft + 30);
+                  output / "process", std::isfinite(qualificationLeft) ? qualificationLeft + 30 : 0);
         auto audit = reread(output / "lift.json.qualification.json");
         for (auto &s : items(audit["stages"]))
             qualificationLeft -= number(s["wall_s"]);
@@ -349,9 +378,10 @@ int replayMain(int argc, char **argv) {
                      {"complete", boolean(complete)},
                      {"reason", failure.empty() ? J() : str(failure)},
                      {"cap", object({{"stage_timeout_s", J()},
-                                     {"ancestor_timeout_s", num(attemptCap)},
-                                     {"memory_gb", num(memory)}})},
-                     {"budget_scope", str("no overall replay deadline; per-ancestor solver budget; "
+                                     {"ancestor_timeout_s", attemptCap == 0 ? J() : num(attemptCap)},
+                                     {"memory_gb", memory == 0 ? J() : num(memory)}})},
+                     {"budget_scope", str(nativeSupervisor ? "reuse only; caller owns the task deadline and resource limits" :
+                                          "no overall replay deadline; per-ancestor solver budget; "
                                           "qualification cumulative within invocation; prior "
                                           "receipts and interrupted costs retained on resume")},
                      {"root_context_source",
@@ -369,7 +399,7 @@ int replayMain(int argc, char **argv) {
                      {"interrupted_ancestor_wall_s", num(interruptedWall)},
                      {"interrupted_commands", interrupted},
                      {"cumulative_ancestor_wall_s", num(number(costs.front()["total"]) + interruptedWall)},
-                     {"qualification_remaining_s", num(std::max(0.0, qualificationLeft))}}));
+                     {"qualification_remaining_s", finiteOrNull(std::max(0.0, qualificationLeft))}}));
     };
     db.exec("UPDATE replay_sessions SET status='running' WHERE name=?", {str(session)});
     emit(false);
@@ -385,7 +415,8 @@ int replayMain(int argc, char **argv) {
                 continue;
             std::cout << "replay " << items(chains).size() + 1 << "/" << items(candidates).size()
                       << " " << entry << " @ " << instance << std::endl;
-            J chain = object({{"entry", str(entry)},
+            const auto authored = originalEntry(candidateId, entry);
+            J chain = object({{"entry", str(entry)}, {"source_entry", str(authored)},
                               {"instance", str(instance)},
                               {"candidate", object({{"attempt_id", str(candidateId)},
                                                     {"job_id", r["identity"]["job_id"]},
@@ -456,8 +487,7 @@ int replayMain(int argc, char **argv) {
                     std::cout << "  ancestor " << current << " [" << attemptCap << " s, " << memory
                               << " GiB]" << std::endl;
                     auto receipt = supervise(
-                        {text(manifest["environment"]["PYTHON"], "/usr/bin/python3"),
-                         (fs::path(options["--runtime"]) / "scripts/engine_adapter.py").string(),
+                        {(fs::canonical("/proc/self/exe").parent_path() / "consflow_engine").string(),
                          "run", "--job", jobPath.string(), "--out", adapter.string()},
                         command, attemptCap + 30);
                     Files files;
@@ -528,7 +558,7 @@ int replayMain(int argc, char **argv) {
                         {"diagnosis", effect == "verified" ? str("excluded") : J()},
                         {"excluded_at", effect == "verified" ? chain["stopped_at"] : J()},
                         {"attributed_premise", J()}}));
-            states[entry] = mergeReplayState(states[entry], effect);
+            states[authored] = mergeReplayState(states[authored], effect);
             db.exec("INSERT OR REPLACE INTO replay_chains VALUES(?,?,?,?,?,?,?,?)",
                     {str(session), str(candidateId), str(entry), str(instance),
                      chain["stop_reason"], chain["stopped_at"], str(effect), chain["cost_s"]});

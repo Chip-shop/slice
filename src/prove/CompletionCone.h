@@ -26,6 +26,7 @@
 #include <cstddef>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "../automaton/BuechiMonitor.h"
 
@@ -51,9 +52,14 @@ struct ConeResult {
 // the free-x rewrite in hand these are the generated wires; on an
 // unrewritten netlist the caller passes the signals whose defining
 // expression contains an all-x literal.
+// `assumptions' and `constraints' are what the attempt is fed besides the
+// property: a don't-care that reaches the verdict only through an
+// assumption decides it just as much, so the cone starts from them too.
 ConeResult completionCone(const transition_systemt& system,
                           const automaton::Monitor& monitor,
-                          const std::set<std::string>& taintedSignals);
+                          const std::set<std::string>& taintedSignals,
+                          const std::vector<automaton::Monitor>& assumptions = {},
+                          const std::vector<exprt>& constraints = {});
 
 }  // namespace prove
 }  // namespace veval

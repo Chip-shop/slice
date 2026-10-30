@@ -39,8 +39,6 @@ def checked_job(path):
         raise ValueError("Missing or changed effective configuration")
     effective = json.loads(Path(config["path"]).read_text())
     check_frontend(job["frontend"], effective["frontend"])
-    if effective.get("binary", {}).get("sha256") != job.get("provenance", {}).get("veval_binary_sha256"):
-        raise ValueError("Job/effective native identity differs")
     toml = effective.get("config")
     if not toml or digest(toml["path"]) != toml["sha256"]:
         raise ValueError("Missing or changed transport TOML")
@@ -93,7 +91,6 @@ def audit(local_path, empty_path, local_log, empty_log, placement_path, placemen
     # The product verifier already checks the complete compiled assumption set,
     # including assumptions absent from the target's named-premises comment.
     checks["product_boundary_equal"] = all(lm[k] == em[k] for k in ("instance", "module", "top", "reset", "derived_premises"))
-    checks["native_identity_equal"] = lc["binary"]["sha256"] == ec["binary"]["sha256"]
     checks["original_frontend_content_equal"] = lc["frontend"] == ec["frontend"]
     checks["registered_environment_profiles"] = (lc["effective"].get("environment_profile") == "full" and ec["effective"].get("environment_profile") == "isolation")
     settings = lambda c: {k: v for k, v in c["effective"].items() if k != "environment_profile"}

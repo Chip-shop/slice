@@ -1,5 +1,6 @@
 #include "../util/JsonEscape.h"
 #include "BuechiMonitor.h"
+#include "Sampling.h"
 #include "SafetyMonitor.h"
 
 #include "../frontend/ElaboratedDesign.h"
@@ -278,6 +279,110 @@ AbortShape splitAbort(const exprt& original, exprt& condition,
 
 }  // namespace
 
+namespace {
+
+exprt peelSequenceProperty(exprt e) {
+    while ((e.id() == ID_sva_sequence_property || e.id() == ID_sva_implicit_weak ||
+            e.id() == ID_sva_implicit_strong || e.id() == ID_sva_weak ||
+            e.id() == ID_sva_strong || e.id() == ID_sva_boolean) &&
+           e.operands().size() == 1) {
+        exprt op = e.operands()[0];
+        e = std::move(op);
+    }
+    return e;
+}
+
+bool statePredicate(const exprt& e) {
+    return e.type().id() == ID_bool && !has_temporal_operator(e);
+}
+
+// Is the Boolean skeleton of `b' satisfiable, reading every non-Boolean
+// subexpression as an independent proposition -- the view Spot has of it?
+bool propositionallySatisfiable(const exprt& b) {
+    std::vector<exprt> atoms;
+    std::function<void(const exprt&)> collect = [&](const exprt& e) {
+        if (e.is_true() || e.is_false()) return;
+        if (e.id() == ID_and || e.id() == ID_or || e.id() == ID_not || e.id() == ID_implies ||
+            e.id() == ID_xor ||
+            ((e.id() == ID_equal || e.id() == ID_notequal) && e.operands().size() == 2 &&
+             e.operands()[0].type().id() == ID_bool)) {
+            for (const auto& op : e.operands()) collect(op);
+            return;
+        }
+        if (std::find(atoms.begin(), atoms.end(), e) == atoms.end()) atoms.push_back(e);
+    };
+    collect(b);
+    if (atoms.size() > 20) return false;  // not decided here: refuse
+    std::function<bool(const exprt&, std::uint32_t)> eval = [&](const exprt& e, std::uint32_t v) -> bool {
+        if (e.is_true()) return true;
+        if (e.is_false()) return false;
+        if (e.id() == ID_and) {
+            for (const auto& op : e.operands()) if (!eval(op, v)) return false;
+            return true;
+        }
+        if (e.id() == ID_or) {
+            for (const auto& op : e.operands()) if (eval(op, v)) return true;
+            return false;
+        }
+        if (e.id() == ID_not) return !eval(e.operands()[0], v);
+        if (e.id() == ID_implies) return !eval(e.operands()[0], v) || eval(e.operands()[1], v);
+        if (e.id() == ID_xor) {
+            bool r = false;
+            for (const auto& op : e.operands()) r ^= eval(op, v);
+            return r;
+        }
+        if ((e.id() == ID_equal || e.id() == ID_notequal) && e.operands().size() == 2 &&
+            e.operands()[0].type().id() == ID_bool)
+            return (eval(e.operands()[0], v) == eval(e.operands()[1], v)) == (e.id() == ID_equal);
+        const auto at = std::find(atoms.begin(), atoms.end(), e) - atoms.begin();
+        return (v >> at) & 1u;
+    };
+    for (std::uint32_t v = 0; v < (1u << atoms.size()); ++v)
+        if (eval(b, v)) return true;
+    return false;
+}
+
+}  // namespace
+
+bool abortWindowExact(const exprt& property) {
+    const auto body = peelSequenceProperty(property);
+    // A state predicate: every attempt is one cycle long.
+    if (statePredicate(body)) return true;
+    if ((body.id() != ID_sva_overlapped_implication &&
+         body.id() != ID_sva_non_overlapped_implication) ||
+        body.operands().size() != 2)
+        return false;
+    // One requirement, the same satisfiable b, at one delay or anywhere in a
+    // bounded range: b true everywhere meets every open attempt at once, so
+    // the automaton can only report an attempt whose own window has ended
+    // with b unmet. Anything richer -- two requirements, a constant-false b
+    // -- can be reported early (srcProof/Automaton B1).
+    const auto consequent = peelSequenceProperty(body.operands()[1]);
+    if (statePredicate(consequent)) return propositionallySatisfiable(consequent);
+    // `p until q' / `p s_until q' with Boolean p and q: every open attempt
+    // carries the same obligation, so q true everywhere meets them all at once,
+    // and one fails only on the cycle p falls before q -- its own window end.
+    if ((consequent.id() == ID_sva_until || consequent.id() == ID_sva_s_until) &&
+        consequent.operands().size() == 2) {
+        const auto p = peelSequenceProperty(consequent.operands()[0]);
+        const auto q = peelSequenceProperty(consequent.operands()[1]);
+        return statePredicate(p) && statePredicate(q) && propositionallySatisfiable(or_exprt{p, q});
+    }
+    // Response liveness `seq |-> s_eventually b': no finite prefix fails it,
+    // so nothing can be reported early; the abort is applied to the pending
+    // obligation (LiveToSafety, proved exact in srcProof/Automaton).
+    if (consequent.id() == ID_sva_s_eventually && consequent.operands().size() == 1) {
+        const auto eventual = peelSequenceProperty(consequent.operands()[0]);
+        return statePredicate(eventual) && propositionallySatisfiable(eventual);
+    }
+    if (consequent.id() != ID_sva_cycle_delay || consequent.operands().size() != 4 ||
+        consequent.operands()[0].is_not_nil() ||
+        consequent.operands()[2].id() == ID_infinity)
+        return false;
+    const auto required = peelSequenceProperty(consequent.operands()[3]);
+    return statePredicate(required) && propositionallySatisfiable(required);
+}
+
 bool resetContractLabel(const std::string& name) {
     auto dot = name.rfind('.');
     const auto label = dot == std::string::npos ? name : name.substr(dot + 1);
@@ -306,12 +411,27 @@ bool engineDropsAsAssumption(const exprt& normalized) {
     return has_temporal_operator(to_unary_expr(normalized).op());
 }
 
+// Why a property cannot be compiled faithfully, or "" when it can.
+std::string lostConstruct(const exprt& expr) {
+    if (expr.id() == ID_sva_accept_on || expr.id() == ID_sva_reject_on ||
+        expr.id() == ID_sva_sync_accept_on || expr.id() == ID_sva_sync_reject_on)
+        return "accept_on/reject_on is unsupported: the available lowering reads "
+               "the abort condition at the attempt's first cycle only";
+    if (expr.id() == ID_verilog_past && expr.get_bool("#veval_dropped_sampling_arguments"))
+        return "a gated or explicitly clocked sampled-value call is unsupported: "
+               "its gate or clock is not modelled";
+    for (const auto& operand : expr.operands())
+        if (auto lost = lostConstruct(operand); !lost.empty()) return lost;
+    return {};
+}
+
 MonitorSet monitors(const transition_systemt& transitionSystem,
                     message_handlert& messageHandler) {
     MonitorSet result;
 
     auto properties = ebmc_propertiest::from_transition_system(
         transitionSystem, messageHandler);
+    SamplingCheck sampling(transitionSystem);
 
     for (const auto& property : properties.properties) {
         const auto name =
@@ -335,6 +455,33 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             continue;
         }
 
+        // Constructs whose meaning the vendored lowering loses, refused by
+        // name rather than checked as something else:
+        //  - accept_on/reject_on (and the sync forms) are rewritten to
+        //    `c or P' / `!c and P', which read the condition at the
+        //    attempt's FIRST cycle only (the defect splitAbort fixes for
+        //    `disable iff');
+        //  - a gated or explicitly clocked ////
+        //     loses its gate or clock in synthesis.
+        // A cover asks whether S CAN happen. Compiled as `always not S' it
+        // came back `refuted' when reached and was counted with refutations,
+        // an answer to a different question (rule 7).
+        if (property.original_expr.id() == ID_sva_cover) {
+            result.unsupported.push_back(
+                {name, "a cover statement is not an obligation; reaching it is not a "
+                       "refutation, and this tool decides obligations only"});
+            continue;
+        }
+        if (auto lost = lostConstruct(property.original_expr); !lost.empty()) {
+            result.unsupported.push_back({name, lost});
+            continue;
+        }
+        // The clocking event, read back from the source (see Sampling.h).
+        if (auto why = sampling.refusal(property.identifier, property.original_expr); !why.empty()) {
+            result.unsupported.push_back({name, why});
+            continue;
+        }
+
         // THE ABORT, SEPARATED FROM THE BODY. `normalized_expr' has already
         // had `disable iff' folded into a plain disjunct by the vendored
         // normaliser, and that fold is wrong (see splitAbort). So when the
@@ -354,6 +501,17 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
                 continue;
             }
             if (shape == AbortShape::Split) {
+                const exprt& written = bodyProperty.id() == ID_sva_always && bodyProperty.operands().size() == 1
+                    ? bodyProperty.operands()[0] : bodyProperty;
+                if (!abortWindowExact(written)) {
+                    result.unsupported.push_back(
+                        {name, "DISABLE-IFF-WINDOW: the monitor may report this body's failure "
+                               "before the attempt's window ends, so the abort condition would "
+                               "be checked over too short a window (a false counterexample on "
+                               "an assert, a stronger environment on an assume). Refused until "
+                               "the encoding is ruled on"});
+                    continue;
+                }
                 try {
                     carried = normalize_property(bodyProperty);
                 } catch (const std::exception& error) {
@@ -592,6 +750,10 @@ MonitorSet filter(MonitorSet set, const std::vector<std::string>& patterns) {
     for (auto& unsupported : set.unsupported)
         if (matches(unsupported.property))
             kept.unsupported.push_back(std::move(unsupported));
+    // A filter that matches nothing is almost always a misspelling; an empty
+    // run that exits 0 reads as a clean result.
+    if (kept.monitors.empty() && kept.unsupported.empty())
+        throw std::runtime_error("--property matched no property");
     return kept;
 }
 

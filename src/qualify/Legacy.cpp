@@ -235,6 +235,22 @@ bool legacyRoot(const std::string &entry, const J &target, const Product &produc
                     dstenv[local] = local;
                 }
             }
+        // The legacy lane reads every bare name as ONE bit (`port:x:0'), so
+        // with an 8-bit x it accepted `~x |-> y' as checking `!x |-> y'. A
+        // name declared wider in the product is left out here, and the
+        // typed reader, which knows widths, decides the pair instead.
+        {
+            std::istringstream declarations(files.read(product.path));
+            const std::regex port(R"(^\s*(input|output|inout)\b[^;]*\[\s*(\d+)\s*:\s*(\d+)\s*\][^;]*?\b(\w+)\s*[,;)]?\s*(//.*)?$)");
+            for (std::string line; std::getline(declarations, line);) {
+                std::smatch m;
+                if (!std::regex_match(line, m, port) || m[2] == m[3]) continue;
+                const auto wide = m[4].str();
+                dstenv.erase(wide);
+                for (auto it = srcenv.begin(); it != srcenv.end();)
+                    it = it->second == wide ? srcenv.erase(it) : std::next(it);
+            }
+        }
         auto srcClock = scope + "." + text(src["clock"]),
              dstClock = instance + "." + text(target["clock"]);
         need((source.clocksEqual ? source.clocksEqual(srcClock, dstClock)

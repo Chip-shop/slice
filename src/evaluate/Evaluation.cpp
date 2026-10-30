@@ -158,6 +158,10 @@ bool answered(const Attempt& attempt) {
                                  attempt.verdict == prove::Verdict::ProvedWithBound);
 }
 
+// The detail of a landing whose standalone child is not the instance: it is
+// counted as not attempted.
+const std::string kHarnessDiffers = "not attempted: ";
+
 // The engine declined: inconclusive, timeout or error. A verdict word of its
 // own in every summary, so an attempt that ran out of time is counted and
 // not lost between the buckets.
@@ -258,10 +262,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
     try {
         parent = frontend::ElaboratedDesign::elaborate(options.design);
         evaluation.topElaborationSeconds = since(started);
-        set = automaton::filter(
-            automaton::monitors(parent->transitionSystem(),
-                                parent->messageHandler()),
-            options.propertyFilters);
+        set = automaton::monitors(parent->transitionSystem(), parent->messageHandler());
         edges = transport::connectionMap(parent->transitionSystem());
         aliases = transport::signalAliases(parent->transitionSystem());
     } catch (const std::exception& error) {
@@ -269,6 +270,17 @@ Evaluation evaluate(const EvaluateOptions& options) {
         evaluation.topElaborationError = error.what();
         return evaluation;
     }
+    // Outside the elaboration catch: an unmatched --property is not a design
+    // that failed to elaborate.
+    set = automaton::filter(std::move(set), options.propertyFilters);
+
+    // Ruling 8, the gate prove and transport apply, before anything is
+    // decided: an `assert' under the reserved prefix is never checked and
+    // over inputs alone is granted as a premise.
+    for (const auto& monitor : set.monitors)
+        if (monitor.isResetContract && !monitor.isAssumption)
+            evaluation.reservedLabelAsserts.push_back(monitor.property);
+    if (!evaluation.reservedLabelAsserts.empty()) return evaluation;
 
     evaluation.propertiesFound = set.monitors.size() + set.unsupported.size();
     evaluation.propertiesConverted = set.monitors.size();
@@ -346,12 +358,18 @@ Evaluation evaluate(const EvaluateOptions& options) {
                 continue;
             }
 
-            if (transport.depth < options.minDepth) continue;
+            if (transport.depth < options.minDepth) {
+                ++row.filteredLandings;
+                continue;
+            }
 
             // In entailment mode only a contextual property is worth
             // asserting. A self property is one of the assumptions, and
             // asserting a thing one has just assumed proves nothing.
-            if (options.entailment && !transport.mentionsInput) continue;
+            if (options.entailment && !transport.mentionsInput) {
+                ++row.filteredLandings;
+                continue;
+            }
 
             TransportedProperty landed;
             landed.property = transport.property;
@@ -391,7 +409,7 @@ Evaluation evaluate(const EvaluateOptions& options) {
             // module from the one instantiated here. The harness gives it
             // the instance's own parameters.
             auto built = frontend::harness(options.design, transport.module,
-                                           transport.edge.parameters,
+                                           transport.edge->parameters,
                                            options.harnessDirectory);
 
             // Re-rooting needs the child's own top instance, which is only
@@ -414,11 +432,14 @@ Evaluation evaluate(const EvaluateOptions& options) {
                         auto childScope =
                             child.top() + '.' + built.instancePath;
                         auto mismatch = transport::elaborationMismatch(
-                            parent->transitionSystem(), transport.edge,
+                            parent->transitionSystem(), *transport.edge,
                             child.transitionSystem(), childScope);
                         if (!mismatch.empty()) {
+                            // Nothing was attempted: an undecided landing,
+                            // never `unsupported' (rule 7 keeps that word for
+                            // a property no safety encoding can carry).
                             work.verdict = prove::Verdict::Unsupported;
-                            work.detail = mismatch;
+                            work.detail = kHarnessDiffers + mismatch;
                             return work;
                         }
 
@@ -460,9 +481,12 @@ Evaluation evaluate(const EvaluateOptions& options) {
                         // this? Cheap, and it scopes the re-runs the
                         // two-sided verdict protocol needs.
                         if (!options.taintedSignals.empty()) {
+                            std::vector<exprt> constraints = environment.initial;
+                            constraints.insert(constraints.end(), environment.always.begin(),
+                                               environment.always.end());
                             auto cone = prove::completionCone(
                                 child.transitionSystem(), rerooted,
-                                options.taintedSignals);
+                                options.taintedSignals, given, constraints);
                             work.completionIndependent =
                                 cone.completionIndependent;
                             if (!cone.completionIndependent) {
@@ -598,7 +622,9 @@ Evaluation evaluate(const EvaluateOptions& options) {
                 options.timeoutSeconds,
                 static_cast<long>(options.memoryLimitGb * 1024 * 1024));
 
-            landed.transported.attempted = true;
+            landed.transported.attempted =
+                !(isolated.verdict == prove::Verdict::Unsupported &&
+                  isolated.detail.rfind(kHarnessDiffers, 0) == 0);
             landed.transported.verdict = isolated.verdict;
             landed.transported.detail = isolated.detail;
             landed.transported.bound = isolated.bound;
@@ -666,7 +692,7 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
                 monolithicContracts = 0;
     std::size_t transportedHeld = 0, transportedDecided = 0, transportedBounded = 0, transportedUnsupported = 0,
                 transportedUnknown = 0, transportedUnattempted = 0, transportedAssumed = 0;
-    double monolithicSeconds = 0, transportedSeconds = 0;
+    double monolithicSeconds = 0, monolithicAnsweredSeconds = 0, transportedSeconds = 0;
     // Slowest among the properties that were ANSWERED (proved, refuted or
     // bounded-clean). An attempt that ran
     // out of memory after six minutes is not a cost of the decomposition and
@@ -696,6 +722,7 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
             out << "  monolithic   initial-state contract\n";
         } else if (row.monolithic.attempted) {
             monolithicSeconds += row.monolithic.seconds;
+            if (answered(row.monolithic)) monolithicAnsweredSeconds += row.monolithic.seconds;
             if (row.monolithic.peakRssKb > monolithicPeakKb)
                 monolithicPeakKb = row.monolithic.peakRssKb;
             if (decided(row.monolithic)) monolithicDecided++;
@@ -705,7 +732,7 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
             if (unknown(row.monolithic)) monolithicUnknown++;
 
             out << "  monolithic   " << prove::toString(row.monolithic.verdict);
-            if (row.monolithic.bound != 0) out << " (bound " << row.monolithic.bound << ")";
+            if (row.monolithic.bound != 0 || boundedClean(row.monolithic)) out << " (bound " << row.monolithic.bound << ")";
             out << "  " << row.monolithic.seconds << "s ("
                 << row.monolithic.elaborationSeconds << "s elaborating)  "
                 << row.monolithic.peakRssKb / 1024 << "MB";
@@ -734,8 +761,9 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
 
             out << "  -> " << landed.instance << " : " << landed.module
                 << "  (" << transport::toString(landed.result) << ")  "
-                << prove::toString(landed.transported.verdict)
-                << (landed.transported.bound != 0 ? " (bound " + std::to_string(landed.transported.bound) + ")" : "")
+                << (landed.transported.attempted ? prove::toString(landed.transported.verdict)
+                                                 : std::string())
+                << (landed.transported.bound != 0 || boundedClean(landed.transported) ? " (bound " + std::to_string(landed.transported.bound) + ")" : "")
                 << "  "
                 << landed.transported.seconds << "s ("
                 << landed.transported.elaborationSeconds
@@ -761,7 +789,10 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
         if (row.incompleteLandings)
             out << "  (" << row.incompleteLandings
                 << " landing(s) withheld: incomplete transport)\n";
-        if (row.landed.empty())
+        if (row.filteredLandings)
+            out << "  (" << row.filteredLandings
+                << " landing(s) left out by --min-depth or --entailment)\n";
+        if (row.landed.empty() && row.filteredLandings == 0)
             out << "  (reached no child; " << row.blockedEdges
                 << " edge(s) blocked)\n";
 
@@ -769,7 +800,7 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
     }
 
     out << "----\n";
-    out << "properties   " << properties << " at " << modulesReached.size()
+    out << "landings     " << properties << " at " << modulesReached.size()
         << " module(s); " << blocked << " edge(s) blocked\n";
     // Each word in its own bucket (rule 7): proved, refuted, bounded-clean,
     // unknown and unsupported are never added together, and every attempt
@@ -778,7 +809,8 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
         << monolithicDecided - monolithicHeld << " refuted, " << monolithicBounded
         << " bounded-clean, " << monolithicUnknown << " unknown, " << monolithicUnsupported
         << " unsupported; " << monolithicAssumed << " assume-only, " << monolithicContracts
-        << " initial-state contracts; " << monolithicSeconds << "s total, " << monolithicPeakKb / 1024 << "MB peak";
+        << " initial-state contracts; " << monolithicSeconds << "s total ("
+        << monolithicAnsweredSeconds << "s over answered attempts), " << monolithicPeakKb / 1024 << "MB peak";
     if (monolithicUnattempted != 0)
         out << "; " << monolithicUnattempted << " not attempted";
     out << "\n";
@@ -794,11 +826,12 @@ void writeText(const Evaluation& evaluation, std::ostream& out) {
     if (transportedUnattempted != 0)
         out << "; " << transportedUnattempted << " not attempted";
     out << "\n";
-    out << "\nThe slowest ANSWERED property (proved, refuted or bounded-clean) is the "
-           "number to\ncompare against the monolithic time: the properties are "
-           "independent, so a real\nflow runs them in parallel. Unknown and "
-           "unattempted properties are counted, not\ntimed -- an attempt that ran "
-           "out of memory after six minutes is not a cost of\nthe decomposition.\n";
+    out << "\nThe slowest ANSWERED landing (proved, refuted or bounded-clean) is the "
+           "number to\ncompare against the monolithic time over ANSWERED attempts: "
+           "the landings are\nindependent, so a real flow runs them in parallel. "
+           "Unknown and unattempted\nattempts are counted, not timed, on both "
+           "sides -- comparing an answered\npopulation with one that includes "
+           "timeouts compares two different things.\n";
 }
 
 void writeJson(const Evaluation& evaluation, std::ostream& out) {

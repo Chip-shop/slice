@@ -310,7 +310,8 @@ PremiseValidationReport validatePremises(
         if (row.result == transport::TransportResult::Blocked || !row.placed) continue;
         landed.insert(row.instance);
         landings[row.property].emplace(row.instance, &row);
-        if (transport::usableAsAssumption(row))
+        if (transport::usableAsAssumption(row) &&
+            options.environmentProfile.usesAssumption(row.instance, row.property))
             usableAt[row.instance].push_back(&row);
     }
 
@@ -489,6 +490,7 @@ PremiseValidationReport validatePremises(
         std::set<std::string> seen;
         for (const auto& row : transports) {
             if (!transport::usableAsAssumption(row)) continue;
+            if (!options.environmentProfile.usesAssumption(row.instance, row.property)) continue;
             const auto key = transport::proofKey(row.instance, row.property);
             if (!seen.insert(key).second) continue;
 

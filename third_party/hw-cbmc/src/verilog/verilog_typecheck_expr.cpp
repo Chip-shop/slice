@@ -586,6 +586,10 @@ void verilog_typecheck_exprt::downwards_type_propagation(
     auto &binary_expr = to_binary_expr(expr);
     downwards_type_propagation(binary_expr.lhs(), type);
     expr.type() = type;
+    // veval: `>>>' fills with the sign bit only when the result is signed
+    // (1800-2017 11.4.10); in an unsigned context it is a logical shift.
+    if(expr.id() == ID_ashr && type.id() != ID_signedbv)
+      expr.id(ID_lshr);
     return;
   }
   else if(expr.id() == ID_if)
@@ -3384,6 +3388,19 @@ exprt verilog_typecheck_exprt::convert_bit_select_expr(
   if(src.type().id() == ID_array)
   {
     auto &array_type = to_array_type(src.type());
+    // veval: the lowering of an index into a PACKED array ignores the
+    // declared offset and direction of its outer range (`pko[1]' over
+    // `logic [2:1][3:0] pko' read the element at zero-based 1). Refused
+    // rather than modelled wrong.
+    if(
+      src.type().get(ID_C_verilog_type) == ID_verilog_packed_array &&
+      (to_verilog_array_type(src.type()).offset() != 0 ||
+       to_verilog_array_type(src.type()).increasing()))
+    {
+      throw errort().with_location(expr.source_location())
+        << "index into a packed array with an offset or ascending outer "
+           "range is not supported";
+    }
     expr.type() = array_type.element_type();
   }
   else
@@ -4022,6 +4039,16 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
     exprt &src = part_select.src();
     convert_expr(src);
 
+    // veval: a part select on a packed array selects ELEMENTS (`dq[2:1]' of
+    // `logic [3:0][7:0] dq' is 16 bits); the lowering below selects bits.
+    if(
+      src.type().id() == ID_array &&
+      src.type().get(ID_C_verilog_type) == ID_verilog_packed_array)
+    {
+      throw errort().with_location(expr.source_location())
+        << "part select of a packed array is not supported";
+    }
+
     require_vector(src);
 
     mp_integer src_width = get_width(src.type());
@@ -4057,6 +4084,15 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
     auto &part_select = to_verilog_indexed_part_select_plus_or_minus_expr(expr);
     exprt &src = part_select.src();
     convert_expr(src);
+
+    // veval: as for the non-indexed form, elements and not bits.
+    if(
+      src.type().id() == ID_array &&
+      src.type().get(ID_C_verilog_type) == ID_verilog_packed_array)
+    {
+      throw errort().with_location(expr.source_location())
+        << "part select of a packed array is not supported";
+    }
 
     require_vector(src);
 

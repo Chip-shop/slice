@@ -109,26 +109,34 @@ expr2verilogt::convert_if(const if_exprt &src, verilog_precedencet precedence)
   auto op1 = convert_rec(src.op1());
   auto op2 = convert_rec(src.op2());
 
-  if(precedence > op0.p)
+  // veval: each operand is bracketed by its OWN precedence. ?: groups to
+  // the right, so a condition that is itself a ?: needs brackets at equal
+  // precedence: `((c ? x : y) ? a : b)' printed as `c ? x : y ? a : b',
+  // which reads `c ? x : (y ? a : b)'.
+  const bool bracket0 = precedence >= op0.p;
+  const bool bracket1 = precedence > op1.p;
+  const bool bracket2 = precedence > op2.p;
+
+  if(bracket0)
     dest += '(';
   dest += op0.s;
-  if(precedence > op0.p)
+  if(bracket0)
     dest += ')';
 
   dest+=" ? ";
 
-  if(precedence > op0.p)
+  if(bracket1)
     dest += '(';
   dest += op1.s;
-  if(precedence > op0.p)
+  if(bracket1)
     dest += ')';
 
   dest+=" : ";
 
-  if(precedence > op0.p)
+  if(bracket2)
     dest += '(';
   dest += op2.s;
-  if(precedence > op0.p)
+  if(bracket2)
     dest += ')';
 
   return {precedence, dest};
@@ -287,8 +295,21 @@ expr2verilogt::resultt expr2verilogt::convert_binary(
   bool first=true;
   std::string dest;
 
+  // Every binary operator here groups to the left (1800-2017 table 11-2),
+  // so a RIGHT operand at the same precedence needs brackets too:
+  // `7 - (1 - 1)' printed without them is `7 - 1 - 1', which reads as
+  // `(7 - 1) - 1'. lower() builds exactly that shape for a select on an
+  // ascending `[lo:hi]' vector. The one exception is the same associative
+  // operator, where both groupings mean the same value.
+  const auto &id = src.id();
+  const bool associative = id == ID_plus || id == ID_mult ||
+                           id == ID_bitand || id == ID_bitor ||
+                           id == ID_bitxor || id == ID_xor || id == ID_and ||
+                           id == ID_or;
+
   forall_operands(it, src)
   {
+    const bool right = !first;
     if(first)
       first=false;
     else
@@ -300,10 +321,14 @@ expr2verilogt::resultt expr2verilogt::convert_binary(
 
     auto op = convert_rec(*it);
 
-    if(precedence > op.p)
+    const bool bracket =
+      precedence > op.p ||
+      (right && precedence == op.p && !(associative && it->id() == id));
+
+    if(bracket)
       dest += '(';
     dest += op.s;
-    if(precedence > op.p)
+    if(bracket)
       dest += ')';
   }
 
@@ -2469,11 +2494,20 @@ expr2verilogt::resultt expr2verilogt::convert_rec(const exprt &src)
     { ID_nor, [](expr2verilogt &expr2verilog, const exprt &src) {
     return expr2verilog.convert_function(src.id_string(), src); } },
 
+    // veval: Boolean xor/xnor printed as `xor(a, b)', which is not
+    // SystemVerilog; on one-bit operands the bitwise operators mean the same.
     { ID_xnor, [](expr2verilogt &expr2verilog, const exprt &src) {
-    return expr2verilog.convert_function(src.id_string(), src); } },
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), "~^", verilog_precedencet::XOR); } },
 
     { ID_xor, [](expr2verilogt &expr2verilog, const exprt &src) {
-    return expr2verilog.convert_function(src.id_string(), src); } },
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), "^", verilog_precedencet::XOR); } },
+
+    // veval: `$countones' is lowered to popcount, which printed as an irep
+    // dump; print the SystemVerilog function it came from.
+    { ID_popcount, [](expr2verilogt &expr2verilog, const exprt &src) {
+    return expr2verilog.convert_function("$countones", src); } },
 
     { ID_zero_extend, [](expr2verilogt &expr2verilog, const exprt &src) { 
     return expr2verilog.convert_rec(to_zero_extend_expr(src).op()); } },

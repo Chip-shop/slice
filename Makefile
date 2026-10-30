@@ -22,7 +22,7 @@
 #                                --prove picks k-induction, and anything else
 #                                is the tool's own --engine.
 #   make table                 tables from every $(EVAL_ROOT)/log/<bench>/, via
-#                                scripts/table.py
+#                                build/consflow_table
 #   make test                  the tool's own regression corpora, all of them:
 #                                ctest (the C++ unit tests) then the six
 #                                known-answer suites driven through the CLI --
@@ -153,8 +153,10 @@ endif
 
 .PHONY: build run table by-verdict symeval-test symeval-tier-test native-result-check test
 
+BUILD_JOBS ?= 8
 build:
-	cmake --build build -j$(shell nproc)
+	cmake -S . -B build
+	cmake --build build -j$(BUILD_JOBS)
 
 ifneq ($(BENCH),)
 include benchmark/$(BENCH)/config.mk
@@ -174,40 +176,71 @@ run:
 	@exit 2
 endif
 
+ifneq ($(BENCH),)
 table:
-	VEVAL_EVAL_ROOT="$(EVAL_ROOT)" python3 scripts/table.py
+	build/consflow_table --spec "$(SPEC)" --top "$(TOP)" --log "$(LOG_DIR)" --name "$(BENCH)"
+else
+table:
+	@set -e; for d in "$(EVAL_ROOT)"/log/*; do \
+	  test -f "$$d/transport.json" || continue; \
+	  $(MAKE) --no-print-directory table BENCH="$$(basename "$$d")"; \
+	done
+endif
 
-# make e2e BENCH=X [RUN_ID=ID] [PROVE_TIMEOUT=S] [PROVE_MEMORY=G] [CORES=N]
-#                              [ESCALATE=sby]  the end-to-end glue driver
-#                              (scripts/consflow.py all): the same transport
-#                              --prove --result-layout call as `make run
-#                              BENCH=X PROVE=1', but into $(EVAL_ROOT)/log/runs/<ID>/X and
-#                              $(EVAL_ROOT)/Result/runs/<ID>/X (never the frozen ledgers),
-#                              then the matched direct-at-the-top baseline
-#                              (--redeem, same budget) into
-#                              $(EVAL_ROOT)/log/runs/<ID>/X-baseline, then the per-intent
-#                              report.json / report.md joined from the ledgers.
-#                              The driver records CORES but remains serial;
-#                              one-click applies CPU affinity externally.
-#                              ESCALATE=sby reproduces frozen E4 tiny-tpu's
-#                              10/11 split; the no-ladder demonstration was 8/13.
+# make e2e BENCH=X RUN_ID=ID PROVE_TIMEOUT=S PROVE_MEMORY=GiB
+# Prepare an immutable input copy, run local checks, then qualify their answers.
+# Other experiment arms and replay are explicit `make eval` phases.
 RUN_ID ?=
 CORES ?=
 ESCALATE ?=
 .PHONY: e2e
 ifneq ($(BENCH),)
-e2e: build
-	VEVAL_EVAL_ROOT="$(EVAL_ROOT)" python3 scripts/consflow.py all --bench $(BENCH) \
-	    $(if $(RUN_ID),--run-id $(RUN_ID),) \
-	    $(if $(PROVE_TIMEOUT),--prove-timeout $(PROVE_TIMEOUT),) \
-	    $(if $(PROVE_MEMORY),--prove-memory $(PROVE_MEMORY),) \
-	    $(if $(CORES),--cores $(CORES),) \
-	    $(if $(ESCALATE),--escalate $(ESCALATE),)
+e2e: build $(NETLIST) $(PRELUDE)
+	@test -n "$(RUN_ID)" -a -n "$(PROVE_TIMEOUT)" -a -n "$(PROVE_MEMORY)" || \
+	  { echo 'e2e requires RUN_ID, PROVE_TIMEOUT and PROVE_MEMORY; it prepares a new experiment.' >&2; exit 2; }
+	bash scripts/experiments/evaluate.sh prepare --run "$(EVAL_ROOT)/$(RUN_ID)" \
+	  --spec "$(SPEC)" --top "$(TOP)" $(foreach p,$(PRELUDE),--prelude "$(p)") --design "$(NETLIST)" \
+	  $(foreach p,$(patsubst -I%,%,$(INCLUDES)),--include "$(p)") --timeout "$(PROVE_TIMEOUT)" --memory "$(PROVE_MEMORY)"
+	bash scripts/experiments/evaluate.sh run --run "$(EVAL_ROOT)/$(RUN_ID)" --arm local
+	bash scripts/experiments/evaluate.sh qualify --run "$(EVAL_ROOT)/$(RUN_ID)" --arm local
 else
 e2e:
-	@echo "usage: make e2e BENCH=<benchmark> [RUN_ID=<id>] [PROVE_TIMEOUT=<s>] [PROVE_MEMORY=<GiB>] [CORES=<N>] [ESCALATE=sby]" >&2
+	@echo "usage: make e2e BENCH=<benchmark> RUN_ID=<id> PROVE_TIMEOUT=<s> PROVE_MEMORY=<GiB>" >&2
 	@exit 2
 endif
+
+# Native task checking and explicit experiment phases.
+TASK ?=
+CHECK_OUT ?=
+RUN ?=
+ARM ?= local
+PHASE ?= report
+.PHONY: check eval container-build container-run
+check: build
+	@test -n "$(TASK)" || { echo 'make check TASK=design.sby [CHECK_OUT=experiment/name]' >&2; exit 2; }
+	$(VEVAL) check "$(TASK)" $(if $(CHECK_OUT),--out "$(CHECK_OUT)",)
+eval:
+	bash scripts/experiments/evaluate.sh "$(PHASE)" --run "$(RUN)" --arm "$(ARM)" $(ARGS)
+.PHONY: recount
+recount:
+	@test -n "$(RUN)" -a -n "$(OUT)" || { echo 'make recount RUN=experiment/campaign OUT=experiment/new-summary [ARGS="--design coral-npu"]' >&2; exit 2; }
+	cmake -S . -B build
+	cmake --build build --target consflow_qualify consflow_root_readback veval -j$(BUILD_JOBS)
+	bash scripts/experiments/recount.sh --run "$(RUN)" --out "$(OUT)" $(ARGS)
+.PHONY: recount-supplement
+recount-supplement:
+	@test -n "$(BASE)" -a -n "$(SUPPLEMENT)" -a -n "$(DESIGN)" -a -n "$(OUT)" || { echo 'make recount-supplement BASE=... SUPPLEMENT=... DESIGN=... OUT=...' >&2; exit 2; }
+	cmake -S . -B build
+	cmake --build build --target consflow_qualify consflow_root_readback veval -j$(BUILD_JOBS)
+	bash scripts/experiments/recount_supplement.sh --base "$(BASE)" --supplement "$(SUPPLEMENT)" --design "$(DESIGN)" --out "$(OUT)" $(ARGS)
+container-build:
+	bash scripts/containers/build_runtime.sh $(ARGS)
+container-run:
+	bash scripts/containers/run_runtime.sh $(ARGS)
+
+.PHONY: native-runtime-check
+native-runtime-check: build
+	bash test/tools/native_runtime_check.sh "$(CURDIR)/build"
 
 # make by-verdict BENCH=X    show the native view created by `make run'.
 #                              It is written during transport from the

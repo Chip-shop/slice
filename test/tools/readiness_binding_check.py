@@ -55,7 +55,6 @@ def main():
     reconfigured('wrong-top', lambda c, j: c['frontend'].update(top='unrelated'))
     reconfigured('wrong-order', lambda c, j: c['frontend']['file_order'].reverse())
     reconfigured('missing-source', lambda c, j: c['frontend']['file_order'].pop(0))
-    reconfigured('wrong-binary', lambda c, j: c['binary'].update(sha256='0' * 64))
     reconfigured('wrong-input-hash', lambda c, j: c['frontend']['input_identities'][0].update(sha256='0' * 64))
     reconfigured('wrong-define', lambda c, j: c['frontend']['defines'].append('WRONG=1'))
     reconfigured('wrong-include-order', lambda c, j: c['frontend']['include_paths'].append(str(out)))

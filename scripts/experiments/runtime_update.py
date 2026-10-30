@@ -14,11 +14,6 @@ def upgrade(runner, args):
     for tool in run.manifest['tools'].values():
         if tool.get('sha256') != runner.sha(tool['path']):
             raise ValueError('solver/tool changed; use a separate experiment: ' + tool['path'])
-    # Generation must still use the original binary and frozen input files.
-    veval = runner.BUILD / 'veval'
-    original = next(p for p in run.manifest['refs'] if p['path'] == str(veval))
-    if runner.sha(veval) != original['sha256']:
-        raise ValueError('generation binary changed')
     for item in run.manifest['input_snapshot']['files']:
         if runner.sha(item['path']) != item['sha256']:
             raise ValueError('input snapshot changed: ' + item['path'])

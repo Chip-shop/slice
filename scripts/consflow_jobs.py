@@ -98,7 +98,9 @@ def engine_config(args):
             solver = DEFAULT_SOLVER[args.engine]
             applied.append("engine.solver=%s" % solver)
     memory = args.memory
-    if memory is None:
+    if getattr(args, "no_memory_limit", False):
+        memory = None
+    elif memory is None:
         memory = 32.0
         applied.append("engine.memory_gb=%s" % memory)
     # NO DEFAULT TOTAL BUDGET. null means the caller set none; a 60 that
@@ -288,7 +290,6 @@ def jobs_for_product(path, args):
             },
             "engine": engine,
             "provenance": {
-                "veval_binary_sha256": head["binary"],
                 "effective_config": {
                     "path": (os.path.abspath(args.effective_config)
                              if args.effective_config else None),
@@ -353,7 +354,10 @@ def main():
                         help="the total limit for one attempt. Omitted means "
                              "NO total limit, and the Job records null; no "
                              "default is invented (spec 6.1)")
-    parser.add_argument("--memory", type=float, default=None)
+    memory = parser.add_mutually_exclusive_group()
+    memory.add_argument("--memory", type=float, default=None)
+    memory.add_argument("--no-memory-limit", action="store_true",
+                        help="write engine.memory_gb=null; impose no memory limit")
     parser.add_argument("--ladder",
                         default='[["prove_d5","prove",5,null]]',
                         help='[[name, mode, depth, cap_s|null], ...]')

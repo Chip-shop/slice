@@ -4,6 +4,35 @@
 #include <set>
 
 namespace veval::qualify {
+void Database::checkSchema() {
+    exec("CREATE TABLE IF NOT EXISTS check_runs("
+         "run_id INTEGER PRIMARY KEY, started_utc TEXT NOT NULL, finished_utc TEXT, "
+         "command TEXT NOT NULL, inputs_sha256 TEXT NOT NULL, tool_commit TEXT, "
+         "status TEXT NOT NULL, active_s REAL NOT NULL DEFAULT 0, reason TEXT)");
+    exec("CREATE TABLE IF NOT EXISTS problems("
+         "job_id TEXT PRIMARY KEY, source_entry TEXT NOT NULL, instance TEXT NOT NULL, "
+         "module TEXT NOT NULL, sentence_sha256 TEXT NOT NULL, context TEXT NOT NULL, "
+         "engine TEXT NOT NULL, budget_s REAL, memory_gb REAL, status TEXT NOT NULL, "
+         "first_run_id INTEGER NOT NULL, result_path TEXT, attempt_id TEXT, "
+         "command_ref TEXT, first_result_s REAL)");
+    exec("CREATE INDEX IF NOT EXISTS check_problems_by_source ON problems(source_entry,instance)");
+    std::set<std::string> columns;
+    for (const auto &row : rows("PRAGMA table_info(problems)")) columns.insert(text(row["name"]));
+    for (const auto key : {"guarantees", "variant_id", "plain_job_id", "pair_id"})
+        if (!columns.count(key)) exec(std::string("ALTER TABLE problems ADD COLUMN ") + key + " TEXT");
+    exec("CREATE TABLE IF NOT EXISTS guarantees(id TEXT PRIMARY KEY,from_entry TEXT NOT NULL,"
+         "from_instance TEXT NOT NULL,from_attempt TEXT NOT NULL,to_instance TEXT NOT NULL,"
+         "to_entry TEXT NOT NULL,label TEXT NOT NULL,record_path TEXT NOT NULL,built_run_id INTEGER,built_s REAL)");
+    exec("CREATE TABLE IF NOT EXISTS guarantee_candidates(candidate_id TEXT PRIMARY KEY,"
+         "from_entry TEXT,from_instance TEXT,from_attempt TEXT,to_instance TEXT,to_entry TEXT,"
+         "status TEXT NOT NULL,guarantee_id TEXT,reasons TEXT,run_id INTEGER,decided_s REAL)");
+    exec("CREATE TABLE IF NOT EXISTS reuse_state(pair_id TEXT PRIMARY KEY,stage TEXT NOT NULL,"
+         "plain_job_id TEXT UNIQUE NOT NULL,decision TEXT NOT NULL,build_wall_s REAL NOT NULL DEFAULT 0)");
+    columns.clear();
+    for (const auto &row : rows("PRAGMA table_info(reuse_state)")) columns.insert(text(row["name"]));
+    if (!columns.count("build_started_s")) exec("ALTER TABLE reuse_state ADD COLUMN build_started_s REAL");
+    if (!columns.count("build_timing_incomplete")) exec("ALTER TABLE reuse_state ADD COLUMN build_timing_incomplete INTEGER NOT NULL DEFAULT 0");
+}
 static const char *schema = R"SQL(
 PRAGMA user_version=1;
 CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);

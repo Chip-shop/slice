@@ -307,6 +307,14 @@ std::map<std::string, std::size_t> writeByVerdict(
             buckets.push_back("unattempted");
             break;
         }
+    // A status outside the known words was dropped from every bucket and from
+    // the total. It gets a bucket of its own, so the counts still add up.
+    const std::vector<std::string> known = buckets;
+    for (const auto& [key, verdict] : verdicts)
+        if (std::find(known.begin(), known.end(), verdict.status) == known.end()) {
+            buckets.push_back("unclassified");
+            break;
+        }
     std::map<std::string, std::size_t> counts;
     for (const auto& bucket : buckets) counts[bucket] = 0;
 
@@ -319,12 +327,12 @@ std::map<std::string, std::size_t> writeByVerdict(
     std::vector<std::tuple<std::string, std::string, std::string,
                            std::string, std::string>> rows;
     for (const auto& [key, verdict] : verdicts) {
-        if (std::find(buckets.begin(), buckets.end(), verdict.status) == buckets.end())
-            continue;
+        const auto bucket = std::find(known.begin(), known.end(), verdict.status) == known.end()
+                                ? std::string("unclassified") : verdict.status;
         const auto tab = key.find('\t');
         const auto instance = key.substr(0, tab);
         const auto property = tab == std::string::npos ? std::string() : key.substr(tab + 1);
-        counts[verdict.status]++;
+        counts[bucket]++;
 
         std::filesystem::path productPath;
         std::string module;
@@ -340,18 +348,19 @@ std::map<std::string, std::size_t> writeByVerdict(
             blockFound == index.blocks.end() ? nullptr : &blockFound->second;
 
         const auto filename = sanitize(property) + "__" + sanitize(instance) + ".sv";
-        const auto path = output / verdict.status / filename;
+        const auto path = output / bucket / filename;
         util::writeAtomic(path.string(), [&](std::ostream& file) {
             file << entryText(property, instance, verdict, module, product, block, options);
         });
 
         std::string extra;
-        if (verdict.status == "refuted") extra = verdict.trace;
+        if (bucket == "unclassified") extra = "status: " + verdict.status;
+        else if (verdict.status == "refuted") extra = verdict.trace;
         else if (verdict.status == "unknown") {
             const auto [inProcess, escalation] = splitUnknownCause(verdict.detail);
             extra = "in-process: " + inProcess + " | escalation: " + escalation;
         }
-        rows.emplace_back(verdict.status, property, instance,
+        rows.emplace_back(bucket, property, instance,
                           relativeTo(path, options.repositoryRoot), extra);
     }
 

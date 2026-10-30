@@ -302,6 +302,41 @@ DischargeReport dischargeReport(
     for (const auto& [key, record] : report.records)
         premisesAt[record.instance].push_back(&record);
 
+    // GROUNDED PROOFS. A premise counts as proved because an asserted copy
+    // was proved -- but that proof stood on premises of its own, and with
+    // split placement two siblings x = ~y and y = ~x each discharged the
+    // other's premise: both `proved', both `unconditional', both false. A
+    // proof is grounded when every premise it stood on as `proved' is
+    // discharged by a grounded proof: the least fixed point from the proofs
+    // that stand on nothing circular, as the qualify proof graph computes it.
+    std::set<std::string> grounded;
+    // Only CYCLES are found here: a premise that is not `proved' already
+    // weakens the tier of the proof standing on it directly, and carrying
+    // that weakness further downstream is the separate "transitive tiers"
+    // ruling, not this check.
+    // A premise granted at an instance that drives it is fix B's case: it is
+    // disclosed there as `conditional-granted', and what its proof does
+    // downstream is that same transitive ruling, so it is not a cycle here.
+    auto premiseGrounded = [&](const DischargeRecord& premise) {
+        if (premise.classification != kProved || premise.grantedOverDriven) return true;
+        for (const auto& site : premise.discharge)
+            if (site.status == kProved && grounded.count(proofKey(site.instance, site.property)))
+                return true;
+        return false;
+    };
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (const auto& [key, site] : settled) {
+            if (site.status != kProved || grounded.count(key)) continue;
+            bool ok = true;
+            auto premises = premisesAt.find(site.instance);
+            if (premises != premisesAt.end())
+                for (const auto* premise : premises->second)
+                    if (!premiseGrounded(*premise)) { ok = false; break; }
+            if (ok) changed = grounded.insert(key).second || changed;
+        }
+    }
+
     for (const auto& transport : transports) {
         if (!assertCopy(transport)) continue;
         const auto key = proofKey(transport.instance, transport.property);
@@ -319,6 +354,9 @@ DischargeReport dischargeReport(
             for (const auto* premise : premises->second) {
                 if (premise->classification == kRefuted) anyRefuted = true;
                 else if (premise->classification == kUndecided)
+                    anyUndecided = true;
+                // Proved only through a cycle: as undecided as it gets.
+                else if (!premiseGrounded(*premise))
                     anyUndecided = true;
                 // FIX B. Independent of the classification above and asked
                 // separately: this is the case the four classifications have

@@ -40,11 +40,13 @@ void qualify(std::vector<Node> &nodes, Budget &budget,
 J qualificationDecision(const Node &n) {
     J reasons = n.errors;
     if (!n.resolved) reason(reasons, "qualification incomplete");
-    return object({{"eligible", boolean(n.resolved && n.eligible)},
+    J result = object({{"eligible", boolean(n.resolved && n.eligible)},
                    {"tier", n.resolved ? str(n.tier) : J()},
                    {"reasons", reasons},
                    {"support", n.support},
                    {"support_qualification", n.dispositions}});
+    if (!items(n.guaranteeTiers).empty()) put(result, "guarantee_premises", n.guaranteeTiers);
+    return result;
 }
 
 void refuseQualification(std::vector<Node> &nodes, const std::string &failure) {

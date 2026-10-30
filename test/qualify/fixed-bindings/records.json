@@ -1,0 +1,373 @@
+{
+  "source_result": "experiment/isca-20261014-01/commands/coral-npu/local/f18a572e900b5f58eb98c425/retry/try-000/adapter/attempts/20261014T210826Z-861743-d21e76/result.json",
+  "cases": [
+    {
+      "premise": {
+        "kind": "design-binding",
+        "label": "sigma_tie_0",
+        "text": "trap_valid_rvs2rvv == 1'b0",
+        "source_entry": null,
+        "route": null,
+        "arrival": null,
+        "discharge_status": null,
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "guarantee": null,
+        "environment_relation": null,
+        "design_binding": {
+          "schema": "consflow-design-binding/1",
+          "instance": "rvvcore_spec.u_dut.backend",
+          "module": "rvv_backend$RvvCore.backend",
+          "port": "trap_valid_rvs2rvv",
+          "relation": {
+            "id": "=",
+            "namedSub": {
+              "type": {
+                "id": "bool"
+              }
+            },
+            "sub": [
+              {
+                "id": "symbol",
+                "namedSub": {
+                  "identifier": {
+                    "id": "Verilog::$root.rvvcore_spec.u_dut.backend.trap_valid_rvs2rvv"
+                  },
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                }
+              },
+              {
+                "id": "typecast",
+                "namedSub": {
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                },
+                "sub": [
+                  {
+                    "id": "constant",
+                    "namedSub": {
+                      "type": {
+                        "id": "unsignedbv",
+                        "namedSub": {
+                          "width": {
+                            "id": "1"
+                          }
+                        }
+                      },
+                      "value": {
+                        "id": "0"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "scope": "derived-from-design",
+        "evidence_ref": "design-binding:d103a99ec080e332afc1eafead8317073fdf135244278f124cafcf15075145cd",
+        "verified_against_product": true,
+        "evidence_ref_source": "caller claim; the product does not state it"
+      },
+      "landing": {
+        "instance": "rvvcore_spec.u_dut.backend",
+        "module": "rvv_backend$RvvCore.backend",
+        "fixed_bindings": [
+          {
+            "id": "=",
+            "namedSub": {
+              "type": {
+                "id": "bool"
+              }
+            },
+            "sub": [
+              {
+                "id": "symbol",
+                "namedSub": {
+                  "identifier": {
+                    "id": "Verilog::$root.rvvcore_spec.u_dut.backend.trap_valid_rvs2rvv"
+                  },
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                }
+              },
+              {
+                "id": "typecast",
+                "namedSub": {
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                },
+                "sub": [
+                  {
+                    "id": "constant",
+                    "namedSub": {
+                      "type": {
+                        "id": "unsignedbv",
+                        "namedSub": {
+                          "width": {
+                            "id": "1"
+                          }
+                        }
+                      },
+                      "value": {
+                        "id": "0"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "=",
+            "namedSub": {
+              "type": {
+                "id": "bool"
+              }
+            },
+            "sub": [
+              {
+                "id": "symbol",
+                "namedSub": {
+                  "identifier": {
+                    "id": "Verilog::$root.rvvcore_spec.u_dut.backend.wr_vxsat_ready"
+                  },
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                }
+              },
+              {
+                "id": "typecast",
+                "namedSub": {
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                },
+                "sub": [
+                  {
+                    "id": "constant",
+                    "namedSub": {
+                      "type": {
+                        "id": "unsignedbv",
+                        "namedSub": {
+                          "width": {
+                            "id": "1"
+                          }
+                        }
+                      },
+                      "value": {
+                        "id": "1"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "source": {
+        "port": "rvvcore_spec.u_dut.backend.trap_valid_rvs2rvv",
+        "parent_expr": "cast(0, \ud835\udd39)",
+        "direction": "in",
+        "kind": "constant"
+      }
+    },
+    {
+      "premise": {
+        "kind": "design-binding",
+        "label": "sigma_tie_1",
+        "text": "wr_vxsat_ready == 1'b1",
+        "source_entry": null,
+        "route": null,
+        "arrival": null,
+        "discharge_status": null,
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "guarantee": null,
+        "environment_relation": null,
+        "design_binding": {
+          "schema": "consflow-design-binding/1",
+          "instance": "rvvcore_spec.u_dut.backend",
+          "module": "rvv_backend$RvvCore.backend",
+          "port": "wr_vxsat_ready",
+          "relation": {
+            "id": "=",
+            "namedSub": {
+              "type": {
+                "id": "bool"
+              }
+            },
+            "sub": [
+              {
+                "id": "symbol",
+                "namedSub": {
+                  "identifier": {
+                    "id": "Verilog::$root.rvvcore_spec.u_dut.backend.wr_vxsat_ready"
+                  },
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                }
+              },
+              {
+                "id": "typecast",
+                "namedSub": {
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                },
+                "sub": [
+                  {
+                    "id": "constant",
+                    "namedSub": {
+                      "type": {
+                        "id": "unsignedbv",
+                        "namedSub": {
+                          "width": {
+                            "id": "1"
+                          }
+                        }
+                      },
+                      "value": {
+                        "id": "1"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "scope": "derived-from-design",
+        "evidence_ref": "design-binding:599a590d745e7c9a020db199f27640226a6fad6d322b2bc7474fc85a367ba3c1",
+        "verified_against_product": true,
+        "evidence_ref_source": "caller claim; the product does not state it"
+      },
+      "landing": {
+        "instance": "rvvcore_spec.u_dut.backend",
+        "module": "rvv_backend$RvvCore.backend",
+        "fixed_bindings": [
+          {
+            "id": "=",
+            "namedSub": {
+              "type": {
+                "id": "bool"
+              }
+            },
+            "sub": [
+              {
+                "id": "symbol",
+                "namedSub": {
+                  "identifier": {
+                    "id": "Verilog::$root.rvvcore_spec.u_dut.backend.trap_valid_rvs2rvv"
+                  },
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                }
+              },
+              {
+                "id": "typecast",
+                "namedSub": {
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                },
+                "sub": [
+                  {
+                    "id": "constant",
+                    "namedSub": {
+                      "type": {
+                        "id": "unsignedbv",
+                        "namedSub": {
+                          "width": {
+                            "id": "1"
+                          }
+                        }
+                      },
+                      "value": {
+                        "id": "0"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "=",
+            "namedSub": {
+              "type": {
+                "id": "bool"
+              }
+            },
+            "sub": [
+              {
+                "id": "symbol",
+                "namedSub": {
+                  "identifier": {
+                    "id": "Verilog::$root.rvvcore_spec.u_dut.backend.wr_vxsat_ready"
+                  },
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                }
+              },
+              {
+                "id": "typecast",
+                "namedSub": {
+                  "type": {
+                    "id": "bool",
+                    "namedSub": {}
+                  }
+                },
+                "sub": [
+                  {
+                    "id": "constant",
+                    "namedSub": {
+                      "type": {
+                        "id": "unsignedbv",
+                        "namedSub": {
+                          "width": {
+                            "id": "1"
+                          }
+                        }
+                      },
+                      "value": {
+                        "id": "1"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "source": {
+        "port": "rvvcore_spec.u_dut.backend.wr_vxsat_ready",
+        "parent_expr": "cast(1, 𝔹)",
+        "direction": "in",
+        "kind": "constant"
+      }
+    }
+  ]
+}

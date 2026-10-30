@@ -191,7 +191,6 @@ JOB_FIELDS = [
     f("engine.timeout_s", "number", True, positive=True),
     f("engine.memory_gb", "number", True, positive=True),
 
-    f("provenance.veval_binary_sha256", "str", True, hex_len=64),
     f("provenance.effective_config.path", "str", True),
     f("provenance.effective_config.sha256", "str", True, hex_len=64),
     f("provenance.generator", "str", nonempty=True),

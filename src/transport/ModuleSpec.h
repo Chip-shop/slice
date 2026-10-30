@@ -87,7 +87,7 @@ std::optional<std::string> renderProperty(const exprt&, const namespacet&);
 std::optional<std::string> renderProperty(const exprt& expression,
                                           const exprt& original,
                                           const namespacet& ns);
-std::string productClockPort(const InstanceEdge&);
+std::string productClockPort(const InstanceEdge&, const std::string& overridePort = {});
 
 struct DischargeReport;
 
@@ -146,7 +146,7 @@ struct ModuleSpecStats {
     // A caller that needs to open one cannot rebuild the name: the stem is
     // `sanitize(module)', or `sanitize(module + "__" + instanceKey)' when a
     // module has more than one instance among the transports handed in -- and
-    // sanitize() is what turns a specialised netlist name
+    // sanitize() (with a stable suffix for overly long names) turns a specialised netlist name
     // (`rvv_backend$RvvCore.backend') into a filename. A second copy of that
     // rule is a second thing that can be wrong: prove/SbyEngine.cpp carried
     // one, reconstructed `module + "_spec.sv"' with neither step, and blocked
@@ -347,6 +347,10 @@ std::vector<ConstantBinding> constantInputBindings(const InstanceEdge&,
 std::string fingerprintOf(const std::string& text);
 
 struct ModuleSpecOptions {
+    // Local sampling input for products carrying properties; empty uses inference.
+    std::string clockPort;
+    // Export selection only; the transport graph and source inventory stay whole.
+    std::string instanceOnly;
     // Where the product goes, created if absent: the `_spec.sv' files here,
     // the `_notes.md' files in the `Tier2/' subdirectory this writer makes
     // under it.
@@ -366,13 +370,8 @@ struct ModuleSpecOptions {
     // only useful with a path.
     std::string boundary;
     std::string boundarySpecPath;
-    // The invocation that produced this product, and the binary that ran it
-    // (SPEC-broadcast D5). A generated file that does not say what generated
-    // it is a file whose reader has to guess -- and the two are separate
-    // facts: the same command on a different build is a different product.
-    // Empty prints nothing rather than a placeholder.
+    // A nonempty invocation adds a pointer to the command in the run log.
     std::string command;
-    std::string binarySha256;
     // How many properties the boundary states, for the header ledger. Zero
     // means "not supplied", and the ledger then counts what reached this run.
     std::size_t boundaryProperties = 0;

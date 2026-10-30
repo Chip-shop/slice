@@ -320,23 +320,23 @@ void testChildKeepsTheInstancesParameters() {
     check(transport != nullptr, "the property reaches the parameterised child");
     if (transport == nullptr) return;
 
-    check(!transport->edge.parameters.empty(),
+    check(!transport->edge->parameters.empty(),
           "and the edge carries the parameters the instance was given");
 
     bool sawN = false;
-    for (const auto& parameter : transport->edge.parameters)
+    for (const auto& parameter : transport->edge->parameters)
         if (parameter.first == "N" && parameter.second == "5") sawN = true;
     check(sawN, "with the parent's value, not the module's default");
 
     auto built = veval::frontend::harness(options, transport->module,
-                                          transport->edge.parameters, "/tmp");
+                                          transport->edge->parameters, "/tmp");
     auto child = ElaboratedDesign::elaborate(built.options);
     auto childScope = child.top() + '.' + built.instancePath;
 
     // The check that would have caught the wrong module. It has to pass now:
     // if it does not, the harness did not carry the parameters across.
     auto mismatch = veval::transport::elaborationMismatch(
-        parent.transitionSystem(), transport->edge, child.transitionSystem(),
+        parent.transitionSystem(), *transport->edge, child.transitionSystem(),
         childScope);
     check(mismatch.empty(),
           "the harness elaboration is the same module as the instance");

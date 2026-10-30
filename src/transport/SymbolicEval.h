@@ -22,6 +22,7 @@ struct SymEvalOptions {
     std::vector<std::string> inputFiles;
     std::vector<std::string> includePaths, defines;
     std::string top;
+    std::string clockPort;
     bool systemVerilog = true;
     bool enabled = false;
     std::size_t coneCap = 2000;

@@ -1,14 +1,18 @@
 #include "Database.h"
+#include "Guarantee.h"
+#include "common/Sha256.h"
 #include "Json.h"
 #include "Product.h"
 #include "ProofGraph.h"
 #include "Ledger.h"
 #include "Replay.h"
 #include "Source.h"
+#include <optional>
 #include <algorithm>
 #include <cmath>
 #include <deque>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <set>
 #include <unistd.h>
@@ -20,6 +24,12 @@ static bool usable(const std::string &tier) {
     return tier == "unconditional" || tier == "conditional-granted";
 }
 static std::string worst(const std::vector<std::string> &tiers) {
+    // A spelling outside the four is a tier nobody taught this function; it
+    // fell through to `unconditional', the most permissive answer. Fail closed.
+    static const std::set<std::string> known{"conditional-refuted", "conditional-undecided",
+                                             "conditional-granted", "unconditional"};
+    for (const auto &tier : tiers)
+        if (!known.count(tier)) return "conditional-undecided";
     for (auto s :
          {"conditional-refuted", "conditional-undecided", "conditional-granted", "unconditional"})
         if (std::find(tiers.begin(), tiers.end(), s) != tiers.end())
@@ -93,6 +103,7 @@ class Qualifier {
     std::string arm, role, scope;
     std::map<std::string, std::shared_ptr<Product>> products;
     std::map<Key, std::vector<size_t>> byTarget;
+    std::map<std::string, size_t> byAttempt;
     std::map<std::string, J> fieldChecks;
     Qualifier(Budget &b, fs::path l, fs::path out, fs::path exe, double cap, double memory,
               std::string a, std::string r, std::string s)
@@ -122,8 +133,11 @@ class Qualifier {
                 throw std::runtime_error("Result lacks attempt/Job identity");
             nodes.push_back(std::move(n));
         }
-        for (size_t i = 0; i < nodes.size(); ++i)
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            if (!byAttempt.emplace(nodes[i].attempt, i).second)
+                throw std::runtime_error("duplicate support attempt identity");
             byTarget[{nodes[i].entry, nodes[i].instance}].push_back(i);
+        }
     }
     Node *owner(const std::string &entry, const std::string &instance) {
         auto f = byTarget.find({entry, instance});
@@ -157,6 +171,22 @@ class Qualifier {
             }
         return resolved;
     }
+    std::optional<std::set<std::string>> lowering;
+    bool loweringRead = false;
+    const std::set<std::string> *loweringDigests() {
+        if (!loweringRead) {
+            loweringRead = true;
+            const auto config = log / "effective_config.json";
+            if (fs::exists(config)) {
+                J c = files.json(config);
+                std::set<std::string> digests;
+                for (auto &identity : items(c["frontend"]["input_identities"]))
+                    digests.insert(text(identity["sha256"]));
+                if (!digests.empty()) lowering = std::move(digests);
+            }
+        }
+        return lowering ? &*lowering : nullptr;
+    }
     bool field(const std::string &id);
     void prepare(Node &n) {
         auto kept = fs::path(text(n.result["attempt_dir"])) / "request.json";
@@ -165,6 +195,16 @@ class Qualifier {
         n.job = files.json(kept);
         if (text(n.job["job_id"]) != n.jobId)
             reason(n.errors, "saved Job identity differs from Result");
+        // The design this Result was solved on must be the one the lowering
+        // was made from: a proof of another version of the design was
+        // otherwise qualified by name (srcProof/Prove B2). Bound through the
+        // transport run's own input identities; a run that recorded none
+        // (older logs) is not checked.
+        if (const auto *digests = loweringDigests())
+            for (auto &input : items(n.job["inputs"]))
+                if (text(input["role"]) == "design" && !digests->count(text(input["sha256"])))
+                    reason(n.errors, "Result was solved on design input " + text(input["path"]) +
+                                         ", which is not an input of this lowering");
         fs::path p;
         for (auto &r : items(n.result["verified_inputs"]))
             if (text(r["role"]) == "product" && truth(r["snapshot_path"]) &&
@@ -252,6 +292,43 @@ class Qualifier {
         J support = list();
         if (kind == "derived" || kind == "design-binding")
             return {"unconditional", support};
+        if (kind == "lifted-guarantee") {
+            std::string localTier = "conditional-undecided";
+            try {
+                const auto record = guaranteeRecord(*stat.database, files, p, n.entry, n.instance);
+                const auto &saved = *items(record["support"]).begin();
+                auto found = byAttempt.find(text(saved["attempt"]));
+                if (found == byAttempt.end()) throw std::runtime_error("support attempt absent from qualification inputs");
+                const auto &s = nodes[found->second];
+                if (s.entry != text(record["from"]["entry"]) || s.instance != text(record["from"]["instance"]) ||
+                    s.proof != text(saved["proof_id"])) throw std::runtime_error("support identity differs");
+                append(support, str(s.proof));
+                if (hasGuarantee(s.result)) throw std::runtime_error("one-hop rule: support itself uses a guarantee");
+                if (!s.checked) throw std::runtime_error("support local checks are unavailable");
+                const auto &audit = record["context_checks"]["native"];
+                if (!equal(designIdentities(s.job), audit["design_inputs"]) ||
+                    !equal(designIdentities(n.job), audit["design_inputs"]))
+                    throw std::runtime_error("guarantee source/target design inputs differ");
+                if (!equal(audit["source_target"], s.result["target"]) ||
+                    !equal(audit["source_setup"], s.job["setup"]) ||
+                    !equal(audit["source_premises"], s.result["premises"]) ||
+                    !equal(audit["target_target"], n.result["target"]) ||
+                    !equal(audit["target_setup"], n.job["setup"]))
+                    throw std::runtime_error("record context does not bind the actual source/target inputs");
+                if (veval::sha256(files.read(s.path)) != text(audit["source_result_sha256"]))
+                    throw std::runtime_error("support Result changed since guarantee construction");
+                J plainPremises = list();
+                for (const auto &v : items(n.result["premises"]))
+                    if (text(v["kind"]) != "lifted-guarantee") append(plainPremises, v);
+                if (premiseIdentities(plainPremises) != premiseIdentities(audit["target_premises"]))
+                    throw std::runtime_error("target compiled context changed");
+                if (usable(s.tier)) localTier = s.tier;
+            } catch (const Expired &) { throw; }
+              catch (const std::exception &e) { reason(n.errors, "guarantee " + text(p["evidence_ref"]) + ": " + e.what()); }
+            append(n.guaranteeTiers, object({{"premise", p["label"]}, {"kind", p["kind"]},
+                {"tier", str(localTier)}, {"support", support}}));
+            return {localTier, support};
+        }
         if (kind != "transported-assume")
             return {"conditional-undecided", support};
         auto fi = stat.fields.find({entry, n.instance});
@@ -359,11 +436,7 @@ class Qualifier {
                         valid = false;
                         why = "original source has no unique constant input binding";
                     } else {
-                        J actual = p;
-                        put(actual, "text",
-                            str(text(p["design_binding"]["port"]) +
-                                " == " + text(binding["parent_expr"])));
-                        valid = designBinding(actual, landing, why);
+                        valid = sourceDesignBinding(p, landing, binding, why);
                     }
                 }
                 put(row, "design_binding_checked", boolean(valid));
@@ -460,6 +533,24 @@ class Qualifier {
             else if (text(route["result"]) != "full" || !truth(route["route"]))
                 reason(n.errors, "incomplete source correspondence route");
             correspondence(n, n.errors, false);
+            auto fieldRecords = stat.fields.find({n.entry, n.instance});
+            if (fieldRecords != stat.fields.end()) {
+                bool checked = fieldRecords->second.size() == 1 && field(fieldRecords->second.front());
+                const auto &record = stat.relations.at(fieldRecords->second.front());
+                if (checked) {
+                    const auto &adopted = fieldChecks.at(fieldRecords->second.front())["product"];
+                    checked = equal(adopted["body"], n.result["target"]["sentence"]) &&
+                              equal(adopted["clock"], n.job["setup"]["clock"]) &&
+                              equal(adopted["edge"], n.job["setup"]["clock_edge"]) &&
+                              text(record["field"]["target_role"]) == "assert" &&
+                              text(record["field"]["source_role"]) == "assert";
+                }
+                if (checked) {
+                    n.sourceCorrespondence = object({{"checked", boolean(true)},
+                        {"entry", str(n.entry)}, {"original_entry", record["source_property"]},
+                        {"record", str(fieldRecords->second.front())}, {"instance", str(n.instance)}});
+                } else reason(n.errors, "derived target lacks checked original-source correspondence");
+            }
             if (n.outcome != "completed" || n.verdict != "proved")
                 reason(n.errors, "attempt is " + n.outcome + "/" + n.verdict + ", not a proof");
             else if (!std::set<std::string>{"temporal-induction", "pdr", "k-induction", "bdd"}
@@ -482,6 +573,8 @@ class Qualifier {
             if (n.verdict == "refuted" && n.instance == stat.root) {
                 n.rootReport = environment(n, true);
                 J e = n.rootReport["reasons"];
+                if (hasGuarantee(n.result))
+                    reason(e, "guarded result is not a source counterexample");
                 if (!replayCandidate(n.result))
                     reason(e, "counterexample is not audited");
                 correspondence(n, e, true);
@@ -524,12 +617,16 @@ bool Qualifier::field(const std::string &id) {
     return checked;
 }
 
-static double positive(const std::string &s) {
+static double nonnegative(const std::string &s) {
     size_t n = 0;
     double v = std::stod(s, &n);
-    if (n != s.size() || !std::isfinite(v) || v <= 0)
-        throw std::runtime_error("budget must be finite and positive");
+    if (n != s.size() || !std::isfinite(v) || v < 0)
+        throw std::runtime_error("budget must be finite and nonnegative (0 means unlimited)");
     return v;
+}
+static double timeLimit(const std::string &s) {
+    const auto value = nonnegative(s);
+    return value == 0 ? std::numeric_limits<double>::infinity() : value;
 }
 int mainNative(int argc, char **argv) {
     fs::path log, out, inputs, exe, databasePath, auditPath;
@@ -543,7 +640,8 @@ int mainNative(int argc, char **argv) {
             std::cout << "consflow_qualify [import] --database DB [--log LEGACY_DIR] [--inputs "
                          "JSON | --attempts ROOT...] [--out JSON] "
                          "[--arm NAME] [--qualification-budget-s N] [--qualification-read-cap-s N] "
-                         "[--source-frontend PATH] [--memory-gb N]\n";
+                         "[--source-frontend PATH] [--memory-gb N]\n"
+                         "Zero explicitly disables the corresponding time or memory limit.\n";
             return 0;
         }
         if (a == "fold")
@@ -576,11 +674,11 @@ int mainNative(int argc, char **argv) {
         else if (a == "--source-frontend")
             exe = v;
         else if (a == "--qualification-budget-s")
-            total = positive(v);
+            total = timeLimit(v);
         else if (a == "--qualification-read-cap-s")
-            cap = positive(v);
+            cap = timeLimit(v);
         else if (a == "--memory-gb")
-            memory = positive(v);
+            memory = nonnegative(v);
         else
             throw std::runtime_error("unknown argument: " + a);
     }
@@ -685,8 +783,11 @@ int mainNative(int argc, char **argv) {
         staticEnd = monotonic();
         std::cerr << "native qualification: " << q.nodes.size() << " attempts; "
                   << q.stat.transportRows << " transport rows indexed\n";
-        for (auto &n : q.nodes)
-            q.evaluate(n);
+        // S1b supports are plain proofs only. Compute their local tiers first;
+        // graph eligibility is still resolved once, after all local checks.
+        for (bool guarded : {false, true})
+            for (auto &n : q.nodes)
+                if (hasGuarantee(n.result) == guarded) q.evaluate(n);
         localEnd = monotonic();
         qualify(q.nodes, budget, q.stat.history,
                 [&](const Node &n) { return q.resolvedByNewEvidence(n); });
@@ -704,15 +805,15 @@ int mainNative(int argc, char **argv) {
                              {"started_monotonic", num(budget.started)},
                              {"ended_monotonic", num(monotonic())},
                              {"wall_s", num(monotonic() - budget.started)},
-                             {"remaining_before_s", num(total)},
-                             {"remaining_after_s", num(budget.left())},
+                             {"remaining_before_s", finiteOrNull(total)},
+                             {"remaining_after_s", finiteOrNull(budget.left())},
                              {"reason", failure.empty() ? J() : str(failure)},
                              {"reads", q.source.reads}})});
     J audit = object(
         {{"source", str("explicit")},
-         {"requested_total_s", num(total)},
-         {"read_cap_s", num(cap)},
-         {"remaining_s", num(budget.left())},
+         {"requested_total_s", finiteOrNull(total)},
+         {"read_cap_s", finiteOrNull(cap)},
+         {"remaining_s", finiteOrNull(budget.left())},
          {"reason", failure.empty() ? J() : str(failure)},
          {"requested_invalid_value", J()},
          {"stages", stages},

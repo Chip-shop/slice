@@ -73,7 +73,9 @@ void walk(const exprt& expr, Feeds& feeds) {
 
 ConeResult completionCone(const transition_systemt& system,
                           const automaton::Monitor& monitor,
-                          const std::set<std::string>& taintedSignals) {
+                          const std::set<std::string>& taintedSignals,
+                          const std::vector<automaton::Monitor>& assumptions,
+                          const std::vector<exprt>& constraints) {
     ConeResult result;
 
     Feeds feeds;
@@ -86,6 +88,17 @@ ConeResult completionCone(const transition_systemt& system,
     for (const auto& atom : monitor.atomSymbols()) {
         auto name = atom.get_identifier();
         if (seen.insert(name).second) queue.push_back(name);
+    }
+    for (const auto& assumption : assumptions)
+        for (const auto& atom : assumption.atomSymbols()) {
+            auto name = atom.get_identifier();
+            if (seen.insert(name).second) queue.push_back(name);
+        }
+    for (const auto& constraint : constraints) {
+        std::set<irep_idt> names;
+        collect(constraint, names);
+        for (const auto& name : names)
+            if (seen.insert(name).second) queue.push_back(name);
     }
 
     while (!queue.empty()) {

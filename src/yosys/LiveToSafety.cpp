@@ -36,7 +36,9 @@ struct LiveToSafety : public Pass {
             if (!types.cell_known(cell->type) || cell->type.in(ID($allconst), ID($allseq), ID($future_ff)))
                 log_cmd_error("Unknown or universally quantified cell in liveness reduction: %s.\n", log_id(cell));
             if (cell->type == ID($live)) { live.push_back(cell); continue; }
-            if (cell->type == ID($fair) || cell->type == ID($assert) || cell->type.in(ID($mem), ID($mem_v2), ID($memrd), ID($memwr), ID($meminit)))
+            // $check carries the same flavours (live, fair, assert) after an
+            // unlowered chformal; refused with the others rather than ignored.
+            if (cell->type == ID($fair) || cell->type == ID($assert) || cell->type == ID($check) || cell->type.in(ID($mem), ID($mem_v2), ID($memrd), ID($memwr), ID($meminit)))
                 log_cmd_error("Untranslated fairness/assertion/memory cell %s.\n", log_id(cell));
             SigSpec q;
             if (RTLIL::builtin_ff_cell_types().count(cell->type) || cell->type == ID($anyinit)) {
@@ -57,6 +59,10 @@ struct LiveToSafety : public Pass {
             }
         }
         if (live.size() != 1 || state.empty()) log_cmd_error("Expected one liveness goal and nonempty monitored state.\n");
+        // $live(A, EN) is read as GF(A || !EN) below; that is meant for the
+        // one producer, which ties EN to 1. Any other enable is refused.
+        if (sigmap(live[0]->getPort(ID::EN)) != SigSpec(State::S1))
+            log_cmd_error("Liveness goal %s has a non-constant enable.\n", log_id(live[0]));
         auto wire = [&](const char* name, int width = 1) {
             IdString id = RTLIL::escape_id(name);
             if (module->wire(id)) log_cmd_error("Reserved liveness signal collision: %s.\n", name);

@@ -27,6 +27,29 @@ inline double seconds(Clock::duration value) {
 inline std::string quoted(const std::string& value) {
     return "\"" + veval::util::jsonEscape(value) + "\"";
 }
+struct ProcessMemory {
+    unsigned long long rssKiB = 0, hwmKiB = 0;
+    bool haveRss = false, haveHwm = false;
+};
+inline ProcessMemory processMemory() noexcept {
+    ProcessMemory memory;
+    auto* status = std::fopen("/proc/self/status", "r");
+    if (!status) return memory;
+    char line[256];
+    while (std::fgets(line, sizeof(line), status)) {
+        unsigned long long value;
+        if (std::sscanf(line, "VmRSS: %llu kB", &value) == 1) {
+            memory.rssKiB = value;
+            memory.haveRss = true;
+        } else if (std::sscanf(line, "VmHWM: %llu kB", &value) == 1) {
+            memory.hwmKiB = value;
+            memory.haveHwm = true;
+        }
+        if (memory.haveRss && memory.haveHwm) break;
+    }
+    std::fclose(status);
+    return memory;
+}
 struct Phase;
 struct Sink;
 inline Sink* active = nullptr;
@@ -98,6 +121,9 @@ struct Phase {
             << ",\"monotonic_s\":" << seconds(now.time_since_epoch())
             << ",\"elapsed_s\":" << seconds(now - started)
             << ",\"process_elapsed_s\":" << seconds(now - sink->started);
+        const auto memory = processMemory();
+        if (memory.haveRss) out << ",\"rss_kib\":" << memory.rssKiB;
+        if (memory.haveHwm) out << ",\"hwm_kib\":" << memory.hwmKiB;
         if (std::string(kind) == "end")
             out << ",\"inclusive_s\":" << seconds(now - started)
                 << ",\"child_scope_s\":" << childSeconds

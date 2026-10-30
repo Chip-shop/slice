@@ -30,9 +30,6 @@ clock = Clock()
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
-    (root / 'build').mkdir()
-    # Placeholder bytes are never executed; only real byte identity is used.
-    (root / 'build/veval').write_bytes(b'mocked-frontend-not-executable')
     design = root / 'design.v'
     design.write_text('module design; endmodule\n')
     frontend = {'top': 'design', 'file_order': [str(design)],
@@ -87,7 +84,7 @@ with tempfile.TemporaryDirectory() as directory:
             budget = sigma.QualificationBudget(0.5)
             with budget.stage('timeout') as stage:
                 value, audit = sigma.read(frontend, True)
-            check(value is None and audit['argv'] and audit['binary_sha256'] and audit['inputs'] and stage.reason and budget.remaining_s == 0, 'timeout preserves input/native/read audit and exhausts stage')
+            check(value is None and audit['argv'] and audit['inputs'] and stage.reason and budget.remaining_s == 0, 'timeout preserves input/read audit and exhausts stage')
         for invalid in [0, -1, float('nan'), float('inf')]:
             budget = sigma.QualificationBudget(invalid)
             with budget.stage('invalid') as stage:

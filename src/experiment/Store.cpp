@@ -221,7 +221,9 @@ struct Import {
     }
     J job(const std::string& design, const J& row, const std::string& which) {
         const auto arm = required(row,"arm"), work = required(row,"id");
-        const auto generation = arm == "ablation" ? "isolation" : "full";
+        // Replay re-solves arrive as `replay-<arm>'; they were generated with
+        // the arm they replay.
+        const auto generation = (arm == "ablation" || arm == "replay-ablation") ? "isolation" : "full";
         const auto& ref = at(row,which == "retry" ? "retry_job" : "job");
         J j; std::string digest, original;
         if (!ref.is_null()) {

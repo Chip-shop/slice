@@ -1,0 +1,15 @@
+# Existing authored-assumption counterexample, unchanged.
+[options]
+mode prove
+depth 5
+timeout 240
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv relabel_unit.sv
+prep -top relabel_unit
+
+[files]
+relabel_unit.sv ../tools/relabel_unit.sv

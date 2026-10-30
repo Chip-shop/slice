@@ -7,6 +7,8 @@
 // Building a monitor shells out to Spot's ltl2tgba. When it is not on PATH
 // these tests skip rather than fail: Spot is GPL-3 and deliberately not part
 // of this repository, so a checkout without it is a normal state.
+// Row-memory checks reuse test/tools/discharge_unit.sv unchanged. Its saved
+// JSON baseline was emitted by build-before with --placement split --json.
 
 #include <algorithm>
 #include <cstdlib>
@@ -1173,6 +1175,84 @@ void testPreparedEdgesKeepMonitorAndCallContext() {
           "changed blackbox policy is local to this call and agrees with public standalone path");
 }
 
+void testSharedEdgesAndPerPropertyDedup() {
+    // discharge_unit carries the existing PLENA-style driver/reader shapes
+    // and several authored properties through the same nested instances.
+    ElaborateOptions options;
+    options.files = {corpusPath("discharge_unit.sv")};
+    options.top = "discharge_unit";
+    options.verbosity = 0;
+    auto design = ElaboratedDesign::elaborate(options);
+    const auto monitors = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    const auto edges = veval::transport::connectionMap(design.transitionSystem());
+    const auto aliases = veval::transport::signalAliases(design.transitionSystem());
+    const auto attribution = veval::transport::attributionInputs(design.transitionSystem(), edges, aliases);
+    const auto blackboxes = veval::transport::blackboxInstances(design.transitionSystem(), edges);
+    const bool placement = veval::transport::singlePathPlacement;
+    veval::transport::singlePathPlacement = false;
+    auto rows = veval::transport::transportAll(monitors, edges, aliases, attribution, blackboxes);
+
+    std::map<std::string, std::pair<std::string, const veval::transport::InstanceEdge*>> shared;
+    bool sameObjects = true, differentProperties = false;
+    for (const auto& row : rows) {
+        auto first = shared.emplace(row.instance, std::make_pair(row.property, row.edge.get()));
+        sameObjects &= row.edge && first.first->second.second == row.edge.get() &&
+                       row.edge->instance == row.instance;
+        differentProperties |= row.property != first.first->second.first;
+    }
+    check(sameObjects && differentProperties,
+          "different properties at each instance own the same immutable edge object");
+
+    Transport manualA, manualB;
+    check(manualA.edge && manualA.edge == manualB.edge && manualA.edge->bindings.empty() &&
+              manualA.edge->parameters.empty() && manualA.edge->ports.empty(),
+          "manual rows share a non-null empty connection table");
+
+    const auto landed = std::find_if(rows.begin(), rows.end(), [](const Transport& row) {
+        return row.result == TransportResult::Full;
+    });
+    check(landed != rows.end(), "existing corpus supplies a full landing for the identity-copy control");
+    if (landed != rows.end()) {
+        auto detached = [&] {
+            auto identity = *landed->edge;
+            for (auto& binding : identity.bindings) {
+                binding.parentExpr = binding.port;
+                binding.kind = veval::transport::BindingKind::Whole;
+            }
+            return veval::transport::transportDown(landed->monitor, identity, {});
+        }();
+        bool intact = detached.edge && !detached.edge->bindings.empty();
+        for (const auto& binding : detached.edge->bindings)
+            intact &= binding.parentExpr == binding.port;
+        check(intact && detached.result == TransportResult::Full,
+              "standalone transport owns a local identity edge after the local copy is destroyed");
+    }
+
+    std::ostringstream actual;
+    veval::transport::writeJson(rows, actual, monitors.unsupported,
+        veval::transport::authoredAssumesOverDriven(rows));
+    std::ifstream baseline(corpusPath("baseline/transport-row-memory.json"));
+    const std::string expected{std::istreambuf_iterator<char>(baseline), std::istreambuf_iterator<char>()};
+    check(!expected.empty() && actual.str() == expected,
+          "all rows after successive properties exactly match the saved pre-change output");
+
+    bool independent = true;
+    for (const auto& monitor : monitors.monitors) {
+        veval::automaton::MonitorSet one;
+        one.monitors.push_back(monitor);
+        const auto separate = veval::transport::transportAll(one, edges, aliases, attribution, blackboxes);
+        std::vector<Transport> together;
+        for (const auto& row : rows)
+            if (row.property == monitor.property) together.push_back(row);
+        std::ostringstream a, b;
+        veval::transport::writeJson(separate, a);
+        veval::transport::writeJson(together, b);
+        independent &= a.str() == b.str();
+    }
+    check(independent, "later property deduplication leaves every earlier property's rows intact");
+    veval::transport::singlePathPlacement = placement;
+}
+
 }  // namespace
 
 // THE PLACEMENT RULE (Leiqi, 2026-10-21; Overview: each property is checked
@@ -1433,6 +1513,7 @@ int main() {
     testFixedLayoutCoverage();
     testFixedLayoutCastBoundaries();
     testPreparedEdgesKeepMonitorAndCallContext();
+    testSharedEdgesAndPerPropertyDedup();
     testSinglePathPlacement();
     veval::transport::singlePathPlacement = false;
     testRoundTripComposesToTheTop();

@@ -156,6 +156,23 @@ ltl_to_buechi(const exprt &property, message_handlert &message_handler)
 
     auto hoa = hoat::from_string(hoa_stream.str());
 
+    // veval: every acceptance mark below is read as Buechi acceptance, which
+    // is right only for one-set Buechi (`Acceptance: 1 Inf(0)', what --sba
+    // promises). Check the header rather than assume it.
+    {
+      bool buechi = false;
+      for(const auto &item : hoa.header)
+        if(item.first == "Acceptance:")
+        {
+          std::string text;
+          for(const auto &word : item.second)
+            text += word;
+          buechi = text == "1Inf(0)";
+        }
+      if(!buechi)
+        throw ebmc_errort{} << "ltl2tgba did not return a one-set Buechi automaton";
+    }
+
     message.debug() << hoa << messaget::eom;
 
     // clean up accepting states

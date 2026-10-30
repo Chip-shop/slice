@@ -70,8 +70,10 @@ def check(ok, what):
 def transport(work, name, sources, top):
     out = os.path.join(work, name + "-out")
     log = os.path.join(work, name + "-log")
+    # These known answers cover every landing, including sibling premises.
     done = subprocess.run(
-        [VEVAL, "transport"] + [os.path.join(ROOT, s) for s in sources] +
+        [VEVAL, "transport", "--placement", "split"] +
+        [os.path.join(ROOT, s) for s in sources] +
         ["--top", top, "--out", out, "--log", log],
         capture_output=True, text=True, timeout=900, cwd=ROOT)
     if done.returncode != 0:
@@ -157,9 +159,6 @@ def main():
         check(job["target"]["sentence"] in " ".join(product.split()),
               "sentence is the product's own text: %s"
               % job["target"]["sentence"])
-        check(("// binary:   " + job["provenance"]["veval_binary_sha256"])
-              in product,
-              "the veval binary sha256 is the product's `binary:' line")
         check(job["target"]["top"] == "sby_acc_pe_spec" and
               ("module " + job["target"]["top"]) in product,
               "the compile top is the wrapper the product declares, not the "

@@ -41,6 +41,26 @@ exprt sva_case_exprt::lower() const
 {
   auto &case_items = this->case_items();
 
+  // veval: the `default' item applies when no other item matches, wherever
+  // it is written; its empty pattern list used to become `false', so the
+  // default was never taken.
+  for(auto it = case_items.begin(); it != case_items.end(); ++it)
+  {
+    if(it->patterns().empty()) // the `default' item
+    {
+      sva_case_exprt reduced = *this;
+      reduced.case_items().erase(
+        reduced.case_items().begin() + (it - case_items.begin()));
+      exprt rest = reduced.lower();
+      // the innermost else of the remaining chain is `true': replace it
+      exprt *tail = &rest;
+      while(tail->id() == ID_if)
+        tail = &to_if_expr(*tail).false_case();
+      *tail = it->result();
+      return rest;
+    }
+  }
+
   // base case
   if(case_items.empty())
     return true_exprt();

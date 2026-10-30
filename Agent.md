@@ -7,7 +7,7 @@ to Leiqi; when blocked on one, record it in `docs/PLAN.md` §4 and move on —
 never improvise past a ruling.
 
 **`docs/PLAN.md` is the single current picture.** Read it first. Active
-efforts have a task book in `docs/`; completed task books are deleted (their
+efforts have a task book in `docs/tasks/`; completed task books are deleted (their
 trails live in git history).
 
 ## The three-way separation (never blur it)
@@ -26,7 +26,7 @@ side table to drift out of sync.
 
 ```
 make run BENCH=PLENA_mcu    tool on one benchmark -> Result/<bench>Spec/ + log/<bench>/
-make table                  tables from log/, via scripts/table.py
+make table                  tables from log/, via build/consflow_table
 make test                   the regression corpus (42 known-answer cases)
 cmake --build build -j8     build; after editing third_party/hw-cbmc/src/**,
                             first `make -C third_party/hw-cbmc/src/<dir> -j8`
@@ -93,8 +93,14 @@ cmake --build build -j8     build; after editing third_party/hw-cbmc/src/**,
     This supersedes the earlier sibling `research/eval` destination. Do not recreate
     `research/eval`, `~/experiments`, `~/veval-runs`, `research/veval-runs`, or compatibility
     symlinks. Keep only `research/veval` as a source checkout; use local branches
-    and tags, not extra release worktrees. Do not automatically push. The current
-    experiment is paused; directory consolidation does not authorize resuming it.
+    and tags, not extra release worktrees. Do not automatically push. Large
+    experiments are paused for the NVDLA repair (Leiqi, 2026-10-30); repair work
+    and its diagnostic measurements follow `docs/spec/SPEC-transport-row-memory.md`.
+
+13. **Experiment generation (Leiqi, 2026-10-30):** use the current software to
+    generate current results. Do not embed or require the generating veval
+    binary's SHA-256 in generated specifications or Jobs, or reject source
+    reads and generation reuse because that binary has changed.
 
 ## Load-bearing background
 

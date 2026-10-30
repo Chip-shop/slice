@@ -360,6 +360,52 @@ static void inputTests(const fs::path &fixture, const fs::path &work) {
     Files files;
     Budget budget(30);
     files.budget = &budget;
+    const auto fixed = files.json(fixture / "fixed-bindings/records.json");
+    for (const auto &row : items(fixed["cases"])) {
+        auto premise = row["premise"], landing = row["landing"], binding = row["source"];
+        std::string why;
+        auto valid = designBinding(premise, landing, why);
+        check(valid, "original Coral fixed premise: " + why);
+        valid = sourceDesignBinding(premise, landing, binding, why);
+        check(valid, "source Boolean cast: " + why);
+        auto opposite = binding;
+        put(opposite, "parent_expr", str(text(binding["parent_expr"]) == "cast(0, 𝔹)" ? "cast(1, 𝔹)" : "cast(0, 𝔹)"));
+        check(!sourceDesignBinding(premise, landing, opposite, why), "opposite source value rejected");
+        for (const auto &value : {"cast(2, 𝔹)", "cast(0, signedbv)", "1'bx", "2'b10"}) {
+            auto changed = binding;
+            put(changed, "parent_expr", str(value));
+            check(!sourceDesignBinding(premise, landing, changed, why), "invalid source value rejected");
+        }
+        auto wrongPort = binding;
+        put(wrongPort, "port", str("another.instance.port"));
+        check(!sourceDesignBinding(premise, landing, wrongPort, why), "different port rejected");
+        auto wrongDirection = binding;
+        put(wrongDirection, "direction", str("out"));
+        check(!sourceDesignBinding(premise, landing, wrongDirection, why), "different direction rejected");
+    }
+    {
+        auto nodes = recordedProofs();
+        nodes.resize(1);
+        auto &node = nodes.front();
+        node.entry = "derived";
+        put(node.result.make_object()["target"], "source_entry", str(node.entry));
+        node.sourceCorrespondence = object({{"checked", boolean(true)}, {"entry", str("derived")},
+            {"original_entry", str("authored")}, {"record", str("CONTROLLED existing certificate identity")},
+            {"instance", str(node.instance)}});
+        // Controlled metadata exercises bookkeeping, not a hardware proof.
+        auto ledger = makeLedger(nodes, {"local", "workflow", "test", "top", {}, {}});
+        check(text(first(ledger["properties"])["entry"]) == "authored", "derived result counted under original property");
+        check(text(first(ledger["proof_nodes"])["source"]) == "derived", "actual proof identity retained");
+        check(sourceEntries(ledger).at(node.attempt) == "authored", "replay uses checked original entry");
+        auto bad = ledger;
+        auto &p = *bad.make_object()["properties"].make_array().begin();
+        auto &arm = *p.make_object()["arms"].make_array().begin();
+        auto &l = *arm.make_object()["source"].make_object()["landings"].make_array().begin();
+        put(l.make_object()["checked_source_correspondence"], "checked", boolean(false));
+        bool refused = false;
+        try { sourceEntries(bad); } catch (const std::exception &) { refused = true; }
+        check(refused, "unchecked entry rename cannot change replay source");
+    }
     Product p(fixture / "unified_buffer_spec.sv", files);
     auto saved = files.json(fixture / "saved-result.json")["result"];
     auto label = text(saved["target"]["label"]);

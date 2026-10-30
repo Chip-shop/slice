@@ -97,6 +97,12 @@ struct ProductProofOptions {
     // The design the transport was computed from: the harness needs its
     // files, include paths and defines to elaborate a child on its own.
     frontend::ElaborateOptions design;
+    // The design itself, elaborated once by the caller: each child is
+    // compared against its instance before anything is decided. The harness
+    // passes only integer parameters, so a `parameter type' override
+    // elaborated the module's DEFAULT and the proof was about another
+    // module. Null skips the comparison.
+    const transition_systemt* parent = nullptr;
     // Engine and bound. `--prove' defaults the engine to k-induction, because
     // a bounded engine can never produce the line the flag exists to write.
     ProveOptions prove;

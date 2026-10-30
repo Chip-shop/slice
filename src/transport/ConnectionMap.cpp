@@ -7,6 +7,7 @@
 #include <util/bitvector_expr.h>
 
 #include <verilog/verilog_bits.h>
+#include <verilog/verilog_types.h>
 #include <util/bitvector_types.h>
 #include <util/format_expr.h>
 #include <util/std_expr.h>
@@ -184,6 +185,11 @@ std::vector<InstanceEdge> connectionMap(
         InstanceEdge edge;
         edge.instance = frontend::displayName(id2string(identifier));
         edge.module = frontend::displayName(id2string(moduleName));
+        if (moduleSymbol != nullptr && moduleSymbol->type.id() == ID_module)
+            for (const auto& port : to_module_type(moduleSymbol->type).ports()) {
+                const auto name = frontend::displayName(id2string(port.identifier()));
+                edge.ports.insert(name.substr(name.rfind('.') + 1));
+            }
 
         instanceIds.push_back(identifier);
         result.push_back(std::move(edge));
@@ -197,7 +203,10 @@ std::vector<InstanceEdge> connectionMap(
         for (const auto& identifier : symbolTable.sorted_symbol_names()) {
             const auto& symbol = symbolTable.lookup_ref(identifier);
             if (symbol.type.id() == ID_verilog_module_instance) continue;
-            if (!symbol.is_macro) continue;
+            // Overridable parameters only: a localparam (marked file-local by
+            // the vendored elaborator, as enum names are) may not appear in a
+            // #(...) override, and the product restates the instance with one.
+            if (!symbol.is_macro || symbol.is_file_local) continue;
             if (!numeric_cast<mp_integer>(symbol.value).has_value()) continue;
             names.push_back(frontend::displayName(id2string(identifier)));
         }
@@ -283,8 +292,29 @@ std::vector<InstanceEdge> connectionMap(
                 // whatever instance owns the other side. Taking only the
                 // first match loses the second, which is exactly the edge a
                 // property needs to travel a second level down.
-                auto record = [&](const exprt& port, const exprt& parentSide,
+                auto record = [&](exprt port, exprt parentSide,
                                   bool isOutput) {
+                    // An output port whose type differs from its net arrives
+                    // as `net == (T_net) port'. When the cast only changes
+                    // signedness at the same width it is a bijection on the
+                    // bits, so the port is `(T_port) net' -- the same shape
+                    // an input binding already has. Without this the binding
+                    // was dropped on both sides and transport reported "does
+                    // not reach this instance" for a port bound to its net.
+                    if (port.id() == ID_typecast &&
+                        to_typecast_expr(port).op().id() == ID_symbol) {
+                        const auto& inner = to_typecast_expr(port).op();
+                        auto bits = [](const typet& t) {
+                            return t.id() == ID_unsignedbv || t.id() == ID_signedbv;
+                        };
+                        if (bits(inner.type()) && bits(port.type()) &&
+                            to_bitvector_type(inner.type()).get_width() ==
+                                to_bitvector_type(port.type()).get_width()) {
+                            parentSide = typecast_exprt{parentSide, inner.type()};
+                            exprt symbol = inner;
+                            port = std::move(symbol);
+                        }
+                    }
                     auto index = owner(port);
                     if (index == result.size()) return;
 
@@ -322,9 +352,13 @@ std::set<std::string> signalsUnder(const transition_systemt& system,
         if (symbol.type.id() == ID_verilog_module_instance) continue;
 
         auto shown = frontend::displayName(id2string(identifier));
-        if (shown.compare(0, prefix.size(), prefix) == 0)
-            result.insert(shown.substr(prefix.size()) + '\t' +
-                          typeDigest(symbol.type));
+        if (shown.compare(0, prefix.size(), prefix) != 0) continue;
+        auto entry = shown.substr(prefix.size()) + '\t' + typeDigest(symbol.type);
+        // A parameter's VALUE too: the harness passes only integer
+        // parameters, and a dropped `parameter real' that changes only a
+        // constant leaves every name and type as it was.
+        if (symbol.is_macro) entry += '\t' + asString(symbol.value);
+        result.insert(entry);
     }
 
     return result;
@@ -540,7 +574,11 @@ std::string elaborationMismatch(const transition_systemt& parent,
     auto describe = [](const std::string& entry) {
         auto tab = entry.find('\t');
         if (tab == std::string::npos) return entry;
-        return entry.substr(0, tab) + "' as " + entry.substr(tab + 1) + ", `" +
+        auto type = entry.substr(tab + 1);
+        auto value = type.find('\t');
+        if (value != std::string::npos)
+            type = type.substr(0, value) + " = " + type.substr(value + 1);
+        return entry.substr(0, tab) + "' as " + type + ", `" +
                entry.substr(0, tab);
     };
 

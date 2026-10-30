@@ -41,7 +41,7 @@ Product::Product(const fs::path &p, Files &files) : path(p) {
     }
     std::regex entry(
         R"(^  (\w+):\s+(assert|assume)\s+property\s+\(@\((posedge|negedge)\s+(\w+)\)\s*$)");
-    std::regex header(R"(^// (module|instance|binary|boundary|depth):\s+(.*)$)");
+    std::regex header(R"(^// (module|instance|boundary|depth):\s+(.*)$)");
     std::regex wrapper(R"(^module\s+(\w+)\s*\()");
     std::smatch match;
     std::vector<std::string> comments;
@@ -227,6 +227,17 @@ static cpp_int bits(const J &tree) {
     }
     if (id == "typecast" && sub.size() == 1 && w == width(*sub.begin()))
         return bits(*sub.begin());
+    // A narrowing cast keeps the low bits; a widening one extends by the
+    // operand's signedness (a constant tied to a narrower or wider port).
+    if (id == "typecast" && sub.size() == 1) {
+        const auto &op = *sub.begin();
+        const auto from = width(op);
+        cpp_int v = bits(op);
+        if (w > from && text(op["namedSub"]["type"]["id"]) == "signedbv" && from > 0 &&
+            ((v >> (from - 1)) & 1) != 0)
+            v = v + (mask(w) - mask(from));
+        return v & mask(w);
+    }
     if ((id == "extractbit" || id == "extractbits") && sub.size() >= 2) {
         auto x = sub.begin(), at = std::next(x);
         auto low = integer(named(*at, "value"),
@@ -236,6 +247,36 @@ static cpp_int bits(const J &tree) {
         return (bits(*x) >> low) & mask(w);
     }
     throw std::runtime_error("constant binding expression unsupported: " + id);
+}
+bool sourceDesignBinding(const J &premise, const J &landing, const J &binding,
+                         std::string &reason) {
+    const auto &b = premise["design_binding"];
+    if (text(binding["direction"]) != "in" || text(binding["kind"]) != "constant" ||
+        text(binding["port"]) != text(b["instance"]) + "." + text(b["port"])) {
+        reason = "source constant belongs to another port or direction";
+        return false;
+    }
+    auto value = trim(text(binding["parent_expr"]));
+    // sigma uses the expression pretty-printer, not the SV emitter. Its
+    // Boolean casts have a one-bit value; this adapter is for source records
+    // only. Generated SVA still goes through the strict literal grammar.
+    if (value == "cast(0, 𝔹)") value = "1'b0";
+    else if (value == "cast(1, 𝔹)") value = "1'b1";
+    // A constant cast to the port's width (`cast(43981, unsignedbv[4])'):
+    // the sized literal it denotes, so the strict grammar can compare it.
+    else {
+        std::smatch m;
+        if (std::regex_match(value, m, std::regex(R"(cast\((\d+), (unsigned|signed)bv\[(\d+)\]\))"))) {
+            const auto w = std::stoul(m[3]);
+            if (w > 0 && w <= 1000000) {
+                const cpp_int v = integer(m[1], 10) & mask(w);
+                value = std::to_string(w) + (m[2] == "signed" ? "'sh" : "'h") + integer2string(v, 16);
+            }
+        }
+    }
+    J actual = premise;
+    put(actual, "text", str(text(b["port"]) + " == " + value));
+    return designBinding(actual, landing, reason);
 }
 bool designBinding(const J &premise, const J &landing, std::string &reason) {
     try {

@@ -36,6 +36,7 @@ J num(double n) {
 J boolean(bool b) {
     return J::json_boolean(b);
 }
+J finiteOrNull(double n) { return std::isfinite(n) ? num(n) : J(); }
 J object(std::initializer_list<std::pair<const std::string, J>> values) {
     json_objectt j;
     for (auto &v : values)

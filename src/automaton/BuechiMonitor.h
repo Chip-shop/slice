@@ -184,6 +184,14 @@ struct MonitorSet {
 // and scripts/table.py stops on it.
 bool resetContractLabel(const std::string& name);
 
+// Can a `disable iff (C) property' be compiled exactly here? The abort is
+// applied at the automaton's error line, and Spot's minimised automaton may
+// report a failure before the SVA attempt's window ends, so C would be checked
+// over too short a window (srcProof/Automaton B1). True only for bodies whose
+// failure can be reported no earlier than the window end; the rest are
+// refused until the encoding is ruled on (docs/PLAN.md section 4).
+bool abortWindowExact(const exprt& property);
+
 // Would the vendored engine THROW THIS ASSUMPTION AWAY if it were handed the
 // SVA sentence rather than the automaton?
 //

@@ -36,10 +36,13 @@ void TaskRun::limitBudget(unsigned seconds) {
 
 int TaskRun::stage(const std::string& name, const std::vector<std::string>& args,
                    bool forward, const fs::path& directory) const {
+    // A spent budget is a timeout now: passed on as 0 it read as "no
+    // deadline" and the stage ran unbounded.
+    const auto remaining = budget_ - elapsed(start_);
+    if (remaining <= 0) throw TaskTimeout("Task budget exhausted before " + name);
     phase(out_, name, "start");
     const auto begin = Clock::now();
-    const auto code = command(args, out_ / (name + ".log"),
-        std::max(0.0, budget_ - elapsed(start_)), forward, true, directory);
+    const auto code = command(args, out_ / (name + ".log"), remaining, forward, true, directory);
     phase(out_, name, "done", elapsed(begin));
     if (code == 124) throw TaskTimeout("Task budget exhausted during " + name);
     return code;

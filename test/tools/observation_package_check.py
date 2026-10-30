@@ -30,6 +30,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', required=True)
     parser.add_argument('--build', default=os.environ.get('CONSFLOW_BUILD_DIR', str(ROOT / 'build')))
+    parser.add_argument('--native', action='store_true')
+    parser.add_argument('--generator', help='frozen generator used for the saved product semantics')
     args = parser.parse_args()
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -58,7 +60,8 @@ def main():
         (out / (name + '.log')).write_text(result.stdout + result.stderr)
         assert result.returncode == 0, (name, result.stdout[-1000:], result.stderr[-1000:])
 
-    command('transport', [build / 'veval', 'transport', package, boundary, design,
+    generator = Path(args.generator).resolve() if args.generator else build / 'veval'
+    command('transport', [generator, 'transport', package, boundary, design,
             '--top', 'package_constant_consumption_unit', '--out', out / 'products', '--log', out / 'log'])
     command('jobs', [sys.executable, ROOT / 'scripts/consflow_jobs.py', '--out', out / 'products',
             '--log', out / 'log', '--jobs', out / 'jobs', '--design', package, '--design', design,
@@ -68,6 +71,7 @@ def main():
     row = next(r for r in index['jobs'] if r['label'] == 'p_allowed' and
                r['instance'] == 'package_constant_consumption_unit.u_dut')
     original = json.loads((out / 'jobs' / row['file']).read_text())
+    assert original['premises'], 'Package premise must actually be generated'
     product = Path(next(x['path'] for x in original['inputs'] if x['role'] == 'product'))
     expected = {'valid': 'proved', 'false-driver': 'refuted', 'unknown-member': None}
     results = []
@@ -92,19 +96,21 @@ def main():
         assert not contract.validate_job(job)
         saved = out / (name + '-job.json')
         saved.write_text(json.dumps(job) + '\n')
-        command(name, [sys.executable, ROOT / 'scripts/engine_adapter.py', 'run', '--job', saved,
+        adapter = [build / 'consflow_engine'] if args.native else [sys.executable, ROOT / 'scripts/engine_adapter.py']
+        command(name, [*adapter, 'run', '--job', saved,
                        '--out', out / name])
         paths = list((out / name).rglob('result.json'))
         assert len(paths) == 1
         result = json.loads(paths[0].read_text())
-        cell = json.loads((paths[0].parent / 'engine/cell.json').read_text())
+        cell = json.loads(Path(result['raw']['record']).read_text())
         assert cell['observations']['mapping'], 'Test must exercise observation routing'
         assert 'read_rtlil ' in cell['read_design'] and '-defer ' in cell['read_design']
         assert '\ndelete\n' in cell['read_design']
         assert result['verdict'] == verdict, result['reason']
         assert result['outcome'] == ('error' if name == 'unknown-member' else 'completed'), result['reason']
         if name == 'unknown-member':
-            logs = '\n'.join(p.read_text() for p in paths[0].parent.rglob('logfile.txt'))
+            logs = '\n'.join(p.read_text() for p in paths[0].parent.rglob('*.stdout'))
+            logs += '\n'.join(p.read_text() for p in paths[0].parent.rglob('logfile.txt'))
             assert 'MissingMember' in logs and 'default_nettype' in logs
         assert not (paths[0].parent / 'engine/observation-design.il').exists()
         assert not list((paths[0].parent / 'engine').glob('*.work/model'))

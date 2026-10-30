@@ -35,6 +35,8 @@ class Database {
     void binding(const J &edge);
     void attempt(const J &result, const fs::path &path, const std::string &arm);
     void qualification(const J &ledger, const J &audit);
+    // Optional S1 driver bookkeeping; existing producers/readers retain schema 1.
+    void checkSchema();
     J readNode(const std::string &instance);
     J readRoute(const std::string &entry, const std::string &instance);
     J readArrivals(const std::string &entry, const std::string &instance);

@@ -110,6 +110,7 @@ target_link_libraries(veval_frontend PUBLIC ebmc_engine)
 target_include_directories(veval_frontend PUBLIC ${VEVAL_SRC})
 
 add_library(veval_automaton STATIC ${VEVAL_SRC}/automaton/BuechiMonitor.cpp
+    ${VEVAL_SRC}/automaton/Sampling.cpp
     ${VEVAL_SRC}/automaton/SafetyMonitor.cpp)
 target_link_libraries(veval_automaton PUBLIC veval_frontend)
 
@@ -168,6 +169,7 @@ target_link_libraries(veval_evaluate PUBLIC veval_transport veval_prove)
 # --- executables ------------------------------------------------------------
 add_library(veval_qualification STATIC
     ${VEVAL_SRC}/qualify/Database.cpp
+    ${VEVAL_SRC}/qualify/Guarantee.cpp
     ${VEVAL_SRC}/qualify/Product.cpp
     ${VEVAL_SRC}/qualify/Source.cpp
     ${VEVAL_SRC}/qualify/Field.cpp
@@ -180,6 +182,27 @@ target_include_directories(veval_qualification PUBLIC ${SQLite3_INCLUDE_DIRS})
 target_include_directories(veval_qualification PUBLIC ${VEVAL_SRC})
 add_executable(consflow_qualify ${VEVAL_SRC}/qualify/Qualification.cpp)
 target_link_libraries(consflow_qualify PRIVATE veval_qualification)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+add_library(veval_runtime STATIC ${VEVAL_SRC}/runtime/Support.cpp
+    ${VEVAL_SRC}/runtime/Process.cpp ${VEVAL_SRC}/runtime/SbyEncoding.cpp
+    ${VEVAL_SRC}/runtime/Sby.cpp ${VEVAL_SRC}/runtime/Contract.cpp)
+target_link_libraries(veval_runtime PUBLIC veval_qualification OpenSSL::Crypto)
+add_executable(consflow_jobs ${VEVAL_SRC}/runtime/Jobs.cpp)
+target_link_libraries(consflow_jobs PRIVATE veval_runtime)
+add_executable(consflow_sby ${VEVAL_SRC}/runtime/SbyMain.cpp)
+target_link_libraries(consflow_sby PRIVATE veval_runtime)
+add_executable(consflow_engine ${VEVAL_SRC}/runtime/Adapter.cpp)
+target_link_libraries(consflow_engine PRIVATE veval_runtime)
+add_executable(consflow_constants ${VEVAL_SRC}/runtime/Constants.cpp)
+target_link_libraries(consflow_constants PRIVATE veval_runtime ebmc_engine)
+add_executable(consflow_process ${VEVAL_SRC}/runtime/ProcessMain.cpp)
+target_link_libraries(consflow_process PRIVATE veval_runtime)
+add_executable(consflow_batch ${VEVAL_SRC}/runtime/Batch.cpp ${VEVAL_SRC}/runtime/Pool.cpp)
+target_link_libraries(consflow_batch PRIVATE veval_runtime)
+target_compile_definitions(consflow_batch PRIVATE VEVAL_RUNTIME_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_executable(consflow_table ${VEVAL_SRC}/runtime/Table.cpp)
+target_link_libraries(consflow_table PRIVATE veval_runtime)
+target_compile_definitions(consflow_engine PRIVATE VEVAL_RUNTIME_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_executable(consflow_replay ${VEVAL_SRC}/qualify/Replay.cpp)
 target_link_libraries(consflow_replay PRIVATE veval_qualification)
 add_executable(consflow_root_readback ${VEVAL_SRC}/qualify/RootReadback.cpp)
@@ -210,6 +233,7 @@ add_library(veval_cli STATIC
 target_link_libraries(veval_cli PUBLIC
     veval_transport veval_automaton veval_prove veval_evaluate veval_qualification)
 add_executable(veval ${VEVAL_SRC}/main.cpp)
+add_dependencies(veval consflow_jobs consflow_engine consflow_sby consflow_constants consflow_process)
 add_dependencies(veval consflow_experiment_store)
 target_link_libraries(veval PRIVATE veval_cli)
 
@@ -236,6 +260,21 @@ add_test(NAME cli_invocation COMMAND cli_invocation_check
     "${CMAKE_SOURCE_DIR}/experiment/cli-invocation")
 set_tests_properties(cli_invocation PROPERTIES TIMEOUT 30)
 add_subdirectory(src/fast_refute)
+add_library(veval_check_driver STATIC
+    src/check/Support.cpp src/check/Process.cpp src/check/Input.cpp
+    src/check/Source.cpp src/check/Run.cpp src/check/Workflow.cpp src/check/Journal.cpp src/check/Report.cpp
+    src/check/Guarantee.cpp src/check/Reuse.cpp src/check/ReuseReport.cpp)
+target_link_libraries(veval_check_driver PUBLIC veval_qualification veval_transport fast_refute_tasks)
+target_compile_definitions(veval_check_driver PRIVATE VEVAL_CHECK_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(veval_check_driver PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(veval PRIVATE veval_check_driver)
+add_dependencies(veval consflow_qualify consflow_replay)
+add_executable(test_veval_check test/check/Check.cpp test/check/Reuse.cpp)
+target_link_libraries(test_veval_check PRIVATE veval_check_driver veval_transport)
+add_dependencies(test_veval_check veval)
+add_test(NAME veval_check COMMAND test_veval_check "${CMAKE_CURRENT_SOURCE_DIR}"
+    "$<TARGET_FILE:veval>" "${CMAKE_CURRENT_SOURCE_DIR}/experiment/veval-check-tests")
+set_tests_properties(veval_check PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(NOT Python3_Interpreter_FOUND)
     message(STATUS "Python3 not found: native targets remain buildable; Python tests will report the missing dependency")
@@ -246,6 +285,10 @@ function(veval_add_missing_test name dependency)
         "-DVEVAL_MISSING_DEPENDENCY=${dependency}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/RequireTestDependency.cmake")
 endfunction()
+add_test(NAME native_runtime COMMAND bash
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_runtime_check.sh
+    ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(native_runtime PROPERTIES TIMEOUT 300)
 function(veval_add_python_test name)
     if(Python3_Interpreter_FOUND)
         add_test(NAME ${name} COMMAND ${Python3_EXECUTABLE} ${ARGN})
@@ -415,6 +458,11 @@ if(VEVAL_YOSYS_INCLUDE)
     target_compile_definitions(consflow_context PRIVATE _YOSYS_)
     set_target_properties(consflow_context PROPERTIES PREFIX "")
     add_dependencies(veval consflow_context)
+    add_library(consflow_relations MODULE ${VEVAL_SRC}/yosys/Relations.cpp)
+    target_include_directories(consflow_relations PRIVATE ${VEVAL_YOSYS_INCLUDE})
+    target_compile_definitions(consflow_relations PRIVATE _YOSYS_)
+    set_target_properties(consflow_relations PROPERTIES PREFIX "")
+    add_dependencies(veval consflow_relations)
 endif()
 find_program(YOSYS_IDENTIFIER_TEST_YOSYS yosys
     HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")

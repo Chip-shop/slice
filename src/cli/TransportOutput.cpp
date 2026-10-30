@@ -22,6 +22,8 @@ transport::ModuleSpecOptions makeProductOptions(
     const transport::EnvironmentProfile& profile) {
     transport::ModuleSpecOptions options;
     options.boundary = invocation.options.top;
+    options.clockPort = invocation.clockPort;
+    options.instanceOnly = invocation.productInstance;
     options.boundarySpecPath = boundarySpecPath(invocation.options);
     std::size_t statedHere = 0;
     for (const auto& monitor : set.monitors)
@@ -33,16 +35,9 @@ transport::ModuleSpecOptions makeProductOptions(
     options.discharge = nullptr;
     options.inputFiles = invocation.options.files;
     options.includePaths = invocation.options.includePaths;
-    // THE SAME HEADER THE MAIN PRODUCT CARRIES (SPEC-broadcast D5). The
-    // escalation writes a one-instance copy of the same landing, and the
-    // whole point of the block above is that the two files state the same
-    // thing -- so the copy has to carry what generated it too. Found by
-    // the engine adapter's parity check, which compares the wrapper both
-    // drivers hand the engine byte for byte and saw these two lines
-    // missing from one of them.
+    // The escalation and the main writer use the same command-log pointer.
     for (std::size_t i = 0; i < invocation.argv.size(); ++i)
         options.command += (i ? " " : "") + invocation.argv[i];
-    options.binarySha256 = sha256(invocation.program);
 
     return options;
 }

@@ -13,6 +13,11 @@
 #include <ebmc/transition_system.h>
 #include <util/namespace.h>
 #include <algorithm>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <sstream>
+#include <vector>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -20,6 +25,45 @@
 namespace generation = veval::profile;
 
 namespace veval::cli {
+
+namespace {
+
+// The design a stored verdict was decided on, by CONTENT: init, invar and
+// trans of the elaborated design, which hold no property. Comments
+// (`#source_location') are skipped, so an edit that only moves lines or
+// rewrites a property keeps the digest; named children are combined in the
+// order of their spelled names, so string-table numbering does not matter.
+// Shared subtrees are hashed once.
+std::string designDigest(const transition_systemt& system) {
+    std::map<const void*, std::uint64_t> memo;
+    const auto mix = [](std::uint64_t h, const std::string& text) {
+        for (unsigned char c : text) { h ^= c; h *= 1099511628211ull; }
+        h ^= 0xff; h *= 1099511628211ull;
+        return h;
+    };
+    std::function<std::uint64_t(const irept&)> hash = [&](const irept& node) -> std::uint64_t {
+        const void* key = &node.read();
+        if (auto found = memo.find(key); found != memo.end()) return found->second;
+        std::uint64_t h = mix(1469598103934665603ull, node.id_string());
+        for (const auto& sub : node.get_sub()) h = mix(h, std::to_string(hash(sub)));
+        std::vector<std::pair<std::string, std::uint64_t>> named;
+        for (const auto& [name, sub] : node.get_named_sub()) {
+            const auto spelled = id2string(name);
+            if (!spelled.empty() && spelled[0] == '#') continue;
+            named.emplace_back(spelled, hash(sub));
+        }
+        std::sort(named.begin(), named.end());
+        for (const auto& [name, value] : named) h = mix(mix(h, name), std::to_string(value));
+        memo.emplace(key, h);
+        return h;
+    };
+    std::ostringstream out;
+    out << std::hex << hash(system.trans_expr.init()) << ' ' << hash(system.trans_expr.invar()) << ' '
+        << hash(system.trans_expr.trans()) << '\n';
+    return out.str();
+}
+
+}  // namespace
 
 int runTransport(const Invocation& invocation) {
     if (!invocation.logDir.empty())
@@ -107,6 +151,7 @@ int runTransport(const Invocation& invocation) {
         symEvalOptions.includePaths = invocation.options.includePaths;
         symEvalOptions.defines = invocation.options.defines;
         symEvalOptions.top = invocation.options.top;
+        symEvalOptions.clockPort = invocation.clockPort;
         symEvalOptions.systemVerilog = invocation.options.systemVerilog;
         symEvalOptions.coneCap = invocation.symEvalConeCap;
         symEvalOptions.timeoutSeconds = invocation.symEvalTimeoutSeconds;
@@ -229,6 +274,15 @@ int runTransport(const Invocation& invocation) {
                 verdicts = veval::prove::readVerdicts(previous, verdictsPath);
                 std::cerr << "read " << verdicts.size() << " previous verdict(s) "
                           << "from " << verdictsPath << "\n";
+                // A stored verdict is keyed by property text and environment,
+                // neither of which covers the design: after an RTL change the
+                // product still printed the old `proof: proved'. Replayed
+                // only when the elaborated design is the same (designDigest).
+                if (!verdicts.empty() && readText(verdictsPath + ".design") != designDigest(design.transitionSystem())) {
+                    std::cerr << "retired " << verdicts.size() << " previous verdict(s): "
+                              << "the design changed, or its digest was not recorded\n";
+                    verdicts.clear();
+                }
             }
         }
     }
@@ -236,6 +290,7 @@ int runTransport(const Invocation& invocation) {
     if (invocation.prove) {
         veval::prove::ProductProofOptions proveOptions;
         proveOptions.design = invocation.options;
+        proveOptions.parent = &design.transitionSystem();
         proveOptions.prove.bound = invocation.bound;
         // A bounded engine can never write the line --prove exists for, so
         // the flag chooses the engine when the user has not.
@@ -388,6 +443,9 @@ int runTransport(const Invocation& invocation) {
         veval::util::writeAtomic(verdictsPath, [&](std::ostream& file) {
             veval::prove::writeVerdicts(verdicts, file);
         });
+        veval::util::writeAtomic(verdictsPath + ".design", [&](std::ostream& file) {
+            file << designDigest(design.transitionSystem());
+        });
         std::cerr << "wrote " << verdicts.size() << " verdict(s) to "
                   << verdictsPath << "\n";
     }
@@ -421,6 +479,7 @@ int runTransport(const Invocation& invocation) {
     if (invocation.validatePremises) {
         veval::prove::PremiseValidationOptions validation;
         validation.design = invocation.options;
+        validation.environmentProfile = profile;
         validation.prove.bound = invocation.bound;
         // The same engine rule as --prove: only an unbounded engine can
         // write `proved', which is the one word this ledger exists for.

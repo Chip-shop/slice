@@ -6,6 +6,7 @@
 #include <ebmc/transition_system.h>
 #include <util/format_expr.h>
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -38,16 +39,24 @@ int runContracts(const Invocation& invocation) {
             if (binding.kind != veval::transport::BindingKind::Constant)
                 continue;
             if (binding.isOutput) continue;
+            // Only real input ports: a child's own `assign w = k' also
+            // arrives as a constant binding of `w'.
+            const auto* port = design.transitionSystem().symbol_table.lookup(
+                binding.port.get_identifier());
+            if (port == nullptr || !port->is_input) continue;
             if (here == 0) {
                 std::cout << "\n// " << edge.instance << " : " << edge.module
                           << "\n";
                 instances++;
             }
-            std::cout << "sigma_tie_" << emitted << ": assume property (@("
-                      << "posedge clk) "
-                      << veval::frontend::displayName(
-                             id2string(binding.port.get_identifier()))
-                      << " == " << format(binding.parentExpr) << ");\n";
+            // Named as the module sees it, and as an immediate assumption: a
+            // tie-off holds in every cycle whatever the module's clock is.
+            auto name = veval::frontend::displayName(
+                id2string(binding.port.get_identifier()));
+            const auto prefix = edge.instance + '.';
+            if (name.compare(0, prefix.size(), prefix) == 0) name = name.substr(prefix.size());
+            std::cout << "always_comb sigma_tie_" << emitted << ": assume ("
+                      << name << " == " << format(binding.parentExpr) << ");\n";
             here++;
             emitted++;
         }
@@ -227,8 +236,20 @@ int runFreeX(const Invocation& invocation) {
         std::cerr << "freex: --out PATH is required\n";
         return 2;
     }
-    std::ofstream out(invocation.outPath);
-    auto result = veval::frontend::freeDontCares(in, out);
+    veval::frontend::FreeDontCareResult result;
+    {
+        std::ofstream out(invocation.outPath);
+        try {
+            result = veval::frontend::freeDontCares(in, out);
+        } catch (const std::exception& e) {
+            // A don't-care left in place would be read as 0; no output
+            // is better than a model that looks freed and is not.
+            out.close();
+            std::remove(invocation.outPath.c_str());
+            std::cerr << e.what() << "\n";
+            return 2;
+        }
+    }
     std::cerr << result.literals << " don't-care literal(s) -> "
               << result.wires << " free wire(s) in " << result.modules
               << " module(s)\n";

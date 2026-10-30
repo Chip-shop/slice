@@ -5,6 +5,7 @@ root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument('--out', required=True)
 parser.add_argument('--build', default=os.environ.get('CONSFLOW_BUILD_DIR', str(root/'build')))
+parser.add_argument('--native', action='store_true', help='exercise the C++ Job generator and adapter')
 args = parser.parse_args()
 native = Path(args.build).resolve()
 out = Path(args.out).resolve()
@@ -34,13 +35,15 @@ for name, src,rtl,top,cfg,labels in cases:
     lane=out/name
     corpus=root/'test/corpora'
     cmd(name+'-transport',[native/'veval','transport',corpus/src,corpus/rtl,'--top',top,'--out',lane/'products','--log',lane/'log']+(['--config',corpus/cfg] if cfg else []))
-    cmd(name+'-jobs',[sys.executable,'-B',root/'scripts/consflow_jobs.py','--out',lane/'products','--log',lane/'log','--design',corpus/rtl,'--jobs',lane/'jobs','--engine','sby','--method','smtbmc','--solver','boolector','--timeout','60','--memory','2','--ladder','[["prove_d5","prove",5,null]]'])
+    generator=[native/'consflow_jobs'] if args.native else [sys.executable,'-B',root/'scripts/consflow_jobs.py']
+    adapter=[native/'consflow_engine'] if args.native else [sys.executable,'-B',root/'scripts/engine_adapter.py']
+    cmd(name+'-jobs',generator+['--out',lane/'products','--log',lane/'log','--design',corpus/rtl,'--jobs',lane/'jobs','--engine','sby','--method','smtbmc','--solver','boolector','--timeout','60','--memory','2','--ladder','[["prove_d5","prove",5,null]]'])
     index=json.loads((lane/'jobs/index.json').read_text())
     for label,expected in labels:
         rows=[r for r in index['jobs'] if r['label']==label and r['instance']!=top]
         row=min(rows,key=lambda r:r['instance'].count('.'))
-        stdout,wall=cmd(name+'-'+label,[sys.executable,'-B',root/'scripts/engine_adapter.py','run','--job',lane/'jobs'/row['file'],'--out',lane/'attempts'])
-        path=Path(stdout.strip().split('\t')[-1]); result=json.loads(path.read_text())
+        stdout,wall=cmd(name+'-'+label,adapter+['run','--job',lane/'jobs'/row['file'],'--out',lane/'attempts'])
+        path=Path(stdout.strip().splitlines()[-1].split(' ',1)[1] if args.native else stdout.strip().split('\t')[-1]); result=json.loads(path.read_text())
         files=[p for p in path.parent.rglob('*') if p.is_file()]
         obs=[p for p in files if p.name.startswith('observation-') or 'array-observation' in p.parts]
         item=dict(case=name,label=label,expected=expected,verdict=result['verdict'],outcome=result['outcome'],wall_s=wall,path=str(path),file_count=len(files),bytes=sum(p.stat().st_size for p in files),observation_bytes=sum(p.stat().st_size for p in obs))
@@ -64,22 +67,28 @@ for name, src,rtl,top,cfg,labels in cases:
             if trace['status']=='normalized':
                 assert trace['normalized'] and Path(trace['normalized']).is_file(), trace
             else:
-                assert trace['status']=='audited-not-retained' and 'checks passed' in trace['reason'], trace
+                assert trace['status']=='audited-not-retained' and ('audit completed' if args.native else 'checks passed') in trace['reason'], trace
         cell=json.loads((path.parent/'engine/cell.json').read_text())
         binding=cell['observations']
         write_design = 'write_rtlil ' if binding['design'].endswith('.il') else 'write_verilog -noattr '
         assert binding['schema']=='consflow-observation-binding/1'
-        assert binding['preprocess']['address_space_bytes']==2*1024**3
+        if args.native:
+            assert result['limits']['memory_bytes']['requested']==2*1024**3
+        else:
+            assert binding['preprocess']['address_space_bytes']==2*1024**3
         assert 'json_bit_bijections_by_module' not in binding
         if name != 'array':
             # Explicit developer-only independent construction and full readback.
             # Production neither emits these snapshots nor invokes these checks.
             checkdir=lane/('development-'+label); checkdir.mkdir()
             script=checkdir/'check.ys'
-            script.write_text((path.parent/'engine/observation.ys').read_text().replace(
-                'plugin -i ', 'write_json '+str(checkdir/'before.json')+'\nplugin -i ').replace(
+            development_script=(path.parent/'engine/observation.ys').read_text().replace(
+                '\nconsflow_observe ', '\nwrite_json '+str(checkdir/'before.json')+'\nconsflow_observe ').replace(
                 write_design+binding['design'],
-                'write_json '+str(checkdir/'after.json')))
+                'write_json '+str(checkdir/'after.json')).replace(
+                write_design+'"'+binding['design']+'"',
+                'write_json '+str(checkdir/'after.json'))
+            script.write_text(development_script)
             cmd(name+'-'+label+'-development',[Path.home()/'.local/oss-cad-suite/bin/yosys','-Q','-T','-s',script])
             sys.path.insert(0,str(root/'scripts'))
             from observation_binding import instrument, verify_readback

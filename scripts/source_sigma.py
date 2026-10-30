@@ -193,12 +193,6 @@ def bind_job(frontend, cfg, job):
         raise ValueError('frontend top differs from recorded invocation argv')
     if files.count(boundary) != 1:
         raise ValueError('original boundary source is absent or ambiguous in frontend file order')
-    binary = cfg.get('binary') or {}
-    recorded_binary = (job.get('provenance') or {}).get('veval_binary_sha256')
-    if not recorded_binary or binary.get('sha256') != recorded_binary or head.get('binary') != recorded_binary:
-        raise ValueError('Job/product/frontend binary provenance differs')
-    if digest(BUILD / 'veval') != recorded_binary:
-        raise ValueError('original frontend binary is unavailable at the current executable')
     identities = {r['path']: r['sha256'] for r in frontend.get('input_identities') or []}
     hardware = [r for r in rows if r['role'] in ('design', 'harness')]
     direct = []
@@ -218,8 +212,7 @@ def bind_job(frontend, cfg, job):
                     identities and identities.get(row['path']) != row['sha256']):
             raise ValueError('actual Job include identity differs from original frontend')
     return {'product_sha256': products[0]['sha256'], 'boundary_source': boundary,
-            'actual_design_order': direct,
-            'binary_sha256': recorded_binary}
+            'actual_design_order': direct}
 
 
 def _failed_read(reason, started, timeout_s=None, deadline=None, frontend=None, job=None):
@@ -235,7 +228,6 @@ def _failed_read(reason, started, timeout_s=None, deadline=None, frontend=None, 
              'remaining_before_s': stage.remaining_before if stage is not None else None,
              'frontend_top': (frontend or {}).get('top'),
              'recorded_inputs': (frontend or {}).get('input_identities'),
-             'job_binary_sha256': ((job or {}).get('provenance') or {}).get('veval_binary_sha256'),
              'effective_config': ((job or {}).get('provenance') or {}).get('effective_config')}
     if stage is not None:
         stage.reads.append(dict(audit))
@@ -320,7 +312,7 @@ def _read(frontend, require_identity, memory_gb, started, cap, deadline):
                 raise ValueError('original frontend input bytes/include inventory changed')
         executable = BUILD / 'veval'
         key = (top, tuple(files), tuple(includes), tuple(defines),
-               bool(frontend.get('system_verilog', True)), current, digest(executable))
+               bool(frontend.get('system_verilog', True)), current, str(executable))
         if key in _CACHE:
             sigma, audit = _CACHE[key]
             parsed_hash = hashlib.sha256(json.dumps(sigma, sort_keys=True).encode()).hexdigest()
@@ -354,7 +346,7 @@ def _read(frontend, require_identity, memory_gb, started, cap, deadline):
         if not isinstance(sigma.get('edges'), list):
             raise ValueError('original source sigma has no edges')
         output_hash = hashlib.sha256(done.stdout.encode()).hexdigest()
-        audit = {'argv': command, 'binary_sha256': key[-1], 'inputs': current,
+        audit = {'argv': command, 'inputs': current,
                  'sigma_sha256': output_hash, 'cache_hit': False,
                  'parsed_sigma_sha256': hashlib.sha256(json.dumps(sigma, sort_keys=True).encode()).hexdigest(),
                  'wall_s': time.monotonic() - started, 'phase_cap_s': applied,
@@ -369,7 +361,6 @@ def _read(frontend, require_identity, memory_gb, started, cap, deadline):
         return None, {'reason': str(exc), 'wall_s': time.monotonic() - started,
                       'phase_cap_s': locals().get('applied'),
                       'argv': locals().get('command'),
-                      'binary_sha256': locals().get('key', (None,))[-1],
                       'inputs': locals().get('current'),
                       'exit_code': getattr(locals().get('done'), 'returncode', None),
                       'read_status': type(exc).__name__,

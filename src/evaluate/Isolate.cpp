@@ -201,11 +201,23 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
         try {
             Work computed;
             bool limited = true;
+            std::string clamped;
             if (memoryLimitKb > 0) {
                 if (static_cast<unsigned long long>(memoryLimitKb) > std::numeric_limits<rlim_t>::max() / 1024u) {
                     limited = false; computed.detail = "RLIMIT_AS cap overflow";
                 } else {
-                    const rlim_t bytes = static_cast<rlim_t>(memoryLimitKb) * 1024u;
+                    rlim_t bytes = static_cast<rlim_t>(memoryLimitKb) * 1024u;
+                    // A cap above the inherited hard limit cannot be set (EPERM)
+                    // and turned every attempt into an error; the stricter
+                    // inherited limit is what the attempt runs under, and the
+                    // row says so.
+                    rlimit inherited{};
+                    if (::getrlimit(RLIMIT_AS, &inherited) == 0 && inherited.rlim_max != RLIM_INFINITY &&
+                        inherited.rlim_max < bytes) {
+                        bytes = inherited.rlim_max;
+                        clamped = "memory cap lowered to the inherited RLIMIT_AS of " +
+                                  std::to_string(bytes >> 20) + " MiB";
+                    }
                     const rlimit cap{bytes, bytes};
                     computed.detail = inheritedAddressSpaceRefusal(bytes);
                     if (!computed.detail.empty()) {
@@ -218,6 +230,8 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
             if (limited) {
                 try { computed = work(); }
                 catch (...) { computed.verdict = prove::Verdict::Error; computed.detail = "the attempt threw out of the isolate"; }
+                if (!clamped.empty())
+                    computed.detail = computed.detail.empty() ? clamped : computed.detail + "; " + clamped;
             }
             auto written = detail::writeResult(pipes[1], computed);
             if (written == detail::WriteStatus::Oversized) {

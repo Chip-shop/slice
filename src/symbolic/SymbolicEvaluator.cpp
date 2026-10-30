@@ -1,3 +1,4 @@
+#include "common/Sha256.h"
 #include "../util/JsonEscape.h"
 #include "SymbolicEvaluator.h"
 #include "../profile/GenerationProfile.h"
@@ -27,6 +28,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unistd.h>
 #include <utility>
 
 namespace veval {
@@ -70,80 +72,7 @@ std::string shellQuote(const std::string& text) {
 
 // A compact SHA-256 implementation keeps record IDs and cone digests stable
 // without depending on a host utility or a runtime language.
-std::string sha256(const std::string& text) {
-    static constexpr std::array<std::uint32_t, 64> constants = {
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b,
-        0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
-        0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7,
-        0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
-        0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152,
-        0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
-        0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
-        0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08,
-        0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
-        0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-        0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
-    auto right = [](std::uint32_t value, unsigned amount) {
-        return (value >> amount) | (value << (32 - amount));
-    };
-    std::vector<std::uint8_t> bytes(text.begin(), text.end());
-    const auto bits = static_cast<std::uint64_t>(bytes.size()) * 8;
-    bytes.push_back(0x80);
-    while (bytes.size() % 64 != 56) bytes.push_back(0);
-    for (int shift = 56; shift >= 0; shift -= 8)
-        bytes.push_back(static_cast<std::uint8_t>(bits >> shift));
-
-    std::array<std::uint32_t, 8> hash = {
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    for (std::size_t block = 0; block < bytes.size(); block += 64) {
-        std::array<std::uint32_t, 64> words{};
-        for (std::size_t i = 0; i < 16; i++)
-            words[i] = (static_cast<std::uint32_t>(bytes[block + 4 * i]) << 24) |
-                       (static_cast<std::uint32_t>(bytes[block + 4 * i + 1]) << 16) |
-                       (static_cast<std::uint32_t>(bytes[block + 4 * i + 2]) << 8) |
-                       static_cast<std::uint32_t>(bytes[block + 4 * i + 3]);
-        for (std::size_t i = 16; i < words.size(); i++) {
-            const auto s0 = right(words[i - 15], 7) ^ right(words[i - 15], 18) ^
-                            (words[i - 15] >> 3);
-            const auto s1 = right(words[i - 2], 17) ^ right(words[i - 2], 19) ^
-                            (words[i - 2] >> 10);
-            words[i] = words[i - 16] + s0 + words[i - 7] + s1;
-        }
-        auto a = hash[0], b = hash[1], c = hash[2], d = hash[3];
-        auto e = hash[4], f = hash[5], g = hash[6], h = hash[7];
-        for (std::size_t i = 0; i < words.size(); i++) {
-            const auto s1 = right(e, 6) ^ right(e, 11) ^ right(e, 25);
-            const auto choose = (e & f) ^ (~e & g);
-            const auto t1 = h + s1 + choose + constants[i] + words[i];
-            const auto s0 = right(a, 2) ^ right(a, 13) ^ right(a, 22);
-            const auto majority = (a & b) ^ (a & c) ^ (b & c);
-            const auto t2 = s0 + majority;
-            h = g;
-            g = f;
-            f = e;
-            e = d + t1;
-            d = c;
-            c = b;
-            b = a;
-            a = t1 + t2;
-        }
-        hash[0] += a;
-        hash[1] += b;
-        hash[2] += c;
-        hash[3] += d;
-        hash[4] += e;
-        hash[5] += f;
-        hash[6] += g;
-        hash[7] += h;
-    }
-    std::ostringstream out;
-    for (const auto word : hash)
-        out << std::hex << std::setfill('0') << std::setw(8) << word;
-    return out.str();
-}
+using veval::sha256;
 
 void forEachConjunct(const exprt& expression,
                      const std::function<void(const exprt&)>& visit) {
@@ -173,6 +102,20 @@ bool isSymbol(const exprt& expression, const irep_idt& identifier) {
 const exprt& withoutCasts(const exprt& expression) {
     if (expression.id() == ID_typecast && expression.operands().size() == 1)
         return withoutCasts(expression.operands().front());
+    return expression;
+}
+
+// Looks through only the casts that keep every bit: the same width on both
+// sides, i.e. a change of signedness. A cast that narrows or widens changes
+// the value (8'(4'(x)) is not x), so it must stay visible to term() and
+// maps(), which then refuse the expression.
+const exprt& sameBits(const exprt& expression) {
+    if (expression.id() == ID_typecast && expression.operands().size() == 1) {
+        const auto& operand = expression.operands().front();
+        const auto width = widthOf(expression.type());
+        if (width != 0 && width == widthOf(operand.type()))
+            return sameBits(operand);
+    }
     return expression;
 }
 
@@ -341,7 +284,7 @@ private:
     const Request& request;
 
     std::optional<std::string> term(const exprt& expression) const {
-        const auto& plain = withoutCasts(expression);
+        const auto& plain = sameBits(expression);
         if (isSymbol(plain, request.coneInput)) return "x";
         if (plain.id() == ID_constant) {
             const auto width = widthOf(plain.type());
@@ -355,7 +298,7 @@ private:
             const auto index = constantIndex(extract.index());
             const auto width = widthOf(plain.type());
             if (!index.has_value() || width == 0 ||
-                !isSymbol(withoutCasts(extract.src()), request.coneInput))
+                !isSymbol(sameBits(extract.src()), request.coneInput))
                 return std::nullopt;
             return "((_ extract " + std::to_string(*index + width - 1) +
                    " " + std::to_string(*index) + ") x)";
@@ -373,7 +316,7 @@ private:
         }
         if (plain.id() == ID_if && plain.operands().size() == 3 &&
             request.inputWidth == 1 && request.outputWidth == 1) {
-            const auto condition = withoutCasts(plain.operands()[0]);
+            const auto condition = sameBits(plain.operands()[0]);
             const auto yes = term(plain.operands()[1]);
             const auto no = term(plain.operands()[2]);
             if (!isSymbol(condition, request.coneInput) || !yes.has_value() ||
@@ -386,7 +329,7 @@ private:
 
     std::vector<Mapping> maps(const exprt& expression,
                               const BitRange& target) const {
-        const auto& plain = withoutCasts(expression);
+        const auto& plain = sameBits(expression);
         if (isSymbol(plain, request.coneInput)) {
             const auto width = target.high - target.low + 1;
             if (width == request.inputWidth)
@@ -397,14 +340,14 @@ private:
             const auto& extract = to_extractbits_expr(plain);
             const auto index = constantIndex(extract.index());
             if (!index.has_value() ||
-                !isSymbol(withoutCasts(extract.src()), request.coneInput))
+                !isSymbol(sameBits(extract.src()), request.coneInput))
                 return {};
             const auto width = target.high - target.low + 1;
             return {{{*index + width - 1, *index}, target, "forward", true}};
         }
         if (plain.id() == ID_if && request.inputWidth == 1 &&
             request.outputWidth == 1 && plain.operands().size() == 3 &&
-            isSymbol(withoutCasts(plain.operands()[0]), request.coneInput) &&
+            isSymbol(sameBits(plain.operands()[0]), request.coneInput) &&
             constantIs(plain.operands()[1], 1) &&
             constantIs(plain.operands()[2], 0))
             return {{{0, 0}, target, "forward", true}};
@@ -473,8 +416,10 @@ public:
             return;
         }
         auto directory = options.evidenceDirectory;
+        // Per process: concurrent standalone runs shared one directory and
+        // could overwrite each other's obligations and answers.
         if (directory.empty()) directory = std::filesystem::temp_directory_path() /
-                                           "veval-symeval-obligations";
+                                           ("veval-symeval-obligations-" + std::to_string(::getpid()));
         std::filesystem::create_directories(directory);
         const auto stem = record.id;
         const auto smt = directory / (stem + ".smt2");

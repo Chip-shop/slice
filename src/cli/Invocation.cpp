@@ -1,6 +1,49 @@
 #include "Invocation.h"
+#include <cerrno>
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include <regex>
 #include <stdexcept>
+#include <vector>
 namespace veval::cli {
+
+namespace {
+
+// Numbers are read whole or refused, naming the option. stoul/stod alone
+// read `3abc' as 3, wrap `-1' to 2^64-1 and accept `nan', and each of
+// those quietly changed the question a run asked.
+std::size_t count(const std::string& option, const std::string& text, std::size_t least) {
+    if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos)
+        throw std::runtime_error(option + " needs a whole number, not `" + text + "'");
+    errno = 0;
+    char* end = nullptr;
+    const auto value = std::strtoull(text.c_str(), &end, 10);
+    if (errno != 0 || *end != '\0')
+        throw std::runtime_error(option + ": `" + text + "' is out of range");
+    if (value < least)
+        throw std::runtime_error(option + " must be at least " + std::to_string(least));
+    return static_cast<std::size_t>(value);
+}
+
+// A non-negative finite amount (seconds, GiB, an epoch); 0 keeps its
+// documented meaning of "no limit".
+double amount(const std::string& option, const std::string& text) {
+    std::size_t used = 0;
+    double value = 0;
+    try {
+        value = std::stod(text, &used);
+    } catch (const std::exception&) {
+        used = 0;
+    }
+    if (used == 0 || used != text.size() || !std::isfinite(value) || value < 0 ||
+        text.find_first_of("xX") != std::string::npos)
+        throw std::runtime_error(option + " needs a finite non-negative number, not `" +
+                                 text + "'");
+    return value;
+}
+
+}  // namespace
 
 // Hand-rolled rather than reusing the frontend's option parser, so that
 // veval's own interface does not drift with hw-cbmc's.
@@ -18,6 +61,7 @@ Invocation parseArgs(int argc, const char* const* argv) {
 
     for (int i = 2; i < argc; i++) {
         std::string arg = argv[i];
+        if (arg.size() > 1 && arg[0] == '-') invocation.given.insert(arg);
         auto next = [&]() -> std::string {
             if (i + 1 >= argc)
                 throw std::runtime_error("option " + arg + " needs a value");
@@ -26,6 +70,15 @@ Invocation parseArgs(int argc, const char* const* argv) {
 
         if (arg == "--top" || arg == "--module") {
             invocation.options.top = next();
+        } else if (arg == "--clock") {
+            invocation.clockPort = next();
+            if (!std::regex_match(invocation.clockPort,
+                                 std::regex("[A-Za-z_][A-Za-z_0-9$]*")))
+                throw std::runtime_error("--clock needs a local port identifier");
+        } else if (arg == "--product-instance") {
+            invocation.productInstance = next();
+            if (invocation.productInstance.empty())
+                throw std::runtime_error("--product-instance needs an instance path");
         } else if (arg == "--json") {
             invocation.json = true;
         } else if (arg == "-I") {
@@ -57,9 +110,17 @@ Invocation parseArgs(int argc, const char* const* argv) {
             // `transport --prove' reads an omitted engine as k-induction,
             // which would leave the bounded path unreachable from the CLI.
             if (invocation.engine == "bounded") invocation.engine.clear();
+            // Any other name is refused too: the vendored frontend ignores an
+            // option it does not know, so `--engine k_induction' ran the
+            // bounded engine under the typo's name.
+            else if (invocation.engine != "k-induction" && invocation.engine != "bdd" &&
+                     invocation.engine != "ic3" && invocation.engine != "new-ic3")
+                throw std::runtime_error(
+                    "--engine must be k-induction, bdd, ic3, new-ic3 or bounded, not `" +
+                    invocation.engine + "'");
             invocation.engineChosen = true;
         } else if (arg == "--bound") {
-            invocation.bound = std::stoul(next());
+            invocation.bound = count(arg, next(), 0);
         } else if (arg == "--property") {
             invocation.propertyFilters.push_back(next());
         } else if (arg == "--environment-profile") {
@@ -73,21 +134,21 @@ Invocation parseArgs(int argc, const char* const* argv) {
         } else if (arg == "--config") {
             invocation.configPath = next();
         } else if (arg == "--memory") {
-            invocation.memoryLimitGb = std::stod(next());
+            invocation.memoryLimitGb = amount(arg, next());
         } else if (arg == "--timeout") {
-            invocation.timeoutSeconds = std::stod(next());
+            invocation.timeoutSeconds = amount(arg, next());
         } else if (arg == "--boundary") {
             invocation.boundary = next();
         } else if (arg == "--boundary-depth") {
-            invocation.boundaryDepth = std::stoul(next());
+            invocation.boundaryDepth = count(arg, next(), 0);
         } else if (arg == "--min-signals") {
-            invocation.minSignals = std::stoul(next());
+            invocation.minSignals = count(arg, next(), 0);
         } else if (arg == "--internal") {
             invocation.internalBoundary = true;
         } else if (arg == "--to") {
             invocation.reachTo = next();
         } else if (arg == "--min-depth") {
-            invocation.minDepth = std::stoul(next());
+            invocation.minDepth = count(arg, next(), 0);
         } else if (arg == "--no-monolithic") {
             invocation.skipMonolithic = true;
         } else if (arg == "--list") {
@@ -97,7 +158,7 @@ Invocation parseArgs(int argc, const char* const* argv) {
         } else if (arg == "--certificate") {
             invocation.certificate = next();
         } else if (arg == "--certificate-hops") {
-            invocation.certificateHops = std::stoul(next());
+            invocation.certificateHops = count(arg, next(), 1);
             if (invocation.certificateHops == 0)
                 throw std::invalid_argument("--certificate-hops must be positive");
         } else if (arg == "--json-out") {
@@ -106,35 +167,35 @@ Invocation parseArgs(int argc, const char* const* argv) {
             // Diagnostic only. Published runs use the frozen bound; this
             // exists so "no path within 4" and "no path at all" can be told
             // apart, which is a measurement nobody can make otherwise.
-            invocation.sequentialHops = std::stoul(next());
+            invocation.sequentialHops = count(arg, next(), 0);
         } else if (arg == "--prove") {
             invocation.prove = true;
         } else if (arg == "--validate-premises") {
             invocation.validatePremises = true;
         } else if (arg == "--prove-timeout") {
-            invocation.proveTimeoutSeconds = std::stod(next());
+            invocation.proveTimeoutSeconds = amount(arg, next());
         } else if (arg == "--prove-memory") {
-            invocation.proveMemoryGb = std::stod(next());
+            invocation.proveMemoryGb = amount(arg, next());
         } else if (arg == "--redeem") {
             invocation.redeemTargets = next();
         } else if (arg == "--redeem-shared-memory") {
-            invocation.redeemSharedMemoryGb = std::stod(next());
+            invocation.redeemSharedMemoryGb = amount(arg, next());
         } else if (arg == "--redeem-deadline") {
-            invocation.redeemDeadlineEpoch = std::stod(next());
+            invocation.redeemDeadlineEpoch = amount(arg, next());
         } else if (arg == "--cover-antecedent") {
             invocation.coverAntecedent = true;
         } else if (arg == "--cover-bound") {
-            invocation.coverBound = std::stoul(next());
+            invocation.coverBound = count(arg, next(), 1);
         } else if (arg == "--scout-bound") {
-            invocation.scoutBound = std::stoul(next());
+            invocation.scoutBound = count(arg, next(), 0);
         } else if (arg == "--scout-timeout") {
-            invocation.scoutTimeoutSeconds = std::stod(next());
+            invocation.scoutTimeoutSeconds = amount(arg, next());
         } else if (arg == "--escalate") {
             invocation.escalate = next();
         } else if (arg == "--escalate-timeout") {
-            invocation.escalateTimeoutSeconds = std::stod(next());
+            invocation.escalateTimeoutSeconds = amount(arg, next());
         } else if (arg == "--escalate-memory") {
-            invocation.escalateMemoryGb = std::stod(next());
+            invocation.escalateMemoryGb = amount(arg, next());
         } else if (arg == "--escalate-ladder") {
             invocation.escalateLadder = next();
         } else if (arg == "--escalate-work") {
@@ -144,7 +205,7 @@ Invocation parseArgs(int argc, const char* const* argv) {
         } else if (arg == "--escalate-oss-cad") {
             invocation.escalateOssCad = next();
         } else if (arg == "--trace-signals") {
-            invocation.traceSignals = std::stoul(next());
+            invocation.traceSignals = count(arg, next(), 0);
         } else if (arg == "--out") {
             invocation.outPath = next();
         } else if (arg == "--result-layout") {
@@ -156,9 +217,9 @@ Invocation parseArgs(int argc, const char* const* argv) {
         } else if (arg == "--no-symeval") {
             invocation.symEval = false;
         } else if (arg == "--symeval-cone-cap") {
-            invocation.symEvalConeCap = std::stoul(next());
+            invocation.symEvalConeCap = count(arg, next(), 1);
         } else if (arg == "--symeval-timeout") {
-            invocation.symEvalTimeoutSeconds = std::stod(next());
+            invocation.symEvalTimeoutSeconds = amount(arg, next());
         } else if (arg == "--symeval-crosscheck") {
             invocation.symEvalCrosscheck = true;
         } else if (arg == "--constraints") {
@@ -179,7 +240,7 @@ Invocation parseArgs(int argc, const char* const* argv) {
             invocation.options.systemVerilog = true;
         } else if (arg == "-v") {
             invocation.options.verbosity =
-                static_cast<unsigned>(std::stoul(next()));
+                static_cast<unsigned>(count(arg, next(), 0));
         } else if (arg.rfind("-I", 0) == 0 && arg.size() > 2) {
             invocation.options.includePaths.push_back(arg.substr(2));
         } else if (arg.rfind("-D", 0) == 0 && arg.size() > 2) {
@@ -270,6 +331,10 @@ void validateInvocation(const Invocation& invocation) {
             "and derived premises are what it validates; `" +
             invocation.command + "' has none");
 
+    if (!invocation.clockPort.empty() && invocation.command != "transport")
+        throw std::runtime_error("--clock belongs to `transport'");
+    if (!invocation.productInstance.empty() && invocation.command != "transport")
+        throw std::runtime_error("--product-instance belongs to `transport'");
     if (invocation.symEval && invocation.command != "transport")
         throw std::runtime_error(
             "--symeval belongs to `transport'; use `veval symeval' for the "
@@ -288,6 +353,28 @@ void validateInvocation(const Invocation& invocation) {
         throw std::runtime_error(
             "--result-layout belongs to `transport', which writes the "
             "result tree");
+
+    // The antecedent rewriting exists only in the redemption pass. Without
+    // --redeem the PROPERTIES' own proofs were written to cover.json as
+    // "antecedent-cover results", where `refuted' reads "reached".
+    if ((invocation.given.count("--cover-antecedent") || invocation.given.count("--cover-bound")) &&
+        (invocation.command != "transport" || invocation.redeemTargets.empty()))
+        throw std::runtime_error(
+            "--cover-antecedent and --cover-bound belong to `transport --redeem'");
+
+    // Options a command reads nothing from: refused, because a flag silently
+    // ignored is a flag a reader believes took effect.
+    const std::map<std::string, std::vector<std::string>> ignored{
+        {"evaluate", {"--out", "--log", "--certificate", "--json-out"}},
+        {"prove", {"--json", "--out", "--log", "--certificate", "--json-out"}},
+        {"transport",
+         {"--timeout", "--memory", "--min-depth", "--tainted", "--entailment", "--no-monolithic"}},
+    };
+    if (auto found = ignored.find(invocation.command); found != ignored.end())
+        for (const auto& option : found->second)
+            if (invocation.given.count(option))
+                throw std::runtime_error(option + " has no effect on `" + invocation.command +
+                                         "' and is refused rather than ignored");
 
 }
 

@@ -116,6 +116,15 @@ struct Observation : public Pass {
     void execute(std::vector<std::string> args, Design *design) override {
         if (args.size() != 3) log_cmd_error("Expected a small request and binding output path.\n");
         try {
+            // Custom passes receive quoted filename tokens verbatim. Decode
+            // the string spelling emitted by native launchers; raw paths from
+            // the historical launcher remain accepted.
+            for (size_t i : {size_t(1),size_t(2)}) if (!args[i].empty() && args[i][0]=='"') {
+                std::string error;
+                const auto value=Json::parse(args[i],error);
+                need(error.empty() && value.is_string(),"invalid quoted observation path");
+                args[i]=value.string_value();
+            }
             std::ifstream input(args[1]);
             need(bool(input), "cannot read observation request");
             std::string source{std::istreambuf_iterator<char>(input), {}}, error;

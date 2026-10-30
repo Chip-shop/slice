@@ -162,9 +162,135 @@ The `cli_invocation` and `fast_refute_task_contracts` tests exercise these
 boundaries. The opt-in `fast_refute_task` suite also runs the complete supervised
 SBY workflows, including cancellation and timeout cleanup.
 
+## Checking an SBY task
+
+```sh
+build/veval check test/check/discharge.sby prove --out experiment/my-check
+build/veval check test/check/discharge.sby prove --out experiment/my-check --resume
+build/veval check test/check/discharge.sby prove --reuse compare --out experiment/my-comparison
+```
+
+`--reuse on` is the default. When a direct child already has an eligible
+unbounded proof, check can carry its property through typed whole-port signal
+bindings and compile it as an additional assumption in a parent Job. It checks
+the actual clock, reset, initial state and compiled premises before doing so.
+Parent-local wire aliases may use an exposed port when the original elaboration
+states same-type bare-signal equalities; the alias is retained in the record.
+Only one hierarchy hop is supported; generate scopes do not count as modules.
+A proof that used a guarantee cannot itself be lifted again. Truncations,
+casts, internal child signals, qualified/member expressions, unresolved contexts
+and circular support are refused with reasons in the report.
+
+A qualifying guarded proof can settle the source and skip its plain Job.
+A guarded refutation, unknown or execution failure schedules the plain fallback;
+guarded refutations are never source counterexamples or replay candidates.
+`--reuse off` retains the original queue. `--reuse compare` runs both sides of
+every established pair even when the first side settles the source. It is a
+same-run diagnostic with shared supporting proofs, not an independent experiment
+or a claim of speedup. Reports give each side's verdict, solver and wall time,
+construction cost and the uniquely counted support attempts.
+Interrupted command costs stay visible; incomplete timings do not form a complete
+comparison. Generation recovery marks uncertain time explicitly.
+
+The chosen guarantee set, records, variants and pair identities are frozen before
+the engine starts. Resume completes interrupted generation without choosing a
+new set, verifies saved evidence and reuses completed attempts. Changing reuse
+mode requires a new output directory. Pair details live under each property's
+`reuse.pairs` in `check.json`; evidence is under `reuse/` and in `check.sqlite`.
+The native record retains the existing content-hash and variant-block format,
+and adds typed bindings and source/target context audit fields to its hash.
+
+`check` runs transport, generates backend Jobs, executes them in hierarchy
+order, qualifies each result and audits ancestor replay. It publishes source
+conclusions in `check.txt` and `check.json`, with evidence in `check.sqlite`,
+the original Job/Result files and `manifest.json`.
+The first qualified decision freezes its time, status, landing, tier, attempt
+and qualification reference in `first_decision`; subsequent evidence can update
+`used_landing`. Text output pairs `decided=... by ...` with that first evidence
+and adds `now by ...` when the current landing or tier differs.
+
+A completed Job is reused on resume only in the same directory with the same
+input and configuration.
+Changed inputs, task settings, binaries or recorded evidence require a new
+output directory. Resume rechecks SBY's expanded configuration and file list;
+it does not repeat completed lowering or backend Jobs. Interrupted diagnostics
+are retained. If the total budget expires before resume validation finishes,
+previously published answers remain visible and are labelled as a previous,
+not revalidated snapshot. Once a source has an eligible conclusion, remaining
+Jobs for it are marked `skipped-decided`; they do not start another backend.
+Undecided sources continue up the hierarchy and can obtain missing owner evidence.
+Unsupported and failed attempts are retained as terminal outcomes for that
+fixed Job; resume retries interrupted work, not every unsuccessful outcome.
+An adapter error does not stop independent Jobs. A completed queue with adapter
+errors is `finished-with-errors` (exit 2). The total task/wall budget produces
+`capped`; unfinished work remains pending and published answers are retained.
+
+SBY expands task/tag prefixes and stages `[files]` mappings and `[file]` bodies.
+The current source bridge accepts explicit `read_verilog` commands with `-sv`,
+`-formal`, `-I` and `-D`, followed by `prep -top TOP`. Source properties are
+labelled concurrent assertions/assumptions in the boundary wrapper, interpreted
+by veval's native frontend, including its existing initial reset-contract
+convention. The wrapper must contain one design instance; properties require
+`read_verilog -formal`. Design modules may share that file or be supplied separately.
+Formal statements below the boundary, packages and arbitrary Yosys transforms
+are rejected before proving. This is a supported SBY input subset, not an
+interpreter for arbitrary Yosys scripts. Includes must remain in the staged
+input tree; external memory data files and builtin-macro overrides are refused.
+Macros follow Yosys's rules: a `` `define `` or `` `undef `` in one file stays
+in effect for every later file of the task, across `read_verilog` commands,
+while a command's `-D` options and its implicit `FORMAL`/`SYNTHESIS`/`YOSYS`
+apply to that command's files only, and a persisted source-text macro wins over
+a later `-D` of the same name.
+
+Resume identities include the sibling tools used during qualification, including
+`consflow_root_readback`; changing a helper requires a new output directory.
+
+Supported options are `mode prove|bmc`, `depth` and `timeout`; one engine is
+required: `smtbmc` with z3, boolector, cvc5 or yices, or `abc pdr` in prove
+mode. Unimplemented options and engine arguments are diagnosed. BMC results
+retain their depth and never become `proved` or source `verified`.
+
+Transport's in-process proof round is off by default. `--inprocess-prove`
+enables the legacy comparison round; its cost stays in the feedback clock.
+Its historical tiers are also checked by qualification, so an inconsistent
+history can conservatively leave a source unknown despite a new local proof.
+There are no internal stage, attempt or memory limits. The selected task's
+`timeout` and `--wall-cap` bound cumulative active execution across resumes,
+using the tighter limit. With neither option, execution has no deadline. Stopped time
+between clean invocations is excluded. After an unclean exit, the uncertain
+gap is conservatively charged and the clock is marked incomplete; a reboot uses
+the saved wall-clock checkpoint when available. Recovery charges that gap only
+up to the new invocation's start; startup and integrity checks are charged once.
+Each stage has an owned systemd cgroup and a resource receipt, including measured
+MemoryPeak. Stages inherit the caller's slice and existing address-space/data
+ulimits. Use a limited slice for an aggregate memory cap: a limit on the launching
+service alone does not constrain sibling stage services, and ulimits apply per
+process. The experiment wrapper supplies the shared slice and experiment budgets.
+A stage also watches the `veval check` process that launched it: if that process is killed hard and cannot
+stop its stages itself, the watchdog requests shutdown within about a second;
+the next `--resume` still reconciles its receipt. The five-second termination
+grace is for cleanup, not an execution allowance.
+A nonterminating Job holds the queue until the whole-task deadline or manual
+interruption. Deep/small-first scheduling is a heuristic; it cannot guarantee
+that a Job is quick. After Ctrl-C, resume retries unfinished work, including
+that same Job. An exhausted cumulative task budget makes resume immediately
+`capped`. Linux with a user systemd manager,
+the OSS CAD Suite and SBY's bundled interpreter is required.
+`ctest --test-dir build -R '^veval_check$' --output-on-failure` exercises the
+sourced unit corpora and recovery; missing core SBY/systemd tools are reported
+as a skip. The full suite still needs the documented runtime dependencies.
+See `veval check --help` for options.
+
+An existing qualification limitation affects **all five assertions** in
+`relabel_unit`: every Job includes the authored copy `a_gnt_holds_copy`. Lowering
+pairs that copy with an assert by sentence, but the qualifier looks for owner
+Results under the copy's own source name. All five source answers therefore
+remain unknown despite local proofs. The proofs and authored-grant records are
+preserved; `check` does not bypass that unresolved identity/qualification rule.
+
 ## Building
 
-Needs a C++17 compiler, CMake 3.16+, SQLite3 development headers, flex,
+Needs a C++17 compiler, CMake 3.16+, SQLite3 and OpenSSL development headers, flex,
 bison, GNU make, curl and patch. From the repository root:
 
 ```sh
@@ -191,12 +317,20 @@ the automaton path (`--buechi`) and the engines built on it. Spot is GPL-3 and
 is invoked as a separate program; it is not part of this repository and nothing
 here links against it.
 
-The SBY adapter optionally uses `pyslang` to resolve compilation-unit enum
-constants (`$unit::name`) from the recorded original source context. This
-bounded subprocess is needed only for that input shape; without the library
-the adapter reports it as unsupported. Ordinary properties and `make test`
-do not require it. Consumer evidence records the library version and Python
-extension hash.
+The native adapter resolves compilation-unit enum constants (`$unit::name`)
+with `consflow_constants`, using the vendored SystemVerilog frontend and the
+recorded source/include context. `pyslang` remains a development crosscheck;
+current production verification does not import it.
+
+Current own runtime code is C++. `make check` runs the native task driver;
+`make eval` and Bash arrange explicit experiment phases, and `make table`
+uses `consflow_table`. Batch state and measurements are held in SQLite.
+Small Job/Result JSON receipts remain at the existing qualification interface.
+Python tests, reference implementations used by those tests, and upstream
+SBY remain. Archived Python campaign scripts describe historical measurements;
+they are not called by the new entry points and must not resume a run using
+new binaries. See [native experiment usage](scripts/experiments/README-artifact.md)
+and [container usage](scripts/containers/README.md).
 
 An editable SBY development copy is vendored under `third_party/sby`. Run
 `bash scripts/sby_dev.sh --version` to use it with the existing OSS CAD Suite;

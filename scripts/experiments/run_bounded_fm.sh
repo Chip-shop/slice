@@ -25,16 +25,27 @@ fi
 exec 9>"$root/experiment/.fast-refute-fm.lock"
 flock -n 9 || { echo "another bounded FM experiment is running" >&2; exit 2; }
 unit="veval-fr-fm-$(date +%Y%m%d%H%M%S)-$$.service"
-jq -n --arg cwd "$PWD" --arg unit "$unit" --argjson runtime "$runtime" \
-    --args '{cwd:$cwd,unit:$unit,argv:$ARGS.positional,
+slice="vevalfm$(date +%Y%m%d%H%M%S)p$$.slice"
+jq -n --arg cwd "$PWD" --arg unit "$unit" --arg slice "$slice" --argjson runtime "$runtime" \
+    --args '{cwd:$cwd,unit:$unit,slice:$slice,argv:$ARGS.positional,
       memory_max_bytes:64000000000,swap_max_bytes:0,
       runtime_max_s:$runtime,kill_grace_s:5}' -- "$@" > "$out/command.json"
 date -Is > "$out/started"
-cleanup() { systemctl --user stop "$unit" >/dev/null 2>&1 || true; }
+cleanup() {
+    systemctl --user stop "$unit" >/dev/null 2>&1 || true
+    systemctl --user stop "$slice" >/dev/null 2>&1 || true
+    systemctl --user revert "$slice" >/dev/null 2>&1 || true
+}
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-systemd-run --user --unit="$unit" \
+# check stages are sibling services, not descendants of the outer service's
+# cgroup. Their inherited slice makes this an aggregate experiment limit.
+systemctl --user start "$slice"
+systemctl --user set-property --runtime "$slice" MemoryMax=64000000000 MemorySwapMax=0
+systemctl --user show "$slice" -p ControlGroup -p MemoryMax -p MemorySwapMax > "$out/slice-start.txt"
+slice_group=$(sed -n 's/^ControlGroup=//p' "$out/slice-start.txt")
+systemd-run --user --slice="$slice" --unit="$unit" \
     --property=Type=exec --property=RemainAfterExit=yes \
     --property=MemoryMax=64000000000 --property=MemorySwapMax=0 \
     --property="RuntimeMaxSec=${runtime}s" --property=TimeoutStopSec=5s \
@@ -68,10 +79,20 @@ if [[ -n "$group" && -d "/sys/fs/cgroup$group" ]]; then
         cat "/sys/fs/cgroup$group/$counter" > "$out/$counter"
     done
 fi
+systemctl --user show "$slice" -p ControlGroup -p MemoryPeak -p MemoryMax -p MemorySwapMax > "$out/slice-receipt.txt"
+if [[ -n "$slice_group" && -d "/sys/fs/cgroup$slice_group" ]]; then
+    cat "/sys/fs/cgroup$slice_group/memory.peak" > "$out/slice-memory.peak"
+    cat "/sys/fs/cgroup$slice_group/memory.events" > "$out/slice-memory.events"
+fi
 cleanup
 if [[ -n "$group" && -e "/sys/fs/cgroup$group/cgroup.events" ]] &&
     ! rg -q '^populated 0$' "/sys/fs/cgroup$group/cgroup.events"; then
     echo "cleanup unconfirmed" > "$out/cleanup.txt"
+    exit 125
+fi
+if [[ -n "$slice_group" && -e "/sys/fs/cgroup$slice_group/cgroup.events" ]] &&
+    ! rg -q '^populated 0$' "/sys/fs/cgroup$slice_group/cgroup.events"; then
+    echo "slice cleanup unconfirmed" > "$out/cleanup.txt"
     exit 125
 fi
 echo "confirmed" > "$out/cleanup.txt"

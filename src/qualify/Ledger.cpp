@@ -22,8 +22,14 @@ J makeLedger(const std::vector<Node> &nodes, const LedgerContext &context) {
     J attempts = list(), proofs = list(), properties = list();
     std::map<std::string, std::vector<const Node *>> groups;
     for (auto &n : nodes) {
-        if (!n.entry.empty())
-            groups[n.entry].push_back(&n);
+        if (!n.entry.empty()) {
+            auto entry = n.entry;
+            if (n.sourceCorrespondence["checked"].is_true() &&
+                text(n.sourceCorrespondence["entry"]) == n.entry &&
+                !text(n.sourceCorrespondence["original_entry"]).empty())
+                entry = text(n.sourceCorrespondence["original_entry"]);
+            groups[entry].push_back(&n);
+        }
         J hashes = list(), ps = list();
         std::set<std::string> unique;
         for (auto &v : items(n.result["verified_inputs"]))
@@ -73,7 +79,7 @@ J makeLedger(const std::vector<Node> &nodes, const LedgerContext &context) {
                 if (n->rootReport["confirmed"].is_true())
                     refuted = true;
             }
-            append(landings, object({{"instance", str(n->instance)},
+            append(landings, object({{"instance", str(n->instance)}, {"entry", str(n->entry)},
                                      {"attempt", str(n->attempt)},
                                      {"job_id", str(n->jobId)},
                                      {"outcome", n->result["outcome"]},
@@ -81,6 +87,7 @@ J makeLedger(const std::vector<Node> &nodes, const LedgerContext &context) {
                                      {"method", n->result["evidence"]["method_token"]},
                                      {"result_ref", str(n->path.string())},
                                      {"d2", judgement},
+                                     {"checked_source_correspondence", n->sourceCorrespondence},
                                      {"history", hist},
                                      {"root_context", n->rootReport}}));
         }

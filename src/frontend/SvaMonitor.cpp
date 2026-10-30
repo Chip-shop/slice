@@ -12,6 +12,7 @@
 #include <temporal-logic/sva_to_ltl.h>
 #include <temporal-logic/temporal_logic.h>
 #include <util/arith_tools.h>
+#include <new>
 #include <util/bitvector_types.h>
 #include <util/cmdline.h>
 #include <util/namespace.h>
@@ -46,7 +47,7 @@ bool contains(const exprt& expression, const irep_idt& id) {
 }
 // The frontend's synthesis currently discards the gate/clock arguments of
 // sampled-value calls. Validate the native parser AST before that lossy step.
-// Clock binding itself is a caller precondition: one declared posedge clk domain.
+// Clock binding itself is a caller precondition: one declared posedge domain.
 void validateSampledCalls(const irept& tree) {
     if (tree.id() == ID_function_call && tree.get_sub().size() == 2) {
         const auto& function = tree.get_sub()[0];
@@ -75,7 +76,7 @@ void validateParsedInterface(const std::string& path) {
 
 struct Compiler {
     const namespacet& ns;
-    const std::string scope, prefix;
+    const std::string scope, prefix, clock;
     std::ostringstream declarations;
     std::vector<std::string> generated;
     std::map<exprt, exprt> histories;
@@ -113,7 +114,7 @@ struct Compiler {
                 const auto signal = name("past_" + std::to_string(generated.size()));
                 declarations << "  reg " << (type.id() == ID_signedbv ? "signed " : "")
                     << '[' << width-1 << ":0] " << signal << "; initial " << signal << " = '0;\n"
-                    << "  always @(posedge clk) " << signal << " <= "
+                    << "  always @(posedge " << clock << ") " << signal << " <= "
                     << expr2verilog(veval::frontend::prepareTypedPrint(previous), ns) << ";\n";
                 previous = symbol_exprt(signal, type);
             }
@@ -153,9 +154,16 @@ void compile(const exprt& original, Compiler& compiler, const std::filesystem::p
     }
     if (contains(body, ID_sva_disable_iff) || has_temporal_operator(abort))
         throw std::runtime_error("only a single outer state-predicate disable iff is supported");
+    if (!abort.is_false() && !veval::automaton::abortWindowExact(body))
+        throw std::runtime_error("disable iff over a body whose failure can be reported before the "
+                                 "attempt's window ends is unsupported (abort window too short)");
     auto xz = veval::automaton::xzConstruct(body);
     if (xz.empty()) xz = veval::automaton::xzConstruct(abort);
     if (!xz.empty()) throw std::runtime_error("four-state-sensitive SVA unsupported: " + xz);
+    for (const auto& id : {ID_sva_accept_on, ID_sva_reject_on, ID_sva_sync_accept_on, ID_sva_sync_reject_on})
+        if (contains(body, id))
+            throw std::runtime_error("accept_on/reject_on unsupported: the available lowering reads the "
+                                     "abort condition at the attempt's first cycle only");
     const auto abortText = compiler.boolean(abort);
     auto normalized = normalize_property(body);
     std::string mode = "safety", expression;
@@ -180,7 +188,7 @@ void compile(const exprt& original, Compiler& compiler, const std::filesystem::p
         const auto pending = compiler.name("pending");
         const auto launch = compiler.boolean(trigger), finish = compiler.boolean(response);
         compiler.declarations << "  reg " << pending << "; initial " << pending << " = 1'b0;\n"
-            << "  always @(posedge clk) " << pending << " <= !(" << abortText << ") && !("
+            << "  always @(posedge " << compiler.clock << ") " << pending << " <= !(" << abortText << ") && !("
             << finish << ") && (" << pending << " || (" << launch << "));\n";
         expression = "!(" + pending + ")";
         mode = "live";
@@ -231,7 +239,7 @@ void compile(const exprt& original, Compiler& compiler, const std::filesystem::p
             << "  wire [" << size-1 << ":0] " << next << ";\n";
         for (unsigned state = 0; state < size; ++state)
             compiler.declarations << "  assign " << next << '[' << state << "] = " << join(incoming[state], " || ", "1'b0") << ";\n";
-        compiler.declarations << "  always @(posedge clk) " << states << " <= (" << abortText << ") ? " << literal << " : " << next << ";\n";
+        compiler.declarations << "  always @(posedge " << compiler.clock << ") " << states << " <= (" << abortText << ") ? " << literal << " : " << next << ";\n";
         std::vector<std::string> bad;
         for (auto state : errors) bad.push_back(next + '[' + std::to_string(state) + ']');
         expression = "(" + abortText + ") || !(" + join(bad, " || ", "1'b0") + ")";
@@ -248,7 +256,7 @@ void compile(const exprt& original, Compiler& compiler, const std::filesystem::p
 }
 int main(int argc, const char **argv) {
     cmdlinet args;
-    if (args.parse(argc, argv, "(top):(prefix):(out):(dump)") || args.args.size() != 1) return 2;
+    if (args.parse(argc, argv, "(top):(prefix):(out):(clock):(dump)") || args.args.size() != 1) return 2;
     try {
         veval::frontend::ElaborateOptions options;
         options.files = args.args; options.top = args.get_value("top");
@@ -264,7 +272,15 @@ int main(int argc, const char **argv) {
         if (!std::regex_match(prefix, std::regex("[A-Za-z_][A-Za-z_0-9]*")) || !args.isset("out")) return 2;
         if (properties.properties.size() != 1) throw std::runtime_error("native SVA helper expects exactly one selected property");
         const namespacet ns(design.transitionSystem().symbol_table);
-        Compiler compiler{ns, design.topInstance() + '.', prefix, {}, {}, {}};
+        const std::string clock = args.isset("clock") ? args.get_value("clock") : "clk";
+        if (!std::regex_match(clock, std::regex("[A-Za-z_][A-Za-z_0-9$]*")))
+            throw std::runtime_error("invalid sampling clock identifier");
+        const auto* clockSymbol = design.transitionSystem().symbol_table.lookup(design.topInstance() + '.' + clock);
+        if (!clockSymbol || !clockSymbol->is_input ||
+            (clockSymbol->type.id() != ID_bool &&
+             (!can_cast_type<bitvector_typet>(clockSymbol->type) || to_bitvector_type(clockSymbol->type).get_width() != 1)))
+            throw std::runtime_error("sampling clock must be a one-bit input port");
+        Compiler compiler{ns, design.topInstance() + '.', prefix, clock, {}, {}, {}};
         const std::filesystem::path out(args.get_value("out"));
         std::filesystem::create_directories(out);
         compile(properties.properties.front().original_expr, compiler, out);
@@ -273,6 +289,10 @@ int main(int argc, const char **argv) {
         std::cerr << e.what() << '\n'; return 1;
     } catch (const ltl_sva_to_string_unsupportedt& e) {
         std::cerr << "unsupported SVA node: " << e.expr.id() << '\n'; return 1;
+    } catch (const std::bad_alloc&) {
+        // Distinct from 1 (refused or malformed): the runtime reads this as a
+        // failed run, not as a property no encoding carries (Sby.cpp checked).
+        std::cerr << "out of memory\n"; return 4;
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n'; return 1;
     }

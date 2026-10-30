@@ -107,7 +107,7 @@ bool hasBlockedConsumer(const std::vector<Transport>& transports,
         if (transport.property != property ||
             transport.result != TransportResult::Blocked)
             continue;
-        for (const auto& binding : transport.edge.bindings) {
+        for (const auto& binding : transport.edge->bindings) {
             const auto parent = simpleSymbol(binding.parentExpr);
             if (parent && parent->get_identifier() == output) return true;
         }
@@ -170,6 +170,7 @@ SymEvalSummary fuseSymEval(
     fieldOptions.includePaths = options.includePaths;
     fieldOptions.defines = options.defines;
     fieldOptions.top = options.top;
+    fieldOptions.clockPort = options.clockPort;
     fieldOptions.systemVerilog = options.systemVerilog;
     fieldOptions.coneCap = options.coneCap;
     fieldOptions.timeoutSeconds = options.timeoutSeconds;

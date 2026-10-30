@@ -7,6 +7,7 @@
 #include "evaluate/Evaluation.h"
 #include <ebmc/transition_system.h>
 #include <util/namespace.h>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
 
@@ -48,7 +49,7 @@ int runProve(const Invocation& invocation) {
     // a bounded engine answers bounded-clean, never proved, and nothing here
     // adds the two together.
     std::size_t proved = 0, boundedClean = 0, refuted = 0, unknown = 0, unsupported = 0,
-                assumed = 0, withheld = 0, notElaborated = 0;
+                assumed = 0, withheld = 0, notElaborated = 0, harnessDiffers = 0;
 
     for (const auto& transport : transports) {
         if (veval::transport::usableAsAssumption(transport)) {
@@ -74,7 +75,7 @@ int runProve(const Invocation& invocation) {
         // its DEFAULT parameters, which is usually not the module the design
         // instantiated. The harness gives it the instance's own.
         auto built = veval::frontend::harness(
-            invocation.options, transport.module, transport.edge.parameters,
+            invocation.options, transport.module, transport.edge->parameters,
             "/tmp");
 
         veval::prove::ProveOptions proveOptions;
@@ -91,13 +92,15 @@ int runProve(const Invocation& invocation) {
             auto childScope = child.top() + '.' + built.instancePath;
 
             auto mismatch = veval::transport::elaborationMismatch(
-                design.transitionSystem(), transport.edge,
+                design.transitionSystem(), *transport.edge,
                 child.transitionSystem(), childScope);
             if (!mismatch.empty()) {
-                // The standalone child is not the instance the design has:
-                // not a verdict, and counted as such.
-                unsupported++;
-                std::cout << "unsupported  " << mismatch << "\n";
+                // The standalone child is not the instance the design has, so
+                // nothing was attempted: an undecided landing in its own
+                // bucket, never `unsupported', which rule 7 keeps for a
+                // property no safety encoding can carry.
+                harnessDiffers++;
+                std::cout << "not attempted: " << mismatch << "\n";
                 continue;
             }
 
@@ -153,7 +156,7 @@ int runProve(const Invocation& invocation) {
             }
 
             std::cout << veval::prove::toString(result.verdict);
-            if (result.bound != 0) std::cout << " (bound " << result.bound << ")";
+            if (result.bound != 0 || result.verdict == veval::prove::Verdict::ProvedWithBound) std::cout << " (bound " << result.bound << ")";
             std::cout << "  " << result.seconds << "s";
             // How many were assumed is part of the verdict, not decoration:
             // a proof standing on nothing and a proof standing on four
@@ -163,7 +166,11 @@ int runProve(const Invocation& invocation) {
         } catch (const std::exception& error) {
             notElaborated++;
             std::cout << "child did not elaborate: " << error.what();
+            // Kept: the first thing to look at is what was elaborated.
+            built.file.clear();
         }
+        // The harness has done its job; one per landing piled up in /tmp.
+        if (!built.file.empty()) std::remove(built.file.c_str());
 
         std::cout << "\n";
     }
@@ -183,6 +190,9 @@ int runProve(const Invocation& invocation) {
               << (notElaborated ? "; " + std::to_string(notElaborated) +
                                       " landing(s) not attempted: child did not elaborate"
                                 : std::string())
+              << (harnessDiffers ? "; " + std::to_string(harnessDiffers) +
+                                       " landing(s) not attempted: the standalone child is not the instance"
+                                 : std::string())
               << "\n";
     return 0;
 }
@@ -202,6 +212,9 @@ int runEvaluate(const Invocation& invocation) {
     options.memoryLimitGb = invocation.memoryLimitGb;
     if (!invocation.taintList.empty()) {
         std::ifstream list(invocation.taintList);
+        // An unreadable list read as empty made every verdict look like
+        // "check not asked for".
+        if (!list) throw std::runtime_error("--tainted: cannot read " + invocation.taintList);
         std::string name;
         while (std::getline(list, name))
             if (!name.empty()) options.taintedSignals.insert(name);
@@ -210,6 +223,16 @@ int runEvaluate(const Invocation& invocation) {
     options.propertyFilters = invocation.propertyFilters;
 
     auto evaluation = veval::evaluate::evaluate(options);
+    if (!evaluation.reservedLabelAsserts.empty()) {
+        for (const auto& property : evaluation.reservedLabelAsserts)
+            std::cerr << "error: reserved label -- " << property
+                      << ": `reset_contract...' is reserved for an `assume property' "
+                         "reset contract; as an `assert' it would be granted as an "
+                         "initial-state premise instead of being checked. Rename it, or "
+                         "write it as an assumption.\n";
+        std::cerr << "error: nothing was evaluated (ruling 8, 2026-08-04).\n";
+        return 2;
+    }
 
     if (invocation.json)
         veval::evaluate::writeJson(evaluation, std::cout);

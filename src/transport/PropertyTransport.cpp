@@ -1876,18 +1876,19 @@ bool roundTripsToTop(const automaton::Monitor& original,
 }
 
 static Transport transportDownPrepared(const automaton::Monitor& monitor,
-                        const InstanceEdge& edge,
+                        const std::shared_ptr<const InstanceEdge>& ownedEdge,
                         const std::map<irep_idt, irep_idt>& aliases,
                         const Attribution& attribution,
                         const AliasClasses& classes, ReachCache* cache,
                         const PreparedEdge& prepared) {
+    const auto& edge = *ownedEdge;
     Transport transport;
     transport.property = monitor.property;
     transport.isAssumption = monitor.isAssumption;
     transport.isResetContract = monitor.isResetContract;
     transport.instance = edge.instance;
     transport.module = edge.module;
-    transport.edge = edge;
+    transport.edge = ownedEdge;
 
     // Built here only when a caller did not supply one -- once per call is
     // linear and honest; once per refused signal is not. transportAll always
@@ -2004,7 +2005,7 @@ Transport transportDown(const automaton::Monitor& monitor,
     // Standalone callers always prepare the exact current arguments. Nothing
     // is cached by instance name or shared across independent calls/designs.
     const auto prepared = prepareEdge(edge, aliases, blackboxes);
-    return transportDownPrepared(monitor, edge, aliases, attribution,
+    return transportDownPrepared(monitor, std::make_shared<const InstanceEdge>(edge), aliases, attribution,
                                  classes, cache, prepared);
 }
 
@@ -2156,7 +2157,14 @@ SequentialReach sequentialReach(const irep_idt& key,
         irep_idt lastRegister;
     };
 
-    std::set<std::pair<irep_idt, bool>> visited;
+    // Fewest stages seen per (name, afterClock). A first-arrival `visited'
+    // set made the search breadth-first by HOPS only, so a later arrival
+    // that crosses fewer clock edges was dropped before it could be
+    // compared, and the stage count, route and lastRegister (which decides
+    // CROSS-CLOCK) came from the shortest path rather than the fewest
+    // stages promised in PropertyTransport.h. An arrival is pruned only by
+    // one with no more hops (an earlier hop) and no more stages.
+    std::map<std::pair<irep_idt, bool>, std::size_t> fewest;
     std::vector<Node> frontier;
 
     // Start from the whole alias class, not just its representative. The
@@ -2166,7 +2174,7 @@ SequentialReach sequentialReach(const irep_idt& key,
     // from the representative alone can find nothing at all, and finding
     // nothing is indistinguishable from "there is no sequential path".
     auto seed = [&](const irep_idt& name) {
-        if (visited.insert({name, false}).second)
+        if (fewest.emplace(std::make_pair(name, false), 0).second)
             frontier.push_back({name, false, 0, {name}, irep_idt{}});
     };
     auto members = classes.find(key);
@@ -2179,8 +2187,12 @@ SequentialReach sequentialReach(const irep_idt& key,
         std::vector<Node> next;
         auto step = [&](const Node& from, const irep_idt& to, bool delayed) {
             const bool afterClock = from.afterClock || delayed;
-            if (!visited.insert({to, afterClock}).second) return;
             const std::size_t stages = from.stages + (delayed ? 1 : 0);
+            auto best = fewest.emplace(std::make_pair(to, afterClock), stages);
+            if (!best.second) {
+                if (stages >= best.first->second) return;
+                best.first->second = stages;
+            }
             auto route = from.route;
             route.push_back(to);
             const irep_idt lastRegister = delayed ? to : from.lastRegister;
@@ -2436,6 +2448,7 @@ std::vector<Transport> transportAll(
     // Fixed-size storage keeps every prepared reference stable; lazy creation
     // avoids preparing an edge the original traversal never asks about.
     std::vector<std::optional<PreparedEdge>> prepared(edges.size());
+    std::vector<std::shared_ptr<const InstanceEdge>> sharedEdges(edges.size());
 
     // One cache for the whole run. The walk depends on the signal and the
     // design, never on which instance is being asked about: on the frozen
@@ -2445,9 +2458,64 @@ std::vector<Transport> transportAll(
     // arriving from a fourth direction.
     ReachCache reachCache;
     std::vector<Transport> result;
+    std::size_t rowsBeforeDedup = 0, collapsed = 0, disagreed = 0;
+    profile::Clock::duration dedupElapsed{};
+    std::map<std::pair<std::string, std::string>, std::vector<std::string>> disagreements;
+
+    auto deduplicate = [&](std::size_t first) {
+        const auto began = profile::Clock::now();
+        rowsBeforeDedup += result.size() - first;
+        // Only the completed property's suffix is touched. Earlier rows are
+        // still the final records of their properties, not temporary routes.
+        std::set<std::string> arrived;
+        for (auto it = result.begin() + first; it != result.end(); ++it)
+            if (it->result != TransportResult::Blocked)
+                arrived.insert(it->property + '\0' + it->instance);
+        result.erase(
+            std::remove_if(result.begin() + first, result.end(),
+                           [&](const Transport& transport) {
+                               return transport.result == TransportResult::Blocked &&
+                                      arrived.count(transport.property + '\0' + transport.instance) != 0;
+                           }),
+            result.end());
+
+        // Preserve the old stable order: the shallowest route wins, and
+        // equal-depth ties retain their traversal order.
+        std::stable_sort(result.begin() + first, result.end(),
+                         [](const Transport& a, const Transport& b) {
+                             if (a.property != b.property) return a.property < b.property;
+                             if (a.instance != b.instance) return a.instance < b.instance;
+                             return a.routeDepth < b.routeDepth;
+                         });
+        std::map<std::string, TransportResult> verdict;
+        result.erase(
+            std::remove_if(result.begin() + first, result.end(),
+                           [&](const Transport& transport) {
+                               auto key = transport.property + '\0' + transport.instance;
+                               auto known = verdict.find(key);
+                               if (known == verdict.end()) {
+                                   verdict.emplace(key, transport.result);
+                                   return false;
+                               }
+                               collapsed++;
+                               if (known->second != transport.result) {
+                                   disagreed++;
+                                   std::ostringstream message;
+                                   message << "two routes disagree: " << transport.property
+                                           << " at " << transport.instance << " is "
+                                           << toString(known->second) << " and "
+                                           << toString(transport.result) << "\n";
+                                   disagreements[{transport.property, transport.instance}].push_back(message.str());
+                               }
+                               return true;
+                           }),
+            result.end());
+        dedupElapsed += profile::Clock::now() - began;
+    };
 
     for (const auto& monitor : set.monitors) {
         profile::Phase sourcePhase("transport.source", monitor.property);
+        const auto first = result.size();
         // What has arrived somewhere and can be pushed further. Each entry is
         // a monitor named in some instance's scope, plus that instance.
         struct Arrival {
@@ -2483,10 +2551,12 @@ std::vector<Transport> transportAll(
 
                 profile::count("transport.down-calls");
                 const auto position = static_cast<std::size_t>(&edge - edges.data());
+                if (!sharedEdges[position])
+                    sharedEdges[position] = std::make_shared<const InstanceEdge>(edge);
                 if (!prepared[position])
                     prepared[position].emplace(prepareEdge(edge, aliases, blackboxes));
                 auto transport =
-                    transportDownPrepared(here.monitor, edge, aliases, attribution,
+                    transportDownPrepared(here.monitor, sharedEdges[position], aliases, attribution,
                                           classes, &reachCache, *prepared[position]);
 
                 // How deep in the HIERARCHY, not how many search steps: with
@@ -2525,84 +2595,19 @@ std::vector<Transport> transportAll(
                 sourcePhase.progress();
             }
         }
+        // Every route index belongs to this frontier. None is live now.
+        deduplicate(first);
     }
 
     profile::Measure dedupTimer("transport.dedup");
-    profile::count("transport.rows-before-dedup", result.size());
-    // An instance is tried from every ancestor the search passes through, so
-    // the same edge can be reported blocked from the top and full from its
-    // own parent. Only the arrival is news; keep the blocked report only for
-    // instances the property never reached at all.
-    std::set<std::string> arrived;
-    for (const auto& transport : result)
-        if (transport.result != TransportResult::Blocked)
-            arrived.insert(transport.property + '\0' + transport.instance);
-
-    result.erase(
-        std::remove_if(result.begin(), result.end(),
-                       [&](const Transport& transport) {
-                           return transport.result == TransportResult::Blocked &&
-                                  arrived.count(transport.property + '\0' +
-                                                transport.instance) != 0;
-                       }),
-        result.end());
-
-    // One row per (property, instance), because that is what the pair IS.
-    //
-    // An instance is tried from every ancestor the search passes through, so
-    // the same pair is evaluated once from the boundary and again from each
-    // level in between. The filter above already removes a blocked report
-    // when the pair arrived by some route; what is left is the same verdict
-    // reached twice, differing only in which scope named the parent signals
-    // (`mcu_spec.empty_in_progress' from the top, `mcu_spec.u_dut.
-    // empty_in_progress' one level down). On the frozen corpus that is
-    // 26,086 rows for 13,050 pairs at the mcu boundary alone.
-    //
-    // It never changed a count -- landings are counted as a set -- but it
-    // breaks the manifest, whose whole claim is that every candidate pair
-    // appears exactly once, and it makes `prove' attempt the same obligation
-    // twice. The shallowest route is kept: its names are the ones closest to
-    // the specification the reader will go and look at.
-    //
-    // Two routes disagreeing on the verdict would be a real finding rather
-    // than bookkeeping, so it is reported rather than resolved silently.
-    // Measured across five boundaries when this was written: zero.
-    //
-    // Ordered by route depth first so that "the shallowest route survives" is
-    // a property of the code rather than of the search's traversal order.
-    std::stable_sort(result.begin(), result.end(),
-                     [](const Transport& a, const Transport& b) {
-                         if (a.property != b.property)
-                             return a.property < b.property;
-                         if (a.instance != b.instance)
-                             return a.instance < b.instance;
-                         return a.routeDepth < b.routeDepth;
-                     });
-    std::map<std::string, TransportResult> verdict;
-    std::size_t collapsed = 0, disagreed = 0;
-    result.erase(
-        std::remove_if(result.begin(), result.end(),
-                       [&](const Transport& transport) {
-                           auto key =
-                               transport.property + '\0' + transport.instance;
-                           auto known = verdict.find(key);
-                           if (known == verdict.end()) {
-                               verdict.emplace(key, transport.result);
-                               return false;
-                           }
-                           collapsed++;
-                           if (known->second != transport.result) {
-                               disagreed++;
-                               std::cerr
-                                   << "two routes disagree: "
-                                   << transport.property << " at "
-                                   << transport.instance << " is "
-                                   << toString(known->second) << " and "
-                                   << toString(transport.result) << "\n";
-                           }
-                           return true;
-                       }),
-        result.end());
+    // Keep the original call-level counters and one aggregate dedup timer.
+    if (profile::enabled()) {
+        try { callPhase.measured["transport.dedup"] += profile::seconds(dedupElapsed); }
+        catch (...) { callPhase.sink->fail("diagnostic measurement allocation failed"); }
+    }
+    profile::count("transport.rows-before-dedup", rowsBeforeDedup);
+    for (const auto& [key, messages] : disagreements)
+        for (const auto& message : messages) std::cerr << message;
     if (collapsed)
         std::cerr << collapsed << " duplicate (property, instance) row(s) "
                   << "collapsed, " << disagreed << " with disagreeing verdicts"

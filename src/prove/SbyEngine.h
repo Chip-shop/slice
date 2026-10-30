@@ -57,9 +57,8 @@
 // WHERE THE LINE BETWEEN THIS FILE AND THE ADAPTER FALLS. This file owns
 // eligibility, the liveness refusal, the caps, the product the cell is built
 // from, and the mapping from the adapter's vocabulary into the tool's four
-// words. scripts/sby_engine.py owns the translation into the yosys subset,
-// the sby invocation and the VCD read-back -- the proven logic of PLAN-4's
-// script, factored rather than reimplemented. The boundary is one exec per
+// words. The native consflow_sby executable owns translation into the Yosys
+// subset, SBY invocation and premise readback. The boundary is one exec per
 // escalated landing and a flat `key<TAB>value' block on stdout, so neither
 // side needs a JSON parser it does not have.
 
@@ -170,10 +169,9 @@ struct SbyStats {
     Outcomes wholeDesign;
 };
 
-// Where scripts/sby_engine.py is, given how veval was invoked.
-//
-// In order: $VEVAL_SBY_ADAPTER, then `<dir of argv[0]>/../scripts/
-// sby_engine.py'. Returns empty when neither is a readable file; the caller
+// Resolve the native adapter: $VEVAL_SBY_ADAPTER, then consflow_sby beside
+// the veval executable. Explicit .py overrides remain for test doubles.
+// Returns empty when neither is a readable file; the caller
 // then refuses the run rather than failing one landing at a time.
 std::string resolveSbyAdapter(const std::string& argv0);
 

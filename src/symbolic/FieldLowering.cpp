@@ -34,6 +34,7 @@
 #include <regex>
 #include <set>
 #include <sstream>
+#include <unistd.h>
 
 namespace veval {
 namespace symbolic {
@@ -585,7 +586,8 @@ std::string maskComments(const std::string& file) {
 std::optional<Sampling> sampling(const transition_systemt& system,
                                 const automaton::Monitor& monitor,
                                 const InstanceEdge& edge, const Relations& index,
-                                Projection& projection, std::string* failure = nullptr) {
+                                Projection& projection, const std::string& clockPort,
+                                std::string* failure = nullptr) {
     const auto refuse = [&](const std::string& reason) -> std::optional<Sampling> {
         if (failure) *failure = reason; return {};
     };
@@ -653,7 +655,7 @@ std::optional<Sampling> sampling(const transition_systemt& system,
     for (const auto& entry : system.symbol_table.symbols)
         if (shown(entry.first) == sourceScope + "." + clock[1].str()) source = &entry.second;
     if (!source) return refuse("source event identifier is not a declared scoped net");
-    const auto writerClock = transport::productClockPort(edge);
+    const auto writerClock = transport::productClockPort(edge, clockPort);
     for (const auto& binding : edge.bindings) {
         if (binding.isOutput || base(binding.port.get_identifier()) != writerClock) continue;
         if (!index.boundary(binding.port.get_identifier(), std::set<irep_idt>{source->name}, projection)) return refuse("original source clock has no whole tie to actual writer clock port");
@@ -810,7 +812,7 @@ std::optional<Record> lowerOne(
                     if (bit.second.port.get_identifier() == atom.get_identifier())
                         evaluated.abortAtoms.push_back(atom);
     std::string samplingFailure;
-    auto clock = sampling(index.system, source, edge, index, projection, &samplingFailure);
+    auto clock = sampling(index.system, source, edge, index, projection, options.clockPort, &samplingFailure);
     if (!clock) { record.reason = "field: " + samplingFailure; return record; }
     namespacet ns(index.system.symbol_table);
     const auto body = transport::renderProperty(bare(evaluated.sourceProperty, edge.instance),
@@ -818,7 +820,9 @@ std::optional<Record> lowerOne(
     if (!body) { record.reason = "field: target is not printable"; return record; }
     record.targetText = *body;
     auto directory = options.evidenceDirectory;
-    if (directory.empty()) directory = std::filesystem::temp_directory_path() / "veval-symeval-obligations";
+    // Per process, as in SymbolicEvaluator.cpp: a shared directory let
+    // concurrent runs overwrite each other's obligations.
+    if (directory.empty()) directory = std::filesystem::temp_directory_path() / ("veval-symeval-obligations-" + std::to_string(::getpid()));
     directory /= record.id;
     std::filesystem::create_directories(directory);
     std::optional<automaton::Monitor> printed;
@@ -994,7 +998,7 @@ std::optional<Record> lowerOne(
     if (row.result != transport::TransportResult::Full || !row.roundTrips) {
         record.status = "failed"; record.reason = "field: localized monitor failed transport"; return record;
     }
-    row.edge = edge;
+    row.edge = std::make_shared<const InstanceEdge>(edge);
     row.isAssumptionHere = true;
     row.mentionsInput = false;
     for (const auto& atom : evaluated.atomSymbols()) {
@@ -1084,7 +1088,7 @@ std::string checkPrintedField(
     result["relation"] = rawRelations;
     result["candidate_layout_is_assumed"] = jsont::json_boolean(false);
     Projection projection;
-    const auto clock = sampling(system, original, edge, index, projection);
+    const auto clock = sampling(system, original, edge, index, projection, options.clockPort);
     if (!clock) { result["reason"] = json_stringt("source sampling unavailable"); return json(result); }
     for (auto i : projection.equations)
         if (!seen.count(i)) { result["reason"] = json_stringt("clock relation missing from R"); return json(result); }

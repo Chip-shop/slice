@@ -39,7 +39,6 @@ HEADER = {
     "instance": re.compile(r"^// instance:\s+(\S+)", re.M),
     "boundary": re.compile(r"^// boundary:\s+(\S+)(?:\s+\((.*)\))?\s*$", re.M),
     "depth": re.compile(r"^// depth:\s+(\d+)", re.M),
-    "binary": re.compile(r"^// binary:\s+([0-9a-f]{64})", re.M),
 }
 WRAPPER = re.compile(r"^module\s+(\w+)\s*\(", re.M)
 # The entry's first line. The body is read by scanning to the closing `);',

@@ -2977,8 +2977,7 @@ def d5Product():
     # 1. THE HEADER
     for line, what in (
             ("// depth:", "how deep this instance sits below the boundary"),
-            ("// arrived:", "the four buckets restricted to this instance"),
-            ("// binary:", "the build that produced it")):
+            ("// arrived:", "the four buckets restricted to this instance")):
         check(line in spec, f"the header carries `{line}' -- {what}")
     check("// command:  recorded verbatim in the run's effective_config.json"
           in spec,

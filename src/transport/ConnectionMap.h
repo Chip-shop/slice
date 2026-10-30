@@ -29,6 +29,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <set>
 #include <vector>
 
 class transition_systemt;
@@ -79,11 +80,13 @@ struct InstanceEdge {
     // module: on its own it takes its defaults, and PLENA's reduction unit
     // is four levels deep that way against five as instantiated.
     //
-    // Elaboration leaves parameters and localparams indistinguishable -- both
-    // are constants with values -- so both are here. Passing a localparam
-    // back in is harmless: the value came from this very elaboration, so it
-    // is the value the localparam would compute anyway.
+    // Overridable parameters only: the vendored elaborator marks localparams
+    // (patch 0034), and a localparam may not appear in a #(...) override.
     std::vector<std::pair<std::string, std::string>> parameters;
+
+    // The module's declared port names. `bindings' also holds the child's
+    // own internal assigns, so it alone cannot say what is a port.
+    std::set<std::string> ports;
 };
 
 // Does a standalone elaboration of the child agree with the instance?

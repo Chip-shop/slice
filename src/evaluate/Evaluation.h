@@ -110,6 +110,8 @@ struct PropertyRow {
     std::size_t roundTripFailed = 0;
     // A partial arrival or a row with no monitor cannot prove the source.
     std::size_t incompleteLandings = 0;
+    // Landings left out by --min-depth or --entailment: reached, not tried.
+    std::size_t filteredLandings = 0;
     // Constraints are reported separately and never counted as held targets.
     std::size_t assumedLandings = 0;
 };
@@ -122,6 +124,10 @@ struct Evaluation {
     // Set when the top itself does not elaborate: every monolithic attempt
     // is then impossible and the comparison is feasibility, not speed.
     std::string topElaborationError;
+    // Asserts carrying the reserved `reset_contract' prefix (ruling 8). When
+    // any is present nothing is decided: such an entry would be granted to
+    // the monolithic attempts as an initial-state premise.
+    std::vector<std::string> reservedLabelAsserts;
     std::vector<PropertyRow> properties;
 };
 

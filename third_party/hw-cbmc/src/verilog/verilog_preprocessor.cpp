@@ -186,14 +186,12 @@ void verilog_preprocessort::preprocessor()
 {
   bool error_found = false;
 
-  // Inherit what earlier files in this compilation unit defined, and hand on
-  // what this one defines, however it ends.
+  // Inherit what earlier files in this compilation unit defined. What this
+  // file defines is handed on by the `define, `undef and `undefineall
+  // handlers as they run, so the table carries only the macros the source
+  // text itself set or removed; the initial defines below belong to this
+  // file's command line and are not handed on.
   defines = compilation_unit_defines;
-  struct save_definest
-  {
-    const definest &defines;
-    ~save_definest() { compilation_unit_defines = defines; }
-  } save_defines{defines};
 
   try
   {
@@ -554,6 +552,9 @@ void verilog_preprocessort::directive()
 
     tokenizer().in_macro_text = false;
 
+    // hand it on to the following files of the compilation unit
+    compilation_unit_defines[identifier] = define;
+
 #ifdef DEBUG
     std::cout << "DEFINE: >" << identifier << "< = >";
     for(auto &t : define.tokens)
@@ -591,6 +592,9 @@ void verilog_preprocessort::directive()
       // found it! remove it!
       defines.erase(it);
     }
+
+    // and from the following files of the compilation unit
+    compilation_unit_defines.erase(identifier);
   }
   else if(text == "undefineall")
   {
@@ -598,6 +602,7 @@ void verilog_preprocessort::directive()
       return;
 
     defines.clear();
+    compilation_unit_defines.clear();
   }
   else if(text=="ifdef" || text=="ifndef")
   {

@@ -4,12 +4,16 @@
 #include "frontend/ElaboratedDesign.h"
 #include "transport/Certificate.h"
 #include <optional>
+#include <set>
 
 namespace veval::cli {
 
 // CLI values and their provenance. Parsing does not change runtime policy.
 struct Invocation {
     std::string command;
+    // Every option spelled on the command line, so that one a command would
+    // ignore can be refused rather than silently dropped.
+    std::set<std::string> given;
     std::string program;
     veval::frontend::ElaborateOptions options;
     std::optional<std::size_t> sequentialHops;
@@ -28,6 +32,9 @@ struct Invocation {
     // specification files; for freex, the rewritten netlist. Everything else
     // any command prints is a log.
     std::string outPath;
+    // Explicit local sampling port for transported verification products.
+    std::string clockPort;
+    std::string productInstance;
     bool unifiedResultLayout = false;
     bool symEval = false;
     std::string generationProfile;

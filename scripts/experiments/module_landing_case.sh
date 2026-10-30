@@ -47,17 +47,19 @@ jq --arg product "$product" --arg design "$design" --arg out "$out/wrapper" \
       label:.target.label, module:.target.module, work_dir:$out,
       design_files:[$design], include_paths:[], defines:[], systemverilog:true,
       stages:[], prepare_only:true}' "$job" > "$out/request.json"
-export CONSFLOW_SVA_MONITOR="$root/experiment/builds/20261011/build/consflow_sva_monitor"
-export CONSFLOW_YOSYS_IDENTIFIER="$root/experiment/builds/20261011/build/consflow_yosys_identifier"
-export CONSFLOW_OBSERVATION="$root/experiment/lean-20261014/build/consflow_observation.so"
+build=${CONSFLOW_BUILD_DIR:-$root/build}
+export CONSFLOW_BUILD_DIR=$build
+export CONSFLOW_SVA_MONITOR="$build/consflow_sva_monitor"
+export CONSFLOW_YOSYS_IDENTIFIER="$build/consflow_yosys_identifier"
+export CONSFLOW_OBSERVATION="$build/consflow_observation.so"
 phase() {
     local name=$1
     shift
     printf '%s %s\n' "$(date -Is)" "$name" >> "$out/phases.log"
     /usr/bin/time -v -o "$out/$name.time" "$@" > "$out/$name.log" 2>&1
 }
-# This is the existing adapter, used unchanged; new orchestration is shell/jq.
-phase wrapper python3 "$root/scripts/sby_engine.py" cell --request "$out/request.json"
+# Native wrapper preparation; Bash only arranges the phases.
+phase wrapper "$build/consflow_sby" cell --request "$out/request.json"
 label=$(jq -r '.target.label' "$job")
 jq -e --arg property_label "$label" '.wrapper.asserts == [$property_label]' "$out/wrapper/cell.json" \
     > "$out/wrapper-check.log"

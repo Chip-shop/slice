@@ -1,0 +1,41 @@
+#pragma once
+#include "qualify/Json.h"
+#include <limits>
+
+namespace veval::check {
+using namespace veval::qualify;
+void require(bool ok, const std::string &reason);
+std::string readText(const fs::path &);
+void writeText(const fs::path &, const std::string &);
+std::string hashFile(const fs::path &, const fs::path &scratch);
+J fileIdentity(const fs::path &, const fs::path &scratch);
+std::string executable(const std::string &name);
+std::string nativeHelper(const fs::path &binary, const std::string &name, const char *environment);
+std::vector<std::string> sbyCommand();
+std::vector<std::string> strings(const J &);
+J stringArray(const std::vector<std::string> &);
+double numeric(const J &, double fallback = 0);
+J jsonFile(const fs::path &);
+bool interrupted();
+
+struct Process {
+    fs::path root, out;
+    double timeOrigin = monotonic();
+    double deadline = std::numeric_limits<double>::infinity();
+    // Every invocation owns a distinct cgroup and append-only receipt.
+    J run(const std::string &stage, const std::vector<std::string> &argv,
+          const fs::path &cwd = {});
+    void reconcile();
+};
+struct Input {
+    fs::path source, out;
+    std::string task, mode, method, solver, top;
+    unsigned depth = 20;
+    double timeout = 0;
+    J units = list(), options = object();
+};
+Input prepareTask(Process &, const fs::path &source, const std::string &task);
+void verifyTask(Process &, const Input &, const std::string &requestedTask);
+J describeInput(const Input &);
+Input restoreInput(const J &, const fs::path &out);
+}

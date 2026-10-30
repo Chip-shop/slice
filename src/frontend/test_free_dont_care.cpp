@@ -7,6 +7,7 @@
 // inside a multi-line port list and produced a netlist that would not parse.
 // Every case below is one of those ways to be wrong.
 
+#include <exception>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -77,23 +78,47 @@ void testFreshPerBitAndPerOccurrence() {
           "and the second occurrence gets its own wire, not a shared one");
 }
 
-// Anything with a defined bit in it is left alone: rewriting it would have to
-// preserve that bit, and a rewrite that can change a defined value is not
-// worth having.
-void testDefinedBitsUntouched() {
+// A literal mixing defined digits with don't-cares keeps every defined bit
+// and frees every don't-care bit. Yosys writes {4'h0, 4'bxxxx} as `8'h0x';
+// leaving it alone read the x nibble as zero. Fully defined constants are
+// untouched.
+void testMixedLiteralsKeepDefinedBits() {
     veval::frontend::FreeDontCareResult counted;
     auto out = rewrite(
         "module m(o);\n"
         "  assign o = 4'b1x0x;\n"
         "  assign p = 4'h0;\n"
         "  assign q = 32'd12345;\n"
+        "  assign r = 8'h0x;\n"
+        "  assign s = 3'sbx;\n"
+        "  assign t = 4'bx1;\n"
         "endmodule\n",
         &counted);
 
-    check(counted.literals == 0, "nothing rewritten");
-    check(contains(out, "4'b1x0x"), "a mixed literal survives verbatim");
+    check(counted.literals == 4, "the four literals holding a don't-care rewritten");
+    check(counted.wires == 2 + 4 + 3 + 3, "one wire per don't-care bit only");
+    check(contains(out, "{1'b1, veval_dc_0, 1'b0, veval_dc_1}"),
+          "defined bits of a binary literal keep their values");
+    check(contains(out, "{1'b0, 1'b0, 1'b0, 1'b0, veval_dc_2, veval_dc_3, veval_dc_4, veval_dc_5}"),
+          "the defined nibble of 8'h0x stays zero, the x nibble is free");
+    check(contains(out, "$signed({veval_dc_6, veval_dc_7, veval_dc_8})"),
+          "a signed don't-care stays signed");
+    check(contains(out, "{veval_dc_9, veval_dc_10, veval_dc_11, 1'b1}"),
+          "an x leftmost digit pads with x, not 0");
     check(contains(out, "4'h0") && contains(out, "32'd12345"),
           "ordinary constants survive verbatim");
+}
+
+// An unsized don't-care takes its width from the context a line rewrite
+// cannot see: it is refused, never left to be read as zero.
+void testUnsizedDontCareRefused() {
+    bool threw = false;
+    try {
+        rewrite("module m(o);\n  assign o = 'x;\nendmodule\n");
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    check(threw, "an unsized don't-care is refused");
 }
 
 // An identifier may end in digits, and `x' is a perfectly good signal name.
@@ -148,7 +173,8 @@ void testPerModuleBlocks() {
 int main() {
     testMultiLineHeader();
     testFreshPerBitAndPerOccurrence();
-    testDefinedBitsUntouched();
+    testMixedLiteralsKeepDefinedBits();
+    testUnsizedDontCareRefused();
     testIdentifiersAreNotLiterals();
     testPreamblePreserved();
     testPerModuleBlocks();

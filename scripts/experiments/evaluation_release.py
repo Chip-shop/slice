@@ -288,7 +288,7 @@ def execute(plan, out):
             inv = m.run(argv, dest / 'inventory-command', point['inventory_cap_s'], 32, dict(os.environ, PATH=plan['PATH']))
             completed(dest / 'inventory-command')
             rows.append({'design': point['design']['design'], 'side': point['side'], 'generation_wall_s': command['total_driver_wall_s'],
-                         'products': point['out'], 'native_sha256': m.sha(ROOT / 'build/veval'),
+                         'products': point['out'],
                          'generation_command': ref(prefix.with_suffix('.command.json')),
                          'inventory': ref(dest / 'inventory.json'), 'placements': ref(dest / 'placements.json'),
                          'jobs_wall_s': m.load((dest / 'jobs-command').with_suffix('.command.json'))['total_driver_wall_s'],

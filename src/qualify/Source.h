@@ -1,5 +1,6 @@
 #pragma once
 #include "Product.h"
+#include <set>
 #include <functional>
 #include <memory>
 #include <unordered_map>
@@ -19,6 +20,9 @@ class SourceReader {
     fs::path work, executable;
     double cap, memory;
     std::unordered_map<std::string, std::unique_ptr<SourceView>> cache;
+    // Frontend configurations whose recorded input identities were checked
+    // against the files on disk.
+    std::set<std::string> verifiedInputs;
     std::map<std::string, J> rootCache;
 
   public:

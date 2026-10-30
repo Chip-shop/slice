@@ -1,6 +1,7 @@
 #include "Environment.h"
 
 #include "../frontend/ElaboratedDesign.h"
+#include "../frontend/TypedPrint.h"
 #include "../transport/ModuleSpec.h"
 
 #include <util/arith_tools.h>
@@ -294,6 +295,23 @@ std::string bareName(const symbol_exprt& symbol) {
     return lastComponent(display(symbol.get_identifier()));
 }
 
+// An expression in the names the child module itself uses, for a premise line
+// a reader (or the SBY wrapper) must be able to state inside that module.
+std::string localText(exprt expr, const namespacet& ns) {
+    std::function<void(exprt&)> rename = [&](exprt& e) {
+        if (e.id() == ID_symbol) {
+            auto& symbol = to_symbol_expr(e);
+            symbol.set_identifier(bareName(symbol));
+            return;
+        }
+        for (auto& operand : e.operands()) rename(operand);
+    };
+    rename(expr);
+    // With its casts: the printer drops an implicit one, and the SBY wrapper
+    // assumes this text as written.
+    return expr2verilog(frontend::prepareTypedPrint(expr), ns);
+}
+
 }  // namespace
 
 std::map<std::string, InstanceEnvironment> environment(
@@ -389,8 +407,12 @@ std::map<std::string, InstanceEnvironment> environment(
         premise.when = Premise::When::Initial;
         premise.source = Premise::Source::ResetContract;
         premise.constraint = *predicate;
+        // The predicate itself, in the module's own port names: the SBY
+        // wrapper used to guess the reset port and its polarity from names
+        // (`rstn', `rst', ...), and with two reset-like ports it assumed
+        // the wrong one.
         premise.shown = "reset asserted at the initial instant, from `" +
-                        row.property + "'";
+                        row.property + "' (predicate: " + localText(*predicate, ns) + ")";
         premise.digestLine = "initial: " + asString(*predicate);
         byInstance[row.instance].premises.push_back(std::move(premise));
         digestLines[row.instance].insert("initial: " + asString(*predicate));

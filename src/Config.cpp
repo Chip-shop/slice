@@ -1,5 +1,6 @@
 #include "Config.h"
 
+#include <cmath>
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
@@ -61,6 +62,10 @@ double asNumber(const std::string& path, std::size_t line,
         std::size_t used = 0;
         const double number = std::stod(value, &used);
         if (used != value.size()) throw std::invalid_argument("trailing");
+        // nan and inf parse, and a nan reached effective_config.json as
+        // invalid JSON; hex (0x10) is not TOML's decimal either.
+        if (!std::isfinite(number) || value.find_first_of("xX") != std::string::npos)
+            throw std::invalid_argument("not a decimal number");
         return number;
     } catch (const std::exception&) {
         fail(path, line, key + " takes a number, not `" + value + "'");

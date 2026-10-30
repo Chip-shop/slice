@@ -1,5 +1,7 @@
 #include "Source.h"
+#include "SourcePaths.h"
 #include "Database.h"
+#include "common/Sha256.h"
 #include <cerrno>
 #include <chrono>
 #include <fcntl.h>
@@ -37,13 +39,14 @@ static J run(const std::vector<std::string> &args, const fs::path &folder, doubl
             _exit(125);
         close(out);
         close(err);
-        struct rlimit lim {};
-        if (getrlimit(RLIMIT_AS, &lim))
-            _exit(125);
-        auto wanted = rlim_t(memory * 1024 * 1024 * 1024);
-        lim.rlim_cur = std::min(wanted, lim.rlim_max);
-        if (setrlimit(RLIMIT_AS, &lim))
-            _exit(125);
+        // Unlimited means inherit any caller-supplied limit unchanged.
+        if (memory > 0) {
+            struct rlimit lim {};
+            if (getrlimit(RLIMIT_AS, &lim)) _exit(125);
+            auto wanted = rlim_t(memory * 1024 * 1024 * 1024);
+            lim.rlim_cur = std::min(wanted, lim.rlim_max);
+            if (setrlimit(RLIMIT_AS, &lim)) _exit(125);
+        }
         std::vector<char *> av;
         for (auto &a : args)
             av.push_back(const_cast<char *>(a.c_str()));
@@ -82,8 +85,8 @@ reaped:
     J result =
         object({{"argv", argv},
                 {"wall_s", num(monotonic() - started)},
-                {"phase_cap_s", num(cap)},
-                {"memory_gb", num(memory)},
+                {"phase_cap_s", finiteOrNull(cap)},
+                {"memory_gb", memory == 0 ? J() : num(memory)},
                 {"exit_code", num(WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status))},
                 {"timed_out", boolean(timed)},
                 {"stdout", str((folder / "stdout.json").string())},
@@ -118,7 +121,8 @@ const SourceView &SourceReader::get(const J &job, const Product &product) {
     std::set<std::string> paths;
     for (auto &v : items(front["file_order"]))
         paths.insert(fs::canonical(text(v)).string());
-    const auto source = fs::canonical(text(product.head["boundary_spec"])).string();
+    const SourcePaths sourcePaths(cfg,job,product.head);
+    const auto source = fs::canonical(sourcePaths.boundary).string();
     J actualDesign = list(), wantedDesign = list(), ordered = list();
     size_t sources = 0, products = 0;
     for (auto &p : items(front["file_order"]))
@@ -148,7 +152,7 @@ const SourceView &SourceReader::get(const J &job, const Product &product) {
         if ((s == "--top" || s == "--module") && std::next(it) != originalArgs.end())
             originalTop = text(*std::next(it));
         if (pos >= 2) {
-            auto p = fs::absolute(s).lexically_normal().string();
+            auto p = sourcePaths.resolve(s);
             for (auto &v : items(front["file_order"]))
                 if (text(v) == p)
                     append(ordered, str(p));
@@ -160,6 +164,18 @@ const SourceView &SourceReader::get(const J &job, const Product &product) {
     for (auto name : {"top", "file_order", "include_paths", "defines", "system_verilog"})
         put(configuration, name, front[name]);
     auto key = canonical(configuration);
+    // The bytes behind the source bindings and the source sentence must be
+    // the bytes the run recorded: a design edited in place afterwards was
+    // otherwise read back as if it were the one that was solved (Prove H-c).
+    if (!verifiedInputs.count(key)) {
+        for (auto &identity : items(front["input_identities"])) {
+            const auto path = text(identity["path"]);
+            if (!fs::is_regular_file(path)) continue;
+            require(veval::sha256(files.read(path)) == text(identity["sha256"]),
+                    "design input changed since the run that produced this Result: " + path);
+        }
+        verifiedInputs.insert(key);
+    }
     auto loadBindings = [&](SourceView &view) {
         if (!view.stored)
             return;
@@ -264,7 +280,11 @@ const SourceView &SourceReader::get(const J &job, const Product &product) {
 }
 bool SourceReader::root(const J &job, const std::string &entry, const J &target,
                         const Product &product, const SourceView &view, std::string &reason) {
-    if (legacyRoot(entry, target, product, view, files, reason)) return true;
+    auto cfg = files.json(text(job["provenance"]["effective_config"]["path"]));
+    Product resolved = product;
+    const auto boundary = SourcePaths(cfg,job,product.head).boundary.string();
+    put(resolved.head,"boundary_spec",str(boundary));
+    if (legacyRoot(entry, target, resolved, view, files, reason)) return true;
     // The legacy path checks exact source label and sampling before parsing the
     // expression. Only its expression limitations may use typed readback.
     bool expressionFailure = false;
@@ -279,11 +299,10 @@ bool SourceReader::root(const J &job, const std::string &entry, const J &target,
         reason += "; typed root reader unavailable";
         return false;
     }
-    auto cfg = files.json(text(job["provenance"]["effective_config"]["path"]));
     // Compare content directly in-process. No file digests or stale persistent
     // answers: a new qualification invocation reads the source and product anew.
     auto key = canonical(cfg["frontend"]) + canonical(job["frontend"]) +
-               files.read(text(product.head["boundary_spec"])) + files.read(product.path);
+               files.read(boundary) + files.read(product.path);
     auto found = rootCache.find(key);
     if (found == rootCache.end()) {
         auto folder = work / ("root-" + std::to_string(rootCache.size()));
@@ -293,6 +312,16 @@ bool SourceReader::root(const J &job, const std::string &entry, const J &target,
         auto audit = run({helper.string(), "--job", (folder / "job.json").string(), "--product",
                           product.path.string(), "--out", out.string()}, folder / "process",
                          std::min(cap, budget.left()), memory);
+        if (truth(audit["reason"]) && !truth(audit["timed_out"])) {
+            std::ifstream diagnostic(folder / "process" / "stderr.log", std::ios::binary);
+            diagnostic.seekg(0, std::ios::end);
+            auto length = diagnostic.tellg();
+            if (length > 0) {
+                diagnostic.seekg(std::max<std::streamoff>(0, std::streamoff(length) - 2048));
+                std::string tail((std::istreambuf_iterator<char>(diagnostic)), {});
+                put(audit, "reason", str("typed root reader failed: " + trim(tail)));
+            }
+        }
         put(audit, "stage", str("typed-root-readback"));
         put(audit, "cache_hit", boolean(false));
         put(audit, "database", str(out.string()));

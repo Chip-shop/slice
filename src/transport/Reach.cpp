@@ -49,7 +49,10 @@ ReachResult reach(const transition_systemt& system,
     // Which boundary signal each name in the frontier came from. A port
     // entered from `plena.rst' is still, as far as a specification author is
     // concerned, `rst'.
-    std::map<irep_idt, std::string> origin;
+    // EVERY boundary name, not one: two ports that are the same net (`assign
+    // b = a') are two names a property may be written over, and `from' must
+    // list both or it tells the author that one of them does not travel.
+    std::map<irep_idt, std::set<std::string>> origin;
 
     std::set<irep_idt> frontier;
     ReachResult result;
@@ -68,7 +71,7 @@ ReachResult reach(const transition_systemt& system,
         if (member.find('.') != std::string::npos) continue;
 
         frontier.insert(canonical(identifier));
-        origin.emplace(canonical(identifier), member);
+        origin[canonical(identifier)].insert(member);
         result.boundarySignals++;
     }
 
@@ -76,10 +79,8 @@ ReachResult reach(const transition_systemt& system,
     // hold is bound WHOLE to one of its ports; the port then joins the set,
     // and the walk continues from there.
     //
-    // Edges are visited in hierarchy order so that a signal entering a child
-    // is available before that child's own edges are considered. Sorting by
-    // depth is enough for that: an instance's edges are always deeper than
-    // the edge that reached it.
+    // Edges are listed in hierarchy order. The walk below does not depend on
+    // the order; the report does.
     std::vector<const InstanceEdge*> ordered;
     ordered.reserve(edges.size());
     for (const auto& edge : edges) ordered.push_back(&edge);
@@ -91,31 +92,50 @@ ReachResult reach(const transition_systemt& system,
     // Only what lies below the boundary. An instance elsewhere in the design
     // may well share a signal with it, but it is not something a
     // specification at this boundary decomposes onto.
-    for (const auto* edge : ordered) {
+    //
+    // Walked to a FIXED POINT over the whole bindings. One pass in depth
+    // order was not enough: a sibling's output port can feed another
+    // sibling at the same depth, and when the receiver happened to sort
+    // first it was never entered -- which instance names sorted first
+    // decided the answer to "could not possibly go further".
+    struct Use {
+        std::size_t edge;
+        irep_idt port;
+    };
+    std::map<irep_idt, std::vector<Use>> uses;
+    for (std::size_t e = 0; e < ordered.size(); ++e) {
+        const auto* edge = ordered[e];
         if (edge->instance.compare(0, topPrefix.size(), topPrefix) != 0)
             continue;
-
-        std::set<std::string> arrivedFrom;
-
         for (const auto& binding : edge->bindings) {
             if (binding.kind != BindingKind::Whole) continue;
-
             auto symbols = binding.parentSymbols();
             if (symbols.size() != 1) continue;
-
-            auto parent = canonical(symbols.front().get_identifier());
-            if (frontier.count(parent) == 0) continue;
-
-            auto port = canonical(binding.port.get_identifier());
-            frontier.insert(port);
-
-            auto came = origin.find(parent);
-            if (came != origin.end()) {
-                origin.emplace(port, came->second);
-                arrivedFrom.insert(came->second);
-            }
+            uses[canonical(symbols.front().get_identifier())].push_back(
+                {e, canonical(binding.port.get_identifier())});
         }
+    }
+    std::vector<std::set<std::string>> arrived(ordered.size());
+    std::deque<irep_idt> work(frontier.begin(), frontier.end());
+    while (!work.empty()) {
+        const auto parent = work.front();
+        work.pop_front();
+        const auto found = uses.find(parent);
+        if (found == uses.end()) continue;
+        const auto names = origin[parent];
+        for (const auto& use : found->second) {
+            arrived[use.edge].insert(names.begin(), names.end());
+            auto& target = origin[use.port];
+            const auto before = target.size();
+            target.insert(names.begin(), names.end());
+            if (frontier.insert(use.port).second || target.size() != before)
+                work.push_back(use.port);
+        }
+    }
 
+    for (std::size_t e = 0; e < ordered.size(); ++e) {
+        const auto* edge = ordered[e];
+        const auto& arrivedFrom = arrived[e];
         if (!arrivedFrom.empty()) {
             Reached reached;
             reached.instance = edge->instance;

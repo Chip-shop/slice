@@ -13,6 +13,8 @@ using J = jsont;
 namespace fs = std::filesystem;
 J str(const std::string &s);
 J num(double n);
+// Resource budgets use null for infinity, never a non-JSON numeric literal.
+J finiteOrNull(double n);
 J boolean(bool b);
 J object(std::initializer_list<std::pair<const std::string, J>> values = {});
 J list(std::initializer_list<J> values = {});

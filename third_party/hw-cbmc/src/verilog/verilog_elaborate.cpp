@@ -1019,7 +1019,15 @@ void verilog_typecheckt::collect_symbols(
     auto &localparam_decl = to_verilog_local_parameter_decl(module_item);
     collect_symbols(localparam_decl.type());
     for(auto &declarator : localparam_decl.declarators())
+    {
       collect_symbols(localparam_decl.type(), declarator);
+      // veval: mark a localparam, so that a tool restating an instance can
+      // tell the parameters that may be overridden from those that may not.
+      auto *symbol = symbol_table.get_writeable(
+        hierarchical_identifier(declarator.base_name()));
+      if(symbol != nullptr)
+        symbol->is_file_local = true;
+    }
   }
   else if(module_item.id() == ID_decl)
   {

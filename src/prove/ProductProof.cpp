@@ -7,6 +7,7 @@
 
 #include "../evaluate/Isolate.h"
 #include "../frontend/InstanceHarness.h"
+#include "../transport/ConnectionMap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -381,7 +382,7 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
         std::string harnessError;
         try {
             built = veval::frontend::harness(options.design, transport.module,
-                                             transport.edge.parameters,
+                                             transport.edge->parameters,
                                              options.workDir);
             harnessFile.path = built.file;
         } catch (const std::exception& error) {
@@ -417,6 +418,18 @@ VerdictMap proveProducts(const std::vector<transport::Transport>& transports,
                     auto child = veval::frontend::ElaboratedDesign::elaborate(
                         built.options);
                     auto childScope = child.top() + '.' + built.instancePath;
+
+                    // Not the instance: nothing is decided (`unknown' with the
+                    // reason), never a verdict about the default module.
+                    if (options.parent != nullptr) {
+                        const auto mismatch = transport::elaborationMismatch(
+                            *options.parent, *transport.edge, child.transitionSystem(), childScope);
+                        if (!mismatch.empty()) {
+                            computed.verdict = Verdict::Unsupported;
+                            computed.detail = "not attempted: " + mismatch;
+                            return computed;
+                        }
+                    }
 
                     // What the trace can only learn on this side of the fork:
                     // the scope the child was elaborated in, and the labels

@@ -332,7 +332,7 @@ def verify_identity(plan):
     if errors:
         raise ValueError('frozen identity mismatch: ' + repr(errors))
     return {'runtime_manifest_sha256': sha(manifest), 'input_files_verified': len(plan['input_hashes']),
-            'runtime_files_verified': len(frozen['files']), 'binary_sha256': sha(ROOT / 'build/veval')}
+            'runtime_files_verified': len(frozen['files'])}
 
 
 def route_evidence(graph_records, relations, printed):

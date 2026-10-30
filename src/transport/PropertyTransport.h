@@ -40,6 +40,7 @@
 
 #include <iosfwd>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -365,6 +366,12 @@ struct Segment {
     mp_integer width;
 };
 
+// Manually constructed rows share the same immutable empty connection table.
+inline const std::shared_ptr<const InstanceEdge>& emptyTransportEdge() {
+    static const auto edge = std::make_shared<const InstanceEdge>();
+    return edge;
+}
+
 struct Transport {
     struct FlowEdge {
         std::string kind;
@@ -572,7 +579,7 @@ struct Transport {
     // elaboration of `module' is the same module the instance is. See
     // elaborationMismatch: without that check a proof can be about a
     // differently-parameterised copy and say so nowhere.
-    InstanceEdge edge;
+    std::shared_ptr<const InstanceEdge> edge = emptyTransportEdge();
 
     // The binding-only path predates this field and leaves it empty. A
     // through-logic landing carries the checked symbolic-evaluation record(s)

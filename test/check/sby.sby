@@ -1,0 +1,16 @@
+# Existing two-file SBY corpus, unchanged.
+[options]
+mode prove
+depth 5
+timeout 300
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv sby_unit.sv sby_unit_design.v
+prep -top sby_unit
+
+[files]
+sby_unit.sv ../tools/sby_unit.sv
+sby_unit_design.v ../tools/sby_unit_design.v

@@ -98,7 +98,7 @@ def validate(record, records_file, manifest):
     effective_file=Path(manifest['effective_config_file'])
     require(effective_file.resolve()==Path(records_file).with_name('effective_config.json').resolve(),'effective config names another run')
     effective=json.loads(checked_text(effective_file.read_text(),manifest['effective_config_sha256'],'actual effective config'))
-    require(effective.get('schema')=='consflow-config/1' and effective.get('binary',{}).get('sha256'),'missing actual invocation identity')
+    require(effective.get('schema')=='consflow-config/1','unknown actual invocation configuration')
     actual_frontend=effective.get('frontend') or {}
     keys=('top','system_verilog','file_order','include_paths','defines')
     require(set(actual_frontend).issubset(set(keys)|{'input_identities','input_identity_scope'}),'unknown actual frontend configuration field')

@@ -9,6 +9,15 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_synthesis.h"
 #include "verilog_synthesis_class.h"
 
+static transt verilog_synthesis_indexed(
+  symbol_table_baset &,
+  const irep_idt &,
+  verilog_standardt,
+  bool,
+  bool,
+  message_handlert &,
+  std::shared_ptr<verilog_synthesist::symbol_name_indext>);
+
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
@@ -332,15 +341,21 @@ Function: verilog_synthesist::function_locality
 
 void verilog_synthesist::function_locality(const symbolt &function_symbol)
 {
-  // Find all local symbols of the function, mark their
-  // assignments as local.
-  auto prefix = id2string(function_symbol.name) + '.';
-  for(auto &symbol : symbol_table.symbols)
+  // Preserve the exact prefix rule without scanning the entire chip for
+  // every function call. Synthesis only inserts symbols in replace_by_wire;
+  // that path also maintains this index, including across nested modules.
+  if(!symbol_names->initialized)
   {
-    if(symbol.first.starts_with(prefix))
-    {
-      assignments[symbol.first].is_cycle_local = true;
-    }
+    for(const auto &symbol : symbol_table.symbols)
+      symbol_names->names.insert(symbol.first);
+    symbol_names->initialized = true;
+  }
+  auto prefix = id2string(function_symbol.name) + '.';
+  for(auto it = symbol_names->names.lower_bound(irep_idt{prefix});
+      it != symbol_names->names.end() && it->starts_with(prefix);
+      ++it)
+  {
+    assignments[*it].is_cycle_local = true;
   }
 }
 
@@ -381,7 +396,13 @@ exprt verilog_synthesist::expand_function_call(
       auto ticks = call.arguments().size() < 2
                      ? from_integer(1, integer_typet())
                      : call.arguments()[1];
-      return verilog_past_exprt{what, ticks}.with_source_location(call);
+      verilog_past_exprt past{what, ticks};
+      // veval: the gate and clock arguments are not modelled. Mark the
+      // expression so that a consumer can refuse it rather than check the
+      // ungated .
+      if(call.arguments().size() > 2)
+        past.set("#veval_dropped_sampling_arguments", true);
+      return past.with_source_location(call);
     }
     else if(
       base_name == "$stable" || base_name == "$rose" || base_name == "$fell" ||
@@ -391,6 +412,9 @@ exprt verilog_synthesist::expand_function_call(
       auto what = synth_expr_rec(call.arguments()[0], symbol_state);
       auto past = verilog_past_exprt{what, from_integer(1, integer_typet())}
                     .with_source_location(call);
+      // veval: an explicit clocking argument is not modelled; see .
+      if(call.arguments().size() > 1)
+        past.set("#veval_dropped_sampling_arguments", true);
 
       auto lsb = [](exprt expr) {
         return extractbit_exprt{
@@ -1037,6 +1061,8 @@ void verilog_synthesist::replace_by_wire(
   {
     throw errort() << "failed to add replace_by_wire symbol";
   }
+  if(symbol_names->initialized)
+    symbol_names->names.insert(new_symbol.name);
 
   what=symbol_expr;
 }
@@ -1563,13 +1589,14 @@ void verilog_synthesist::synth_module_instance(
     const symbolt &module_symbol = ns.lookup(module_identifier);
 
     // get the transition relation of the instantiated module
-    auto trans_inst = verilog_synthesis(
+    auto trans_inst = verilog_synthesis_indexed(
       symbol_table,
       module_identifier,
       standard,
       ignore_initial,
       initial_zero,
-      get_message_handler());
+      get_message_handler(),
+      symbol_names);
 
     expand_module_instance(module_symbol, trans_inst, instance, trans_dest);
   }
@@ -2253,6 +2280,15 @@ void verilog_synthesist::synth_force_rec(
   // get symbol
   const symbolt &symbol=assignment_symbol(lhs);
 
+  continuously_assigned.insert(symbol.name);
+  if(procedurally_assigned.count(symbol.name))
+  {
+    throw errort().with_location(lhs.source_location())
+      << "variable " << symbol.display_name()
+      << " is written by both a continuous assignment and a procedural "
+         "block; not supported";
+  }
+
   // turn into combinational assignment
   assignmentt &assignment=assignments[symbol.name];
 
@@ -2308,6 +2344,18 @@ void verilog_synthesist::synth_assign(const verilog_assignt &statement)
   {
     throw errort().with_location(statement.source_location())
       << "unexpected assignment statement";
+  }
+
+  {
+    const symbolt &written = assignment_symbol(statement.lhs());
+    procedurally_assigned.insert(written.name);
+    if(continuously_assigned.count(written.name))
+    {
+      throw errort().with_location(statement.source_location())
+        << "variable " << written.display_name()
+        << " is written by both a continuous assignment and a procedural "
+           "block; not supported";
+    }
   }
 
   exprt lhs = statement.lhs();
@@ -4203,6 +4251,20 @@ transt verilog_synthesis(
   bool initial_zero,
   message_handlert &message_handler)
 {
+  return verilog_synthesis_indexed(
+    symbol_table, module, standard, ignore_initial, initial_zero,
+    message_handler, {});
+}
+
+static transt verilog_synthesis_indexed(
+  symbol_table_baset &symbol_table,
+  const irep_idt &module,
+  verilog_standardt standard,
+  bool ignore_initial,
+  bool initial_zero,
+  message_handlert &message_handler,
+  std::shared_ptr<verilog_synthesist::symbol_name_indext> symbol_names)
+{
   const namespacet ns(symbol_table);
 
   verilog_synthesist verilog_synthesis(
@@ -4212,7 +4274,8 @@ transt verilog_synthesis(
     ns,
     symbol_table,
     module,
-    message_handler);
+    message_handler,
+    std::move(symbol_names));
 
   try
   {

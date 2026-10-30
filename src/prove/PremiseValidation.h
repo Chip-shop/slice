@@ -106,6 +106,7 @@
 #include "../automaton/BuechiMonitor.h"
 #include "../frontend/ElaboratedDesign.h"
 #include "../transport/ConnectionMap.h"
+#include "../transport/EnvironmentProfile.h"
 #include "../transport/PropertyTransport.h"
 
 #include <iosfwd>
@@ -123,6 +124,9 @@ struct PremiseValidationOptions {
     // k-induction exactly as --prove does: only an unbounded engine can write
     // `proved', and a bounded one would make every obligation `unknown'.
     ProveOptions prove;
+    // The run's environment profile: only the assumptions the proving pass
+    // actually granted are validated as premises, as in ProductProof.
+    transport::EnvironmentProfile environmentProfile;
     // The same ruled budgets as the proving pass: seconds of wall clock and
     // gigabytes of address space per obligation (0 = no limit / no cap).
     double timeoutSeconds = 60;

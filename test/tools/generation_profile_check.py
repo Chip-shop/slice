@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 """Opt-in generation diagnostics: sourced semantic comparison and failure checks."""
 import argparse
-import hashlib
 import json
 import os
-import shutil
-import re
 from pathlib import Path
 import subprocess
 import sys
@@ -14,10 +11,6 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import consflow_lift as lift
-
-
-def digest(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def suite(work, reuse=False, baseline=None):
@@ -35,8 +28,7 @@ def suite(work, reuse=False, baseline=None):
         (lane / (name + '.stderr')).write_text(done.stderr)
         (lane / (name + '.command.json')).write_text(json.dumps({
             'argv': list(map(str, argv)), 'exit_code': done.returncode,
-            'wall_s': time.monotonic() - started, 'PATH': os.environ['PATH'],
-            'binary_sha256': digest(shutil.which(str(argv[0])) or argv[0])}, indent=2) + '\n')
+            'wall_s': time.monotonic() - started, 'PATH': os.environ['PATH']}, indent=2) + '\n')
         return done
     def normalized(value, lane):
         # Query wall time is diagnostic. All typed/hash/verdict/role fields stay.
@@ -74,9 +66,9 @@ def suite(work, reuse=False, baseline=None):
                 b = normalized(json.loads((lane/'log'/file).read_text()), lane)
                 check(a == b, name+'/'+lane.name+' complete '+file)
             for directory, suffixes in [('products', {'.sv'}), ('log/symeval-obligations', {'.smt2', '.json', '.sv'})]:
-                a = {str(p.relative_to(reference/directory)): re.sub(r'^// binary:   [0-9a-f]{64}$', '// binary:   <NATIVE>', p.read_text().replace(str(reference), '<LANE>'), flags=re.M)
+                a = {str(p.relative_to(reference/directory)): p.read_text().replace(str(reference), '<LANE>')
                      for p in (reference/directory).rglob('*') if p.is_file() and p.suffix in suffixes}
-                b = {str(p.relative_to(lane/directory)): re.sub(r'^// binary:   [0-9a-f]{64}$', '// binary:   <NATIVE>', p.read_text().replace(str(lane), '<LANE>'), flags=re.M)
+                b = {str(p.relative_to(lane/directory)): p.read_text().replace(str(lane), '<LANE>')
                      for p in (lane/directory).rglob('*') if p.is_file() and p.suffix in suffixes}
                 check(a == b, name+'/'+lane.name+' exact '+directory+' contents')
         rows = [json.loads(x) for x in (work/name/'on/profile.jsonl').read_text().splitlines()]
@@ -129,7 +121,7 @@ int main(int argc, char** argv) {
     rows = [json.loads(x) for x in (diagnostics/'frontend-failure.jsonl').read_text().splitlines()]
     check(missing.returncode != 0 and any(r.get('status') == 'unwinding' for r in rows), 'original frontend error retains unwinding records')
     (diagnostics/'checks.json').write_text(json.dumps({'checks': checks, 'passed': sum(x['pass'] for x in checks), 'total': len(checks),
-        'normalization': ['absolute lane output prefix', 'JSON wall_s only', 'exact generated // binary: SHA header line'],
+        'normalization': ['absolute lane output prefix', 'JSON wall_s only'],
         'probe_boundary': 'transport does not invoke the external field_query_probe executable'}, indent=2)+'\n')
     return all(x['pass'] for x in checks)
 

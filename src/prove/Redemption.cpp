@@ -7,6 +7,7 @@
 
 #include "../evaluate/Isolate.h"
 #include "../frontend/InstanceHarness.h"
+#include "../transport/ConnectionMap.h"
 #include "../transport/ModuleSpec.h"
 
 #include <algorithm>
@@ -439,7 +440,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
         std::string harnessError;
         try {
             built = veval::frontend::harness(options.base.design, first.module,
-                                             first.edge.parameters,
+                                             first.edge->parameters,
                                              options.base.workDir);
             harnessFile.path = built.file;
         } catch (const std::exception& error) {
@@ -491,6 +492,13 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                 auto child =
                     veval::frontend::ElaboratedDesign::elaborate(built.options);
                 const auto childScope = child.top() + '.' + built.instancePath;
+                // Not the instance (a dropped type or real parameter): the
+                // group fails and every obligation in it stays undecided.
+                if (options.base.parent != nullptr) {
+                    const auto mismatch = veval::transport::elaborationMismatch(
+                        *options.base.parent, *first.edge, child.transitionSystem(), childScope);
+                    if (!mismatch.empty()) throw std::runtime_error("not attempted: " + mismatch);
+                }
                 const double elabSeconds =
                     std::chrono::duration<double>(
                         std::chrono::steady_clock::now() - elabStarted)
@@ -634,7 +642,14 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
                                    (isolated.verdict == Verdict::Proved &&
                                     !unbounded(asked.engine))) {
                             line = {"bounded-clean", isolated.detail};
-                        } else if (isolated.verdict == Verdict::Unsupported) {
+                        } else if (isolated.verdict == Verdict::Unsupported &&
+                                   isolated.detail == livenessRefusalDetail()) {
+                            // The non-verdict is for a property no safety
+                            // encoding carries, and for that only. MonitorProof
+                            // also answers Unsupported for a missing signal or
+                            // a type mismatch, which leave the obligation
+                            // undecided; those fall to `unknown' below, as
+                            // they do in ProductProof's copy of this function.
                             line = {"unsupported", isolated.detail};
                         } else if (isolated.verdict == Verdict::Refuted) {
                             auto detail = isolated.detail;

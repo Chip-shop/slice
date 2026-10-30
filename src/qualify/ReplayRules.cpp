@@ -1,6 +1,26 @@
 #include "Replay.h"
+#include "Guarantee.h"
 #include <cmath>
 namespace veval::qualify {
+std::map<std::string, std::string> sourceEntries(const J &ledger) {
+    std::map<std::string, std::string> out;
+    for (const auto &p : items(ledger["properties"]))
+        for (const auto &arm : items(p["arms"]))
+            for (const auto &landing : items(arm["source"]["landings"])) {
+                const auto entry = text(p["entry"]), actual = text(landing["entry"], entry);
+                if (actual != entry) {
+                    const auto &c = landing["checked_source_correspondence"];
+                    if (!c["checked"].is_true() || text(c["entry"]) != actual ||
+                        text(c["original_entry"]) != entry ||
+                        !equal(c["instance"], landing["instance"]) || !truth(c["record"]))
+                        throw std::runtime_error("source entry mapping lacks checked correspondence");
+                }
+                auto found = out.emplace(text(landing["attempt"]), entry);
+                if (!found.second && found.first->second != entry)
+                    throw std::runtime_error("attempt belongs to conflicting source entries");
+            }
+    return out;
+}
 bool replayDeadlineRetryable(const J &r, double attemptSeconds) {
     if (text(r["status"]) != "failed" ||
         text(r["reason"]) != "outer command deadline (not a solver verdict)" ||
@@ -15,7 +35,7 @@ bool replayDeadlineRetryable(const J &r, double attemptSeconds) {
            timeout < attemptSeconds + 30;
 }
 bool replayCandidate(const J &r) {
-    return text(r["outcome"]) == "completed" && text(r["verdict"]) == "refuted" &&
+    return !hasGuarantee(r) && text(r["outcome"]) == "completed" && text(r["verdict"]) == "refuted" &&
            text(r["evidence"]["status_token"]) != "refuted-unaudited" &&
            (truth(r["trace"]["normalized"]) ||
             text(r["trace"]["status"]) == "audited-not-retained");

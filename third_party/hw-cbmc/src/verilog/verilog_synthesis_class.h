@@ -21,6 +21,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_typecheck_base.h"
 
 #include <map>
+#include <memory>
 #include <set>
 #include <unordered_set>
 
@@ -41,6 +42,19 @@ class verilog_synthesist:
   public verilog_symbol_tablet
 {
 public:
+  struct symbol_name_indext
+  {
+    struct lexical_lesst
+    {
+      bool operator()(const irep_idt &a, const irep_idt &b) const
+      {
+        return a.compare(b) < 0;
+      }
+    };
+    bool initialized = false;
+    std::set<irep_idt, lexical_lesst> names;
+  };
+
   verilog_synthesist(
     verilog_standardt _standard,
     bool _ignore_initial,
@@ -48,11 +62,14 @@ public:
     const namespacet &_ns,
     symbol_table_baset &_symbol_table,
     const irep_idt &_module,
-    message_handlert &_message_handler)
+    message_handlert &_message_handler,
+    std::shared_ptr<symbol_name_indext> _symbol_names = {})
     : verilog_typecheck_baset(_standard, _ns, _message_handler),
       verilog_symbol_tablet(_symbol_table),
       ignore_initial(_ignore_initial),
       initial_zero(_initial_zero),
+      symbol_names(_symbol_names ? std::move(_symbol_names)
+                                 : std::make_shared<symbol_name_indext>()),
       value_map(NULL),
       module(_module),
       temporary_counter(0)
@@ -79,6 +96,8 @@ public:
 protected:
   bool ignore_initial;
   bool initial_zero;
+  // Shared by recursive module synthesis within this one symbol table.
+  std::shared_ptr<symbol_name_indext> symbol_names;
 
   [[nodiscard]] exprt synth_expr_rec(exprt expr, symbol_statet symbol_state);
 
@@ -143,6 +162,11 @@ protected:
   // indistinguishable by the time the second driver is synthesised, and
   // whichever driver happens to come second is rejected.
   std::set<irep_idt> demoted_to_wire;
+  // veval: which variables a continuous assignment and which a procedural
+  // block writes. Both on one variable (`assign stage[0] = ...' beside
+  // `always_comb stage[1] = ...') lost the procedural writes, so it is
+  // refused rather than modelled.
+  std::set<irep_idt> continuously_assigned, procedurally_assigned;
   
   // for assumes
   typedef std::list<exprt> invarst;

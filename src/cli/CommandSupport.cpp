@@ -213,7 +213,7 @@ veval::prove::SbyOptions sbyOptions(const Invocation& invocation) {
                           : invocation.escalateAdapter;
     if (options.adapter.empty())
         throw std::runtime_error(
-            "--escalate sby: scripts/sby_engine.py was not found beside the "
+            "--escalate sby: consflow_sby was not found beside the "
             "binary; give it with --escalate-adapter or $VEVAL_SBY_ADAPTER");
     {
         std::ifstream probe(options.adapter);

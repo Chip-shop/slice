@@ -70,7 +70,7 @@ protected:
   using definest = std::unordered_map<std::string, definet, string_hash>;
   definest defines;
 
-  /// Text macros defined so far in this compilation unit.
+  /// Text macros the source text of this compilation unit has defined so far.
   ///
   /// 1800-2017 22.5.1: a `define is in effect from where it appears to the
   /// end of the compilation unit, which by default is every file named on
@@ -78,6 +78,15 @@ protected:
   /// carrying the table across them an include guard cannot do its job: a
   /// header included from two files is expanded twice, and whatever it
   /// declares -- typically a package -- is then declared twice.
+  ///
+  /// Only `define, `undef and `undefineall in the source text change this
+  /// table. The initial defines a preprocessor is constructed with belong to
+  /// that file's command line: they are applied to the file (a persisted
+  /// source-text macro of the same name wins) and are not handed on, so a
+  /// caller that preprocesses files under different command-line options,
+  /// as a tool script does, sees the same macro state Yosys's read_verilog
+  /// would: source-text macros persist across files and commands,
+  /// command-line macros do not.
   static definest compilation_unit_defines;
 
 public:

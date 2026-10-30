@@ -7,8 +7,8 @@
 
 namespace veval::qualify {
 struct Node {
-    J result, job, errors = list(), support = list(), dispositions = list(), rootReport,
-                   environment, history;
+    J result, job, errors = list(), support = list(), dispositions = list(), rootReport, sourceCorrespondence,
+                   environment, history, guaranteeTiers = list();
     std::string arm, entry, instance, label, attempt, jobId, proof, outcome, verdict, method,
         tier = "unconditional";
     fs::path path;

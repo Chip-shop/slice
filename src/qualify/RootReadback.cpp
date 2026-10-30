@@ -2,6 +2,7 @@
 // This program only elaborates and normalizes expressions; it never solves RTL.
 #include "Database.h"
 #include "Product.h"
+#include "SourcePaths.h"
 #include "automaton/BuechiMonitor.h"
 #include "frontend/ElaboratedDesign.h"
 #include "frontend/TypedPrint.h"
@@ -333,6 +334,7 @@ static int run(int argc, char **argv) {
     auto job = files.json(args["--job"]);
     Product product(args["--product"], files);
     auto cfg = files.json(text(job["provenance"]["effective_config"]["path"]));
+    const auto sourceBoundary = SourcePaths(cfg,job,product.head).boundary;
     auto input = options(cfg["frontend"]);
     const auto targetTop = text(product.head["wrapper"]);
     need(input.top == text(product.head["boundary"]) && targetTop == text(job["target"]["top"]),
@@ -365,7 +367,7 @@ static int run(int argc, char **argv) {
     readback.close();
     size_t replaced = 0;
     for (auto &path : actualInput.files)
-        if (fs::canonical(path) == fs::canonical(text(product.head["boundary_spec"]))) {
+        if (fs::canonical(path) == fs::canonical(sourceBoundary)) {
             path = readbackPath.string();
             ++replaced;
         }

@@ -1,0 +1,15 @@
+# The existing corpus already contains its extracted design modules.
+[options]
+mode prove
+depth 5
+timeout 240
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv handshake_valid_unit.sv
+prep -top handshake_valid_unit
+
+[files]
+handshake_valid_unit.sv ../tools/handshake_valid_unit.sv

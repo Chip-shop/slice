@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Recheck affected saved PLENA Jobs. Bash schedules; the frozen adapter solves.
 set -Eeuo pipefail
-root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+root=${CONSFLOW_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)}
 action=${1:?prepare|run|report}; shift
 if [[ $action == --help ]]; then
   echo 'rerun_plena.sh prepare|run|report STUDY [--workers N --pool-memory-gib N --admission-gib N --reserve-gib N]'
@@ -185,9 +185,14 @@ if [[ -f $study/extra-mounts.txt ]]; then
 else
   mounts+=(--mount "type=bind,src=$campaign,dst=$campaign,ro" --mount "type=bind,src=$generation,dst=$generation,ro")
 fi
-mounts+=(--mount "type=bind,src=$study,dst=$study,rw" \
-  --mount "type=bind,src=$study/sby_engine.py,dst=$root/scripts/sby_engine.py,ro" \
-  --mount "type=bind,src=$study/retention.py,dst=$root/scripts/engines/retention.py,ro")
+mounts+=(--mount "type=bind,src=$study,dst=$study,rw")
+# Native runtime images need no project Python overrides. Historical studies
+# retain the two paired overrides they were prepared with.
+if [[ -f $study/sby_engine.py || -f $study/retention.py ]]; then
+  [[ -f $study/sby_engine.py && -f $study/retention.py ]]
+  mounts+=(--mount "type=bind,src=$study/sby_engine.py,dst=$root/scripts/sby_engine.py,ro" \
+    --mount "type=bind,src=$study/retention.py,dst=$root/scripts/engines/retention.py,ro")
+fi
 group=$(start_memory_pool "$pool_slice" "$pool_bytes")
 printf '%s\n' "$group" > "$study/cgroup.txt"
 sql "INSERT INTO pool VALUES ($(q "$(date --iso-8601=seconds)"),NULL,0,'running');"
@@ -200,7 +205,7 @@ worker() {
   mkdir -p "$directory"
   trap '[[ -z $container ]] || "${engine[@]}" rm -f --time 0 "$container" >/dev/null 2>&1 || true' EXIT
   cpus=$(job_cpu_list "$job_cores" "$((number-1))")
-  [[ $(jq -r .engine.timeout_s "$job") == "$job_wall" && $(jq -r .engine.memory_gb "$job") == null ]] || {
+  jq -e --argjson wall "$job_wall" '.engine.timeout_s == $wall and .engine.memory_gb == null' "$job" >/dev/null || {
     echo 'Job differs from saved time/aggregate-memory protocol' >&2; return 2;
   }
   container=$("${engine[@]}" run -d --name "cf${pool_key}j${number}a${attempt}" \
@@ -267,9 +272,8 @@ printf '[%s] At most %s workers; each Job: %ss / %s bytes / %s physical cores; m
 while :; do
   for pid in "${!active[@]}"; do
     if ! kill -0 "$pid" 2>/dev/null; then
-      if ! wait "$pid"; then
-        sql "UPDATE jobs SET status='infrastructure-failed',outcome='error',reason='worker exited before saving a terminal row' WHERE case_id=${active[$pid]} AND status='running';"
-      fi
+      wait "$pid" || true
+      sql "UPDATE jobs SET status='infrastructure-failed',outcome='error',reason='worker exited before saving a terminal row' WHERE case_id=${active[$pid]} AND status='running';"
       unset 'active[$pid]'
     fi
   done
@@ -306,4 +310,4 @@ state=finished; [[ ! -e $study/PAUSE ]] || state=paused
 sql "UPDATE pool SET finished=$(q "$(date --iso-8601=seconds)"),peak_bytes=$peak,status=$(q "$state") WHERE finished IS NULL;"
 report
 echo "Measurement queue $state. Source qualification, counterexample confirmation and paper folding are the next step."
-[[ $(sql "SELECT count(*) FROM jobs WHERE status='infrastructure-failed' OR outcome='error';") == 0 ]]
+[[ $(sql "SELECT count(*) FROM jobs WHERE status IN ('infrastructure-failed','running') OR outcome='error';") == 0 ]]

@@ -1633,12 +1633,17 @@ constraint_expression:
 
 dist_list:
           dist_item
+                { init($$); mto($$, $1); }
         | dist_list ',' dist_item
+                { $$=$1; mto($$, $3); }
         ;
 
+// veval: the weights only matter to random stimulus; formal tools read
+// `x dist {...}' as `x inside {...}' (1800-2017 16.14.2).
 dist_item:
           value_range
         | value_range dist_weight
+                { $$=$1; }
         ;
 
 dist_weight:
@@ -3251,7 +3256,12 @@ property_case_item:
           expression_or_dist_brace TOK_COLON property_expr ';'
                 { init($$, ID_case_item); mto($$, $1); mto($$, $3); }
         | "default" TOK_COLON property_expr ';'
-                { init($$, ID_case_item); mto($$, $3); }
+                { // veval: a `default' marker as the pattern list, so that the
+                  // result is operand 1 like every other item (it was operand
+                  // 0, and reading the result crashed the typechecker).
+                  init($$, ID_case_item);
+                  stack_expr($$).add_to_operands(exprt(ID_default));
+                  mto($$, $3); }
         ;
 
 sequence_declaration:
@@ -3451,6 +3461,7 @@ cycle_delay_const_range_expression:
 expression_or_dist:
           expression
         | expression TOK_DIST '{' dist_list '}'
+                { init($$, ID_verilog_inside); mto($$, $1); mto($$, $4); }
         ;
 
 // System Verilog standard 1800-2017

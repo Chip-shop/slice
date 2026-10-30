@@ -59,16 +59,19 @@ int command(const std::vector<std::string>& arguments, const fs::path& log,
                 std::cout << "SBY " << line.substr(message) << '\n' << std::flush;
         }
     };
-    const auto status = util::waitForProcessGroup(child,
-        Clock::now() + std::chrono::milliseconds(static_cast<long long>(seconds * 1000)),
+    // Zero explicitly requests no execution deadline. Existing callers keep
+    // their finite defaults; check delegates budgeting to its whole task.
+    const auto deadline = seconds == 0 ? Clock::time_point::max() :
+        Clock::now() + std::chrono::milliseconds(static_cast<long long>(seconds * 1000));
+    const auto status = util::waitForProcessGroup(child, deadline,
         std::chrono::milliseconds(25), forward);
     forward();
     need(status.error.empty(), status.error);
     if (status.timedOut) return 124;
     return WIFEXITED(status.status) ? WEXITSTATUS(status.status) : 128 + WTERMSIG(status.status);
 }
-std::string query(const std::vector<std::string>& args, const fs::path& log) {
-    const auto code = command(args, log);
+std::string query(const std::vector<std::string>& args, const fs::path& log, double seconds, bool cancellable) {
+    const auto code = command(args, log, seconds, false, cancellable);
     need(code == 0, "Command failed (" + std::to_string(code) + "): " + read(log));
     return read(log);
 }

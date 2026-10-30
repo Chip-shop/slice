@@ -89,6 +89,7 @@ struct Options {
     std::vector<std::string> inputFiles;
     std::vector<std::string> includePaths, defines;
     std::string top;
+    std::string clockPort;
     bool systemVerilog = true;
     std::size_t coneCap = 2000;
     double timeoutSeconds = 60;

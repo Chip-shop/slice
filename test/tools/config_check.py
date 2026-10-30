@@ -194,8 +194,6 @@ def unchanged(work):
     check(viaFileRecord["argv"][:2] == [VEVAL, "transport"] and
           "--config" in viaFileRecord["argv"],
           "and keeps the command line verbatim")
-    check(len(viaFileRecord["binary"]["sha256"]) == 64,
-          "and the binary's SHA-256")
 
 
 # ---------------------------------------------------------------------------

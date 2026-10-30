@@ -143,6 +143,10 @@ std::string escalationReason(const std::string& detail) {
             return kWholeDesignReason;
         return {};
     }
+    // An ERRORED attempt stays out (see above), whatever its detail goes on
+    // to say: ProductProof appends `; BMC scout also failed: timeout' to it,
+    // and the valve search below read that clause as the first attempt's.
+    if (startsWith(low, "error:")) return {};
     // The narrow exception's own prefix: the whole design WAS attempted here
     // because it is the property's only landing, so an engine did give up.
     if (low.find("only landing") != std::string::npos)
@@ -217,7 +221,7 @@ std::string resolveSbyAdapter(const std::string& argv0) {
     auto binary = std::filesystem::weakly_canonical(argv0, ignored);
     if (binary.empty()) binary = argv0;
     auto candidate =
-        binary.parent_path().parent_path() / "scripts" / "sby_engine.py";
+        binary.parent_path() / "consflow_sby";
     if (std::filesystem::is_regular_file(candidate, ignored))
         return candidate.string();
     return {};
@@ -321,6 +325,8 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                            "for this instance could not be written (reported "
                            "above)";
             tally(&SbyStats::Outcomes::adapterFailed);
+            // The same word every other adapter failure leaves (H7).
+            if (livenessCandidate) line.status = "unknown";
             progress << "blocked (product)\n";
             continue;
         }
@@ -347,6 +353,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                                "product could not be written: " +
                                std::string(error.what());
                 tally(&SbyStats::Outcomes::adapterFailed);
+                if (livenessCandidate) line.status = "unknown";
                 productPath = "-";
                 continue;
             }
@@ -374,6 +381,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                            "handed"
                          : "");
                 tally(&SbyStats::Outcomes::adapterFailed);
+                if (livenessCandidate) line.status = "unknown";
                 productPath = "-";
                 continue;
             }
@@ -386,6 +394,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                 "; sby escalation blocked: the product the writer reported, " +
                 productPath + ", is not on disk";
             tally(&SbyStats::Outcomes::adapterFailed);
+            if (livenessCandidate) line.status = "unknown";
             productPath = "-";
             continue;
         }
@@ -454,9 +463,12 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             static_cast<double>(options.stages.size()) *
                 (options.wallLimitSeconds + 60.0) +
             300.0;
-        auto answer = runAdapter(
-            {options.python, options.adapter, "cell", "--request", requestPath},
-            deadline);
+        std::vector<std::string> adapterCommand{options.adapter, "cell", "--request", requestPath};
+        // Explicit Python test doubles remain supported; the installed default
+        // is the native consflow_sby executable next to veval.
+        if (std::filesystem::path(options.adapter).extension() == ".py")
+            adapterCommand.insert(adapterCommand.begin(), options.python);
+        auto answer = runAdapter(adapterCommand, deadline);
 
         if (!answer.failure.empty()) {
             detail::recordAdapterFailure(answer, livenessCandidate, line,
@@ -508,12 +520,16 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             mapped = "k=" + verdict.substr(std::strlen("bounded-clean-to-K=")) +
                      "; " + detail;
             tally(&SbyStats::Outcomes::boundedClean);
-        } else if (verdict == "refuted" && auditCertifies) {
+        } else if (verdict == "refuted" && !untrustedRefutation) {
             // RULES 2 and 3, and the audit that discharges them is CHECKED
             // just above rather than assumed: the word arrives here only when
             // the adapter also reported that every premise witness was 1 in
-            // every timeframe. The outcome is carried onto the line so the
-            // claim is readable rather than trusted.
+            // every timeframe, and, for a liveness monitor, that the lasso
+            // was checked. Testing `auditCertifies' alone here let a liveness
+            // refutation with no lasso audit through, because the branch
+            // below that withholds it was never reached. The outcome is
+            // carried onto the line so the claim is readable rather than
+            // trusted.
             status = "refuted";
             mapped = "counterexample, from sby-smtbmc-boolector; " + detail;
             tally(&SbyStats::Outcomes::refuted);
@@ -555,13 +571,20 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                 line.detail += "; sby escalation REFUSED: " + detail;
             }
             if (!record.empty()) line.detail += "; record: " + record;
-            if (livenessCandidate) line.status = "unknown";
+            // The row keeps its `unsupported': no engine ran, and rule 7 keeps
+            // that word for a property no safety encoding carries and never
+            // counts it undecided. (Rule 1's "uncertain attempt becomes
+            // unknown" is about an attempt an engine actually made.)
             progress << (!transport.monitor.isSafetyOnly()
                              ? "refused (liveness)\n"
                              : "refused (translator)\n");
             continue;
         } else {
-            tally(&SbyStats::Outcomes::undecided);
+            // `blocked' is SBY or Yosys reporting ERROR, or cleanup that was
+            // not confirmed: a failure of the adapter, counted as one so the
+            // summary says what blocked the row (rule 8), not as undecided.
+            tally(verdict == "blocked" ? &SbyStats::Outcomes::adapterFailed
+                                       : &SbyStats::Outcomes::undecided);
             line.detail += "; sby escalation also failed: " + verdict +
                            (detail.empty() ? std::string() : " (" + detail + ")");
             if (!record.empty()) line.detail += "; record: " + record;

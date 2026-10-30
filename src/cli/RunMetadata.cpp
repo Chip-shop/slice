@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <set>
 #include <sstream>
 
 namespace veval::cli {
@@ -92,7 +93,6 @@ void writeEffectiveConfig(const Invocation& invocation) {
             << "  \"schema\": \"consflow-config/1\",\n"
             << "  \"timestamp\": \"" << utcTimestamp() << "\",\n"
             << "  \"binary\": {\"path\": \"" << jsonEscape(invocation.program)
-            << "\", \"sha256\": \"" << sha256(invocation.program)
             << "\", \"revision\": \""
             << jsonEscape(commandOutput("git rev-parse HEAD 2>/dev/null"))
             << "\"},\n"
@@ -149,7 +149,10 @@ void writeEffectiveConfig(const Invocation& invocation) {
             << invocation.symEvalTimeoutSeconds
             << ",\n    \"environment_profile\": \""
             << jsonEscape(invocation.environmentProfile)
-            << "\",\n    \"placement\": \"" << jsonEscape(invocation.placement) << "\"\n  },\n"
+            << "\",\n    \"placement\": \"" << jsonEscape(invocation.placement) << "\"";
+        if (!invocation.clockPort.empty())
+            out << ",\n    \"clock_port\": \"" << jsonEscape(invocation.clockPort) << "\"";
+        out << "\n  },\n"
             << "  \"from\": {\n"
             << "    \"symeval\": \""
             << from(config.symEval.has_value(),
