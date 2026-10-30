@@ -1,0 +1,13 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+plugin -i slang
+read_slang oracle.sv --top elem_unit
+prep -top elem_unit
+
+[files]
+oracle.sv

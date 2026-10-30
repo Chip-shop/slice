@@ -1,0 +1,28 @@
+Command: ./run.sh   (build/veval as of 2026-10-27, branch sby-fast-refute)
+
+The leaf drives req from a don't-care (_05_ = 1'hx, read as 0 by the
+frontend). The host promise `!req |-> !gnt' then forces gnt = 0, so
+p_no_gnt (!gnt_seen, gnt_seen = gnt) is proved -- ONLY because the
+don't-care was completed as 0. With the don't-care free (veval freex), req
+may be 1, gnt may be 1, and p_no_gnt is refuted.
+
+ACTUAL (zero-read run, --tainted tainted.txt naming _05_)
+  -> cone_unit.u_dut.u_arb : arb  (full)  proved (bound 10) ...
+  (no `[completion-dependent: ...]' tag: the verdict is reported as one no
+   don't-care could have decided)
+  free-x run: refuted at monolithic, u_dut and u_dut.u_arb.
+
+EXPECTED
+  `[completion-dependent: veval_dut.u_dut.u_arb._05_]' on the proved
+  transported verdicts (the tag that appears when _05_ feeds gnt_seen
+  directly), so the proved verdict is re-established on the free model.
+
+Cause: Evaluation.cpp:462-466 calls prove::completionCone with the obligation
+monitor only; CompletionCone.cpp:86-89 seeds the cone from that monitor's
+atoms. The assumption monitors (`given') and the environment premises the
+attempt stands on (Evaluation.cpp:430-447) are never seeded, yet a
+don't-care in an assumption's cone can make the assumption narrower (here:
+vacuously force gnt = 0) and so decide a proof.
+Reach: authored assumptions over nets the instance drives (the
+`conditional-granted' case) -- a direction-only assumption names only free
+inputs of the isolated child, which no internal don't-care reaches.

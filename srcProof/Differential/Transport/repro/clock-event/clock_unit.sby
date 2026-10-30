@@ -1,0 +1,12 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv clock_unit.sv
+prep -top clock_unit
+
+[files]
+clock_unit.sv

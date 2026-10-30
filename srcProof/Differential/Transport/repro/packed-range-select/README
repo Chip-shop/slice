@@ -1,0 +1,4 @@
+Command: build/veval evaluate --top packed_range_unit packed_range_unit.sv --engine k-induction --bound 4
+Wrong: n_rng monolithic proved, transported proved (veval check also says verified, but through the packed-array-port bug as well).
+Right (oracle.sv, yosys-slang): n_rng refuted -- dq[2:1] is two 8-bit elements.
+Root cause in the vendored front end: verilog_typecheck_expr.cpp:4019-4053 and verilog_expr.cpp lower() treat a part select on the outer packed dimension as a bit range.

@@ -1,0 +1,14 @@
+[options]
+mode bmc
+depth 4
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv holdreg.v gt.sv
+prep -top gt
+
+[files]
+holdreg.v
+gt.sv

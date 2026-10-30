@@ -1,0 +1,16 @@
+native qualification: 1 attempts; 28 transport rows indexed
+== A-mixed
+{"entry":"discharge_unit.p_gnt_needs_req","status":"verified","landings":[{"instance":"discharge_unit.u_dut","verdict":"proved","eligible":true,"tier":"conditional-granted"}]}
+native qualification: 1 attempts; 28 transport rows indexed
+== A-control
+{"entry":"discharge_unit.p_gnt_needs_req","status":"refuted","landings":[{"instance":"discharge_unit.u_dut","verdict":"refuted","eligible":false,"tier":"conditional-granted"}]}
+native qualification: 4 attempts; 28 transport rows indexed
+== B-mixed
+{"entry":"discharge_unit.p_done_needs_gnt","status":"unknown","landings":[{"instance":"discharge_unit.u_dut.u_rcv","verdict":"proved","eligible":false,"tier":"conditional-undecided"}]}
+{"entry":"discharge_unit.p_gnt_holds","status":"verified","landings":[{"instance":"discharge_unit.u_dut.u_drv","verdict":"proved","eligible":true,"tier":"conditional-granted"}]}
+{"entry":"discharge_unit.p_gnt_needs_req","status":"verified","landings":[{"instance":"discharge_unit.u_dut.u_drv","verdict":"proved","eligible":true,"tier":"conditional-granted"},{"instance":"discharge_unit.u_dut.u_drv","verdict":"refuted","eligible":false,"tier":"conditional-granted"}]}
+native qualification: 3 attempts; 28 transport rows indexed
+== B-control
+{"entry":"discharge_unit.p_done_needs_gnt","status":"unknown","landings":[{"instance":"discharge_unit.u_dut.u_rcv","verdict":"proved","eligible":false,"tier":"conditional-refuted"}]}
+{"entry":"discharge_unit.p_gnt_holds","status":"verified","landings":[{"instance":"discharge_unit.u_dut.u_drv","verdict":"proved","eligible":true,"tier":"conditional-granted"}]}
+{"entry":"discharge_unit.p_gnt_needs_req","status":"refuted-below","landings":[{"instance":"discharge_unit.u_dut.u_drv","verdict":"refuted","eligible":false,"tier":"conditional-granted"}]}

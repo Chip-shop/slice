@@ -1,0 +1,4 @@
+Command: build/veval transport --top dyn_unit dyn_unit.sv --out prod; then decide prod/kid_spec.sv with the vendored ebmc
+Wrong (product): n_md PROVED; t_md, t_mo REFUTED. veval check refuses these targets (unknown).
+Right (oracle.sv; EBMC on the whole design): n_md refuted; t_md, t_mo hold.
+Printed: u_dut.md[2'b00 + 2'b00 - 2'b01 - i] (declared index 3 - i) and u_dut.mo[3'b100 + 3'(i) - 3'b100] (declared index i, outside [4:7]).

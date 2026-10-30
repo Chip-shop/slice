@@ -1,0 +1,12 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv ashr_unit.sv
+prep -top ashr_unit
+
+[files]
+ashr_unit.sv

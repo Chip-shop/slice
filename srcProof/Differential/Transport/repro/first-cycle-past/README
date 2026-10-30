@@ -1,0 +1,3 @@
+Command: build/veval check first_cycle_unit.sby --out out --reuse off
+Wrong: n_c0 verified.
+Right (oracle.sv; EBMC on the whole design): n_c0 refuted in cycle 0 (q is free there); n_c0b, the same property without $past, is refuted by veval too.

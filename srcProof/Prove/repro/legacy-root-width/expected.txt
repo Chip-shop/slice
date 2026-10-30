@@ -1,0 +1,4 @@
+source [!x |-> y] p_0 sentence=[~x |-> y] accepted=1
+source [x[0] |-> y] p_0 sentence=[x |-> y] accepted=1
+source [~x |-> y] p_0 sentence=[~x |-> y] accepted=1
+source [x[0] |-> y] p_0 sentence=[x[1] |-> y] accepted=0 reason=original source correspondence unavailable: legacy lane supports single-bit atoms only

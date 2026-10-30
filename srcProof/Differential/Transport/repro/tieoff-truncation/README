@@ -1,0 +1,4 @@
+Command: build/veval transport --top tie_unit tie_unit.sv --out prod; decide prod/kid_spec.sv with the vendored ebmc. Also build/veval check tie_unit.sby --out out --reuse off.
+Wrong (product): sigma_tie_0: assume ... t4 == 16'hABCD (unsatisfiable for a 4-bit port), so n_y is PROVED. Same for `.q(4'sb1111)' into an 8-bit port: printed q == 4'sb1111 (15), value 255.
+Right (oracle.sv; EBMC on the whole design): n_y refuted, t_y holds; the tie is t4 == 4'hD.
+veval check: every property of the module comes back unknown -- smtbmc --presat reports "Assumptions are unsatisfiable!" in step 0 -- so check publishes no wrong verdict but loses the module.

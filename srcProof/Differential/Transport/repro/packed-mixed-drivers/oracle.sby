@@ -1,0 +1,13 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+plugin -i slang
+read_slang oracle.sv --top mixed_unit
+prep -top mixed_unit
+
+[files]
+oracle.sv

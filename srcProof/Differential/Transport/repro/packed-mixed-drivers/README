@@ -1,0 +1,3 @@
+Command: build/veval evaluate --top mixed_unit mixed_unit.sv --engine k-induction --bound 4   (ebmc mixed_unit.sv --top mixed_unit --show-trans shows the dropped always_comb)
+Wrong: t_p refuted.
+Right (oracle.sv, yosys-slang): t_p holds.

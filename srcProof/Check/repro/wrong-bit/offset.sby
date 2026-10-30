@@ -1,0 +1,12 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv offset_unit.sv
+prep -top offset_unit
+
+[files]
+offset_unit.sv

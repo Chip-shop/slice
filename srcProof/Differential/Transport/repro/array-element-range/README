@@ -1,0 +1,4 @@
+Command: build/veval check elem_unit.sby --out out --reuse off   (or ../../run.sh with ONLY=array-element-range)
+Wrong: n_asc verified; t_off and t_asc refuted-below.
+Right (oracle.sv, yosys-slang; also EBMC on the whole design): n_asc and n_off refuted, t_off and t_asc hold.
+Printed: u_dut.m2[1][7 - 0] for m2[1][0] (declared [0:7]); u_dut.m1[1][2 - 1] for m1[1][2] (declared [8:1]).

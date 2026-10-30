@@ -1,0 +1,4 @@
+Command: build/veval evaluate --top ashr_unit ashr_unit.sv --engine k-induction --bound 4   (and veval prove; EBMC on the whole design agrees with them)
+Wrong: n_ashr proved, t_ashr refuted (monolithic and transported).
+Right (oracle.sv, yosys-slang, 1800-2017 11.8.1): n_ashr refuted, t_ashr holds.
+veval check (Yosys reads the printed `unsigned'(s) >>> 3') answers right: n_ashr refuted-below, t_ashr verified.

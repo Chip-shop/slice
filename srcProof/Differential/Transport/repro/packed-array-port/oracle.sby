@@ -1,0 +1,13 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+plugin -i slang
+read_slang oracle.sv --top packed_port_unit
+prep -top packed_port_unit
+
+[files]
+oracle.sv

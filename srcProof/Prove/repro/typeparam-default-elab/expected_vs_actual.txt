@@ -1,0 +1,28 @@
+Command: ./run.sh   (build/veval as of 2026-10-27, branch sby-fast-refute)
+
+Design: fixed_mult_zero #(.TYPE_PRODUCT(logic [3:0])) -- a 4x4 multiply whose
+product is TRUNCATED to 4 bits at this instance (default TYPE_PRODUCT is
+logic [7:0]). a=4, b=4 gives product 16 -> 4'h0 -> zero=1 with both operands
+non-zero, so p_zero_needs_zero_operand is FALSE of the instance.
+
+ACTUAL
+  prove typeparam_unit.p_zero_needs_zero_operand -> typeparam_unit.u_dut.u_mult :
+        fixed_mult_zero  proved (k-induction, k=10; assuming 0 environment constraint(s))
+  // proof: proved (k-induction, k=10; assuming 0 environment constraint(s))
+  verdicts.json: status "proved", premise_tier "unconditional"
+  evaluate: monolithic refuted; u_dut refuted; u_dut.u_mult unsupported
+        ("elaborated on its own, `fixed_mult_zero' is not the module ...")
+
+EXPECTED
+  transport --prove must not say `proved' for u_dut.u_mult: the attempt
+  elaborated fixed_mult_zero with its default TYPE_PRODUCT (8 bits), a
+  different module. Expected `unsupported'/`unknown' with the mismatch reason
+  (what evaluate prints), or a refutation of the real instance.
+
+Cause: frontend::harness forwards only integer-valued parameters
+(ConnectionMap.cpp:194-224 collects only numeric `is_macro' symbols;
+InstanceHarness.h:53-57 says the caller must compare elaborations).
+Evaluation.cpp:416 calls transport::elaborationMismatch; ProductProof.cpp
+:417-461, Redemption.cpp attempt and PremiseValidation.cpp:1012-1056 do not.
+MonitorProof.cpp:493-522 checks only the obligation's atom types, and every
+atom here (data_a, data_b, zero) keeps its width.

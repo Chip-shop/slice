@@ -1,0 +1,27 @@
+Command: ./run.sh   (build/veval as of 2026-10-27, branch sby-fast-refute)
+
+v1: y = lo & 4'd3 (never 5)  -> p_not5 holds.   v2: y = lo & 4'd5 -> x = 5
+breaks it. The property text and the instance's environment are identical in
+both versions (the transported sentence is `y != 4'b0101' in both).
+
+ACTUAL
+  1. v1 --prove:              proved (k-induction, k=10; ...)
+  2. v2, regenerated, same --log:
+       read 2 previous verdict(s) from <log>/verdicts.json
+       // proof: proved (k-induction, k=10; assuming 0 environment constraint(s))
+  3. v2 decided fresh:        refuted (counterexample at cycle 0, ...)
+  Variant (not in run.sh): v2 with `--prove --property p_other' on the same
+  --log rewrites verdicts.json with p_not5 still `proved' (merged, not
+  re-decided), so the record itself now carries the v1 answer as this run's.
+
+EXPECTED
+  Step 2 must retire the v1 verdict (`unknown (not attempted: the design
+  changed since last verdict)' or similar), the way a changed property text or
+  environment already retires it. The netlist sha256 is already recorded in
+  run metadata (RunMetadata.cpp:224) but never compared.
+
+Cause: ModuleSpec.cpp:1051-1067 (proofBody) replays a stored verdict when
+`content' (property text fingerprint) and `environment' (premise digest) match;
+TransportCommand.cpp:221-232 loads the previous verdicts.json and :328 merges
+fresh ones over it. Neither key covers the module's logic, parameters or the
+design files.

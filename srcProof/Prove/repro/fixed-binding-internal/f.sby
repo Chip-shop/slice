@@ -1,0 +1,14 @@
+[options]
+mode prove
+depth 5
+timeout 240
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv fx_unit.sv
+prep -top fx_unit
+
+[files]
+fx_unit.sv

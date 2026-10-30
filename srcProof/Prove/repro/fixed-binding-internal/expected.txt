@@ -1,0 +1,14 @@
+== fixed_bindings (lowering whitelist)
+fx_unit.u_dut.u_l|0	Verilog::$root.fx_unit.u_dut.u_l.k
+fx_unit.u_dut.u_l|1	Verilog::$root.fx_unit.u_dut.u_l.en
+== product tie-offs
+  sigma_tie_0: assume property (@(posedge clk)
+      en == 1'b1);
+== verdict
+veval check: finished
+fx_unit.p_y_is_a  verified  first=5.03867s  decided=5.46456s by fx_unit.u_dut.u_l  tier=unconditional
+  fx_unit.u_dut.u_l: proved  tier=unconditional
+  fx_unit.u_dut: skipped-decided  no backend Result
+  premises: sigma_tie_0
+reuse: candidates=0 built=0 refused=0 guarded-jobs=0 refuted-under-guarantee=0
+sources=1  problems=2  reused=0  skipped-decided=1  adapter-failed=0  backend=0.182515s

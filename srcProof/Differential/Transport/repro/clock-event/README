@@ -1,0 +1,4 @@
+Command: build/veval transport --top clock_unit clock_unit.sv --out prod; read prod/kid_spec.sv
+Wrong: t_a (@(posedge ca)), t_n (@(negedge ca)) and t_g (@(posedge d[0])) are all printed `@(posedge clk_b)'.
+Right: t_a @(posedge clk_a), t_n @(negedge clk_a); t_g has no clock port to map to and should not print as a Tier-1 property.
+No engine verdict differs: EBMC and SBY without multiclock ignore which clock a flop uses.

@@ -1,0 +1,3 @@
+Command: build/veval check param_unit.sby --out out --reuse off
+Wrong: n_w verified (the product instantiates `register_slice_wo_hs u_dut(...)' with DATA_WIDTH = 4).
+Right (oracle.sv; EBMC; veval evaluate, which builds a harness with the parameters): n_w refuted.

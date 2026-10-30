@@ -1,0 +1,12 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv nested_if_unit.sv
+prep -top nested_if_unit
+
+[files]
+nested_if_unit.sv

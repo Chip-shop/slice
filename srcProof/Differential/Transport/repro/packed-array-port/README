@@ -1,0 +1,4 @@
+Command: build/veval check packed_port_unit.sby --out out --reuse off
+Wrong: n_shift verified (n_whole happens to be refuted-below).
+Right (oracle.sv; EBMC; veval evaluate): both refuted.
+Product: `input logic data_in, output logic data_out' (1 bit each) for logic [3:0][7:0] ports; element reads print as data_in[unsigned'(2'(0))][2:1] on that flat port.

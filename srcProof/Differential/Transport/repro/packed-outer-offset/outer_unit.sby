@@ -1,0 +1,12 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv outer_unit.sv
+prep -top outer_unit
+
+[files]
+outer_unit.sv

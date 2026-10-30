@@ -1,0 +1,4 @@
+Command: build/veval check nested_if_unit.sby --out out --reuse off
+Wrong: n_if verified; t_if refuted-below.
+Right (oracle.sv; EBMC; veval evaluate): n_if refuted, t_if holds.
+Printed: (c ? s[0] : s[1] ? a : b), which reads c ? s[0] : (s[1] ? a : b).

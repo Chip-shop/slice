@@ -1,0 +1,12 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv param_unit.sv
+prep -top param_unit
+
+[files]
+param_unit.sv

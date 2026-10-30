@@ -1,0 +1,12 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv mixed_unit.sv
+prep -top mixed_unit
+
+[files]
+mixed_unit.sv

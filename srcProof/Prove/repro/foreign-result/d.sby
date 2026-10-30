@@ -1,0 +1,14 @@
+[options]
+mode prove
+depth 5
+timeout 240
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv discharge_unit.sv
+prep -top discharge_unit
+
+[files]
+discharge_unit.sv

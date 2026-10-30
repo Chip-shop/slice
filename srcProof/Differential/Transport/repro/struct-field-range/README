@@ -1,0 +1,4 @@
+Command: build/veval transport --top field_unit field_unit.sv --out prod; then decide prod/kid_spec.sv with the vendored ebmc (design without the top's asserts + product, --top kid_spec)
+Wrong (product): n_fb PROVED; t_fb, t_fs, t_fo REFUTED. veval check refuses these targets (unknown), so no wrong verdict is published there.
+Right (oracle.sv; EBMC on the whole design): n_fb refuted; t_fb, t_fs, t_fo hold.
+Printed: u_dut.q.bits[2 - 1], u_dut.q.bits[7:5], u_dut.q.op[3 - 1].

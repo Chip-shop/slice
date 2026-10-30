@@ -1,0 +1,12 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv tie_unit.sv
+prep -top tie_unit
+
+[files]
+tie_unit.sv

@@ -1,0 +1,15 @@
+== veval check
+veval check: finished
+rst_unit.reset_contract_power_on  assume-only
+rst_unit.p_q_low  verified  first=6.28255s  decided=6.71673s by rst_unit.u_dut.u_h  tier=unconditional
+  rst_unit.u_dut.u_h: proved  tier=unconditional
+  rst_unit.u_dut: skipped-decided  no backend Result
+  premises: derived
+reuse: candidates=0 built=0 refused=0 guarded-jobs=0 refuted-under-guarantee=0
+sources=2  problems=2  reused=0  skipped-decided=1  adapter-failed=0  backend=0.243125s
+== wrapper reset assumption
+  always @* assume (veval_started || !rst_n);
+  (* keep *) wire veval_prem_0 = veval_started || !rst_n;  // reset_contract_power_on
+== ground truth (contract as written: rst at t0)
+SBY  8:35:02 [gt] summary:   failed assertion gt._witness_.check_assert_gt_sv_9_10 at gt.sv:9.28-9.39 in step 1
+SBY  8:35:02 [gt] DONE (FAIL, rc=2)

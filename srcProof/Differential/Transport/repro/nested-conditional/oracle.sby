@@ -1,0 +1,13 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+plugin -i slang
+read_slang oracle.sv --top nested_if_unit
+prep -top nested_if_unit
+
+[files]
+oracle.sv

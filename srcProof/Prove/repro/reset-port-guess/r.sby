@@ -1,0 +1,14 @@
+[options]
+mode prove
+depth 5
+timeout 240
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv rst_unit.sv
+prep -top rst_unit
+
+[files]
+rst_unit.sv

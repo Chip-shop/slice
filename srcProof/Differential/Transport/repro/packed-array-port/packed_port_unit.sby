@@ -1,0 +1,12 @@
+[options]
+mode prove
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv packed_port_unit.sv
+prep -top packed_port_unit
+
+[files]
+packed_port_unit.sv

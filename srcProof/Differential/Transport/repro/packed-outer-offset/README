@@ -1,0 +1,3 @@
+Command: build/veval evaluate --top outer_unit outer_unit.sv --engine k-induction --bound 4   (EBMC on the whole design agrees)
+Wrong: n_lo proved; t_lo, t_hi refuted.
+Right (oracle.sv, yosys-slang): n_lo refuted; t_lo, t_hi hold.
