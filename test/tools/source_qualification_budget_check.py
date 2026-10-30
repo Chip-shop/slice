@@ -92,8 +92,17 @@ with tempfile.TemporaryDirectory() as directory:
             check(value is None and stage.reason, 'invalid invocation budget refuses: %r' % invalid)
 
 # Actual public fold wrapper: an expired stage cannot keep a helper's proof.
+# CONTROLLED ledger fixture: use a saved landing's actual member shape.
+# A verified source necessarily has evidence; an empty landing list cannot
+# exercise promotion revocation and must instead retain not-generated.
+shape = json.loads((ROOT/'test/corpora/qualification-support-evaluation/actual-support-shape.json').read_text())['cases'][0]
+r = shape['result']
+landing = {'instance':r['target']['instance'], 'attempt':r['identity']['attempt_id'],
+           'job_id':r['identity']['job_id'], 'outcome':r['outcome'], 'verdict':r['verdict'],
+           'method':r['evidence']['method_token'], 'result_ref':shape['ref']['path'],
+           'd2':{'eligible':True, 'reasons':[]}, 'history':{}, 'root_context':None}
 ledger = {'proof_nodes': [{'d2': {'eligible': True, 'reasons': []}}],
-          'properties': [{'arms': [{'source': {'status': 'verified', 'landings': []}}]}],
+          'properties': [{'arms': [{'source': {'status': 'verified', 'landings': [landing]}}]}],
           'attempts': [{'verdict': 'proved'}]}
 with patch.object(sigma.time, 'monotonic', clock), patch.object(lift, '_build', lambda *a: copy.deepcopy(ledger)):
     folded = lift.build({}, [], None, [], qualification=0)

@@ -256,15 +256,17 @@ def read_proof_nodes(arm_id, roots):
 # ---------------------------------------------------------------------------
 
 class Judgement(object):
-    def __init__(self, ok, tier=None, reasons=None, support=None):
+    def __init__(self, ok, tier=None, reasons=None, support=None, support_qualification=None):
         self.ok = ok
         self.tier = tier
         self.reasons = reasons or []
         self.support = support or []
+        self.support_qualification = support_qualification or []
 
     def as_json(self):
         return {"eligible": self.ok, "tier": self.tier,
-                "reasons": list(self.reasons), "support": list(self.support)}
+                "reasons": list(self.reasons), "support": list(self.support),
+                "support_qualification": list(self.support_qualification)}
 
 
 def _worst_tier(tiers):
@@ -329,6 +331,7 @@ def premise_tier(node, premise, static, index):
         return "conditional-granted", []
     tiers, support = [], []
     for instance, _history in owners:
+        _qualification_check()
         proof = index.proof_for(node.arm_id, entry, instance)
         if proof is None:
             tiers.append("conditional-undecided")
@@ -465,6 +468,7 @@ def environment_context(node, static, records=None, require_source_environment=F
     actual compiled-product audit and symeval conditions apply in both cases.
     """
     reasons, rows = compiled_premise_audit(node), []
+    sigma_snapshot, sigma_audit, sigma_reads = None, None, []
     landing = static.nodes.get(node.instance)
     stated = (landing or {}).get("premises")
     if landing is None or "premises" not in landing or not isinstance(stated, list):
@@ -512,19 +516,42 @@ def environment_context(node, static, records=None, require_source_environment=F
             valid, reason = reader.check_design_binding(stated_fact, landing or {})
             if valid:
                 import source_sigma
-                sigma, audit = source_sigma.from_job(node.job, require_identity=True)
-                row["source_sigma"] = audit
+                # One verified snapshot belongs only to this environment call.
+                # Failed reads are also retained; later facts cannot hide them.
+                stage = source_sigma._ACTIVE_STAGE.get()
+                reused = sigma_audit is not None
+                try:
+                    if stage is not None:
+                        stage.check()
+                    if not reused:
+                        sigma_snapshot, sigma_audit = source_sigma.from_job(node.job, require_identity=True)
+                        sigma_reads.append(sigma_audit)
+                    if stage is not None:
+                        stage.check()
+                except ValueError as exc:
+                    valid, reason = False, str(exc)
+                row["source_sigma"] = {"snapshot_read_index": 0 if sigma_reads else None,
+                                       "reused_within_environment": sigma_audit is not None and reused,
+                                       "job_id": (node.job or {}).get("job_id")}
+                sigma, audit = (sigma_snapshot if valid else None), (sigma_audit or {})
                 binding = stated_fact["design_binding"]
                 edge = next((e for e in (sigma or {}).get("edges", [])
                              if e["instance"] == node.instance and e["module"] == binding["module"]), None)
                 bindings = [b for b in (edge or {}).get("bindings", [])
                             if b.get("port") == node.instance + "." + binding["port"]
                             and b.get("direction") == "in" and b.get("kind") == "constant"]
-                if len(bindings) != 1:
+                if not valid:
+                    pass
+                elif len(bindings) != 1:
                     valid, reason = False, "original input re-read has no unique constant binding: " + str(audit.get("reason"))
                 else:
                     actual_fact = dict(stated_fact, text=binding["port"] + " == " + bindings[0]["parent_expr"])
                     valid, reason = reader.check_design_binding(actual_fact, landing or {})
+                if stage is not None:
+                    try:
+                        stage.check()
+                    except ValueError as exc:
+                        valid, reason = False, str(exc)
             row["design_binding_checked"] = valid
             if not valid:
                 reasons.append("actually compiled fixed premise %s: %s" % (actual.get("label"), reason))
@@ -593,7 +620,7 @@ def environment_context(node, static, records=None, require_source_environment=F
         hops.append(row)
 
     return {"instance": node.instance, "premises": rows, "reset": reset,
-            "symeval_hops": hops,
+            "source_sigma_reads": sigma_reads, "symeval_hops": hops,
             "clock": {"clock": node.setup_clock, "clock_edge": node.setup_edge,
                       "clock_model": node.setup_model},
             "confirmed": not reasons, "reasons": reasons}
@@ -709,9 +736,32 @@ def correspondence_context(node, static, require_original=False, audit_out=None)
     return reasons
 
 
+class QualificationStopped(Exception):
+    """A checked deadline, caught at qualification boundaries, never a proof."""
+
+
+def _qualification_check():
+    import source_sigma
+    stage = source_sigma._ACTIVE_STAGE.get()
+    if stage is not None:
+        try:
+            stage.check()
+        except ValueError as exc:
+            stage.reason = str(exc)
+            raise QualificationStopped(str(exc)) from exc
+
+
 def evaluate(node, static, index, seen=None):
+    try:
+        return _evaluate(node, static, index, seen)
+    except QualificationStopped as exc:
+        return Judgement(False, reasons=[str(exc), "qualification incomplete"])
+
+
+def _evaluate(node, static, index, seen=None):
     """D2's five conditions, each named when it fails."""
-    reasons, support = [], []
+    _qualification_check()
+    reasons, support, dispositions = [], [], []
     seen = set(seen or ())
     if node.proof_id in seen:
         return Judgement(False, reasons=[
@@ -745,10 +795,21 @@ def evaluate(node, static, index, seen=None):
 
     # 3. every actually-compiled premise applies, and 5's tier
     tiers = []
-    for premise in node.premises:
+    for ordinal, premise in enumerate(node.premises):
+        _qualification_check()
         tier, refs = premise_tier(node, premise, static, index)
         tiers.append(tier)
         support += refs
+        dispositions.extend({"proof_id": ref, "premise_ordinal": ordinal,
+                             "premise": premise.get("label"),
+                             "scope": premise.get("scope"),
+                             "source_entry": premise.get("source_entry"),
+                             "route": premise.get("route"),
+                             "arrival": premise.get("arrival"),
+                             "from_instance": node.instance,
+                             "owner_instance": (index.by_proof_id[ref].instance
+                                                if ref in index.by_proof_id else None),
+                             "status": "not-evaluated"} for ref in refs)
     tier = _worst_tier(tiers) if tiers else "unconditional"
     if tier not in USABLE_TIERS:
         reasons.append("a premise leaves this proof at tier %r" % tier)
@@ -758,29 +819,45 @@ def evaluate(node, static, index, seen=None):
     # Job (review R1). Second: do the conditions it ran under HOLD at the
     # source (review lift-v2 R1) -- the source's own premises, the reset
     # contract and initial state, and every symeval relation on the route.
+    _qualification_check()
     ok, why, _ = source_context(node)
     if not ok:
         reasons += ["the source context is not established: %s" % one
                     for one in why]
+    _qualification_check()
     environment = environment_context(node, static, index.symeval)
     if not environment["confirmed"]:
         reasons += ["the source environment does not establish this proof's "
                     "conditions: %s" % one for one in environment["reasons"]]
 
-    # 5. the chain resolves
-    for ref in support:
+    _qualification_check()
+    # A counterexample/unknown is never a D2 proof. Its local audits and
+    # direct support origins above still matter; consuming the tree does not.
+    if node.outcome != "completed" or node.verdict != "proved":
+        for disposition in dispositions:
+            disposition["reason"] = "current-attempt-not-proof"
+        return Judgement(False, tier, reasons, support, dispositions)
+
+    # 5. the chain resolves. Proved parents still audit the selected owner.
+    for ref, disposition in zip(support, dispositions):
+        _qualification_check()
         target = index.by_proof_id.get(ref)
         if target is None:
+            disposition.update(status="refused", reason="unresolved")
             reasons.append("support %s does not resolve" % ref)
             continue
         if target.proof_id in seen:
+            disposition.update(status="refused", reason="cycle")
             reasons.append("support cycle through %s" % ref)
             continue
-        inner = evaluate(target, static, index, seen)
+        inner = _evaluate(target, static, index, seen)
+        disposition.update(status="eligible" if inner.ok else "refused",
+                           reason=None if inner.ok else "owner-not-usable")
         if not inner.ok:
             reasons.append("support %s is not itself usable: %s"
                            % (ref, "; ".join(inner.reasons[:1])))
-    return Judgement(not reasons, tier, reasons, support)
+    _qualification_check()
+    return Judgement(not reasons, tier, reasons, support, dispositions)
 
 
 class Index(object):
@@ -854,14 +931,16 @@ def history_difference(node, tier, static, index):
     return {"history_tier": was, "now": tier, "kind": "metadata-inconsistent"}
 
 
-def source_status(entry, arm_id, nodes, static, index):
+def source_status(entry, arm_id, nodes, static, index, progress=None):
     """D1's source status for one entry in one arm, computed from evidence."""
     landings, usable = [], []
     ordered = sorted((n for n in nodes
                       if n.entry == entry and n.arm_id == arm_id),
                      key=lambda n: n.attempt_id)
-    for node in ordered:
+    for ordinal, node in enumerate(ordered):
+        _qualification_check()
         judgement = evaluate(node, static, index)
+        _qualification_check()
         difference = history_difference(node, judgement.tier, static, index)
         if difference["kind"] == "metadata-inconsistent" and judgement.ok:
             # The same evidence read two ways. Report it; do not promote.
@@ -869,7 +948,7 @@ def source_status(entry, arm_id, nodes, static, index):
                 "this arm computes tier %r where the recorded history says "
                 "%r, and no new proof explains the difference"
                 % (difference["now"], difference["history_tier"])],
-                judgement.support)
+                judgement.support, judgement.support_qualification)
         refutation = root_context(node, static, index.symeval) if node.verdict == "refuted" and node.instance == static.design_under_study() else None
         landings.append({
             "instance": node.instance, "attempt": node.attempt_id,
@@ -878,6 +957,9 @@ def source_status(entry, arm_id, nodes, static, index):
             "result_ref": node.path, "d2": judgement.as_json(),
             "history": difference, "root_context": refutation,
         })
+        if progress is not None:
+            progress["landings"][ordinal].update(landings[-1])
+        _qualification_check()
         if judgement.ok:
             usable.append((node, judgement))
 
@@ -953,15 +1035,37 @@ def qualification_budget(value=None):
 
 
 def _budget_refusal(judgement, reason):
-    return Judgement(False, judgement.tier, list(judgement.reasons) + [reason], judgement.support)
+    return Judgement(False, judgement.tier, list(judgement.reasons) + [reason], judgement.support, judgement.support_qualification)
 
 
 def build(run, arms, static, nodes, history=None, events=None,
           symeval=None, qualification=None):
     """A fold is one continuous qualification stage; no solver is inside it."""
     budget = qualification_budget(qualification)
+    # Complete raw membership is prepared once, without qualification calls.
+    nodes = list(nodes)
     with budget.stage("fold.build") as stage:
         ledger = _build(run, arms, static, nodes, history, events, symeval)
+        try:
+            index = Index(nodes, symeval)
+            grouped = {}
+            for node in nodes:
+                grouped.setdefault((node.entry, node.arm_id), []).append(node)
+            for prop in ledger["properties"]:
+                for arm in prop["arms"]:
+                    _qualification_check()
+                    key = (prop["entry"], arm["arm_id"])
+                    source = source_status(*key, grouped.get(key, []), static,
+                                           index, progress=arm["source"])
+                    _qualification_check()
+                    arm["source"].update(source)
+            for node, row in zip(nodes, ledger["proof_nodes"]):
+                _qualification_check()
+                row["d2"] = evaluate(node, static, index).as_json()
+                _qualification_check()
+        except QualificationStopped:
+            # The existing skeleton is the fallback: no second evaluation.
+            pass
     if stage.reason:
         # Preserve raw Result rows; unfinished qualification cannot promote.
         for node in ledger["proof_nodes"]:
@@ -970,7 +1074,8 @@ def build(run, arms, static, nodes, history=None, events=None,
         for prop in ledger["properties"]:
             for arm in prop["arms"]:
                 source = arm["source"]
-                source.update(status="unknown", reason=stage.reason, tier=None,
+                source.update(status="unknown" if source["landings"] else "not-generated",
+                    reason=stage.reason, tier=None,
                     used_landing=None, representative_landing=None, extra_contracts=[])
                 for landing in source["landings"]:
                     landing["d2"]["eligible"] = False
@@ -990,10 +1095,29 @@ def qualified_root_context(node, static, records, budget):
     return report
 
 
+def _incomplete_judgement():
+    return Judgement(False, reasons=["qualification incomplete"]).as_json()
+
+
+def _raw_source(nodes):
+    return {"status": "unknown" if nodes else "not-generated",
+            "reason": "qualification incomplete", "tier": None,
+            "used_landing": None, "representative_landing": None,
+            "extra_contracts": [], "landings": [{
+                "instance": n.instance, "attempt": n.attempt_id,
+                "job_id": n.job_id, "outcome": n.outcome,
+                "verdict": n.verdict, "method": n.method,
+                "result_ref": n.path, "d2": _incomplete_judgement(),
+                "history": {"kind": "not-evaluated"}, "root_context": None}
+                for n in sorted(nodes, key=lambda n: n.attempt_id)]}
+
+
 def _build(run, arms, static, nodes, history=None, events=None,
            symeval=None):
     """One consflow-lift/1 document."""
-    index = Index(nodes, symeval)
+    grouped = {}
+    for node in nodes:
+        grouped.setdefault((node.entry, node.arm_id), []).append(node)
     events = events or {}
     entries = sorted({n.entry for n in nodes if n.entry})
     properties = []
@@ -1005,8 +1129,7 @@ def _build(run, arms, static, nodes, history=None, events=None,
             # cannot be taken apart again (review R3).
             per = (events.get(entry) or {}).get(arm["arm_id"]) or {}
             rows.append({"arm_id": arm["arm_id"],
-                         "source": source_status(entry, arm["arm_id"], nodes,
-                                                 static, index),
+                         "source": _raw_source(grouped.get((entry, arm["arm_id"]), [])),
                          "events": {name: per.get(name) for name in EVENTS}})
         properties.append({"entry": entry, "origin": {"kind": "authored"},
                            "arms": rows})
@@ -1027,7 +1150,7 @@ def _build(run, arms, static, nodes, history=None, events=None,
             "proof_id": n.proof_id, "arm_id": n.arm_id,
             "attempt_ref": n.attempt_id, "source": n.entry,
             "instance": n.instance,
-            "d2": evaluate(n, static, index).as_json(),
+            "d2": _incomplete_judgement(),
         } for n in nodes],
         "guarantee_records": [],
         # A FOLD IS THE SAME DOCUMENT AS A RUN. It has no work items of its
@@ -3332,6 +3455,16 @@ def replay_chain(node, static, source, index_nodes, cap=None, qualification=None
 
 
 def root_context(node, static, records=None):
+    try:
+        _qualification_check()
+        report = _root_context(node, static, records)
+        _qualification_check()
+        return report
+    except QualificationStopped as exc:
+        return {"confirmed": False, "reasons": [str(exc), "qualification incomplete"]}
+
+
+def _root_context(node, static, records=None):
     """Is the counterexample at the root one about the ORIGINAL source?
 
     D4 promotes a source to `refuted' only when the chain reached the root
@@ -3340,15 +3473,18 @@ def root_context(node, static, records=None):
     check, plus this attempt's own internal consistency.
     """
     report = environment_context(node, static, records, require_source_environment=True)
+    _qualification_check()
     candidate, candidate_reason = audited_refutation(node)
     if not candidate:
         report["reasons"].append(candidate_reason)
     if node.instance != static.design_under_study():
         report["reasons"].append("attempt is not at the source root")
+    _qualification_check()
     report["original_source_sigma"] = {}
     report["reasons"] += correspondence_context(node, static, require_original=True,
                                                  audit_out=report["original_source_sigma"])
     report["confirmed"] = not report["reasons"]
+    _qualification_check()
     ok, why, _ = source_context(node)
     if not ok:
         report["reasons"] = list(report["reasons"]) + why
