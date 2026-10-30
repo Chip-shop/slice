@@ -1,0 +1,18 @@
+{
+  "scope": "Copied real Tiny source/Product and exact tpu/unified_buffer specialized module bodies; tests use controlled sigma/read/identity mutations, no native or hardware proof",
+  "originals": {
+    "/home/magna/Projects/research/veval/benchmark/tiny-tpu/spec/tpu_spec.sv": "1b52fadd6bab7606544ed24807893672d7744ff783e2ae6caae3d04e408c55b5",
+    "/home/magna/Projects/research/veval/benchmark/tiny-tpu/netlist/design.v": "cbbf2efa1745f056e5c3a77c817ca7c14f29ef6af46466d14a45477272708ac1",
+    "/home/magna/Projects/research/veval/docs/report/evidence/evaluation-isca/release-isca-eval-20261003-v1/nine-fresh-points-v3/tiny-tpu/full/result/products/tpu_spec.sv": "54efc8fe16c79d00cc62903f049e8c70de2bc1ebe540eef70aa44e62c81780e4"
+  },
+  "module_fragments": {
+    "tpu": {
+      "start": 128777,
+      "end": 133808
+    },
+    "unified_buffer$tpu.ub_inst": {
+      "start": 133809,
+      "end": 553942
+    }
+  }
+}

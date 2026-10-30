@@ -730,7 +730,11 @@ def correspondence_context(node, static, require_original=False, audit_out=None)
             if sigma is None:
                 ok, why = False, audit.get("reason", "original source sigma could not be read")
             else:
-                ok, why = local_contracts.legacy_root_target(source, head["boundary"], node.instance, row, design, sigma)
+                hierarchical_audit = {}
+                ok, why = local_contracts.legacy_root_target(source, head["boundary"], node.instance, row, design, sigma,
+                                                            job=node.job, audit_out=hierarchical_audit)
+                if audit_out is not None and hierarchical_audit:
+                    audit_out["hierarchical_correspondence"] = hierarchical_audit
             if not ok:
                 reasons.append(why)
     return reasons
