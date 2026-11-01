@@ -45,6 +45,13 @@ SbyProduct::SbyProduct(const fs::path &p) : path(p) {
             if (std::regex_search(line,std::regex(R"(\bsigned\b)"))) signedPorts.insert(m[4]);
         }
     }
+    const std::regex tieRe(R"(^\s*wire\s+(?:signed\s+)?(?:\[(\d+):(\d+)\]\s*)?(\w+)\s*=\s*([^;]+);)");
+    {
+        std::istringstream body(content.substr(end)); std::string line;
+        while (std::getline(body,line) && line.find(" u_dut(") == line.npos)
+            if (std::regex_search(line,m,tieRe))
+                tiedWires[m[3]] = m[1].matched ? std::abs(std::stoi(m[1])-std::stoi(m[2]))+1 : 1;
+    }
     size_t first = std::string::npos;
     for (std::sregex_iterator i(content.begin(),content.end(),propertyRe), e; i != e; ++i) {
         const auto &match = *i;
@@ -58,6 +65,10 @@ SbyProduct::SbyProduct(const fs::path &p) : path(p) {
         auto at = line.find("premise:");
         if (at != line.npos) append(premises,str(trim(line.substr(at+8))));
         if (line.rfind("// observation:",0)==0) append(observations,parse(line.substr(15)));
+        if (line.rfind("// sampling:",0)==0) {
+            if (!sampling.is_null()) throw Unsupported("product states two sampling records");
+            sampling = parse(line.substr(12));
+        }
     }
     if (first == std::string::npos) first = content.rfind("endmodule");
     if (first == std::string::npos) throw Unsupported("no endmodule");
@@ -169,6 +180,7 @@ struct Encoder {
             return std::abs(std::stoi(m[2])-std::stoi(m[3]))+1;
         if(std::regex_match(s,m,std::regex(R"(^(\w+)\s*\[\s*\d+\s*\]$)")) && product.ports.count(m[1])) return 1;
         auto found=product.ports.find(s);if(found!=product.ports.end()) return found->second;
+        found=product.tiedWires.find(s);if(found!=product.tiedWires.end()) return found->second;
         throw Unsupported("cannot size $past argument "+s);
     }
     std::string pastReg(const std::string &s,unsigned k) {
@@ -288,6 +300,15 @@ J buildWrapper(const SbyProduct &p,const std::set<std::string> &targets,const Na
         clock=sampled;
     }
     if(clock.empty())throw Unsupported("no sampled property selected");
+    // With every clock event kept, the product must sample on the port the
+    // source clock reaches by whole bindings, with the design's ties in its
+    // own connections; a name-inferred or virtual clock is a different event.
+    if(multiclock) {
+        if(p.sampling.is_null())throw Unsupported("multiclock needs a clock-event product (veval transport --multiclock)");
+        if(text(p.sampling["schema"])!="veval-sampling/1"||text(p.sampling["basis"])!="whole-binding"||text(p.sampling["port"])!=clock)
+            throw Unsupported("multiclock: sampling port `"+clock+"' is not connected to the source clock `"+text(p.sampling["source"])+
+                              "' by whole bindings ("+text(p.sampling["basis"])+")");
+    }
     Encoder enc{p,multiclock,clock};std::vector<std::string> statements;J reset,derived=list(),kept=list(),dropped=list(),live=list();
     std::vector<std::pair<std::string,std::string>> witnesses;
     bool needsReset=false;std::string resetPredicate;
@@ -333,6 +354,7 @@ J buildWrapper(const SbyProduct &p,const std::set<std::string> &targets,const Na
         statements.push_back("  // "+label+" (derived premise)\n  always @* assume ("+expr+");");
     }
     std::set<std::string> names{"veval_started"};for(const auto &port:p.ports)names.insert(port.first);
+    for(const auto &wire:p.tiedWires)names.insert(wire.first);
     for(const auto &block:items(p.blocks)) {
         auto label=text(block["label"]),kind=text(block["kind"]),body=text(block["body"]);
         if(kind=="assert"&&!targets.count(label))continue;

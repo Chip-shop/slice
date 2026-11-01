@@ -235,7 +235,11 @@ static std::string spellObservations(std::string body, const std::map<std::strin
 }
 struct RootNames {
     std::string boundary, instance, otherBoundary, otherInstance;
+    // Boundary nets read as the root port they drive (see rootPortNets),
+    // after boundaryPairing; every other name keeps the scope mapping.
+    std::map<irep_idt, irep_idt> renamed = {};
     irep_idt map(const irep_idt &id) const {
+        if (auto found = renamed.find(id); found != renamed.end()) return found->second;
         const auto name = id2string(id);
         for (const auto &pair : {std::make_pair(instance, otherInstance),
                                 std::make_pair(boundary, otherBoundary)}) {
@@ -279,8 +283,57 @@ static exprt wireValue(exprt e) {
     if (e.id() == ID_symbol && oneBit(e.type())) return symbol_exprt{e.get(ID_identifier), bool_typet{}};
     return e;
 }
+static bool boundaryNet(const exprt &e, const std::string &top) {
+    if (e.id() != ID_symbol) return false;
+    const auto name = id2string(e.get(ID_identifier)), prefix = "Verilog::$root." + top + ".";
+    return name.rfind(prefix, 0) == 0 && name.find('.', prefix.size()) == name.npos;
+}
+// The boundary nets the two roots' connections pair up: a root port bound to
+// net `a' in the source and to net `b' in the compiled wrapper pairs a with b.
+// Each source net must pair with one wrapper net and no wrapper net with two
+// source nets, or two different signals would be read as one; a platform tie
+// (`.core_clk(clk), .csb_clk(clk)') holds only if the wrapper drives both
+// ports from one net as well. Checked before any property is compared.
+static void boundaryPairing(const std::map<std::string, exprt> &source, const std::map<std::string, exprt> &target,
+                            const std::string &sourceTop, const std::string &targetTop) {
+    std::map<irep_idt, irep_idt> forward, backward;
+    for (const auto &[port, value] : target) {
+        auto found = source.find(port);
+        if (found == source.end() || !boundaryNet(found->second, sourceTop) || !boundaryNet(value, targetTop)) continue;
+        const auto a = found->second.get(ID_identifier), b = value.get(ID_identifier);
+        need(forward.emplace(a, b).first->second == b && backward.emplace(b, a).first->second == a,
+             "root port connections do not pair the boundary nets one to one at " + port);
+    }
+}
+// Is this boundary net nothing but the root port's own value? An input port
+// may read only a free input of the top module; an output port drives the
+// net, which must not also be a top input. A wire the boundary drives itself
+// (`wire mode = 1'b0;') is neither: renaming it to the port would drop that
+// driver, so such a connection is compared as written.
+static bool rootNet(const symbol_tablet &table, const irep_idt &net, const std::string &instance,
+                    const std::string &port) {
+    const auto *symbol = table.lookup(net), *root = table.lookup("Verilog::$root." + instance + "." + port);
+    if (!symbol || !root) return false;
+    return root->is_input ? symbol->is_input : !symbol->is_input;
+}
+// A boundary net that is only its root ports' value is the net of those
+// ports; it is read as the first of them, `instance.P', so that `clk' in the
+// source and the wrapper's `dla_core_clk' -- or a property's `u_dut.P' and the
+// product's bare `P' -- name the same root net. After boundaryPairing both
+// sides choose the same port for each paired net.
+static std::map<irep_idt, irep_idt> rootPortNets(const std::map<std::string, exprt> &ports, const symbol_tablet &table,
+                                                 const std::string &top, const std::string &instance) {
+    std::map<irep_idt, irep_idt> nets;
+    for (const auto &[port, value] : ports)
+        if (boundaryNet(value, top) && rootNet(table, value.get(ID_identifier), instance, port))
+            nets.emplace(value.get(ID_identifier), "Verilog::$root." + instance + "." + port);
+    return nets;
+}
+// Declared root ports with no external binding: in the elaborated model
+// such an input is unconstrained, as a fresh wrapper input is.
 static std::map<std::string, exprt> externalPorts(const transition_systemt &system,
-                                                const transport::InstanceEdge &edge) {
+                                                const transport::InstanceEdge &edge,
+                                                std::set<std::string> *unconnected = nullptr) {
     const auto prefix = "Verilog::$root." + edge.instance + ".";
     const auto &inst = system.symbol_table.lookup_ref("Verilog::$root." + edge.instance);
     const auto &module = system.symbol_table.lookup_ref(inst.value.get(ID_module));
@@ -317,7 +370,9 @@ static std::map<std::string, exprt> externalPorts(const transition_systemt &syst
     };
     visit(system.trans_expr.invar());
     std::string missing;
-    for (const auto &name : declared) if (!result.count(name)) missing += " " + name;
+    for (const auto &name : declared) if (!result.count(name)) {
+        if (unconnected) unconnected->insert(name); else missing += " " + name;
+    }
     need(missing.empty(), "unconnected/unsupported external root ports in " + edge.instance + ":" + missing);
     return result;
 }
@@ -389,17 +444,47 @@ static int run(int argc, char **argv) {
     // Names are changed only between these two concrete wrapper/root scopes.
     // Module identity, parameters, types and every external port are checked
     // before any property can use the renaming.
-    const RootNames forward{input.top, aRoot->instance, targetTop, bRoot->instance};
-    const RootNames backward{targetTop, bRoot->instance, input.top, aRoot->instance};
-    auto sourcePorts = externalPorts(src, *aRoot), targetPorts = externalPorts(dst, *bRoot);
+    RootNames forward{input.top, aRoot->instance, targetTop, bRoot->instance};
+    RootNames backward{targetTop, bRoot->instance, input.top, aRoot->instance};
+    // The product's own sentences, with its boundary nets read as root ports.
+    RootNames local{targetTop, bRoot->instance, targetTop, bRoot->instance};
+    std::set<std::string> open, targetOpen;
+    auto sourcePorts = externalPorts(src, *aRoot, &open), targetPorts = externalPorts(dst, *bRoot, &targetOpen);
+    // Unconnected on both sides: free in both models, nothing to pair.
+    for (const auto &name : targetOpen) {
+        need(open.count(name), "root port " + name + " is unconnected in the product but connected in the source");
+        std::cerr << "Root port " << name << " is unconnected in both source and product\n";
+        open.erase(name);
+    }
+    // A port the source leaves unconnected is free there. The product may
+    // bind it only to a wrapper net of its own that is equally free: an
+    // input of the wrapper for an input port, serving no other root port. A
+    // wrapper wire tied to a value (`wire test_mode = 1'b0;') is not.
+    std::map<irep_idt, size_t> uses;
+    for (const auto &binding : targetPorts) if (binding.second.id() == ID_symbol) ++uses[binding.second.get(ID_identifier)];
+    for (const auto &name : open) {
+        const auto found = targetPorts.find(name);
+        need(found != targetPorts.end() && boundaryNet(found->second, targetTop) &&
+                 uses[found->second.get(ID_identifier)] == 1 &&
+                 rootNet(dst.symbol_table, found->second.get(ID_identifier), bRoot->instance, name),
+             "root port " + name + " is unconnected in the source but not the product's own free net");
+        std::cerr << "Source leaves root port " << name << " unconnected; checked as the product's own net\n";
+    }
+    boundaryPairing(sourcePorts, targetPorts, input.top, targetTop);
+    for (const auto &[net, port] : rootPortNets(sourcePorts, src.symbol_table, input.top, aRoot->instance))
+        forward.renamed.emplace(net, forward.map(port));
+    for (const auto &[net, port] : rootPortNets(targetPorts, dst.symbol_table, targetTop, bRoot->instance)) {
+        backward.renamed.emplace(net, backward.map(port)); local.renamed.emplace(net, port);
+    }
     for (const auto &binding : targetPorts) {
+        if (open.count(binding.first)) continue;  // checked above
         auto found = sourcePorts.find(binding.first);
-        need(found != sourcePorts.end() && forward.apply(found->second) == binding.second,
+        need(found != sourcePorts.end() && forward.apply(found->second) == local.apply(binding.second),
              "root port connection differs: " + binding.first + "\nsource: " +
                  (found == sourcePorts.end() ? "missing" : found->second.pretty()) +
                  "\ntarget: " + binding.second.pretty());
     }
-    need(sourcePorts.size() == targetPorts.size(), "root port set differs");
+    need(sourcePorts.size() + open.size() == targetPorts.size(), "root port set differs");
     namespacet srcNS(src.symbol_table), dstNS(dst.symbol_table);
     Database db(args["--out"], true);
     db.exec("CREATE TABLE root_readback(entry TEXT,label TEXT,checked INTEGER,reason TEXT,"
@@ -416,7 +501,7 @@ static int run(int argc, char **argv) {
             need(a != sourceProps.end() && b != targetProps.end(), "exact property identifier absent");
             checkSymbols(a->second, src.symbol_table, dst.symbol_table, forward);
             checkSymbols(b->second, dst.symbol_table, src.symbol_table, backward);
-            auto left = forward.apply(normalized(a->second, srcNS)), right = normalized(b->second, dstNS);
+            auto left = forward.apply(normalized(a->second, srcNS)), right = local.apply(normalized(b->second, dstNS));
             aText = left.pretty(); bText = right.pretty();
             need(left == right, "normalized typed source and product differ");
             checked = true;

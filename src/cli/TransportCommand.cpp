@@ -112,9 +112,9 @@ int runTransport(const Invocation& invocation) {
         return veval::frontend::ElaboratedDesign::elaborate(invocation.options);
     });
     auto set = generation::timed("frontend.monitors", [&] {
-        return veval::automaton::filter(
+        return veval::automaton::selectAssertions(veval::automaton::filter(
             veval::automaton::monitors(design.transitionSystem(), design.messageHandler()),
-            invocation.propertyFilters);
+            invocation.propertyFilters), invocation.assertionLabels);
     });
     reportRefusals(set);
     // Ruling 8: before a single edge is walked, so a mislabelled entry costs

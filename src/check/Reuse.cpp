@@ -69,7 +69,7 @@ void Reuse::importDecision(const fs::path &path) {
         db.exec("INSERT INTO reuse_state(pair_id,stage,plain_job_id,decision,build_wall_s) VALUES(?,?,?,?,?)",
             {str(pair), str(items(decision["records"]).empty() ? "no-guarantees" : "record-written"), str(plain), str(canonical(decision)), decision["build_wall_s"]});
         if (!items(decision["records"]).empty()) db.exec("UPDATE problems SET pair_id=?,status=? WHERE job_id=?",
-            {str(pair), str(text(journal.value["configuration"]["reuse"]) == "on" ? "deferred" : "pending"), str(plain)});
+            {str(pair), str(text(journal.value["effective"]["reuse"]) == "on" ? "deferred" : "pending"), str(plain)});
         db.commit();
     } catch (...) { db.rollback(); throw; }
 }
@@ -202,7 +202,7 @@ J Reuse::finish(const J &decision) {
             "--out", (directory / "products").string(), "--log", (p.out / "transport/log").string(),
             "--jobs", (directory / "jobs").string(), "--engine", "sby", "--method", input.method,
             "--solver", input.solver.empty() ? "none" : input.solver, "--no-memory-limit", "--instance", text(decision["instance"]),
-            "--ladder", canonical(list({list({str("check"), str(input.mode), num(input.depth), J()})})), "--binary", binary.string()};
+            "--ladder", canonical(ladderJson(input)), "--binary", binary.string()};
         for (const auto &file : strings(inventory["design"])) command.insert(command.end(), {"--design", file});
         completed(p.run("reuse-jobs", command));
         J selected;

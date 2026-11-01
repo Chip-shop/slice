@@ -38,7 +38,14 @@ def main():
     split = corpus.index('module discharge_unit(')
     design, spec = out/'design.sv', out/'spec.sv'
     design.write_text(corpus[:split])
-    spec.write_text('// Source: test/tools/discharge_unit.sv; unchanged source wrapper.\n'+corpus[split:])
+    # One controlled negative is added to the wrapper: a negedge assertion,
+    # which the frontend refuses before transport. It must stay in the
+    # propagation table with that reason; it changes no other Job.
+    wrapper = corpus[split:]
+    end = wrapper.rindex('endmodule')
+    wrapper = (wrapper[:end] + '    // CONTROLLED NEGATIVE (test only): refused negedge sampling.\n'
+               '    p_negedge_control: assert property (@(negedge clk) gnt_o |-> gnt_o);\n' + wrapper[end:])
+    spec.write_text('// Source: test/tools/discharge_unit.sv; wrapper unchanged but for one marked negative.\n'+wrapper)
     invoke('prepare', '--spec', spec,
            '--top', 'discharge_unit', '--design', design,
            '--timeout', '20', '--memory', '4')
@@ -47,13 +54,31 @@ def main():
         return db.execute(query).fetchall()
     inventory = rows('SELECT arm,entry,instance,job_id FROM runtime_queue ORDER BY arm,entry,instance')
     assert inventory and {r[0] for r in inventory} == {'local','ablation','all-depth','direct'}
+    # Deepest and All depth stay below the design-under-study root, All depth
+    # keeps every (source, instance), Deepest one deepest landing per source.
+    top = 'discharge_unit.u_dut'
+    landings = lambda name: {(e, i) for a, e, i, _ in inventory if a == name}
+    assert all(i != top for e, i in landings('local') | landings('all-depth')), inventory
+    assert all(i == top for e, i in landings('direct')), inventory
+    assert landings('local') <= landings('all-depth'), inventory
+    # A symeval-derived entry is its source property lowered at u_drv.
+    lowering = sqlite3.connect(run/'full/log/consflow.sqlite')
+    original = dict(lowering.execute("SELECT DISTINCT derived_entry,source_property FROM symeval_records WHERE derived_entry!=''"))
+    source = lambda e: original.get(e, e)
+    assert len({source(e) for e, _ in landings('local')}) == len(landings('local')), inventory
+    for e, i in landings('local'):
+        assert all(i.count('.') >= j.count('.') for f, j in landings('all-depth') if source(f) == source(e)), (e, i)
+    protocol = (run/'protocol.sh').read_text()
+    assert 'placement="single-path"' in protocol and 'method="smtbmc"' in protocol, protocol
     invoke('prepare')
     assert inventory == rows('SELECT arm,entry,instance,job_id FROM runtime_queue ORDER BY arm,entry,instance')
     invoke('pause')
     invoke('run', '--arm', 'local')
     assert rows("SELECT count(*) FROM runtime_queue WHERE status='complete'")[0][0] == 0
     invoke('resume', '--arm', 'local')
-    answers = dict(rows("SELECT entry,verdict FROM runtime_queue WHERE arm='local'"))
+    # Known answers at u_drv (test/tools/discharge_unit.sv), now reached by
+    # each source's derived lowering rather than by a Top fallback.
+    answers = {source(e): v for e, v in rows("SELECT entry,verdict FROM runtime_queue WHERE arm='local'")}
     assert answers['discharge_unit.p_gnt_needs_req'] == 'proved', answers
     assert answers['discharge_unit.p_gnt_holds'] == 'refuted', answers
     attempts = rows('SELECT attempt_id FROM attempts ORDER BY attempt_id')
@@ -81,6 +106,25 @@ def main():
     assert all(not path.name.endswith('.work') for path in (run/'verification/attempts').rglob('*'))
     assert not list((run/'verification/attempts').rglob('*.vcd'))
     invoke('report')
+    # Tables come from this run's databases alone and count each source once
+    # per method, over the fixed cohort of sources with a below-top landing.
+    invoke('tables')
+    import csv
+    table = lambda name: list(csv.DictReader((run/'tables'/name).open()))
+    cohort = {source(e) for e, _ in landings('all-depth')}
+    by_method = {}
+    for row in table('sources.csv'):
+        by_method.setdefault(row['method'], set()).add(row['source'])
+    assert by_method == {m: cohort for m in ('Deepest', 'All depth', 'Top')}, by_method
+    summary = {row['method']: row for row in table('summary.csv')}
+    assert all(int(summary[m]['sources']) == len(cohort) for m in summary), summary
+    assert len(table('all-depth-landings.csv')) == len(landings('all-depth')), table('all-depth-landings.csv')
+    propagation = {row['source']: row for row in table('propagation.csv')}
+    assert {s for s, row in propagation.items() if row['below_top_landings'] != '0'} == cohort, propagation
+    assert all(row['not_lowered'] for s, row in propagation.items() if s not in cohort), propagation
+    refused = propagation['discharge_unit.p_negedge_control']
+    assert refused['below_top_landings'] == '0' and refused['top_landing'] == '0', refused
+    assert refused['not_lowered'].startswith('refused before transport: ') and 'posedge' in refused['not_lowered'], refused
     print('Native batch: prepare/resume, four arms, nonempty-Am pairing, pause, crash adoption, qualification and replay passed')
     print('Actual attempts:', rows('SELECT arm,count(*) FROM attempts GROUP BY arm'))
 

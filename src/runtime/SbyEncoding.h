@@ -11,8 +11,14 @@ struct SbyProduct {
     fs::path path;
     std::string instance, module, prelude;
     std::map<std::string, unsigned> ports;
+    // Inputs a clock-event product ties to the design's own value: wrapper
+    // wires (`wire test_mode = 1'b0;') that its sentences may name.
+    std::map<std::string, unsigned> tiedWires;
     std::set<std::string> signedPorts;
     J blocks = list(), premises = list(), observations = list();
+    // The `// sampling:' record of a clock-event product (veval transport
+    // --multiclock): source net, sampling port, basis and the tied inputs.
+    J sampling;
     explicit SbyProduct(const fs::path &);
 };
 // Read one explicit rising-edge sampling event and validate its declared width.

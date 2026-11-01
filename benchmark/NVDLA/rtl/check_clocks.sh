@@ -33,6 +33,7 @@ for case_name in tied_low sampled_enable wrong_output; do
 // vmod/vlibs/CKLNQD12PO4.v; qd exposed through QD, behavior unchanged.
 // qd captures E at negedge CP; Q = CP & qd.
 // instance: clock_spec.u_dut
+// sampling: {"schema":"veval-sampling/1","source":"clock_spec.clk","port":"clk","basis":"whole-binding","tied":{}}
 module clock_spec(
   input wire clk,
   input wire e,
@@ -72,6 +73,7 @@ for case_name in async_reset bad_pipeline; do
 // SHAPE PROVENANCE: same pinned NVIDIA tree, vmod/vlibs/p_SSYNC2DO_C_PP.v.
 // The exact vendor two-stage asynchronous-clear synchronizer is the DUT.
 // instance: sync_spec.u_dut
+// sampling: {"schema":"veval-sampling/1","source":"sync_spec.clk","port":"clk","basis":"whole-binding","tied":{}}
 module sync_spec(
   input wire clk,
   input wire rstn,

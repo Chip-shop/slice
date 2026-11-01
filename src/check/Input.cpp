@@ -65,11 +65,40 @@ Input prepareTask(Process &process, const fs::path &source, const std::string &s
                     section.rfind("file ", 0) == 0, "unsupported SBY section: " + section);
         } else sections[section].push_back(line);
     }
+    // SBY has already applied task/tag prefixes; a later line overrides an
+    // earlier one, as SBY's own options do.
+    const std::map<std::string, std::set<std::string>> choices{
+        {"multiclock", {"on", "off"}},
+        {"veval_strategy", {"auto", "deepest", "all-depth", "top"}},
+        {"veval_placement", {"single-path", "split"}},
+        {"veval_reuse", {"on", "off", "compare"}}};
     for (const auto &row : sections["options"]) {
         auto fields = split(row); if (fields.empty()) continue;
-        require(fields.size() == 2, "unsupported SBY option: " + row);
         const auto key = fields[0];
-        require(std::set<std::string>{"mode", "depth", "timeout"}.count(key), "unsupported SBY option: " + key);
+        if (key.rfind("consflow", 0) == 0) {
+            const auto renamed = "veval" + key.substr(8);
+            if (choices.count(renamed) || renamed == "veval_ladder")
+                throw std::runtime_error(key + " is spelled " + renamed + " in a veval check task");
+            throw std::runtime_error(key + " belongs to the fast_refute task driver; veval check selects landings itself");
+        }
+        if (key.rfind("veval_", 0) == 0) require(choices.count(key) || key == "veval_ladder", "unknown veval option: " + key);
+        else require(std::set<std::string>{"mode", "depth", "timeout", "multiclock"}.count(key), "unsupported SBY option: " + key);
+        if (key == "veval_ladder") {
+            require(fields.size() >= 2, "veval_ladder needs at least one depth");
+            input.ladder.clear();
+            for (size_t i = 1; i < fields.size(); ++i) {
+                size_t n = 0; unsigned long depth = 0;
+                try { depth = std::stoul(fields[i], &n); } catch (const std::exception &) { n = 0; }
+                require(n == fields[i].size() && depth >= 1 && depth <= 1000000, "invalid veval_ladder depth: " + fields[i]);
+                require(input.ladder.empty() || depth > input.ladder.back(), "veval_ladder depths must increase: " + row);
+                input.ladder.push_back(depth);
+            }
+            std::string value;
+            for (size_t i = 1; i < fields.size(); ++i) value += (i > 1 ? " " : "") + fields[i];
+            put(input.options, key, str(value)); continue;
+        }
+        require(fields.size() == 2, "unsupported SBY option: " + row);
+        if (choices.count(key)) require(choices.at(key).count(fields[1]), "invalid " + key + ": " + fields[1]);
         put(input.options, key, str(fields[1]));
     }
     input.mode = text(input.options["mode"]);
@@ -79,6 +108,14 @@ Input prepareTask(Process &process, const fs::path &source, const std::string &s
         auto depth = std::stoul(value, &n);
         require(n == value.size() && depth >= 1 && depth <= 1000000, "invalid depth"); input.depth = depth;
     }
+    // The ladder's last rung is the task's depth: a stated depth must agree,
+    // so that the ladder and `depth' never describe two different checks.
+    if (!input.ladder.empty()) {
+        require(!truth(input.options["depth"]) || input.depth == input.ladder.back(),
+                "depth " + text(input.options["depth"]) + " differs from the last veval_ladder depth");
+        input.depth = input.ladder.back();
+    }
+    input.multiclock = text(input.options["multiclock"]) == "on";
     if (truth(input.options["timeout"])) {
         auto value = text(input.options["timeout"]); size_t n = 0; input.timeout = std::stod(value, &n);
         require(n == value.size() && std::isfinite(input.timeout) && input.timeout > 0, "invalid timeout");
@@ -91,9 +128,12 @@ Input prepareTask(Process &process, const fs::path &source, const std::string &s
     require(engine.size() == 2, "unsupported SBY engine arguments");
     if (engine[0] == "smtbmc") {
         require(std::set<std::string>{"z3", "boolector", "cvc5", "yices"}.count(engine[1]), "unsupported SMT solver");
-        input.method = "smtbmc"; input.solver = engine[1];
+        // SBY's multiclock keeps every clock event (clk2fflogic); the native
+        // runtime names that encoding smtbmc-multiclock.
+        input.method = input.multiclock ? "smtbmc-multiclock" : "smtbmc"; input.solver = engine[1];
     } else {
         require(engine[0] == "abc" && engine[1] == "pdr" && input.mode == "prove", "unsupported engine/mode combination");
+        require(!input.multiclock, "multiclock on is supported with smtbmc engines only");
         input.method = "abc pdr";
     }
     command = sbyCommand(); command.insert(command.end(), {"--dumpfiles", source.string()});
@@ -127,7 +167,11 @@ Input prepareTask(Process &process, const fs::path &source, const std::string &s
     }
     save(process.out / "task/input-identities.json", identities);
     // SBY owns file aliases, environment expansion and embedded file bodies.
-    command = sbyCommand(); command.insert(command.end(), {"--setup", "-d", (process.out / "task/sby").string(), source.string()});
+    // It stages from a copy without the veval_* keys, which are not SBY
+    // options; [files] paths resolve against the working directory, as before.
+    const auto staging = process.out / "task/sby-input.sby";
+    writeText(staging, withoutVevalOptions(readText(source)));
+    command = sbyCommand(); command.insert(command.end(), {"--setup", "-d", (process.out / "task/sby").string(), staging.string()});
     if (!input.task.empty()) command.push_back(input.task);
     checked(process, "sby-setup", command, cwd);
     auto staged = fs::canonical(process.out / "task/sby/src");
@@ -197,14 +241,72 @@ void verifyTask(Process &process, const Input &input, const std::string &request
     }
 }
 J describeInput(const Input &i) {
+    J ladder = list(); for (const auto depth : i.ladder) append(ladder, num(depth));
     return object({{"source", str(i.source.string())}, {"task", str(i.task)}, {"mode", str(i.mode)},
         {"method", str(i.method)}, {"solver", str(i.solver)}, {"top", str(i.top)},
-        {"depth", num(i.depth)}, {"timeout", num(i.timeout)}, {"units", i.units}, {"options", i.options}});
+        {"depth", num(i.depth)}, {"timeout", num(i.timeout)}, {"multiclock", boolean(i.multiclock)},
+        {"ladder", ladder}, {"units", i.units}, {"options", i.options}});
 }
 Input restoreInput(const J &j, const fs::path &out) {
     Input i; i.source = text(j["source"]); i.out = out; i.task = text(j["task"]);
     i.mode = text(j["mode"]); i.method = text(j["method"]); i.solver = text(j["solver"]);
     i.top = text(j["top"]); i.depth = numeric(j["depth"]); i.timeout = numeric(j["timeout"]);
+    i.multiclock = j["multiclock"].is_true();
+    for (const auto &depth : items(j["ladder"])) i.ladder.push_back(numeric(depth));
     i.units = j["units"]; i.options = j["options"]; return i;
+}
+J ladderJson(const Input &i) {
+    // The single-depth rung keeps its historical name, so default Jobs (and
+    // their content-derived identities) are unchanged.
+    if (i.ladder.empty()) return list({list({str("check"), str(i.mode), num(i.depth), J()})});
+    J ladder = list();
+    for (const auto depth : i.ladder)
+        append(ladder, list({str(i.mode + "_d" + std::to_string(depth)), str(i.mode), num(depth), J()}));
+    return ladder;
+}
+J effectiveConfiguration(const Input &input, const J &configuration) {
+    J effective = object(), from = object();
+    auto pick = [&](const std::string &name, const std::string &fallback) {
+        const auto cli = text(configuration[name]), sby = text(input.options["veval_" + name]);
+        const auto origin = !cli.empty() ? "cli" : !sby.empty() ? "sby" : "default";
+        const auto value = !cli.empty() ? cli : !sby.empty() ? sby : fallback;
+        put(effective, name, str(value)); put(from, name, str(origin));
+        return value;
+    };
+    const auto strategy = pick("strategy", "auto");
+    pick("placement", "single-path");
+    // Experiment strategies check a fixed landing set in an unchanged
+    // environment, so a proved guarantee is never added to another Job.
+    const bool experiment = strategy != "auto";
+    const auto reuse = pick("reuse", experiment ? "off" : "on");
+    require(!experiment || reuse == "off", "strategy " + strategy + " runs without proof reuse; reuse " + reuse +
+            " (from " + text(from["reuse"]) + ") conflicts with it");
+    put(effective, "mode", str(input.mode)); put(from, "mode", str("sby"));
+    put(effective, "method", str(input.method));
+    put(effective, "solver", input.solver.empty() ? J() : str(input.solver));
+    put(from, "engine", str("sby"));
+    put(effective, "multiclock", boolean(input.multiclock));
+    put(from, "multiclock", str(truth(input.options["multiclock"]) ? "sby" : "default"));
+    put(effective, "depth", num(input.depth));
+    put(from, "depth", str(truth(input.options["depth"]) || !input.ladder.empty() ? "sby" : "default"));
+    put(effective, "ladder", ladderJson(input));
+    put(from, "ladder", str(input.ladder.empty() ? "depth" : "sby"));
+    put(effective, "sources", from);
+    return effective;
+}
+std::string withoutVevalOptions(const std::string &text) {
+    std::istringstream in(text); std::string line, section, out;
+    while (std::getline(in, line)) {
+        const auto value = trim(line);
+        if (!value.empty() && value.front() == '[' && value.back() == ']') section = trim(value.substr(1, value.size() - 2));
+        else if (section == "options") {
+            // A task/tag prefix ends at the first colon (`task: key value').
+            auto option = value; const auto colon = option.find(':');
+            if (colon != option.npos) option = trim(option.substr(colon + 1));
+            if (option.rfind("veval_", 0) == 0) continue;
+        }
+        out += line + "\n";
+    }
+    return out;
 }
 }

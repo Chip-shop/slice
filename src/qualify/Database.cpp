@@ -17,6 +17,10 @@ void Database::checkSchema() {
          "command_ref TEXT, first_result_s REAL)");
     exec("CREATE INDEX IF NOT EXISTS check_problems_by_source ON problems(source_entry,instance)");
     std::set<std::string> columns;
+    for (const auto &row : rows("PRAGMA table_info(check_runs)")) columns.insert(text(row["name"]));
+    // Strategy, placement, reuse and engine in force, with their origins.
+    if (!columns.count("effective_config")) exec("ALTER TABLE check_runs ADD COLUMN effective_config TEXT");
+    columns.clear();
     for (const auto &row : rows("PRAGMA table_info(problems)")) columns.insert(text(row["name"]));
     for (const auto key : {"guarantees", "variant_id", "plain_job_id", "pair_id"})
         if (!columns.count(key)) exec(std::string("ALTER TABLE problems ADD COLUMN ") + key + " TEXT");
@@ -87,6 +91,7 @@ CREATE TABLE proof_support(run_id INTEGER NOT NULL,proof_id TEXT NOT NULL,ordina
 CREATE INDEX dependants ON proof_support(run_id,owner_proof_id,proof_id);
 CREATE TABLE source_status(run_id INTEGER NOT NULL,entry TEXT NOT NULL,status TEXT NOT NULL,
  tier TEXT,reason TEXT,PRIMARY KEY(run_id,entry));
+CREATE TABLE source_properties(entry TEXT PRIMARY KEY,kind TEXT NOT NULL,status TEXT NOT NULL,reason TEXT);
 )SQL";
 
 Database::Database(fs::path p, bool create) : path(fs::absolute(p)) {

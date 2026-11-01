@@ -34,6 +34,10 @@ struct Invocation {
     std::string outPath;
     // Explicit local sampling port for transported verification products.
     std::string clockPort;
+    // Products are checked with every clock event (SBY multiclock): sample on
+    // the instance port the source clock reaches, and tie platform constants
+    // and shared clocks in the product's own connections.
+    bool multiclock = false;
     std::string productInstance;
     bool unifiedResultLayout = false;
     bool symEval = false;
@@ -112,6 +116,8 @@ struct Invocation {
     std::size_t minSignals = 3;
     bool internalBoundary = false;
     std::vector<std::string> propertyFilters;
+    // `--assertion': exact assertion labels; assumptions are always kept.
+    std::vector<std::string> assertionLabels;
     std::string environmentProfile = "full";
     std::string environmentAllowlist;
     // `--placement single-path|split': see transport::singlePathPlacement.

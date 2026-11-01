@@ -349,6 +349,10 @@ std::string fingerprintOf(const std::string& text);
 struct ModuleSpecOptions {
     // Local sampling input for products carrying properties; empty uses inference.
     std::string clockPort;
+    // Clock-event products (see Invocation::multiclock), and each property's
+    // source sampling net (`top.clk') by property name.
+    bool multiclock = false;
+    std::map<std::string, std::string> samplingClocks;
     // Export selection only; the transport graph and source inventory stay whole.
     std::string instanceOnly;
     // Where the product goes, created if absent: the `_spec.sv' files here,

@@ -1,0 +1,10 @@
+cmac_b_consumer_advances_on_completion
+cdma_reset_idle
+cacc_bank0_configuration_locked
+csc_bank0_configuration_locked
+sdp_bank0_configuration_locked
+pdp_bank0_configuration_locked
+cdp_d_data_format_readback
+cdma_bank0_configuration_locked
+cacc_reset_idle
+sdp_reset_idle

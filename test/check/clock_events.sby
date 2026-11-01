@@ -1,0 +1,21 @@
+# NVDLA clock-event products: the same RTL and properties checked with every
+# clock event (`events') and in the single-step model (`single').
+[tasks]
+events
+single
+
+[options]
+mode prove
+depth 5
+timeout 900
+events: multiclock on
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv clock_events_unit.sv
+prep -top clock_events_unit
+
+[files]
+clock_events_unit.sv ../tools/clock_events_unit.sv

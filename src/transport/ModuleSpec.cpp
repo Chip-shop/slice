@@ -1409,6 +1409,51 @@ std::string productClockPort(const InstanceEdge& edge, const std::string& overri
     return overridePort.empty() ? clockPort(edge) : overridePort;
 }
 
+namespace {
+// THE SAMPLING CLOCK OF A CLOCK-EVENT PRODUCT. The carried properties name
+// their event nets at the boundary; an instance input carries such a clock
+// when its port is in that net's alias class -- reached by whole bindings
+// only, so one net under several names. A gated or derived clock is another
+// net and is never among them; neither is a clock the properties disagree on.
+struct SampledClock {
+    std::string source;              // the boundary net, "" when unknown or mixed
+    std::string why;                 // when `ports' is empty
+    std::vector<std::string> ports;  // one-bit inputs carrying it, binding order
+};
+SampledClock sampledClock(const InstanceEdge& edge, const std::vector<const Transport*>& carried,
+                          const std::map<irep_idt, irep_idt>& aliases, const ModuleSpecOptions& options) {
+    SampledClock result;
+    std::set<std::string> nets;
+    for (const auto* row : carried) {
+        const auto found = options.samplingClocks.find(row->property);
+        if (found == options.samplingClocks.end()) {
+            result.why = "unknown"; return result;
+        }
+        nets.insert(found->second);
+    }
+    if (nets.size() != 1) { result.why = "mixed"; return result; }
+    result.source = *nets.begin();
+    const auto representative = [&](const irep_idt& id) {
+        const auto found = aliases.find(id);
+        return found == aliases.end() ? id : found->second;
+    };
+    const auto source = representative("Verilog::$root." + result.source);
+    std::set<std::string> seen;
+    for (const auto& binding : edge.bindings) {
+        if (binding.isOutput || binding.kind != BindingKind::Whole) continue;
+        const auto name = bareName(binding.port);
+        const auto& type = binding.port.type();
+        const bool oneBit = type.id() == ID_bool ||
+            (type.id() == ID_unsignedbv && to_unsignedbv_type(type).get_width() == 1);
+        if (!edge.ports.count(name) || !oneBit || seen.count(name)) continue;
+        if (representative(binding.port.get_identifier()) == source && seen.insert(name).second)
+            result.ports.push_back(name);
+    }
+    if (result.ports.empty()) result.why = "unconnected";
+    return result;
+}
+}  // namespace
+
 std::string proofKey(const std::string& instance,
                      const std::string& property) {
     return instance + '\t' + property;
@@ -1468,7 +1513,7 @@ std::string boundaryPropertyText(const Transport& transport,
 }
 
 ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
-                                 const std::map<irep_idt, irep_idt>&,
+                                 const std::map<irep_idt, irep_idt>& aliases,
                                  const namespacet& ns,
                                  const ModuleSpecOptions& options) {
     ModuleSpecStats stats;
@@ -1709,6 +1754,24 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             if (port == ports.end() || port->isOutput || port->width != 1)
                 throw std::runtime_error("--clock " + clock + ": expected a one-bit input port at " + edge.instance);
         }
+        // A clock-event product samples on the port the source clock reaches
+        // and ties that clock's other names and the design's constants in its
+        // own connections: between two sampled edges an assumption constrains
+        // nothing. The name-inferred port is kept whenever it carries the clock.
+        std::string clockBasis;
+        SampledClock sampled;
+        std::map<std::string, std::string> tied;
+        if (options.multiclock && !carried.empty()) {
+            sampled = sampledClock(edge, carried, aliases, options);
+            const bool connected = std::find(sampled.ports.begin(), sampled.ports.end(), clock) != sampled.ports.end();
+            if (connected) clockBasis = "whole-binding";
+            else if (options.clockPort.empty() && !sampled.ports.empty()) { clock = sampled.ports.front(); clockBasis = "whole-binding"; }
+            else clockBasis = sampled.why.empty() ? "unconnected" : sampled.why;
+            if (clockBasis == "whole-binding")
+                for (const auto& port : sampled.ports) if (port != clock) tied[port] = clock;
+        }
+        if (options.multiclock)
+            for (const auto& contract : contracts) tied[contract.port] = contract.value;
         bool virtualClock = clock.empty();
         if (virtualClock) clock = "clk";
 
@@ -1835,6 +1898,17 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             observations(row->monitor.sourceProperty, edge, ns, observed);
         for (const auto& [id, record] : observed)
             out << "// observation: " << record << "\n";
+        if (!clockBasis.empty()) {
+            out << "// sampling: {\"schema\":\"veval-sampling/1\",\"source\":" << std::quoted(sampled.source)
+                << ",\"port\":" << std::quoted(virtualClock ? std::string() : clock)
+                << ",\"basis\":" << std::quoted(clockBasis) << ",\"tied\":{";
+            bool firstTie = true;
+            for (const auto& [port, value] : tied) {
+                out << (firstTie ? "" : ",") << std::quoted(port) << ":" << std::quoted(value);
+                firstTie = false;
+            }
+            out << "}}\n";
+        }
         out << "\n" << "module " << wrapper << "(\n";
 
         bool first = true;
@@ -1843,12 +1917,24 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             first = false;
         }
         for (const auto& port : ports) {
+            if (tied.count(port.name)) continue;
             out << (first ? "" : ",\n") << "    " << portDeclaration(port);
             first = false;
         }
+        out << "\n);\n\n";
+        // A tied input is no longer the wrapper's input: it is the design's
+        // own value, so a sentence naming it reads that value too.
+        for (const auto& port : ports) {
+            const auto tie = tied.find(port.name);
+            if (tie == tied.end()) continue;
+            out << "  wire" << (port.isSigned ? " signed" : "");
+            if (port.width > 1) out << " [" << port.width - 1 << ":0]";
+            out << " " << port.name << " = " << tie->second << ";\n";
+        }
+        if (!tied.empty()) out << "\n";
         // The instance's own parameters: without them the product elaborated
         // the module's defaults, another module (Agent.md rule 6).
-        out << "\n);\n\n  " << identifier(module);
+        out << "  " << identifier(module);
         if (!edge.parameters.empty()) {
             out << " #(";
             bool firstParameter = true;
@@ -1861,8 +1947,9 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         out << " u_dut(\n";
         first = true;
         for (const auto& port : ports) {
+            const auto tie = tied.find(port.name);
             out << (first ? "" : ",\n") << "      ." << port.name << "("
-                << port.name << ")";
+                << (tie == tied.end() ? port.name : tie->second) << ")";
             first = false;
         }
         out << "\n  );\n";

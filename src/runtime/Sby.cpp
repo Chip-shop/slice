@@ -70,7 +70,9 @@ static Encoding nativeEncode(const SbyProduct &p,const std::string &label,const 
                              size_t count,const fs::path &dir,double deadline,unsigned long long memory) {
     const auto clock=samplingClock(p,body);
     fs::create_directories(dir);std::string source="module consflow_sva_input(\n";bool first=true;
-    for(const auto &[name,width]:p.ports) {
+    // A tied wire is a name the sentence may read like a port.
+    auto names=p.ports;names.insert(p.tiedWires.begin(),p.tiedWires.end());
+    for(const auto &[name,width]:names) {
         if(!first)source+=",\n";first=false;
         std::string range=width>1?"["+std::to_string(width-1)+":0]":"";
         std::smatch m;

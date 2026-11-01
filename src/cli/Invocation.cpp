@@ -75,6 +75,8 @@ Invocation parseArgs(int argc, const char* const* argv) {
             if (!std::regex_match(invocation.clockPort,
                                  std::regex("[A-Za-z_][A-Za-z_0-9$]*")))
                 throw std::runtime_error("--clock needs a local port identifier");
+        } else if (arg == "--multiclock") {
+            invocation.multiclock = true;
         } else if (arg == "--product-instance") {
             invocation.productInstance = next();
             if (invocation.productInstance.empty())
@@ -123,6 +125,10 @@ Invocation parseArgs(int argc, const char* const* argv) {
             invocation.bound = count(arg, next(), 0);
         } else if (arg == "--property") {
             invocation.propertyFilters.push_back(next());
+        } else if (arg == "--assertion") {
+            invocation.assertionLabels.push_back(next());
+            if (!std::regex_match(invocation.assertionLabels.back(), std::regex("[A-Za-z_][A-Za-z_0-9$]*")))
+                throw std::runtime_error("--assertion needs a bare source label");
         } else if (arg == "--environment-profile") {
             invocation.environmentProfile = next();
         } else if (arg == "--placement") {
@@ -333,6 +339,10 @@ void validateInvocation(const Invocation& invocation) {
 
     if (!invocation.clockPort.empty() && invocation.command != "transport")
         throw std::runtime_error("--clock belongs to `transport'");
+    if (!invocation.assertionLabels.empty() && invocation.command != "transport")
+        throw std::runtime_error("--assertion belongs to `transport'");
+    if (invocation.multiclock && invocation.command != "transport")
+        throw std::runtime_error("--multiclock belongs to `transport'");
     if (!invocation.productInstance.empty() && invocation.command != "transport")
         throw std::runtime_error("--product-instance belongs to `transport'");
     if (invocation.symEval && invocation.command != "transport")

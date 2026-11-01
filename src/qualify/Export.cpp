@@ -22,7 +22,8 @@ void writeDatabase(const fs::path &log, const transport::DesignGraph &graph,
                    const std::vector<transport::Transport> &transports,
                    const transport::DischargeReport &discharge,
                    const std::vector<transport::InstanceEdge> &edges,
-                   const std::vector<symbolic::Record> &relations) {
+                   const std::vector<symbolic::Record> &relations,
+                   const automaton::MonitorSet &sources) {
     auto final = fs::absolute(log / "consflow.sqlite");
     checkDatabaseDestination(log);
     auto pending = final.string() + ".pending." + std::to_string(getpid());
@@ -39,6 +40,15 @@ void writeDatabase(const fs::path &log, const transport::DesignGraph &graph,
             for (auto key : {"top", "file_order", "include_paths", "defines", "system_verilog"})
                 put(front, key, config["frontend"][key]);
             db.meta("source_frontend", canonical(front));
+            // Every source entry this run selected, including those refused
+            // before transport: routes exist only for transported entries.
+            auto kind = [](bool assumption, bool reset) { return reset ? "reset-contract" : assumption ? "assume" : "assert"; };
+            for (auto &m : sources.monitors)
+                db.exec("INSERT OR IGNORE INTO source_properties VALUES(?,?,?,NULL)",
+                        {str(m.property), str(kind(m.isAssumption, m.isResetContract)), str("transported")});
+            for (auto &u : sources.unsupported)
+                db.exec("INSERT OR IGNORE INTO source_properties VALUES(?,?,?,?)",
+                        {str(u.property), str(kind(u.isAssumption, u.isResetContract)), str("refused"), str(u.reason)});
             for (auto &n : graph.nodes) {
                 J ps = list(), bs = list();
                 for (auto &p : n.premises)

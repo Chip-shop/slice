@@ -56,6 +56,8 @@ struct SamplingCheck::Impl {
     std::set<irep_idt> flopClockRoots;
 
     explicit Impl(const transition_systemt& s) : system(s) {}
+    bool statement(const irep_idt& property, const exprt& original,
+                   std::string& body, std::string& shownName);
 
     const std::string& text(const std::string& file) {
         auto found = masked.find(file);
@@ -153,17 +155,21 @@ SamplingCheck::SamplingCheck(const transition_systemt& system)
     : impl(std::make_unique<Impl>(system)) {}
 SamplingCheck::~SamplingCheck() = default;
 
-std::string SamplingCheck::refusal(const irep_idt& propertyId, const exprt& original) {
-    const auto* property = impl->system.symbol_table.lookup(propertyId);
-    if (property == nullptr) return {};
+// The labelled source statement whose span covers the original expression,
+// as its text between the outer parentheses; false when it cannot be
+// located uniquely.
+bool SamplingCheck::Impl::statement(const irep_idt& propertyId, const exprt& original,
+                                    std::string& body, std::string& shownName) {
+    const auto* property = system.symbol_table.lookup(propertyId);
+    if (property == nullptr) return false;
     const auto file = id2string(property->location.get_file());
-    if (file.empty()) return {};
-    const auto& masked = impl->text(file);
-    if (masked.empty()) return {};
+    if (file.empty()) return false;
+    const auto& masked = text(file);
+    if (masked.empty()) return false;
 
-    const auto shownName = frontend::displayName(id2string(propertyId));
+    shownName = frontend::displayName(id2string(propertyId));
     const auto label = lastComponent(shownName);
-    if (!std::regex_match(label, std::regex("[A-Za-z_][A-Za-z_0-9]*"))) return {};
+    if (!std::regex_match(label, std::regex("[A-Za-z_][A-Za-z_0-9]*"))) return false;
 
     // The lines the original expression comes from: the source statement is
     // the one labelled `label' whose span covers them.
@@ -181,10 +187,9 @@ std::string SamplingCheck::refusal(const irep_idt& propertyId, const exprt& orig
         for (const auto& op : e.operands()) lines(op);
     };
     lines(original);
-    if (!first) return {};
+    if (!first) return false;
 
     const std::regex declaration("\\b" + label + "\\s*:\\s*(assert|assume|cover)\\s+property\\s*\\(");
-    std::string body;
     bool located = false;
     for (std::sregex_iterator it(masked.begin(), masked.end(), declaration), end; it != end; ++it) {
         const auto begin = static_cast<std::size_t>(it->position());
@@ -198,11 +203,16 @@ std::string SamplingCheck::refusal(const irep_idt& propertyId, const exprt& orig
         const auto firstLine = 1 + static_cast<std::size_t>(std::count(masked.begin(), masked.begin() + begin, '\n'));
         const auto lastLine = 1 + static_cast<std::size_t>(std::count(masked.begin(), masked.begin() + close, '\n'));
         if (first < firstLine || last > lastLine) continue;
-        if (located) return {};  // ambiguous: say nothing rather than guess
+        if (located) return false;  // ambiguous: say nothing rather than guess
         located = true;
         body = masked.substr(open + 1, close - open - 2);
     }
-    if (!located) return {};
+    return located;
+}
+
+std::string SamplingCheck::refusal(const irep_idt& propertyId, const exprt& original) {
+    std::string body, shownName;
+    if (!impl->statement(propertyId, original, body, shownName)) return {};
 
     const auto events = std::count(body.begin(), body.end(), '@');
     if (body.find('`') != std::string::npos && events == 0)
@@ -226,6 +236,18 @@ std::string SamplingCheck::refusal(const irep_idt& propertyId, const exprt& orig
     return "sampled on `" + m[1].str() + "', which clocks no flop of the design; the "
            "frontend steps every flop on one global clock, so this would be checked "
            "on different edges than written";
+}
+
+std::string SamplingCheck::clock(const irep_idt& propertyId, const exprt& original) {
+    std::string body, shownName;
+    if (!impl->statement(propertyId, original, body, shownName)) return {};
+    if (std::count(body.begin(), body.end(), '@') != 1) return {};
+    std::smatch m;
+    if (!std::regex_search(body, m, std::regex(R"(^\s*@\s*\(\s*posedge\s+([A-Za-z_][A-Za-z_0-9]*)\s*\))")))
+        return {};
+    const auto net = shownName.substr(0, shownName.rfind('.')) + "." + m[1].str();
+    if (impl->system.symbol_table.lookup("Verilog::$root." + net) == nullptr) return {};
+    return net;
 }
 
 }  // namespace automaton

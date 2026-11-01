@@ -26,16 +26,24 @@ static int run(int argc, char **argv) {
         std::cout << "veval check DESIGN.sby [TASK] [--out DIR] [--resume]\n"
                      "  --wall-cap S         cumulative active limit, tightened by SBY timeout\n"
                      "  --whole-design PATH  assert the inferred single root matches PATH\n"
-                     "  --placement single-path|split  module landing policy\n"
-                     "  --reuse off|on|compare  reuse proved child guarantees (default: on)\n"
-                     "  --inprocess-prove    include the legacy pre-proof for comparison\n";
+                     "  --strategy auto|deepest|all-depth|top  which landings to check (default: auto)\n"
+                     "  --placement single-path|split  module landing policy (default: single-path)\n"
+                     "  --reuse off|on|compare  reuse proved child guarantees (default: on; off for\n"
+                     "                       the experiment strategies)\n"
+                     "  Each of the three may instead be set in [options] as veval_strategy,\n"
+                     "  veval_placement or veval_reuse; a command-line value wins.\n"
+                     "  --inprocess-prove    include the legacy pre-proof for comparison\n"
+                     "  --property LABEL     check only these source assertions (repeatable); every\n"
+                     "                       source assumption and the reset contract are kept\n";
         return 0;
     }
     require(argc >= 3, "usage: veval check DESIGN.sby [TASK] [--out DIR]");
     const auto source = fs::canonical(argv[2]);
     require(source.extension() == ".sby", "veval check expects a .sby file");
     Process process; process.root = fs::path(VEVAL_CHECK_ROOT);
-    std::string selected, whole, placement = "single-path", reuse = "on";
+    // Unset strategy/placement/reuse fall back to the task, then to defaults.
+    std::string selected, whole, placement, reuse, strategy;
+    std::vector<std::string> chosen;
     double wall = 0; bool resume = false, inprocess = false;
     for (int i = 3; i < argc; ++i) {
         std::string arg = argv[i];
@@ -47,6 +55,15 @@ static int run(int argc, char **argv) {
         else if (arg == "--whole-design") whole = next();
         else if (arg == "--reuse") { reuse = next(); require(reuse == "off" || reuse == "on" || reuse == "compare", "invalid reuse mode"); }
         else if (arg == "--placement") { placement = next(); require(placement == "single-path" || placement == "split", "invalid placement"); }
+        else if (arg == "--property") {
+            chosen.push_back(next());
+            require(!chosen.back().empty() && chosen.back().find_first_of(". \t") == std::string::npos,
+                    "--property takes a bare source label");
+        }
+        else if (arg == "--strategy") {
+            strategy = next();
+            require(strategy == "auto" || strategy == "deepest" || strategy == "all-depth" || strategy == "top", "invalid strategy");
+        }
         else { require(!arg.empty() && arg[0] != '-' && selected.empty(), "unexpected argument: " + arg); selected = arg; }
     }
     require(!resume || !process.out.empty(), "--resume requires --out DIR");
@@ -87,7 +104,7 @@ static int run(int argc, char **argv) {
         {"source_sha256", str(hashFile(source, process.out / "integrity"))},
         {"out", str(process.out.string())}, {"binary", fileIdentity(binary, process.out / "integrity")},
         {"environment", environment},
-        {"reuse", str(reuse)},
+        {"reuse", str(reuse)}, {"strategy", str(strategy)}, {"properties", stringArray(chosen)},
         {"whole_design", str(whole)}, {"placement", str(placement)}, {"inprocess_prove", boolean(inprocess)},
         {"wall_cap_s", num(wall)}});
     Journal journal(process, configuration, resume, started, startedWall);

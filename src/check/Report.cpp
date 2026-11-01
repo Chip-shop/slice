@@ -1,6 +1,7 @@
 #include "Report.h"
 #include "ReuseReport.h"
 #include "qualify/Replay.h"
+#include <algorithm>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -58,9 +59,16 @@ void publishReport(Process &process, Journal &journal, Database &db, const J &in
     std::map<std::string, J> prior;
     for (const auto &p : items(previous["properties"])) prior[text(p["entry"])] = p;
     J rows = list(), counts = object(); std::ostringstream readable;
+    // Entries refused before transport, with the frontend's reason.
+    const bool refusalsKnown = !db.rows("SELECT 1 FROM sqlite_master WHERE name='source_properties'").empty();
     const auto reuseCosts = reuseCommandCosts(journal.value["commands"]);
     double backendWall = 0, attemptWall = 0;
     readable << "veval check: " << runStatus << '\n';
+    const auto &effective = journal.value["effective"];
+    const auto strategy = text(effective["strategy"], "auto"), root = text(journal.value["design_under_study"]);
+    if (!effective.is_null())
+        readable << "strategy=" << strategy << "  placement=" << text(effective["placement"]) << "  reuse="
+                 << text(effective["reuse"]) << "  method=" << text(effective["method"]) << '\n';
     for (const auto &property : items(inventory["properties"])) {
         auto entry = text(property["entry"]), kind = text(property["kind"]);
         J source = qualified.count(entry) ? qualified.at(entry) : object();
@@ -71,6 +79,22 @@ void publishReport(Process &process, Journal &journal, Database &db, const J &in
         J skipped = list(), progress = list(), premises = list();
         for (const auto &s : skips[entry]) append(skipped, s);
         auto problems = db.rows("SELECT job_id,instance,status,result_path,command_ref,first_result_s FROM problems WHERE source_entry=? ORDER BY instance,job_id", {str(entry)});
+        // The landings generated for this source and how many the strategy
+        // checks; a source with none selected was not checked by this run.
+        size_t belowTop = 0, selected = 0; bool atTop = false;
+        for (const auto &row : jobs[entry]) { if (text(row["instance"]) == root) atTop = true; else ++belowTop; }
+        for (const auto &problem : problems) if (text(problem["status"]) != "not-selected") ++selected;
+        put(source, "candidates", object({{"below_top", num(belowTop)}, {"top", boolean(atTop)}, {"selected", num(selected)}}));
+        const auto chosen = strings(journal.value["configuration"]["properties"]);
+        if (kind == "assert" && !chosen.empty() &&
+            std::find(chosen.begin(), chosen.end(), entry.substr(entry.rfind('.') + 1)) == chosen.end()) {
+            status = "not-selected"; put(source, "status", str(status));
+            put(source, "reason", str("not in this run's --property selection"));
+        } else if (kind == "assert" && strategy != "auto" && !jobs[entry].empty() && !selected) {
+            status = "not-selected"; put(source, "status", str(status));
+            put(source, "reason", str(strategy == "top" ? "no Top landing was generated for this source"
+                : "no complete below-top landing was generated; this source is checked only at Top"));
+        }
         J first;
         for (const auto &problem : problems) {
             append(progress, problem);
@@ -102,7 +126,12 @@ void publishReport(Process &process, Journal &journal, Database &db, const J &in
         put(source, "first_decision", firstDecision);
         put(source, "decided_s", firstDecision["active_s"]);
         if (status == "unknown" && source["reason"].is_null()) put(source, "reason", str("awaiting usable evidence; see problems and landings"));
-        if (status == "not-generated") put(source, "reason", str("source assertion not checked: no executable obligation generated; see skipped reasons"));
+        if (status == "not-generated") {
+            put(source, "reason", str("source assertion not checked: no executable obligation generated; see skipped reasons"));
+            if (refusalsKnown)
+                for (const auto &row : db.rows("SELECT reason FROM source_properties WHERE entry=? AND status='refused'", {str(entry)}))
+                    put(source, "reason", str("refused before transport: " + text(row["reason"])));
+        }
         if (index.is_null() && kind != "assume") put(source, "reason", str("job generation incomplete: " + text(journal.value["reason"])));
         if (!prior.count(entry) || text(prior[entry]["status"]) != status) {
             J event = currentDecision.is_null() ? object({{"status", str(status)},
@@ -154,23 +183,24 @@ void publishReport(Process &process, Journal &journal, Database &db, const J &in
         }
         for (const auto &chain : items(replay["chains"])) if (text(chain["entry"]) == entry)
             readable << "  replay: " << text(chain["stop_reason"]) << ' ' << text(chain["stopped_at"]) << '\n';
-        put(source, "reuse", reuseProperty(db, entry, text(journal.value["configuration"]["reuse"], "off"), reuseCosts, readable));
+        put(source, "reuse", reuseProperty(db, entry, text(journal.value["effective"]["reuse"], "off"), reuseCosts, readable));
         append(rows, source);
     }
     auto totals = db.rows("SELECT count(*) AS total,sum(status='reused') AS reused,"
         "sum(status='skipped-decided') AS skipped_decided,sum(status='unsupported') AS unsupported,"
-        "sum(status='adapter-failed') AS adapter_failed FROM problems").front();
+        "sum(status='adapter-failed') AS adapter_failed,sum(status='not-selected') AS not_selected FROM problems").front();
     J report = object({{"schema", str("veval-check-report/1")}, {"status", str(runStatus)},
         {"properties", rows}, {"counts", counts}, {"problems", totals}, {"active_s", num(journal.elapsed())},
         {"reason", journal.value["reason"]}, {"source_total", num(items(rows).size())},
         {"backend_wall_s", num(backendWall)}, {"attempt_wall_s", num(attemptWall)}, {"capped", boolean(runStatus == "capped")},
         {"timing_incomplete", journal.value["timing_incomplete"]}, {"qualification_ref", journal.value["qualification_ref"]},
-        {"replay", replay}, {"events", journal.value["events"]}});
-    put(report, "reuse", reuseSummary(db, text(journal.value["configuration"]["reuse"], "off"), readable));
+        {"replay", replay}, {"events", journal.value["events"]}, {"configuration", effective}});
+    put(report, "reuse", reuseSummary(db, text(journal.value["effective"]["reuse"], "off"), readable));
     save(process.out / "check.json", report);
     readable << "sources=" << items(rows).size() << "  problems=" << numeric(totals["total"])
              << "  reused=" << numeric(totals["reused"]) << "  skipped-decided=" << numeric(totals["skipped_decided"])
              << "  adapter-failed=" << numeric(totals["adapter_failed"])
+             << (strategy != "auto" ? "  not-selected=" + std::to_string(static_cast<long>(numeric(totals["not_selected"]))) : std::string())
              << "  backend=" << backendWall << "s\n";
     writeText(process.out / "check.txt", readable.str());
     journal.flush();

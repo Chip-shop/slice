@@ -23,6 +23,8 @@ transport::ModuleSpecOptions makeProductOptions(
     transport::ModuleSpecOptions options;
     options.boundary = invocation.options.top;
     options.clockPort = invocation.clockPort;
+    options.multiclock = invocation.multiclock;
+    options.samplingClocks = set.samplingClocks;
     options.instanceOnly = invocation.productInstance;
     options.boundarySpecPath = boundarySpecPath(invocation.options);
     std::size_t statedHere = 0;
@@ -256,7 +258,7 @@ void writeTransportLogs(const Invocation& invocation, const TransportLogView& re
         std::cerr << "wrote discharge report to " << dischargePath.string()
                   << "\n";
         veval::qualify::writeDatabase(invocation.logDir, graph, transports,
-                                     discharge, edges, symEval.records);
+                                     discharge, edges, symEval.records, set);
         std::cerr << "wrote indexed lowering database to "
                   << (std::filesystem::path(invocation.logDir) / "consflow.sqlite") << "\n";
     }

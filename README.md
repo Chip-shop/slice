@@ -245,10 +245,67 @@ a later `-D` of the same name.
 Resume identities include the sibling tools used during qualification, including
 `consflow_root_readback`; changing a helper requires a new output directory.
 
-Supported options are `mode prove|bmc`, `depth` and `timeout`; one engine is
-required: `smtbmc` with z3, boolector, cvc5 or yices, or `abc pdr` in prove
-mode. Unimplemented options and engine arguments are diagnosed. BMC results
-retain their depth and never become `proved` or source `verified`.
+Supported options are `mode prove|bmc`, `depth`, `timeout` and `multiclock`;
+one engine is required: `smtbmc` with z3, boolector, cvc5 or yices, or
+`abc pdr` in prove mode. Unimplemented options and engine arguments are
+diagnosed. BMC results retain their depth and never become `proved` or source
+`verified`.
+
+### Strategies and task options
+
+The task may also choose how it is checked. These keys are read from SBY's
+own expansion of the selected task (so task/tag prefixes apply) and are
+removed from the copy SBY stages; a command-line value wins over the task,
+and the task over the default. The values in force and their origin are in
+`check.json` (`configuration`), `manifest.json` and `check_runs.effective_config`.
+
+| Key | Values | Default |
+|---|---|---|
+| `veval_strategy` / `--strategy` | `auto`, `deepest`, `all-depth`, `top` | `auto` |
+| `veval_placement` / `--placement` | `single-path`, `split` | `single-path` |
+| `veval_reuse` / `--reuse` | `on`, `off`, `compare` | `on`; `off` for the three experiment strategies |
+| `veval_ladder` | increasing depths, e.g. `5 10 20` | one rung at `depth` |
+
+`auto` is the daily flow described above. The experiment strategies fix the
+landing set from the Job index before any solver runs: `deepest` takes one
+deepest below-top landing per source (ties: the first instance path),
+`all-depth` every below-top landing, `top` the design-under-study root. They
+never stop a source early, never add a proved guarantee to another Job, and
+report a source with no selected landing as `not-selected` with its reason.
+Reuse `on`/`compare` with an experiment strategy is a configuration error.
+A ladder's last rung is the task's depth; a stated `depth` must agree.
+The `consflow on`/`consflow_context` keys belong to the fast_refute task
+driver and are refused here, as are misspellings of the `veval_` keys.
+
+`multiclock on` checks every clock event (`smtbmc-multiclock`, SBY's
+`clk2fflogic`). Its products sample on the instance port the source's
+`@(posedge X)` reaches through whole bindings; other names of that clock and the
+design's constant inputs are tied in the product's own connections. A landing
+whose clock is gated or derived is refused, not checked on other edges. Depth
+then counts global steps, not clock cycles.
+
+```sh
+cd test/check
+../../build/veval check handshake_pair.sby deepest       # veval_strategy in the task
+../../build/veval check handshake_pair.sby auto --strategy all-depth
+../../build/veval check clock_events.sby events          # NVIDIA RTL, multiclock on
+```
+
+For experiment matrices, `scripts/experiments/evaluate.sh` records the same
+choices (`--placement`, `--mode`, `--ladder`, `--multiclock`, `--symeval`,
+`--assertion`) in its protocol. HWMCC measurements use `--memory cgroup` and
+then `image`, `matrix` and `measure`: each Job runs in its own container with
+3600 s, 120,000,000,000 bytes for its whole process tree and 16 physical cores,
+inside one machine pool (`scripts/experiments/hwmcc_matrix.sh`, which drives the
+existing container runner). `evaluate.sh run` and NVDLA's `run.sh solve` apply
+only the Job deadline and a per-process address-space limit and are diagnostic.
+`evaluate.sh replay` on such a run starts no solver: every ancestor of a
+Deepest landing is an All depth or Top member of the matrix, and replay reads
+the Result measured for that Job (`replay.json` lists them as `measured_jobs`).
+`evaluate.sh tables --run DIR` exports the propagation, per-source and All depth
+cost tables from that run's own data, including entries refused before transport;
+landing counts come from every generated Job, so preparing a matrix does not
+change them.
 
 Transport's in-process proof round is off by default. `--inprocess-prove`
 enables the legacy comparison round; its cost stays in the feedback clock.

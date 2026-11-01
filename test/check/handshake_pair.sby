@@ -1,0 +1,29 @@
+# Experiment strategies on two same-depth landings of one source property.
+# Every task uses the same RTL, property, mode, depth and engine; only the
+# veval_* options differ. `single' keeps the default single-path placement.
+[tasks]
+auto
+deepest
+alldepth
+top
+single
+
+[options]
+mode prove
+depth 5
+timeout 600
+~single: veval_placement split
+deepest: veval_strategy deepest
+alldepth: veval_strategy all-depth
+top: veval_strategy top
+single: veval_strategy deepest
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv handshake_pair_unit.sv
+prep -top handshake_pair_unit
+
+[files]
+handshake_pair_unit.sv ../tools/handshake_pair_unit.sv

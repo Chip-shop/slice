@@ -97,11 +97,19 @@ static void prepare(Database &db,const Arguments &a,const fs::path &out) {
     for(const auto &row:lowering.rows("SELECT instance,depth FROM instances"))depths[text(row["instance"])]=number(row["depth"]);
     need(!depths.empty(),"lowering database has no instances");
     int root=std::min_element(depths.begin(),depths.end(),[](const auto &x,const auto &y){return x.second<y.second;})->second;
+    // A symeval-derived entry is its source property lowered at one instance;
+    // Deepest counts landings per original source, not per derived entry.
+    std::map<std::string,std::string> original;
+    for(const auto &row:lowering.rows("SELECT DISTINCT derived_entry,source_property FROM symeval_records WHERE derived_entry IS NOT NULL AND derived_entry!=''"))
+        original[text(row["derived_entry"])]=text(row["source_property"]);
+    auto sourceOf=[&](const std::string &entry){auto it=original.find(entry);return it==original.end()?entry:it->second;};
     auto source=jobs(absolute(a.required("--jobs")));
     std::sort(source.begin(),source.end(),[&](const J &x,const J &y) {
         auto a=text(x["target"]["instance"]),b=text(y["target"]["instance"]);
         need(depths.count(a)&&depths.count(b),"Job instance absent from lowering");
-        return depths[a]!=depths[b]?depths[a]>depths[b]:a<b;
+        if(depths[a]!=depths[b])return depths[a]>depths[b];
+        if(a!=b)return a<b;
+        return text(x["target"]["source_entry"])<text(y["target"]["source_entry"]);
     });
     std::map<std::string,J> isolated;
     if(a.has("--isolation-jobs"))for(const auto &job:jobs(absolute(a.get("--isolation-jobs"))))isolated[canonical(job["target"])]=job;
@@ -109,8 +117,11 @@ static void prepare(Database &db,const Arguments &a,const fs::path &out) {
     for(auto job:source) {
         const auto target=job["target"];const auto entry=text(target["source_entry"]),instance=text(target["instance"]);
         const auto depth=depths.at(instance);
-        if(selection=="root"&&depth!=root)continue;
-        auto key=entry+(selection=="all-depth"?":"+std::to_string(depth):selection=="all"?":"+instance:"");
+        // Deepest and All depth are below-top landing sets, one per source
+        // or one per (source, instance); Top is the design-under-study root.
+        // Two instances at one depth are two landings, never merged.
+        if(selection=="root"?depth!=root:selection!="all"&&depth==root)continue;
+        auto key=selection=="deepest"?sourceOf(entry):entry+":"+instance;
         if(!selected.insert(key).second)continue;
         std::string skip;
         if(arm=="ablation") {
@@ -258,6 +269,6 @@ static int run(const Arguments &a) {
 int main(int argc,char **argv) {
     using namespace veval::runtime;
     try {installCancellationHandlers();Arguments a(argc,argv,{"--help"},{"--out","--jobs","--database","--select","--arm","--isolation-jobs","--timeout","--memory","--workers","--pool-memory-gb","--admission-gb","--reserve-gb"});
-        if(a.has("--help")){std::cout<<"consflow_batch prepare --out DIR --jobs DIR --database LOWERING.sqlite [--select deepest|root|all-depth|all] [--arm NAME] [--isolation-jobs DIR] [--timeout S --memory GiB]\nconsflow_batch run|report --out DIR [--arm NAME] [--workers N --pool-memory-gb N --admission-gb N --reserve-gb N]\nTouch DIR/PAUSE to stop admission after the current attempt. Remove it to resume.\n";return 0;}return run(a);
+        if(a.has("--help")){std::cout<<"consflow_batch prepare --out DIR --jobs DIR --database LOWERING.sqlite [--select deepest|root|all-depth|all] [--arm NAME] [--isolation-jobs DIR] [--timeout S --memory GiB]\n  deepest: one deepest below-top landing per source (ties: first instance path); all-depth: every below-top landing; root: the design-under-study root; all: every landing\nconsflow_batch run|report --out DIR [--arm NAME] [--workers N --pool-memory-gb N --admission-gb N --reserve-gb N]\nTouch DIR/PAUSE to stop admission after the current attempt. Remove it to resume.\n";return 0;}return run(a);
     }catch(const std::exception &e){std::cerr<<"consflow_batch: "<<e.what()<<'\n';return 2;}
 }

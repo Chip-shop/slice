@@ -148,15 +148,17 @@ int prepareSources(int argc, char **argv) {
             require(stream[i].text == "module", "S1 cannot split compilation-unit declarations or module attributes");
             auto begin = stream[i].begin;
             require(i + 1 < stream.size(), "missing module name");
-            auto name = stream[++i].text;
-            require(name != "automatic" && name != "static" && !name.empty() && name[0] != '\\',
-                    "unsupported source module spelling: " + name);
+            // An escaped identifier (`\\bias_child$tpu.pe11 ', as Yosys writes
+            // a netlist) names the module without its backslash, as parsed.
+            auto unescaped = [](const std::string &text) { return !text.empty() && text[0] == '\\' ? text.substr(1) : text; };
+            auto name = unescaped(stream[++i].text);
+            require(name != "automatic" && name != "static" && !name.empty(), "unsupported source module spelling: " + name);
             lexicalModules.insert(name);
             while (i < stream.size() && stream[i].text != "endmodule") ++i;
             require(i < stream.size(), "missing endmodule");
             auto end = stream[i].end;
             if (i + 1 < stream.size() && stream[i + 1].text == ":") {
-                require(i + 2 < stream.size() && stream[i + 2].text == name, "endmodule label differs");
+                require(i + 2 < stream.size() && unescaped(stream[i + 2].text) == name, "endmodule label differs");
                 i += 2; end = stream[i].end;
             }
             auto &removed = name == top ? design : wrapper;

@@ -162,11 +162,19 @@ struct Monitor {
 struct UnsupportedProperty {
     std::string property;
     std::string reason;
+    // What the refused entry was, so an inventory can tell a refused
+    // assertion from a refused assumption.
+    bool isAssumption = false;
+    bool isResetContract = false;
 };
 
 struct MonitorSet {
     std::vector<Monitor> monitors;
     std::vector<UnsupportedProperty> unsupported;
+    // By property: the net of its source `@(posedge X)' as the design names
+    // it (`top.clk'), when read back. Kept here, once per property, rather
+    // than in Monitor, which every transport row copies.
+    std::map<std::string, std::string> samplingClocks;
 };
 
 // Is this property's name the name of a reset-contract entry?
@@ -266,6 +274,12 @@ std::optional<Monitor> antecedentCoverMonitor(const Monitor&,
 // to say which properties it means, or it measures the design's own
 // assertions instead.
 MonitorSet filter(MonitorSet, const std::vector<std::string>& patterns);
+
+// A run over some of the boundary's assertions: those whose label (the last
+// name component) is exactly one of `labels', with every assumption and
+// reset contract kept, so the selected checks keep their whole environment.
+// A label that names no assertion is an error.
+MonitorSet selectAssertions(MonitorSet, const std::vector<std::string>& labels);
 
 void writeText(const MonitorSet&, std::ostream&);
 void writeJson(const MonitorSet&, std::ostream&);

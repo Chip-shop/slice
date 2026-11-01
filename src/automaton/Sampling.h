@@ -29,6 +29,10 @@ public:
     // Why this property cannot be checked as written, or "" when it can (or
     // when the source statement could not be located).
     std::string refusal(const irep_idt& property, const exprt& original);
+    // The net of an explicit `@(posedge X)' event, as the design names it
+    // (`top.clk'), or "" when the statement or a single such event is not
+    // located. Used to find each instance's port carrying that clock.
+    std::string clock(const irep_idt& property, const exprt& original);
 
 private:
     struct Impl;

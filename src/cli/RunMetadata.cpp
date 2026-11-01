@@ -152,6 +152,7 @@ void writeEffectiveConfig(const Invocation& invocation) {
             << "\",\n    \"placement\": \"" << jsonEscape(invocation.placement) << "\"";
         if (!invocation.clockPort.empty())
             out << ",\n    \"clock_port\": \"" << jsonEscape(invocation.clockPort) << "\"";
+        if (invocation.multiclock) out << ",\n    \"multiclock\": true";
         out << "\n  },\n"
             << "  \"from\": {\n"
             << "    \"symeval\": \""

@@ -601,6 +601,8 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             monitor.property = name;
             monitor.isAssumption = property.is_assumption();
             monitor.isResetContract = resetContractLabel(name);
+            if (auto net = sampling.clock(property.identifier, property.original_expr); !net.empty())
+                result.samplingClocks[name] = net;
             // WHAT THE PRODUCT PRINTS keeps the abort as the author wrote it.
             // The automaton is what is transported and proved; this is what is
             // WRITTEN OUT, and it must be the same sentence -- a product that
@@ -636,6 +638,13 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
         } catch (const char* error) {
             result.unsupported.push_back({name, error});
         }
+    }
+    std::map<std::string, bool> assumption;
+    for (const auto& property : properties.properties)
+        assumption[frontend::displayName(id2string(property.identifier))] = property.is_assumption();
+    for (auto& refused : result.unsupported) {
+        refused.isAssumption = assumption[refused.property];
+        refused.isResetContract = resetContractLabel(refused.property);
     }
 
     return result;
@@ -745,6 +754,7 @@ MonitorSet filter(MonitorSet set, const std::vector<std::string>& patterns) {
     };
 
     MonitorSet kept;
+    kept.samplingClocks = std::move(set.samplingClocks);
     for (auto& monitor : set.monitors)
         if (matches(monitor.property)) kept.monitors.push_back(std::move(monitor));
     for (auto& unsupported : set.unsupported)
@@ -754,6 +764,30 @@ MonitorSet filter(MonitorSet set, const std::vector<std::string>& patterns) {
     // run that exits 0 reads as a clean result.
     if (kept.monitors.empty() && kept.unsupported.empty())
         throw std::runtime_error("--property matched no property");
+    return kept;
+}
+
+MonitorSet selectAssertions(MonitorSet set, const std::vector<std::string>& labels) {
+    if (labels.empty()) return set;
+    const std::set<std::string> wanted(labels.begin(), labels.end());
+    std::set<std::string> found;
+    auto label = [](const std::string& name) { return name.substr(name.rfind('.') + 1); };
+    MonitorSet kept;
+    kept.samplingClocks = std::move(set.samplingClocks);
+    for (auto& monitor : set.monitors) {
+        const bool assertion = !monitor.isAssumption && !monitor.isResetContract;
+        if (assertion && !wanted.count(label(monitor.property))) continue;
+        if (assertion) found.insert(label(monitor.property));
+        kept.monitors.push_back(std::move(monitor));
+    }
+    // An unsupported entry is reported only when it is one of the selection.
+    for (auto& unsupported : set.unsupported)
+        if (wanted.count(label(unsupported.property))) {
+            found.insert(label(unsupported.property));
+            kept.unsupported.push_back(std::move(unsupported));
+        }
+    for (const auto& name : wanted)
+        if (!found.count(name)) throw std::runtime_error("--assertion " + name + " names no source assertion");
     return kept;
 }
 

@@ -32,10 +32,21 @@ struct Input {
     std::string task, mode, method, solver, top;
     unsigned depth = 20;
     double timeout = 0;
+    bool multiclock = false;
+    // Explicit veval_ladder depths; empty means the one `depth' rung.
+    std::vector<unsigned> ladder;
     J units = list(), options = object();
 };
 Input prepareTask(Process &, const fs::path &source, const std::string &task);
 void verifyTask(Process &, const Input &, const std::string &requestedTask);
 J describeInput(const Input &);
 Input restoreInput(const J &, const fs::path &out);
+// The Job ladder for this task: [[name, mode, depth, null], ...].
+J ladderJson(const Input &);
+// Strategy, placement, reuse and engine settings in force, with the origin of
+// each (cli, sby or default). Conflicting choices are refused here, before
+// any generation starts.
+J effectiveConfiguration(const Input &, const J &configuration);
+// The task file SBY stages from: identical but for the veval_* options.
+std::string withoutVevalOptions(const std::string &);
 }

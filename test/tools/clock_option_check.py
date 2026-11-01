@@ -45,7 +45,7 @@ endmodule
     def transport(clock, name, expected):
         directory = out / name
         command = [str(build / 'veval'), 'transport', str(source), str(design),
-                   '--top', 'clock_option_spec', '--clock', clock,
+                   '--top', 'clock_option_spec', '--clock', clock, '--multiclock',
                    '--out', str(directory / 'products'), '--log', str(directory / 'log')]
         done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=45)
         directory.mkdir(parents=True, exist_ok=True)
@@ -63,6 +63,8 @@ endmodule
     assert '@(posedge nvdla_core_clk)' in rendered
     assert 'input logic clk' not in rendered
     assert '.nvdla_core_clk(nvdla_core_clk)' in rendered
+    assert '"port":"nvdla_core_clk","basis":"whole-binding"' in rendered, rendered
+    assert "wire op_en = 1'b0;" in rendered and ".op_en(1'b0)" in rendered, rendered
     settings = json.loads((good / 'log/effective_config.json').read_text())
     assert settings['effective']['clock_port'] == 'nvdla_core_clk'
     for clock in ('missing_clock', 'reg_wr_data', 'data_bank', 'op_en_trigger'):

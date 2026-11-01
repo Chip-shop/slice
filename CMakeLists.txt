@@ -275,6 +275,18 @@ add_dependencies(test_veval_check veval)
 add_test(NAME veval_check COMMAND test_veval_check "${CMAKE_CURRENT_SOURCE_DIR}"
     "$<TARGET_FILE:veval>" "${CMAKE_CURRENT_SOURCE_DIR}/experiment/veval-check-tests")
 set_tests_properties(veval_check PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+add_executable(test_veval_check_strategy test/check/Strategy.cpp)
+target_link_libraries(test_veval_check_strategy PRIVATE veval_check_driver)
+add_dependencies(test_veval_check_strategy veval)
+add_test(NAME veval_check_strategy COMMAND test_veval_check_strategy "${CMAKE_CURRENT_SOURCE_DIR}"
+    "$<TARGET_FILE:veval>" "${CMAKE_CURRENT_SOURCE_DIR}/experiment/veval-check-strategy-tests")
+set_tests_properties(veval_check_strategy PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+add_executable(test_veval_check_clock_events test/check/ClockEvents.cpp)
+target_link_libraries(test_veval_check_clock_events PRIVATE veval_check_driver)
+add_dependencies(test_veval_check_clock_events veval consflow_root_readback)
+add_test(NAME veval_check_clock_events COMMAND test_veval_check_clock_events "${CMAKE_CURRENT_SOURCE_DIR}"
+    "$<TARGET_FILE:veval>" "${CMAKE_CURRENT_SOURCE_DIR}/experiment/veval-check-clock-events-tests")
+set_tests_properties(veval_check_clock_events PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(NOT Python3_Interpreter_FOUND)
     message(STATUS "Python3 not found: native targets remain buildable; Python tests will report the missing dependency")
@@ -297,6 +309,13 @@ function(veval_add_python_test name)
         veval_add_missing_test(${name} "a Python3 interpreter")
     endif()
 endfunction()
+# The HWMCC route of evaluate.sh: cgroup Jobs in per-Job containers, and replay
+# from their measured Results. Skipped (77) without podman or a user systemd.
+veval_add_python_test(hwmcc_route ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/hwmcc_replay_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR})
+if(TEST hwmcc_route)
+    set_tests_properties(hwmcc_route PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+endif()
 add_executable(sby_process_lifecycle_check test/tools/sby_process_lifecycle_check.cpp)
 target_link_libraries(sby_process_lifecycle_check PRIVATE veval_prove)
 add_test(NAME sby_process_lifecycle COMMAND sby_process_lifecycle_check)

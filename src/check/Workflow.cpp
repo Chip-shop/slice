@@ -139,6 +139,10 @@ int workflow(Process &p, Journal &journal) {
         } else input = restoreInput(jsonFile(p.out / "task/input.json"), p.out);
         if (input.timeout) p.deadline = std::min(p.deadline, monotonic() + input.timeout - journal.elapsed());
         if (savedTask) verifyTask(p, input, text(config["task"]));
+        const auto effective = effectiveConfiguration(input, config);
+        require(journal.value["effective"].is_null() || equal(journal.value["effective"], effective),
+                "effective configuration changed; choose a new --out directory");
+        put(journal.value, "effective", effective);
         put(journal.value, "total_budget_s", std::isfinite(p.deadline) ? num(p.deadline - monotonic() + journal.elapsed()) : J());
         journal.flush();
         if (!journal.done("source")) {
@@ -152,8 +156,14 @@ int workflow(Process &p, Journal &journal) {
             retainIncomplete(p.out / "transport", p.out);
             std::vector<std::string> command{binary.string(), "transport"};
             auto sources = strings(inventory["sources"]); command.insert(command.end(), sources.begin(), sources.end());
+            // A selection narrows the assertions only: every source
+            // assumption, including the reset contract, stays in force.
+            for (const auto &label : strings(config["properties"])) command.insert(command.end(), {"--assertion", label});
             command.insert(command.end(), {"--top", input.top, "--out", products.string(), "--log", log.string(),
-                "--placement", text(config["placement"])});
+                "--placement", text(effective["placement"])});
+            // Clock-event checking needs clock-event products (sampling port
+            // from the source clock, platform ties in the connections).
+            if (input.multiclock) command.push_back("--multiclock");
             if (config["inprocess_prove"].is_true()) command.insert(command.end(),
                 {"--prove", "--prove-timeout", "0", "--prove-memory", "0", "--scout-timeout", "0"});
             completed(p.run("transport", command));
@@ -168,10 +178,11 @@ int workflow(Process &p, Journal &journal) {
         db = std::make_unique<Database>(databasePath); checkSnapshot(*db, log / "consflow.sqlite"); db->checkSchema();
         snapshotReady = true;
         db->exec("UPDATE check_runs SET status='interrupted',reason='recovered by a later invocation' WHERE status='running'");
-        db->exec("INSERT INTO check_runs(started_utc,command,inputs_sha256,tool_commit,status) VALUES(?,?,?,?,?)",
+        db->exec("INSERT INTO check_runs(started_utc,command,inputs_sha256,tool_commit,status,effective_config) VALUES(?,?,?,?,?,?)",
             {std::prev(items(journal.value["epochs"]).end())->operator[]("started_utc"), str(canonical(config)),
              str(hashFile(p.out / "task/input-identities.json", p.out / "integrity")),
-             str(trim(veval::fast_refute::task::query({"git", "-C", p.root.string(), "rev-parse", "HEAD"}, p.out / "integrity/git.log", 0, true))), str("running")});
+             str(trim(veval::fast_refute::task::query({"git", "-C", p.root.string(), "rev-parse", "HEAD"}, p.out / "integrity/git.log", 0, true))), str("running"),
+             str(canonical(effective))});
         runId = db->rows("SELECT last_insert_rowid() AS id").front()["id"];
         const auto roots = db->rows("SELECT instance FROM instances WHERE depth=(SELECT min(depth) FROM instances) ORDER BY instance");
         require(roots.size() == 1, "S1 requires one design instance directly below the source boundary");
@@ -183,8 +194,7 @@ int workflow(Process &p, Journal &journal) {
             std::vector<std::string> command{nativeHelper(binary, "consflow_jobs", "CONSFLOW_JOBS"),
                 "--out", products.string(), "--log", log.string(), "--jobs", jobs.string(), "--engine", "sby",
                 "--method", input.method, "--solver", input.solver.empty() ? "none" : input.solver,
-                "--no-memory-limit",
-                "--ladder", canonical(list({list({str("check"), str(input.mode), num(input.depth), J()})})),
+                "--no-memory-limit", "--ladder", canonical(ladderJson(input)),
                 "--whole-design", whole, "--whole-design-policy", "keep", "--binary", binary.string()};
             for (const auto &path : strings(inventory["design"])) command.insert(command.end(), {"--design", path});
             completed(p.run("jobs", command)); journal.finish("jobs", filesUnder(jobs));
@@ -212,8 +222,38 @@ int workflow(Process &p, Journal &journal) {
             if (size(a) != size(b)) return size(a) < size(b);
             return text(a["job_id"]) < text(b["job_id"]);
         });
+        // An experiment strategy fixes its landing set from the Job index and
+        // the hierarchy before any solver runs; no verdict or cost chooses a
+        // landing. Deepest takes one below-top landing per source (deepest,
+        // then the lexicographically first instance path), All depth every
+        // below-top landing, Top the design-under-study root.
+        const auto strategy = text(effective["strategy"]);
+        put(journal.value, "design_under_study", str(whole));
+        std::set<std::string> chosen;
+        if (strategy != "auto") {
+            // A symeval-derived entry is its source lowered at one instance.
+            std::map<std::string, std::string> original;
+            for (const auto &r : db->rows("SELECT DISTINCT derived_entry,source_property FROM symeval_records WHERE derived_entry IS NOT NULL AND derived_entry!=''"))
+                original[text(r["derived_entry"])] = text(r["source_property"]);
+            std::map<std::string, J> deepest;
+            std::set<std::pair<std::string, std::string>> landings;
+            for (const auto &row : queue) {
+                const auto entry = text(row["source_entry"]), instance = text(row["instance"]);
+                if ((instance == whole) != (strategy == "top") || !landings.insert({entry, instance}).second) continue;
+                if (strategy != "deepest") { chosen.insert(text(row["job_id"])); continue; }
+                auto &best = deepest[original.count(entry) ? original.at(entry) : entry];
+                const auto current = best.is_null() ? std::string() : text(best["instance"]);
+                if (best.is_null() || depth.at(instance) > depth.at(current) ||
+                    (depth.at(instance) == depth.at(current) &&
+                     (instance < current || (instance == current && entry < text(best["source_entry"]))))) best = row;
+            }
+            for (const auto &choice : deepest) chosen.insert(text(choice.second["job_id"]));
+            for (const auto &row : queue) if (!chosen.count(text(row["job_id"])))
+                db->exec("UPDATE problems SET status='not-selected' WHERE job_id=? AND result_path IS NULL", {row["job_id"]});
+        }
+        journal.flush();
         Reuse reuse(p, journal, *db, runId, inventory, input, binary);
-        const auto reuseMode = text(config["reuse"], "off");
+        const auto reuseMode = text(effective["reuse"]);
         auto registerGuarded = [&](const J &row) {
             const auto id = text(row["job_id"]);
             if (!jobById.count(id)) {
@@ -306,6 +346,7 @@ int workflow(Process &p, Journal &journal) {
         std::set<std::string> scheduled;
         for (size_t position = 0; position < queue.size(); ++position) {
             J row = queue[position]; auto id = text(row["job_id"]);
+            if (strategy != "auto" && !chosen.count(id)) continue;
             auto saved = db->rows("SELECT * FROM problems WHERE job_id=?", {str(id)}).front();
             const bool pairedCompare = reuseMode == "compare" && !saved["pair_id"].is_null();
             if (reuseMode != "off" && saved["plain_job_id"].is_null() && !scheduled.count(id) &&
@@ -322,7 +363,10 @@ int workflow(Process &p, Journal &journal) {
                 }
             }
             if (!saved["result_path"].is_null() || text(saved["status"]) == "adapter-failed") continue;
-            if (!(reuseMode == "compare" && !saved["pair_id"].is_null()) && sourceDecided(ledger, text(row["source_entry"]))) {
+            // Only the automatic flow stops a source early; an experiment
+            // completes every landing it selected.
+            if (strategy == "auto" && !(reuseMode == "compare" && !saved["pair_id"].is_null()) &&
+                sourceDecided(ledger, text(row["source_entry"]))) {
                 db->exec("UPDATE problems SET status='skipped-decided' WHERE job_id=?", {str(id)});
                 publish("running"); continue;
             }
@@ -375,6 +419,10 @@ int workflow(Process &p, Journal &journal) {
                     J skipped = row; put(skipped, "kind", str("guarded"));
                     put(skipped, "reason", str("S1b replay uses plain evidence only; guarded results are not source counterexamples"));
                     append(replayIndex.make_object()["skipped"], skipped);
+                } else if (text(saved["status"]) == "not-selected") {
+                    J skipped = row; put(skipped, "kind", str("not-selected"));
+                    put(skipped, "reason", str("strategy " + strategy + " does not check this landing"));
+                    append(replayIndex.make_object()["skipped"], skipped);
                 } else if (!saved["result_path"].is_null()) {
                     append(replayIndex.make_object()["jobs"], row);
                     writeText(replayJobs / text(row["file"]), readText(jobs / text(row["file"])));
@@ -391,7 +439,7 @@ int workflow(Process &p, Journal &journal) {
             }
             put(environment, "PYTHONDONTWRITEBYTECODE", str("1"));
             J engine = object({{"name", str("sby")}, {"method", str(input.method)}, {"solver", input.solver.empty() ? J() : str(input.solver)},
-                {"ladder", list({list({str("check"), str(input.mode), num(input.depth), J()})})}});
+                {"ladder", ladderJson(input)}});
             save(p.out / "replay/runtime.json", object({{"environment", environment}, {"config", object({
                 {"reserve_gb", num(0)}, {"cleanup_s", num(5)}, {"engine", engine}, {"budgets", object({
                     {"replay", object({{"timeout_s", num(0)}, {"memory_gb", J()}})},

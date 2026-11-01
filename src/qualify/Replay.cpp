@@ -67,7 +67,8 @@ int replayMain(int argc, char **argv) {
     std::map<std::string, std::string> options;
     const std::set<std::string> known{
         "--database",  "--jobs",           "--work", "--initial-ledger", "--runtime", "--manifest",
-        "--qualifier", "--process-helper", "--native-supervisor", "--arm",  "--reuse-only"};
+        "--qualifier", "--process-helper", "--native-supervisor", "--arm",  "--reuse-only",
+        "--measured"};
     for (int i = 1; i < argc; i += 2) {
         need(known.count(argv[i]), std::string("unknown option: ") + argv[i]);
         need(i + 1 < argc, "missing option value");
@@ -82,6 +83,10 @@ int replayMain(int argc, char **argv) {
         options["--process-helper"]=(fs::canonical("/proc/self/exe").parent_path()/"consflow_process").string();
     auto arm = options.count("--arm") ? options["--arm"] : "local";
     bool reuseOnly = options["--reuse-only"] == "true";
+    // Ancestor Results an external per-Job runner measured (the HWMCC matrix).
+    // They answer ancestor rungs; they are never replay candidates.
+    const bool measuredMode = !options["--measured"].empty();
+    need(!measuredMode || reuseOnly, "--measured requires --reuse-only true");
     fs::path work = fs::absolute(options["--work"]), database = fs::absolute(options["--database"]),
              jobsDir = fs::absolute(options["--jobs"]);
     fs::create_directories(work);
@@ -97,12 +102,25 @@ int replayMain(int argc, char **argv) {
              (attemptCap > 0 || (reuseOnly && attemptCap == 0)) &&
              (memory > 0 || (reuseOnly && memory == 0)),
          "replay budgets unavailable");
-    if (nativeSupervisor) need(reuseOnly && attemptCap == 0 && memory == 0,
+    // Reuse-only replay never starts an ancestor, so the ancestor deadline is
+    // only the frozen Job budget it is compared with; measured replay keeps it.
+    if (nativeSupervisor) need(reuseOnly && memory == 0 && (attemptCap == 0 || measuredMode),
                                "native supervision requires unlimited reuse-only replay");
+    J measuredSet = measuredMode ? reread(options["--measured"]) : J();
+    std::map<std::string, J> measured;
+    if (measuredMode) {
+        need(text(measuredSet["schema"]) == "veval-measured-ancestors/1", "invalid measured ancestor file");
+        for (auto &row : items(measuredSet["jobs"]))
+            need(measured.emplace(text(row["job_id"]), row).second, "duplicate measured Job");
+    }
     const double started = monotonic();
     auto checkCancellation = [] { need(!cancelled(), "replay interrupted"); };
-    std::cout << "Replay has no overall time limit; ancestor budget " << attemptCap
-              << " s / " << memory << " GiB" << std::endl;
+    if (measuredMode)
+        std::cout << "Replay starts no solver; ancestor answers are the measured Results in "
+                  << options["--measured"] << std::endl;
+    else
+        std::cout << "Replay has no overall time limit; ancestor budget " << attemptCap
+                  << " s / " << memory << " GiB" << std::endl;
     Database db(database);
     need(db.meta("complete") == "1", "incomplete lowering database");
     auto roots = db.rows("SELECT instance FROM instances ORDER BY depth,instance LIMIT 1");
@@ -218,7 +236,8 @@ int replayMain(int argc, char **argv) {
         }
         addResult(text(row["result_path"]));
     }
-    J chains = list(), executed = list(), reused = list();
+    J chains = list(), executed = list(), reused = list(), measuredJobs = list();
+    std::set<std::string> measuredSeen;
     std::map<std::string, std::string> states;
     const auto originalEntries = sourceEntries(initial);
     auto originalEntry = [&](const std::string &attempt, const std::string &entry) {
@@ -266,6 +285,9 @@ int replayMain(int argc, char **argv) {
                      equal(chain["candidate"]["result_ref"], *candidate),
                  "saved chains are not the original candidate prefix");
             ++candidate;
+            for (auto &rung : items(chain["ladder"]))
+                if (text(rung["source"]) == "measured" && measuredSeen.insert(text(rung["job_id"])).second)
+                    append(measuredJobs, rung["job_id"]);
             append(chains, chain);
             auto entry = originalEntry(text(chain["candidate"]["attempt_id"]), text(chain["entry"]));
             states[entry] = mergeReplayState(states[entry], text(chain["source_effect"]["source_status"]));
@@ -380,7 +402,9 @@ int replayMain(int argc, char **argv) {
                      {"cap", object({{"stage_timeout_s", J()},
                                      {"ancestor_timeout_s", attemptCap == 0 ? J() : num(attemptCap)},
                                      {"memory_gb", memory == 0 ? J() : num(memory)}})},
-                     {"budget_scope", str(nativeSupervisor ? "reuse only; caller owns the task deadline and resource limits" :
+                     {"budget_scope", str(measuredMode ? "reuse only; ancestor answers are Results measured under the "
+                                                         "external runner's per-Job limits; unlimited qualification" :
+                                          nativeSupervisor ? "reuse only; caller owns the task deadline and resource limits" :
                                           "no overall replay deadline; per-ancestor solver budget; "
                                           "qualification cumulative within invocation; prior "
                                           "receipts and interrupted costs retained on resume")},
@@ -394,6 +418,13 @@ int replayMain(int argc, char **argv) {
                      {"source_states", merged},
                      {"executed_jobs", executed},
                      {"reused_jobs", reused},
+                     {"measured_jobs", measuredJobs},
+                     {"measured_ancestors", measuredMode ? object({{"file", str(fs::absolute(options["--measured"]).string())},
+                                                                   {"resource_policy", measuredSet["resource_policy"]},
+                                                                   {"timeout_s", measuredSet["timeout_s"]},
+                                                                   {"job_memory_bytes", measuredSet["job_memory_bytes"]},
+                                                                   {"job_physical_cores", measuredSet["job_physical_cores"]},
+                                                                   {"matrix", measuredSet["matrix"]}}) : J()},
                      {"wall_s", num(monotonic() - started)},
                      {"completed_ancestor_wall_s", costs.front()["total"]},
                      {"interrupted_ancestor_wall_s", num(interruptedWall)},
@@ -443,10 +474,18 @@ int replayMain(int argc, char **argv) {
                 ++depth;
                 checkCancellation();
                 J rung = object({{"level", num(depth)}, {"instance", str(current)}});
+                // A symeval-derived entry is its authored source lowered at
+                // one instance; above it the source property itself lands.
+                auto ancestorEntry = entry;
                 auto f = jobs.find({entry, current});
+                if (f == jobs.end() && authored != entry && jobs.count({authored, current})) {
+                    ancestorEntry = authored; f = jobs.find({authored, current});
+                    put(rung, "entry", str(authored));
+                }
                 if (f == jobs.end()) {
                     auto why = text(skipped[{entry, current}]["reason"],
-                                    "no complete executable ancestor landing");
+                                    text(skipped[{authored, current}]["reason"],
+                                         "no complete executable ancestor landing"));
                     put(rung, "source", str("no-job"));
                     put(rung, "reason", str(why));
                     put(rung, "outcome", J());
@@ -461,7 +500,7 @@ int replayMain(int argc, char **argv) {
                 auto job = reread(jobPath);
                 auto id = text(job["job_id"]);
                 need(id == text(f->second["job_id"]) &&
-                         text(job["target"]["source_entry"]) == entry &&
+                         text(job["target"]["source_entry"]) == ancestorEntry &&
                          text(job["target"]["instance"]) == current,
                      "ancestor Job identity/target mismatch");
                 need(number(job["engine"]["timeout_s"]) == attemptCap &&
@@ -473,7 +512,44 @@ int replayMain(int argc, char **argv) {
                 std::string resultPath, kind;
                 double wall = 0;
                 auto existing = byJob.find(id);
-                if (existing != byJob.end()) {
+                auto found = measuredMode ? measured.find(id) : measured.end();
+                if (measuredMode && existing == byJob.end()) {
+                    need(found != measured.end(),
+                         "ancestor Job " + id + " at " + current + " is not in the measured matrix");
+                    auto status = text(found->second["status"]);
+                    need(status != "pending" && status != "running",
+                         "ancestor Job " + id + " at " + current + " is " + status +
+                             " in the matrix; finish `measure' first");
+                }
+                if (existing == byJob.end() && found != measured.end() && !truth(found->second["result_path"])) {
+                    // The runner ended this Job without a Result (its own cgroup
+                    // limit or an infrastructure failure): no answer at this rung.
+                    const auto &row = found->second;
+                    for (auto &field : std::vector<std::pair<std::string, J>>{
+                             {"source", str("measured")}, {"job_id", str(id)},
+                             {"job_file", str(jobPath.string())}, {"measured_status", row["status"]},
+                             {"outcome", row["outcome"]}, {"verdict", row["verdict"]},
+                             {"reason", row["reason"]}, {"wall_s", num(0)}})
+                        put(rung, field.first, field.second);
+                    append(chain.make_object()["ladder"], rung);
+                    if (measuredSeen.insert(id).second) append(measuredJobs, str(id));
+                    put(chain, "stop_reason", str(text(row["verdict"]) == "unknown" ? "undecided-at" : "not-decided-at"));
+                    put(chain, "stopped_at", str(current));
+                    put(chain, "stop_note", str("the measured ancestor Job has no Result: " + text(row["reason"], text(row["status"]))));
+                    break;
+                }
+                if (existing == byJob.end() && found != measured.end()) {
+                    resultPath = text(found->second["result_path"]);
+                    auto actual = addResult(resultPath);
+                    need(text(actual["identity"]["job_id"]) == id, "measured Result names another Job");
+                }
+                if (found != measured.end() && byJob.at(id) == text(found->second["result_path"])) {
+                    // Also when an earlier chain already read it: the answer's
+                    // provenance is the matrix measurement.
+                    resultPath = byJob.at(id);
+                    kind = "measured";
+                    if (measuredSeen.insert(id).second) append(measuredJobs, str(id));
+                } else if (existing != byJob.end()) {
                     resultPath = existing->second;
                     kind = "reused";
                     append(reused, str(id));
