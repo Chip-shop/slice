@@ -4,6 +4,17 @@ This directory is a self-contained kit. It measures how the time of one formal c
 
 You (the agent that picks this up) need this directory, a build of the tool from this repository, and a few public tools listed below.
 
+## Current plan (updated 2026-11-10, late evening)
+
+Only two experiments are wanted now:
+
+1. **Experiment 0**: one property at sizes 8 to 256, Top and Deepest, **with no time limit**. This is for the Introduction. Highest priority. Keep watching the free memory of the shared machine.
+2. **Experiment 2**: the PDR engine on the 111 decode properties at size 8, one hour per check.
+
+**Do not run experiments 1, 1b and 3 any more** (several properties at sizes 16 and above). At size 8 most whole-chip checks already reach the one-hour limit, so larger sizes would only add timeouts. If some of these runs are already finished, keep their results in `results.csv`; just do not start new ones. Their sections stay below for reference.
+
+For experiment 0, "no time limit" means: give `run_one.sh` a very large timeout (its fifth argument, in seconds) instead of using `LIMIT=3600`, and let each check run until it finishes or has to be stopped for memory.
+
 ## What we want
 
 One figure for the paper.
