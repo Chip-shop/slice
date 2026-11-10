@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <regex>
 #include <sstream>
 #include <unistd.h>
 
@@ -447,6 +448,42 @@ J Files::identities() const {
     return out;
 }
 
+std::set<std::string> Files::openedInputs(const J &stream) {
+    const bool inlineText = stream["expanded_text"].is_string();
+    const bool reference = stream["expanded_text_ref"].is_string();
+    if (inlineText == reference ||
+        (inlineText && !stream["expanded_text_ref"].is_null()) ||
+        (reference && !stream["expanded_text"].is_null()))
+        throw std::runtime_error("expanded input needs exactly one text or file reference");
+    std::string key;
+    if (reference) {
+        auto path = fs::path(relocatedPath(text(stream["expanded_text_ref"])));
+        if (!path.is_absolute())
+            throw std::runtime_error("relative expanded frontend input");
+        key = path.lexically_normal().string();
+        auto found = openedInputCache.find(key);
+        if (found != openedInputCache.end())
+            return found->second;
+    }
+    std::istringstream input(reference ? read(key) : text(stream["expanded_text"]));
+    static const std::regex directive(R"REGEX(^`line [0-9]+ "([^"]+)" [0-9]+)REGEX");
+    std::set<std::string> opened;
+    std::string line;
+    size_t lines = 0;
+    while (std::getline(input, line)) {
+        if (budget && ++lines % 4096 == 0)
+            budget->check();
+        if (line.compare(0, 6, "`line ") != 0)
+            continue;
+        std::smatch match;
+        if (std::regex_search(line, match, directive))
+            opened.insert(fs::weakly_canonical(relocatedPath(match[1].str())).string());
+    }
+    if (reference)
+        openedInputCache.emplace(key, opened);
+    return opened;
+}
+
 class Stream {
     std::ifstream in;
     Budget &budget;
@@ -549,6 +586,28 @@ void streamObject(const fs::path &path, Budget &b,
     }
     in.take('}');
     in.finish();
+}
+// Preserve every root field (including empty arrays) while changing records.
+// Read and publish one row at a time: transport logs can exceed memory.
+void rewriteObjectRows(const fs::path &path,
+                       const std::function<void(const std::string &, J &)> &row) {
+    Budget budget(std::numeric_limits<double>::infinity());
+    Stream in(path,budget); in.take('{');
+    util::writeAtomic(path.string(),[&](std::ostream &out){
+        out<<'{'; bool firstKey=true; std::set<std::string> seen;
+        if(in.peek()!='}')while(true){
+            auto key=parse(in.value());
+            if(!key.is_string()||!seen.insert(key.value).second)throw std::runtime_error("invalid/duplicate JSON key");
+            if(!firstKey)out<<','; firstKey=false; out<<canonical(key)<<':'; in.take(':');
+            if(in.peek()=='['){
+                out<<'[';bool first=true;
+                in.rows([&](J &&v){row(key.value,v);if(!first)out<<',';first=false;out<<canonical(v);});
+                out<<']';
+            }else out<<in.value();
+            if(in.peek()=='}')break;in.take(',');
+        }
+        in.take('}');in.finish();out<<"}\n";
+    });
 }
 void streamArray(const fs::path &path, Budget &b, const std::function<void(J &&)> &row) {
     Stream in(path, b);

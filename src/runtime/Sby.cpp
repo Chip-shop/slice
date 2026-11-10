@@ -57,14 +57,34 @@ static fs::path plugin(const std::string &name,const std::string &env) {
 }
 // Exit status a helper uses for running out of memory (SvaMonitor.cpp).
 constexpr int kHelperOutOfMemory=4;
+static std::string helperDiagnostic(const fs::path &log) {
+    // Helper scratch is discarded after publication. Retain a bounded error
+    // excerpt in the Result instead of leaving only a path to a deleted log.
+    std::ifstream input(log,std::ios::binary|std::ios::ate);
+    const auto end=input.tellg();
+    if(end<=0)return "";
+    const auto count=std::min<std::streamoff>(end,4096);
+    input.seekg(end-count);
+    std::string value(static_cast<std::size_t>(count),'\0');
+    input.read(value.data(),count);value.resize(static_cast<std::size_t>(input.gcount()));
+    if(end>count) {
+        const auto newline=value.find('\n');
+        if(newline!=value.npos && newline+1<value.size())value.erase(0,newline+1);
+        // The excerpt can begin in the middle of a UTF-8 character.
+        while(!value.empty() && (static_cast<unsigned char>(value.front())&0xc0)==0x80)
+            value.erase(0,1);
+    }
+    value=trim(value);
+    return value.empty()?"":"; diagnostic: "+value;
+}
 static void checked(const Execution &done,const fs::path &log,const std::string &phase) {
     if(!done.cleanupComplete)throw std::runtime_error(phase+": cleanup unconfirmed: "+done.error);
     if(done.timedOut||done.stopped)throw Expired(phase+": stopped before completion");
     // A helper killed by a signal or out of memory did not refuse the
     // property; it failed, and the row stays undecided.
     if(done.exitCode>=128||done.exitCode==kHelperOutOfMemory)
-        throw std::runtime_error(phase+" did not complete (exit "+std::to_string(done.exitCode)+"); see "+log.string());
-    if(done.exitCode!=0)throw Unsupported(phase+" failed; see "+log.string());
+        throw std::runtime_error(phase+" did not complete (exit "+std::to_string(done.exitCode)+")"+helperDiagnostic(log)+"; see "+log.string());
+    if(done.exitCode!=0)throw Unsupported(phase+" failed"+helperDiagnostic(log)+"; see "+log.string());
 }
 static Encoding nativeEncode(const SbyProduct &p,const std::string &label,const std::string &body,
                              size_t count,const fs::path &dir,double deadline,unsigned long long memory) {
@@ -79,7 +99,20 @@ static Encoding nativeEncode(const SbyProduct &p,const std::string &label,const 
         if(std::regex_search(p.prelude,m,std::regex("(?:^|\\n)\\s*(?:wire|input|output|inout)\\s+(?:(?:logic|wire|reg)\\s+)?(?:signed\\s+)?(\\[[^\\]]+\\])?\\s*"+name+"\\s*[,;]"))&&m[1].matched)range=m[1];
         source+="input "+std::string(p.signedPorts.count(name)?"signed ":"")+range+" "+name;
     }
-    source+="\n);\n p: assert property ("+body+");\nendmodule\n";
+    std::string declarations;
+    for (const auto& block : items(p.blocks)) if (text(block["label"])==label)
+        declarations=text(block["local_declarations"]);
+    source+="\n);\n";
+    for (const auto& [name,definition]:p.functions)
+        if (body.find(name)!=body.npos || declarations.find(name)!=declarations.npos)
+            source+=definition+"\n";
+    if (declarations.empty()) source+=" p: assert property ("+body+");\n";
+    else {
+        const auto eventEnd=balancedEnd(body,body.find('('));
+        source+=" property __cf_selected;\n "+declarations+"\n "+body.substr(eventEnd+1)+";\n endproperty\n";
+        source+=" p: assert property ("+body.substr(0,eventEnd+1)+" __cf_selected);\n";
+    }
+    source+="endmodule\n";
     write(dir/"input.sv",source);
     auto log=dir/"compiler.log";
     auto done=execute({helper("consflow_sva_monitor","CONSFLOW_SVA_MONITOR").string(),(dir/"input.sv").string(),"--top","consflow_sva_input","--clock",clock,"--prefix","veval_sva_"+std::to_string(count),"--out",dir.string()},log,dir,deadline,memory);
@@ -261,7 +294,11 @@ J runSby(J request,double deadline) {
             auto config=dir/(name+".sby"),work=dir/(name+".work"),log=dir/(name+".stdout");
             auto relation=plugin("consflow_relations.so","CONSFLOW_RELATIONS");
             std::string process="plugin -i "+quote(relation.string())+"\nhierarchy -check -top "+p.module+"\nconsflow_proc\n";
-            std::string passes="consflow_relations veval_relation-audit.json\n";
+            // Read-only initialized memories otherwise remain unconstrained
+            // state in the inductive step. Expose their constant logic while
+            // preserving shared unspecified bits; writable memories stay as-is.
+            std::string passes="consflow_relations veval_relation-audit.json\nmemory_map -rom-only -keepdc\nopt_clean\n";
+            put(record,"readonly_memory_policy",str("map ROMs; keep shared unspecified bits; leave writable memories unchanged"));
             if(live)passes+="plugin -i "+quote(plugin("consflow_live2safety.so","CONSFLOW_LIVE2SAFETY").string())+"\nchformal -lower\nasync2sync\ndffunmap\nmemory_map\nconsflow_live2safety clk veval_live-audit.tsv\n";
             // [files] names top.v relative to this .sby, which sits beside it: an
             // absolute path with a space in it is split by SBY into two fields.

@@ -2,17 +2,20 @@
 #include "FieldLowering.h"
 #include "frontend/ElaboratedDesign.h"
 #include "transport/ConnectionMap.h"
+#include <ebmc/transition_system.h>
 #include <util/cmdline.h>
+#include <util/std_expr.h>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <sstream>
 
 int main(int argc, const char** argv) {
     cmdlinet args;
-    if (args.parse(argc, argv, "(top):(entry):(instance):(body-file):(relations):(out):(timeout):(active-context)") ||
+    if (args.parse(argc, argv, "(top):(entry):(instance):(body-file):(relations):(out):(timeout):(active-context)(all-relations)") ||
         args.args.empty() || !args.isset("top") || !args.isset("out")) {
         std::cerr << "field_query_probe FILE... --top TOP --entry ENTRY --instance INSTANCE "
-                     "--body-file FILE --relations I,J --out DIR [--timeout S]\n";
+                     "--body-file FILE (--relations I,J | --all-relations) --out DIR [--timeout S]\n";
         return 2;
     }
     try {
@@ -36,6 +39,21 @@ int main(int argc, const char** argv) {
         std::istringstream list(args.get_value("relations"));
         std::string token;
         while (std::getline(list, token, ',')) indices.push_back(std::stoull(token));
+        if (args.isset("all-relations")) {
+            if (!indices.empty()) throw std::runtime_error("choose explicit indices or all combinational relations");
+            std::size_t index = 0;
+            std::function<void(const exprt&)> collect = [&](const exprt& expr) {
+                if (expr.id() == ID_and) {
+                    for (const auto& operand : expr.operands()) collect(operand);
+                    return;
+                }
+                const auto current = index++;
+                if (expr.id() != ID_equal || expr.operands().size() != 2 || expr.operands()[0].id() != ID_symbol) return;
+                const auto* symbol = system.symbol_table.lookup(to_symbol_expr(expr.operands()[0]).get_identifier());
+                if (symbol && !symbol->is_property && !symbol->is_state_var) indices.push_back(current);
+            };
+            collect(system.trans_expr.invar());
+        }
         veval::symbolic::Options options;
         options.inputFiles = input.files;
         options.top = input.top;

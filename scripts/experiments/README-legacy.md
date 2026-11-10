@@ -306,4 +306,4 @@ python3 -B test/tools/observation_runtime_check.py \
 The observation check includes sourced scalar, nested, signed-range, escaped-cell
 and array cases. Full-netlist readback comparisons run **inside this test**,
 not inside every paper experiment. Detailed measurements are recorded in
-`docs/report/REPORT-lean-experiment-runtime.md`.
+`docs/archive/closed-20261103/report/REPORT-lean-experiment-runtime.md`.

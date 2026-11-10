@@ -19,6 +19,29 @@ static std::string replaceOne(std::string s, const std::string &a, const std::st
 }
 int main(int argc, char **argv) {
     try {
+        // Test the source-correspondence reader alone, without a solver Result.
+        // An empty edge view exercises the independently checked typed fallback.
+        if (argc == 7 && std::string(argv[1]) == "--single") {
+            fs::path work = fs::absolute(argv[6]);
+            check(!fs::exists(work), "fresh single-property test output");
+            fs::create_directories(work);
+            Budget budget(60);
+            Files files;
+            files.budget = &budget;
+            const auto job = files.json(argv[2]);
+            Product product(argv[3], files);
+            const auto target = product.targets[argv[4]];
+            check(!target.is_null(), "single-property target present");
+            SourceReader reader(files, budget, work / "reads", {}, 30, 4);
+            SourceView view;
+            std::string reason;
+            const bool matched = reader.root(job, text(target["source_entry"]), target,
+                                              product, view, reason);
+            save(work / "reads.json", reader.reads);
+            std::cout << (matched ? "matched" : reason) << '\n';
+            check(matched == (std::string(argv[5]) == "yes"), "source correspondence expectation");
+            return 0;
+        }
         if (argc != 4) throw std::runtime_error("usage: test_root_readback JOB PRODUCT FRESH_WORK");
         fs::path work = fs::absolute(argv[3]);
         check(!fs::exists(work), "fresh test output");

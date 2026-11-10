@@ -223,6 +223,7 @@ protected:
   void must_be_bit_vector(exprt &);
 
   // SVA
+  std::size_t sva_local_instance = 0;
   void convert_sva(exprt &expr)
   {
     expr = convert_sva_rec(std::move(expr));

@@ -20,11 +20,6 @@ std::string display(const irep_idt& identifier) {
     return frontend::displayName(id2string(identifier));
 }
 
-std::size_t depthOf(const std::string& instance) {
-    return static_cast<std::size_t>(
-        std::count(instance.begin(), instance.end(), '.'));
-}
-
 }  // namespace
 
 ReachResult reach(const transition_systemt& system,
@@ -45,6 +40,9 @@ ReachResult reach(const transition_systemt& system,
     // instances where the honest figure is far smaller. A specification at a
     // boundary may only name what crosses it.
     const auto topPrefix = frontend::displayName(boundary) + '.';
+    std::size_t boundaryDepth = 0;
+    for (const auto& edge : edges)
+        if (edge.instance + '.' == topPrefix) boundaryDepth = edge.depth;
 
     // Which boundary signal each name in the frontier came from. A port
     // entered from `plena.rst' is still, as far as a specification author is
@@ -86,7 +84,7 @@ ReachResult reach(const transition_systemt& system,
     for (const auto& edge : edges) ordered.push_back(&edge);
     std::sort(ordered.begin(), ordered.end(),
               [](const InstanceEdge* a, const InstanceEdge* b) {
-                  return depthOf(a->instance) < depthOf(b->instance);
+                  return a->depth < b->depth;
               });
 
     // Only what lies below the boundary. An instance elsewhere in the design
@@ -140,7 +138,7 @@ ReachResult reach(const transition_systemt& system,
             Reached reached;
             reached.instance = edge->instance;
             reached.module = edge->module;
-            reached.depth = depthOf(edge->instance) - depthOf(topPrefix) + 1;
+            reached.depth = edge->depth - boundaryDepth;
             reached.signals = arrivedFrom.size();
             reached.from.assign(arrivedFrom.begin(), arrivedFrom.end());
             result.reached.push_back(std::move(reached));

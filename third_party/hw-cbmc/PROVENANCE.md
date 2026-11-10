@@ -161,3 +161,52 @@ The `safety_monitors` CTest checks that known answer through the native
 monitor engine and checks the SBY helper's formula. This was a latent
 defect; no current benchmark specification is claimed to have triggered it.
 Rebuild the temporal-logic archive and EBMC before linking veval.
+
+## Local patch 0037: unary negation of sized primaries
+
+`0037-unary-sized-primary.patch` brackets sized casts and constants under unary
+minus. PLENA FP12 exponent arithmetic printed `-32'(x)`, which Yosys interprets
+as a cast with a negative width. The printer now emits `-(32'(x))` in both
+generated products and native monitors. Typed value/sign/width round trips and
+the `unary_cast` public-path regression cover the change.
+
+## Local patch 0036: pure assertion functions and SVA local variables
+
+`0036-sva-functions-and-local-variables.patch` adds named property/sequence
+local declarations and match assignments, types each instance with fresh local
+identifiers, and preserves standard SVA when printing. Automatic functions used
+in assertion expressions are checked for argument-only access, no side effects,
+no recursion or static state, then inlined through the existing synthesis
+interpreter. Nonconstant loop conditions and unsupported statements are refused
+with the function name. Assignment-width annotations preserve truncation after
+temporary variables disappear. Function ANSI arguments also inherit the
+preceding declared type for grouped names, such as `input [3:0] a, b`.
+Named properties pre-resolve only the lexical left side of hierarchical
+identifiers. A member such as `u_dut.addr` is resolved in the DUT's scope,
+not as a bare `addr` in the wrapper; missing members still fail typechecking.
+
+Pure calls use isolated value maps, argument DAGs are not resynthesized at call
+boundaries, and an earlier executed `return` takes priority over later returns.
+Memoized simplification retains exact nonconstant casts instead of recursively
+distributing them through conditionals. Shared numerical expressions become
+lexical `let` bindings (no design wires or temporal state). The ConsFlow product
+and native monitor printers emit the same automatic-function representation;
+the ordinary EBMC description printer labels the compact expression instead of
+expanding it into an exponentially large diagnostic. Native regressions include
+nested early returns, truncation, real port transport/root correspondence and
+Icarus differential evaluation of the frozen PLENA FP12 reference functions.
+Packed return/local values written by constant bit slices discard their initial
+backing value only after every bit is overwritten, with the last write winning.
+Partial initialization and reads of the old value still fail validation; tests
+also compare three eight-element vector and two nine-element reduction FP12
+operations against Icarus. Nonconstant concatenations retain their DAG rather
+than triggering recursive cast distribution in the generic simplifier.
+Normalized implications print through the property renderer, so a compact
+function in their consequent is not expanded by the fallback irep printer.
+
+The vendor patch provides typed expressions; ConsFlow's shared `LocalMonitor`
+compiler provides assertion violation tracking. It does not claim general EBMC
+support for proving arbitrary local-variable properties. Assumptions with local
+variables remain unsupported. Tests and limitations are documented in
+`srcProof/Differential/LocalMonitor/README.md` at the repository root. No CBMC
+library source was modified by this patch.

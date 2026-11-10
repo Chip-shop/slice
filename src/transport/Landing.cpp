@@ -23,6 +23,9 @@ LandingRefusal refusal(const Transport& row, LandingUse use) {
 
     // Initial-instant facts must never become always-assumptions.
     if (row.isResetContract) return LandingRefusal::ResetContract;
+    if ((row.abortDropped || row.monitor.hasLocalVariables) &&
+        (use == LandingUse::Assumption || use == LandingUse::SelfAssumption))
+        return LandingRefusal::NotAssumption;
     const bool assumed = row.isAssumption || row.isAssumptionHere;
     switch (use) {
         case LandingUse::Obligation:
@@ -49,6 +52,7 @@ automaton::Monitor LandingAdmission::forChild(const std::string& childScope) con
 }
 
 AssumeGrade assumeGrade(const Transport& row) {
+    if (row.abortDropped || row.monitor.hasLocalVariables) return AssumeGrade::Refused;
     if (translationRefusal(row) != LandingRefusal::None) return AssumeGrade::Refused;
     // A certified partial monitor carries a sound weaker constraint, but
     // cannot establish the full source assertion. Coverage and use differ.

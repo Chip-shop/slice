@@ -485,6 +485,25 @@ exprt verilog_typecheck_exprt::convert_other_sva(exprt expr)
 
 exprt verilog_typecheck_exprt::convert_sva_rec(exprt expr)
 {
+  if(expr.id() == "#veval_sva_match")
+  {
+    convert_sva(expr.operands().at(0));
+    require_sva_sequence(expr.operands()[0]);
+    for(auto &assignment : expr.operands().at(1).operands())
+    {
+      if(assignment.id() != ID_verilog_blocking_assign ||
+         assignment.operands().size() != 2)
+        throw errort().with_location(assignment.source_location())
+            << "SVA local match item requires a blocking assignment";
+      convert_expr(assignment.operands()[0]);
+      convert_expr(assignment.operands()[1]);
+      implicit_typecast(assignment.operands()[1],
+                        assignment.operands()[0].type());
+      assignment.id("#veval_sva_assign");
+    }
+    expr.type() = verilog_sva_sequence_typet{};
+    return expr;
+  }
   switch(expr.operands().size())
   {
   case 1:
@@ -572,6 +591,48 @@ exprt verilog_typecheck_exprt::flatten_named_sequence_property(
     });
 
   convert_sva(cond);
+
+  // Fresh names per instance preserve lexical scope when one sequence is
+  // used more than once. They are monitor data, never RTL state or ports.
+  std::map<irep_idt, symbol_exprt> locals;
+  exprt declarations{"#veval_sva_declarations"};
+  for(const auto &raw :
+      instance.declaration().find("#veval_sva_local_decls").get_sub())
+  {
+    const auto &declaration = to_verilog_decl(static_cast<const exprt &>(raw));
+    for(const auto &declarator : declaration.declarators())
+    {
+      const auto identifier =
+          id2string(symbol_name) + "." + id2string(declarator.base_name());
+      const auto &symbol = ns.lookup(identifier);
+      auto local = symbol_exprt{identifier + "::sva" +
+                                    std::to_string(sva_local_instance++),
+                                symbol.type};
+      local.set("#veval_sva_local", true);
+      local.set("#veval_sva_local_name", declarator.base_name());
+      locals.emplace(symbol.name, local);
+      exprt entry{"#veval_sva_declaration"};
+      entry.add_to_operands(local);
+      entry.add_to_operands(declarator.value());
+      declarations.add_to_operands(std::move(entry));
+    }
+  }
+  if(!locals.empty())
+  {
+    auto rename = [&](exprt &expression)
+    {
+      if(expression.id() == ID_symbol)
+      {
+        auto found = locals.find(to_symbol_expr(expression).identifier());
+        if(found != locals.end())
+          expression = found->second;
+      }
+    };
+    cond.visit_pre(rename);
+    declarations.visit_pre(rename);
+    auto type = cond.type();
+    cond = exprt{"#veval_sva_locals", type, {cond, declarations}};
+  }
 
   // Convert the arguments for display purposes
   for(auto &arg : instance.arguments())

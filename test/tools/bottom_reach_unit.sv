@@ -18,12 +18,10 @@
 //     ack   --> u_sink.ack_i          u_sink: done_o <= ack_i    (a register)
 //     spare --> u_aux.x_i             u_aux is off to one side
 //
-//   p_abort   @ u_hold   PARTIAL. `req' and `ack' are u_hold's own port and
-//                        its output; `flush' is nowhere below the boundary.
-//                        A `disable iff' guard the child cannot see is
-//                        DISABLE-IFF-INCOMPATIBLE: the abort condition is
-//                        part of the sentence's meaning, and a child that
-//                        cannot evaluate it cannot be asked the question.
+//   p_abort   @ u_hold   FULL, abort-dropped (11-07 assertion policy).
+//                        `req' and `ack' are u_hold's ports; only `flush'
+//                        is missing. The stronger unguarded body can be
+//                        proved, while its counterexamples need replay.
 //
 //   p_abort   @ u_sink   PARTIAL, and the two codes at once: `flush' is
 //                        DISABLE-IFF-INCOMPATIBLE and `req' is

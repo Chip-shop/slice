@@ -438,6 +438,12 @@ ProofResult prove(frontend::ElaboratedDesign& design,
     ProofResult result;
     auto started = std::chrono::steady_clock::now();
 
+    for (const auto& premise : assumptions) if (premise.hasLocalVariables) {
+        result.verdict = Verdict::Unsupported;
+        result.detail = "local-variable monitor cannot be granted as an assumption: " + premise.property;
+        return result;
+    }
+
     // FAIL CLOSED ON LIVENESS (PLAN.md `SVA support matrix' item 1,
     // 2026-08-08). The monitor was built for the NEGATION of the property,
     // and the obligation handed to the engine below is `AG(!error)'. That

@@ -2,6 +2,7 @@
 """Unit evidence for premise-tier propagation through symeval edges."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,7 +10,7 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VEVAL = ROOT / "build" / "veval"
+VEVAL = Path(os.environ.get("VEVAL", ROOT / "build" / "veval"))
 # The known answers below predate the single-path placement rule (2026-10-21)
 # and exercise the transport rewriting, products and discharge with every
 # landing placed, so veval runs here with --placement split.

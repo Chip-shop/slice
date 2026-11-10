@@ -31,40 +31,6 @@ std::size_t widthOf(const typet& type) {
     return to_bitvector_type(type).get_width();
 }
 
-std::size_t depthOf(const std::string& instance) {
-    return static_cast<std::size_t>(
-        std::count(instance.begin(), instance.end(), '.'));
-}
-
-// The nearest ancestor that is ITSELF AN INSTANCE, and empty for a direct
-// child of the boundary.
-//
-// The textual prefix is not it. A generate block puts a SCOPE in the path --
-// `select_shapes.lanes[0].u_2d' -- and `lanes[0]' is not an instance, has no
-// module and no ports, and is in no ledger. Naming it as the parent gives a
-// graph whose edges point at nodes it does not contain, which is a set of
-// rows with a misleading name.
-std::string parentOf(const std::string& instance,
-                     const std::set<std::string>& instances) {
-    auto at = instance.rfind('.');
-    while (at != std::string::npos) {
-        const auto candidate = instance.substr(0, at);
-        if (instances.count(candidate)) return candidate;
-        at = candidate.rfind('.');
-    }
-    return {};
-}
-
-// The generate scopes between that parent and this instance, if any. Kept
-// because they are part of the path a reader has to type, and dropping them
-// silently would make two instances of one generate look like one.
-std::string scopeOf(const std::string& instance, const std::string& parent) {
-    const auto last = instance.rfind('.');
-    if (last == std::string::npos) return {};
-    const auto prefix = instance.substr(0, last);
-    return prefix == parent ? std::string() : prefix;
-}
-
 }  // namespace
 
 std::vector<DesignGraph::Hop> routeOf(const Transport& transport) {
@@ -72,6 +38,10 @@ std::vector<DesignGraph::Hop> routeOf(const Transport& transport) {
     for (const auto& flow : transport.flowEdges)
         route.push_back({transport.instance, flow.kind, false, 0, flow.record,
                          flow.detail});
+
+    if (transport.abortDropped)
+        route.push_back({transport.instance, "abort-dropped", false, 0, {},
+                         "stronger assertion body; target implies source; counterexamples require replay"});
 
     if (transport.result == TransportResult::Blocked) return route;
 
@@ -100,16 +70,13 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
                         const std::string& environmentProfile) {
     DesignGraph graph;
 
-    std::set<std::string> known;
-    for (const auto& edge : edges) known.insert(edge.instance);
-
     for (const auto& edge : edges) {
         DesignGraph::Node node;
         node.instance = edge.instance;
         node.module = edge.module;
-        node.depth = depthOf(edge.instance);
-        node.parent = parentOf(edge.instance, known);
-        node.scope = scopeOf(edge.instance, node.parent);
+        node.depth = edge.depth;
+        node.parent = edge.parentInstance;
+        node.scope = edge.scope;
 
         DesignGraph::Edge wire;
         wire.parent = node.parent;
@@ -119,10 +86,11 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
         for (const auto& binding : edge.bindings) {
             const auto name = display(binding.port.get_identifier());
             const auto prefix = edge.instance + ".";
-            if (binding.kind == BindingKind::Constant && !binding.isOutput &&
+            if (!binding.isOutput &&
                 name.compare(0, prefix.size(), prefix) == 0 &&
                 name.find('.', prefix.size()) == std::string::npos)
-                node.fixedBindings.push_back(equal_exprt{binding.port, binding.parentExpr});
+                for (const auto& fact : constantBindingParts(binding))
+                    node.fixedBindings.push_back(fact.relation());
             // A port bound in both directions -- an inout, or the same net
             // read back -- is ONE port. Counting the bindings instead would
             // make a design's port count depend on how its nets are read.

@@ -481,7 +481,9 @@ SELECT_PRINT_ANSWERS = [
     "host_a_o[288:286]",
     # (2) the index does not fold: the general form, which the grammar has a
     # production for.
-    "3'(host_a_o >> 32'(lane_sel_i) * unsigned'(3) - 0)",
+    "3'(host_a_o >> 32'(lane_sel_i) * "
+    "unsigned'(32'sb00000000000000000000000000000011) - "
+    "32'b00000000000000000000000000000000)",
     # (3) the bit select `$rose' leaves on a function call.
     "1'($past(system_break_o, 1))",
     # (4) the signed literal, above the 256 where the printer goes to hex.
@@ -914,6 +916,17 @@ def equivalence(record=False):
                         if exact:
                             was.discard(("body", label, canonical("always rst || " + predicate)))
                             was.add(("body", label, canonical(wanted)))
+            # The old printer lost the width of this corpus's 8'hFF.
+            # Require the exact restored unsigned eight-bit literal here;
+            # do not erase widths from arbitrary bodies or rewrite the
+            # historical baseline, especially for concatenation operands.
+            if top == "blackbox_unit":
+                for label in ("p_other", "p_wdata"):
+                    old = ("body", label, canonical("always a_wdata_i != 255"))
+                    if old in was:
+                        was.remove(old)
+                        was.add(("body", label,
+                                 canonical("always a_wdata_i != 8'b11111111")))
             missing = was - atoms(files.get(stem + "_spec.sv", "")) - \
                 atoms(files.get(stem + "_notes.md", ""), markdown=True)
             check(not missing,

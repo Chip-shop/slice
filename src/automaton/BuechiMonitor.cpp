@@ -1,5 +1,6 @@
 #include "../util/JsonEscape.h"
 #include "BuechiMonitor.h"
+#include "LocalMonitor.h"
 #include "Sampling.h"
 #include "SafetyMonitor.h"
 
@@ -50,6 +51,7 @@ void collectAtomSymbols(const exprt& expr, const irep_idt& stateSymbol,
                         std::set<irep_idt>& seen) {
     if (expr.id() == ID_symbol) {
         const auto& symbol = to_symbol_expr(expr);
+        if (symbol.get_bool("#veval_sva_function_local")) return;
         if (symbol.get_identifier() != stateSymbol &&
             seen.insert(symbol.get_identifier()).second)
             dest.push_back(symbol);
@@ -292,13 +294,30 @@ exprt peelSequenceProperty(exprt e) {
     return e;
 }
 
+std::optional<exprt> statePredicateExpression(const exprt& expression) {
+    const auto e = peelSequenceProperty(expression);
+    if (e.type().id() == ID_bool && !has_temporal_operator(e)) return e;
+    // An overlapped implication between two state predicates consumes one
+    // sample. Preserve its Boolean meaning for the satisfiability check too.
+    if ((e.id() == ID_sva_overlapped_implication || e.id() == ID_sva_implies) &&
+        e.operands().size() == 2) {
+        auto lhs = statePredicateExpression(e.operands()[0]);
+        auto rhs = statePredicateExpression(e.operands()[1]);
+        if (lhs && rhs) return implies_exprt{*lhs, *rhs};
+    }
+    return {};
+}
+
 bool statePredicate(const exprt& e) {
-    return e.type().id() == ID_bool && !has_temporal_operator(e);
+    return statePredicateExpression(e).has_value();
 }
 
 // Is the Boolean skeleton of `b' satisfiable, reading every non-Boolean
 // subexpression as an independent proposition -- the view Spot has of it?
-bool propositionallySatisfiable(const exprt& b) {
+bool propositionallySatisfiable(const exprt& expression) {
+    const auto predicate = statePredicateExpression(expression);
+    if (!predicate) return false;
+    const auto& b = *predicate;
     std::vector<exprt> atoms;
     std::function<void(const exprt&)> collect = [&](const exprt& e) {
         if (e.is_true() || e.is_false()) return;
@@ -345,13 +364,51 @@ bool propositionallySatisfiable(const exprt& b) {
 }  // namespace
 
 bool abortWindowExact(const exprt& property) {
+    if (hasLocalVariables(property)) return localAbortWindowExact(property);
     const auto body = peelSequenceProperty(property);
     // A state predicate: every attempt is one cycle long.
     if (statePredicate(body)) return true;
+    // The product printer receives the normalized form of a |=> b:
+    // (!a) or (always [1:1] b), or [k:k] for a fixed k-cycle delay.
+    // Recognize the same point-window contract
+    // when it comes back through the native SVA compiler. Keep the original
+    // state-predicate/satisfiability conditions; arbitrary disjunctions and
+    // intervals with multiple required cycles do not gain an exemption.
+    if ((body.id() == ID_or || body.id() == ID_sva_or) && body.operands().size() == 2) {
+        for (unsigned i = 0; i < 2; ++i) {
+            const auto antecedent = peelSequenceProperty(body.operands()[i]);
+            const auto delayed = peelSequenceProperty(body.operands()[1-i]);
+            if (antecedent.id() != ID_not || antecedent.operands().size() != 1 ||
+                !statePredicate(antecedent.operands()[0]) ||
+                delayed.id() != ID_sva_ranged_always || delayed.operands().size() != 3)
+                continue;
+            const auto from = numeric_cast<mp_integer>(delayed.operands()[0]);
+            const auto to = numeric_cast<mp_integer>(delayed.operands()[1]);
+            auto required = peelSequenceProperty(delayed.operands()[2]);
+            // `a |=> ##k b' is printed as (!a) or (always [1:1] ##k b).
+            // A chain of fixed delays with no intervening requirement still
+            // asks for one Boolean predicate at one instant. Do not accept
+            // sequence prefixes, alternative delays, or multiple obligations.
+            while (required.id() == ID_sva_cycle_delay && required.operands().size() == 4 &&
+                   required.operands()[0].is_nil()) {
+                const auto lo = numeric_cast<mp_integer>(required.operands()[1]);
+                const auto hi = required.operands()[2].is_nil()
+                                    ? lo : numeric_cast<mp_integer>(required.operands()[2]);
+                if (!lo || !hi || *lo < 0 || *lo != *hi) break;
+                required = peelSequenceProperty(required.operands()[3]);
+            }
+            if (from && to && *from >= 0 && *from == *to && statePredicate(required) &&
+                propositionallySatisfiable(required)) return true;
+        }
+    }
+    const bool booleanImplication = body.id() == ID_sva_implies || body.id() == ID_implies;
     if ((body.id() != ID_sva_overlapped_implication &&
-         body.id() != ID_sva_non_overlapped_implication) ||
+         body.id() != ID_sva_non_overlapped_implication && !booleanImplication) ||
         body.operands().size() != 2)
         return false;
+    // The printer spells normalized `a |-> ##k b' as `a implies (##k b)'.
+    // Property implication has the same trigger only for a state antecedent.
+    if (booleanImplication && !statePredicate(body.operands()[0])) return false;
     // One requirement, the same satisfiable b, at one delay or anywhere in a
     // bounded range: b true everywhere meets every open attempt at once, so
     // the automaton can only report an attempt whose own window has ended
@@ -479,6 +536,21 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
         // The clocking event, read back from the source (see Sampling.h).
         if (auto why = sampling.refusal(property.identifier, property.original_expr); !why.empty()) {
             result.unsupported.push_back({name, why});
+            continue;
+        }
+
+        if (hasLocalVariables(property.original_expr)) {
+            try {
+                if (property.is_assumption() || resetContractLabel(name))
+                    throw std::runtime_error("SVA-LOCALS: assumptions with local variables are unsupported");
+                auto monitor = localViolationMonitor(property.original_expr, name).monitor;
+                monitor.sourceExpr = asString(monitor.sourceProperty);
+                if (auto net = sampling.clock(property.identifier, property.original_expr); !net.empty())
+                    result.samplingClocks[name] = net;
+                result.monitors.push_back(std::move(monitor));
+            } catch (const std::exception& error) {
+                result.unsupported.push_back({name, error.what()});
+            }
             continue;
         }
 
@@ -650,6 +722,37 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
     return result;
 }
 
+std::optional<Monitor> withoutAbort(const Monitor& monitor) {
+    if (monitor.isAssumption || monitor.isResetContract ||
+        monitor.sourceProperty.id() != ID_sva_disable_iff ||
+        monitor.sourceProperty.operands().size() != 2 ||
+        monitor.trans.id() != ID_if || monitor.trans.operands().size() != 3 ||
+        monitor.errorSignal.id() != ID_and || monitor.errorSignal.operands().size() != 2)
+        return {};
+    const auto& guard = monitor.sourceProperty.operands()[0];
+    if (monitor.trans.operands()[0] != guard ||
+        monitor.errorSignal.operands()[1] != not_exprt{guard}) return {};
+    auto result = monitor;
+    result.sourceProperty = monitor.sourceProperty.operands()[1];
+    result.trans = monitor.trans.operands()[2];
+    result.errorSignal = monitor.errorSignal.operands()[0];
+    unsigned removed = 0;
+    std::function<void(exprt&)> strip = [&](exprt& e) {
+        if (e.id() == ID_sva_disable_iff && e.operands().size() == 2) {
+            exprt body = e.operands()[1];
+            e = std::move(body);
+            ++removed;
+        }
+        for (auto& operand : e.operands()) strip(operand);
+    };
+    strip(result.originalProperty);
+    if (removed != 1) return {};
+    result.abortAtoms.clear();
+    result.abortDropped = true;
+    result.sourceExpr = asString(result.sourceProperty);
+    return result;
+}
+
 Monitor substituteAtoms(const Monitor& monitor,
                         const std::map<irep_idt, exprt>& substitution) {
     replace_mapt replaceMap;
@@ -667,6 +770,15 @@ Monitor substituteAtoms(const Monitor& monitor,
             nextReplacement = next_symbol_exprt{
                 to_symbol_expr(replacement).get_identifier(),
                 replacement.type()};
+        // A signal carried as the complement of a port: its next-state form
+        // is the complement of the port's next-state form.
+        else if ((replacement.id() == ID_bitnot ||
+                  replacement.id() == ID_not) &&
+                 to_unary_expr(replacement).op().id() == ID_symbol) {
+            const auto& port = to_symbol_expr(to_unary_expr(replacement).op());
+            to_unary_expr(nextReplacement).op() =
+                next_symbol_exprt{port.get_identifier(), port.type()};
+        }
         replaceMap.insert({next, nextReplacement});
     }
 
@@ -680,6 +792,8 @@ Monitor substituteAtoms(const Monitor& monitor,
     // never have seen different substitutions.
     replace_expr(replaceMap, result.sourceProperty);
     replace_expr(replaceMap, result.originalProperty);
+    result.abortAtoms.clear();
+    collectAbortAtoms(result.sourceProperty, result.abortAtoms);
     return result;
 }
 

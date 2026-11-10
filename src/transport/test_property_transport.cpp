@@ -26,7 +26,9 @@
 #include "../automaton/BuechiMonitor.h"
 #include "../frontend/ElaboratedDesign.h"
 #include "ConnectionMap.h"
+#include "GraphExport.h"
 #include "Certificate.h"
+#include "Discharge.h"
 #include "ModuleSpec.h"
 #include "PropertyTransport.h"
 
@@ -1086,8 +1088,8 @@ void testFixedLayoutCastBoundaries() {
     check(low && low->result == TransportResult::Full && low->roundTrips && low->rebasePrintable,
           "known exact outer signed-port concat assignment cast preserves low select");
     const auto* cast = find(rows,"p_cast","u_exp");
-    check(cast && cast->result == TransportResult::Full && cast->roundTrips && !cast->rebasePrintable && cast->monitor.sourceProperty.is_nil(),
-          "typed source signing cast monitor stays exact, but no unrebased printable tree propagates");
+    check(cast && cast->result == TransportResult::Full && cast->roundTrips && cast->rebasePrintable && cast->monitor.sourceProperty.is_not_nil(),
+          "typed source signing cast stays exact and reaches the explicit typed product printer");
     options.files = {corpusPath("cast_layout_unit.sv")}; options.top = "cast_layout_unit";
     auto rejected = ElaboratedDesign::elaborate(options);
     m = veval::automaton::monitors(rejected.transitionSystem(), rejected.messageHandler());
@@ -1333,6 +1335,80 @@ endmodule
     veval::transport::singlePathPlacement = true;
 }
 
+// Coral's saved netlist uses an escaped instance named INST_MAC[0].u_mac.
+// The dot is part of one identifier, not an intermediate module. The valid
+// register connection below is copied from rvv_backend_mulmac/u_valid_delay;
+// the assertion is the existing dispatch/valid interface requirement.
+void testEscapedInstancePlacement() {
+    const std::string source = R"(
+module cdffr(input clk, input rst_n, input c, input d, input e, output reg q);
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) q <= 1'b0;
+    else q <= c ? 1'b0 : (e ? d : q);
+endmodule
+module mac(input clk, input rst_n, input trap_flush_rvv,
+           input rs2mac_uop_valid, input mac_pipe_vld_en, output mac2rob_uop_valid);
+  cdffr u_valid_delay(.clk(clk), .rst_n(rst_n), .c(trap_flush_rvv),
+    .d(rs2mac_uop_valid), .e(mac_pipe_vld_en), .q(mac2rob_uop_valid));
+endmodule
+module mulmac(input clk, input rst_n, input flush, input valid, input enable, output result);
+  mac \INST_MAC[0].u_mac (.clk(clk), .rst_n(rst_n), .trap_flush_rvv(flush),
+    .rs2mac_uop_valid(valid), .mac_pipe_vld_en(enable), .mac2rob_uop_valid(result));
+endmodule
+module top(input clk, input rst_n, input flush, input valid, input enable, output result);
+  mulmac u_dut(.clk(clk), .rst_n(rst_n), .flush(flush), .valid(valid), .enable(enable), .result(result));
+  p_valid: assert property (@(posedge clk) disable iff (!rst_n || flush)
+    valid |=> result);
+endmodule
+)";
+    veval::transport::singlePathPlacement = true;
+    auto rows = transportsOf("coral-escaped-instance", source, "top");
+    const auto* mac = find(rows, "p_valid", "u_dut.INST_MAC[0].u_mac");
+    const auto* delay = find(rows, "p_valid", "u_dut.INST_MAC[0].u_mac.u_valid_delay");
+    check(mac && mac->result == TransportResult::Full && mac->placed && mac->roundTrips,
+          "Coral escaped MAC instance is a placed child, not a missing intermediate scope");
+    check(delay && delay->result == TransportResult::Full && delay->placed && delay->roundTrips,
+          "placement continues through the real MAC child into its valid register");
+    check(mac && mac->depth == 2 && delay && delay->depth == 3,
+          "hierarchy depth counts instantiated modules, not dots inside identifiers");
+    std::vector<veval::transport::InstanceEdge> edges;
+    for (const auto& row : rows) edges.push_back(*row.edge);
+    const auto graph = veval::transport::designGraph(edges, rows, "full");
+    bool exported = false;
+    for (const auto& node : graph.nodes)
+        if (node.instance == "top.u_dut.INST_MAC[0].u_mac")
+            exported = node.depth == 2 && node.parent == "top.u_dut" && node.scope.empty();
+    check(exported, "exported graph and lowering database use the same real MAC hierarchy as placement");
+}
+
+// The same MULMAC parent uses mac_pipe_data_en = mac_valid and binds the
+// two lane-0 bits to different MAC inputs. The environment must retain the
+// equality between those inputs when the MAC is cut out of its parent.
+void testAliasInputsKeepTheirOwnBindings() {
+    const std::string source = R"(
+module mac(input clk, input mac_pipe_data_en, input rs2mac_uop_valid, output q);
+  assign q = mac_pipe_data_en;
+endmodule
+module top(input clk, input [1:0] mac_valid, output q);
+  wire [1:0] mac_pipe_data_en = mac_valid;
+  mac u_mac(.clk(clk), .mac_pipe_data_en(mac_pipe_data_en[0]),
+            .rs2mac_uop_valid(mac_valid[0]), .q(q));
+  a_control: assume property (@(posedge clk) mac_pipe_data_en[0] == mac_valid[0]);
+endmodule
+)";
+    auto rows = transportsOf("coral-distinct-inputs", source, "top");
+    const auto* row = find(rows, "a_control", "u_mac");
+    check(row && row->result == TransportResult::Full && row->roundTrips && row->rebasePrintable,
+          "two aliased parent buses retain an exact round trip through distinct child inputs");
+    bool data = false, valid = false;
+    if (row) for (const auto& symbol : row->monitor.atomSymbols()) {
+        const auto name = id2string(symbol.get_identifier());
+        data |= name.find("u_mac.mac_pipe_data_en") != std::string::npos;
+        valid |= name.find("u_mac.rs2mac_uop_valid") != std::string::npos;
+    }
+    check(data && valid, "transported environment constrains both free inputs, not one input against itself");
+}
+
 // THE ROUND TRIP REACHES THE TOP (Leiqi, 2026-10-22). Two chains of two
 // edges each. In the first the top's 8-bit wire feeds a 4-bit port: the
 // first edge truncates, its one-edge round trip fails, and before this fix
@@ -1484,6 +1560,135 @@ endmodule
           "p_narrow: a truncating first edge fails the composed round trip whatever follows");
 }
 
+// A parent that hands its child the complement of a signal. Coral's backend
+// issues to the multiply unit this way (`assign _040_ = ~fifo_almost_empty;
+// .uop_valid(_040_)'), and a property about the FIFO status reached nothing.
+// The signal equals the complement of the port, so the property lands, its
+// bit read prints as a plain port bit, and the round trip recovers it.
+const char* complementDesign = R"(
+    module unit(input clk, input logic [1:0] valid, output logic [1:0] r);
+      always_ff @(posedge clk) r <= valid;
+    endmodule
+
+    module backend(input clk, input logic [1:0] empty, output logic [1:0] r);
+      logic [1:0] v;
+      assign v = ~empty;
+      unit u_unit(.clk(clk), .valid(v), .r(r));
+    endmodule
+
+    module spec(input clk, input logic [1:0] empty);
+      logic [1:0] r;
+      backend u_dut(.clk(clk), .empty(empty), .r(r));
+      p_issue: assert property (@(posedge clk) !u_dut.empty[0] |=> u_dut.r[0]);
+    endmodule
+  )";
+
+void testComplementCarries() {
+    auto transports = transportsOf("complement", complementDesign, "spec");
+    const auto* landing = find(transports, "p_issue", "u_dut.u_unit");
+    check(landing != nullptr && landing->result == TransportResult::Full,
+          "a property about a signal the parent inverts into a child's port "
+          "lands on the child");
+    check(landing != nullptr && landing->roundTrips,
+          "and its round trip recovers the original property");
+    bool tagged = false;
+    if (landing != nullptr)
+        for (const auto& fate : landing->fates) {
+            const auto path = fate.path();
+            if (std::find(path.begin(), path.end(), "complement") != path.end())
+                tagged = true;
+        }
+    check(tagged, "the carried signal's route says it went through a complement");
+    const auto printed =
+        landing != nullptr ? asString(landing->monitor.sourceProperty) : "";
+    check(landing != nullptr && printed.find("valid") != std::string::npos &&
+              printed.find('~') == std::string::npos &&
+              printed.find("empty") == std::string::npos,
+          "the printed property reads the port bit directly: " + printed);
+}
+
+void testMissingAbortStrengthensOnlyAssertions() {
+    // Controlled binding variants of the existing passthrough corpus. The
+    // child has no reset input; this checks transport, not a new ISA rule.
+    const std::string source = R"(
+module abort_leaf(input clk, input a, output reg y); always @(posedge clk) y<=a; endmodule
+module abort_mid(input clk, input a, output y); abort_leaf u_leaf(.clk(clk),.a(a),.y(y)); endmodule
+module abort_reset(input clk, input rst, input a, output reg y);
+  always @(posedge clk) y<=rst ? 1'b0 : a;
+endmodule
+module top(input clk, input rst, input a, input extra, output y, output z);
+  abort_mid u_mid(.clk(clk),.a(a),.y(y));
+  abort_reset u_kept(.clk(clk),.rst(rst),.a(a),.y(z));
+  p: assert property (@(posedge clk) disable iff (rst) a |=> y);
+  env: assume property (@(posedge clk) disable iff (rst) a |=> y);
+  reset_contract_guard: assume property (@(posedge clk) disable iff (rst) a |=> y);
+  body_reset: assert property (@(posedge clk) disable iff (rst) (rst || a) |=> y);
+  missing: assert property (@(posedge clk) disable iff (rst) (a && extra) |=> y);
+  input_only: assert property (@(posedge clk) disable iff (rst) a);
+  kept: assert property (@(posedge clk) disable iff (rst) a |=> z);
+endmodule
+)";
+    const auto rows = transportsOf("abort_drop", source, "top");
+    for (const auto* instance : {"u_mid", "u_mid.u_leaf"}) {
+        const auto* p = find(rows, "p", instance);
+        check(p && p->result == TransportResult::Full && p->roundTrips && p->abortDropped,
+              std::string("abort-free assertion body reaches ") + instance);
+        if (p) {
+            check(p->monitor.abortDropped && p->monitor.abortAtoms.empty() &&
+                      p->monitor.sourceProperty.id() != ID_sva_disable_iff &&
+                      asString(p->monitor.errorSignal).find("rst") == std::string::npos &&
+                      asString(p->monitor.trans).find("rst") == std::string::npos,
+                  "printed and executable monitors both omit abort");
+            check(!usableAsAssumption(*p) && assumeGrade(*p) == AssumeGrade::Refused,
+                  "stronger body is never a granted assumption");
+            auto corrupted = *p;
+            corrupted.monitor.errorSignal = not_exprt{corrupted.monitor.errorSignal};
+            check(!veval::transport::roundTripsToTop(p->source, {&corrupted}),
+                  "abort removal does not bypass round-trip checks on the body");
+        }
+        for (const auto* name : {"env", "reset_contract_guard", "body_reset", "missing"}) {
+            const auto* rejected = find(rows, name, instance);
+            check(rejected && !rejected->abortDropped && rejected->result != TransportResult::Full,
+                  std::string("missing abort does not admit ") + name);
+        }
+        const auto* input = find(rows, "input_only", instance);
+        check(input && input->abortDropped && !input->isAssumptionHere && !usableAsAssumption(*input),
+              "input-only strengthened assertion remains an obligation");
+    }
+    const auto* kept = find(rows, "kept", "u_kept");
+    check(kept && kept->result == TransportResult::Full && !kept->abortDropped &&
+              kept->monitor.sourceProperty.id() == ID_sva_disable_iff,
+          "an available abort is preserved");
+    std::ostringstream report;
+    veval::transport::writeJson(rows, report);
+    check(report.str().find("\"abort_dropped\": true") != std::string::npos &&
+              report.str().find("target-implies-source") != std::string::npos,
+          "transport records the strengthening direction");
+    if (const auto* owner = find(rows, "p", "u_mid")) {
+        // Controlled saved outcomes: the guarded consumer may use a proof
+        // of the body, but a body CE does not refute the guarded premise.
+        auto consumer = *owner;
+        consumer.instance = "top.consumer";
+        consumer.abortDropped = false;
+        consumer.isAssumptionHere = true;
+        consumer.monitor = owner->source;
+        symbol_tablet symbols;
+        namespacet ns(symbols);
+        veval::transport::ProofLine outcome;
+        outcome.content = veval::transport::propertyFingerprint(*owner, ns);
+        for (const auto* status : {"proved", "refuted"}) {
+            outcome.status = status;
+            const auto debt = veval::transport::dischargeReport(
+                {*owner, consumer},
+                {{veval::transport::proofKey(owner->instance, owner->property), outcome}}, {}, ns);
+            const auto* record = debt.at(consumer.instance, consumer.property);
+            check(record && record->classification ==
+                      (std::string(status) == "proved" ? "proved" : "undecided"),
+                  std::string("abort-free owner ") + status + " has the correct implication direction");
+        }
+    }
+}
+
 int main() {
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
@@ -1515,9 +1720,13 @@ int main() {
     testPreparedEdgesKeepMonitorAndCallContext();
     testSharedEdgesAndPerPropertyDedup();
     testSinglePathPlacement();
+    testEscapedInstancePlacement();
+    testAliasInputsKeepTheirOwnBindings();
     veval::transport::singlePathPlacement = false;
     testRoundTripComposesToTheTop();
     testRoundTripUndoesEveryEdge();
+    testComplementCarries();
+    testMissingAbortStrengthensOnlyAssertions();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";

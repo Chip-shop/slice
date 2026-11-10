@@ -1,4 +1,5 @@
 #include "Product.h"
+#include "util/GeneratedSva.h"
 #include <algorithm>
 #include <regex>
 #include <set>
@@ -30,6 +31,7 @@ static J field(const std::vector<std::string> &comments, const std::string &name
 }
 Product::Product(const fs::path &p, Files &files) : path(p) {
     std::string content = files.read(p);
+    const auto definitions = util::generatedProperties(content);
     std::istringstream in(content);
     std::vector<std::string> lines;
     std::vector<size_t> offsets;
@@ -103,6 +105,10 @@ Product::Product(const fs::path &p, Files &files) : path(p) {
                                   label, kind == "assert"});
         body = spaces(body);
         body = trim(body.substr(0, body.size() - 2));
+        if (auto definition = definitions.find(body); definition != definitions.end()) {
+            if (kind != "assert") throw std::runtime_error("local variables in assumption: " + label);
+            body = util::svaSentence(definition->second.declarations,definition->second.body);
+        }
         J row = object({{"label", str(label)},
                         {"source_entry", field(comments, "from")},
                         {"clock", str(clock)},
@@ -251,9 +257,17 @@ static cpp_int bits(const J &tree) {
 bool sourceDesignBinding(const J &premise, const J &landing, const J &binding,
                          std::string &reason) {
     const auto &b = premise["design_binding"];
-    if (text(binding["direction"]) != "in" || text(binding["kind"]) != "constant" ||
+    if (text(binding["direction"]) != "in" ||
         text(binding["port"]) != text(b["instance"]) + "." + text(b["port"])) {
         reason = "source constant belongs to another port or direction";
+        return false;
+    }
+    if (text(binding["kind"]) != "constant") {
+        // The original frontend recomputes these facts from the typed input
+        // connection. Never accept a slice merely because its name matches.
+        for (const auto& fact : items(binding["constant_facts"]))
+            if (equal(fact, b["relation"])) return designBinding(premise, landing, reason);
+        reason = "original source connection does not imply this constant bit range";
         return false;
     }
     auto value = trim(text(binding["parent_expr"]));
@@ -294,13 +308,28 @@ bool designBinding(const J &premise, const J &landing, std::string &reason) {
         if (text(eq["id"]) != "=" || sub.size() != 2)
             throw std::runtime_error("design binding is not an equality");
         auto left = sub.begin(), right = std::next(left);
-        if (named(*left, "identifier") !=
+        const J *port = &*left;
+        std::string subject = text(b["port"]);
+        if (text((*left)["id"]) == "extractbits") {
+            const auto &parts = items((*left)["sub"]);
+            if (parts.size() != 2) throw std::runtime_error("invalid constant port range");
+            port = &*parts.begin();
+            const auto &index = *std::next(parts.begin());
+            if (text(index["id"]) != "constant") throw std::runtime_error("variable constant port range");
+            const auto low = integer(named(index,"value"),
+                text(index["namedSub"]["type"]["id"]) == "integer" ? 10 : 16);
+            const auto count = width(*left);
+            if (low < 0 || low + count > width(*port))
+                throw std::runtime_error("constant port range is out of bounds");
+            subject += "[" + integer2string(low+count-1,10) + ":" + integer2string(low,10) + "]";
+        }
+        if (text((*port)["id"]) != "symbol" || named(*port, "identifier") !=
             "Verilog::$root." + text(b["instance"]) + "." + text(b["port"]))
             throw std::runtime_error("design binding names a different port");
         auto body = trim(text(premise["text"]));
         auto at = body.find("==");
-        if (at == body.npos || trim(body.substr(0, at)) != text(b["port"]))
-            throw std::runtime_error("design binding outside whole-port constant grammar");
+        if (at == body.npos || trim(body.substr(0, at)) != subject)
+            throw std::runtime_error("design binding outside constant port/range grammar");
         std::string lit = trim(body.substr(at + 2));
         std::smatch m;
         cpp_int rhs;

@@ -2,6 +2,7 @@
 """Parity evidence before oracle retirement, then native snapshot coverage."""
 
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -11,7 +12,7 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VEVAL = ROOT / "build" / "veval"
+VEVAL = Path(os.environ.get("VEVAL", ROOT / "build" / "veval"))
 ORACLE = ROOT / "lower" / "bin" / "consflow-lower"
 ORACLE_MAIN = ROOT / "lower" / "main.py"
 SELF_AUTHORED = ROOT / "test" / "corpora" / "symeval" / "self_authored.sv"

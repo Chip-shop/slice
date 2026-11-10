@@ -9,6 +9,7 @@ measurements. No benchmark run or frozen product is changed.
 import copy
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -42,9 +43,13 @@ def run(name, product, label, design, expected, mode="prove"):
                    design_files=[str(p) for p in design], include_paths=[], defines=[],
                    systemverilog=True, wall_limit_s=20, address_space_bytes=2 * 1024**3,
                    oss_cad_bin=str(OSS), stages=[[mode, mode, 10]])
+    # Native cell requests use the actual design module for observation routing;
+    # the wrapper module is a different object. Jobs normally supply this field.
+    request['module'] = re.search(r'^// module:\s*(\S+)', product, re.M)[1]
     request_path = directory / "request.json"
     request_path.write_text(json.dumps(request))
-    proc = subprocess.run([sys.executable, str(ROOT / "scripts/sby_engine.py"), "cell",
+    build = Path(os.environ.get('CONSFLOW_BUILD_DIR', str(ROOT / 'build')))
+    proc = subprocess.run([str(build / 'consflow_sby'), "cell",
                            "--request", str(request_path)], capture_output=True, text=True, timeout=40)
     (directory / "stdout").write_text(proc.stdout + proc.stderr)
     assert proc.returncode == 0, (name, proc.stderr)
@@ -79,7 +84,7 @@ assert sby.map_verdict([stage], partial, 20)[0] == "refuted-unaudited"
 assert sby.map_verdict([stage], {"checked": False, "outcome": None}, 20)[0] == "refuted-unaudited"
 assert stage["liveness_trace"]["loop_end"] > stage["liveness_trace"]["loop_start"]
 assert stage["liveness_reduction"]["state_bits"] >= 3  # accumulator, pending, initial phase
-assert "veval_live_phase" in bad["wrapper"]["generated"]
+assert "veval_live_phase" in stage["liveness_reduction"]["generated"]
 run("live-bounded", product(live, "!clear_accumulator && elem && system_top_valid && system_left_valid"), "p", design, "unknown-after-escalation", mode="bmc")
 # A monitor which has a satisfying response always prevents a bad recurrence,
 # even when the launch repeats forever. BMC success remains unknown above.
@@ -142,6 +147,57 @@ for line in text.splitlines():
     lines.append(line)
 text = "\n".join(lines) + "\n  p: assert property (@(posedge clk) rst |=> (u_dut.leaf.hbm_addr[0][127:64] == 0));\nendmodule\n"
 run("array-nested", text, "p", [corpus / "array-design.sv", parent], "proved-by-induction")
+
+# A read-only initialized decoder must stay constant in the inductive step.
+# Mapping it must neither make unspecified bits zero nor detach multiple reads
+# of the same unspecified word. Writable RAM behavior remains unchanged.
+rom_design = [ROOT / 'test/corpora/rom-model/rom_model.sv']
+rom_header = '''// module: rom_model
+// instance: rom_test.u_dut
+module rom_test(
+input clk,
+input [2:0] addr,
+input [2:0] other_addr,
+input write_en,
+input [7:0] data,
+output [15:0] decoded,
+output [7:0] unknown_a,
+output [7:0] unknown_b,
+output [7:0] writable_out
+);
+rom_model u_dut(.*);
+'''
+for name, body, expected in [
+    ('rom-constant', "addr == 3'd2 |-> decoded == 16'h0456", 'proved-by-induction'),
+    ('rom-wrong-constant', "addr == 3'd2 |-> decoded == 16'h0457", 'refuted'),
+    ('rom-unspecified-shared', 'addr == other_addr |-> unknown_a == unknown_b', 'proved-by-induction'),
+    ('rom-unspecified-not-zero', "unknown_a == 8'h00", 'refuted'),
+    ('rom-writable', 'write_en ##1 $stable(addr) |-> writable_out == $past(data)', 'proved-by-induction'),
+]:
+    result = run(name, rom_header + '  p: assert property (@(posedge clk) ' + body + ');\nendmodule\n',
+                 'p', rom_design, expected)
+    assert result['readonly_memory_policy'] == 'map ROMs; keep shared unspecified bits; leave writable memories unchanged'
+
+# The real PLENA zero-extension shape. Wrong-width control must expose the
+# overflow; the correctly sized property must survive native monitor printing.
+address_header = '''// module: plena_address
+// instance: unit.u_address
+module native_address(
+input clk,
+input [31:0] operand_a,
+input [21:0] imm,
+input [3:0] operation,
+output [31:0] computed_address
+);
+  plena_address u_dut(.*);
+'''
+for name, padding, expected in [
+    ('sized-address', "10'h000", 'proved-by-induction'),
+    ('wrong-width-address', "32'd0", 'refuted'),
+]:
+    run(name, address_header + "p: assert property (@(posedge clk) operation == 4'ha |-> "
+        "computed_address == operand_a + {" + padding + ", imm});\nendmodule\n",
+        'p', [ROOT / 'test/corpora/typed-constants/plena-address.v'], expected)
 
 (OUT / "summary.json").write_text(json.dumps(cases, indent=2) + "\n")
 print("native backend: %d real solver cells and negative audit controls passed" % len(cases))

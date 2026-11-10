@@ -23,6 +23,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <map>
 #include <memory>
 #include <set>
+#include <unordered_map>
 #include <unordered_set>
 
 /*******************************************************************\
@@ -103,6 +104,15 @@ protected:
 
   // For $ND(...)
   std::size_t nondet_count = 0;
+  // Assertion functions are evaluated in a temporary, pure call frame.
+  std::size_t pure_sva_depth = 0;
+  std::size_t pure_sva_steps = 0;
+  std::set<irep_idt> pure_sva_checked;
+  void validate_sva_function(const symbolt &, std::set<irep_idt> &);
+  // Keep the original expression alive: shared-node addresses cannot then be
+  // recycled while this call's memo table is in use.
+  std::unordered_map<const void *, std::pair<exprt, exprt>> pure_sva_simplified;
+  exprt simplify_sva_expression(const exprt &);
 
   enum class event_guardt { NONE, CLOCK, COMBINATIONAL };
   
@@ -379,8 +389,8 @@ protected:
     class hierarchical_identifier_exprt expr,
     symbol_statet symbol_state);
 
-  exprt
-  expand_function_call(const class function_call_exprt &call, symbol_statet);
+  exprt expand_function_call(const class function_call_exprt &call,
+                             symbol_statet, bool isolated_pure_frame = false);
 
   void instantiate_ports(
     const irep_idt &instance,

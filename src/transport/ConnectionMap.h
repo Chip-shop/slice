@@ -27,6 +27,7 @@
 
 #include <iosfwd>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <set>
@@ -67,9 +68,30 @@ struct PortBinding {
     std::vector<symbol_exprt> parentSymbols() const;
 };
 
+// A whole constant input or a contiguous constant bit range of an input.
+// Ranges use zero-based packed bit positions, as do generated product ports.
+struct ConstantBinding {
+    symbol_exprt port;
+    exprt value;
+    std::optional<std::pair<std::size_t, std::size_t>> slice; // low bit, width
+    exprt subject() const;
+    exprt relation() const;
+    std::string localName() const;
+};
+
+// Syntactic constants in a typed connection, after its width/sign conversion.
+// Does not infer facts about signal values or module behaviour.
+std::vector<ConstantBinding> constantBindingParts(const PortBinding&);
+
 struct InstanceEdge {
     // Hierarchical name of the instance, e.g. `top.u_c0`.
     std::string instance;
+    // Actual enclosing module instance (empty for a child of the design top).
+    // An escaped local identifier may itself contain dots; spelling alone
+    // cannot recover the parent or the number of module boundaries.
+    std::string parentInstance;
+    std::string scope;
+    std::size_t depth = 1;
     // The module the designer wrote, not the per-instance copy elaboration
     // makes of it.
     std::string module;

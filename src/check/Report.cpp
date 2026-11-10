@@ -46,6 +46,10 @@ J decision(const J &source, const J &replay, const std::string &entry,
 }
 void publishReport(Process &process, Journal &journal, Database &db, const J &inventory,
                    const J &index, const J &ledger, const J &replay, const std::string &runStatus) {
+    std::map<std::pair<std::string,std::string>,J> environments;
+    if(!db.rows("SELECT 1 FROM sqlite_master WHERE name='environment_dependencies'").empty())
+        for(const auto &r:db.rows("SELECT * FROM environment_dependencies"))
+            environments[{text(r["entry"]),text(r["instance"])}]=r;
     std::map<std::string, J> qualified;
     std::map<std::pair<std::string, std::string>, J> ownership;
     for (const auto &row : db.readDischarge()) ownership[{text(row["property"]), text(row["instance"])}] = row;
@@ -183,6 +187,16 @@ void publishReport(Process &process, Journal &journal, Database &db, const J &in
         }
         for (const auto &chain : items(replay["chains"])) if (text(chain["entry"]) == entry)
             readable << "  replay: " << text(chain["stop_reason"]) << ' ' << text(chain["stopped_at"]) << '\n';
+        auto annotatedLandings=source["landings"];
+        for(auto &landing:annotatedLandings.make_array()) {
+            auto it=environments.find({entry,text(landing["instance"])});
+            if(it==environments.end())continue;
+            const auto &e=it->second;
+            put(landing,"environment_missing",e["missing"].is_null()?J():boolean(numeric(e["missing"])!=0));
+            put(landing,"environment_status",e["status"]);
+            put(landing,"environment_ports",parse(text(e["ports"],"[]")));
+        }
+        put(source,"landings",annotatedLandings);
         put(source, "reuse", reuseProperty(db, entry, text(journal.value["effective"]["reuse"], "off"), reuseCosts, readable));
         append(rows, source);
     }

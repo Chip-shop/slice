@@ -137,23 +137,17 @@ def main():
                 if edge["parent"] and edge["parent"] not in nodes:
                     bad.append("edge from unknown %s" % edge["parent"])
             for node in graph["nodes"]:
-                # `depth' is the ledger's own: how many components below the
-                # boundary the path has, generate scopes included. `parent'
-                # is the nearest ancestor INSTANCE, which skips them, and
-                # `scope' keeps what was skipped.
-                if node["depth"] != node["instance"].count(".") :
-                    bad.append("%s: depth %d, path has %d component(s)"
-                               % (node["instance"], node["depth"],
-                                  node["instance"].count(".")))
+                # Depth counts module boundaries, not dots in display names.
+                # Generate scopes and escaped dots are names, not modules;
+                # the declared parent relation must advance exactly one level.
                 if node["parent"] == "":
-                    if node["scope"] == "" and node["depth"] != 1:
+                    if node["depth"] != 1:
                         bad.append("%s: depth %d directly below the boundary"
                                    % (node["instance"], node["depth"]))
                 elif node["parent"] not in nodes:
                     bad.append("%s: parent %s is not a node"
                                % (node["instance"], node["parent"]))
-                elif (node["scope"] == "" and
-                      node["depth"] != nodes[node["parent"]]["depth"] + 1):
+                elif node["depth"] != nodes[node["parent"]]["depth"] + 1:
                     bad.append("%s: depth %d, parent %d"
                                % (node["instance"], node["depth"],
                                   nodes[node["parent"]]["depth"]))
@@ -172,6 +166,17 @@ def main():
                       for edge in graph["edges"]),
                   "  and no edge reports more unsupported bindings than "
                   "ports")
+            if top == "select_shapes":
+                # The source has eight direct lane_pe instances inside two
+                # generate loops, plus one direct exp_pe. No module encloses
+                # either loop. Pin that known answer independently of the
+                # exporter's own parent/depth agreement above.
+                expected = {"select_shapes.u_exp"}
+                expected.update("select_shapes.lanes[%d].u_2d" % i for i in range(4))
+                expected.update("select_shapes.parts[%d].u_ps" % i for i in range(4))
+                check(set(nodes) == expected and all(
+                    n["depth"] == 1 and n["parent"] == "" for n in nodes.values()),
+                    "select_shapes: all nine actual module instances are one boundary below top")
             # A binding hop carries a whole COMPOSED edge: transport moves a
             # monitor down the path in one step, which is why a record at
             # depth 5 can have route_depth 0. `span' is how many levels that

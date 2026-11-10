@@ -191,6 +191,14 @@ void writeCertificates(const std::vector<Transport>& transports,
 
         out2 << "   \"source\":\n";
         writeMonitor(transport.source, out2, "    ");
+        if (transport.abortDropped) {
+            out2 << ",\n   \"relation\": \"target-implies-source\",\n   \"source_body\":\n";
+            const auto body = transport.source.abortDropped
+                ? std::optional<automaton::Monitor>{transport.source}
+                : automaton::withoutAbort(transport.source);
+            if (!body) throw std::logic_error("abort-dropped certificate lacks a source body");
+            writeMonitor(*body, out2, "    ");
+        }
         out2 << ",\n   \"transported\":\n";
         writeMonitor(transport.monitor, out2, "    ");
 

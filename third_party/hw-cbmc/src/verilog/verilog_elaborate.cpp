@@ -195,6 +195,8 @@ void verilog_typecheckt::collect_symbols(
   add_symbol(symbol);
 
   function_or_task_name = symbol.name;
+  for(const auto &local : declaration.find("#veval_sva_local_decls").get_sub())
+    collect_symbols(to_verilog_decl(static_cast<const exprt &>(local)));
 
   for(auto &port : declaration.ports())
     for(auto &declarator : port.declarators())
@@ -228,6 +230,8 @@ void verilog_typecheckt::collect_symbols(
   add_symbol(symbol);
 
   function_or_task_name = symbol.name;
+  for(const auto &local : declaration.find("#veval_sva_local_decls").get_sub())
+    collect_symbols(to_verilog_decl(static_cast<const exprt &>(local)));
 
   for(auto &port : declaration.ports())
     for(auto &declarator : port.declarators())
@@ -754,14 +758,37 @@ void verilog_typecheckt::collect_symbols(
   symbol.pretty_name = strip_verilog_root_prefix(symbol.name);
   symbol.module = verilog_root_module_identifier();
   symbol.value = verilog_tf_sourcet{decl}; // copy the entire declaration
+  symbol.type.set("#veval_automatic_function",
+                  decl.find(ID_verilog_lifetime).id() == ID_automatic);
+  std::function<bool(const irept &)> static_local = [&](const irept &tree)
+  {
+    if(tree.id() == ID_decl && tree.find(ID_verilog_lifetime).id() == ID_static)
+      return true;
+    for(const auto &child : tree.get_sub())
+      if(static_local(child))
+        return true;
+    for(const auto &child : tree.get_named_sub())
+      if(static_local(child.second))
+        return true;
+    return false;
+  };
+  symbol.type.set("#veval_static_local", static_local(decl));
 
   add_symbol(symbol);
 
   function_or_task_name = symbol.name;
 
   // do the ANSI-style ports, if applicable
-  for(auto &port_decl : decl.ports())
+  typet previous_port_type{ID_nil};
+  for(const auto &raw_port_decl : decl.ports())
   {
+    auto port_decl = raw_port_decl;
+    // `input logic [W-1:0] a, b' gives b the preceding data type as
+    // well as the preceding direction. Previously b became a single bit.
+    if(port_decl.get_class() == ID_verilog_no_direction &&
+       port_decl.type().is_nil() && previous_port_type.is_not_nil())
+      port_decl.type() = previous_port_type;
+    previous_port_type = port_decl.type();
     // These must have one declarator exactly.
     DATA_INVARIANT(
       port_decl.declarators().size() == 1, "must have one port declarator");

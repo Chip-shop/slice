@@ -1,4 +1,5 @@
 #include "Support.h"
+#include "Environment.h"
 #include "Contract.h"
 #include "qualify/Product.h"
 #include <algorithm>
@@ -131,6 +132,9 @@ static int jobs(const Arguments &a) {
             append(everything, job);
         }
     }
+    if (a.has("--log"))
+        annotateEnvironment(absolute(a.get("--log")), everything, sharedInputs,
+                            include, defines, !a.has("--verilog"));
     const auto root = a.get("--whole-design"), policy = a.get("--whole-design-policy", "drop-when-below");
     if (policy != "keep" && policy != "drop-when-below") throw std::runtime_error("invalid whole-design policy");
     std::set<std::string> below;

@@ -12,10 +12,9 @@ The corpus is test/tools/bottom_reach_unit.sv, whose header hand-computes
 every answer below from the design, before the tool was run.  Two of the four
 capability bottoms the paper reports appear in it, at both levels:
 
-  DISABLE-IFF-INCOMPATIBLE   a `disable iff' guard the child cannot see. The
-                             abort condition is part of the sentence's
-                             meaning; a child that cannot evaluate it cannot
-                             be asked the question.
+  DISABLE-IFF-INCOMPATIBLE   an unavailable abort with other missing body
+                             observations. An assertion whose body arrives
+                             completely now lowers as an abort-free obligation.
 
   NO-SAME-CYCLE-WITNESS      the signal reaches this instance only through a
                              register, a cycle later. `REGISTERED' stands
@@ -107,10 +106,11 @@ def main():
         partial = {short(p["instance"]):
                    {short(d["signal"]): d["reason"] for d in p["dropped"]}
                    for p in entries["p_abort"]["partial"]}
-        check(partial.get("u_hold") == {"flush": "DISABLE-IFF-INCOMPATIBLE"},
-              "p_abort @ u_hold part-arrives: `req' and `ack' are its own, "
-              "`flush' is nowhere below the boundary -- %s"
-              % partial.get("u_hold"))
+        strengthened = [r for r in graph["records"]
+                        if short(r["entry"]) == "p_abort" and short(r["instance"]) == "u_hold"]
+        check("u_hold" not in partial and len(strengthened) == 1 and
+              any(h["kind"] == "abort-dropped" for h in strengthened[0]["route"]),
+              "p_abort @ u_hold carries the complete stronger body with an abort-dropped route")
         check(partial.get("u_sink") == {"flush": "DISABLE-IFF-INCOMPATIBLE",
                                         "req": "NO-SAME-CYCLE-WITNESS"},
               "and at u_sink both codes appear at once, one per signal: %s"

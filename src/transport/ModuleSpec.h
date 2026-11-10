@@ -322,15 +322,7 @@ std::string propertyFingerprint(const Transport&, const namespacet& ns);
 // answer must never be read as "the same as another empty answer".
 std::string boundaryPropertyText(const Transport&, const namespacet& ns);
 
-// One input port of one instance that the design itself ties to a constant.
-struct ConstantBinding {
-    // Hierarchical, as the parent's elaboration names it: `top.u_c0.stall'.
-    symbol_exprt port;
-    // What the parent binds it to.
-    exprt value;
-};
-
-// The design's own tie-offs on this instance's declared INPUT ports.
+// The design's own whole-port and bit-range tie-offs on declared INPUT ports.
 //
 // Exported so that the sentence the product prints (`sigma_tie_0: assume
 // property (... stall == 1'h0)') and the premise --prove feeds the engine are

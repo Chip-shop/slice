@@ -23,7 +23,7 @@ The contract names which path fields are which, and this check follows it.
                                               [--report FILE]
 
 `--evidence' and `--report' move it to another round's tree: the lift suite
-runs it over `docs/report/evidence/lift' and `docs/report/REPORT-lift.md'
+runs it over `docs/report/evidence/lift' and `docs/archive/closed-20261103/report/REPORT-lift.md'
 with the same three refusals.
 """
 

@@ -154,6 +154,14 @@ struct Monitor {
     // for the guard to still mean what it says.
     std::vector<symbol_exprt> abortAtoms;
 
+    // The assertion's abort was removed at an earlier binding. This is a
+    // stronger obligation, never an automatically granted assumption.
+    bool abortDropped = false;
+
+    // This assertion monitor guesses one launch/antecedent match. Negating
+    // its error is not an exact environment constraint over all launches.
+    bool hasLocalVariables = false;
+
     // Design signals the atomic propositions mention, in a stable order.
     // These, and only these, are what a transport substitutes.
     std::vector<symbol_exprt> atomSymbols() const;
@@ -199,6 +207,10 @@ bool resetContractLabel(const std::string& name);
 // failure can be reported no earlier than the window end; the rest are
 // refused until the encoding is ruled on (docs/PLAN.md section 4).
 bool abortWindowExact(const exprt& property);
+
+// Remove the exact outer abort encoding installed by monitors(). Refuse
+// assumptions, reset contracts, and any monitor whose encoding disagrees.
+std::optional<Monitor> withoutAbort(const Monitor& monitor);
 
 // Would the vendored engine THROW THIS ASSUMPTION AWAY if it were handed the
 // SVA sentence rather than the automaton?

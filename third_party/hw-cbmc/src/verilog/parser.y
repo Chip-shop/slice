@@ -1792,11 +1792,13 @@ data_declaration_var:
           TOK_VAR lifetime_opt data_type_or_implicit list_of_variable_decl_assignments ';'
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_var);
+                  addswap($$, ID_verilog_lifetime, $2);
                   addswap($$, ID_type, $3);
                   swapop($$, $4); }
         | lifetime data_type list_of_variable_decl_assignments ';'
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_reg);
+                  addswap($$, ID_verilog_lifetime, $1);
                   addswap($$, ID_type, $2);
                   swapop($$, $3); }
         | data_type list_of_variable_decl_assignments ';'
@@ -3025,15 +3027,23 @@ property_declaration:
                   auto base_name = stack_expr($2).get(ID_base_name);
                   push_scope(base_name, ".", verilog_scopet::PROPERTY); }
           property_port_list_paren_opt ';'
-          property_spec semicolon_opt
+          assertion_variable_declarations property_spec semicolon_opt
           TOK_ENDPROPERTY property_identifier_opt
                 { init($$, ID_verilog_property_declaration);
                   auto base_name = stack_expr($2).get(ID_base_name);
                   stack_expr($$).set(ID_base_name, base_name);
                   addswap($$, ID_ports, $4);
-                  mto($$, $6);
+                  addswap($$, "#veval_sva_local_decls", $6);
+                  mto($$, $7);
                   pop_scope();
                 }
+        ;
+
+assertion_variable_declarations:
+          /* optional */
+                { init($$); }
+        | assertion_variable_declarations data_declaration
+                { $$ = $1; mto($$, $2); }
         ;
 
 property_identifier_opt:
@@ -3142,6 +3152,8 @@ property_expr_proper:
                 { init($$, ID_sva_weak); mto ($$, $3); }
         | '(' property_expr_proper ')'
                 { $$ = $2; }
+        | '(' property_expr ',' sequence_match_item_brace ')'
+                { init($$, "#veval_sva_match"); mto($$, $2); mto($$, $4); }
         | "not" property_expr
                 { init($$, ID_sva_not); mto($$, $2); }
         | property_expr "or" property_expr
@@ -3272,12 +3284,13 @@ sequence_declaration:
                   push_scope(base_name, ".", verilog_scopet::SEQUENCE);
                 }
           sequence_port_list_opt ';'
-          sequence_expr semicolon_opt
+          assertion_variable_declarations sequence_expr semicolon_opt
           "endsequence" sequence_identifier_opt
                 { $$=$2;
                   stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
                   addswap($$, ID_ports, $5);
-                  mto($$, $7);
+                  addswap($$, "#veval_sva_local_decls", $7);
+                  mto($$, $8);
                   pop_scope();
                 }
         ;
@@ -3341,6 +3354,8 @@ sequence_expr_proper:
                   mto($$, $3); }
         | '(' sequence_expr_proper ')'
                 { $$ = $2; }
+        | '(' sequence_expr ',' sequence_match_item_brace ')'
+                { init($$, "#veval_sva_match"); mto($$, $2); mto($$, $4); }
         | '(' sequence_expr_proper ')' sequence_abbrev
                 { $$ = $4;
                   // preserve the operand ordering as in the source code
@@ -3369,7 +3384,9 @@ sequence_expr_proper:
 
 sequence_match_item_brace:
           sequence_match_item
+                { init($$); mto($$, $1); }
         | sequence_match_item_brace ',' sequence_match_item
+                { $$ = $1; mto($$, $3); }
         ;
 
 sequence_match_item:

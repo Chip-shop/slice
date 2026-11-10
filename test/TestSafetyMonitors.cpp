@@ -253,6 +253,189 @@ void rangedAlways(const fs::path& corpus, const fs::path& helper, const fs::path
     check(formula.find("G[1:3]") != formula.npos && formula.find("F[1:3]") == formula.npos,
           "SBY monitor generation preserves universal range semantics");
 }
+
+void implicationAbortForms(const fs::path& helper, const fs::path& out) {
+    // PLENA's fixed-delay matrix/control rules, abstracting only the data
+    // comparison to a Boolean input. Native printing must preserve the abort.
+    const auto path = out / "implication-abort.sv";
+    std::ofstream(path) << R"(
+module point(input clk, input rst, input a, input b);
+  source: assert property (@(posedge clk) disable iff (rst) a |-> ##2 b);
+  printed: assert property (@(posedge clk) disable iff (rst) a implies (##2 b));
+  point_form: assert property (@(posedge clk) disable iff (rst) (!a) or (always [2:2] b));
+endmodule
+)";
+    auto source = design(path, "point");
+    const auto set = veval::automaton::monitors(source.transitionSystem(), source.messageHandler());
+    check(set.monitors.size() == 3 && set.unsupported.empty(), "three exact delay-two forms admitted");
+    const auto body = veval::automaton::withoutAbort(monitor(source, "point.source"));
+    check(body.has_value(), "source monitor has a checked abort-free body");
+    for (unsigned bits=0; bits<512; ++bits) {
+        std::vector<std::map<std::string,bool>> trace(3);
+        for (unsigned t=0;t<3;++t)
+            for (unsigned i=0;i<3;++i)
+                trace[t][std::vector<std::string>{"rst","a","b"}[i]]=(bits>>(3*t+i))&1;
+        const bool failed=trace[0]["a"] && !trace[2]["b"] &&
+            !trace[0]["rst"] && !trace[1]["rst"] && !trace[2]["rst"];
+        for (const auto& m:set.monitors) {
+            check(permits(m,trace,true,source.messageHandler())==failed,"delay-two failure matches oracle");
+            check(permits(m,trace,false,source.messageHandler())==!failed,"delay-two cannot evade oracle");
+        }
+        const bool bodyFailed = trace[0]["a"] && !trace[2]["b"];
+        check(permits(*body,trace,true,source.messageHandler())==bodyFailed,
+              "abort-free monitor checks the body even during reset");
+        check(!failed || bodyFailed, "body proof implies the guarded source property");
+    }
+    unsigned spelling=0;
+    for (const auto* sentence : {"a |-> ##2 b", "a implies (##2 b)", "(!a) or (always [2:2] b)"}) {
+        const auto selected=out/("delay-native-"+std::to_string(spelling++)+".sv");
+        std::ofstream(selected) << "module point(input clk, input rst, input a, input b);\n"
+            << "p: assert property (@(posedge clk) disable iff (rst) " << sentence << ");\nendmodule\n";
+        check(run(helper.string(), {helper.string(),selected.string(),"--top","point","--clock","clk",
+            "--prefix","delay","--out",(out/("delay-native-"+std::to_string(spelling))).string()})==0,
+            "native compiler accepts each delay-two spelling");
+    }
+    const auto nested=out/"nested-boolean-abort.sv";
+    std::ofstream(nested) << R"(
+module nested(input clk, input rst, input c, input d);
+  p: assert property (@(posedge clk) disable iff (rst) 1'b1 |=> (c |-> d));
+endmodule
+)";
+    auto ns=design(nested,"nested"); const auto nm=monitor(ns,"nested.p");
+    for (unsigned bits=0;bits<64;++bits) {
+        std::vector<std::map<std::string,bool>> trace(2);
+        for (unsigned t=0;t<2;++t)
+            for (unsigned i=0;i<3;++i)
+                trace[t][std::vector<std::string>{"rst","c","d"}[i]]=(bits>>(3*t+i))&1;
+        const bool failed=!trace[0]["rst"]&&!trace[1]["rst"]&&trace[1]["c"]&&!trace[1]["d"];
+        check(permits(nm,trace,true,ns.messageHandler())==failed,"nested Boolean implication matches oracle");
+        check(permits(nm,trace,false,ns.messageHandler())==!failed,"nested Boolean implication cannot evade violation");
+    }
+    check(run(helper.string(),{helper.string(),nested.string(),"--top","nested","--clock","clk",
+        "--prefix","nested","--out",(out/"nested-native").string()})==0,"native compiler uses same nested-Boolean check");
+    const auto negative=out/"abort-two-requirements.sv";
+    std::ofstream(negative) << R"(
+// Controlled edits: two separate obligations or a temporal property antecedent.
+module bad(input clk, input rst, input a, input b, input c);
+  two: assert property (@(posedge clk) disable iff (rst) a |=> b ##1 c);
+  temporal: assert property (@(posedge clk) disable iff (rst) (always [0:1] a) implies (##2 b));
+  impossible: assert property (@(posedge clk) disable iff (rst) a |=> (1'b1 |-> 1'b0));
+endmodule
+)";
+    auto no=design(negative,"bad");
+    const auto rejected=veval::automaton::monitors(no.transitionSystem(),no.messageHandler());
+    check(rejected.monitors.empty()&&rejected.unsupported.size()==3,"nonexact shapes remain refused");
+}
+
+void nestedFixedDelayAbort(const fs::path& helper, const fs::path& out) {
+    // Coral system rules #34--37: disable iff(rst) A |=> ##1 B.
+    // Compare both public spellings against an independent finite-trace oracle,
+    // including overlapping attempts and reset at every point of the window.
+    for (unsigned extra : {0u, 1u, 3u}) {
+        const unsigned delay = extra + 1, length = delay + 3;
+        const auto path = out / ("nested-delay-" + std::to_string(extra) + ".sv");
+        std::ofstream(path) << "module point(input clk,rst,a,b);\n"
+            << "original: assert property (@(posedge clk) disable iff(rst) a |=> ##"
+            << extra << " b);\nprinted: assert property (@(posedge clk) disable iff(rst) "
+            << "(!a) or (always [1:1] ##" << extra << " b));\nendmodule\n";
+        auto source = design(path,"point");
+        const auto set = veval::automaton::monitors(source.transitionSystem(),source.messageHandler());
+        check(set.monitors.size()==2 && set.unsupported.empty(),"nested fixed delay must compile");
+        // Every a/b combination with two completed overlapping attempts, with
+        // reset either absent or asserted at one selected sample.
+        for (unsigned mask=0; mask<64; ++mask) {
+            for (unsigned reset=0; reset<=length; ++reset) {
+                std::vector<std::map<std::string,bool>> trace(length);
+                for (unsigned t=0; t<length; ++t)
+                    trace[t]={{"rst",reset==t},{"a",t<3 && bool(mask&(1u<<t))},
+                              {"b",t>=delay && bool(mask&(1u<<(3+t-delay)))}};
+                bool failed=false;
+                for (unsigned start=0; start+delay<length; ++start) {
+                    bool aborted=false;
+                    for (unsigned t=start;t<=start+delay;++t) aborted|=trace[t]["rst"];
+                    failed |= trace[start]["a"] && !trace[start+delay]["b"] && !aborted;
+                }
+                for (const auto& m:set.monitors) {
+                    check(permits(m,trace,true,source.messageHandler())==failed,
+                          "nested delay must report the oracle's failing cycle");
+                    check(permits(m,trace,false,source.messageHandler())==!failed,
+                          "nested delay must neither invent nor evade a failure");
+                }
+            }
+        }
+        const auto native = out / ("nested-delay-native-"+std::to_string(extra)+".sv");
+        std::ofstream(native) << "module point(input clk,rst,a,b);\n"
+            << "p: assert property (@(posedge clk) disable iff(rst) (!a) or "
+            << "(always [1:1] ##"<<extra<<" b));\nendmodule\n";
+        check(run(helper.string(),{helper.string(),native.string(),"--top","point","--clock","clk",
+              "--prefix","nested_delay","--out",(out/("nested-delay-native-"+std::to_string(extra))).string()})==0,
+              "measurement compiler must accept the same nested delay");
+    }
+    const auto negative=out/"nested-delay-negative.sv";
+    std::ofstream(negative) << R"(
+module point(input clk,rst,a,b,c);
+  two: assert property (@(posedge clk) disable iff(rst) (!a) or (always [1:1] b ##1 c));
+  range: assert property (@(posedge clk) disable iff(rst) (!a) or (always [1:2] ##1 b));
+  varying: assert property (@(posedge clk) disable iff(rst) (!a) or (always [1:1] ##[1:2] b));
+  impossible: assert property (@(posedge clk) disable iff(rst) (!a) or (always [1:1] ##1 1'b0));
+endmodule
+)";
+    auto source=design(negative,"point");
+    const auto set=veval::automaton::monitors(source.transitionSystem(),source.messageHandler());
+    check(set.monitors.empty() && set.unsupported.size()==4,"inexact nested abort windows stay refused");
+}
+
+void normalizedPointAbort(const fs::path& helper, const fs::path& out) {
+    // Shape of Coral's MAC result contract: dispatch |=> valid && result_ok,
+    // with reset/flush abort. The result equality is a Boolean atom here;
+    // arithmetic is tested separately against the original reference model.
+    const auto path = out / "coral-point-abort.sv";
+    std::ofstream(path) << R"(
+module point(input clk, input rst, input a, input b, input c);
+  original: assert property (@(posedge clk) disable iff (rst) a |=> (b && c));
+  printed: assert property (@(posedge clk) disable iff (rst)
+    (!a) or (always [1:1] (b && c)));
+endmodule
+)";
+    auto source = design(path, "point");
+    const auto original = monitor(source, "point.original");
+    const auto printed = monitor(source, "point.printed");
+    for (unsigned bits = 0; bits < 256; ++bits) {
+        std::vector<std::map<std::string, bool>> trace(2);
+        for (unsigned t = 0; t < 2; ++t)
+            for (unsigned i = 0; i < 4; ++i)
+                trace[t][std::vector<std::string>{"rst", "a", "b", "c"}[i]] = (bits >> (4*t+i)) & 1;
+        const bool failed = !trace[0]["rst"] && trace[0]["a"] && !trace[1]["rst"] &&
+                            !(trace[1]["b"] && trace[1]["c"]);
+        for (const auto* candidate : {&original, &printed}) {
+            check(permits(*candidate, trace, true, source.messageHandler()) == failed,
+                  "point abort must report exactly the two-cycle oracle's violations");
+            check(permits(*candidate, trace, false, source.messageHandler()) == !failed,
+                  "point abort cannot invent or evade a violation");
+        }
+    }
+    const auto selected = out / "coral-point-printed.sv";
+    std::ofstream(selected) << R"(
+module point(input clk, input rst, input a, input b, input c);
+  p: assert property (@(posedge clk) disable iff (rst) (!a) or (always [1:1] (b && c)));
+endmodule
+)";
+    check(run(helper.string(), {helper.string(), selected.string(), "--top", "point", "--clock", "clk",
+                               "--prefix", "point", "--out", (out/"point-native").string()}) == 0,
+          "native compiler accepts the generator's equivalent point-window sentence");
+    const auto negative = out / "coral-point-negative.sv";
+    std::ofstream(negative) << R"(
+// Controlled edits of the sourced point contract, outside the admitted shape.
+module point(input clk, input rst, input a, input b);
+  impossible: assert property (@(posedge clk) disable iff (rst) (!a) or (always [1:1] 1'b0));
+  longer: assert property (@(posedge clk) disable iff (rst) (!a) or (always [1:2] b));
+endmodule
+)";
+    auto rejected = design(negative, "point");
+    const auto rejectedSet = veval::automaton::monitors(rejected.transitionSystem(), rejected.messageHandler());
+    check(rejectedSet.monitors.empty() && rejectedSet.unsupported.size() == 2,
+          "impossible consequents and unhandled normalized windows remain refused");
+}
 }
 int main(int argc, char** argv) {
     try {
@@ -260,6 +443,9 @@ int main(int argc, char** argv) {
         const auto out = fs::path(argv[3]) / ("safety-monitors-" + std::to_string(getpid()));
         check(fs::create_directory(out), "fresh output directory required");
         rangedAlways(fs::absolute(argv[1]), fs::absolute(argv[2]), out);
+        normalizedPointAbort(fs::absolute(argv[2]), out);
+        implicationAbortForms(fs::absolute(argv[2]), out);
+        nestedFixedDelayAbort(fs::absolute(argv[2]), out);
         assumptionSemantics(fs::absolute(argv[1]), out);
         subsetLimit(fs::absolute(argv[1]), out);
         std::cout << checks << " safety monitor checks passed; evidence " << out << '\n';

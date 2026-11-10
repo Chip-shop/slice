@@ -4,16 +4,25 @@ set -Eeuo pipefail
 root=${CONSFLOW_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)}
 action=${1:?prepare|run|report}; shift
 if [[ $action == --help ]]; then
-  echo 'rerun_plena.sh prepare|run|report STUDY [--workers N --pool-memory-gib N --admission-gib N --reserve-gib N]'
+  echo 'rerun_plena.sh prepare|run|report STUDY [--entry ID] [--main-only] [--workers N --pool-memory-gib N --admission-gib N --reserve-gib N]'
   echo 'Machine settings only. HWMCC Job limits are 3600 s / 120 GB / 16 physical cores.'
   exit 0
 fi
 study=$(realpath -m -- "${1:?directory under experiment/}"); shift
 [[ $study == "$root/experiment/"* ]] || exit 2
 machine_updates=()
+selected_entry=
+main_only=false
 while (($#)); do
+  if [[ $1 == --main-only ]]; then
+    [[ $action == run ]] || exit 2
+    main_only=true; shift; continue
+  fi
   [[ $# -ge 2 ]] || { echo "Missing value: $1" >&2; exit 2; }
   case $1 in
+    --entry)
+      [[ $action == run && $2 =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 2
+      selected_entry=$2; shift 2; continue;;
     --workers) field=max_workers; [[ $2 =~ ^[1-9][0-9]?$ ]] && (( $2<=64 )) || exit 2;;
     --pool-memory-gib) field=pool_memory_gib;;
     --admission-gib) field=admission_gib;;
@@ -130,6 +139,19 @@ if [[ $action == report ]]; then report; exit 0; fi
 [[ $action == run ]] || exit 2
 exec 9>"$study/run.lock"; flock -n 9
 [[ $(sql "SELECT count(*) FROM jobs WHERE status='running';") == 0 ]] || { echo 'A prior run was interrupted; inspect running rows before resuming.' >&2; exit 2; }
+job_filter=
+if [[ -n $selected_entry ]]; then
+  [[ $(sql "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='entry_jobs';") == 1 ]] || {
+    echo 'Prepare the campaign entry index before using --entry.' >&2; exit 2;
+  }
+  [[ $(sql "SELECT count(*) FROM entry_queue WHERE entry_id=$(q "$selected_entry");") == 1 ]] || {
+    echo "Unknown specification entry: $selected_entry" >&2; exit 2;
+  }
+  job_filter=" AND job_id IN (SELECT job_id FROM entry_jobs WHERE entry_id=$(q "$selected_entry"))"
+fi
+if [[ $main_only == true ]]; then
+  job_filter+=" AND job_id IN (SELECT job_id FROM members WHERE arm IN ('local','all-depth','direct'))"
+fi
 policy=$(sql "SELECT value FROM metadata WHERE key='resource_policy';")
 [[ $policy == hwmcc-2025 || $policy == unit-test ]] || {
   echo 'Historical study: use its saved runner. Prepare a new study for changed resource settings.' >&2; exit 2;
@@ -269,6 +291,8 @@ worker() {
 start_s=$SECONDS; sampled=-1
 printf '[%s] At most %s workers; each Job: %ss / %s bytes / %s physical cores; machine pool: %s bytes.\n' \
   "$(date --iso-8601=seconds)" "$max_workers" "$job_wall" "$job_memory" "$job_cores" "$pool_bytes"
+[[ -z $selected_entry ]] || printf 'Specification entry: %s.\n' "$selected_entry"
+[[ $main_only != true ]] || echo 'Main comparisons only: Deepest, remaining below-top depths, Top. Ablation is deferred.'
 while :; do
   for pid in "${!active[@]}"; do
     if ! kill -0 "$pid" 2>/dev/null; then
@@ -282,7 +306,7 @@ while :; do
     printf '[%s] Worker limit %s -> %s; active checks continue.\n' "$(date --iso-8601=seconds)" "$max_workers" "$configured_workers"
     max_workers=$configured_workers
   fi
-  pending=$(sql "SELECT count(*) FROM jobs WHERE status='pending';")
+  pending=$(sql "SELECT count(*) FROM jobs WHERE status='pending' $job_filter;")
   (( pending || ${#active[@]} )) || break
   if [[ -e $study/PAUSE ]] && (( ${#active[@]}==0 )); then break; fi
   used=$(cat "$group/memory.current"); (( used<=peak )) || peak=$used
@@ -292,11 +316,11 @@ while :; do
     sampled=$((SECONDS+4))
   fi
   available=$(awk '$1=="MemAvailable:" {printf "%.0f",$2*1024}' /proc/meminfo)
-  exclusive=$(sql "SELECT count(*) FROM jobs WHERE exclusive=1 AND status IN ('pending','running');")
+  exclusive=$(sql "SELECT count(*) FROM jobs WHERE exclusive=1 AND status IN ('pending','running') $job_filter;")
   if (( pending && ${#active[@]}<max_workers && used+admission_bytes<pool_bytes && available>reserve_bytes+admission_bytes )) && [[ ! -e $study/PAUSE ]]; then
     if (( exclusive && ${#active[@]} )); then sleep 1; continue; fi
-    line=$(sql "SELECT case_id||char(9)||job_path||char(9)||(attempt+1)||char(9)||exclusive FROM jobs WHERE status='pending'
-      AND priority <= (SELECT min(priority) FROM jobs WHERE status IN ('pending','running')) ORDER BY exclusive DESC,priority,source_entry,instance LIMIT 1;")
+    line=$(sql "SELECT case_id||char(9)||job_path||char(9)||(attempt+1)||char(9)||exclusive FROM jobs WHERE status='pending' $job_filter
+      AND priority <= (SELECT min(priority) FROM jobs WHERE status IN ('pending','running') $job_filter) ORDER BY exclusive DESC,priority,source_entry,instance LIMIT 1;")
     if [[ -n $line ]]; then
       IFS=$'\t' read -r number job attempt single <<< "$line"
       sql "UPDATE jobs SET status='running',attempt=$attempt WHERE case_id=$number;"
@@ -310,4 +334,4 @@ state=finished; [[ ! -e $study/PAUSE ]] || state=paused
 sql "UPDATE pool SET finished=$(q "$(date --iso-8601=seconds)"),peak_bytes=$peak,status=$(q "$state") WHERE finished IS NULL;"
 report
 echo "Measurement queue $state. Source qualification, counterexample confirmation and paper folding are the next step."
-[[ $(sql "SELECT count(*) FROM jobs WHERE status IN ('infrastructure-failed','running') OR outcome='error';") == 0 ]]
+[[ $(sql "SELECT count(*) FROM jobs WHERE (status IN ('infrastructure-failed','running') OR outcome='error') $job_filter;") == 0 ]]

@@ -2,6 +2,7 @@
 """Pin the additive per-landing cost ledger fields used by the artifact."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VEVAL = ROOT / "build" / "veval"
+VEVAL = Path(os.environ.get("VEVAL", ROOT / "build" / "veval"))
 LEDGER_DIFF = ROOT / "test" / "tools" / "n5_ledger_diff.py"
 
 

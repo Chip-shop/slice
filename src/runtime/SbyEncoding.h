@@ -7,9 +7,12 @@ namespace veval::runtime {
 struct Unsupported : std::runtime_error { using std::runtime_error::runtime_error; };
 size_t balancedEnd(const std::string &, size_t);
 std::string stripParens(std::string);
+// Drop the trailing block of comment and blank lines from a product prelude.
+std::string stripTrailingComments(const std::string &);
 struct SbyProduct {
     fs::path path;
     std::string instance, module, prelude;
+    std::map<std::string,std::string> functions;
     std::map<std::string, unsigned> ports;
     // Inputs a clock-event product ties to the design's own value: wrapper
     // wires (`wire test_mode = 1'b0;') that its sentences may name.

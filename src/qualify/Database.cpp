@@ -91,6 +91,7 @@ CREATE TABLE proof_support(run_id INTEGER NOT NULL,proof_id TEXT NOT NULL,ordina
 CREATE INDEX dependants ON proof_support(run_id,owner_proof_id,proof_id);
 CREATE TABLE source_status(run_id INTEGER NOT NULL,entry TEXT NOT NULL,status TEXT NOT NULL,
  tier TEXT,reason TEXT,PRIMARY KEY(run_id,entry));
+CREATE TABLE environment_dependencies(entry TEXT,instance TEXT,status TEXT,missing INTEGER,path_kind TEXT,ports TEXT,reason TEXT,PRIMARY KEY(entry,instance));
 CREATE TABLE source_properties(entry TEXT PRIMARY KEY,kind TEXT NOT NULL,status TEXT NOT NULL,reason TEXT);
 )SQL";
 

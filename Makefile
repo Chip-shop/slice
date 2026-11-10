@@ -154,9 +154,10 @@ endif
 .PHONY: build run table by-verdict symeval-test symeval-tier-test native-result-check test
 
 BUILD_JOBS ?= 8
+BUILD_DIR ?= build
 build:
-	cmake -S . -B build
-	cmake --build build -j$(BUILD_JOBS)
+	cmake -S . -B $(BUILD_DIR)
+	cmake --build $(BUILD_DIR) -j$(BUILD_JOBS)
 
 ifneq ($(BENCH),)
 include benchmark/$(BENCH)/config.mk
@@ -276,8 +277,10 @@ native-result-check: build
 # checks and the fast_refute CTest group call by name.
 OSS_CAD_BIN ?= $(HOME)/.local/oss-cad-suite/bin
 test: export PATH := $(OSS_CAD_BIN):$(PATH)
+test: export VEVAL := $(abspath $(BUILD_DIR))/veval
+test: export CONSFLOW_BUILD_DIR := $(abspath $(BUILD_DIR))
 test: build
-	ctest --test-dir build --output-on-failure
+	ctest --test-dir $(BUILD_DIR) --output-on-failure
 	python3 test/tools/config_check.py
 	python3 test/tools/partial_reach_check.py
 	python3 test/tools/reach_check.py
@@ -339,7 +342,7 @@ devcheck:
 audit-generation-baseline:
 	python3 test/tools/evidence_index_check.py \
 	    --evidence docs/report/evidence/generation-baseline \
-	    --report docs/report/REPORT-generation-baseline.md
+	    --report docs/archive/closed-20261103/report/REPORT-generation-baseline.md
 	python3 scripts/genbase_numbers.py --check \
 	    --evidence docs/report/evidence/generation-baseline \
-	    --report docs/report/REPORT-generation-baseline.md
+	    --report docs/archive/closed-20261103/report/REPORT-generation-baseline.md

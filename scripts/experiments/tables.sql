@@ -10,6 +10,13 @@
 .headers on
 .mode csv
 
+-- The existing propagation comparison keeps its matched below-top cohort.
+-- An explicit standalone all-source matrix also reports Top-only sources.
+CREATE TEMP TABLE IF NOT EXISTS report_policy(cohort, arms);
+INSERT INTO report_policy SELECT 'below-top','local,all-depth,direct'
+WHERE NOT EXISTS (SELECT 1 FROM report_policy);
+CREATE TEMP TABLE IF NOT EXISTS resource_events(job_id,job_oom,pool_oom);
+
 -- One row per Job attempt, with its outcome class. Timeout and an induction
 -- step that did not close stay separate; bounded-clean is never a proof.
 CREATE TEMP TABLE attempts_classified AS
@@ -20,10 +27,21 @@ SELECT q.arm, q.entry, q.instance, q.depth, q.job_id, q.status, q.outcome, q.ver
        CASE
          WHEN q.status!='complete' THEN q.status
          WHEN q.outcome='completed' AND q.verdict IN ('proved','refuted','bounded-clean') THEN q.verdict
+         WHEN EXISTS(SELECT 1 FROM resource_events e WHERE e.job_id=q.job_id
+                     AND e.job_oom>0 AND e.pool_oom=0) THEN 'memory-limit'
+         -- A backend timeout can have a generic ladder-exhausted reason and
+         -- a passing base case. Classify its explicit timeout before induction.
          WHEN q.outcome='completed' AND (json_extract(q.r,'$.reason.code')='budget-exhausted'
+              OR json_extract(q.r,'$.evidence.status_token')='adapter-timeout'
+              OR json_extract(q.r,'$.evidence.raw_status')='adapter-timeout'
+              OR json_extract(q.r,'$.timing.stages[#-1].status')='TIMEOUT'
+              OR json_extract(q.r,'$.timing.stages[#-1].external_timeout')=1
+              OR json_extract(q.r,'$.reason.text')='attempt budget exhausted'
               OR json_extract(q.r,'$.reason.text') LIKE '%deadline%') THEN 'timeout'
-         WHEN q.outcome='completed' AND json_extract(q.r,'$.timing.stages[#-1].engine_detail.basecase_completed')
-              AND NOT json_extract(q.r,'$.timing.stages[#-1].engine_detail.induction_closed') THEN 'induction-not-closed'
+         WHEN q.outcome='completed' AND json_extract(q.r,'$.timing.stages[#-1].engine_detail.mode')='prove'
+              AND json_extract(q.r,'$.timing.stages[#-1].engine_detail.basecase_completed')=1
+              AND lower(json_extract(q.r,'$.timing.stages[#-1].engine_detail.induction'))='fail'
+              AND json_extract(q.r,'$.timing.stages[#-1].engine_detail.induction_closed')=0 THEN 'induction-not-closed'
          WHEN q.outcome='completed' THEN 'unknown'
          ELSE q.outcome
        END class
@@ -70,7 +88,8 @@ FROM sources s ORDER BY s.source;
 -- One row per source and arm, over the same fixed source set: the sources
 -- with a below-top landing. Several landings never count a source twice.
 CREATE TEMP TABLE cohort AS
-SELECT DISTINCT source FROM attempts_classified WHERE arm='all-depth';
+SELECT DISTINCT source FROM attempts_classified WHERE arm='all-depth'
+UNION SELECT source FROM sources WHERE (SELECT cohort FROM report_policy)='all';
 CREATE TEMP TABLE arm_rows AS
 SELECT c.source, m.arm,
        (SELECT group_concat(class, ' ') FROM (SELECT class FROM attempts_classified a
@@ -80,7 +99,9 @@ SELECT c.source, m.arm,
        (SELECT (julianday(min(a.finished_utc)) - julianday((SELECT min(started_utc) FROM attempts_classified b WHERE b.arm=m.arm)))*86400
         FROM attempts_classified a WHERE a.arm=m.arm AND a.source=c.source AND a.class IN ('proved','refuted')) first_feedback_s,
        (SELECT status FROM decisions d WHERE d.arm=m.arm AND d.source=c.source) source_status
-FROM cohort c CROSS JOIN (SELECT 'local' arm UNION ALL SELECT 'all-depth' UNION ALL SELECT 'direct') m;
+FROM cohort c CROSS JOIN (SELECT 'local' arm UNION ALL SELECT 'all-depth' UNION ALL SELECT 'direct') m
+WHERE (SELECT cohort FROM report_policy)!='all'
+   OR instr(',' || (SELECT arms FROM report_policy) || ',', ',' || m.arm || ',')>0;
 
 -- The source outcome per arm: proved at any checked landing, else a
 -- counterexample at any landing (raw; confirmation is the source column),
@@ -92,6 +113,7 @@ SELECT *, CASE arm WHEN 'local' THEN 'Deepest' WHEN 'all-depth' THEN 'All depth'
             WHEN classes LIKE '%proved%' THEN 'proved'
             WHEN classes LIKE '%refuted%' THEN 'refuted'
             WHEN classes LIKE '%pending%' OR classes LIKE '%running%' OR classes LIKE '%cancelled%' THEN 'incomplete'
+            WHEN classes LIKE '%memory-limit%' THEN 'memory-limit'
             WHEN classes LIKE '%timeout%' THEN 'timeout'
             WHEN classes LIKE '%induction-not-closed%' THEN 'induction-not-closed'
             WHEN classes LIKE '%bounded-clean%' THEN 'bounded-clean'
@@ -104,17 +126,30 @@ SELECT source, method, landings, outcome, classes, checked_s, first_feedback_s,
        coalesce(source_status,'not-qualified') source_status
 FROM arm_outcomes ORDER BY source, CASE arm WHEN 'local' THEN 0 WHEN 'all-depth' THEN 1 ELSE 2 END;
 
+-- Advisory environment metadata, never a verdict filter. A flagged local
+-- proof remains a proof; a local counterexample still needs ancestor checking.
+CREATE TEMP TABLE IF NOT EXISTS environment_metadata(entry TEXT,instance TEXT,status TEXT,missing INTEGER,path_kind TEXT,ports TEXT,reason TEXT);
+.once tables/environment.csv
+SELECT a.source,a.entry,a.arm,a.instance,a.class,
+       e.status environment_status,e.missing environment_missing,
+       e.path_kind environment_path_kind,e.ports environment_ports,e.reason environment_reason
+FROM attempts_classified a LEFT JOIN environment_metadata e ON a.entry=e.entry AND a.instance=e.instance
+ORDER BY a.source,a.arm,a.depth DESC,a.instance;
+
 -- Every below-top All depth check, with its own cost: the method's time is
 -- their sum, never a Top or a queue wait.
 .once tables/all-depth-landings.csv
-SELECT source, entry, instance, depth, class, elapsed_s, peak_memory_kb, peak_measure, result_path
-FROM attempts_classified WHERE arm='all-depth' ORDER BY source, depth DESC, instance;
+SELECT a.source, a.entry, a.instance, a.depth, a.class, a.elapsed_s, a.peak_memory_kb, a.peak_measure, a.result_path,
+       e.status environment_status,e.missing environment_missing,e.path_kind environment_path_kind,e.ports environment_ports
+FROM attempts_classified a LEFT JOIN environment_metadata e ON a.entry=e.entry AND a.instance=e.instance
+WHERE a.arm='all-depth' ORDER BY a.source,a.depth DESC,a.instance;
 
 .once tables/summary.csv
 SELECT method, count(*) sources,
        sum(outcome='proved') proved, sum(outcome='refuted') refuted_feedback,
-       sum(source_status='refuted') source_refuted_confirmed,
+       sum(coalesce(source_status='refuted',0)) source_refuted_confirmed,
        sum(outcome='timeout') timeout, sum(outcome='induction-not-closed') induction_not_closed,
+       sum(outcome='memory-limit') memory_limit,
        sum(outcome='bounded-clean') bounded_clean, sum(outcome='unknown') other_unknown,
        sum(outcome='unsupported-or-error') unsupported_or_error, sum(outcome='incomplete') incomplete,
        sum(outcome='not-run') not_run, round(sum(coalesce(checked_s,0)),3) checked_s

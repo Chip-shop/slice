@@ -1,5 +1,7 @@
 #include "SbyEncoding.h"
+#include "util/GeneratedSva.h"
 #include <algorithm>
+#include <cctype>
 #include <regex>
 #include <sstream>
 
@@ -28,6 +30,9 @@ static std::string parenthesized(const std::vector<std::string> &v) {
 }
 SbyProduct::SbyProduct(const fs::path &p) : path(p) {
     const auto content = read(p); std::smatch m;
+    for (const auto& [name,definition]:util::generatedFunctions(content))
+        functions.emplace(name,definition.text);
+    const auto definitions = util::generatedProperties(content);
     const std::regex moduleRe(R"((?:^|\n)module\s+([A-Za-z_]\w*)\s*\()"),
         instanceRe(R"((?:^|\n)// instance:\s*(\S+))"),
         propertyRe(R"((\w+):\s*(assert|assume)\s+property\s*\()"),
@@ -57,8 +62,20 @@ SbyProduct::SbyProduct(const fs::path &p) : path(p) {
         const auto &match = *i;
         size_t open = match.position()+match.length()-1, close = balancedEnd(content,open);
         if (first == std::string::npos) first = match.position();
-        append(blocks,object({{"label",str(match[1])},{"kind",str(match[2])},
-                              {"body",str(spaces(content.substr(open+1,close-open-1)))}}));
+        auto body = spaces(content.substr(open+1,close-open-1));
+        std::string declarations;
+        const std::regex reference(R"(^(@\s*\(\s*posedge\s+\w+\))\s*(__cf_rule_\w+)$)");
+        std::smatch named;
+        if (std::regex_match(body,named,reference)) {
+            const auto definition = definitions.find(named[2]);
+            if (definition == definitions.end()) throw Unsupported("named product property has no definition");
+            if (match[2] != "assert") throw Unsupported("local variables in assumption: " + match[1].str());
+            declarations = definition->second.declarations;
+            body = named[1].str() + " " + definition->second.body;
+        }
+        J block=object({{"label",str(match[1])},{"kind",str(match[2])},{"body",str(body)}});
+        if (!declarations.empty()) put(block,"local_declarations",str(declarations));
+        append(blocks,block);
     }
     std::istringstream lines(content);
     for (std::string line; std::getline(lines,line);) {
@@ -72,7 +89,33 @@ SbyProduct::SbyProduct(const fs::path &p) : path(p) {
     }
     if (first == std::string::npos) first = content.rfind("endmodule");
     if (first == std::string::npos) throw Unsupported("no endmodule");
-    prelude = std::regex_replace(content.substr(0,first),std::regex(R"((\n\s*//[^\n]*)+\s*$)"),"\n");
+    prelude = stripTrailingComments(util::withoutGeneratedFunctions(
+        util::withoutGeneratedProperties(content.substr(0,first))));
+}
+// Same result as std::regex_replace(text, std::regex(R"((\n\s*//[^\n]*)+\s*$)"), "\n"),
+// computed by one backward pass over the lines. libstdc++ evaluates that
+// pattern by recursion, and a prelude with many comment lines overflowed the
+// stack (PLENA 964 run, 268 crashes). The regex match starts at a newline, so
+// the first line is always kept; the removed tail holds only blank lines and
+// lines whose first non-blank characters are `//', and at least one of those.
+std::string stripTrailingComments(const std::string &text) {
+    const auto space = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
+    size_t cut = std::string::npos, end = text.size();
+    bool comment = false;
+    while (end > 0) {
+        const size_t newline = text.rfind('\n', end - 1);
+        if (newline == std::string::npos) break;
+        size_t at = newline + 1;
+        while (at < end && space(text[at])) ++at;
+        if (at < end) {
+            if (end - at < 2 || text.compare(at, 2, "//") != 0) break;
+            comment = true;
+        }
+        cut = newline;
+        end = newline;
+    }
+    if (cut == std::string::npos || !comment) return text;
+    return text.substr(0, cut) + "\n";
 }
 std::string samplingClock(const SbyProduct& product, const std::string& body) {
     static const std::regex event(R"(^@\s*\(\s*posedge\s+([A-Za-z_][A-Za-z_0-9$]*)\s*\))");
@@ -130,11 +173,14 @@ static std::vector<Term> flatten(std::string s) {
         for(const auto &part:split(s,ts,"or")) {auto child=flatten(part);out.insert(out.end(),child.begin(),child.end());}
         return out;
     }
-    std::smatch m; static const std::regex window(R"(^always\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*(.*)$)");
-    if(std::regex_match(s,m,window)) {
+    // Match only the window prefix. Capturing its unbounded Boolean body
+    // with `.*' makes libstdc++ recurse once per character; Coral's expanded
+    // vsmul_e8 reference overflows the stack before native SVA fallback.
+    std::smatch m; static const std::regex window(R"(^always\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*)");
+    if(std::regex_search(s,m,window)) {
         auto lo=std::stoul(m[1]),hi=std::stoul(m[2]);
         if(lo!=hi || hi>1024) throw Unsupported("non-point or excessive always window");
-        auto inner=stripParens(m[3]);
+        auto inner=stripParens(s.substr(m.length()));
         if(has(tokens(inner),"always")) throw Unsupported("nested always window");
         return {{true,unsigned(lo),inner}};
     }
@@ -347,9 +393,12 @@ J buildWrapper(const SbyProduct &p,const std::set<std::string> &targets,const Na
     for(const auto &premise:items(p.premises)) {
         auto line=text(premise),label="derived_premise_"+std::to_string(index++);std::smatch m;
         if(line.find("reset asserted at the initial instant")!=line.npos)continue;
-        if(!std::regex_match(line,m,std::regex(R"(^(\w+)\s*(==|<=|>=|<|>)\s*(\S+)\s*\(the (?:design's own tie-off|parent drives it through a clamp)\)$)"))||!p.ports.count(m[1]))
+        if(!std::regex_match(line,m,std::regex(R"(^(\w+)(\[(\d+):(\d+)\])?\s*(==|<=|>=|<|>)\s*(\S+)\s*\(the (?:design's own tie-off|parent drives it through a clamp)\)$)"))||!p.ports.count(m[1]))
             throw Unsupported("derived premise is outside checked shape: "+line);
-        auto expr=m[1].str()+" "+m[2].str()+" "+m[3].str();
+        if(m[2].matched && (std::stoull(m[3]) < std::stoull(m[4]) ||
+            std::stoull(m[3]) >= p.ports.at(m[1])))
+            throw Unsupported("derived premise has an invalid port range: "+line);
+        auto expr=m[1].str()+m[2].str()+" "+m[5].str()+" "+m[6].str();
         append(derived,object({{"label",str(label)},{"term",str(expr)}}));witnesses.emplace_back(label,expr);
         statements.push_back("  // "+label+" (derived premise)\n  always @* assume ("+expr+");");
     }
@@ -362,6 +411,8 @@ J buildWrapper(const SbyProduct &p,const std::set<std::string> &targets,const Na
         try {
             auto saved=enc.all;auto savedPast=enc.past;auto savedDelays=enc.delays;auto savedUsed=enc.usedPast;
             try {
+                if (truth(block["local_declarations"]))
+                    throw Unsupported("local variables require the native data-register monitor");
                 code=enc.encode(body);
                 // The name check belongs to this encoder's attempt: a shape it
                 // misparses (`s_always [1:1] b', `accept_on(...)') leaves a

@@ -285,15 +285,18 @@ bool SourceReader::root(const J &job, const std::string &entry, const J &target,
     const auto boundary = SourcePaths(cfg,job,product.head).boundary.string();
     put(resolved.head,"boundary_spec",str(boundary));
     if (legacyRoot(entry, target, resolved, view, files, reason)) return true;
-    // The legacy path checks exact source label and sampling before parsing the
-    // expression. Only its expression limitations may use typed readback.
+    // A combinational root has no clock port to match through bindings. Its
+    // wrapper-only sampling input needs a separate typed check, never a name
+    // equality shortcut. All other legacy preconditions remain mandatory.
+    const bool wrapperSampling = reason ==
+        "original source correspondence unavailable: sampling does not match original source";
     bool expressionFailure = false;
     for (auto marker : {"unsupported expression token:", "unresolved expression name:",
                         "legacy lane supports single-bit atoms only",
                         "actual target does not check original source sentence",
                         "trailing expression tokens", "unbalanced expression"})
         if (reason.find(marker) != std::string::npos) expressionFailure = true;
-    if (!expressionFailure) return false;
+    if (!expressionFailure && !wrapperSampling) return false;
     const auto helper = fs::canonical("/proc/self/exe").parent_path() / "consflow_root_readback";
     if (!fs::is_regular_file(helper)) {
         reason += "; typed root reader unavailable";
@@ -302,15 +305,18 @@ bool SourceReader::root(const J &job, const std::string &entry, const J &target,
     // Compare content directly in-process. No file digests or stale persistent
     // answers: a new qualification invocation reads the source and product anew.
     auto key = canonical(cfg["frontend"]) + canonical(job["frontend"]) +
-               files.read(boundary) + files.read(product.path);
+               files.read(boundary) + files.read(product.path) +
+               (wrapperSampling ? "\nwrapper-sampling" : "\nport-sampling");
     auto found = rootCache.find(key);
     if (found == rootCache.end()) {
         auto folder = work / ("root-" + std::to_string(rootCache.size()));
         fs::create_directories(folder);
         save(folder / "job.json", job);
         auto out = folder / "readback.sqlite";
-        auto audit = run({helper.string(), "--job", (folder / "job.json").string(), "--product",
-                          product.path.string(), "--out", out.string()}, folder / "process",
+        std::vector<std::string> command{helper.string(), "--job", (folder / "job.json").string(),
+                                         "--product", product.path.string(), "--out", out.string()};
+        if (wrapperSampling) command.insert(command.end(), {"--wrapper-sampling", "check"});
+        auto audit = run(command, folder / "process",
                          std::min(cap, budget.left()), memory);
         if (truth(audit["reason"]) && !truth(audit["timed_out"])) {
             std::ifstream diagnostic(folder / "process" / "stderr.log", std::ios::binary);

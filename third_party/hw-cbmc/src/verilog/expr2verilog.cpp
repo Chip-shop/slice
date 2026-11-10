@@ -862,11 +862,18 @@ expr2verilogt::resultt expr2verilogt::convert_unary(
   // veval's printing paths do not reach the CTL operators, so no product
   // changes because of it, but it is a behaviour change of this function and
   // is recorded rather than discovered later.
+  // Keep the unary sign outside a sized primary. In particular, Yosys reads
+  // -32'(x) as a cast with a negative width, rather than negation of the cast.
+  const auto size_end = op.s.find_first_not_of("0123456789_");
+  const bool sized_operand = !op.s.empty() && op.s.front() >= '0' &&
+    op.s.front() <= '9' && size_end != std::string::npos &&
+    op.s[size_end] == '\'';
+  const bool brackets = precedence >= op.p || (symbol == "-" && sized_operand);
   std::string dest=symbol;
-  if(precedence >= op.p)
+  if(brackets)
     dest += '(';
   dest += op.s;
-  if(precedence >= op.p)
+  if(brackets)
     dest += ')';
 
   return {precedence, dest};
@@ -1298,15 +1305,18 @@ expr2verilogt::resultt expr2verilogt::convert_extractbit(
   // Bracketing it, which is what the old code did when the precedences
   // asked for it, does not make it legal: there is no production for
   // `(expr)[i]' either.
-  if(is_verilog_select_target(src.op0()))
-    return {precedence, op.s + '[' + convert_rec(src.op1()).s + ']'};
+  auto index = verilog_fold_constant(src.op1());
+  if (is_verilog_select_target(src.op0())) {
+    // A constant select needs its index value, not the data literal's type.
+    auto position = index ? integer2string(*index) : convert_rec(src.op1()).s;
+    return {precedence, op.s + '[' + position + ']'};
+  }
 
   // The general form, as in convert_extractbits below: one bit of the
   // operand, taken with a shift and a size cast.
   std::string inner =
     op.p < verilog_precedencet::SHIFT ? '(' + op.s + ')' : op.s;
 
-  auto index = verilog_fold_constant(src.op1());
   if(!index.has_value() || *index != 0)
   {
     auto index_printed = convert_rec(src.op1());
@@ -1515,6 +1525,9 @@ Function: expr2verilogt::convert_symbol
 
 expr2verilogt::resultt expr2verilogt::convert_symbol(const exprt &src)
 {
+  if(src.get_bool("#veval_sva_local"))
+    return {verilog_precedencet::MAX,
+            id2string(src.get("#veval_sva_local_name"))};
   std::string dest=src.get_string(ID_identifier);
  
   if(std::string(dest, 0, 9)=="Verilog::")
@@ -1678,17 +1691,17 @@ expr2verilogt::convert_constant(const constant_exprt &src)
         dest += 's';
       dest += 'h';
       dest += integer2string(i, 16);
-    }
-    else if(width<=7)
-    {
-      dest=std::to_string(width);
-      dest+="'";
-      if(type.id()==ID_signedbv) dest+='s';
-      dest+='b';
+    } else {
+      // Unsized decimal integers change both width and signing. In particular,
+      // {10'h000, imm[21:0]} must not become the 54-bit {0, imm[21:0]}.
+      // Use a sized literal even for small values in wide bit vectors.
+      dest = std::to_string(width);
+      dest += "'";
+      if (type.id() == ID_signedbv)
+        dest += 's';
+      dest += 'b';
       dest += integer2binary(i, width);
     }
-    else
-      dest=integer2string(i);
   }
   else if(type.id()==ID_verilog_signedbv)
   {
@@ -2020,6 +2033,27 @@ Function: expr2verilogt::convert_rec
 
 expr2verilogt::resultt expr2verilogt::convert_rec(const exprt &src)
 {
+  // The ordinary EBMC description printer has no module declaration context.
+  // ConsFlow's typed product/monitor printer renders this lexical DAG as an
+  // automatic function plus a call. Keep descriptions bounded and visibly
+  // non-executable, rather than dumping a quadratically indented let tree.
+  if(src.id() == ID_let && src.get_bool("#veval_sva_compact_function"))
+    return {verilog_precedencet::MAX, "<pure-function-expression>"};
+  // Property normalization can introduce the generic implication node.
+  // Printing its whole irep would recursively expand compact function DAGs
+  // hidden in the consequent instead of visiting their bounded renderer.
+  if(src.id() == ID_implies)
+    return convert_sva_binary("implies", to_binary_expr(src));
+  if(src.id() == "#veval_sva_match")
+  {
+    std::string text = "(" + convert(src.operands()[0]);
+    for(const auto &assignment : src.operands()[1].operands())
+      text += ", " + convert(assignment);
+    return {verilog_precedencet::MAX, text + ")"};
+  }
+  if(src.id() == "#veval_sva_assign")
+    return {verilog_precedencet::MAX,
+            convert(src.operands()[0]) + " = " + convert(src.operands()[1])};
   static const std::map<irep_idt, std::function<resultt(expr2verilogt &, const exprt &)>> action_table =
   {
     { ID_plus, [](expr2verilogt &expr2verilog, const exprt &src) { return expr2verilog.convert_binary(

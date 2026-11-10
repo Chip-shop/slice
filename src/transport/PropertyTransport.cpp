@@ -157,6 +157,7 @@ std::vector<std::string> SignalFate::path() const {
         case EdgeFact::Kind::Whole:
             tags.push_back("whole");
             if (edge.retyped) tags.push_back("typecast");
+            if (edge.complemented) tags.push_back("complement");
             return tags;
         case EdgeFact::Kind::SliceCarried:
             tags.push_back("partial");
@@ -270,6 +271,16 @@ mp_integer bitWidth(const typet& type) {
 struct Inverse {
     // parent signal -> the child port that equals it
     std::map<irep_idt, exprt> whole;
+    // parent signal -> the child port that equals its bitwise complement.
+    //
+    // A design often hands a child the complement of a signal rather than
+    // the signal: `assign v = ~empty; u(.valid(v))'. The net `v' is bound
+    // whole, and a property about `empty' reads it through the inverter.
+    // Complement is a bijection on the bits, so `empty == ~valid' is exact
+    // and the property is carried as a statement about `~valid'. Coral's
+    // backend issues to the multiply unit this way, which kept every RVV
+    // multiply result rule stated at the backend from reaching the unit.
+    std::map<irep_idt, exprt> complemented;
     // the ports the child DRIVES, by identifier
     std::set<irep_idt> driven;
     // The same fact keyed by the PARENT signal's alias class rather than by
@@ -312,6 +323,35 @@ struct Inverse {
     // fact about the design worth reporting, not an absence.
     std::set<irep_idt> constants;
 };
+
+// Nets defined as the bitwise complement of another net, recorded both
+// ways: `a == ~b' gives a -> b and b -> a. Read from the bindings that
+// ConnectionMap already made, where a module's own `assign a = ~b' arrives
+// as a computed binding of that module's instance. Only a complement of a
+// bare signal of the same type counts, so each entry is a bijection.
+using Complements = std::map<irep_idt, symbol_exprt>;
+
+Complements collectComplements(const std::vector<InstanceEdge>& edges) {
+    Complements result;
+    for (const auto& edge : edges)
+        for (const auto& binding : edge.bindings) {
+            const auto& rhs = binding.parentExpr;
+            if (rhs.id() != ID_bitnot && rhs.id() != ID_not) continue;
+            const auto& op = to_unary_expr(rhs).op();
+            if (op.id() != ID_symbol) continue;
+            const auto& source = to_symbol_expr(op);
+            if (source.type() != binding.port.type()) continue;
+            result.emplace(binding.port.get_identifier(), source);
+            result.emplace(source.get_identifier(), binding.port);
+        }
+    return result;
+}
+
+// The complement of an expression, in the operator its type takes.
+exprt complementOf(const exprt& expression) {
+    if (expression.type().id() == ID_bool) return not_exprt{expression};
+    return bitnot_exprt{expression};
+}
 
 // The runs of one symbol a binding selects.
 //
@@ -607,15 +647,21 @@ bool rebase(exprt& expr, const irep_idt& name, const symbol_exprt& port,
         return src.id() == ID_symbol &&
                to_symbol_expr(src).get_identifier() == name;
     };
-    // Typed monitor casts are retained by the exact rewriter, but the
-    // implicit typecast printer drops them. Refuse the printed tree when a
-    // source-dependent cast changes width/sign instead of emitting a weaker
-    // or differently typed sentence. Explicit printing support is separate.
+    // The product writer now renders two-state bit-vector casts explicitly
+    // through prepareTypedPrint. Keep those casts in the rebased tree instead
+    // of discarding an otherwise exact landing. Other conversion domains are
+    // still refused here; a fixed layout does not authorize a new conversion.
     if (printing && expr.id() == ID_typecast && namesSignal(expr, name)) {
         const auto& operand = to_typecast_expr(expr).op();
+        const auto explicitBitVector = [](const typet& type) {
+            return type.id() == ID_unsignedbv || type.id() == ID_signedbv;
+        };
         if (bitWidth(expr.type()) != bitWidth(operand.type()) ||
-            (expr.type().id() == ID_signedbv) != (operand.type().id() == ID_signedbv))
+            (expr.type().id() == ID_signedbv) != (operand.type().id() == ID_signedbv)) {
+          if (!(explicitBitVector(expr.type()) &&
+                (explicitBitVector(operand.type()) || operand.type().id() == ID_bool)))
             return false;
+        }
     }
     auto reconstruct = [&](const mp_integer& from, const mp_integer& taken,
                            const typet& type, const typet& indexType) -> std::optional<exprt> {
@@ -1148,7 +1194,8 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
 }
 
 Inverse invert(const InstanceEdge& edge,
-               const std::map<irep_idt, irep_idt>& aliases) {
+               const std::map<irep_idt, irep_idt>& aliases,
+               const Complements& complements = Complements{}) {
     Inverse inverse;
 
     // Every name is looked up through its alias class, on both sides: the
@@ -1174,6 +1221,17 @@ Inverse invert(const InstanceEdge& edge,
                         inverse.driven.insert(binding.port.get_identifier());
                         inverse.drivenKeys.insert(
                             canonical(symbols.front().get_identifier()));
+                    }
+                    // The net is the complement of another signal: that
+                    // signal equals the complement of this port.
+                    const auto complement =
+                        complements.find(symbols.front().get_identifier());
+                    if (complement != complements.end() &&
+                        complement->second.type() == binding.port.type()) {
+                        const auto key =
+                            canonical(complement->second.get_identifier());
+                        inverse.complemented.emplace(key, binding.port);
+                        if (binding.isOutput) inverse.drivenKeys.insert(key);
                     }
                 }
                 break;
@@ -1233,12 +1291,26 @@ Inverse invert(const InstanceEdge& edge,
                 break;
             }
 
-            case BindingKind::Computed:
+            case BindingKind::Computed: {
+                // An input port bound to the complement of one signal: the
+                // signal equals the complement of the port. The frontend
+                // inlines `assign v = ~s' into the binding as often as it
+                // keeps the wire.
+                const auto& rhs = binding.parentExpr;
+                if (!binding.isOutput &&
+                    (rhs.id() == ID_bitnot || rhs.id() == ID_not) &&
+                    to_unary_expr(rhs).op().id() == ID_symbol &&
+                    to_unary_expr(rhs).op().type() == binding.port.type())
+                    inverse.complemented.emplace(
+                        canonical(to_symbol_expr(to_unary_expr(rhs).op())
+                                      .get_identifier()),
+                        binding.port);
                 for (const auto& symbol : symbols)
                     inverse.computed.emplace(
                         canonical(symbol.get_identifier()),
                         display(binding.port.get_identifier()));
                 break;
+            }
 
             case BindingKind::Constant:
                 // Carries no parent signal, so nothing to invert -- but note
@@ -1383,18 +1455,22 @@ namespace {
 
 struct PreparedEdge {
     Inverse inverse;
+    Inverse direct;
     bool blackbox;
 };
 
 PreparedEdge prepareEdge(const InstanceEdge& edge,
                          const std::map<irep_idt, irep_idt>& aliases,
-                         const BlackboxSet& blackboxes) {
+                         const BlackboxSet& blackboxes,
+                         const Complements& complements = Complements{}) {
     profile::Measure preparation("transport.edge-index-build");
-    return {invert(edge, aliases), looksBlackboxed(edge, blackboxes)};
+    return {invert(edge, aliases, complements), invert(edge, {}, complements),
+            looksBlackboxed(edge, blackboxes)};
 }
 
 struct EdgeIndex {
     const Inverse& inverse;
+    const Inverse& direct;
     // The guard's signals, so a refusal can tell an observation that did not
     // carry apart from an abort condition that did not carry.
     std::set<irep_idt> abortAtoms;
@@ -1403,7 +1479,7 @@ struct EdgeIndex {
 
 EdgeIndex indexEdge(const automaton::Monitor& monitor,
                     const PreparedEdge& prepared) {
-    EdgeIndex index{prepared.inverse, {}, prepared.blackbox};
+    EdgeIndex index{prepared.inverse, prepared.direct, {}, prepared.blackbox};
     for (const auto& atom : monitor.abortAtoms)
         index.abortAtoms.insert(atom.get_identifier());
     return index;
@@ -1438,6 +1514,9 @@ struct Carried {
     bool mentionsDriven = false;
     bool mentionsArriving = false;
     bool rebasePrintable = true;
+    // Some signal was carried as the complement of a port, so the rewritten
+    // monitor holds `~port' and needs its complements simplified.
+    bool complemented = false;
 };
 
 // WHICH OBSERVATIONS CARRY, and the rewriting that carries them.
@@ -1458,8 +1537,6 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
     Carried carried;
     carried.rewritten = monitor;
 
-    const auto& inverse = index.inverse;
-
     auto canonical = [&aliases](const irep_idt& name) {
         auto it = aliases.find(name);
         return it == aliases.end() ? name : it->second;
@@ -1467,7 +1544,15 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
 
     for (const auto& symbol : monitor.atomSymbols()) {
         const auto& identifier = symbol.get_identifier();
-        const auto key = canonical(identifier);
+        const auto aliasKey = canonical(identifier);
+        // Preserve the actual binding when it exists. Collapsing two parent
+        // aliases onto one child input loses their equality after cutting
+        // the child out of the parent. Alias lookup remains the fallback for
+        // source names that do not occur on this boundary.
+        const bool directlyBound = index.direct.whole.count(identifier) ||
+                                   index.direct.slices.count(identifier);
+        const auto& inverse = directlyBound ? index.direct : index.inverse;
+        const auto key = directlyBound ? identifier : aliasKey;
 
         SignalFate fate;
         fate.parentSignal = display(identifier);
@@ -1523,13 +1608,45 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
 
             if (inverse.driven.count(
                     to_symbol_expr(whole->second).get_identifier()) ||
-                inverse.drivenKeys.count(key)) {
+                index.inverse.drivenKeys.count(aliasKey)) {
                 carried.mentionsDriven = true;
                 fate.driven = true;
             } else if (!globalClockOrReset(fate.childPort))
                 carried.mentionsArriving = true;
 
             carried.substitution.emplace(identifier, replacement);
+            carried.fates.push_back(std::move(fate));
+            continue;
+        }
+
+        // The signal is the complement of a net bound whole to a port, so it
+        // equals the complement of that port. Same type is required where
+        // the map is built, so no cast is needed.
+        //
+        // Only for a signal no binding carries any other way: a signal bound
+        // whole or through runs keeps the route it had, so every landing
+        // made before complements were followed is made exactly as before.
+        auto complement = inverse.complemented.find(key);
+        if (complement != inverse.complemented.end() &&
+            complement->second.type() == symbol.type() &&
+            inverse.partial.find(key) == inverse.partial.end() &&
+            inverse.slices.find(key) == inverse.slices.end()) {
+            const auto& port = to_symbol_expr(complement->second);
+            fate.edge.kind = EdgeFact::Kind::Whole;
+            fate.edge.complemented = true;
+            fate.childPort = display(port.get_identifier());
+            fate.through = BindingKind::Whole;
+            fate.reached = true;
+
+            if (inverse.driven.count(port.get_identifier()) ||
+                index.inverse.drivenKeys.count(aliasKey)) {
+                carried.mentionsDriven = true;
+                fate.driven = true;
+            } else if (!globalClockOrReset(fate.childPort))
+                carried.mentionsArriving = true;
+
+            carried.substitution.emplace(identifier, complementOf(port));
+            carried.complemented = true;
             carried.fates.push_back(std::move(fate));
             continue;
         }
@@ -1586,7 +1703,7 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
                                                    run.wholeSignal,
                                                    wholeRead});
                         if (inverse.driven.count(run.port.get_identifier()) ||
-                            inverse.drivenKeys.count(key)) {
+                            index.inverse.drivenKeys.count(aliasKey)) {
                             carried.mentionsDriven = true;
                             fate.driven = true;
                         } else if (!globalClockOrReset(
@@ -1766,18 +1883,77 @@ void dropWidthPreservingCasts(exprt& expr) {
         expr = next_symbol_exprt{to_next_symbol_expr(op).identifier(), expr.type()};
 }
 
-void normalizeForComparison(automaton::Monitor& monitor) {
+// Push complements into bit selects and cancel double complements:
+// `(~e)[i]' becomes `!e[i]', `(~e)[h:l]' becomes `~e[h:l]', and `~~e' and
+// `!!e' become `e'. Each step keeps the value. A signal carried as the
+// complement of a port arrives as `~port'; without this its bit reads would
+// print as `(~port)[i]', which is not SystemVerilog, and the round trip would
+// compare `~~x' with `x'.
+void simplifyComplements(exprt& expr) {
+    for (auto& op : expr.operands()) simplifyComplements(op);
+    auto isComplement = [](const exprt& e) {
+        return e.id() == ID_bitnot || e.id() == ID_not;
+    };
+    if (isComplement(expr) && isComplement(to_unary_expr(expr).op())) {
+        const auto& inner = to_unary_expr(to_unary_expr(expr).op()).op();
+        if (inner.type() == expr.type()) {
+            exprt kept = inner;
+            expr = std::move(kept);
+        }
+        return;
+    }
+    if (expr.id() == ID_extractbit) {
+        const auto& extract = to_extractbit_expr(expr);
+        if (extract.src().id() != ID_bitnot) return;
+        exprt bit = extractbit_exprt{to_unary_expr(extract.src()).op(),
+                                     extract.index()};
+        expr = not_exprt{std::move(bit)};
+        return;
+    }
+    if (expr.id() == ID_extractbits) {
+        const auto& extract = to_extractbits_expr(expr);
+        if (extract.src().id() != ID_bitnot) return;
+        exprt bits = extractbits_exprt{to_unary_expr(extract.src()).op(),
+                                       extract.index(), expr.type()};
+        expr = bitnot_exprt{std::move(bits)};
+        return;
+    }
+}
+
+void simplifyComplements(automaton::Monitor& monitor) {
+    for (exprt* part : {&monitor.init, &monitor.trans, &monitor.errorSignal,
+                        &monitor.livenessSignal, &monitor.sourceProperty,
+                        &monitor.originalProperty})
+        simplifyComplements(*part);
+}
+
+// Complements are simplified only for a route that carried a signal as a
+// complement, so every other comparison is the one it always was.
+void normalizeForComparison(automaton::Monitor& monitor, bool complements) {
     for (exprt* part : {&monitor.errorSignal, &monitor.trans, &monitor.init}) {
+        if (complements) simplifyComplements(*part);
         normalizeContiguousReads(*part);
         dropWidthPreservingCasts(*part);
     }
 }
 
-bool sameMonitor(const automaton::Monitor& a, const automaton::Monitor& b) {
+bool sameMonitor(const automaton::Monitor& a, const automaton::Monitor& b,
+                 bool complements = false) {
     auto x = a, y = b;
-    normalizeForComparison(x);
-    normalizeForComparison(y);
+    normalizeForComparison(x, complements);
+    normalizeForComparison(y, complements);
     return x.errorSignal == y.errorSignal && x.trans == y.trans && x.init == y.init;
+}
+
+// Did this edge carry some signal as the complement of a port?
+bool usesComplement(const std::map<irep_idt, exprt>& substitution) {
+    for (const auto& entry : substitution) {
+        const exprt* target = &entry.second;
+        while (target->id() == ID_typecast)
+            target = &to_typecast_expr(*target).op();
+        if (target->id() == ID_bitnot || target->id() == ID_not) return true;
+    }
+    return false;
 }
 
 // Rename atoms by identifier, keeping each occurrence's own type. Undoing an
@@ -1798,22 +1974,55 @@ void renameAtoms(exprt& expr, const std::map<irep_idt, irep_idt>& rename) {
     }
 }
 
+// Replace each listed port, current or next, by the complement of the parent
+// signal it stood for, keeping the occurrence's type.
+void complementAtoms(exprt& expr, const std::map<irep_idt, irep_idt>& complemented) {
+    for (auto& op : expr.operands()) complementAtoms(op, complemented);
+    if (expr.id() == ID_symbol) {
+        const auto it = complemented.find(to_symbol_expr(expr).get_identifier());
+        if (it != complemented.end())
+            expr = complementOf(symbol_exprt{it->second, expr.type()});
+    } else if (expr.id() == ID_next_symbol) {
+        const auto it = complemented.find(to_next_symbol_expr(expr).identifier());
+        if (it != complemented.end())
+            expr = complementOf(next_symbol_exprt{it->second, expr.type()});
+    }
+}
+
 // Undo one edge: put the parent's names back for the child's ports and
 // reverse every claimed rebase. Nothing when it cannot be undone.
 std::optional<automaton::Monitor> undoHop(
     const automaton::Monitor& landed, const std::map<irep_idt, exprt>& substitution,
     const std::vector<Transport::ClaimedRebase>& rebased) {
     std::map<irep_idt, irep_idt> reverse;
+    // child port -> the parent signal that was carried as its complement
+    std::map<irep_idt, irep_idt> complemented;
     for (const auto& entry : substitution) {
         const exprt* target = &entry.second;
         while (target->id() == ID_typecast)
             target = &to_typecast_expr(*target).op();
+        if (target->id() == ID_bitnot || target->id() == ID_not) {
+            const exprt* inner = &to_unary_expr(*target).op();
+            while (inner->id() == ID_typecast)
+                inner = &to_typecast_expr(*inner).op();
+            if (inner->id() != ID_symbol) return std::nullopt;
+            complemented.emplace(to_symbol_expr(*inner).get_identifier(),
+                                 entry.first);
+            continue;
+        }
         if (target->id() != ID_symbol) return std::nullopt;
         reverse.emplace(to_symbol_expr(*target).get_identifier(), entry.first);
     }
     auto back = landed;
     for (exprt* part : {&back.init, &back.trans, &back.errorSignal, &back.livenessSignal})
         renameAtoms(*part, reverse);
+    // A port that stands for a complemented signal goes back as the
+    // complement of that signal; the comparison cancels the double
+    // complement. A port also renamed above is no longer a port here, so a
+    // landing that used one port both ways does not round-trip.
+    if (!complemented.empty())
+        for (exprt* part : {&back.init, &back.trans, &back.errorSignal, &back.livenessSignal})
+            complementAtoms(*part, complemented);
 
     // Indexed by port, and undone in one pass: a whole-member concatenation
     // lands several signals on the same port, and a pass per signal would
@@ -1839,7 +2048,12 @@ bool roundTripsBack(const automaton::Monitor& arrived,
                     const std::map<irep_idt, exprt>& substitution,
                     const std::vector<Transport::ClaimedRebase>& rebased) {
     const auto back = undoHop(landed, substitution, rebased);
-    return back.has_value() && sameMonitor(arrived, *back);
+    if (!back) return false;
+    if (landed.abortDropped && !arrived.abortDropped) {
+        const auto body = automaton::withoutAbort(arrived);
+        return body && sameMonitor(*body, *back, usesComplement(substitution));
+    }
+    return sameMonitor(arrived, *back, usesComplement(substitution));
 }
 
 
@@ -1868,11 +2082,17 @@ void exportClaims(Transport& transport, const automaton::Monitor& source,
 bool roundTripsToTop(const automaton::Monitor& original,
                      const std::vector<const Transport*>& hops) {
     std::optional<automaton::Monitor> back = hops.front()->monitor;
+    bool complements = false;
     for (const auto* hop : hops) {
         back = undoHop(*back, hop->claimedSubstitution, hop->claimedRebases);
         if (!back) return false;
+        complements = complements || usesComplement(hop->claimedSubstitution);
     }
-    return sameMonitor(original, *back);
+    if (back->abortDropped && !original.abortDropped) {
+        const auto body = automaton::withoutAbort(original);
+        return body && sameMonitor(*body, *back, complements);
+    }
+    return sameMonitor(original, *back, complements);
 }
 
 static Transport transportDownPrepared(const automaton::Monitor& monitor,
@@ -1886,6 +2106,7 @@ static Transport transportDownPrepared(const automaton::Monitor& monitor,
     transport.property = monitor.property;
     transport.isAssumption = monitor.isAssumption;
     transport.isResetContract = monitor.isResetContract;
+    transport.abortDropped = monitor.abortDropped;
     transport.instance = edge.instance;
     transport.module = edge.module;
     transport.edge = ownedEdge;
@@ -1908,6 +2129,25 @@ static Transport transportDownPrepared(const automaton::Monitor& monitor,
     auto carried = carry(monitor, edge, aliases, index);
     attributeAll(carried, edge, aliases, index, attribution, classIndex,
                  reachCache);
+
+    const bool missingAbort = std::any_of(carried.fates.begin(), carried.fates.end(),
+        [](const SignalFate& fate) { return !fate.reached && fate.role == RoleFact::AbortAtom; });
+    if (missingAbort) {
+        if (const auto body = automaton::withoutAbort(monitor)) {
+            const auto bodyIndex = indexEdge(*body, prepared);
+            auto bodyCarried = carry(*body, edge, aliases, bodyIndex);
+            attributeAll(bodyCarried, edge, aliases, bodyIndex, attribution, classIndex, reachCache);
+            // Recheck every body observation, including a reset signal also
+            // used by the body. Dropping the guard does not excuse any other
+            // missing observation or partial binding.
+            if (!bodyCarried.fates.empty() &&
+                std::all_of(bodyCarried.fates.begin(), bodyCarried.fates.end(),
+                    [](const SignalFate& fate) { return fate.reached; })) {
+                carried = std::move(bodyCarried);
+                transport.abortDropped = true;
+            }
+        }
+    }
 
     transport.fates = std::move(carried.fates);
 
@@ -1979,13 +2219,15 @@ static Transport transportDownPrepared(const automaton::Monitor& monitor,
         transport.result = TransportResult::Blocked;
 
     transport.certified = carriedWhole;
-    transport.isAssumptionHere = carriedWhole && !carried.mentionsDriven;
+    transport.isAssumptionHere = carriedWhole && !carried.mentionsDriven &&
+        !transport.abortDropped && !monitor.hasLocalVariables;
     transport.mentionsInput = carried.mentionsArriving;
     transport.rebasePrintable = carried.rebasePrintable;
 
     if (carriedWhole) {
         transport.monitor =
             automaton::substituteAtoms(carried.rewritten, carried.substitution);
+        if (carried.complemented) simplifyComplements(transport.monitor);
         exportClaims(transport, monitor, carried.substitution, carried.rebased);
         transport.roundTrips = roundTripsBack(monitor, transport.monitor,
                                               carried.substitution,
@@ -2390,9 +2632,7 @@ void placeSinglePath(std::vector<Transport>& rows, std::vector<StoppedAbove>* st
     }
     std::size_t unplaced = 0;
     auto parentOf = [](const Transport& row) {
-        if (row.depth <= 1) return std::string();
-        const auto dot = row.instance.rfind('.');
-        return dot == std::string::npos ? std::string() : row.instance.substr(0, dot);
+        return row.edge->parentInstance;
     };
     for (const auto& [property, indices] : byProperty) {
         std::map<std::string, std::vector<std::size_t>> children;
@@ -2441,6 +2681,8 @@ std::vector<Transport> transportAll(
     // Inverted once for the whole run, not once per edge: the search walks
     // forward and the map is keyed the other way.
     const auto classes = aliasClasses(aliases);
+    // Complement definitions across the whole design, read once.
+    const auto complements = collectComplements(edges);
 
     // The actual edges, aliases and blackbox policy are immutable throughout
     // this call. Keep only their edge-only index, by actual vector position.
@@ -2554,7 +2796,8 @@ std::vector<Transport> transportAll(
                 if (!sharedEdges[position])
                     sharedEdges[position] = std::make_shared<const InstanceEdge>(edge);
                 if (!prepared[position])
-                    prepared[position].emplace(prepareEdge(edge, aliases, blackboxes));
+                    prepared[position].emplace(
+                        prepareEdge(edge, aliases, blackboxes, complements));
                 auto transport =
                     transportDownPrepared(here.monitor, sharedEdges[position], aliases, attribution,
                                           classes, &reachCache, *prepared[position]);
@@ -2563,8 +2806,7 @@ std::vector<Transport> transportAll(
                 // aliases followed, a property about a chip output can reach
                 // a grandchild in one step, and "one step" is not the number
                 // a reader wants.
-                transport.depth = static_cast<std::size_t>(
-                    std::count(edge.instance.begin(), edge.instance.end(), '.'));
+                transport.depth = edge.depth;
                 transport.routeDepth = here.depth;
 
                 // Below the first edge the round trip is checked against the
@@ -2626,7 +2868,7 @@ std::vector<Transport> transportAll(
 }
 
 void writeText(const std::vector<Transport>& transports, std::ostream& out) {
-    std::size_t full = 0, partial = 0, blocked = 0;
+    std::size_t full = 0, partial = 0, blocked = 0, abortDropped = 0;
 
     for (const auto& transport : transports) {
         out << transport.property << "  ->  " << transport.instance << " : "
@@ -2634,6 +2876,10 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
         if (transport.result != TransportResult::Blocked)
             out << (transport.isAssumptionHere ? ", assume" : ", assert")
                 << (transport.mentionsInput ? ", contextual" : ", self");
+        if (transport.abortDropped) {
+            out << ", abort-dropped";
+            ++abortDropped;
+        }
         out << "]\n";
 
         for (const auto& fate : transport.fates) {
@@ -2694,6 +2940,9 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
     out << full << " full, " << partial << " partial, " << blocked
         << " blocked; " << roundTripped << " of " << (full + partial)
         << " round-trip\n";
+    if (abortDropped)
+        out << abortDropped << " abort-dropped assertion landing(s): stronger body; "
+               "target implies source; counterexamples require replay\n";
     // How many of those assumption landings are RESET CONTRACTS -- said only
     // when there are any, so a corpus without one prints the line it always
     // printed. The mechanical tally above counts every landing that arrives
@@ -2767,6 +3016,8 @@ void writeJson(const std::vector<Transport>& transports, std::ostream& out,
             << (transport.isAssumptionHere ? "true" : "false")
             << ", \"certified\": "
             << (transport.certified ? "true" : "false");
+        if (transport.abortDropped)
+            out << ", \"abort_dropped\": true, \"correspondence_direction\": \"target-implies-source\"";
         // Only on the rows the placement rule left unplaced; an absent key
         // means placed, which keeps every earlier manifest readable as is.
         if (!transport.placed)

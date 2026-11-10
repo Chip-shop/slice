@@ -130,9 +130,7 @@ int runReach(const Invocation& invocation) {
 
         std::vector<std::string> candidates{top};
         for (const auto& edge : edges) {
-            auto depth = static_cast<std::size_t>(
-                std::count(edge.instance.begin(), edge.instance.end(), '.'));
-            if (depth <= invocation.boundaryDepth)
+            if (edge.depth <= invocation.boundaryDepth)
                 candidates.push_back(edge.instance);
         }
 

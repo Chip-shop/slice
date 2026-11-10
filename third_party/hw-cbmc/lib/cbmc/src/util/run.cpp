@@ -428,7 +428,11 @@ int run(
       if(stderr_fd != STDERR_FILENO)
         close(stderr_fd);
 
-      return WEXITSTATUS(status);
+      if(WIFEXITED(status))
+        return WEXITSTATUS(status);
+      if(WIFSIGNALED(status))
+        return 128 + WTERMSIG(status);
+      return 1;
     }
   }
   else /* fork returns -1 on failure */
@@ -550,7 +554,15 @@ int run(
   int stderr_fd = stdio_redirection(STDERR_FILENO, std_error);
 
   if(stdin_fd == -1 || stdout_fd == -1 || stderr_fd == -1)
+  {
+    close(pipefd[0]);
+    close(pipefd[1]);
+    if(stdin_fd >= 0 && stdin_fd != STDIN_FILENO)
+      close(stdin_fd);
+    if(stderr_fd >= 0 && stderr_fd != STDERR_FILENO)
+      close(stderr_fd);
     return 1;
+  }
 
   // temporarily suspend all signals
   sigset_t new_mask, old_mask;
@@ -604,8 +616,18 @@ int run(
       std::vector<char> buffer(buffer_size);
       ssize_t bytes_read;
 
-      while((bytes_read = read(pipefd[0], buffer.data(), buffer_size)) > 0)
+      while(true)
+      {
+        bytes_read = read(pipefd[0], buffer.data(), buffer_size);
+        if(bytes_read < 0 && errno == EINTR)
+          continue;
+        if(bytes_read <= 0)
+          break;
         std_output.write(buffer.data(), bytes_read);
+      }
+      // The parent owns the read end. Closing stdout_fd below would close
+      // the already released write end again and leak one fd per invocation.
+      close(pipefd[0]);
 
       int status; /* parent process: child's exit status */
 
@@ -621,8 +643,6 @@ int run(
           perror("Waiting for child process failed");
           if(stdin_fd != STDIN_FILENO)
             close(stdin_fd);
-          if(stdout_fd != STDOUT_FILENO)
-            close(stdout_fd);
           if(stderr_fd != STDERR_FILENO)
             close(stderr_fd);
           return 1;
@@ -633,12 +653,14 @@ int run(
 
       if(stdin_fd != STDIN_FILENO)
         close(stdin_fd);
-      if(stdout_fd != STDOUT_FILENO)
-        close(stdout_fd);
       if(stderr_fd != STDERR_FILENO)
         close(stderr_fd);
 
-      return WEXITSTATUS(status);
+      if(WIFEXITED(status))
+        return WEXITSTATUS(status);
+      if(WIFSIGNALED(status))
+        return 128 + WTERMSIG(status);
+      return 1;
     }
   }
   else /* fork returns -1 on failure */
@@ -648,8 +670,8 @@ int run(
 
     if(stdin_fd != STDIN_FILENO)
       close(stdin_fd);
-    if(stdout_fd != STDOUT_FILENO)
-      close(stdout_fd);
+    close(pipefd[0]);
+    close(pipefd[1]);
     if(stderr_fd != STDERR_FILENO)
       close(stderr_fd);
 

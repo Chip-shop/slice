@@ -25,7 +25,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VEVAL = os.path.join(ROOT, "build/veval")
+VEVAL = os.environ.get("VEVAL", os.path.join(ROOT, "build/veval"))
 
 # design -> top -> {(property, instance, signal): (expected primary, full set)}
 #
@@ -101,11 +101,10 @@ CORPORA = [
         ("p_access", "u_dec", "req"): (None, []),
     }),
     ("test/tools/abort_unit.sv", "abort_unit", {
-        # The `disable iff' guard has nowhere to land: a combinational child
-        # with no reset port. A different failure from an observation that
-        # did not carry, and 32 pairs in the frozen corpus.
+        # 11-07 assertion policy: only reset is missing, so carry the stronger
+        # body and retain its directional route instead of a reset refusal.
         ("p_guarded", "u_nores", "rst"):
-            ("DISABLE-IFF-INCOMPATIBLE", ["DISABLE-IFF-INCOMPATIBLE"]),
+            ("abort-dropped", []),
         ("p_guarded", "u_nores", "wide"): (None, []),
         # Control: a child that does have a reset carries the whole property.
         ("p_guarded", "u_res", "rst"): (None, []),
@@ -275,9 +274,12 @@ def run(design, top):
 
 def check(design, top, expected):
     seen = {}
+    stronger = set()
     for transport in run(design, top).get("transports", []):
         prop = transport["property"].split(".")[-1]
         instance = transport["instance"].split(".")[-1]
+        if transport.get("abort_dropped") and transport.get("correspondence_direction") == "target-implies-source":
+            stronger.add((prop, instance))
         for fate in transport.get("signals", []):
             signal = fate["parent"].split(".")[-1]
             seen[(prop, instance, signal)] = (
@@ -289,6 +291,11 @@ def check(design, top, expected):
     print(f"\n== {design}")
     for key, (wantPrimary, wantAll) in sorted(expected.items()):
         label = f"{key[0]} @ {key[1]} : {key[2]}"
+        if wantPrimary == "abort-dropped":
+            passed = key not in seen and key[:2] in stronger
+            print(f"  {label:<42}abort-dropped stronger body: {passed}")
+            failures += not passed
+            continue
         if key not in seen:
             print(f"  {label:<42}{str(wantPrimary):<26}MISSING")
             failures += 1

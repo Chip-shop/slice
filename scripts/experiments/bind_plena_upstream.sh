@@ -5,6 +5,8 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 study=$(realpath -- "${1:?prepared directory under experiment/}")
 [[ $study == "$root/experiment/"* ]]
 yosys=$HOME/.local/oss-cad-suite/bin/yosys
+plugin=${CONSFLOW_SLANG_PLUGIN:-slang}
+bash "$root/scripts/experiments/check_slang_struct.sh" "$plugin"
 mkdir -p "$study/spec/old-headers"
 cp -- "$root/experiment/isca-20261014-01/inputs/PLENA_full/rtl/src/include/"* "$study/spec/old-headers/"
 fields=(m_op v_ele_op v_reduct_op s_fp_op c_op h_op m_transposed_read v_broadcast_en
@@ -19,7 +21,7 @@ fields=(m_op v_ele_op v_reduct_op s_fp_op c_op h_op m_transposed_read v_broadcas
 for side in old new; do
   includes="-I$study/spec/old-headers"
   [[ $side != new ]] || includes="-I$study/rtl/compat -I$study/rtl/src/definitions"
-  "$yosys" -Q -T -m slang -p "read_slang --single-unit $includes --top layout_probe $study/spec/layout-probe.sv; write_json $study/spec/$side-layout.json" \
+  "$yosys" -Q -T -m "$plugin" -p "read_slang --single-unit $includes --top layout_probe $study/spec/layout-probe.sv; write_json $study/spec/$side-layout.json" \
     > "$study/spec/$side-layout.log" 2>&1
   jq -er '.modules.layout_probe.ports as $p | $p.bundle.bits as $b |
     $p | to_entries[] | select(.key!="bundle") |

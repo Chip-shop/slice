@@ -27,6 +27,7 @@ static transt verilog_synthesis_indexed(
 #include <util/identifier.h>
 #include <util/mathematical_types.h>
 #include <util/simplify_expr.h>
+#include <util/simplify_expr_class.h>
 #include <util/std_expr.h>
 
 #include <ebmc/ebmc_error.h>
@@ -40,8 +41,109 @@ static transt verilog_synthesis_indexed(
 #include "verilog_typecheck_expr.h"
 
 #include <cassert>
+#include <functional>
 #include <map>
 #include <set>
+
+// Preserve sharing in a pure expression as lexical let bindings. These are
+// combinational expressions, not design wires or additional temporal state.
+static exprt compact_sva_function(const exprt &root)
+{
+  std::map<const void *, std::size_t> uses;
+  std::function<void(const exprt &)> count = [&](const exprt &e)
+  {
+    if(++uses[&e.get_sub()] != 1)
+      return;
+    for(const auto &op : e.operands())
+      count(op);
+  };
+  count(root);
+  if(uses.size() < 32)
+    return root;
+  std::map<const void *, exprt> mapped;
+  std::vector<std::pair<symbol_exprt, exprt>> bindings;
+  std::function<exprt(const exprt &)> convert = [&](const exprt &e)
+  {
+    auto key = &e.get_sub();
+    auto found = mapped.find(key);
+    if(found != mapped.end())
+      return found->second;
+    auto value = e;
+    for(auto &op : value.operands())
+      op = convert(op);
+    if(uses.at(key) > 1 && !e.operands().empty() &&
+       (e.type().id() == ID_bool || can_cast_type<bitvector_typet>(e.type())))
+    {
+      symbol_exprt variable{"__cf_fn_tmp_" + std::to_string(bindings.size()),
+                            e.type()};
+      variable.set("#veval_sva_function_local", true);
+      bindings.emplace_back(variable, value);
+      value = variable;
+    }
+    mapped.emplace(key, value);
+    return value;
+  };
+  auto result = convert(root);
+  for(auto it = bindings.rbegin(); it != bindings.rend(); ++it)
+    result = let_exprt{it->first, it->second, result};
+  if(!bindings.empty())
+    result.set("#veval_sva_compact_function", true);
+  return result;
+}
+
+// Constant bit updates may completely overwrite an initially unknown packed
+// local/return value. Keep the last write to each bit and discard the old
+// value only when every bit is covered. Reads in the written values still
+// undergo the ordinary uninitialized-local check.
+static exprt remove_overwritten_sva_bits(const exprt &root)
+{
+  std::map<const void *, exprt> mapped;
+  std::function<exprt(const exprt &)> convert = [&](const exprt &expression)
+  {
+    const auto key = &expression.get_sub();
+    auto found = mapped.find(key);
+    if(found != mapped.end())
+      return found->second;
+    if(expression.id() == ID_with &&
+       can_cast_type<bitvector_typet>(expression.type()))
+    {
+      const auto width = to_bitvector_type(expression.type()).get_width();
+      std::map<std::size_t, exprt> bits;
+      const exprt *current = &expression;
+      while(current->id() == ID_with && current->type() == expression.type())
+      {
+        const auto &update = to_with_expr(*current);
+        auto position = numeric_cast<mp_integer>(update.where());
+        if(!position || *position < 0 || *position >= width)
+          break;
+        bits.emplace(numeric_cast_v<std::size_t>(*position),
+                     update.new_value());
+        if(bits.size() == width)
+        {
+          exprt::operandst operands;
+          for(auto bit = bits.rbegin(); bit != bits.rend(); ++bit)
+            operands.push_back(convert(bit->second));
+          exprt result =
+              concatenation_exprt{std::move(operands), expression.type()};
+          mapped.emplace(key, result);
+          return result;
+        }
+        current = &update.old();
+      }
+    }
+    auto result = expression;
+    for(std::size_t i = 0; i < expression.operands().size(); ++i)
+    {
+      const auto &old_operand = expression.operands()[i];
+      const auto new_operand = convert(old_operand);
+      if(&old_operand.get_sub() != &new_operand.get_sub())
+        result.operands()[i] = new_operand;
+    }
+    mapped.emplace(key, result);
+    return result;
+  };
+  return convert(root);
+}
 
 /*******************************************************************\
 
@@ -54,6 +156,56 @@ Function: verilog_synthesist::synth_expr
  Purpose:
 
 \*******************************************************************/
+
+exprt verilog_synthesist::simplify_sva_expression(const exprt &original)
+{
+  const void *identity = &original.get_sub();
+  auto cached = pure_sva_simplified.find(identity);
+  if(cached != pure_sva_simplified.end())
+    return cached->second.second;
+  auto expression = original;
+  for(auto &operand : expression.operands())
+    operand = simplify_sva_expression(operand);
+  // Children have already been simplified once. Calling the recursive
+  // simplifier here revisits the shared loop prefix exponentially.
+  simplify_exprt simplifier(ns);
+  exprt result;
+  if(expression.id() == ID_if && to_if_expr(expression).cond().is_constant())
+  {
+    const auto &conditional = to_if_expr(expression);
+    result = conditional.cond().is_true() ? conditional.true_case()
+                                          : conditional.false_case();
+  }
+  else if(expression.id() == ID_typecast &&
+          !to_typecast_expr(expression).op().is_constant())
+  {
+    // The generic node simplifier recursively distributes Boolean casts
+    // through conditionals. Keep the exact typed cast instead of expanding
+    // the already-shared numerical DAG a second time.
+    const auto &operand = to_typecast_expr(expression).op();
+    result = expression.type() == operand.type() ? operand : expression;
+  }
+  else if(expression.id() == ID_concatenation &&
+          std::any_of(
+              expression.operands().begin(), expression.operands().end(),
+              [](const exprt &operand) { return !operand.is_constant(); }))
+  {
+    // Concatenation simplification also invokes recursive cast distribution.
+    // A reduction tree passes large shared arithmetic results into later
+    // calls; preserve this exact concatenation instead of expanding them.
+    result = expression;
+  }
+  else
+    result = simplifier.simplify_node(expression).expr;
+  pure_sva_simplified.emplace(identity, std::make_pair(original, result));
+  // Later statements receive the simplified DAG, not the pre-simplification
+  // nodes. Remember that identity as well or every nested call reprocesses
+  // and copies the entire already-simplified prefix.
+  const exprt &stable_result = result;
+  pure_sva_simplified.emplace(&stable_result.get_sub(),
+                              std::make_pair(result, result));
+  return result;
+}
 
 exprt verilog_synthesist::synth_expr(exprt expr, symbol_statet symbol_state)
 {
@@ -79,6 +231,8 @@ Function: verilog_synthesist::synth_expr_rec
 
 exprt verilog_synthesist::synth_expr_rec(exprt expr, symbol_statet symbol_state)
 {
+  if(expr.id() == ID_symbol && expr.get_bool("#veval_sva_local"))
+    return expr;
   if(expr.id() == ID_function_call)
   {
     return expand_function_call(to_function_call_expr(expr), symbol_state);
@@ -371,14 +525,69 @@ Function: verilog_synthesist::expand_function_call
 
 \*******************************************************************/
 
-exprt verilog_synthesist::expand_function_call(
-  const function_call_exprt &call,
-  symbol_statet symbol_state)
+void verilog_synthesist::validate_sva_function(const symbolt &function,
+                                               std::set<irep_idt> &active)
+{
+  if(pure_sva_checked.count(function.name))
+    return;
+  auto refuse = [&](const std::string &why)
+  {
+    throw errort().with_location(function.location)
+        << "SVA function " << function.base_name << ": " << why;
+  };
+  if(function.type.id() != ID_code ||
+     to_code_type(function.type).return_type() == empty_typet())
+    refuse("tasks are not pure expressions");
+  if(!function.type.get_bool("#veval_automatic_function"))
+    refuse("requires automatic lifetime");
+  if(function.type.get_bool("#veval_static_local"))
+    refuse("static local state is not a pure expression");
+  if(!active.insert(function.name).second)
+    refuse("recursive calls are not supported");
+  for(const auto &parameter : to_code_type(function.type).parameters())
+    if(parameter.get_bool(ID_output))
+      refuse("output/inout arguments have side effects");
+  const auto prefix = id2string(function.name) + '.';
+  std::function<void(const exprt &)> inspect = [&](const exprt &expression)
+  {
+    if(expression.id() == ID_hierarchical_identifier)
+      refuse("reads a hierarchical name");
+    if(expression.id() == ID_symbol)
+    {
+      const auto &symbol = ns.lookup(to_symbol_expr(expression));
+      if(symbol.type.id() == ID_code)
+        validate_sva_function(symbol, active);
+      else if(id2string(symbol.name).compare(0, prefix.size(), prefix) != 0)
+        refuse("reads or writes non-local name " + id2string(symbol.name));
+    }
+    if(expression.id() == ID_verilog_non_blocking_assign ||
+       expression.id() == ID_event_guard || expression.id() == ID_delay ||
+       expression.id() == ID_forever || expression.id() == ID_force ||
+       expression.id() == ID_release)
+      refuse("statement has timing or side effects: " + expression.id_string());
+    for(const auto &operand : expression.operands())
+      inspect(operand);
+  };
+  inspect(function.value);
+  active.erase(function.name);
+  pure_sva_checked.insert(function.name);
+}
+
+exprt verilog_synthesist::expand_function_call(const function_call_exprt &call,
+                                               symbol_statet symbol_state,
+                                               bool isolated_pure_frame)
 {
   // Is it a 'system function call'?
   if(call.is_system_function_call())
   {
     auto base_name = to_verilog_identifier_expr(call.function()).base_name();
+    if(pure_sva_depth &&
+       (base_name == "$ND" || base_name == "$value$plusargs" ||
+        base_name == "$test$plusargs" || base_name == "$past" ||
+        base_name == "$stable" || base_name == "$rose" ||
+        base_name == "$fell" || base_name == "$changed"))
+      throw errort().with_location(call.source_location())
+          << "SVA pure function uses stateful system call " << base_name;
     if(base_name == "$ND")
     {
       std::string identifier =
@@ -470,10 +679,55 @@ exprt verilog_synthesist::expand_function_call(
   }
 
   // check some restrictions
-  if(construct == constructt::OTHER)
+  if(construct == constructt::OTHER || (pure_sva_depth && !isolated_pure_frame))
   {
-    throw errort().with_location(call.source_location())
-      << "function call not allowed here";
+    const auto &function_symbol = ns.lookup(to_symbol_expr(call.function()));
+    std::set<irep_idt> active;
+    validate_sva_function(function_symbol, active);
+    auto prepared = call;
+    for(auto &argument : prepared.arguments())
+      argument = synth_expr_rec(argument, symbol_state);
+    value_mapt temporary;
+    auto *old_values = value_map;
+    const auto old_construct = construct;
+    value_map = &temporary;
+    construct = constructt::ALWAYS_COMB;
+    const bool outermost = pure_sva_depth++ == 0;
+    if(outermost)
+    {
+      pure_sva_steps = 0;
+      pure_sva_simplified.clear();
+    }
+    try
+    {
+      // A pure callee cannot modify its caller's locals. Keeping a separate
+      // value map also prevents every callee return/branch from merging all
+      // accumulated caller temporaries (large numerical reference functions).
+      auto result =
+          expand_function_call(prepared, symbol_statet::CURRENT, true);
+      if(outermost)
+        result = compact_sva_function(result);
+      --pure_sva_depth;
+      value_map = old_values;
+      construct = old_construct;
+      return result;
+    }
+    catch(const errort &error)
+    {
+      --pure_sva_depth;
+      value_map = old_values;
+      construct = old_construct;
+      throw errort().with_location(call.source_location())
+          << "SVA function " << function_symbol.base_name << ": "
+          << error.what();
+    }
+    catch(...)
+    {
+      --pure_sva_depth;
+      value_map = old_values;
+      construct = old_construct;
+      throw;
+    }
   }
 
   // this is essentially inlined
@@ -528,6 +782,14 @@ exprt verilog_synthesist::expand_function_call(
   for(unsigned i=0; i<parameters.size(); i++)
   {
     const symbolt &a_symbol=ns.lookup(parameters[i].get_identifier());
+    if(pure_sva_depth && isolated_pure_frame)
+    {
+      // The caller already synthesized these typed actuals. Passing a shared
+      // numerical expression through synth_expr again would recursively copy
+      // it into a tree at every nested call boundary.
+      assignment_rec(a_symbol.symbol_expr(), actuals[i], true);
+      continue;
+    }
     verilog_blocking_assignt assignment{
       a_symbol.symbol_expr().with_source_location(call), actuals[i]};
     assignment.add_source_location()=call.source_location();
@@ -538,16 +800,45 @@ exprt verilog_synthesist::expand_function_call(
     synth_statement(to_verilog_statement(statement));
 
   // merge in edges from 'return' statements, if any
-  for(auto &state : tf_frame.value().return_statement_states)
-  {
-    auto guard_expr = conjunction(state.guard);
-    merge(
-      guard_expr, state.current, value_map->current, false, value_map->current);
-    merge(guard_expr, state.final, value_map->final, true, value_map->final);
-  }
+  if(!pure_sva_depth)
+    for(auto &state : tf_frame.value().return_statement_states)
+    {
+      auto guard_expr = conjunction(state.guard);
+      merge(guard_expr, state.current, value_map->current, false,
+            value_map->current);
+      merge(guard_expr, state.final, value_map->final, true, value_map->final);
+    }
 
   // replace function call by return value symbol
   auto result = synth_expr(return_symbol.symbol_expr(), symbol_statet::CURRENT);
+  if(pure_sva_depth)
+  {
+    // Only the return value escapes a pure function. Earlier executed returns
+    // take priority over later statements, including an unconditional fallback
+    // after a conditional return. Merging in forward order would overwrite it.
+    const auto &states = tf_frame.value().return_statement_states;
+    for(auto state = states.rbegin(); state != states.rend(); ++state)
+      result = simplify_sva_expression(if_exprt{
+          conjunction(state->guard),
+          current_value(state->current, return_symbol, false), result});
+    result = remove_overwritten_sva_bits(result);
+    const auto local_prefix = id2string(symbol.name) + '.';
+    std::set<const void *> visited;
+    std::function<void(const exprt &)> check = [&](const exprt &expression)
+    {
+      if(!visited.insert(&expression.get_sub()).second)
+        return;
+      if(expression.id() == ID_symbol &&
+         id2string(to_symbol_expr(expression).identifier())
+                 .compare(0, local_prefix.size(), local_prefix) == 0)
+        throw errort().with_location(call.source_location())
+            << "SVA function " << symbol.base_name
+            << ": reads an uninitialized local or return value";
+      for(const auto &operand : expression.operands())
+        check(operand);
+    };
+    check(result);
+  }
 
   // restore the previous task/function frame
   tf_frame = old_tf_frame;
@@ -784,11 +1075,20 @@ void verilog_synthesist::assignment_rec(
 
     if(new_value.is_not_nil())
     {
+      // Inlining erases the receiving variable, but its width boundary must
+      // remain when printing the expression back to SVA. For example, the
+      // four-bit temporary in t = a + b; result = t * 3 must still wrap before
+      // multiplication widens it. This annotation is printer-only; the typed
+      // expression already has the correct bit-vector semantics.
+      if(pure_sva_depth && can_cast_type<bitvector_typet>(new_value.type()))
+        new_value.set("#veval_sva_assignment_boundary", true);
+
       // These can explode if the symbol is assigned more than once
       // and also used more than once, e.g., in a multi-dimensional array.
       // We add a fresh symbol for anything that is not trivial
       // to prevent that.
-      if(new_value.id() != ID_symbol && new_value.id() != ID_constant)
+      if(!pure_sva_depth && new_value.id() != ID_symbol &&
+         new_value.id() != ID_constant)
       {
         replace_by_wire(new_value, symbol);
       }
@@ -2398,9 +2698,10 @@ void verilog_synthesist::synth_assign(const verilog_assignt &statement)
   }
 
   // Can the rhs be simplified to a constant, for propagation?
-  auto rhs_simplified = simplify_expr(rhs, ns);
+  auto rhs_simplified =
+      pure_sva_depth ? simplify_sva_expression(rhs) : simplify_expr(rhs, ns);
 
-  if(rhs_simplified.is_constant())
+  if(pure_sva_depth || rhs_simplified.is_constant())
     rhs = rhs_simplified;
 
   bool blocking = statement.id() != ID_verilog_non_blocking_assign;
@@ -2853,10 +3154,19 @@ void verilog_synthesist::synth_if(
   const verilog_ift &statement)
 {
   auto if_cond = synth_expr(statement.cond(), symbol_statet::CURRENT);
+  if(pure_sva_depth)
+    if_cond = simplify_sva_expression(if_cond);
 
   if(if_cond.is_true())
   {
     synth_statement(statement.then_case());
+    return;
+  }
+
+  if(pure_sva_depth && if_cond.is_false())
+  {
+    if(statement.has_else_case())
+      synth_statement(statement.else_case());
     return;
   }
 
@@ -2930,7 +3240,16 @@ void verilog_synthesist::merge(
     exprt false_value=current_value(false_map, symbol, use_previous_assignments);
 
     // this is a phi-node equivalent
-    if_exprt value{guard, true_value, false_value, symbol.type};
+    exprt value = if_exprt{guard, true_value, false_value, symbol.type};
+    if(pure_sva_depth)
+    {
+      // Without synthesis wires, repeatedly merging unchanged values expands
+      // a bounded reference loop exponentially. Simplify each merge while the
+      // expression is still small, before a later read substitutes it again.
+      value = simplify_sva_expression(value);
+      if(can_cast_type<bitvector_typet>(value.type()))
+        value.set("#veval_sva_assignment_boundary", true);
+    }
 
     dest.symbol_map[symbol.name].swap(value);
     dest.changed.insert(symbol.name);
@@ -3490,6 +3809,10 @@ Function: verilog_synthesist::synth_statement
 void verilog_synthesist::synth_statement(
   const verilog_statementt &statement)
 {
+  if(pure_sva_depth && ++pure_sva_steps > 100000)
+    throw errort().with_location(statement.source_location())
+        << "SVA function expansion exceeds 100000 statements; loop is not "
+           "finitely bounded here";
   if(statement.id()==ID_block)
     synth_block(to_verilog_block(statement));
   else if(statement.id() == ID_break)

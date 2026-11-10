@@ -36,7 +36,7 @@ def main():
         assert len(selected) == 1, selected
         return json.loads((source / selected[0]['file']).read_text())
 
-    def run(name, value, expected, verdict, fingerprint=True):
+    def run(name, value, expected, verdict, fingerprint=True, overrides=None):
         nonlocal count
         value = copy.deepcopy(value)
         if fingerprint:
@@ -47,7 +47,8 @@ def main():
         path.write_text(json.dumps(value))
         done = subprocess.run([str(build / 'consflow_engine'), 'run', '--job', str(path),
                                '--out', str(case), '--db', str(db)],
-                              capture_output=True, text=True, env=env, timeout=40)
+                              capture_output=True, text=True,
+                              env=dict(env, **(overrides or {})), timeout=40)
         assert done.returncode == 0, (name, done.stdout, done.stderr)
         result_path = Path(done.stdout.strip().splitlines()[-1].split(' ', 1)[1])
         result = json.loads(result_path.read_text())
@@ -89,6 +90,21 @@ def main():
     bad_solver = copy.deepcopy(good)
     bad_solver['engine']['solver'] = 'nonexistent-solver'
     run('unsupported-solver',bad_solver,'unsupported',None)
+    # A controlled helper refusal must remain diagnosable after normal scratch
+    # cleanup. The real Job/product checks still run; only the helper is replaced.
+    helper = out / 'refuse-monitor.sh'
+    helper.write_text('#!/usr/bin/env bash\n'
+                      "printf '%016384d\\n' 0\n"
+                      "printf '%s\\n' 'deliberate helper diagnostic: unsupported sampled-value control'\n"
+                      'exit 1\n')
+    helper.chmod(0o700)
+    native = job('sby_unit','sby','p_stream_eventually','u_dut')
+    refused = run('sva-diagnostic-after-cleanup',native,'unsupported',None,
+                  overrides={'CONSFLOW_SVA_MONITOR': str(helper)})
+    assert not (Path(refused['attempt_dir']) / 'engine/sva').exists(), refused
+    assert 'deliberate helper diagnostic' in refused['reason']['text'], refused['reason']
+    assert len(refused['reason']['text']) < 10000, 'helper diagnostics must stay bounded'
+    assert not refused['timing']['stages'], refused
     with sqlite3.connect(db) as sql:
         rows = sql.execute('SELECT verdict,count(*) FROM attempts GROUP BY verdict').fetchall()
     assert sum(n for _,n in rows) >= count - 1, rows

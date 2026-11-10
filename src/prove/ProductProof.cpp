@@ -195,11 +195,8 @@ std::string wholeDesignInstance(
     const std::vector<transport::InstanceEdge>& edges) {
     std::string only;
     for (const auto& edge : edges) {
-        // Depth is the number of dots in the hierarchical name: `top.u_dut'
-        // is one level below the top, `top.u_dut.u_pe' two. The same count
-        // transport::Transport::depth is computed from, so the two agree by
-        // construction rather than by both being maintained.
-        if (std::count(edge.instance.begin(), edge.instance.end(), '.') != 1)
+        // Share the elaborated module hierarchy with placement and export.
+        if (!edge.parentInstance.empty())
             continue;
         // A second child, so the top is not a specification wrapper and none
         // of its children is the design entire.

@@ -4,6 +4,8 @@
 #include "Product.h"
 #include "SourcePaths.h"
 #include "automaton/BuechiMonitor.h"
+#include "automaton/LocalMonitor.h"
+#include "automaton/Sampling.h"
 #include "frontend/ElaboratedDesign.h"
 #include "frontend/TypedPrint.h"
 #include "transport/ConnectionMap.h"
@@ -16,6 +18,7 @@
 #include <util/bitvector_types.h>
 #include <util/bitvector_expr.h>
 #include <util/std_expr.h>
+#include <util/find_symbols.h>
 #include <iostream>
 #include <fstream>
 #include <set>
@@ -95,8 +98,10 @@ static exprt constantSlice(exprt e) {
 }
 static exprt normalized(const exprt &original, const namespacet &ns) {
     need(automaton::xzConstruct(original).empty(), "X/Z-sensitive source or product");
-    exprt e = original;
+    exprt e = automaton::canonicalLocalVariables(original);
     need(e.id() != ID_sva_assume, "target/source is not an assertion");
+    auto locals = automaton::localDeclarations(e);
+    e = automaton::withoutLocalDeclarations(std::move(e));
     exprt guard = nil_exprt{};
     if (abortIn(e)) {
         // Preserve the supported head abort as an operator, not a Boolean disjunct.
@@ -111,6 +116,11 @@ static exprt normalized(const exprt &original, const namespacet &ns) {
     }
     e = narrowUnsignedComparison(constantSlice(collapse(simplify_expr(normalize_property(e), ns))));
     if (guard.is_not_nil()) e = sva_disable_iff_exprt{simplify_expr(guard, ns), e};
+    if (!locals.empty()) {
+        exprt declarations{"#veval_sva_declarations",typet{},std::move(locals)};
+        auto type = e.type();
+        e = exprt{"#veval_sva_locals",type,{e,declarations}};
+    }
     return e;
 }
 static std::map<std::string, exprt> properties(frontend::ElaboratedDesign &design) {
@@ -258,6 +268,10 @@ struct RootNames {
 };
 static void checkSymbols(const exprt &e, const symbol_tablet &source, const symbol_tablet &target,
                          const RootNames &names) {
+    // Locals are fresh per named-property instance, not design symbols.
+    // Their complete declarations and uses are alpha-compared by normalized().
+    if (e.id() == ID_symbol && (e.get_bool("#veval_sva_local") ||
+        e.get_bool("#veval_sva_function_local"))) return;
     if (e.id() == ID_symbol || e.id() == ID_next_symbol) {
         auto id = e.get(ID_identifier);
         const auto *a = source.lookup(id), *b = target.lookup(names.map(id));
@@ -288,6 +302,57 @@ static bool boundaryNet(const exprt &e, const std::string &top) {
     const auto name = id2string(e.get(ID_identifier)), prefix = "Verilog::$root." + top + ".";
     return name.rfind(prefix, 0) == 0 && name.find('.', prefix.size()) == name.npos;
 }
+// A wrapper-only sampling input is a clock for observing a combinational DUT,
+// not a missing DUT port. It can be paired only when neither elaborated model
+// advances state or has any hardware equation involving that clock. Initialized
+// ROM arrays are state variables in this frontend, but their sole transition is
+// next(array) == array. A tied, gated, data-dependent or sequential clock must
+// still use an actual port relation.
+class WrapperSampling {
+    const transition_systemt &system;
+    std::string top;
+    find_symbols_sett used;
+    automaton::SamplingCheck sampling;
+  public:
+    WrapperSampling(const transition_systemt &s, std::string t)
+        : system(s), top(std::move(t)), sampling(s) {
+        std::set<irep_idt> retained;
+        std::function<void(const exprt &)> inspect = [&](const exprt &e) {
+            if (e.is_true()) return;
+            if (e.id() == ID_and) {
+                for (const auto &op : e.operands()) inspect(op);
+                return;
+            }
+            need(e.id() == ID_equal && e.operands().size() == 2,
+                 "wrapper-only sampling requires no changing state");
+            for (size_t side = 0; side != 2; ++side) {
+                const auto &next = e.operands()[side], &now = e.operands()[1 - side];
+                if (next.id() == ID_next_symbol && now.id() == ID_symbol &&
+                    next.get(ID_identifier) == now.get(ID_identifier) && next.type() == now.type()) {
+                    retained.insert(now.get(ID_identifier));
+                    return;
+                }
+            }
+            throw std::runtime_error("wrapper-only sampling requires no changing state");
+        };
+        inspect(s.trans_expr.trans());
+        const auto prefix = "Verilog::$root." + top + ".";
+        for (const auto &[id, symbol] : s.symbol_table.symbols)
+            need(!symbol.is_state_var || id2string(id).rfind(prefix, 0) != 0 || retained.count(id),
+                 "wrapper-only sampling has state without an identity transition: " + id2string(id));
+        find_symbols(s.trans_expr, used);
+    }
+    irep_idt clock(const std::string &entry, const exprt &property) {
+        const auto net = sampling.clock("Verilog::$root." + entry, property);
+        need(!net.empty(), "wrapper sampling requires one explicit posedge event");
+        const irep_idt id = "Verilog::$root." + net;
+        const auto *symbol = system.symbol_table.lookup(id);
+        need(symbol && symbol->is_input && !symbol->is_output && oneBit(symbol->type) &&
+                 boundaryNet(symbol_exprt{id, symbol->type}, top) && !used.count(id),
+             "wrapper sampling clock is not an independent one-bit boundary input");
+        return id;
+    }
+};
 // The boundary nets the two roots' connections pair up: a root port bound to
 // net `a' in the source and to net `b' in the compiled wrapper pairs a with b.
 // Each source net must pair with one wrapper net and no wrapper net with two
@@ -381,10 +446,13 @@ static int run(int argc, char **argv) {
     for (int i = 1; i < argc; i += 2) {
         need(i + 1 < argc, "missing option value");
         auto key = std::string(argv[i]);
-        need(key == "--job" || key == "--product" || key == "--out", "unknown option");
+        need(key == "--job" || key == "--product" || key == "--out" ||
+                 key == "--wrapper-sampling", "unknown option");
         need(args.emplace(key, argv[i + 1]).second, "duplicate option");
     }
     for (auto key : {"--job", "--product", "--out"}) need(!args[key].empty(), "missing option");
+    const bool wrapperSampling = args.count("--wrapper-sampling");
+    need(!wrapperSampling || args.at("--wrapper-sampling") == "check", "invalid sampling mode");
     Files files;
     auto job = files.json(args["--job"]);
     Product product(args["--product"], files);
@@ -486,6 +554,11 @@ static int run(int argc, char **argv) {
     }
     need(sourcePorts.size() + open.size() == targetPorts.size(), "root port set differs");
     namespacet srcNS(src.symbol_table), dstNS(dst.symbol_table);
+    std::unique_ptr<WrapperSampling> sourceSampling, targetSampling;
+    if (wrapperSampling) {
+        sourceSampling = std::make_unique<WrapperSampling>(src, input.top);
+        targetSampling = std::make_unique<WrapperSampling>(dst, targetTop);
+    }
     Database db(args["--out"], true);
     db.exec("CREATE TABLE root_readback(entry TEXT,label TEXT,checked INTEGER,reason TEXT,"
             "sentence TEXT,source_ast TEXT,target_ast TEXT,PRIMARY KEY(entry,label))");
@@ -499,9 +572,16 @@ static int run(int argc, char **argv) {
             need(entry.rfind(input.top + ".", 0) == 0, "source entry outside boundary");
             auto a = sourceProps.find(entry), b = targetProps.find(targetTop + "." + label);
             need(a != sourceProps.end() && b != targetProps.end(), "exact property identifier absent");
-            checkSymbols(a->second, src.symbol_table, dst.symbol_table, forward);
-            checkSymbols(b->second, dst.symbol_table, src.symbol_table, backward);
-            auto left = forward.apply(normalized(a->second, srcNS)), right = local.apply(normalized(b->second, dstNS));
+            auto toTarget = forward, toSource = backward;
+            if (wrapperSampling) {
+                const auto aClock = sourceSampling->clock(entry, a->second);
+                const auto bClock = targetSampling->clock(targetTop + "." + label, b->second);
+                toTarget.renamed.emplace(aClock, bClock);
+                toSource.renamed.emplace(bClock, aClock);
+            }
+            checkSymbols(a->second, src.symbol_table, dst.symbol_table, toTarget);
+            checkSymbols(b->second, dst.symbol_table, src.symbol_table, toSource);
+            auto left = toTarget.apply(normalized(a->second, srcNS)), right = local.apply(normalized(b->second, dstNS));
             aText = left.pretty(); bText = right.pretty();
             need(left == right, "normalized typed source and product differ");
             checked = true;

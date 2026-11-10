@@ -10,6 +10,8 @@
 #include <verilog/verilog_types.h>
 #include <util/bitvector_types.h>
 #include <util/format_expr.h>
+#include <util/json_irep.h>
+#include <util/mathematical_types.h>
 #include <util/std_expr.h>
 #include <util/symbol_table.h>
 
@@ -25,6 +27,103 @@
 
 namespace veval {
 namespace transport {
+
+namespace {
+std::size_t packedWidth(const typet& t) {
+    if (t.id() == ID_bool) return 1;
+    return can_cast_type<bitvector_typet>(t) ? to_bitvector_type(t).get_width() : 0;
+}
+
+// -1 means unconstrained. Only wiring constructs are inspected: arithmetic
+// and arbitrary expressions remain unknown, even if they could be simplified.
+std::vector<int> constantBits(const exprt& e) {
+    std::vector<int> result(packedWidth(e.type()), -1);
+    if (result.empty()) return result;
+    if (e.is_constant()) {
+        const auto n = numeric_cast<mp_integer>(e);
+        if (n) {
+            const auto binary = integer2binary(*n, result.size());
+            for (std::size_t i=0; i<result.size(); ++i)
+                result[i] = binary[result.size()-1-i]-'0';
+        }
+    } else if (e.id() == ID_typecast && e.operands().size() == 1) {
+        const auto& op = e.operands()[0];
+        const auto bits = constantBits(op);
+        if (bits.empty()) return result;
+        // Boolean conversion is nonzero testing, not truncation to bit zero.
+        if (e.type().id() == ID_bool && bits.size() > 1) {
+            if (std::find(bits.begin(), bits.end(), 1) != bits.end()) result[0]=1;
+            else if (std::find(bits.begin(), bits.end(), -1) == bits.end()) result[0]=0;
+            return result;
+        }
+        const int extension = op.type().id() == ID_signedbv ? bits.back() : 0;
+        for (std::size_t i=0; i<result.size(); ++i)
+            result[i] = i<bits.size() ? bits[i] : extension;
+    } else if (e.id() == ID_concatenation) {
+        std::size_t offset=0;
+        for (auto i=e.operands().rbegin(); i!=e.operands().rend(); ++i) {
+            const auto bits = constantBits(*i);
+            if (bits.empty()) return std::vector<int>(result.size(), -1);
+            for (std::size_t k=0; k<bits.size() && offset+k<result.size(); ++k)
+                result[offset+k]=bits[k];
+            offset += bits.size();
+        }
+    } else if (e.id()==ID_replication && e.operands().size()==2) {
+        const auto times=numeric_cast<mp_integer>(e.operands()[0]);
+        const auto bits=constantBits(e.operands()[1]);
+        if (times && *times>0 && !bits.empty() && *times*bits.size()==result.size())
+            for (std::size_t i=0; i<result.size(); ++i) result[i]=bits[i%bits.size()];
+    } else if ((e.id()==ID_extractbit || e.id()==ID_extractbits) && e.operands().size()==2) {
+        const auto at = numeric_cast<mp_integer>(e.operands()[1]);
+        const auto bits = constantBits(e.operands()[0]);
+        if (at && *at>=0 && *at+result.size()<=bits.size()) {
+            const auto low=at->to_ulong();
+            std::copy_n(bits.begin()+low, result.size(), result.begin());
+        }
+    }
+    return result;
+}
+}
+
+exprt ConstantBinding::subject() const {
+    if (!slice) return port;
+    return extractbits_exprt{port, from_integer(slice->first, integer_typet{}),
+                             unsignedbv_typet{slice->second}};
+}
+exprt ConstantBinding::relation() const { return equal_exprt{subject(), value}; }
+std::string ConstantBinding::localName() const {
+    auto name=frontend::displayName(id2string(port.get_identifier()));
+    name=name.substr(name.find_last_of('.')+1);
+    if (slice) name += "["+std::to_string(slice->first+slice->second-1)+":"+
+                          std::to_string(slice->first)+"]";
+    return name;
+}
+
+std::vector<ConstantBinding> constantBindingParts(const PortBinding& binding) {
+    if (binding.isOutput) return {};
+    // Preserve the original whole-constant expression and printed spelling.
+    if (binding.kind == BindingKind::Constant)
+        return {{binding.port, binding.parentExpr, {}}};
+    const auto width=packedWidth(binding.port.type());
+    if (!width) return {};
+    const auto value=typecast_exprt::conditional_cast(binding.parentExpr, binding.port.type());
+    const auto bits=constantBits(value);
+    std::vector<ConstantBinding> result;
+    for (std::size_t low=0; low<bits.size();) {
+        if (bits[low]<0) { ++low; continue; }
+        auto high=low;
+        mp_integer number=0, place=1;
+        while (high<bits.size() && bits[high]>=0) {
+            if (bits[high]) number+=place;
+            place*=2; ++high;
+        }
+        const auto count=high-low;
+        result.push_back({binding.port, from_integer(number, unsignedbv_typet{count}),
+                          std::make_pair(low,count)});
+        low=high;
+    }
+    return result;
+}
 
 namespace {
 
@@ -155,6 +254,7 @@ std::vector<InstanceEdge> connectionMap(
     // hierarchy, so an instance is a symbol whose type says it is one.
     std::vector<irep_idt> instanceIds;
     std::vector<InstanceEdge> result;
+    std::map<std::string, std::string> enclosingScopes;
 
     for (const auto& identifier : symbolTable.sorted_symbol_names()) {
         const auto& symbol = symbolTable.lookup_ref(identifier);
@@ -185,6 +285,13 @@ std::vector<InstanceEdge> connectionMap(
         InstanceEdge edge;
         edge.instance = frontend::displayName(id2string(identifier));
         edge.module = frontend::displayName(id2string(moduleName));
+        // base_name retains the complete local identifier, including any
+        // escaped dots. Strip it as a unit before looking for an enclosing
+        // module; generate scopes themselves are not module instances.
+        const auto suffix = "." + id2string(symbol.base_name);
+        if (edge.instance.size() > suffix.size() &&
+            edge.instance.compare(edge.instance.size() - suffix.size(), suffix.size(), suffix) == 0)
+            enclosingScopes.emplace(edge.instance, edge.instance.substr(0, edge.instance.size() - suffix.size()));
         if (moduleSymbol != nullptr && moduleSymbol->type.id() == ID_module)
             for (const auto& port : to_module_type(moduleSymbol->type).ports()) {
                 const auto name = frontend::displayName(id2string(port.identifier()));
@@ -193,6 +300,23 @@ std::vector<InstanceEdge> connectionMap(
 
         instanceIds.push_back(identifier);
         result.push_back(std::move(edge));
+    }
+
+    std::map<std::string, std::size_t> instances;
+    for (std::size_t i = 0; i < result.size(); ++i)
+        instances.emplace(result[i].instance, i);
+    // Prefix parents sort before descendants, regardless of symbol-table order.
+    for (const auto& [name, index] : instances) {
+        auto scope = enclosingScopes.find(name);
+        if (scope == enclosingScopes.end()) continue;
+        auto parent = scope->second;
+        while (!parent.empty() && instances.count(parent) == 0) {
+            const auto dot = parent.rfind('.');
+            parent = dot == std::string::npos ? std::string() : parent.substr(0, dot);
+        }
+        result[index].parentInstance = parent;
+        result[index].scope = scope->second == parent ? std::string() : scope->second;
+        if (!parent.empty()) result[index].depth = result[instances.at(parent)].depth + 1;
     }
 
     // The parameters each instance was elaborated with. One pass over the
@@ -625,7 +749,19 @@ void writeJson(const std::vector<InstanceEdge>& edges, std::ostream& out) {
                            id2string(symbols[s].get_identifier())))
                     << "\"";
             }
-            out << "]}" << (b + 1 == edge.bindings.size() ? "\n" : ",\n");
+            out << "]";
+            if (binding.kind != BindingKind::Constant) {
+                const auto facts=constantBindingParts(binding);
+                if (!facts.empty()) {
+                    out << ", \"constant_facts\": [";
+                    for (std::size_t i=0; i<facts.size(); ++i) {
+                        if (i) out << ',';
+                        out << json_irept(false).convert_from_irep(facts[i].relation());
+                    }
+                    out << ']';
+                }
+            }
+            out << "}" << (b + 1 == edge.bindings.size() ? "\n" : ",\n");
         }
         out << "   ]\n" << (e + 1 == edges.size() ? "  }\n" : "  },\n");
     }

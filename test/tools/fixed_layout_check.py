@@ -35,15 +35,39 @@ def target(work, entry, instance):
     raise RuntimeError('missing actual product entry '+entry+' @ '+instance)
 
 
+def typed_check(source, top, entry, instance, body, directory):
+    """Re-elaborate actual source and printed SVA; no supplied rebase map.
+
+    The legacy Python sentence parser does not accept width/signing casts.
+    The native probe uses original combinational definitions, excludes state
+    constraints, checks nonempty context and compares both typed predicates.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    body_file = directory/'body.txt'; body_file.write_text(body)
+    dev.run([ROOT/'build/field_query_probe', source, '--top', top, '--entry', entry,
+             '--instance', instance, '--body-file', body_file, '--all-relations',
+             '--out', directory], directory, 'typed-query')
+    return json.loads((directory/'check.json').read_text())
+
+
 def suite(work):
     work = Path(work).resolve(); work.mkdir(parents=True, exist_ok=True)
     started = time.monotonic(); report = Report(); check = report.check
     artifacts = {}; evidence = {'production': {}, 'negatives': {}, 'consumers': {}}
-    for top in ('concat_refused_unit', 'partial_unit', 'fixed_layout_missing', 'fixed_layout_probes', 'signed_layout_unit', 'reason_unit', 'cast_layout_unit', 'width_layout_unit'):
+    for top in ('concat_refused_unit', 'partial_unit', 'fixed_layout_missing', 'fixed_layout_probes', 'signed_layout_unit', 'reason_unit', 'cast_layout_unit', 'width_layout_unit', 'print_cast_unit'):
         source = ROOT/'test/tools'/ (top+'.sv'); unit = work/top
-        out, log, cert, sigma = dev.generate(str(source), [], top, unit)
+        # These are fixed-layout mechanism tests, including input-only facts;
+        # the experiment's single-path placement policy is tested separately.
+        out, log, cert, sigma = dev.generate(str(source), [], top, unit, placement='split')
         artifacts[top] = (source, unit, out, log, cert, sigma)
         rows = json.loads((unit/'correspondence.json').read_text())
+        for row in rows:
+            if (top == 'print_cast_unit' or (top == 'signed_layout_unit' and row['source_entry'].endswith('.p_cast'))):
+                actual = target(unit, row['source_entry'], row['instance'])
+                checked = typed_check(source, top, row['source_entry'], row['instance'], actual['body'],
+                                      unit/'typed-check'/row['source_entry'].rsplit('.',1)[-1])
+                row['native_typed_query'] = checked
+                row['status'] = 'checked' if checked['status'] == 'equivalent' else checked['status']
         if top=='reason_unit':
             rows=[row for row in rows if row['source_entry']=='reason_unit.p_outside' and row['instance']=='reason_unit.u_agg']
             check(len(rows)==1, 'reason_unit incidental fixed-layout improvement has a real independent record')
@@ -142,10 +166,27 @@ def suite(work):
           'source signed select cast retains the exact typed monitor relation')
     signed_sentences = ''.join(p.read_text() for p in artifacts['signed_layout_unit'][2].glob('*_spec.sv'))
     signed_notes = ''.join(p.read_text() for p in artifacts['signed_layout_unit'][2].rglob('*notes.md'))
-    check('p_cast:' not in signed_sentences and 'p_cast' in signed_notes and 'No weakened sentence is emitted' in signed_notes,
-          'nontransparent source cast stays unprintable; no weakened target is emitted')
+    actual_cast = target(artifacts['signed_layout_unit'][1], 'signed_layout_unit.p_cast', 'signed_layout_unit.u_exp')
+    check('p_cast:' in signed_sentences and "signed'(exp_a[3:0])" in actual_cast['body'],
+          'source signed select is emitted through an explicit signing cast')
+    source, unit, _, _, cert, sigma = artifacts['signed_layout_unit']
+    checked_cast = typed_check(source, 'signed_layout_unit', 'signed_layout_unit.p_cast', 'signed_layout_unit.u_exp', actual_cast['body'], unit/'cast-correct')
+    check(checked_cast['status'] == 'equivalent', 'printed signing cast independently matches the raw source relation')
+    changed_cast = copy.deepcopy(actual_cast)
+    changed_cast['body'] = changed_cast['body'].replace("signed'(exp_a[3:0])", 'exp_a[3:0]')
+    rejected_cast = typed_check(source, 'signed_layout_unit', 'signed_layout_unit.p_cast', 'signed_layout_unit.u_exp', changed_cast['body'], unit/'cast-wrong')
+    check(changed_cast['body'] != actual_cast['body'] and rejected_cast['status'] == 'refuted',
+          'removing the signing conversion changes the predicate and is rejected')
     evidence['member_cast_refusal'] = cast_refused
-    evidence['source_cast_unprintable'] = cast_property
+    evidence['source_cast_printed'] = cast_property
+    evidence['source_cast_checked'] = checked_cast
+    evidence['source_cast_removed'] = rejected_cast
+    for label in ('p_resize', 'p_sign_extend', 'p_bool_resize'):
+        actual = target(artifacts['print_cast_unit'][1], 'print_cast_unit.'+label, 'print_cast_unit.u_lane')
+        source, unit, _, _, cert, sigma = artifacts['print_cast_unit']
+        checked = typed_check(source, 'print_cast_unit', 'print_cast_unit.'+label, 'print_cast_unit.u_lane', actual['body'], unit/(label+'-correct'))
+        check(checked['status'] == 'equivalent', label+': actual printed width/sign/Boolean conversion matches original typed predicate')
+        evidence[label] = checked
 
     # An explicit type discriminator, not an == case where bit values agree.
     # Source signed 7-bit high=1 is negative; an unsigned interpretation is

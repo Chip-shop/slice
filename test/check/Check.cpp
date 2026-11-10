@@ -725,7 +725,12 @@ int main(int argc, char **argv) {
             std::vector<char *> pointers; for (auto &a : args) pointers.push_back(a.data()); pointers.push_back(nullptr);
             ::execv(binary.c_str(), pointers.data()); _exit(127);
         }
-        bool hit = false; const auto deadline = monotonic() + 60;
+        // This test interrupts a later attempt, not generation. Under a busy
+        // experiment workload, preparation alone can consume the old 60 s
+        // observation window. Allow the sourced task's 240 s budget to reach
+        // the checkpoint; the required durable Result and running attempt,
+        // signal checks, and resumed-result identity checks remain unchanged.
+        bool hit = false; const auto deadline = monotonic() + 240;
         while (monotonic() < deadline) {
             if (fs::exists(interrupted / "check.json")) {
                 auto report = jsonFile(interrupted / "check.json"); bool received = false;

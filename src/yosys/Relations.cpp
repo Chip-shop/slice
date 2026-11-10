@@ -113,6 +113,12 @@ struct Relations : Pass {
             Pass::call(design, "scc -select");
             Pass::call(design, "select % t:$pmux %i");
             Pass::call(design, "splitcells");
+            // splitcells replaces selected cells with newly named slices.
+            // Refresh the selection so pmuxtree also sees those new cells;
+            // the old selection still names the now-removed wide $pmux.
+            Pass::call(design, "select -clear");
+            Pass::call(design, "scc -select");
+            Pass::call(design, "select % t:$pmux %i");
             Pass::call(design, "pmuxtree");
             Pass::call(design, "select -clear");
             Pass::call(design, "scc -set_attr veval_relation_component {} -select");

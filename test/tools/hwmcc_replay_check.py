@@ -89,6 +89,26 @@ def main():
     top_only = {r['source'] for r in before if r['below_top_landings'] == '0' and r['top_landing'] == '1'}
     assert top_only and top_only <= generated_top - queued_top, (top_only, before)
 
+    # A separately rooted leaf still needs its Top checks. The explicit all
+    # cohort admits those without changing the main propagation denominator.
+    all_matrix = out / 'all-source-top'
+    command = ['bash', str(ROOT / 'scripts/experiments/hwmcc_matrix.sh'), 'prepare', str(all_matrix),
+               '--jobs', str(run / 'full/jobs'), '--lowering', str(run / 'full/log/consflow.sqlite'),
+               '--image', str(run / 'image'), '--mount', str(run), '--cohort', 'all', '--arms', 'direct']
+    selected = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+    assert selected.returncode == 0, selected.stderr
+    with sqlite3.connect(all_matrix / 'results.sqlite') as direct_db:
+        selected_top = {source(e) for (e,) in direct_db.execute("SELECT source_entry FROM members")}
+        assert selected_top == generated_top and top_only <= selected_top, (selected_top, generated_top)
+        assert direct_db.execute('SELECT DISTINCT arm FROM members').fetchall() == [('direct',)]
+        assert direct_db.execute('SELECT DISTINCT instance FROM members').fetchall() == [(root,)]
+        assert direct_db.execute('SELECT count(*) FROM jobs').fetchone()[0] == \
+            direct_db.execute('SELECT count(DISTINCT job_id) FROM members').fetchone()[0]
+        assert direct_db.execute("SELECT value FROM metadata WHERE key='cohort'").fetchone() == ('all',)
+    assert rows("SELECT value FROM metadata WHERE key='cohort'") == [('below-top',)]
+    assert {source(e) for (e,) in rows("SELECT source_entry FROM members WHERE arm='direct'")} == queued_top
+    print('Matrix cohorts: default below-top unchanged; explicit all/direct includes every generated Top source.')
+
     invoke('measure')
     assert rows("SELECT count(*) FROM jobs WHERE status!='completed' OR result_path IS NULL") == [(0,)], \
         rows('SELECT job_id,status,reason FROM jobs')
@@ -105,6 +125,11 @@ def main():
     replay = json.loads((run / 'replay/work/replay.json').read_text())
     assert replay['complete'] and replay['candidates'] > 0, replay
     assert replay['executed_jobs'] == [] and replay['measured_jobs'], replay
+    # All measured ancestors share one qualification process, so its typed
+    # source/product readback cache survives across both ancestors and chains.
+    qualification_dirs = sorted((run / 'replay/work').glob('qualification-*'))
+    assert len(qualification_dirs) == 1, qualification_dirs
+    expected_qualification = str(qualification_dirs[0] / 'lift.json')
     assert replay['measured_ancestors']['resource_policy'] == 'hwmcc-2025', replay['measured_ancestors']
     assert replay['measured_ancestors']['job_memory_bytes'] == 120000000000, replay['measured_ancestors']
     measured = {j for (j,) in rows('SELECT job_id FROM jobs')}
@@ -112,6 +137,8 @@ def main():
         for rung in chain['ladder']:
             assert rung['source'] in ('measured', 'reused', 'no-job'), rung
             assert rung['source'] == 'no-job' or rung['job_id'] in measured, rung
+            if rung.get('qualification_ref'):
+                assert rung['qualification_ref'] == expected_qualification, rung
     # Known answer (test/tools/discharge_unit.sv): p_gnt_holds fails at the root.
     effects = {c['source_entry']: c['source_effect']['source_status'] for c in replay['chains']}
     assert effects.get('discharge_unit.p_gnt_holds') == 'refuted', effects
@@ -120,6 +147,7 @@ def main():
     assert 'Resuming after %d completed chains' % len(chains) in text, text
     resumed = json.loads((run / 'replay/work/replay.json').read_text())
     assert resumed['chains'] == chains and resumed['measured_jobs'] == replay['measured_jobs'], resumed
+    assert sorted((run / 'replay/work').glob('qualification-*')) == qualification_dirs
     # The same chain over altered copies of the measured file: an ancestor the
     # runner ended without a Result answers nothing; a pending one stops replay.
     saved = json.loads((run / 'replay/measured.json').read_text())

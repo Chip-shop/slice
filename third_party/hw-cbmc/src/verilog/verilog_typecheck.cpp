@@ -1869,25 +1869,27 @@ Function: verilog_typecheckt::preresolve_identifiers
 
 void verilog_typecheckt::preresolve_identifiers(exprt &expr)
 {
-  expr.visit_pre(
-    [this](exprt &node)
-    {
-      if(node.id() == ID_verilog_identifier)
-      {
-        auto &identifier_expr = to_verilog_identifier_expr(node);
-        auto base_name = identifier_expr.base_name();
-        auto symbol_ptr = resolve(base_name);
-        if(symbol_ptr != nullptr)
-        {
-          identifier_expr.preresolved(symbol_ptr->name);
-        }
-        else
-        {
-          throw errort().with_location(node.source_location())
-            << "unknown identifier " << base_name;
-        }
-      }
-    });
+  if(expr.id() == ID_hierarchical_identifier)
+  {
+    // The right-hand name belongs to the instance/structure on the left,
+    // not the property's declaration scope. Resolve it when that instance
+    // is typechecked; only the leftmost name and its indices are lexical.
+    preresolve_identifiers(to_hierarchical_identifier_expr(expr).lhs());
+  }
+  else if(expr.id() == ID_verilog_identifier)
+  {
+    auto &identifier_expr = to_verilog_identifier_expr(expr);
+    auto base_name = identifier_expr.base_name();
+    auto symbol_ptr = resolve(base_name);
+    if(symbol_ptr != nullptr)
+      identifier_expr.preresolved(symbol_ptr->name);
+    else
+      throw errort().with_location(expr.source_location())
+          << "unknown identifier " << base_name;
+  }
+  else
+    for(auto &operand : expr.operands())
+      preresolve_identifiers(operand);
 }
 
 /*******************************************************************\
@@ -1916,6 +1918,8 @@ void verilog_typecheckt::convert_property_declaration(
   // We'll annotate the scope of the identifiers.
   // Set function_or_task_name so that resolve() finds the port symbols.
   function_or_task_name = full_identifier;
+  for(auto &local : declaration.add("#veval_sva_local_decls").get_sub())
+    convert_decl(to_verilog_decl(static_cast<exprt &>(local)));
   preresolve_identifiers(declaration.cond());
   function_or_task_name = "";
 
@@ -1950,6 +1954,8 @@ void verilog_typecheckt::convert_sequence_declaration(
   // We'll annotate the scope of the identifiers.
   // Set function_or_task_name so that resolve() finds the port symbols.
   function_or_task_name = full_identifier;
+  for(auto &local : declaration.add("#veval_sva_local_decls").get_sub())
+    convert_decl(to_verilog_decl(static_cast<exprt &>(local)));
   preresolve_identifiers(declaration.cond());
   function_or_task_name = "";
 

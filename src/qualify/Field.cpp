@@ -160,14 +160,9 @@ bool validateField(const J &r, const fs::path &log, Files &files, Budget &budget
         for (auto &p : items(config["file_order"]))
             need(paths.count(fs::weakly_canonical(text(p)).string()),
                  "explicit input absent from frontend inputs");
-        std::regex directive(R"REGEX((?:^|\n)`line [0-9]+ "([^"]+)" [0-9]+)REGEX");
-        for (auto &s : items(config["expanded_inputs"])) {
-            auto expanded = text(s["expanded_text"]);
-            for (std::sregex_iterator it(expanded.begin(), expanded.end(), directive), end;
-                 it != end; ++it)
-                need(paths.count(fs::weakly_canonical(relocatedPath((*it)[1].str())).string()),
-                     "opened include absent from frontend inputs");
-        }
+        for (auto &s : items(config["expanded_inputs"]))
+            for (const auto &opened : files.openedInputs(s))
+                need(paths.count(opened), "opened include absent from frontend inputs");
         need(text(sample["source_edge"]) == "posedge" && text(sample["target_edge"]) == "posedge" &&
                  equal(sample["source_disable_skeleton"], f["temporal_skeleton"]) &&
                  equal(sample["target_disable_skeleton"], f["temporal_skeleton"]),

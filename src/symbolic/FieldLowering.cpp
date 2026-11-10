@@ -184,7 +184,17 @@ public:
                 json_objectt stream;
                 stream["file"] = json_stringt(absolute.string());
                 stream["sha256"] = json_stringt(evidenceDigest(text));
-                stream["expanded_text"] = json_stringt(text);
+                // Every field uses the same frontend inputs. Store the expanded
+                // bytes once, not once per field in both JSON and SQLite.
+                auto directory = options.evidenceDirectory;
+                if (directory.empty())
+                    directory = std::filesystem::temp_directory_path() /
+                        ("veval-symeval-obligations-" + std::to_string(::getpid()));
+                directory = std::filesystem::absolute(directory / "frontend-inputs").lexically_normal();
+                std::filesystem::create_directories(directory);
+                const auto saved = directory / ("input-" + std::to_string(preprocessing.size()) + ".sv");
+                util::writeAtomic(saved.string(), [&](std::ostream& out) { out << text; });
+                stream["expanded_text_ref"] = json_stringt(saved.string());
                 preprocessing.push_back(stream);
             }
         } catch (...) { inputIdentityComplete = false; }
@@ -506,6 +516,18 @@ public:
     using smt2_convt::smt2_convt;
     void finish() { write_footer(); }
 };
+void requireSingleFrame(const exprt& expression) {
+    const auto id = id2string(expression.id());
+    // The correspondence query reads only combinational invar equations.
+    // A sampled value is not a current-state input: erasing $past or treating
+    // it as its operand could certify a false correspondence. The vendor
+    // converter aborts (rather than throwing) on this IR, so reject it before
+    // entering the converter and leave the source at its supported landing.
+    if (expression.id() == ID_verilog_past ||
+        id.compare(0, 4, "sva_") == 0 || id.compare(0, 4, "LTL_") == 0)
+        throw std::domain_error("single-frame field query does not encode " + id);
+    for (const auto& operand : expression.operands()) requireSingleFrame(operand);
+}
 json_objectt query(const transition_systemt& system, const std::vector<exprt>& r,
                    const std::optional<exprt>& violation,
                    const std::filesystem::path& dir, const std::string& name,
@@ -516,6 +538,8 @@ json_objectt query(const transition_systemt& system, const std::vector<exprt>& r
     profile::count("field.queries");
     const auto started = std::chrono::steady_clock::now();
     try {
+        for (const auto& equation : r) requireSingleFrame(equation);
+        if (violation) requireSingleFrame(*violation);
         profile::Measure encode("field.query-encode");
         std::ofstream out(smt);
         namespacet ns(system.symbol_table);
@@ -542,6 +566,9 @@ json_objectt query(const transition_systemt& system, const std::vector<exprt>& r
         result["exit"] = json_numbert(std::to_string(exit));
         result["answer"] = json_stringt(answer.string());
         result["answer_sha256"] = json_stringt(evidenceDigest(text));
+    } catch (const std::domain_error& e) {
+        result["status"] = json_stringt("unsupported");
+        result["reason"] = json_stringt(e.what());
     } catch (const std::exception& e) {
         result["status"] = json_stringt("error");
         result["reason"] = json_stringt(e.what());
@@ -940,6 +967,7 @@ std::optional<Record> lowerOne(
     const auto context = query(index.system, relation, {}, directory, "context", options);
     field["context"] = context;
     bool checked = context["status"].value == "sat";
+    std::string unsupported;
     json_arrayt pairs, required, covered;
     for (std::size_t i = 0; i < sourceAtoms.size(); ++i) {
         const auto& src = sourceAtoms[i];
@@ -962,6 +990,8 @@ std::optional<Record> lowerOne(
             not_exprt{equal_exprt{src.expression, dst.expression}}, directory,
             "ap-" + std::to_string(i), options);
         pair["equivalence"] = proof;
+        if (proof["status"].value == "unsupported" && unsupported.empty())
+            unsupported = proof["reason"].value;
         const bool ok = proof["status"].value == "unsat" && src.path == dst.path;
         checked &= ok;
         if (ok) covered.push_back(json_stringt(identity));
@@ -983,6 +1013,7 @@ std::optional<Record> lowerOne(
     for (const auto& pair : pairs)
         record.obligation.timeSeconds += std::stod(to_json_object(pair)["equivalence"]["wall_s"].value);
     record.reason = checked ? "field: actual printed APs equivalent on nonempty original R" : "field: actual AP query or context not checked";
+    if (!unsupported.empty()) record.reason += ": " + unsupported;
     if (!checked) return record;
     record.status = "full";
     evaluated.property = "symeval__" + base(source.property) + "__field__" + evidenceDigest(edge.instance).substr(0, 8);

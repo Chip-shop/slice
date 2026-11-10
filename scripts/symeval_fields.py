@@ -26,6 +26,19 @@ def checked_text(text, sha, what):
     return text
 
 
+def expanded_text(stream):
+    inline = 'expanded_text' in stream
+    reference = 'expanded_text_ref' in stream
+    require(inline != reference, 'expanded input needs exactly one text or file reference')
+    if reference:
+        path = Path(stream['expanded_text_ref'])
+        require(path.is_absolute(), 'relative expanded frontend input')
+        value = path.read_bytes().decode('utf-8')
+    else:
+        value = stream['expanded_text']
+    return checked_text(value, stream['sha256'], 'expanded frontend input')
+
+
 def tree_at(tree, path):
     require(path.startswith('root'), 'bad AP path')
     for part in path.split('/')[1:]:
@@ -109,7 +122,7 @@ def validate(record, records_file, manifest):
     require(isinstance(config.get('file_order'),list) and bool(config['file_order']),'missing compilation file order')
     streams=config.get('expanded_inputs')
     require(isinstance(streams,list) and [x.get('file') for x in streams]==config['file_order'],'expanded input order mismatch')
-    for stream in streams:checked_text(stream['expanded_text'],stream['sha256'],'expanded frontend input')
+    expanded = [expanded_text(stream) for stream in streams]
     paths=[]
     for item in inputs:
         path=Path(item['path'])
@@ -119,8 +132,8 @@ def validate(record, records_file, manifest):
     require(len(set(paths))==len(paths),'duplicate frontend input identity')
     require(str(Path(sample['source_file']).resolve()) in paths,'source file absent from frontend inputs')
     require(all(str(Path(x).resolve()) in paths for x in config['file_order']),'explicit compilation file absent from identity')
-    for stream in streams:
-        for name in re.findall(r'(?:^|\n)`line [0-9]+ \"([^\"]+)\" [0-9]+',stream['expanded_text']):
+    for value in expanded:
+        for name in re.findall(r'(?:^|\n)`line [0-9]+ \"([^\"]+)\" [0-9]+',value):
             require(str(Path(name).resolve()) in paths,'opened include absent from identity')
     require(sample.get('source_edge')=='posedge' and sample.get('target_edge')=='posedge','unsupported sampling edge')
     require(sample.get('source_disable_skeleton')==sample.get('target_disable_skeleton')==field['temporal_skeleton'],'sampling/skeleton mismatch')

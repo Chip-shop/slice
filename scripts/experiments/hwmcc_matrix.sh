@@ -4,17 +4,21 @@
 # off, 16 physical cores; all containers share one machine pool. Bash prepares
 # the queue; the existing container runner (rerun_plena.sh run) executes it.
 set -Eeuo pipefail
-root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-source "$root/scripts/experiments/resources.sh"
+root=${CONSFLOW_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)}
+experiment_scripts=${CONSFLOW_EXPERIMENT_SCRIPTS:-$root/scripts/experiments}
+source "$experiment_scripts/resources.sh"
 action=${1:-help}
 if [[ $action == help || $action == --help ]]; then
   cat <<'HELP'
 hwmcc_matrix.sh image IMAGE_DIR [--build DIR]
     package the build as a runtime image (scripts/containers/build_runtime.sh)
 hwmcc_matrix.sh prepare MATRIX --jobs DIR --lowering DB --image IMAGE_DIR [--isolation-jobs DIR]
-                [--mount DIR ...] [--arms local,ablation,all-depth,direct]
+                [--mount DIR ...] [--arms local,ablation,all-depth,direct] [--cohort below-top|all]
     queue Deepest, ablation, All depth (below the root) and Top for the sources
-    with a below-top landing; identical Jobs are run once and shared by arms
+    with a below-top landing; identical Jobs are run once and shared by arms.
+    --cohort all also admits sources with only a Top Job. Use it with
+    --arms direct for standalone leaf-component checks; it does not invent
+    below-top landings. The default remains below-top.
 hwmcc_matrix.sh run MATRIX [--workers N --pool-memory-gib N --admission-gib N --reserve-gib N]
 hwmcc_matrix.sh report MATRIX
 Touch MATRIX/PAUSE to stop admission after the running Jobs; run again to resume.
@@ -37,7 +41,7 @@ case $action in
     printf '%s\n' "$build" > "$target/build-dir.txt"
     ;;
   prepare)
-    jobs= lowering= image= isolation= arms=local,ablation,all-depth,direct mounts=()
+    jobs= lowering= image= isolation= arms=local,ablation,all-depth,direct cohort=below-top mounts=()
     while (($#)); do
       case $1 in
         --jobs) jobs=$(realpath -- "$2"); shift 2;;
@@ -46,6 +50,7 @@ case $action in
         --isolation-jobs) isolation=$(realpath -- "$2"); shift 2;;
         --mount) mounts+=("$(realpath -- "$2")"); shift 2;;
         --arms) arms=$2; shift 2;;
+        --cohort) cohort=$2; shift 2;;
         *) echo "Unknown option: $1" >&2; exit 2;;
       esac
     done
@@ -54,6 +59,9 @@ case $action in
     [[ ! -e $target ]] || { echo 'Use a fresh matrix directory.' >&2; exit 2; }
     [[ ,$arms, != *,ablation,* || -n $isolation ]] || { echo 'the ablation arm needs --isolation-jobs' >&2; exit 2; }
     for arm in ${arms//,/ }; do [[ $arm =~ ^(local|ablation|all-depth|direct)$ ]] || { echo "unknown arm: $arm" >&2; exit 2; }; done
+    [[ $cohort == below-top || $cohort == all ]] || { echo "unknown cohort: $cohort" >&2; exit 2; }
+    cohort_where='WHERE instance NOT IN (SELECT instance FROM root)'
+    [[ $cohort != all ]] || cohort_where=
     # The runner enforces memory per Job cgroup and refuses any other protocol.
     while IFS= read -r file; do
       jq -e --argjson wall "$HWMCC_WALL_S" '.engine.timeout_s == $wall and .engine.memory_gb == null' "$jobs/$file" >/dev/null || {
@@ -63,8 +71,8 @@ case $action in
     build=$(cat "$image/build-dir.txt")
     mkdir -p "$target"/{jobs,work,tmp,tools}
     sql() { sqlite3 -cmd '.timeout 30000' "$target/results.sqlite" "$1"; }
-    cp "$root/scripts/experiments/rerun_plena.sh" "$target/runner-source.sh"
-    cp "$root/scripts/experiments/resources.sh" "$target/resources.sh"
+    cp "$experiment_scripts/rerun_plena.sh" "$target/runner-source.sh"
+    cp "$experiment_scripts/resources.sh" "$target/resources.sh"
     build_affinity_exec "$root" "$target/tools/affinity-exec"
     # Read-only mounts for the runner; a path inside a listed one is not
     # mounted again.
@@ -94,8 +102,8 @@ case $action in
        ('jobs',$(q "$jobs")),('lowering',$(q "$lowering")),('timeout_s','$HWMCC_WALL_S'),
        ('job_memory_bytes','$HWMCC_MEMORY_BYTES'),('job_physical_cores','$HWMCC_PHYSICAL_CORES'),
        ('max_workers','2'),('pool_memory_gib','192'),('admission_gib','44'),('reserve_gib','30'),
-       ('arms',$(q "$arms")),
-       ('policy','Deepest, ablation, all below-root landings, matched Top; cohort = sources with a below-root landing; identical Jobs shared');
+       ('arms',$(q "$arms")),('cohort',$(q "$cohort")),
+       ('policy',$(q "Deepest, ablation, all below-root landings, Top; cohort=$cohort; identical Jobs shared"));
      ATTACH $(q "$lowering") AS lowering;
      CREATE TABLE root AS SELECT instance FROM lowering.instances WHERE depth=(SELECT min(depth) FROM lowering.instances);
      CREATE TABLE available AS SELECT json_extract(j.value,'\$.source_entry') source_entry,
@@ -106,7 +114,7 @@ case $action in
        FROM json_each(readfile($(q "$jobs/index.json")),'\$.jobs') j
        JOIN lowering.instances i ON i.instance=json_extract(j.value,'\$.instance');" >/dev/null
     [[ $(sql 'SELECT count(*) FROM root;') == 1 ]] || { echo 'lowering has no single design root' >&2; exit 2; }
-    sql "CREATE TABLE cohort AS SELECT DISTINCT source FROM available WHERE instance NOT IN (SELECT instance FROM root);
+    sql "CREATE TABLE cohort AS SELECT DISTINCT source FROM available $cohort_where;
      INSERT INTO members(arm,source_entry,instance,priority,source_job,job_id)
        SELECT 'local',source_entry,instance,1,job_path,job_id FROM
        (SELECT a.*,row_number() OVER (PARTITION BY source ORDER BY depth DESC,instance,source_entry) pick

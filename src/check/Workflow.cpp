@@ -63,7 +63,7 @@ J toolInputs(Process &p, const fs::path &binary) {
     for (const auto &name : {"veval", "consflow_qualify", "consflow_replay", "consflow_sva_monitor",
                              "consflow_root_readback", "consflow_jobs", "consflow_engine", "consflow_sby",
                              "consflow_constants", "consflow_process", "consflow_yosys_identifier", "consflow_live_trace",
-                             "consflow_relations.so", "consflow_observation.so", "consflow_live2safety.so"}) files.insert(build / name);
+                             "consflow_relations.so", "consflow_observation.so", "consflow_live2safety.so", "consflow_environment.so"}) files.insert(build / name);
     for (const auto &name : {"sby", "yosys", "yosys-smtbmc", "python3"}) files.insert(executable(name));
     for (const auto &name : {"CONSFLOW_SVA_MONITOR", "CONSFLOW_YOSYS_IDENTIFIER", "CONSFLOW_OBSERVATION",
                             "CONSFLOW_LIVE2SAFETY", "CONSFLOW_LIVE_TRACE", "CONSFLOW_JOBS", "CONSFLOW_ENGINE"}) {
@@ -78,7 +78,7 @@ void checkSnapshot(Database &db, const fs::path &original) {
     try {
         for (const auto &table : {"metadata", "instances", "node_premises", "fixed_bindings", "routes", "route_hops",
             "correspondences", "discharge_records", "discharge_sites", "premise_tiers", "transport_landings",
-            "arrival_signals", "symeval_records", "field_certificates", "source_edges", "source_bindings"}) {
+            "arrival_signals", "symeval_records", "field_certificates", "source_edges", "source_bindings", "environment_dependencies"}) {
             const auto saved = std::string("check_snapshot.") + table, current = std::string("main.") + table;
             for (const auto &pair : {std::make_pair(saved, current), std::make_pair(current, saved)})
                 require(db.rows("SELECT 1 AS changed FROM (SELECT * FROM " + pair.first + " EXCEPT SELECT * FROM " + pair.second + ") LIMIT 1").empty(),
@@ -167,7 +167,34 @@ int workflow(Process &p, Journal &journal) {
             if (config["inprocess_prove"].is_true()) command.insert(command.end(),
                 {"--prove", "--prove-timeout", "0", "--prove-memory", "0", "--scout-timeout", "0"});
             completed(p.run("transport", command));
-            journal.finish("transport", filesUnder(p.out / "transport"));
+            // The Job preparation step adds advisory environment metadata to
+            // these two records. Seal products now, metadata when Jobs finish.
+            auto immutable = filesUnder(p.out / "transport");
+            immutable.erase(std::remove_if(immutable.begin(),immutable.end(),[&](const fs::path &file){
+                return file==log/"consflow.sqlite" || file==log/"transport.json";
+            }),immutable.end());
+            journal.finish("transport", immutable);
+        }
+        const auto roots = [&] { Database generated(log/"consflow.sqlite"); return generated.rows("SELECT instance FROM instances WHERE depth=(SELECT min(depth) FROM instances) ORDER BY instance"); }();
+        require(roots.size() == 1, "S1 requires one design instance directly below the source boundary");
+        auto whole = text(config["whole_design"]);
+        if (whole.empty()) whole = text(roots.front()["instance"]);
+        require(whole == text(roots.front()["instance"]), "whole-design differs from lowering root");
+        if (!journal.done("jobs")) {
+            retainIncomplete(jobs, p.out);
+            std::vector<std::string> command{nativeHelper(binary, "consflow_jobs", "CONSFLOW_JOBS"),
+                "--out", products.string(), "--log", log.string(), "--jobs", jobs.string(), "--engine", "sby",
+                "--method", input.method, "--solver", input.solver.empty() ? "none" : input.solver,
+                "--no-memory-limit", "--ladder", canonical(ladderJson(input)),
+                "--whole-design", whole, "--whole-design-policy", "keep", "--binary", binary.string()};
+            for (const auto &path : strings(inventory["design"])) command.insert(command.end(), {"--design", path});
+            completed(p.run("jobs", command));
+            auto artifacts=filesUnder(jobs);
+            artifacts.push_back(log/"consflow.sqlite");artifacts.push_back(log/"transport.json");
+            for(const auto &name:{"environment","transport-environment.json","transport-environment.csv"}){
+                auto additions=filesUnder(log/name);artifacts.insert(artifacts.end(),additions.begin(),additions.end());
+            }
+            journal.finish("jobs", artifacts);
         }
         if (!fs::exists(databasePath)) {
             const auto snapshot = p.out / "check.sqlite.pending";
@@ -184,21 +211,6 @@ int workflow(Process &p, Journal &journal) {
              str(trim(veval::fast_refute::task::query({"git", "-C", p.root.string(), "rev-parse", "HEAD"}, p.out / "integrity/git.log", 0, true))), str("running"),
              str(canonical(effective))});
         runId = db->rows("SELECT last_insert_rowid() AS id").front()["id"];
-        const auto roots = db->rows("SELECT instance FROM instances WHERE depth=(SELECT min(depth) FROM instances) ORDER BY instance");
-        require(roots.size() == 1, "S1 requires one design instance directly below the source boundary");
-        auto whole = text(config["whole_design"]);
-        if (whole.empty()) whole = text(roots.front()["instance"]);
-        require(whole == text(roots.front()["instance"]), "whole-design differs from lowering root");
-        if (!journal.done("jobs")) {
-            retainIncomplete(jobs, p.out);
-            std::vector<std::string> command{nativeHelper(binary, "consflow_jobs", "CONSFLOW_JOBS"),
-                "--out", products.string(), "--log", log.string(), "--jobs", jobs.string(), "--engine", "sby",
-                "--method", input.method, "--solver", input.solver.empty() ? "none" : input.solver,
-                "--no-memory-limit", "--ladder", canonical(ladderJson(input)),
-                "--whole-design", whole, "--whole-design-policy", "keep", "--binary", binary.string()};
-            for (const auto &path : strings(inventory["design"])) command.insert(command.end(), {"--design", path});
-            completed(p.run("jobs", command)); journal.finish("jobs", filesUnder(jobs));
-        }
         index = jsonFile(jobs / "index.json");
         std::map<std::string, J> jobById;
         std::map<std::string, uintmax_t> productSize;

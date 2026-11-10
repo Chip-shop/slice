@@ -1,6 +1,8 @@
 #include "ModuleSpec.h"
 #include "Landing.h"
 #include "../util/AtomicOutput.h"
+#include "../util/GeneratedSva.h"
+#include "../automaton/LocalMonitor.h"
 
 #include "GraphExport.h"
 
@@ -715,6 +717,7 @@ bool temporal(const exprt& expr) {
 
 // Would expr2verilog already print this subtree as valid SVA?
 bool printsDirectly(const exprt& expr) {
+    if (expr.id() == "#veval_sva_locals") return false;
     if (expr.id() == ID_implies) return false;  // no case: dumps the irep
     // expr2verilog DOES print `disable iff', and correctly. It is routed
     // through propertyText's own case anyway so that every abort in every
@@ -739,6 +742,11 @@ bool printsDirectly(const exprt& expr) {
 // One function rather than two so the question and the answer cannot drift.
 std::optional<std::string> propertyText(const exprt& expr,
                                         const namespacet* ns) {
+    if (ns) {
+        auto functions=frontend::prepareFunctionPrint(expr,*ns);
+        if (!functions.definitions.empty()) return propertyText(functions.expression,ns);
+    }
+    if (expr.id() == "#veval_sva_locals") return propertyText(expr.operands()[0],ns);
     if (printsDirectly(expr))
         return ns ? expr2verilog(frontend::prepareTypedPrint(expr), *ns) : std::string("<boolean>");
 
@@ -826,6 +834,14 @@ std::optional<std::string> propertyText(const exprt& expr,
 // changes the lifetime of an attempt (notably in native EBMC). Only undo
 // that frontend-inserted wrapper when the original body was not itself G.
 exprt productExpression(exprt carried, exprt original) {
+    if (automaton::hasLocalVariables(carried)) {
+        // The implicit per-clock always is not an authored persistent attempt.
+        if (carried.id() == ID_sva_disable_iff) {
+            auto& body = carried.operands()[1];
+            if (body.id() == ID_sva_always) body = exprt{body.operands()[0]};
+        } else if (carried.id() == ID_sva_always) carried = exprt{carried.operands()[0]};
+        return carried;
+    }
     if (original.id() == ID_sva_assume && original.operands().size() == 1)
         original = original.operands()[0];
     if (original.id() != ID_sva_always || original.operands().size() != 1)
@@ -892,7 +908,9 @@ bool namesOutsideInstance(const Transport& transport) {
     const auto prefix = transport.edge->instance + ".";
     bool found = false;
     std::function<void(const exprt&)> walk = [&](const exprt& e) {
-        if (e.id() == ID_symbol && display(to_symbol_expr(e).get_identifier()).compare(0, prefix.size(), prefix) != 0)
+        if (e.id() == ID_symbol && !e.get_bool("#veval_sva_local") &&
+            !e.get_bool("#veval_sva_function_local") &&
+            display(to_symbol_expr(e).get_identifier()).compare(0, prefix.size(), prefix) != 0)
             found = true;
         for (const auto& op : e.operands()) walk(op);
     };
@@ -912,12 +930,48 @@ bool tier1(const Transport& transport) {
 // The writer below prints exactly this, and propertyFingerprint hashes
 // exactly this: one function, so a stored fingerprint and a printed line can
 // never be computed from two different texts.
+exprt printedExpression(const Transport& transport, const namespacet& ns) {
+    auto expr = bare(productExpression(transport.monitor.sourceProperty,
+                                      transport.monitor.originalProperty),
+                     transport.edge->instance,ns);
+    std::set<std::string> used{"u_dut"};
+    for (const auto& port : transport.edge->ports) used.insert(port);
+    std::map<irep_idt,std::string> names;
+    for (const auto& d : automaton::localDeclarations(expr)) {
+        const auto& symbol=to_symbol_expr(d.operands()[0]);
+        auto name=id2string(symbol.get("#veval_sva_local_name"));
+        if (!std::regex_match(name,std::regex("[A-Za-z_][A-Za-z_0-9]*")))
+            name="__cf_local_"+std::to_string(names.size());
+        while (!used.insert(name).second) name+="_";
+        names.emplace(symbol.identifier(),name);
+    }
+    expr.visit_pre([&](exprt& e) {
+        if (e.id()==ID_symbol && e.get_bool("#veval_sva_local"))
+            e.set("#veval_sva_local_name",names.at(to_symbol_expr(e).identifier()));
+    });
+    return expr;
+}
 std::optional<std::string> printedProperty(const Transport& transport,
                                            const namespacet& ns) {
-    return propertyText(
-        bare(productExpression(transport.monitor.sourceProperty,
-                               transport.monitor.originalProperty),
-             transport.edge->instance, ns), &ns);
+    return propertyText(printedExpression(transport,ns), &ns);
+}
+
+std::string localDeclarationsText(const Transport& transport, const namespacet& ns) {
+    std::string text;
+    auto expr = printedExpression(transport,ns);
+    for (const auto& d : automaton::localDeclarations(expr)) {
+        const auto& symbol = to_symbol_expr(d.operands()[0]);
+        const auto& type = symbol.type();
+        const unsigned width = type.id() == ID_bool ? 1 : to_bitvector_type(type).get_width();
+        const auto name = id2string(symbol.get("#veval_sva_local_name"));
+        text += "bit " + std::string(type.id()==ID_signedbv ? "signed " : "") +
+            "["+std::to_string(width-1)+":0] "+name;
+        if (d.operands()[1].is_not_nil())
+            text += " = " + expr2verilog(frontend::prepareTypedPrint(
+                frontend::prepareFunctionPrint(d.operands()[1],ns).expression),ns);
+        text += "; ";
+    }
+    return util::svaSpace(text);
 }
 
 // Describe exact internal references to consumers. The product itself keeps
@@ -1066,6 +1120,7 @@ std::vector<Port> declaredPorts(const InstanceEdge& edge,
 
 struct DesignContract {
     std::string port;
+    std::string subject;
     std::string value;
     exprt relation;
 };
@@ -1086,12 +1141,13 @@ std::vector<DesignContract> designContracts(const InstanceEdge& edge,
         // narrower than the port; otherwise it prints as it always did.
         const exprt* inner = &binding.value;
         while (inner->id() == ID_typecast && inner->operands().size() == 1) inner = &inner->operands()[0];
-        const bool sameWidth = bits(inner->type()) != 0 && bits(inner->type()) == bits(binding.port.type());
+        const auto subject = binding.subject();
+        const bool sameWidth = bits(inner->type()) != 0 && bits(inner->type()) == bits(subject.type());
         const auto value = sameWidth ? binding.value
-            : simplify_expr(typecast_exprt::conditional_cast(binding.value, binding.port.type()), ns);
+            : simplify_expr(typecast_exprt::conditional_cast(binding.value, subject.type()), ns);
         contracts.push_back(
-            {bareName(binding.port), expr2verilog(frontend::prepareTypedPrint(value), ns),
-             equal_exprt{binding.port, binding.value}});
+            {bareName(binding.port), binding.localName(), expr2verilog(frontend::prepareTypedPrint(value), ns),
+             binding.relation()});
     }
     return contracts;
 }
@@ -1473,7 +1529,7 @@ std::vector<ConstantBinding> constantInputBindings(const InstanceEdge& edge,
     const auto prefix = edge.instance + '.';
 
     for (const auto& binding : edge.bindings) {
-        if (binding.kind != BindingKind::Constant || binding.isOutput)
+        if (binding.isOutput)
             continue;
 
         const auto id = binding.port.get_identifier();
@@ -1485,7 +1541,8 @@ std::vector<ConstantBinding> constantInputBindings(const InstanceEdge& edge,
 
         const symbolt* symbol = nullptr;
         if (ns.lookup(id, symbol) || !symbol->is_input) continue;
-        bindings.push_back({binding.port, binding.parentExpr});
+        auto parts=constantBindingParts(binding);
+        bindings.insert(bindings.end(), parts.begin(), parts.end());
     }
     return bindings;
 }
@@ -1493,7 +1550,7 @@ std::vector<ConstantBinding> constantInputBindings(const InstanceEdge& edge,
 std::string propertyFingerprint(const Transport& transport,
                                 const namespacet& ns) {
     auto text = printedProperty(transport, ns);
-    return text ? fingerprint(*text) : std::string();
+    return text ? fingerprint(util::svaSentence(localDeclarationsText(transport,ns),*text)) : std::string();
 }
 
 std::string boundaryPropertyText(const Transport& transport,
@@ -1986,7 +2043,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                 << ",\"port\":" << std::quoted(contracts[i].port)
                 << ",\"relation\":" << relation << "}\n"
                 << "  " << label << ": assume property (@(posedge " << clock
-                << ")\n      " << contracts[i].port << " == "
+                << ")\n      " << contracts[i].subject << " == "
                 << contracts[i].value << ");\n";
             stats.designStated++;
         }
@@ -2043,6 +2100,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         std::vector<const Transport*> ordered = assumptions;
         ordered.insert(ordered.end(), properties_.begin(), properties_.end());
         bool openedAssumptions = false, openedProperties = false;
+        std::map<std::string,std::string> functionDefinitions;
 
         for (const auto* row : ordered) {
             auto label = lastComponent(row->property);
@@ -2083,10 +2141,28 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                 continue;
             }
 
+            const auto functions=frontend::prepareFunctionPrint(printedExpression(*row,ns),ns);
+            for(const auto& [name,definition]:functions.definitions) {
+                auto found=functionDefinitions.emplace(name,definition);
+                if(found.second) out<<'\n'<<definition;
+                else if(found.first->second!=definition) throw std::runtime_error("pure function name collision");
+            }
+            const auto localDeclarations = localDeclarationsText(*row,ns);
+            const auto localDefinition = "__cf_rule_" + label;
+            if (!localDeclarations.empty()) {
+                auto text = printedProperty(*row,ns);
+                if (!text || assume) throw std::runtime_error("unsupported local-variable property: " + row->property);
+                out << "\n  property " << localDefinition << ";\n    " << localDeclarations
+                    << "\n    " << *text << ";\n  endproperty\n";
+            }
             out << "\n  // Tier-1 -- carried whole, round-trip checked; route "
                    "depth "
                 << row->routeDepth << "\n"
                 << "  // from: " << row->property << "\n";
+            if (row->abortDropped)
+                out << "  // abort-dropped: stronger assertion body; target implies source.\n"
+                    << "  // Round-trip checked against the source body without abort.\n"
+                    << "  // Local counterexamples require source-context replay.\n";
             if (!row->evidenceOrigin.empty() &&
                 std::any_of(row->flowEdges.begin(), row->flowEdges.end(),
                             [](const Transport::FlowEdge& edge) {
@@ -2164,7 +2240,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             writeProofComment(
                 out,
                 proofBody(options, *row, assume,
-                          text ? fingerprint(*text) : std::string(),
+                          text ? fingerprint(util::svaSentence(localDeclarations,*text)) : std::string(),
                           environmentAt == options.environmentFingerprint.end()
                               ? std::string()
                               : environmentAt->second),
@@ -2177,7 +2253,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                     "no SystemVerilog spelling for " + row->property +
                     " at " + row->instance + ", yet it was sorted Tier-1");
             out << "  " << label << ": " << (assume ? "assume" : "assert")
-                << " property (@(posedge " << clock << ")\n      " << *text
+                << " property (@(posedge " << clock << ")\n      " << (localDeclarations.empty() ? *text : localDefinition)
                 << ");\n";
             if (assume) emittedAssumptions.push_back(label);
             stats.tier1++;

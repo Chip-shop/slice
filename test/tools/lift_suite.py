@@ -336,7 +336,7 @@ def write_index(evidence, environment_row, rows, index_line, rebuilt):
     for entry in sorted(os.listdir(os.path.join(evidence, "reproduce"))):
         lines.append("- `reproduce/%s`" % entry)
     lines += ["", "## 报告", "",
-              "`docs/report/REPORT-lift.md`。报告里每个数字都从这些文件读出；",
+              "`docs/archive/closed-20261103/report/REPORT-lift.md`。报告里每个数字都从这些文件读出；",
               "`evidence_index_check.py` 核报告引用的每条路径都真的存在。", ""]
     with open(os.path.join(evidence, "INDEX.md"), "w") as handle:
         handle.write("\n".join(lines))
@@ -405,7 +405,7 @@ def main():
         done = subprocess.run(
             [sys.executable, os.path.join(HERE, "evidence_index_check.py"),
              "--evidence", evidence, "--report",
-             os.path.join(ROOT, "docs/report/REPORT-lift.md")],
+             os.path.join(ROOT, "docs/archive/closed-20261103/report/REPORT-lift.md")],
             capture_output=True, text=True, cwd=ROOT)
         index_exit = done.returncode
         with open(os.path.join(evidence, "evidence_index_check.stdout"),

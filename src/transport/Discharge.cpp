@@ -179,6 +179,10 @@ DischargeReport dischargeReport(
         }
         site.status = found->second.status;
         site.detail = found->second.detail;
+        if (transport.abortDropped && site.status == "refuted") {
+            site.status = "unknown";
+            site.detail = "abort-free body refuted; the guarded source premise remains unresolved";
+        }
         return site;
     };
 

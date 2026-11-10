@@ -360,7 +360,64 @@ static void inputTests(const fs::path &fixture, const fs::path &work) {
     Files files;
     Budget budget(30);
     files.budget = &budget;
+    {
+        const auto firstInput = work / "source.sv", secondInput = work / "header.svh";
+        const auto expanded = work / "expanded.sv";
+        const std::string bytes = "`line 1 \"" + firstInput.string() + "\" 0\n" +
+            "module example;\n`line 2 \"" + secondInput.string() + "\" 1\nendmodule\n";
+        std::ofstream(expanded) << bytes;
+        const auto inlineStream = object({{"expanded_text", str(bytes)}});
+        const auto refStream = object({{"expanded_text_ref", str(expanded.string())}});
+        const std::set<std::string> expected{firstInput.string(), secondInput.string()};
+        check(files.openedInputs(inlineStream) == expected && files.openedInputs(refStream) == expected,
+              "inline and shared expanded inputs preserve opened-file identities");
+        check(files.openedInputs(refStream) == expected, "shared input cache preserves identities");
+        for (const auto &bad : {object(),
+                 object({{"expanded_text", str(bytes)}, {"expanded_text_ref", str(expanded.string())}}),
+                 object({{"expanded_text_ref", str("relative.sv")}}),
+                 object({{"expanded_text_ref", str((work / "missing.sv").string())}})}) {
+            bool refused = false;
+            try { files.openedInputs(bad); } catch (const std::exception &) { refused = true; }
+            check(refused, "missing, ambiguous or unreadable expanded input refused");
+        }
+    }
     const auto fixed = files.json(fixture / "fixed-bindings/records.json");
+    {
+        // Controlled slice of a real whole-port fixture. The public-path
+        // tieoff_sampled_function suite separately constructs it from RTL.
+        const auto &seed=first(fixed["cases"]);
+        auto premise=seed["premise"], landing=seed["landing"], source=seed["source"];
+        auto relation=premise["design_binding"]["relation"];
+        auto port=first(relation["sub"]);
+        const auto type=[](unsigned w) {
+            return object({{"id",str("unsignedbv")},{"namedSub",object({{"width",object({{"id",str(std::to_string(w))}})}})}});
+        };
+        put(port.make_object()["namedSub"],"type",type(32));
+        const auto index=object({{"id",str("constant")},{"namedSub",object({
+            {"type",object({{"id",str("integer")}})}, {"value",object({{"id",str("22")}})}})}});
+        const auto slice=object({{"id",str("extractbits")},{"sub",list({port,index})},
+            {"namedSub",object({{"type",type(10)}})}});
+        const auto zero=object({{"id",str("constant")},{"namedSub",object({
+            {"type",type(10)}, {"value",object({{"id",str("0")}})}})}});
+        put(relation,"sub",list({slice,zero}));
+        put(premise.make_object()["design_binding"],"relation",relation);
+        const auto name=text(premise["design_binding"]["port"]);
+        put(premise,"text",str(name+"[31:22] == 10'b0000000000"));
+        put(landing,"fixed_bindings",list({relation}));
+        put(source,"kind",str("partial"));
+        put(source,"constant_facts",list({relation}));
+        std::string why;
+        check(designBinding(premise,landing,why),"constant bit range matches emitted text: "+why);
+        check(sourceDesignBinding(premise,landing,source,why),"original partial connection supplies exact fact: "+why);
+        for (const auto &badText : {name+"[30:21] == 10'b0000000000",name+"[31:22] == 10'b0000000001"}) {
+            auto bad=premise; put(bad,"text",str(badText));
+            check(!designBinding(bad,landing,why),"wrong range/value rejected");
+        }
+        auto badSource=source; put(badSource,"constant_facts",list());
+        check(!sourceDesignBinding(premise,landing,badSource,why),"missing original range fact rejected");
+        put(badSource,"constant_facts",list({relation}));put(badSource,"direction",str("out"));
+        check(!sourceDesignBinding(premise,landing,badSource,why),"output range cannot justify input assumption");
+    }
     for (const auto &row : items(fixed["cases"])) {
         auto premise = row["premise"], landing = row["landing"], binding = row["source"];
         std::string why;

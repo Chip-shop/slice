@@ -212,6 +212,11 @@ struct EdgeFact {
     // sound; the expression around it needed a cast.
     bool retyped = false;
 
+    // The signal is the bitwise complement of the net bound to the port
+    // (`assign v = ~s; u(.p(v))'), so it was carried as `~p'. Complement is
+    // a bijection on the bits; the round trip undoes it.
+    bool complemented = false;
+
     // The signal's only route into this child is a port tied to a literal.
     // A fact about the binding census rather than about any property: see
     // test/tools/reason_unit.sv, where this is documented as a code no
@@ -394,6 +399,10 @@ struct Transport {
     // here and turns it into an initial-instant premise.
     bool isResetContract = false;
 
+    // Full transport of a stronger, abort-free assertion body. The body
+    // round-trips, but a local counterexample need not violate the source.
+    bool abortDropped = false;
+
     // Every signal this property mentions arrives through an INPUT of the
     // child, so the child cannot violate it: it is a constraint on the
     // child's environment, not an property on the child.
@@ -404,7 +413,9 @@ struct Transport {
     // reads the decoded bundle, it is something that machine may RELY on.
     // Hand-writing such an environment model is where most of the work in
     // modular verification goes, and here it falls out of the same
-    // specification as the properties.
+    // specification as the properties. A strengthened abort-free assertion
+    // is an exception: it remains an obligation even over input-only ports,
+    // because the guarded source does not grant the stronger body.
     bool isAssumptionHere = false;
 
     // The property mentions at least one signal that ARRIVES at the child.

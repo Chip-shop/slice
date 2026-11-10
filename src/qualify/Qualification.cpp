@@ -23,6 +23,11 @@ using Key = std::pair<std::string, std::string>;
 static bool usable(const std::string &tier) {
     return tier == "unconditional" || tier == "conditional-granted";
 }
+static bool droppedAbort(const J &route) {
+    for (const auto &hop : items(route["route"]))
+        if (text(hop["kind"]) == "abort-dropped") return true;
+    return false;
+}
 static std::string worst(const std::vector<std::string> &tiers) {
     // A spelling outside the four is a tier nobody taught this function; it
     // fell through to `unconditional', the most permissive answer. Fail closed.
@@ -160,6 +165,8 @@ class Qualifier {
                 for (auto &o : stat.owners[name]) {
                     auto proof = owner(name, text(o["instance"]));
                     auto was = text(o["status"]);
+                    if (proof && proof->verdict == "refuted" &&
+                        droppedAbort(stat.route(proof->entry, proof->instance))) continue;
                     if (proof && (proof->verdict == "proved" || proof->verdict == "refuted") &&
                         was != "proved" && was != "refuted")
                         append(resolved, object({{"premise", str(name)},
@@ -361,6 +368,9 @@ class Qualifier {
             auto proof = owner(ownerEntry, text(o["instance"]));
             if (!proof)
                 tiers.push_back("conditional-undecided");
+            else if (proof->verdict == "refuted" &&
+                     droppedAbort(stat.route(proof->entry, proof->instance)))
+                tiers.push_back("conditional-undecided");
             else if (proof->verdict == "proved" || proof->verdict == "refuted") {
                 tiers.push_back(proof->verdict == "proved" ? "unconditional"
                                                            : "conditional-refuted");
@@ -428,13 +438,14 @@ class Qualifier {
                         for (auto &v : items(e->second["bindings"]))
                             if (text(v["port"]) ==
                                     n.instance + "." + text(p["design_binding"]["port"]) &&
-                                text(v["direction"]) == "in" && text(v["kind"]) == "constant") {
+                                text(v["direction"]) == "in" &&
+                                (text(v["kind"]) == "constant" || !items(v["constant_facts"]).empty())) {
                                 binding = v;
                                 ++count;
                             }
                     if (count != 1) {
                         valid = false;
-                        why = "original source has no unique constant input binding";
+                        why = "original source has no unique constant input binding or bit range";
                     } else {
                         valid = sourceDesignBinding(p, landing, binding, why);
                     }

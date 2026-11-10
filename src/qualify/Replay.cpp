@@ -55,14 +55,6 @@ static int invoke(const std::vector<std::string> &args) {
     }
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 }
-static J landing(const J &ledger, const std::string &attempt) {
-    for (auto &p : items(ledger["properties"]))
-        for (auto &a : items(p["arms"]))
-            for (auto &l : items(a["source"]["landings"]))
-                if (text(l["attempt"]) == attempt)
-                    return l;
-    throw std::runtime_error("qualification omitted attempt " + attempt);
-}
 int replayMain(int argc, char **argv) {
     std::map<std::string, std::string> options;
     const std::set<std::string> known{
@@ -347,15 +339,58 @@ int replayMain(int argc, char **argv) {
                  directory.string());
         return receipt;
     };
-    auto qualify = [&](const std::string &path) {
-        if (qualificationLeft <= 0)
-            return object({{"d2", object({{"eligible", boolean(false)}})},
-                           {"root_context", object({{"confirmed", boolean(false)}})},
-                           {"qualification_reason",
-                            str("cumulative replay qualification budget exhausted")}});
+    // Measured replay already has the ancestor answers. Gather only the paths
+    // a remaining candidate can visit, stopping after any non-refutation.
+    // These Results never become candidates or change traversal provenance.
+    auto measuredInputs = [&] {
+        J paths = inputPaths;
+        std::set<std::string> seen;
+        for (const auto &p : items(paths)) seen.insert(text(p));
+        for (const auto &candidate : items(candidates)) {
+            const auto &r = results.at(text(candidate));
+            const auto candidateId = text(r["identity"]["attempt_id"]);
+            if (savedChains.count(candidateId)) continue;
+            const auto entry = text(r["target"]["source_entry"]);
+            const auto authored = originalEntry(candidateId, entry);
+            auto current = text(r["target"]["instance"]);
+            std::set<std::string> visited{current};
+            while (current != root) {
+                checkCancellation();
+                const auto parent = db.rows("SELECT parent FROM instances WHERE instance=?", {str(current)});
+                need(!parent.empty() && truth(parent.front()["parent"]),
+                     "ancestor path ends before design root");
+                current = text(parent.front()["parent"]);
+                need(visited.insert(current).second, "cycle in hardware hierarchy");
+                auto f = jobs.find({entry, current});
+                if (f == jobs.end() && authored != entry) f = jobs.find({authored, current});
+                if (f == jobs.end()) continue;
+                const auto id = text(f->second["job_id"]);
+                std::string path;
+                const auto existing = byJob.find(id);
+                if (existing != byJob.end()) path = existing->second;
+                else {
+                    const auto found = measured.find(id);
+                    // The traversal retains the existing missing/pending-Job
+                    // diagnostics, and stops at a terminal Job with no Result.
+                    if (found == measured.end() || !truth(found->second["result_path"]) ||
+                        text(found->second["status"]) == "pending" ||
+                        text(found->second["status"]) == "running") break;
+                    path = text(found->second["result_path"]);
+                }
+                const auto answer = reread(path);
+                need(text(answer["schema"]) == "consflow-result/2" &&
+                         text(answer["identity"]["job_id"]) == id,
+                     "measured Result names another Job");
+                if (seen.insert(path).second) append(paths, str(path));
+                if (!replayCandidate(answer)) break;
+            }
+        }
+        return paths;
+    };
+    auto runQualification = [&](const J &paths) {
         auto output = fresh("qualification");
         fs::create_directories(output);
-        save(output / "inputs.json", inputPaths);
+        save(output / "inputs.json", paths);
         supervise({options["--qualifier"], "--database", database.string(), "--arm", arm,
                    "--inputs", (output / "inputs.json").string(), "--out",
                    (output / "lift.json").string(), "--qualification-budget-s",
@@ -366,14 +401,48 @@ int replayMain(int argc, char **argv) {
         auto audit = reread(output / "lift.json.qualification.json");
         for (auto &s : items(audit["stages"]))
             qualificationLeft -= number(s["wall_s"]);
-        auto l =
-            landing(reread(output / "lift.json"), text(results.at(path)["identity"]["attempt_id"]));
-        put(l, "qualification_ref", str((output / "lift.json").string()));
-        if (truth(audit["reason"])) {
-            put(l.make_object()["d2"], "eligible", boolean(false));
-            put(l, "qualification_reason", audit["reason"]);
+        const auto ledger = reread(output / "lift.json");
+        std::map<std::string, J> judgements;
+        for (const auto &p : items(ledger["properties"]))
+            for (const auto &a : items(p["arms"]))
+                for (auto l : items(a["source"]["landings"])) {
+                    put(l, "qualification_ref", str((output / "lift.json").string()));
+                    if (truth(audit["reason"])) {
+                        put(l.make_object()["d2"], "eligible", boolean(false));
+                        put(l, "qualification_reason", audit["reason"]);
+                    }
+                    need(judgements.emplace(text(l["attempt"]), std::move(l)).second,
+                         "qualification contains duplicate attempt");
+                }
+        return judgements;
+    };
+    std::map<std::string, J> measuredJudgements;
+    bool measuredQualified = false;
+    auto qualify = [&](const std::string &path) {
+        const auto attempt = text(results.at(path)["identity"]["attempt_id"]);
+        if (measuredQualified) {
+            const auto found = measuredJudgements.find(attempt);
+            need(found != measuredJudgements.end(), "qualification omitted attempt " + attempt);
+            return found->second;
         }
-        return l;
+        if (qualificationLeft <= 0)
+            return object({{"d2", object({{"eligible", boolean(false)}})},
+                           {"root_context", object({{"confirmed", boolean(false)}})},
+                           {"qualification_reason",
+                            str("cumulative replay qualification budget exhausted")}});
+        const auto paths = measuredMode ? measuredInputs() : inputPaths;
+        if (measuredMode)
+            std::cout << "Qualifying " << items(paths).size()
+                      << " saved Results in one batch" << std::endl;
+        auto judgements = runQualification(paths);
+        const auto found = judgements.find(attempt);
+        need(found != judgements.end(), "qualification omitted attempt " + attempt);
+        J judgement = found->second;
+        if (measuredMode) {
+            measuredJudgements = std::move(judgements);
+            measuredQualified = true;
+        }
+        return judgement;
     };
     auto emit = [&](bool complete) {
         J merged = object();

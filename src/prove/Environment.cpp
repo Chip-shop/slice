@@ -437,12 +437,12 @@ std::map<std::string, InstanceEnvironment> environment(
         // the product's own tie-off lines are read from.
         for (const auto& binding :
              veval::transport::constantInputBindings(edge, ns)) {
-            if (binding.port.type() != binding.value.type()) continue;
+            if (binding.subject().type() != binding.value.type()) continue;
             Premise premise;
             premise.when = Premise::When::Always;
             premise.source = Premise::Source::TieOff;
-            premise.constraint = equal_exprt{binding.port, binding.value};
-            premise.shown = bareName(binding.port) + " == " +
+            premise.constraint = binding.relation();
+            premise.shown = binding.localName() + " == " +
                             expr2verilog(binding.value, ns) +
                             " (the design's own tie-off)";
             premise.digestLine = "always: " + asString(premise.constraint);

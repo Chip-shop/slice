@@ -3,6 +3,7 @@
 #include "ElaboratedDesign.h"
 #include "TypedPrint.h"
 #include "automaton/BuechiMonitor.h"
+#include "automaton/LocalMonitor.h"
 #include <ebmc/ebmc_error.h>
 #include <ebmc/ebmc_properties.h>
 #include <ebmc/transition_system.h>
@@ -80,6 +81,18 @@ struct Compiler {
     std::ostringstream declarations;
     std::vector<std::string> generated;
     std::map<exprt, exprt> histories;
+    std::map<irep_idt, std::string> internal;
+    std::map<std::string,std::string> functions;
+
+    std::string render(exprt value) {
+        auto printed=veval::frontend::prepareFunctionPrint(std::move(value),ns);
+        for(const auto& [name,definition]:printed.definitions) {
+            auto found=functions.emplace(name,definition);
+            if(found.second) declarations<<definition;
+            else if(found.first->second!=definition) throw std::runtime_error("pure function name collision");
+        }
+        return expr2verilog(veval::frontend::prepareTypedPrint(std::move(printed.expression)),ns);
+    }
 
     std::string name(const std::string& suffix) {
         auto result = prefix + "_" + suffix;
@@ -88,7 +101,10 @@ struct Compiler {
     }
     exprt local(exprt value) {
         if (value.id() == ID_symbol) {
+            if (value.get_bool("#veval_sva_function_local")) return value;
             auto identifier = id2string(to_symbol_expr(value).get_identifier());
+            if (auto found = internal.find(to_symbol_expr(value).identifier()); found != internal.end())
+                return symbol_exprt{found->second,value.type()};
             if (identifier.compare(0, scope.size(), scope) != 0)
                 throw std::runtime_error("SVA atom is not in the supplied typed interface: " + identifier);
             identifier.erase(0, scope.size());
@@ -112,10 +128,11 @@ struct Compiler {
             // existing two-state semantics. Do not silently skip early launches.
             for (std::size_t tick = 0; tick < *ticks; ++tick) {
                 const auto signal = name("past_" + std::to_string(generated.size()));
+                const auto previousText = render(previous);
                 declarations << "  reg " << (type.id() == ID_signedbv ? "signed " : "")
                     << '[' << width-1 << ":0] " << signal << "; initial " << signal << " = '0;\n"
                     << "  always @(posedge " << clock << ") " << signal << " <= "
-                    << expr2verilog(veval::frontend::prepareTypedPrint(previous), ns) << ";\n";
+                    << previousText << ";\n";
                 previous = symbol_exprt(signal, type);
             }
             histories.emplace(value, previous);
@@ -126,7 +143,7 @@ struct Compiler {
     }
     std::string boolean(const exprt& value) {
         if (has_temporal_operator(value)) throw std::runtime_error("temporal expression in monitor atom");
-        return expr2verilog(veval::frontend::prepareTypedPrint(local(value)), ns);
+        return render(local(value));
     }
 };
 
@@ -144,6 +161,31 @@ std::string condition(const irept& label, const std::map<hoat::intt, std::string
 }
 
 void compile(const exprt& original, Compiler& compiler, const std::filesystem::path& out) {
+    if (veval::automaton::hasLocalVariables(original)) {
+        if (!veval::automaton::xzConstruct(original).empty())
+            throw std::runtime_error("four-state-sensitive SVA with local variables");
+        auto encoding = veval::automaton::localViolationMonitor(original,"selected");
+        const auto data = compiler.name("data"), choice = compiler.name("choice"),
+            state = compiler.name("state"), next = compiler.name("next"), ok = compiler.name("ok");
+        compiler.internal.emplace(encoding.monitor.stateSymbol.identifier(),state);
+        const auto update = compiler.boolean(encoding.nextPayload);
+        const auto failure = compiler.boolean(encoding.failure);
+        const auto abort = compiler.boolean(encoding.abort);
+        compiler.declarations << "  reg [" << encoding.payloadWidth-1 << ":0] " << data
+            << "; initial " << data << " = '0;\n"
+            << "  (* anyseq *) wire [" << encoding.choiceWidth-1 << ":0] " << choice << ";\n"
+            << "  wire [" << encoding.payloadWidth+encoding.choiceWidth-1 << ":0] " << state
+            << " = {" << choice << ", " << data << "};\n"
+            << "  wire [" << encoding.payloadWidth-1 << ":0] " << next << " = " << update << ";\n"
+            << "  always @(posedge " << compiler.clock << ") " << data << " <= (" << abort
+            << ") ? '0 : " << next << ";\n"
+            << "  wire " << ok << " = (" << abort << ") || !(" << failure << ");\n";
+        std::ofstream(out / "monitor.v") << compiler.declarations.str();
+        std::ofstream metadata(out / "monitor.tsv");
+        metadata << "mode\tsafety\nexpr\t" << ok << "\nguard\t1'b1\ndelay\t0\n";
+        for (const auto& signal : compiler.generated) metadata << "generated\t" << signal << '\n';
+        return;
+    }
     exprt body = original;
     if (body.id() == ID_sva_assume) body = body.operands().at(0);
     if (body.id() != ID_sva_always) throw std::runtime_error("expected concurrent clocked SVA property");
@@ -280,10 +322,15 @@ int main(int argc, const char **argv) {
             (clockSymbol->type.id() != ID_bool &&
              (!can_cast_type<bitvector_typet>(clockSymbol->type) || to_bitvector_type(clockSymbol->type).get_width() != 1)))
             throw std::runtime_error("sampling clock must be a one-bit input port");
-        Compiler compiler{ns, design.topInstance() + '.', prefix, clock, {}, {}, {}};
+        Compiler compiler{ns, design.topInstance() + '.', prefix, clock, {}, {}, {}, {}, {}};
         const std::filesystem::path out(args.get_value("out"));
         std::filesystem::create_directories(out);
-        compile(properties.properties.front().original_expr, compiler, out);
+        const auto& selected = properties.properties.front();
+        try {
+            compile(selected.original_expr, compiler, out);
+        } catch (const std::runtime_error& error) {
+            throw std::runtime_error(id2string(selected.identifier) + ": " + error.what());
+        }
         return 0;
     } catch (const ebmc_errort& e) {
         std::cerr << e.what() << '\n'; return 1;

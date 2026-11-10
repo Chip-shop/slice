@@ -5,6 +5,17 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 action=${1:?prepare|netlist|lower}; shift
 study=$(realpath -m -- "${1:?directory under experiment/}"); shift
 [[ $study == "$root/experiment/"* ]] || exit 2
+plugin=${CONSFLOW_SLANG_PLUGIN:-slang}
+plugin_mount=(); container_plugin=slang
+if [[ $action == prepare || $action == netlist ]]; then
+  bash "$root/scripts/experiments/check_slang_struct.sh" "$plugin"
+fi
+if [[ $plugin != slang ]]; then
+  plugin=$(realpath -- "$plugin")
+  plugin_mount=(--mount "type=bind,src=$plugin,dst=/opt/consflow-slang.so,ro")
+  container_plugin=/opt/consflow-slang.so
+  export CONSFLOW_SLANG_PLUGIN=$plugin
+fi
 image=sha256:94d4e3288b177c28fca6af93814132d7d2c878e711e65f79f0d6dcb30a3e786f
 engine=(podman --root "$root/experiment/container-store" --runroot "$root/experiment/container-runroot")
 q() { local value=${1//\'/\'\'}; printf "'%s'" "$value"; }
@@ -68,13 +79,14 @@ rc=0
   --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
   --mount "type=bind,src=$study,dst=$study,rw" \
   --mount "type=bind,src=$HOME/.local/oss-cad-suite,dst=/opt/oss-cad-suite,ro" \
+  "${plugin_mount[@]}" -e "SLANG_PLUGIN=$container_plugin" \
   -e "STUDY=$study" -e "STEP=$action" -e "TMPDIR=$study/tmp" "$image" \
   /usr/bin/bash -c '
     set -Eeuo pipefail
     cd "$STUDY"
     if [[ $STEP == netlist ]]; then
       /usr/bin/time -v -o netlist/resources.txt /opt/oss-cad-suite/bin/yosys \
-        -m slang -s netlist/read.ys > netlist/run.log 2>&1
+        -m "$SLANG_PLUGIN" -s netlist/read.ys > netlist/run.log 2>&1
     else
       veval=/home/magna/Projects/research/veval/experiment/lean-20261014/build/veval
       sha256sum "$veval" > generator.sha256

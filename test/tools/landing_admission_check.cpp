@@ -68,8 +68,8 @@ static void admissionTests(const fs::path& corpus) {
     const auto signedRows = landings(corpus / "signed_layout_unit.sv", "signed_layout_unit");
     const auto& unprintable = find(signedRows, "signed_layout_unit.p_cast",
                                    "signed_layout_unit.u_exp");
-    check(bool(admitLanding(unprintable, LandingUse::Exact)) && !isTier1(unprintable),
-          "an exact native monitor need not have a printable SVA form");
+    check(bool(admitLanding(unprintable, LandingUse::Exact)) && isTier1(unprintable),
+          "an exact signed-select monitor is printable with the explicit typed printer");
     check(usableAsAssumption(unprintable), "an exact input constraint remains usable natively");
 
     auto absent = unprintable;

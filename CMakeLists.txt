@@ -110,6 +110,7 @@ target_link_libraries(veval_frontend PUBLIC ebmc_engine)
 target_include_directories(veval_frontend PUBLIC ${VEVAL_SRC})
 
 add_library(veval_automaton STATIC ${VEVAL_SRC}/automaton/BuechiMonitor.cpp
+    ${VEVAL_SRC}/automaton/LocalMonitor.cpp
     ${VEVAL_SRC}/automaton/Sampling.cpp
     ${VEVAL_SRC}/automaton/SafetyMonitor.cpp)
 target_link_libraries(veval_automaton PUBLIC veval_frontend)
@@ -136,6 +137,9 @@ target_include_directories(veval_json PUBLIC ${VEVAL_SRC})
 
 # Native campaign measurements; no whole-result JSON columns.
 add_executable(consflow_experiment_store ${VEVAL_SRC}/experiment/Store.cpp)
+add_executable(consflow_adaptive_pool ${VEVAL_SRC}/experiment/AdaptivePool.cpp)
+target_link_libraries(consflow_adaptive_pool PRIVATE ${SQLite3_LIBRARIES})
+target_include_directories(consflow_adaptive_pool PRIVATE ${SQLite3_INCLUDE_DIRS})
 target_link_libraries(consflow_experiment_store PRIVATE veval_json ${SQLite3_LIBRARIES})
 target_include_directories(consflow_experiment_store PRIVATE ${SQLite3_INCLUDE_DIRS})
 
@@ -187,7 +191,7 @@ add_library(veval_runtime STATIC ${VEVAL_SRC}/runtime/Support.cpp
     ${VEVAL_SRC}/runtime/Process.cpp ${VEVAL_SRC}/runtime/SbyEncoding.cpp
     ${VEVAL_SRC}/runtime/Sby.cpp ${VEVAL_SRC}/runtime/Contract.cpp)
 target_link_libraries(veval_runtime PUBLIC veval_qualification OpenSSL::Crypto)
-add_executable(consflow_jobs ${VEVAL_SRC}/runtime/Jobs.cpp)
+add_executable(consflow_jobs ${VEVAL_SRC}/runtime/Jobs.cpp ${VEVAL_SRC}/runtime/Environment.cpp)
 target_link_libraries(consflow_jobs PRIVATE veval_runtime)
 add_executable(consflow_sby ${VEVAL_SRC}/runtime/SbyMain.cpp)
 target_link_libraries(consflow_sby PRIVATE veval_runtime)
@@ -309,6 +313,9 @@ function(veval_add_python_test name)
         veval_add_missing_test(${name} "a Python3 interpreter")
     endif()
 endfunction()
+veval_add_python_test(root_sampling ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/root_sampling_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(root_sampling PROPERTIES TIMEOUT 120)
 # The HWMCC route of evaluate.sh: cgroup Jobs in per-Job containers, and replay
 # from their measured Results. Skipped (77) without podman or a user systemd.
 veval_add_python_test(hwmcc_route ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/hwmcc_replay_check.py
@@ -324,6 +331,14 @@ veval_add_python_test(sby_process_supervision
 veval_add_python_test(streaming_receipt
     ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/streaming_receipt_check.py)
 
+add_executable(test_sby_prelude test/TestSbyPrelude.cpp)
+target_link_libraries(test_sby_prelude PRIVATE veval_runtime)
+add_test(NAME sby_prelude COMMAND test_sby_prelude)
+
+add_executable(test_sby_point_window test/TestSbyPointWindow.cpp)
+target_link_libraries(test_sby_point_window PRIVATE veval_runtime)
+add_test(NAME sby_point_window COMMAND test_sby_point_window)
+
 add_executable(test_json_escape test/TestJsonEscape.cpp)
 target_include_directories(test_json_escape PRIVATE ${VEVAL_SRC})
 add_test(NAME json_escape COMMAND test_json_escape)
@@ -335,6 +350,11 @@ target_include_directories(test_isolate PRIVATE ${VEVAL_SRC} ${EBMC_SRC} ${CBMC_
 target_compile_definitions(test_isolate PRIVATE "LOCAL_IREP_IDS=<hw_cbmc_irep_ids.h>")
 target_link_libraries(test_isolate PRIVATE ${CBMC_SRC}/util/util.a ${CBMC_SRC}/big-int/big-int.a)
 add_test(NAME isolate COMMAND test_isolate)
+
+add_executable(test_run_capture test/TestRunCapture.cpp)
+target_include_directories(test_run_capture PRIVATE ${CBMC_SRC})
+target_link_libraries(test_run_capture PRIVATE ${CBMC_SRC}/util/util.a ${CBMC_SRC}/big-int/big-int.a)
+add_test(NAME run_capture COMMAND test_run_capture)
 
 add_executable(test_process_group test/TestProcessGroup.cpp)
 target_include_directories(test_process_group PRIVATE ${VEVAL_SRC})
@@ -357,6 +377,10 @@ set_tests_properties(sby_process_lifecycle sby_process_supervision json_escape
 add_test(NAME qualification COMMAND test_qualification
     ${CMAKE_CURRENT_SOURCE_DIR}/test/qualify $<TARGET_FILE:consflow_qualify>)
 
+add_executable(test_adaptive_pool test/TestAdaptivePool.cpp)
+target_include_directories(test_adaptive_pool PRIVATE ${VEVAL_SRC})
+add_test(NAME adaptive_pool_policy COMMAND test_adaptive_pool)
+
 # Exact negative-only tie-component prefilter against the original BFS.
 add_executable(test_field_products ${VEVAL_SRC}/symbolic/test_field_products.cpp)
 target_link_libraries(test_field_products PRIVATE veval_transport)
@@ -365,6 +389,20 @@ add_test(NAME field_products COMMAND test_field_products)
 add_executable(test_field_boundary ${VEVAL_SRC}/symbolic/test_field_boundary.cpp)
 target_link_libraries(test_field_boundary PRIVATE veval_transport)
 add_test(NAME field_boundary COMMAND test_field_boundary)
+
+veval_add_python_test(sampled_field
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sampled_field_check.py
+    $<TARGET_FILE:veval>
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/corpora/generation-field/sampled_field_case.sv
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment)
+set_tests_properties(sampled_field PROPERTIES TIMEOUT 60)
+
+veval_add_python_test(frontend_storage
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/frontend_storage_check.py
+    $<TARGET_FILE:veval> $<TARGET_FILE:test_qualification>
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/corpora/generation-field/sampled_field_case.sv
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment)
+set_tests_properties(frontend_storage PROPERTIES TIMEOUT 120)
 
 add_executable(test_connection_map
     ${VEVAL_SRC}/transport/test_connection_map.cpp)
@@ -446,6 +484,35 @@ target_link_libraries(consflow_sva_monitor PRIVATE veval_automaton)
 add_dependencies(veval consflow_sva_monitor)
 
 add_executable(test_safety_monitors test/TestSafetyMonitors.cpp)
+add_executable(test_local_monitors test/TestLocalMonitors.cpp)
+target_link_libraries(test_local_monitors PRIVATE veval_automaton)
+add_test(NAME local_monitors COMMAND test_local_monitors ${CMAKE_CURRENT_SOURCE_DIR}/test/corpora/sva-language)
+set_tests_properties(local_monitors PROPERTIES TIMEOUT 120)
+add_executable(test_local_repetitions test/TestLocalRepetitions.cpp)
+target_link_libraries(test_local_repetitions PRIVATE veval_automaton)
+add_test(NAME local_repetitions COMMAND test_local_repetitions ${CMAKE_CURRENT_BINARY_DIR}/test-output/local-repetitions)
+set_tests_properties(local_repetitions PROPERTIES TIMEOUT 240)
+veval_add_python_test(sva_language ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sva_language_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR} --out ${CMAKE_CURRENT_SOURCE_DIR}/experiment/sva-language-test)
+set_tests_properties(sva_language PROPERTIES TIMEOUT 300)
+veval_add_python_test(tieoff_sampled_function ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/tieoff_sampled_function_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR} --out ${CMAKE_CURRENT_SOURCE_DIR}/experiment/tieoff-sampled-function-test)
+set_tests_properties(tieoff_sampled_function PROPERTIES TIMEOUT 300)
+veval_add_python_test(unary_cast ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/unary_cast_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR} --out ${CMAKE_CURRENT_SOURCE_DIR}/experiment/unary-cast-test)
+set_tests_properties(unary_cast PROPERTIES TIMEOUT 300)
+veval_add_python_test(concat_width ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/concat_width_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR} --out ${CMAKE_CURRENT_SOURCE_DIR}/experiment/concat-width-test)
+set_tests_properties(concat_width PROPERTIES TIMEOUT 300)
+veval_add_python_test(local_repeat_pipeline ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/local_repeat_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR} --out ${CMAKE_CURRENT_SOURCE_DIR}/experiment/local-repeat-test)
+set_tests_properties(local_repeat_pipeline PROPERTIES TIMEOUT 180)
+veval_add_python_test(environment_mark ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/environment_mark_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR} --out ${CMAKE_CURRENT_SOURCE_DIR}/experiment/environment-mark-test)
+set_tests_properties(environment_mark PROPERTIES TIMEOUT 180)
+veval_add_python_test(abort_fixed_delay ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/abort_fixed_delay_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR} --out ${CMAKE_CURRENT_SOURCE_DIR}/experiment/abort-fixed-delay-test)
+set_tests_properties(abort_fixed_delay PROPERTIES TIMEOUT 300)
 target_link_libraries(test_safety_monitors PRIVATE veval_prove)
 add_dependencies(test_safety_monitors consflow_sva_monitor)
 add_test(NAME safety_monitors COMMAND test_safety_monitors
@@ -457,6 +524,11 @@ target_link_libraries(consflow_array_observation PRIVATE veval_qualification)
 add_dependencies(veval consflow_array_observation)
 add_executable(test_array_typed_print test/TestArrayTypedPrint.cpp)
 target_link_libraries(test_array_typed_print PRIVATE veval_frontend)
+add_executable(test_typed_constants test/TestTypedConstants.cpp)
+target_link_libraries(test_typed_constants PRIVATE veval_frontend)
+add_test(NAME typed_constants COMMAND test_typed_constants
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment/typed-constants-test)
+set_tests_properties(typed_constants PROPERTIES TIMEOUT 30)
 add_executable(consflow_live_trace ${VEVAL_SRC}/qualify/LiveTrace.cpp)
 add_dependencies(veval consflow_live_trace)
 find_path(VEVAL_YOSYS_INCLUDE kernel/yosys.h
@@ -477,6 +549,11 @@ if(VEVAL_YOSYS_INCLUDE)
     target_compile_definitions(consflow_context PRIVATE _YOSYS_)
     set_target_properties(consflow_context PROPERTIES PREFIX "")
     add_dependencies(veval consflow_context)
+    add_library(consflow_environment MODULE ${VEVAL_SRC}/yosys/Environment.cpp)
+    target_include_directories(consflow_environment PRIVATE ${VEVAL_YOSYS_INCLUDE})
+    target_compile_definitions(consflow_environment PRIVATE _YOSYS_)
+    set_target_properties(consflow_environment PROPERTIES PREFIX "")
+    add_dependencies(consflow_jobs consflow_environment)
     add_library(consflow_relations MODULE ${VEVAL_SRC}/yosys/Relations.cpp)
     target_include_directories(consflow_relations PRIVATE ${VEVAL_YOSYS_INCLUDE})
     target_compile_definitions(consflow_relations PRIVATE _YOSYS_)
