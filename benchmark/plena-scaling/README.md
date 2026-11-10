@@ -51,6 +51,17 @@ Do not change the properties, the RTL or the tool's source. Setting up and fixin
 4. **Spot 2.15.1** (`ltl2tgba`) and **cvc5** on `PATH`. We used cvc5 1.0.1-dev; a current release should also do, but say which one you used.
 5. **A systemd user session.** The tool starts every step with `systemd-run --user` to measure time and memory. Check with `systemd-run --user --wait true`.
 
+### Known setup problem: Yosys plugins and the C++ library
+
+The tool builds five Yosys plugins (`build/consflow_*.so`), and `slang.so` is a sixth. Yosys from the OSS CAD Suite loads them with the suite's own `lib/libstdc++.so.6`, which is from GCC 12 (it provides symbols up to `GLIBCXX_3.4.30`). A plugin compiled with a newer GCC needs newer symbols and does not load ("version `GLIBCXX_3.4.3x' not found", or an undefined-symbol error).
+
+On our machine everything was compiled with GCC 11.5, which is why it worked. Fixes, in order of preference:
+
+1. Compile the plugins (the `consflow_*.so` targets and `slang.so`) with GCC 11 or 12, for example `cmake -DCMAKE_CXX_COMPILER=g++-12 ...` in a separate build directory. The other binaries may use any compiler.
+2. If no older GCC is available, link the plugins with `-static-libstdc++ -static-libgcc` (set `CMAKE_MODULE_LINKER_FLAGS` and `CMAKE_SHARED_LINKER_FLAGS`). Say in your note that you did this.
+
+Check with `objdump -T build/consflow_relations.so | grep -o 'GLIBCXX_3\.4\.[0-9]*' | sort -V | tail -1`: the result must not be above `GLIBCXX_3.4.30`. Changing compiler or link flags is setup, not a change to the tool.
+
 ## How to run
 
 All commands are run from this directory.
