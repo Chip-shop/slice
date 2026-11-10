@@ -1,0 +1,15 @@
+group,spec_top,label,note
+proof,plena_isa_chip_matrix,m_mm__read_orientation,size 8: Deepest proved ~45 s; Top proved ~490 s
+proof,plena_isa_chip_matrix,m_mv__read_orientation,size 8: Deepest proved ~48 s; Top proved ~466 s
+proof,plena_isa_chip_matrix,m_tmm__read_orientation,size 8: Deepest proved ~49 s; Top proved ~486 s
+proof,plena_isa_chip_matrix,m_tmv__read_orientation,size 8: Deepest proved ~51 s; Top proved ~461 s
+proof,plena_isa_chip_matrix,m_bmm__read_orientation,size 8: Deepest proved ~50 s; Top proved ~490 s
+proof,plena_isa_chip_matrix,m_btmm__read_orientation,size 8: Deepest proved ~45 s; Top proved ~465 s
+decode-ce,plena_isa_chip_decode_m,m_tmv__decode_destination,size 8: Deepest counterexample ~15 s; Top timeout
+decode-ce,plena_isa_chip_decode_m,m_mv_wo__decode_destination,size 8: Deepest counterexample ~15 s; Top timeout
+decode-ce,plena_isa_chip_decode_m,m_tmv__decode_modes,size 8: Deepest counterexample ~15 s; Top timeout
+decode-ce,plena_isa_chip_decode_s,s_map_v_fp__decode_operands,size 8: Deepest counterexample ~15 s; Top timeout
+decode-ce,plena_isa_chip_decode_c,c_set_v_mask_reg__decode_destination,size 8: Deepest counterexample ~38 s; Top timeout
+decode-ce,plena_isa_chip_decode_c,c_set_v_mask_reg__decode_operands,size 8: Deepest counterexample ~38 s; Top timeout
+decode-bmc,plena_isa_chip_decode_m,m_mm__decode_operands,size 8: Deepest BMC pass ~500 s; Top timeout
+decode-bmc,plena_isa_chip_decode_v,v_add_vv__decode_destination,size 8: Deepest BMC pass; Top timeout

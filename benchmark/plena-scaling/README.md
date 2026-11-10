@@ -1,0 +1,113 @@
+# PLENA scaling experiment
+
+This directory is a self-contained kit. It measures how the time of one formal check changes when the PLENA accelerator is configured larger.
+
+You (the agent that picks this up) need this directory, a build of the tool from this repository, and a few public tools listed below.
+
+## What we want
+
+One figure for the paper.
+
+- x axis: PLENA size, `MLEN = VLEN` = 8, 16, 32, 64.
+- y axis: time of the check of one property (log scale).
+- Two lines: **Top** (the property is checked on the whole chip) and **Deepest** (the property is first lowered into one module, then checked there).
+
+We expect Top to grow with the size until it hits the one-hour limit, and Deepest to stay flat, because the decoder and the data-flow unit do not grow with `MLEN`/`VLEN`. The experiment may also show something else. Report what you measure.
+
+The paper's main experiment used size 8. In the RTL source, the comment next to `MLEN` and `VLEN` says 64, which seems to be the real deployment size.
+
+## What you deliver
+
+Two files, written by `scripts/collect.py` in this directory:
+
+- `results.csv`: one row per (size, property, strategy). Important columns:
+  - `status`: the verdict of the tool for the property.
+  - `engine_s`: time of the model checker alone. **This is the number for the figure.**
+  - `engine_peak_gb`: peak memory of the model checker.
+  - `lowering_s`, `lowering_peak_gb`: time and memory of lowering (also interesting: how lowering itself scales).
+  - `total_wall_s`: the whole command, including preparation.
+- `sizes.csv`: one row per size, with netlist generation time and netlist size.
+
+Please also write a short note with: the machine (CPU model, cores, RAM), which sizes finished, anything that failed and why, and anything surprising.
+
+Do not change the properties, the RTL or the tool's source. Setting up and fixing the environment is up to you. If a result looks wrong, write down what happened instead of adjusting the experiment.
+
+## What is in this directory
+
+| Path | What it is |
+|---|---|
+| `rtl-template/rtl/` | PLENA RTL, upstream commit `0cb63778`, with our compatibility edits already applied. |
+| `rtl-template/read.ys.in` | The Yosys script that turns the RTL into one netlist. `@ROOT@` is replaced per size. |
+| `specs/` | The SVA properties: `plena_isa_chip_matrix.sv` and five `plena_isa_chip_decode_*.sv`. Each file is a wrapper module around the whole chip (`u_dut`). |
+| `properties.csv` | The 14 properties to run, with what they did at size 8. |
+| `scripts/` | The scripts described below. `scripts/env.sh` holds every path; change paths there or with environment variables. |
+
+## What you must set up
+
+1. **Build the tool** from this repository. The steps are in the "Building" section of the top-level `README.md`. The result is `build/veval` and the `build/consflow_*` helpers. This commit is the source of the frozen "v8" build that the paper used.
+2. **OSS CAD Suite, release 2025-06-04** (Yosys 0.53+81, SymbiYosys, Boolector), `linux-x64`, from `https://github.com/YosysHQ/oss-cad-suite-build/releases`. Put it at `~/.local/oss-cad-suite` or set `OSS_CAD_SUITE`. Use this release; the main experiment used it.
+3. **The yosys-slang plugin** (`slang.so`), which reads the PLENA SystemVerilog. Build it with `scripts/experiments/build_slang_fix.sh experiment/slang-build` (it clones `github.com/povik/yosys-slang` at a pinned commit, applies our patch and builds against the OSS CAD Suite). Then set `SLANG_PLUGIN=/path/to/slang.so`, or copy the file into this directory.
+4. **Spot 2.15.1** (`ltl2tgba`) and **cvc5** on `PATH`. We used cvc5 1.0.1-dev; a current release should also do, but say which one you used.
+5. **A systemd user session.** The tool starts every step with `systemd-run --user` to measure time and memory. Check with `systemd-run --user --wait true`.
+
+## How to run
+
+All commands are run from this directory.
+
+```bash
+# 0. quick self-test (about 10 minutes, needs about 12 GB RAM)
+scripts/gen_netlist.sh 8
+scripts/run_one.sh 8 plena_isa_chip_decode_m m_tmv__decode_destination deepest
+python3 scripts/collect.py
+# expected: status "refuted-below", engine_s about 15
+
+# 1. the whole experiment
+SIZES="8 16 32 64" JOBS=2 LIMIT=3600 scripts/run_all.sh
+
+# 2. the tables
+python3 scripts/collect.py
+```
+
+`run_all.sh` can be stopped and started again. Finished runs are skipped (each run directory gets a `DONE` file). To redo one run, delete its directory under `work/sizeN/runs/`.
+
+What the scripts do:
+
+- `scripts/gen_netlist.sh N`: copies the RTL, sets `MLEN = VLEN = N` in `rtl/src/definitions/configuration.svh`, and runs Yosys. Output: `work/sizeN/netlist/design.v`.
+- `scripts/run_one.sh N SPEC_TOP LABEL deepest|top [TIMEOUT]`: runs one property with one strategy through `veval check`. It writes a small `.sby` file and the result into `work/sizeN/runs/SPEC_TOP.LABEL.STRATEGY/`.
+- `scripts/run_all.sh`: for every size, generates the netlist, runs every property with `deepest`, then with `top`.
+- `scripts/collect.py`: reads all finished runs and writes `results.csv` and `sizes.csv`.
+
+Check settings (same as the paper): SymbiYosys, `smtbmc` engine, Boolector, k-induction with k = 5, 10, 20, one hour per check.
+
+## Things to know before you start
+
+**Sizes.** Only 8, 16, 32 and 64 are used. Size 4 does not elaborate (the RTL needs `MLEN` larger than `BLEN`, which is 4). Sizes that are not a multiple of 4 were not tried.
+
+**Netlist generation** (measured on our machine, AMD Threadripper 7970X):
+
+| Size | Yosys time | Yosys memory | Netlist lines | Module instances |
+|---|---|---|---|---|
+| 8 | 33 s | 1.7 GB | 1.70 M | 2,225 |
+| 16 | 58 s | 2.7 GB | 2.81 M | 4,330 |
+| 32 | 107 s | 5.0 GB | 5.08 M | 8,794 |
+| 64 | 207 s | 9.3 GB | 9.73 M | 18,232 |
+
+**The properties work unchanged at other sizes.** We type-checked the decode properties against the size-16 netlist: all converted.
+
+**Memory.** At size 8, the preparation steps of one run (lowering and job generation) use about 11 GB, and the model checker 6 to 8 GB at Deepest and about 22 GB at Top. Expect more at larger sizes; we have not measured size 32 and 64. Choose `JOBS` so that the runs fit in RAM. Start with `JOBS=1` for size 64.
+
+**Time limit.** `LIMIT` is meant for the model checker. The tool only has one deadline for the whole command, which also covers lowering. So `run_all.sh` runs Deepest first, measures the preparation time, and gives the Top run `LIMIT` plus that preparation time. When you read the results, a Top run counts as a timeout if `engine_s` is at or above `LIMIT`, or if `status` is not a verdict and `capped` is true.
+
+**Each run repeats lowering.** One `veval check` call does lowering again, even for the same size. At size 8 this is about 6 minutes per run. It is slow but simple. Do not try to share it between runs.
+
+**What happened at size 8 in the paper's experiment** is in the `note` column of `properties.csv`. Your size-8 numbers should be close to these (same order of magnitude; the machine is different):
+
+- 6 `read_orientation` properties: Deepest proved in about 45 to 50 s, Top proved in about 460 to 490 s.
+- 6 decode properties with a counterexample: Deepest finds it in 15 to 40 s; Top reaches the one-hour limit.
+- 2 decode properties without a counterexample: Deepest passes bounded model checking (the tool reports `unknown`, because k-induction does not close); Top reaches the one-hour limit.
+
+The first group is the most important for the figure, because Top finishes at size 8 and we can watch it grow.
+
+## Pilot results on our machine
+
+See `PILOT.md` in this directory (one property at sizes 8 and 16, run with these same scripts).
