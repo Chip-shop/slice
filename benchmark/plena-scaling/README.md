@@ -120,6 +120,16 @@ Check settings (same as the paper): SymbiYosys, `smtbmc` engine, Boolector, k-in
 
 The first group is the most important for the figure, because Top finishes at size 8 and we can watch it grow.
 
+## Experiment 1b: the size sweep on all chip-level properties
+
+`properties.csv` has 14 properties; two of them were picked by hand from the 105 decode properties that have no counterexample. To avoid any selection, the paper should use **all 117 properties whose starting design is the whole chip**: the 6 `read_orientation` properties and the 111 decode properties. They are in `properties-chip-all.csv`.
+
+```bash
+SIZES="8 16 32 64" JOBS=<n> LIMIT=3600 PROPS=properties-chip-all.csv scripts/run_all.sh
+```
+
+Runs already finished for the 14 properties are skipped. This is 936 runs in total; the 111 decode Top runs take the full hour at every size, so plan for about 4 hours per size at 30 runs in parallel. Each check is single-threaded. At sizes 8 and 16 a Top check needs about 20 to 32 GB; measure one run at sizes 32 and 64 before choosing `JOBS` there. The machine is shared, so run with `nice` and leave cores for the other users.
+
 ## Experiment 2: the PDR engine on the decode properties
 
 Do this after experiment 1 (the size sweep above) is running or done. It uses the same scripts with two more variables.
