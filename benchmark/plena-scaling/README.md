@@ -41,6 +41,8 @@ Do not change the properties, the RTL or the tool's source. Setting up and fixin
 | `specs/` | The SVA properties: `plena_isa_chip_matrix.sv` and five `plena_isa_chip_decode_*.sv`. Each file is a wrapper module around the whole chip (`u_dut`). |
 | `properties.csv` | The 14 properties for the size sweep, with what they did at size 8. |
 | `properties-decode-all.csv` | All 111 decode properties, for experiment 2. |
+| `properties-chip-all.csv` | All 117 chip-level properties, for experiment 1b. |
+| `properties-large.csv` | Eight properties for sizes 128 and 256, for experiment 3. |
 | `scripts/` | The scripts described below. `scripts/env.sh` holds every path; change paths there or with environment variables. |
 
 ## What you must set up
@@ -129,6 +131,25 @@ SIZES="8 16 32 64" JOBS=<n> LIMIT=3600 PROPS=properties-chip-all.csv scripts/run
 ```
 
 Runs already finished for the 14 properties are skipped. This is 936 runs in total; the 111 decode Top runs take the full hour at every size, so plan for about 4 hours per size at 30 runs in parallel. Each check is single-threaded. At sizes 8 and 16 a Top check needs about 20 to 32 GB; measure one run at sizes 32 and 64 before choosing `JOBS` there. The machine is shared, so run with `nice` and leave cores for the other users.
+
+## Experiment 3: sizes 128 and 256
+
+Real deployments use arrays larger than 64. At size 64 one Top check already needs about 167 GiB. We want measured points beyond 64, to show what happens to Top at a realistic size while Deepest stays small. Any outcome is useful: Top finishing, Top timing out, or Top not fitting in memory.
+
+Use the eight properties in `properties-large.csv` (the six `read_orientation` properties and two decode properties). Do one size at a time, 128 first.
+
+For each size:
+
+1. **Netlist.** `scripts/gen_netlist.sh 128`. It may fail (the RTL has constraints between parameters; size 4 fails for this reason), or take long. Size 64 took 207 s and 9.3 GB on our machine. If it fails, record the error and stop for this size. Do not change other parameters to make it pass without asking.
+2. **One Deepest run first**, alone: `scripts/run_one.sh 128 plena_isa_chip_matrix m_mm__read_orientation deepest 20000`. This tells you how much memory and time the preparation (the analysis of the whole design) needs at this size. Read `lowering_peak_gb` and `lowering_s` from `results.csv`.
+3. **One Top run**, alone, with a memory limit so that it cannot take down the shared machine. Run it inside a scope, for example `systemd-run --user --scope -p MemoryMax=900G scripts/run_one.sh 128 plena_isa_chip_matrix m_mm__read_orientation top 20000`, and adjust `900G` to what is free. Record whether it finishes, times out, or is killed for memory, and the peak memory.
+4. Then the rest of the list, with `JOBS` chosen from the two measurements:
+   `SIZES="128" JOBS=<n> LIMIT=3600 PROPS=properties-large.csv scripts/run_all.sh`
+   and, for the decode properties, also `ENGINE=pdr`.
+
+Report for each size: netlist time and size; preparation time and memory; for every run the engine verdict, `engine_s` and `engine_peak_gb`; and every failure with its reason. A run that is killed for memory is a result, not an error: write down the limit and the size.
+
+Only go on to 256 if 128 produced a netlist and at least the Deepest runs worked.
 
 ## Experiment 2: the PDR engine on the decode properties
 

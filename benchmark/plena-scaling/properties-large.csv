@@ -1,0 +1,9 @@
+group,spec_top,label,note
+proof,plena_isa_chip_matrix,m_mm__read_orientation,size 8: Deepest proved ~12 s; Top proved ~500 s
+proof,plena_isa_chip_matrix,m_mv__read_orientation,size 8: Deepest proved; Top proved
+proof,plena_isa_chip_matrix,m_tmm__read_orientation,size 8: Deepest proved; Top proved
+proof,plena_isa_chip_matrix,m_tmv__read_orientation,size 8: Deepest proved; Top proved
+proof,plena_isa_chip_matrix,m_bmm__read_orientation,size 8: Deepest proved; Top proved
+proof,plena_isa_chip_matrix,m_btmm__read_orientation,size 8: Deepest proved; Top proved
+decode-ce,plena_isa_chip_decode_m,m_tmv__decode_destination,size 8: Deepest counterexample ~15 s; Top timeout
+decode-bmc,plena_isa_chip_decode_m,m_mm__decode_operands,size 8: Deepest proved by PDR in ~21 s; Top timeout with both engines
