@@ -43,6 +43,7 @@ Do not change the properties, the RTL or the tool's source. Setting up and fixin
 | `properties-decode-all.csv` | All 111 decode properties, for experiment 2. |
 | `properties-chip-all.csv` | All 117 chip-level properties, for experiment 1b. |
 | `properties-large.csv` | Eight properties for sizes 128 and 256, for experiment 3. |
+| `properties-headline.csv` | The single property of experiment 0. |
 | `scripts/` | The scripts described below. `scripts/env.sh` holds every path; change paths there or with environment variables. |
 
 ## What you must set up
@@ -122,6 +123,28 @@ Check settings (same as the paper): SymbiYosys, `smtbmc` engine, Boolector, k-in
 
 The first group is the most important for the figure, because Top finishes at size 8 and we can watch it grow.
 
+## Experiment 0: the headline run (do this first, before everything else)
+
+One property, six sizes, Top and Deepest. This becomes a figure on the first pages of the paper, so it has priority over all other experiments here.
+
+- Property: `plena_isa_chip_matrix.m_mm__read_orientation` (the only line of `properties-headline.csv`). Top proves it at sizes 8 and 16, so the figure can show how Top grows.
+- Sizes: 8, 16, 32, 64, 128, 256.
+- Engine: k-induction (`ENGINE=kind`, the default). Limit: one hour per check.
+- One run at a time for sizes 64 and above (`JOBS=1`).
+
+```bash
+SIZES="8 16 32 64 128 256" JOBS=1 LIMIT=3600 PROPS=properties-headline.csv scripts/run_all.sh
+python3 scripts/collect.py
+```
+
+For each size we need, for Top and for Deepest: the engine verdict, `engine_s` and `engine_peak_gb`. If a size cannot be done, we need to know exactly why: the netlist does not elaborate, the preparation runs out of memory, the check times out, or the check is stopped for memory. Each of these is a result for the figure. Follow the step-by-step procedure of experiment 3 for sizes 128 and 256 (netlist first, then one Deepest run, then one Top run).
+
+**Protect the shared machine.** One Top check needs about 167 GiB at size 64 and will need much more at 128 and 256. The tool starts each step as its own systemd user service (`veval-check-*.service`), so a memory limit put on the calling shell or on a `systemd-run --scope` around the script may not apply to it. Check this once with a small run before relying on it. If it does not apply, watch the free memory during the large runs and stop the service (`systemctl --user stop 'veval-check-*'`) when the available memory falls below a floor that you choose (for example 100 GB). Record the peak that the run had reached when you stopped it.
+
+If the one-hour limit stops Top at a size where memory was still fine, tell us; we may ask for one longer run at that size to see whether it finishes at all.
+
+Report after each size, do not wait for the end.
+
 ## Experiment 1b: the size sweep on all chip-level properties
 
 `properties.csv` has 14 properties; two of them were picked by hand from the 105 decode properties that have no counterexample. To avoid any selection, the paper should use **all 117 properties whose starting design is the whole chip**: the 6 `read_orientation` properties and the 111 decode properties. They are in `properties-chip-all.csv`.
@@ -142,7 +165,7 @@ For each size:
 
 1. **Netlist.** `scripts/gen_netlist.sh 128`. It may fail (the RTL has constraints between parameters; size 4 fails for this reason), or take long. Size 64 took 207 s and 9.3 GB on our machine. If it fails, record the error and stop for this size. Do not change other parameters to make it pass without asking.
 2. **One Deepest run first**, alone: `scripts/run_one.sh 128 plena_isa_chip_matrix m_mm__read_orientation deepest 20000`. This tells you how much memory and time the preparation (the analysis of the whole design) needs at this size. Read `lowering_peak_gb` and `lowering_s` from `results.csv`.
-3. **One Top run**, alone, with a memory limit so that it cannot take down the shared machine. Run it inside a scope, for example `systemd-run --user --scope -p MemoryMax=900G scripts/run_one.sh 128 plena_isa_chip_matrix m_mm__read_orientation top 20000`, and adjust `900G` to what is free. Record whether it finishes, times out, or is killed for memory, and the peak memory.
+3. **One Top run**, alone: `scripts/run_one.sh 128 plena_isa_chip_matrix m_mm__read_orientation top 20000`. Protect the shared machine as described in experiment 0 (a scope limit may not reach the tool's own services, so watch the free memory and stop the run if needed). Record whether it finishes, times out, or is stopped for memory, and the peak memory.
 4. Then the rest of the list, with `JOBS` chosen from the two measurements:
    `SIZES="128" JOBS=<n> LIMIT=3600 PROPS=properties-large.csv scripts/run_all.sh`
    and, for the decode properties, also `ENGINE=pdr`.
