@@ -4,16 +4,30 @@ This directory is a self-contained kit. It measures how the time of one formal c
 
 You (the agent that picks this up) need this directory, a build of the tool from this repository, and a few public tools listed below.
 
-## Current plan (updated 2026-11-10, late evening)
+## Current plan (updated 2026-11-10, night)
 
-Only two experiments are wanted now:
+**Only experiment 0 is wanted on this machine now.** Experiments 1, 1b, 2 (PDR) and 3 are on hold: do not start new runs for them. Keep any results that are already in `results.csv`. Their sections stay below for reference.
 
-1. **Experiment 0**: one property at sizes 8 to 256, Top and Deepest, **with no time limit**. This is for the Introduction. Highest priority. Keep watching the free memory of the shared machine.
-2. **Experiment 2**: the PDR engine on the 111 decode properties at size 8, one hour per check.
+Experiment 0, as it stands now:
 
-**Do not run experiments 1, 1b and 3 any more** (several properties at sizes 16 and above). At size 8 most whole-chip checks already reach the one-hour limit, so larger sizes would only add timeouts. If some of these runs are already finished, keep their results in `results.csv`; just do not start new ones. Their sections stay below for reference.
+- One property, `plena_isa_chip_matrix.m_mm__read_orientation`.
+- Sizes 8, 16, 32, 64, 128, 256 and 512 (`MLEN = VLEN`).
+- Two checks per size: **Top** (the property on the whole chip) and **Deepest** (the lowered property on one module).
+- **No time limit.** Give `run_one.sh` a very large timeout (its fifth argument, in seconds) instead of `LIMIT=3600`. Let each check run until it finishes or has to be stopped for memory. If you stop a run by hand, record when, in which phase it was (Yosys model preparation, or the solver and at which step), and the memory peak so far.
+- One large run at a time. Keep watching the free memory of the shared machine.
 
-For experiment 0, "no time limit" means: give `run_one.sh` a very large timeout (its fifth argument, in seconds) instead of using `LIMIT=3600`, and let each check run until it finishes or has to be stopped for memory.
+What we will plot for each size and each of Top and Deepest:
+
+- `engine_s`: the time of the check itself. It covers building the model for the model checker (Yosys) and solving.
+- `engine_peak_gb`: the peak memory of the check.
+
+**The lowering time is not part of the comparison.** `lowering_s` is the analysis of the whole design that the tool does once; in real use it is shared by all properties of the design. Keep recording it in `results.csv`, but do not add it to the Deepest time.
+
+At the large sizes the analysis of the whole design may itself take long or need a lot of memory. A Deepest check needs it once per size. If it does not finish at some size, record that as the result for Deepest at that size (time and memory reached, and the phase), exactly as for Top.
+
+**Size 512 needs a decision before it runs.** `rtl/src/definitions/configuration.svh` says `MATRIX_SRAM_DEPTH = 1024; // must be > 2x MLEN`. At `MLEN = 512` this does not hold. Do not change other parameters on your own. Try the netlist as it is; if it fails or the constraint matters, report it and wait for an answer.
+
+Report after each size.
 
 ## What we want
 
