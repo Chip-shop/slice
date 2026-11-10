@@ -4,7 +4,9 @@ usage: python3 scripts/collect.py        (run from the bundle root)"""
 import csv, glob, json, os, re
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-groups = {(r['spec_top'], r['label']): r['group'] for r in csv.DictReader(open(os.path.join(root, 'properties.csv')))}
+groups = {}
+for name in ('properties-decode-all.csv', 'properties.csv'):
+    groups.update({(r['spec_top'], r['label']): r['group'] for r in csv.DictReader(open(os.path.join(root, name)))})
 
 def stage_name(argv):
     a = [os.path.basename(argv[0])] + argv[1:3]
@@ -18,8 +20,10 @@ for run in sorted(glob.glob(os.path.join(root, 'work', 'size*', 'runs', '*'))):
     if not os.path.exists(os.path.join(run, 'DONE')):
         continue
     size = int(re.search(r'size(\d+)', run).group(1))
-    top, label, strategy = os.path.basename(run).rsplit('.', 2)
-    row = {'size': size, 'group': groups.get((top, label), ''), 'spec_top': top, 'label': label, 'strategy': strategy,
+    parts = os.path.basename(run).split('.')
+    top, label, strategy = parts[0], parts[1], parts[2]
+    engine = parts[3] if len(parts) > 3 else 'kind'
+    row = {'size': size, 'group': groups.get((top, label), ''), 'spec_top': top, 'label': label, 'strategy': strategy, 'engine': engine,
            'exit_code': open(os.path.join(run, 'exit_code')).read().strip(),
            'total_wall_s': open(os.path.join(run, 'total_wall_s')).read().strip()}
     cj = os.path.join(run, 'result', 'check.json')
@@ -35,6 +39,9 @@ for run in sorted(glob.glob(os.path.join(root, 'work', 'size*', 'runs', '*'))):
             if att:
                 row['instance'] = att[-1].get('instance', '')
                 row['attempts'] = len(att)
+                row['engine_verdict'] = att[-1].get('verdict') or ''
+                r = att[-1].get('reason')
+                row['engine_receipt'] = (r.get('text') if isinstance(r, dict) else str(r or ''))[:160]
     stages = {}
     for d in glob.glob(os.path.join(run, 'result', 'commands', '*')):
         try:
@@ -42,17 +49,18 @@ for run in sorted(glob.glob(os.path.join(root, 'work', 'size*', 'runs', '*'))):
         except Exception:
             continue
         s = stages.setdefault(stage_name(j['argv']), [0.0, 0])
-        s[0] += j.get('wall_s') or 0
-        s[1] = max(s[1], j.get('memory_peak_bytes') or 0)
+        s[0] += float(j.get('wall_s') or 0)
+        try: s[1] = max(s[1], int(j.get('memory_peak_bytes') or 0))
+        except (TypeError, ValueError): pass
     for name in ('source', 'lowering', 'jobs', 'engine'):
         w, m = stages.get(name, (0, 0))
         row[f'{name}_s'] = round(w, 1)
         row[f'{name}_peak_gb'] = round(m / 2**30, 2)
     rows.append(row)
 
-cols = ['size', 'group', 'spec_top', 'label', 'strategy', 'status', 'check_s', 'engine_s', 'engine_peak_gb',
+cols = ['size', 'group', 'spec_top', 'label', 'strategy', 'engine', 'status', 'engine_verdict', 'check_s', 'engine_s', 'engine_peak_gb',
         'lowering_s', 'lowering_peak_gb', 'source_s', 'source_peak_gb', 'jobs_s', 'jobs_peak_gb', 'active_s',
-        'total_wall_s', 'capped', 'reason', 'check_status', 'instance', 'attempts', 'exit_code']
+        'total_wall_s', 'capped', 'reason', 'check_status', 'instance', 'attempts', 'engine_receipt', 'exit_code']
 with open(os.path.join(root, 'results.csv'), 'w', newline='') as f:
     w = csv.DictWriter(f, fieldnames=cols, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
 print(f'{len(rows)} runs -> results.csv')
@@ -65,4 +73,4 @@ if sizes:
         w = csv.DictWriter(f, fieldnames=list(sizes[0].keys())); w.writeheader(); w.writerows(sizes)
     print(f'{len(sizes)} sizes -> sizes.csv')
 for r in rows:
-    print(r['size'], r['strategy'], r['label'], r.get('status'), 'check', r.get('check_s'), 's; lowering', r.get('lowering_s'), 's')
+    print(r['size'], r['strategy'], r['engine'], r['label'], 'status', r.get('status'), 'engine', r.get('engine_verdict'), r.get('check_s'), 's; lowering', r.get('lowering_s'), 's')

@@ -21,7 +21,7 @@ The paper's main experiment used size 8. In the RTL source, the comment next to 
 Two files, written by `scripts/collect.py` in this directory:
 
 - `results.csv`: one row per (size, property, strategy). Important columns:
-  - `status`: the verdict of the tool for the property.
+  - `engine_verdict`: the verdict of the model checker. `status`: the verdict the tool reports (see "Reading the results").
   - `engine_s`: time of the model checker alone. **This is the number for the figure.**
   - `engine_peak_gb`: peak memory of the model checker.
   - `lowering_s`, `lowering_peak_gb`: time and memory of lowering (also interesting: how lowering itself scales).
@@ -39,7 +39,8 @@ Do not change the properties, the RTL or the tool's source. Setting up and fixin
 | `rtl-template/rtl/` | PLENA RTL, upstream commit `0cb63778`, with our compatibility edits already applied. |
 | `rtl-template/read.ys.in` | The Yosys script that turns the RTL into one netlist. `@ROOT@` is replaced per size. |
 | `specs/` | The SVA properties: `plena_isa_chip_matrix.sv` and five `plena_isa_chip_decode_*.sv`. Each file is a wrapper module around the whole chip (`u_dut`). |
-| `properties.csv` | The 14 properties to run, with what they did at size 8. |
+| `properties.csv` | The 14 properties for the size sweep, with what they did at size 8. |
+| `properties-decode-all.csv` | All 111 decode properties, for experiment 2. |
 | `scripts/` | The scripts described below. `scripts/env.sh` holds every path; change paths there or with environment variables. |
 
 ## What you must set up
@@ -59,7 +60,7 @@ All commands are run from this directory.
 scripts/gen_netlist.sh 8
 scripts/run_one.sh 8 plena_isa_chip_decode_m m_tmv__decode_destination deepest
 python3 scripts/collect.py
-# expected: status "refuted-below", engine_s about 15
+# expected: status "refuted-below", engine_verdict "refuted", engine_s about 15
 
 # 1. the whole experiment
 SIZES="8 16 32 64" JOBS=2 LIMIT=3600 scripts/run_all.sh
@@ -73,7 +74,7 @@ python3 scripts/collect.py
 What the scripts do:
 
 - `scripts/gen_netlist.sh N`: copies the RTL, sets `MLEN = VLEN = N` in `rtl/src/definitions/configuration.svh`, and runs Yosys. Output: `work/sizeN/netlist/design.v`.
-- `scripts/run_one.sh N SPEC_TOP LABEL deepest|top [TIMEOUT]`: runs one property with one strategy through `veval check`. It writes a small `.sby` file and the result into `work/sizeN/runs/SPEC_TOP.LABEL.STRATEGY/`.
+- `scripts/run_one.sh N SPEC_TOP LABEL deepest|top [TIMEOUT]`: runs one property with one strategy through `veval check`. It writes a small `.sby` file and the result into `work/sizeN/runs/SPEC_TOP.LABEL.STRATEGY.ENGINE/`. `ENGINE=kind` (default) or `ENGINE=pdr`.
 - `scripts/run_all.sh`: for every size, generates the netlist, runs every property with `deepest`, then with `top`.
 - `scripts/collect.py`: reads all finished runs and writes `results.csv` and `sizes.csv`.
 
@@ -108,6 +109,31 @@ Check settings (same as the paper): SymbiYosys, `smtbmc` engine, Boolector, k-in
 
 The first group is the most important for the figure, because Top finishes at size 8 and we can watch it grow.
 
+## Experiment 2: the PDR engine on the decode properties
+
+Do this after experiment 1 (the size sweep above) is running or done. It uses the same scripts with two more variables.
+
+Why: with k-induction, 105 of the 111 decode properties only pass bounded model checking at the decoder; the proof does not close. In a pilot, one of them (`m_mm__decode_operands`) is **proved in 20 s** at the decoder with `abc pdr`. We want to know how many of the 111 are proved at the decoder with PDR, and whether the whole chip (Top) can do the same within one hour.
+
+```bash
+# all 111 decode properties, PDR, at size 8 (the paper's size)
+SIZES="8" JOBS=4 LIMIT=3600 ENGINE=pdr PROPS=properties-decode-all.csv scripts/run_all.sh
+python3 scripts/collect.py
+```
+
+If time allows, also run the 14 properties of `properties.csv` with `ENGINE=pdr` at all four sizes, so that the size figure can show both engines.
+
+`results.csv` has an `engine` column (`kind` or `pdr`), so both experiments go into the same file.
+
+## Reading the results: `status` and `engine_verdict`
+
+`results.csv` has two verdict columns.
+
+- `engine_verdict`: what the model checker returned (`proved`, `refuted`, ...). **Use this one, with `engine_s`, for the figures.**
+- `status`: what the tool reports for the source property after its own bookkeeping.
+
+They can differ. In our pilot, the size-16 Top run was `proved` by the model checker in 535 s, but `status` is `unknown`: the tool refused to accept the result because it could not match some constant port bindings (messages about `sigma_tie_N` in `result/check.json`). This did not happen at size 8. Report such cases as they are; do not try to fix them.
+
 ## Pilot results on our machine
 
-See `PILOT.md` in this directory (one property at sizes 8 and 16, run with these same scripts).
+See `PILOT.md` in this directory.
