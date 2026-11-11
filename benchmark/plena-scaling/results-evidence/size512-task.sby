@@ -1,0 +1,20 @@
+[options]
+mode prove
+depth 5
+
+[engines]
+smtbmc boolector
+
+[script]
+read_rtlil "/tmp/plena-direct-top-leiqi/size512/engine/observation-design.il"
+read_verilog -sv -formal -noautowire top.v
+plugin -i "/home/leiqi/Veval/build-gcc12/consflow_relations.so"
+hierarchy -check -top plena_spec
+consflow_proc
+prep -top plena_spec -flatten
+consflow_relations veval_relation-audit.json
+memory_map -rom-only -keepdc
+opt_clean
+
+[files]
+top.v

@@ -1,0 +1,25 @@
+25. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \plena_spec..
+Removed 14 unused cells and 85 unused wires.
+<suppressed ~15 debug messages>
+
+26. Executing HIERARCHY pass (managing design hierarchy).
+Attribute `top' found on module `plena_spec'. Setting top module to plena_spec.
+
+26.1. Analyzing design hierarchy..
+Top module:  \plena_spec
+
+26.2. Analyzing design hierarchy..
+Top module:  \plena_spec
+Removed 0 unused modules.
+Module plena_spec directly or indirectly contains formal properties -> setting "keep" attribute.
+
+27. Executing jny backend.
+
+28. Executing RTLIL backend.
+Output filename: ../model/design.il
+
+Warnings: 49719 unique messages, 120023 total
+End of script. Logfile hash: 43e96d76e9, CPU: user 15194.79s system 361.37s, MEM: 379439.23 MB peak
+Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)
+Time spent: 74% 3x check (11501 sec), 11% 1x flatten (1747 sec), ...

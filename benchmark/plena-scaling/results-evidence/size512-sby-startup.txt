@@ -1,0 +1,4 @@
+SBY 16:50:24 [prove_d5.work] Removing directory '/tmp/plena-direct-top-leiqi/size512/engine/prove_d5.work'.
+SBY 16:50:24 [prove_d5.work] Copy '/tmp/plena-direct-top-leiqi/size512/engine/top.v' to '/tmp/plena-direct-top-leiqi/size512/engine/prove_d5.work/src/top.v'.
+SBY 16:50:24 [prove_d5.work] engine_0: smtbmc boolector
+SBY 16:50:24 [prove_d5.work] base: starting process "cd prove_d5.work/src; yosys -ql ../model/design.log ../model/design.ys"
