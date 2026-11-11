@@ -136,8 +136,9 @@ int runTransport(const Invocation& invocation) {
     // Which instances have no body, computed once. Read from the symbol
     // table, not from trans(), so it is a sigma-side fact and `--blind' does
     // not withhold it.
-    auto blackboxes = veval::transport::blackboxInstances(
-        design.transitionSystem(), edges);
+    auto blackboxes = generation::timed("design.blackboxes", [&] {
+        return veval::transport::blackboxInstances(design.transitionSystem(), edges);
+    });
     std::vector<veval::transport::StoppedAbove> stoppedAbove;
     auto transports = generation::timed("transport.initial", [&] {
         return veval::transport::transportAll(set, edges, aliases, attribution, blackboxes,

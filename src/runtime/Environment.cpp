@@ -1,6 +1,7 @@
 #include "Environment.h"
 #include "Process.h"
 #include "qualify/Database.h"
+#include "profile/GenerationProfile.h"
 #include <iostream>
 #include <sstream>
 #include <regex>
@@ -16,6 +17,7 @@ J unavailable(const J &q,const std::string &why){return object({{"property",q["p
     {"environment_ports",list()},{"environment_reason",str(why)}});}
 }
 void annotateEnvironment(const fs::path &log,const J &jobs,const J &inputs,const J &includes,const J &defines,bool systemVerilog){
+    veval::profile::Phase total("environment.audit");
     const auto database=log/"consflow.sqlite";if(!fs::exists(database))return;
     // Reuse/strategy Jobs can select a subset of the same lowered targets or
     // add proved premises. Neither changes this structural dependency query.
@@ -46,7 +48,9 @@ void annotateEnvironment(const fs::path &log,const J &jobs,const J &inputs,const
     Database db(database);const auto roots=db.rows("SELECT instance,module FROM instances WHERE depth=(SELECT min(depth) FROM instances) ORDER BY instance");
     auto work=log/"environment";fs::create_directories(work);J rows=list();unsigned group=0;
     for(const auto &root:roots){
-        auto instance=text(root["instance"]);J queries=list();std::set<std::pair<std::string,std::string>> seen;
+        auto instance=text(root["instance"]);
+        veval::profile::Phase rootPhase("environment.root",instance);
+        J queries=list();std::set<std::pair<std::string,std::string>> seen;
         for(const auto &job:items(jobs)){
             auto t=job["target"];auto target=text(t["instance"]);
             if(target!=instance&&target.rfind(instance+".",0)!=0)continue;
@@ -71,7 +75,9 @@ void annotateEnvironment(const fs::path &log,const J &jobs,const J &inputs,const
             write(dir/"audit.ys",script);
             std::string oss=std::getenv("OSS_CAD_BIN")?std::getenv("OSS_CAD_BIN"):"";
             if(oss.empty()&&std::getenv("HOME"))oss=std::string(std::getenv("HOME"))+"/.local/oss-cad-suite/bin";
-            auto done=execute({program("yosys",oss),"-Q","-T","-s",(dir/"audit.ys").string()},dir/"yosys.log",fs::current_path());
+            auto done=veval::profile::timed("environment.yosys",[&]{
+                return execute({program("yosys",oss),"-Q","-T","-s",(dir/"audit.ys").string()},dir/"yosys.log",fs::current_path());
+            });
             if(done.exitCode!=0||!done.cleanupComplete)throw std::runtime_error("Yosys environment analysis failed; see "+(dir/"yosys.log").string());
             auto report=parse(read(dir/"report.json"));
             if(items(report["rows"]).size()!=items(queries).size())throw std::runtime_error("incomplete environment analysis");

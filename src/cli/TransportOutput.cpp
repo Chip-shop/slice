@@ -157,7 +157,7 @@ void writeTransportLogs(const Invocation& invocation, const TransportLogView& re
     if (!invocation.logDir.empty()) {
         generation::Phase logPhase("logs.export");
         std::filesystem::create_directories(invocation.logDir);
-        writeEffectiveConfig(invocation);
+        generation::timed("logs.config", [&] { writeEffectiveConfig(invocation); });
         if (invocation.symEval) {
             const auto recordsJson =
                 veval::symbolic::writeRecords(symEval.records);
@@ -214,9 +214,11 @@ void writeTransportLogs(const Invocation& invocation, const TransportLogView& re
         }
         auto path =
             std::filesystem::path(invocation.logDir) / "transport.json";
-        veval::util::writeAtomic(path.string(), [&](std::ostream& file) {
-            veval::transport::writeJson(transports, file, set.unsupported, authoredOverDriven,
-                                        stoppedAbove);
+        generation::timed("logs.transport-json", [&] {
+            veval::util::writeAtomic(path.string(), [&](std::ostream& file) {
+                veval::transport::writeJson(transports, file, set.unsupported, authoredOverDriven,
+                                            stoppedAbove);
+            });
         });
         std::cerr << "wrote log to " << path.string() << "\n";
 
@@ -226,9 +228,11 @@ void writeTransportLogs(const Invocation& invocation, const TransportLogView& re
         // whose buckets do not add up throws rather than being read.
         auto reachPath =
             std::filesystem::path(invocation.logDir) / "reach.json";
-        veval::util::writeAtomic(reachPath.string(), [&](std::ostream& reachFile) {
-            veval::transport::writeJson(
-                veval::transport::reachReport(transports), reachFile);
+        generation::timed("logs.reach-json", [&] {
+            veval::util::writeAtomic(reachPath.string(), [&](std::ostream& reachFile) {
+                veval::transport::writeJson(
+                    veval::transport::reachReport(transports), reachFile);
+            });
         });
         std::cerr << "wrote reach report to " << reachPath.string() << "\n";
 
@@ -241,10 +245,13 @@ void writeTransportLogs(const Invocation& invocation, const TransportLogView& re
         // read this rather than the ledger.
         auto graphPath =
             std::filesystem::path(invocation.logDir) / "graph.json";
-        const auto graph = veval::transport::designGraph(
-            edges, transports, invocation.environmentProfile);
-        veval::util::writeAtomic(graphPath.string(), [&](std::ostream& graphFile) {
-            veval::transport::writeGraphJson(graph, graphFile);
+        const auto graph = generation::timed("logs.graph-build", [&] {
+            return veval::transport::designGraph(edges, transports, invocation.environmentProfile);
+        });
+        generation::timed("logs.graph-json", [&] {
+            veval::util::writeAtomic(graphPath.string(), [&](std::ostream& graphFile) {
+                veval::transport::writeGraphJson(graph, graphFile);
+            });
         });
         std::cerr << "wrote design graph to " << graphPath.string() << "\n";
 
@@ -255,13 +262,17 @@ void writeTransportLogs(const Invocation& invocation, const TransportLogView& re
         // product's `proof:' lines pointing at a file that is not there.
         auto dischargePath =
             std::filesystem::path(invocation.logDir) / "discharge.json";
-        veval::util::writeAtomic(dischargePath.string(), [&](std::ostream& dischargeFile) {
-            veval::transport::writeJson(discharge, dischargeFile);
+        generation::timed("logs.discharge-json", [&] {
+            veval::util::writeAtomic(dischargePath.string(), [&](std::ostream& dischargeFile) {
+                veval::transport::writeJson(discharge, dischargeFile);
+            });
         });
         std::cerr << "wrote discharge report to " << dischargePath.string()
                   << "\n";
-        veval::qualify::writeDatabase(invocation.logDir, graph, transports,
-                                     discharge, edges, symEval.records, set);
+        generation::timed("logs.database", [&] {
+            veval::qualify::writeDatabase(invocation.logDir, graph, transports,
+                                         discharge, edges, symEval.records, set);
+        });
         std::cerr << "wrote indexed lowering database to "
                   << (std::filesystem::path(invocation.logDir) / "consflow.sqlite") << "\n";
     }

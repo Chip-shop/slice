@@ -2,6 +2,7 @@
 #include "Environment.h"
 #include "Contract.h"
 #include "qualify/Product.h"
+#include "profile/GenerationProfile.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -50,6 +51,8 @@ static J engine(const Arguments &a, J &defaults) {
                    {"ladder", ladder}, {"timeout_s", positive(a, "--timeout")}, {"memory_gb", memory}});
 }
 static int jobs(const Arguments &a) {
+    veval::profile::Sink profile(a.get("--generation-profile"));
+    veval::profile::Phase total("jobs");
     const fs::path source = absolute(a.required("--out")), out = absolute(a.required("--jobs"));
     if (a.all("--design").empty()) throw std::runtime_error("at least one --design is required");
     if (!a.positional.empty()) throw std::runtime_error("unexpected positional arguments");
@@ -97,6 +100,7 @@ static int jobs(const Arguments &a) {
     // No module received a Tier-1 sentence: an empty Job set, which the caller
     // reports source by source, rather than a failed run.
     Files files;
+    veval::profile::Phase construction("jobs.build");
     for (const auto &path : paths) {
         append(products, str(path.string()));
         Product p(path, files); J inputs = sharedInputs; append(inputs, ref("product", path));
@@ -132,6 +136,7 @@ static int jobs(const Arguments &a) {
             append(everything, job);
         }
     }
+    construction.stop();
     if (a.has("--log"))
         annotateEnvironment(absolute(a.get("--log")), everything, sharedInputs,
                             include, defines, !a.has("--verilog"));
@@ -140,6 +145,7 @@ static int jobs(const Arguments &a) {
     std::set<std::string> below;
     for (const auto &job : items(everything))
         if (text(job["target"]["instance"]) != root) below.insert(text(job["target"]["source_entry"]));
+    veval::profile::Phase exporting("jobs.export");
     J index = list();
     fs::create_directories(out);
     for (const auto &job : items(everything)) {
@@ -170,12 +176,13 @@ int main(int argc, char **argv) {
         installCancellationHandlers();
         Arguments a(argc, argv, {"--help", "--verilog", "--no-memory-limit"},
             {"--out","--log","--design","--harness","--include-file","--jobs","--engine","--solver","--method",
-             "--timeout","--memory","--ladder","--include","--define","--binary","--instance","--whole-design-policy","--whole-design"});
+             "--timeout","--memory","--ladder","--include","--define","--binary","--instance","--whole-design-policy","--whole-design","--generation-profile"});
         if (a.has("--help")) {
             std::cout << "consflow_jobs --out PRODUCTS --design FILE [--design FILE] --jobs DIR\n"
                          "  [--engine sby|ebmc] [--method METHOD] [--solver SOLVER]\n"
                          "  [--timeout SECONDS] [--memory GiB | --no-memory-limit]\n"
-                         "  [--ladder JSON] [--whole-design INSTANCE --whole-design-policy keep|drop-when-below]\n";
+                         "  [--ladder JSON] [--whole-design INSTANCE --whole-design-policy keep|drop-when-below]\n"
+                         "  [--generation-profile PATH]  separate Jobs/environment phase timings\n";
             return 0;
         }
         return jobs(a);
