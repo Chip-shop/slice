@@ -1,0 +1,96 @@
+Size 128
+[
+  {
+    "group": "matrix_hbm_controller_init/low_precision_element_master",
+    "first": "10:20:54",
+    "last": "10:23:34",
+    "cell_lines": 6154
+  },
+  {
+    "group": "matrix_hbm_controller_init/high_precision_element_master",
+    "first": "10:23:34",
+    "last": "10:26:09",
+    "cell_lines": 6154
+  },
+  {
+    "group": "vector_hbm_controller_init/low_precision_element_master",
+    "first": "10:26:11",
+    "last": "10:28:50",
+    "cell_lines": 6154
+  },
+  {
+    "group": "vector_hbm_controller_init/high_precision_element_master",
+    "first": "10:28:50",
+    "last": "10:31:34",
+    "cell_lines": 6154
+  },
+  {
+    "group": "matrix_hbm_controller_init/low_precision_element_master",
+    "first": "10:34:00",
+    "last": "10:35:44",
+    "cell_lines": 2435
+  },
+  {
+    "group": "matrix_hbm_controller_init/high_precision_element_master",
+    "first": "10:36:30",
+    "last": "10:38:25",
+    "cell_lines": 2435
+  },
+  {
+    "group": "vector_hbm_controller_init/low_precision_element_master",
+    "first": "10:39:14",
+    "last": "10:41:16",
+    "cell_lines": 2435
+  },
+  {
+    "group": "vector_hbm_controller_init/high_precision_element_master",
+    "first": "10:41:59",
+    "last": "10:43:35",
+    "cell_lines": 2435
+  }
+]
+Size 256
+[
+  {
+    "group": "matrix_hbm_controller_init/low_precision_element_master",
+    "first": "12:13:53",
+    "last": "12:36:50",
+    "cell_lines": 11274
+  },
+  {
+    "group": "matrix_hbm_controller_init/high_precision_element_master",
+    "first": "12:36:50",
+    "last": "12:59:27",
+    "cell_lines": 11274
+  },
+  {
+    "group": "vector_hbm_controller_init/low_precision_element_master",
+    "first": "12:59:31",
+    "last": "13:22:01",
+    "cell_lines": 11274
+  },
+  {
+    "group": "vector_hbm_controller_init/high_precision_element_master",
+    "first": "13:22:02",
+    "last": "13:43:56",
+    "cell_lines": 11274
+  }
+]
+256 HBM excerpt
+SBY 12:13:53 [prove_d5.work] base: Warning: found logic loop in module plena_spec:
+SBY 12:13:53 [prove_d5.work] base: cell $flatten\u_dut.\hbm_interface_init.\matrix_hbm_controller_init.\low_precision_element_master.$ternary$/tmp/plena-top-only-256-leiqi/netlist/design.v:38480405$1954109 ($mux) source: /tmp/plena-top-only-256-leiqi/netlist/design.v:38480405.18-38480405.39
+SBY 12:13:53 [prove_d5.work] base: A[0] --> Y[0]
+SBY 12:13:53 [prove_d5.work] base: wire \u_dut.hbm_interface_init.matrix_hbm_controller_init.low_precision_element_master._049_ [0] source: /tmp/plena-top-only-256-leiqi/netlist/design.v:38479964.17-38479964.22
+SBY 12:13:53 [prove_d5.work] base: Warning: found logic loop in module plena_spec:
+
+128 model-process peak RSS from Yosys footer
+  base design.log: MEM 194166.38 MB peak (about 189.616 GiB)
+  design_prep.log: MEM 1991.71 MB peak (about 1.945 GiB)
+  design_smt2.log: MEM 1161.47 MB peak (about 1.134 GiB)
+128 whole-case cgroup peak: 212864090112 bytes (198.245 GiB), includes cgroup file accounting.
+No per-pass RAM history was saved for the completed 128 run.
+128 base summary: 44% 3x check (1270 sec), 25% 1x flatten (723 sec).
+128 final SCC audit: Found 0 SCCs in module plena_spec; Found and expected 0 SCCs.
+128 final solver result: PASS by k-induction, depth 5, k=3.
+Per-module CPU time for FLATTEN was not recorded.
+Timestamp ranges above identify log activity, not a per-module CPU profiler.
