@@ -1531,7 +1531,9 @@ struct Carried {
 // with an empty fate, for attributeAll to finish. Splitting it that way is
 // what lets this function be blind: it can say "nothing here", which needs no
 // trans(), without being able to say why, which does.
-Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
+Carried carry(const automaton::Monitor& monitor,
+              const std::vector<symbol_exprt>& observations,
+              const InstanceEdge& edge,
               const std::map<irep_idt, irep_idt>& aliases,
               const EdgeIndex& index) {
     Carried carried;
@@ -1542,7 +1544,7 @@ Carried carry(const automaton::Monitor& monitor, const InstanceEdge& edge,
         return it == aliases.end() ? name : it->second;
     };
 
-    for (const auto& symbol : monitor.atomSymbols()) {
+    for (const auto& symbol : observations) {
         const auto& identifier = symbol.get_identifier();
         const auto aliasKey = canonical(identifier);
         // Preserve the actual binding when it exists. Collapsing two parent
@@ -2095,12 +2097,37 @@ bool roundTripsToTop(const automaton::Monitor& original,
     return sameMonitor(original, *back, complements);
 }
 
-static Transport transportDownPrepared(const automaton::Monitor& monitor,
+// A frontier monitor is immutable while it is tried at multiple boundaries.
+// Read its expression DAG and strip its abort guard at most once. Keep this
+// cache with that exact monitor, not with a property name: a later frontier
+// has already been renamed into another scope and needs a fresh read set.
+struct MonitorReadCache {
+    const automaton::Monitor& monitor;
+    std::vector<symbol_exprt> observations;
+    bool bodyComputed = false;
+    std::optional<automaton::Monitor> body;
+    std::vector<symbol_exprt> bodyObservations;
+
+    explicit MonitorReadCache(const automaton::Monitor& source)
+        : monitor(source), observations(source.atomSymbols()) {}
+
+    const automaton::Monitor* withoutAbort() {
+        if (!bodyComputed) {
+            body = automaton::withoutAbort(monitor);
+            if (body) bodyObservations = body->atomSymbols();
+            bodyComputed = true;
+        }
+        return body ? &*body : nullptr;
+    }
+};
+
+static Transport transportDownPrepared(MonitorReadCache& readCache,
                         const std::shared_ptr<const InstanceEdge>& ownedEdge,
                         const std::map<irep_idt, irep_idt>& aliases,
                         const Attribution& attribution,
                         const AliasClasses& classes, ReachCache* cache,
                         const PreparedEdge& prepared) {
+    const auto& monitor = readCache.monitor;
     const auto& edge = *ownedEdge;
     Transport transport;
     transport.property = monitor.property;
@@ -2126,16 +2153,17 @@ static Transport transportDownPrepared(const automaton::Monitor& monitor,
 
     const auto index = indexEdge(monitor, prepared);
 
-    auto carried = carry(monitor, edge, aliases, index);
+    auto carried = carry(monitor, readCache.observations, edge, aliases, index);
     attributeAll(carried, edge, aliases, index, attribution, classIndex,
                  reachCache);
 
     const bool missingAbort = std::any_of(carried.fates.begin(), carried.fates.end(),
         [](const SignalFate& fate) { return !fate.reached && fate.role == RoleFact::AbortAtom; });
     if (missingAbort) {
-        if (const auto body = automaton::withoutAbort(monitor)) {
+        if (const auto* body = readCache.withoutAbort()) {
             const auto bodyIndex = indexEdge(*body, prepared);
-            auto bodyCarried = carry(*body, edge, aliases, bodyIndex);
+            auto bodyCarried = carry(*body, readCache.bodyObservations,
+                                     edge, aliases, bodyIndex);
             attributeAll(bodyCarried, edge, aliases, bodyIndex, attribution, classIndex, reachCache);
             // Recheck every body observation, including a reset signal also
             // used by the body. Dropping the guard does not excuse any other
@@ -2247,7 +2275,8 @@ Transport transportDown(const automaton::Monitor& monitor,
     // Standalone callers always prepare the exact current arguments. Nothing
     // is cached by instance name or shared across independent calls/designs.
     const auto prepared = prepareEdge(edge, aliases, blackboxes);
-    return transportDownPrepared(monitor, std::make_shared<const InstanceEdge>(edge), aliases, attribution,
+    MonitorReadCache readCache(monitor);
+    return transportDownPrepared(readCache, std::make_shared<const InstanceEdge>(edge), aliases, attribution,
                                  classes, cache, prepared);
 }
 
@@ -2777,6 +2806,7 @@ std::vector<Transport> transportAll(
             profile::count("transport.frontier-pops");
             auto here = std::move(frontier.back());
             frontier.pop_back();
+            MonitorReadCache readCache(here.monitor);
 
             for (const auto& edge : edges) {
                 // Only edges below where we are. At the top that is all of
@@ -2799,7 +2829,7 @@ std::vector<Transport> transportAll(
                     prepared[position].emplace(
                         prepareEdge(edge, aliases, blackboxes, complements));
                 auto transport =
-                    transportDownPrepared(here.monitor, sharedEdges[position], aliases, attribution,
+                    transportDownPrepared(readCache, sharedEdges[position], aliases, attribution,
                                           classes, &reachCache, *prepared[position]);
 
                 // How deep in the HIERARCHY, not how many search steps: with
