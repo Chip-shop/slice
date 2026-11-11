@@ -307,6 +307,10 @@ struct Inverse {
     std::map<irep_idt, BindingKind> partial;
     // parent signal -> the port it feeds through parent-side computation
     std::map<irep_idt, std::string> computed;
+    // Sorted union of the three binding maps consulted by attribution.
+    // Built once per edge, so a small target need not scan a whole-design
+    // sequential-reach set for every observation of every property.
+    std::vector<irep_idt> sequentialKeys;
     // parent signal -> which side-conditions its refused Partial bindings
     // violate. Populated only for bindings asSlice turned down.
     std::map<irep_idt, std::vector<ReasonCode>> partialShapes;
@@ -1085,20 +1089,33 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
     // order would be a number nobody could reproduce by reading the RTL.
     irep_idt landed;
     std::size_t landedStages = 0;
-    for (const auto& arrival : reach.byClass) {
-        // Keyed by alias class throughout: sigma is keyed by the class
-        // representative, and a register's output reaches a port under
-        // whatever name the instantiation used. Comparing raw names finds
-        // nothing, and finding nothing looks exactly like "there is no
-        // sequential path".
-        if (!inverse.whole.count(arrival.first) &&
-            !inverse.slices.count(arrival.first) &&
-            !inverse.computed.count(arrival.first))
-            continue;
+    auto consider = [&](const auto& arrival) {
         auto stages = reach.stages.at(arrival.second);
         if (landed.empty() || stages < landedStages) {
             landed = arrival.second;
             landedStages = stages;
+        }
+    };
+    // Both sides use the same irep_idt ordering. Visiting the smaller side
+    // preserves the old first-in-map tie break as well as the minimum stage
+    // count; the chosen route and clock-domain witness must not change.
+    if (inverse.sequentialKeys.size() < reach.byClass.size()) {
+        for (const auto& key : inverse.sequentialKeys) {
+            const auto arrival = reach.byClass.find(key);
+            if (arrival != reach.byClass.end()) consider(*arrival);
+        }
+    } else {
+        for (const auto& arrival : reach.byClass) {
+            // Keyed by alias class throughout: sigma is keyed by the class
+            // representative, and a register's output reaches a port under
+            // whatever name the instantiation used. Comparing raw names finds
+            // nothing, and finding nothing looks exactly like "there is no
+            // sequential path".
+            if (!inverse.whole.count(arrival.first) &&
+                !inverse.slices.count(arrival.first) &&
+                !inverse.computed.count(arrival.first))
+                continue;
+            consider(arrival);
         }
     }
 
@@ -1330,6 +1347,14 @@ Inverse invert(const InstanceEdge& edge,
         inverse.computed.erase(entry.first);
         inverse.constants.erase(entry.first);
     }
+
+    for (const auto& entry : inverse.whole) inverse.sequentialKeys.push_back(entry.first);
+    for (const auto& entry : inverse.slices) inverse.sequentialKeys.push_back(entry.first);
+    for (const auto& entry : inverse.computed) inverse.sequentialKeys.push_back(entry.first);
+    std::sort(inverse.sequentialKeys.begin(), inverse.sequentialKeys.end());
+    inverse.sequentialKeys.erase(
+        std::unique(inverse.sequentialKeys.begin(), inverse.sequentialKeys.end()),
+        inverse.sequentialKeys.end());
 
     return inverse;
 }

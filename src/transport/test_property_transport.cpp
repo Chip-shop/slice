@@ -1689,6 +1689,76 @@ endmodule
     }
 }
 
+// Controlled attribution maps exercise the lookup, not a hardware proof.
+// A small target and a small reach set must choose the same earliest-stage
+// witness, including the existing map-order tie break and clock domain.
+void testSequentialIntersectionWitness() {
+    using namespace veval::transport;
+    const symbol_exprt source{"top.seq_source", bool_typet{}};
+    const symbol_exprt a{"top.seq_a", bool_typet{}};
+    const symbol_exprt b{"top.seq_b", bool_typet{}};
+    const auto tie = std::min(a.get_identifier(), b.get_identifier());
+    auto one = [&](bool manyPorts, bool tied, bool computed) {
+        veval::automaton::Monitor monitor;
+        monitor.property = "top.p_seq_intersection";
+        monitor.init = true_exprt{};
+        monitor.trans = true_exprt{};
+        monitor.errorSignal = source;
+        monitor.livenessSignal = false_exprt{};
+        InstanceEdge edge;
+        edge.instance = "top.child";
+        edge.module = "leaf";
+        edge.bindings.emplace_back(symbol_exprt{"top.child.a", bool_typet{}}, a,
+                                   false, BindingKind::Whole);
+        edge.bindings.emplace_back(symbol_exprt{"top.child.b", bool_typet{}},
+                                   computed ? exprt{not_exprt{b}} : exprt{b}, false,
+                                   computed ? BindingKind::Computed : BindingKind::Whole);
+        SequentialReach reach;
+        for (const auto& signal : {a, b}) {
+            const auto key = signal.get_identifier();
+            reach.byClass[key] = key;
+            reach.stages[key] = key == b.get_identifier() && !tied ? 1 : 2;
+            reach.route[key] = {source.get_identifier(), key};
+            reach.lastRegister[key] = key == a.get_identifier()
+                ? irep_idt{"top.domain_a.q"} : irep_idt{"top.domain_b.q"};
+        }
+        for (unsigned i = 0; i != 24; ++i) {
+            const symbol_exprt noise{"top.seq_noise_" + std::to_string(i), bool_typet{}};
+            if (manyPorts) {
+                edge.bindings.emplace_back(
+                    symbol_exprt{"top.child.noise_" + std::to_string(i), bool_typet{}},
+                    noise, false, BindingKind::Whole);
+            } else {
+                // This faster path reaches no target port and cannot win.
+                reach.byClass[noise.get_identifier()] = noise.get_identifier();
+                reach.stages[noise.get_identifier()] = 1;
+            }
+        }
+        ReachCache cache{{source.get_identifier(), reach}};
+        Attribution attribution;
+        attribution.clocks = {{"top.child", "clk"}, {"top.domain_a", "clk"},
+                              {"top.domain_b", "other_clk"}};
+        return transportDown(monitor, edge, {}, attribution, {}, &cache);
+    };
+    for (bool tied : {false, true}) for (bool computed : {false, true}) {
+        const auto smallTarget = one(false, tied, computed);
+        const auto smallReach = one(true, tied, computed);
+        const auto chosen = tied ? tie : b.get_identifier();
+        check(smallTarget.result == TransportResult::Blocked &&
+                  smallTarget.fates.size() == 1 && smallReach.fates.size() == 1,
+              "sequential attribution remains a refusal, not a lowering certificate");
+        if (smallTarget.fates.size() != 1 || smallReach.fates.size() != 1) continue;
+        const auto& x = smallTarget.fates.front();
+        const auto& y = smallReach.fates.front();
+        check(x.witness == y.witness && x.reasons() == y.reasons(),
+              "either intersection direction preserves the full witness and reasons");
+        check(x.witness.find("via top.seq_source -> " + id2string(chosen)) != std::string::npos,
+              "intersection preserves minimum stages and map-order ties");
+        check(x.fall == (chosen == a.get_identifier() ? FallFact::Registered : FallFact::CrossClock),
+              "intersection preserves the selected witness clock domain");
+    }
+}
+
 int main() {
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
@@ -1727,6 +1797,7 @@ int main() {
     testRoundTripUndoesEveryEdge();
     testComplementCarries();
     testMissingAbortStrengthensOnlyAssertions();
+    testSequentialIntersectionWitness();
 
     std::cout << (failures == 0 ? "PASS" : "FAIL") << " -- " << failures
               << " failure(s)\n";
