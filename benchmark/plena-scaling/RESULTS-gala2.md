@@ -22,7 +22,7 @@
 | 128 | 直接 baseline 全程 | 3762.4 | 198.245 |
 | 256 | 直接 baseline 全程 | 17329.9 | 384.571 |
 
-128、256 的回执均为 `proved-by-induction`，depth=5、k=3。128 实际求解从 10:45:17 到 10:48:06 UTC，约 169 秒。256 实际求解从 15:33:32 到 15:36:55 UTC，约 203 秒。其余时间主要在模型准备。512 当前正在生成网表，完整结果待补。
+128、256 的回执均为 `proved-by-induction`，depth=5、k=3。128 实际求解从 10:45:17 到 10:48:06 UTC，约 169 秒。256 实际求解从 15:33:32 到 15:36:55 UTC，约 203 秒。其余时间主要在模型准备。512 网表生成成功。随后 baseline 在 Yosys FLATTEN 阶段被内核 OOM killer 终止，系统服务结果为 `oom-kill`，用时 8038.3 秒、已观测峰值 801.378 GiB，求解器尚未启动。该峰值不能解释成机器的固定容量上限。95% 监控没有记录触发，原始 systemd 日志已保存在 evidence 中。
 
 原流程的 16、32、64 baseline 求解器报 `proved`，但最终 `status=unknown`。这是 Veval 的常量绑定匹配 bug，原始字段保留，未修工具。64 的 lowering 额外用了 4197.8 秒、峰值 156.83 GiB，未加到表中后端时间。
 
@@ -43,3 +43,20 @@ Yosys 的 CHECK 确实报告过 HBM 通路的 `found logic loop`。128 base 的�
 当前大规模 baseline 串行运行，无时间上限，整机 RAM 使用率达到 95% 时停止当前任务，磁盘剩余不足 10 GiB 时也停止。此次完整的 128、256 没触发这些停止条件。
 
 新版 `6c6fbfa` lowering bundle 在独立目录构建，用户要求按 8、16、32、64、128、256 逐个生成。该工作尚无完成数据，并且合并 wrapper 使用全部假设的并集，后续数据会记录其 bundle/context 身份。
+
+
+## 新版 bundle 和 local proof（18:21 UTC 更新）
+
+工具为今天的 `6c6fbfa`，在独立工作目录编译。每种规模合并 123 条 assertion 和 9 条 assumption，一次生成 bundle。完成的各 bundle 均有 234 个 check template，合并输入上下文身份保存在各自 manifest。
+
+| 规模 | bundle 全流程时间（秒） | bundle 峰值（GiB） | local proof 后端时间（秒） | local proof 峰值（GiB） |
+| --- | ---: | ---: | ---: | ---: |
+| 8 | 191.2 | 11.729 | 7.5 | 4.7 |
+| 16 | 313.2 | 20.879 | 12.1 | 8.2 |
+| 32 | 626.5 | 39.538 | 21.0 | 14.8 |
+| 64 | 1336.9 | 69.147 | 39.8 | 28.5 |
+| 128 | 4137.9 | 174.546 | 88.1 | 56.9 |
+
+local proof 均选择同一性质 `m_mm__read_orientation` 的最深落点 `plena_scaling_spec.u_dut.data_flow_init`，在各自规模的 bundle 输入上运行 kind，全部 `proved`，depth=5、k=3。记录的是 local engine answer。预算为每条 31536000 秒，单条 cgroup 内存上限等于整机物理内存的 95%，另有整机 95% 使用率监控。保留了工作目录，没有重复 lowering。
+
+`bundle-results-gala2/` 保存生成成本、带 bundle_key/result_scope 的本地证明 CSV、manifest 和原始证明回执。256 lowering 仍在运行，本地证明在等待该 bundle。

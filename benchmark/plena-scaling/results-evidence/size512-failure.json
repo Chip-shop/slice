@@ -1,0 +1,19 @@
+{
+  "size": 512,
+  "stage": "top",
+  "status": "failed",
+  "memory_peak_bytes": 860473298944,
+  "started_utc": "2026-11-11T15:58:35.900115+00:00",
+  "unit": "plena-direct-512-top.service",
+  "log": "/home/leiqi/plena-experiment/direct-top/512-top.log",
+  "host_ram_pct": 40.75,
+  "disk_free_bytes": 448542900224,
+  "elapsed_s": 8038.3,
+  "memory_current_bytes": 401411305472,
+  "exit_code": 1,
+  "finished_utc": "2026-11-11T18:12:34.163986+00:00",
+  "resource_result": "oom-kill",
+  "failure_stage": "Yosys base model generation: FLATTEN",
+  "solver_started": false,
+  "sby_detail": "Kernel OOM killer terminated the run during Yosys FLATTEN before solver startup; systemd Result=oom-kill."
+}

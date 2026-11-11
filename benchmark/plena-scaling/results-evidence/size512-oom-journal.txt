@@ -1,0 +1,11 @@
+Nov 11 18:12:13 gala2 systemd[276497]: plena-direct-512-top.service: A process of this unit has been killed by the OOM killer.
+Nov 11 18:12:13 gala2 systemd[276497]: plena-direct-512-top.service: Killing process 3422204 (consflow_sby) with signal SIGKILL.
+Nov 11 18:12:13 gala2 systemd[276497]: plena-direct-512-top.service: Killing process 3651466 (ld-linux-x86-64) with signal SIGKILL.
+Nov 11 18:12:13 gala2 systemd[276497]: plena-direct-512-top.service: Killing process 3651476 (ld-linux-x86-64) with signal SIGKILL.
+Nov 11 18:12:13 gala2 systemd[276497]: plena-direct-512-top.service: Main process exited, code=killed, status=9/KILL
+Nov 11 18:12:23 gala2 systemd[276497]: plena-direct-512-top.service: State 'final-sigterm' timed out. Killing.
+Nov 11 18:12:23 gala2 systemd[276497]: plena-direct-512-top.service: Killing process 3651476 (ld-linux-x86-64) with signal SIGKILL.
+Nov 11 18:12:33 gala2 systemd[276497]: plena-direct-512-top.service: Processes still around after final SIGKILL. Entering failed mode.
+Nov 11 18:12:33 gala2 systemd[276497]: plena-direct-512-top.service: Failed with result 'oom-kill'.
+Nov 11 18:12:33 gala2 systemd[276497]: plena-direct-512-top.service: Unit process 3651476 (ld-linux-x86-64) remains running after unit stopped.
+Nov 11 18:12:33 gala2 systemd[276497]: plena-direct-512-top.service: Consumed 2h 13min 59.391s CPU time, 801.3G memory peak, 0B memory swap peak.
