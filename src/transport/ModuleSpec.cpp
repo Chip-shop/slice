@@ -1789,7 +1789,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                 writeAggregateBreakdown(notes, byClass, notListed);
                 stats.tier2Aggregated += aggregated;
                 stats.tier2Counted += notListed;
-            });
+            }, util::AtomicOutputSync::Deferred);
             writtenNotes.insert(notesName);
             stats.notes++;
         }
@@ -2303,7 +2303,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             wrapper);
         util::writeAtomic(path.string(), [&](std::ostream& file) {
             file << text.substr(0, headerEnd) << block << text.substr(headerEnd);
-        });
+        }, util::AtomicOutputSync::Deferred);
         if (!block.empty()) stats.prerequisite++;
         writtenSpecs.insert(wrapper + ".sv");
         stats.specFiles.push_back(path.string());
@@ -2345,6 +2345,11 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
     };
     sweep(options.outDir, "_spec.sv", writtenSpecs);
     sweep(tier2Dir, "_notes.md", writtenNotes);
+
+    std::vector<std::string> outputDirectories{options.outDir};
+    if (std::filesystem::is_directory(tier2Dir))
+        outputDirectories.push_back(tier2Dir.string());
+    util::syncAtomicOutputDirectories(outputDirectories);
 
     return stats;
 }

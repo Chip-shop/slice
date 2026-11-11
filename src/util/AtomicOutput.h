@@ -6,12 +6,14 @@
 #include <functional>
 #include <fcntl.h>
 #include <ostream>
+#include <set>
 #include <streambuf>
 #include <stdexcept>
 #include <string>
 #include <system_error>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 namespace veval::util {
 namespace atomic_output_detail {
@@ -87,6 +89,8 @@ public:
     bool published() const noexcept { return published_; }
 };
 
+enum class AtomicOutputSync { PerFile, Deferred };
+
 // Publish one complete file, then make its directory entry durable. Final
 // targets must be absent or regular files. Symlinks and special files are
 // rejected rather than silently replacing them; parent symlinks
@@ -98,7 +102,8 @@ public:
 // extended attributes or setuid/setgid/sticky bits; the new inode belongs to
 // the writing process under the destination directory's usual group policy.
 inline void writeAtomic(const std::string& path,
-                        const std::function<void(std::ostream&)>& writer) {
+                        const std::function<void(std::ostream&)>& writer,
+                        AtomicOutputSync durability = AtomicOutputSync::PerFile) {
     using namespace atomic_output_detail;
     const mode_t creationMode = atomicOutputCreationMode();
     bool published = false;
@@ -149,8 +154,10 @@ inline void writeAtomic(const std::string& path,
     }
     if (!output) fail("write output", buffer.error() ? buffer.error() : EIO);
     int synced;
-    do { synced = ::fsync(temporary.fd); } while (synced < 0 && errno == EINTR);
-    if (synced < 0) fail("flush output", errno);
+    if (durability == AtomicOutputSync::PerFile) {
+        do { synced = ::fsync(temporary.fd); } while (synced < 0 && errno == EINTR);
+        if (synced < 0) fail("flush output", errno);
+    }
     const int descriptor = temporary.fd;
     temporary.fd = -1;
     if (::close(descriptor) < 0) fail("close output", errno);
@@ -158,11 +165,42 @@ inline void writeAtomic(const std::string& path,
     if (::rename(temporary.path.c_str(), path.c_str()) < 0) fail("publish output", errno);
     temporary.created = false;
     published = true;
-    do { synced = ::fsync(directory.fd); } while (synced < 0 && errno == EINTR);
-    if (synced < 0) fail("flush output directory", errno);
+    if (durability == AtomicOutputSync::PerFile) {
+        do { synced = ::fsync(directory.fd); } while (synced < 0 && errno == EINTR);
+        if (synced < 0) fail("flush output directory", errno);
+    }
     const int directoryDescriptor = directory.fd;
     directory.fd = -1;
     if (::close(directoryDescriptor) < 0) fail("close output directory", errno);
+}
+
+// Finish a batch of Deferred publications and stale-file removals. A directory
+// fsync alone would not flush file contents. syncfs covers both data and names
+// once per filesystem (the product and Tier2 directories normally share one).
+// This is not a multi-file transaction: failure or interruption before this
+// call leaves complete, atomically published files with unconfirmed durability.
+inline void syncAtomicOutputDirectories(const std::vector<std::string>& paths) {
+    std::set<dev_t> syncedDevices;
+    for (const auto& path : paths) {
+        struct Directory {
+            int fd;
+            ~Directory() { if (fd >= 0) ::close(fd); }
+        } directory{::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
+        auto fail = [&](const char* operation) {
+            throw AtomicOutputError(errno, operation, path, true);
+        };
+        if (directory.fd < 0) fail("open batch output directory");
+        struct stat status{};
+        if (::fstat(directory.fd, &status) < 0) fail("inspect batch output filesystem");
+        if (syncedDevices.insert(status.st_dev).second) {
+            int result;
+            do { result = ::syncfs(directory.fd); } while (result < 0 && errno == EINTR);
+            if (result < 0) fail("flush batch output filesystem");
+        }
+        const int descriptor = directory.fd;
+        directory.fd = -1;
+        if (::close(descriptor) < 0) fail("close batch output directory");
+    }
 }
 
 } // namespace veval::util
