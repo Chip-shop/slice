@@ -11,6 +11,8 @@ void usage() {
            "Commands:\n"
            "  check FILE.sby [TASK]  verify a task, publish source results and resume\n"
            "                   (separate options: veval check --help)\n"
+           "  lower FILE.sby [TASK] --out DIR  generate reusable checks, without solving\n"
+           "                   (run selected checks with consflow_check --help)\n"
            "  sigma            print the connection map of the top module\n"
            "  freex            rewrite a netlist's synthesis don't-cares into\n"
            "                   free values, one undriven wire each -- the\n"

@@ -95,12 +95,13 @@ CREATE TABLE environment_dependencies(entry TEXT,instance TEXT,status TEXT,missi
 CREATE TABLE source_properties(entry TEXT PRIMARY KEY,kind TEXT NOT NULL,status TEXT NOT NULL,reason TEXT);
 )SQL";
 
-Database::Database(fs::path p, bool create) : path(fs::absolute(p)) {
+Database::Database(fs::path p, bool create, bool readOnly) : path(fs::absolute(p)) {
+    if (create && readOnly) throw std::runtime_error("cannot create a read-only database");
     if (create && fs::exists(path))
         throw std::runtime_error("database already exists: " + path.string());
     if (create && !path.parent_path().empty())
         fs::create_directories(path.parent_path());
-    auto flags = SQLITE_OPEN_READWRITE | (create ? SQLITE_OPEN_CREATE : 0);
+    auto flags = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | (create ? SQLITE_OPEN_CREATE : 0);
     if (sqlite3_open_v2(path.c_str(), &db, flags, nullptr) != SQLITE_OK) {
         std::string error = db ? sqlite3_errmsg(db) : "open failed";
         if (db)
@@ -111,8 +112,10 @@ Database::Database(fs::path p, bool create) : path(fs::absolute(p)) {
     try {
         sqlite3_busy_timeout(db, 5000);
         exec("PRAGMA foreign_keys=ON");
-        exec("PRAGMA journal_mode=WAL");
-        exec("PRAGMA synchronous=NORMAL");
+        if (!readOnly) {
+            exec("PRAGMA journal_mode=WAL");
+            exec("PRAGMA synchronous=NORMAL");
+        }
         if (create) {
             char *message = nullptr;
             const std::string initialization =
@@ -126,10 +129,10 @@ Database::Database(fs::path p, bool create) : path(fs::absolute(p)) {
             }
         } else if (meta("schema") != "consflow-db/1")
             throw std::runtime_error("unsupported ConsFlow database schema");
-        exec(
+        if (!readOnly) { exec(
             "CREATE INDEX IF NOT EXISTS clock_by_port ON source_bindings(port) WHERE kind='whole'");
         exec("CREATE INDEX IF NOT EXISTS clock_by_parent ON source_bindings(parent_expr) WHERE "
-             "kind='whole'");
+             "kind='whole'"); }
     } catch (...) {
         for (auto &p : statements)
             sqlite3_finalize(p.second);

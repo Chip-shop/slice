@@ -14,7 +14,7 @@ class Database {
 
   public:
     fs::path path;
-    explicit Database(fs::path path, bool create = false);
+    explicit Database(fs::path path, bool create = false, bool readOnly = false);
     ~Database();
     Database(const Database &) = delete;
     Database &operator=(const Database &) = delete;

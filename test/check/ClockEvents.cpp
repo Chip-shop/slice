@@ -131,7 +131,9 @@ int main(int argc, char **argv) {
               text(source(report, "reset_contract_power_on")["status"]) == "assume-only", "selection lost or widened");
         run({binary.string(), "check", "clock_events.sby", "events", "--property", "p_missing",
              "--out", (out / "check-missing").string()}, "check-missing", 2);
-        bool diagnosed = false;
+        // Selection is now validated by the driver before consulting the
+        // lowering cache, so its diagnostic is also in the source report.
+        bool diagnosed = text(jsonFile(out / "check-missing/check.json")["reason"]).find("names no source assertion") != std::string::npos;
         for (const auto &file : filesUnder(out / "check-missing"))
             if (file.filename() == "stderr.log") diagnosed = diagnosed || readText(file).find("names no source assertion") != std::string::npos;
         check(diagnosed && !fs::exists(out / "check-missing/jobs"), "unknown assertion selection not diagnosed before Jobs");

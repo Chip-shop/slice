@@ -26,6 +26,7 @@ static int run(int argc, char **argv) {
         std::cout << "veval check DESIGN.sby [TASK] [--out DIR] [--resume]\n"
                      "  --wall-cap S         cumulative active limit, tightened by SBY timeout\n"
                      "  --whole-design PATH  assert the inferred single root matches PATH\n"
+                     "  --lowering DIR       reuse a veval lower bundle (default: shared sibling cache)\n"
                      "  --strategy auto|deepest|all-depth|top  which landings to check (default: auto)\n"
                      "  --placement single-path|split  module landing policy (default: single-path)\n"
                      "  --reuse off|on|compare  reuse proved child guarantees (default: on; off for\n"
@@ -42,7 +43,7 @@ static int run(int argc, char **argv) {
     require(source.extension() == ".sby", "veval check expects a .sby file");
     Process process; process.root = fs::path(VEVAL_CHECK_ROOT);
     // Unset strategy/placement/reuse fall back to the task, then to defaults.
-    std::string selected, whole, placement, reuse, strategy;
+    std::string selected, whole, placement, reuse, strategy, lowering;
     std::vector<std::string> chosen;
     double wall = 0; bool resume = false, inprocess = false;
     for (int i = 3; i < argc; ++i) {
@@ -53,6 +54,7 @@ static int run(int argc, char **argv) {
         else if (arg == "--inprocess-prove") inprocess = true;
         else if (arg == "--wall-cap") wall = positive(next());
         else if (arg == "--whole-design") whole = next();
+        else if (arg == "--lowering") lowering = fs::absolute(next()).lexically_normal().string();
         else if (arg == "--reuse") { reuse = next(); require(reuse == "off" || reuse == "on" || reuse == "compare", "invalid reuse mode"); }
         else if (arg == "--placement") { placement = next(); require(placement == "single-path" || placement == "split", "invalid placement"); }
         else if (arg == "--property") {
@@ -106,6 +108,7 @@ static int run(int argc, char **argv) {
         {"environment", environment},
         {"reuse", str(reuse)}, {"strategy", str(strategy)}, {"properties", stringArray(chosen)},
         {"whole_design", str(whole)}, {"placement", str(placement)}, {"inprocess_prove", boolean(inprocess)},
+        {"lowering",str(lowering)},
         {"wall_cap_s", num(wall)}});
     Journal journal(process, configuration, resume, started, startedWall);
     process.timeOrigin = monotonic() - journal.elapsed();

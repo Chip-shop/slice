@@ -2,6 +2,7 @@
 #include "cli/Commands.h"
 #include "cli/Invocation.h"
 #include "check/Check.h"
+#include "check/Lowering.h"
 #include "util/AtomicOutput.h"
 #include "util/ChildProcess.h"
 #include <cstring>
@@ -23,6 +24,7 @@ int main(int argc, char** argv) {
         if (!veval::util::ensureWaitableChildren(childError))
             throw std::runtime_error(childError);
         if (std::strcmp(argv[1], "check") == 0) return veval::check::main(argc, argv);
+        if (std::strcmp(argv[1], "lower") == 0) return veval::check::lowerMain(argc, argv);
         if (std::strcmp(argv[1], "__check-source") == 0) return veval::check::prepareSources(argc, argv);
         if (std::strcmp(argv[1], "__check-reuse-frontend") == 0) return veval::check::reuseFrontend(argc, argv);
         if (std::strcmp(argv[1], "__check-exec") == 0) return veval::check::executeOwned(argc, argv);

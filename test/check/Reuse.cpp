@@ -127,9 +127,16 @@ unsigned reuseChecks(const fs::path &root, const fs::path &binary, const fs::pat
     // the new record additionally binds typed/context audit evidence.
     const auto oracle = out / "reuse-oracle";
     const auto prepared = jsonFile(on / "task/prepared/prepared.json");
+    // The production cache keeps SQLite, not duplicate legacy JSON logs.
+    // Generate those only for this independent historical Python oracle.
+    std::vector<std::string> legacy{binary.string(),"transport"};
+    for(const auto &source:strings(prepared["sources"]))legacy.push_back(source);
+    legacy.insert(legacy.end(),{"--top","discharge_unit","--placement","split",
+        "--out",(oracle/"legacy-products").string(),"--log",(oracle/"legacy-log").string()});
+    run(legacy,"reuse-oracle-legacy-export");
     save(oracle / "manifest.json", object({{"schema", str("consflow-lift-manifest/1")}, {"run_id", str("s1b-positive-oracle")},
         {"inputs", object({{"sources", prepared["sources"]}, {"design", prepared["design"]}, {"out", str((on / "transport/products").string())},
-            {"log", str((on / "transport/log").string())}, {"top", str("discharge_unit")}})},
+            {"log", str((oracle / "legacy-log").string())}, {"top", str("discharge_unit")}})},
         {"arms", list({object({{"arm_id", str("reuse-control")}, {"role", str("reuse-control")}, {"measurement_scope", str("ready-products")}}),
                         object({{"arm_id", str("reuse-treatment")}, {"role", str("reuse-treatment")}, {"measurement_scope", str("ready-products")}})})},
         {"engine", object({{"name", str("sby")}, {"method", str("smtbmc")}, {"solver", str("z3")},

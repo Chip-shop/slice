@@ -265,13 +265,16 @@ add_test(NAME cli_invocation COMMAND cli_invocation_check
 set_tests_properties(cli_invocation PROPERTIES TIMEOUT 30)
 add_subdirectory(src/fast_refute)
 add_library(veval_check_driver STATIC
+    ${VEVAL_SRC}/check/Lowering.cpp
     src/check/Support.cpp src/check/Process.cpp src/check/Input.cpp
     src/check/Source.cpp src/check/Run.cpp src/check/Workflow.cpp src/check/Journal.cpp src/check/Report.cpp
     src/check/Guarantee.cpp src/check/Reuse.cpp src/check/ReuseReport.cpp)
-target_link_libraries(veval_check_driver PUBLIC veval_qualification veval_transport fast_refute_tasks)
+target_link_libraries(veval_check_driver PUBLIC veval_qualification veval_transport fast_refute_tasks veval_runtime)
 target_compile_definitions(veval_check_driver PRIVATE VEVAL_CHECK_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(veval_check_driver PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(veval PRIVATE veval_check_driver)
+add_executable(consflow_check ${VEVAL_SRC}/runtime/CheckBundle.cpp)
+target_link_libraries(consflow_check PRIVATE veval_check_driver veval_runtime)
 add_dependencies(veval consflow_qualify consflow_replay)
 add_executable(test_veval_check test/check/Check.cpp test/check/Reuse.cpp)
 target_link_libraries(test_veval_check PRIVATE veval_check_driver veval_transport)
@@ -323,6 +326,10 @@ veval_add_python_test(jobs_store ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/jobs_sto
     $<TARGET_FILE:veval> $<TARGET_FILE:consflow_jobs> ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment/jobs-store-tests)
 set_tests_properties(jobs_store PROPERTIES TIMEOUT 180)
+veval_add_python_test(lowering_bundle ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/bundle_check.py
+    $<TARGET_FILE:veval> $<TARGET_FILE:consflow_check> ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment/bundle-tests)
+set_tests_properties(lowering_bundle PROPERTIES TIMEOUT 600)
 # The HWMCC route of evaluate.sh: cgroup Jobs in per-Job containers, and replay
 # from their measured Results. Skipped (77) without podman or a user systemd.
 veval_add_python_test(hwmcc_route ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/hwmcc_replay_check.py

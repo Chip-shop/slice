@@ -171,7 +171,7 @@ J Process::run(const std::string &stage, const std::vector<std::string> &argv, c
                        {"started_monotonic", num(started)}, {"timeout_s", taskLimited ? num(seconds) : J()},
                        {"task_deadline_monotonic", taskLimited ? num(deadline) : J()},
                        {"timeout_scope", str(taskLimited ? "task" : "none")},
-                       {"memory_max_bytes", J()}, {"status", str("starting")},
+                       {"memory_max_bytes", memoryBytes?num(memoryBytes):J()}, {"status", str("starting")},
                        {"cleanup_confirmed", boolean(false)}});
     save(directory / "command.json", record);
     std::string group;
@@ -186,6 +186,10 @@ J Process::run(const std::string &stage, const std::vector<std::string> &argv, c
             "--property=StandardOutput=append:" + (directory / "stdout.log").string(),
             "--property=StandardError=append:" + (directory / "stderr.log").string()};
         if (taskLimited) launch.push_back("--property=RuntimeMaxSec=" + std::to_string(seconds) + "s");
+        if(memoryBytes) {
+            launch.push_back("--property=MemoryMax="+std::to_string(memoryBytes));
+            launch.push_back("--property=MemorySwapMax=0");
+        }
         // Services are forked by the user manager, so shell ulimits would
         // otherwise be lost. Forward existing caller limits without inventing
         // a limit or relaxing one imposed by the caller.

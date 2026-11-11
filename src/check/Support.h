@@ -22,6 +22,7 @@ struct Process {
     fs::path root, out;
     double timeOrigin = monotonic();
     double deadline = std::numeric_limits<double>::infinity();
+    uint64_t memoryBytes = 0; // Optional per-command process-tree cap; zero inherits.
     // Every invocation owns a distinct cgroup and append-only receipt.
     J run(const std::string &stage, const std::vector<std::string> &argv,
           const fs::path &cwd = {});

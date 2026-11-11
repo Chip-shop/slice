@@ -2,6 +2,7 @@
 #include "common/Sha256.h"
 #include "Report.h"
 #include "Reuse.h"
+#include "Lowering.h"
 #include "fast_refute/TaskIO.h"
 #include "fast_refute/TaskProcess.h"
 #include <algorithm>
@@ -72,6 +73,22 @@ J toolInputs(Process &p, const fs::path &binary) {
     }
     for (const auto &file : files) append(result, fileIdentity(file, p.out / "integrity"));
     return result;
+}
+J selectJobs(J index,const std::vector<std::string> &requested,Database &db) {
+    if(!requested.empty()) {
+        J selected=list();
+        const std::set<std::string> wanted(requested.begin(),requested.end());
+        std::map<std::string,std::string> original;
+        for(const auto &r:db.rows("SELECT DISTINCT derived_entry,source_property FROM symeval_records WHERE derived_entry IS NOT NULL AND derived_entry!=''"))
+            original[text(r["derived_entry"])]=text(r["source_property"]);
+        for(const auto &row:items(index["jobs"])) {
+            auto entry=text(row["source_entry"]);if(original.count(entry))entry=original.at(entry);
+            const auto label=entry.substr(entry.rfind('.')+1);
+            if(wanted.count(label))append(selected,row);
+        }
+        put(index,"jobs",selected);
+    }
+    return index;
 }
 void checkSnapshot(Database &db, const fs::path &original) {
     db.exec("ATTACH DATABASE ? AS check_snapshot", {str(original.string())});
@@ -152,8 +169,26 @@ int workflow(Process &p, Journal &journal) {
             journal.finish("source", filesUnder(p.out / "task/prepared"));
         }
         inventory = jsonFile(p.out / "task/prepared/prepared.json");
+        const auto requested=strings(config["properties"]);
+        if(!requested.empty()) {
+            std::set<std::string> known;
+            for(const auto &property:items(inventory["properties"])) {
+                const auto entry=text(property["entry"]);
+                if(text(property["kind"])=="assert")known.insert(entry.substr(entry.rfind('.')+1));
+            }
+            for(const auto &label:requested)require(known.count(label),"--property "+label+" names no source assertion");
+        }
         if (!journal.done("transport")) {
             retainIncomplete(p.out / "transport", p.out);
+            if (!config["inprocess_prove"].is_true()) {
+                const auto key=loweringKey(input,inventory,effective);
+                const auto bundle=truth(config["lowering"])?fs::path(text(config["lowering"])):
+                    p.out.parent_path()/".veval-lowering"/key;
+                ensureLowering(p,input,inventory,effective,binary,bundle);
+                restoreLowering(bundle,p.out/"transport",inventory);
+                put(journal.value,"lowering_bundle",str(bundle.string()));
+                put(journal.value,"lowering_key",str(key));
+            } else {
             std::vector<std::string> command{binary.string(), "transport"};
             auto sources = strings(inventory["sources"]); command.insert(command.end(), sources.begin(), sources.end());
             // A selection narrows the assertions only: every source
@@ -167,6 +202,7 @@ int workflow(Process &p, Journal &journal) {
             if (config["inprocess_prove"].is_true()) command.insert(command.end(),
                 {"--prove", "--prove-timeout", "0", "--prove-memory", "0", "--scout-timeout", "0"});
             completed(p.run("transport", command));
+            }
             // The Job preparation step adds advisory environment metadata to
             // these two records. Seal products now, metadata when Jobs finish.
             auto immutable = filesUnder(p.out / "transport");
@@ -189,8 +225,18 @@ int workflow(Process &p, Journal &journal) {
                 "--whole-design", whole, "--whole-design-policy", "keep", "--binary", binary.string()};
             for (const auto &path : strings(inventory["design"])) command.insert(command.end(), {"--design", path});
             completed(p.run("jobs", command));
+            {
+                Database generated(log/"consflow.sqlite",false,true);
+                const auto all=jsonFile(jobs/"index.json");
+                const auto selected=selectJobs(all,strings(config["properties"]),generated);
+                std::set<std::string> retained;
+                for(const auto &row:items(selected["jobs"]))retained.insert(text(row["file"]));
+                for(const auto &row:items(all["jobs"]))if(!retained.count(text(row["file"])))fs::remove(jobs/text(row["file"]));
+                save(jobs/"index.json",selected);
+            }
             auto artifacts=filesUnder(jobs);
-            artifacts.push_back(log/"consflow.sqlite");artifacts.push_back(log/"transport.json");
+            artifacts.push_back(log/"consflow.sqlite");
+            if(fs::exists(log/"transport.json"))artifacts.push_back(log/"transport.json");
             for(const auto &name:{"environment","transport-environment.json","transport-environment.csv"}){
                 auto additions=filesUnder(log/name);artifacts.insert(artifacts.end(),additions.begin(),additions.end());
             }
