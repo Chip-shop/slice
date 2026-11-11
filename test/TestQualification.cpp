@@ -541,6 +541,21 @@ static void sourceCacheTests(const fs::path &fixture, const fs::path &work, cons
           "successful source cache");
     check(items(success.reads).size() == 2 && last(success.reads)["cache_hit"].is_true(),
           "one successful invocation");
+    const auto instance = text(product.head["instance"]);
+    const auto &bindings = success.get(job, product).edges.at(instance)["bindings"];
+    check(items(bindings).size() == 3 && text(first(bindings)["parent_expr"]).empty(),
+          "old sigma computed expression omitted by in-memory source reader");
+    Database database(work / "source-fallback.sqlite", true);
+    SourceReader stored(files, budget, work / "stored-read", self, 1, 1);
+    stored.database = &database;
+    check(stored.get(job, product).good, "sigma fallback populates database");
+    auto rows = database.rows("SELECT ordinal,kind,parent_expr FROM source_bindings ORDER BY ordinal");
+    check(rows.size() == 3 && text(rows[0]["parent_expr"]).empty() &&
+          text(rows[1]["parent_expr"]) == "cast(0, 𝔹)" &&
+          text(rows[2]["parent_expr"]) == "tpu_spec.clk",
+          "fallback omits only computed text, preserving ordinals, constants and clocks");
+    check(database.clocksEqual("tpu_spec.clk", instance + ".clk"),
+          "fallback clock relationship still usable");
     SourceReader failure(files, budget, work / "failed-read", "/bin/false", 1, 1);
     check(!failure.get(job, product).good && !failure.get(job, product).good,
           "failed source cache");
@@ -640,7 +655,12 @@ int main(int argc, char **argv) {
     if (argc > 1 && std::string(argv[1]) == "sigma") {
         if (getenv("QUALIFICATION_TEST_SLOW"))
             std::this_thread::sleep_for(std::chrono::seconds(10));
-        std::cout << "{\"edges\":[]}\n";
+        // Controlled legacy sigma output exercises the fallback without any
+        // solver: old producers still include text for computed bindings.
+        std::cout << R"JSON({"edges":[{"instance":"tpu_spec.u_dut.ub_inst","module":"unified_buffer$tpu.ub_inst","bindings":[
+          {"port":"tpu_spec.u_dut.ub_inst.internal","parent_expr":"large unused computed term","direction":"out","kind":"computed"},
+          {"port":"tpu_spec.u_dut.ub_inst.clear","parent_expr":"cast(0, 𝔹)","direction":"in","kind":"constant"},
+          {"port":"tpu_spec.u_dut.ub_inst.clk","parent_expr":"tpu_spec.clk","direction":"in","kind":"whole"}]}]})JSON" << '\n';
         return 0;
     }
     try {

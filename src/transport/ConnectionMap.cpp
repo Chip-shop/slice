@@ -739,7 +739,10 @@ void writeJson(const std::vector<InstanceEdge>& edges, std::ostream& out) {
                 << "\", \"direction\": \"" << (binding.isOutput ? "out" : "in")
                 << "\", \"kind\": \"" << toString(binding.kind)
                 << "\", \"parent_expr\": \""
-                << escape(asString(binding.parentExpr))
+                // Match the native database writer, including SourceReader's
+                // sigma fallback. Do not format a computed term just to drop it.
+                << (binding.kind == BindingKind::Computed ? std::string{} :
+                    escape(asString(binding.parentExpr)))
                 << "\", \"parent_symbols\": [";
             auto symbols = binding.parentSymbols();
             for (std::size_t s = 0; s < symbols.size(); s++) {

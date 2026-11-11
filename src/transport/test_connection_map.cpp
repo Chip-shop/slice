@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 #include <util/arith_tools.h>
@@ -147,6 +148,16 @@ void testBindingKinds() {
         const auto* binding = findBinding(edge, c.port);
         check(binding != nullptr && binding->kind == c.kind, c.what);
     }
+    std::ostringstream json;
+    veval::transport::writeJson(edges, json);
+    check(json.str().find("\"kind\": \"computed\", \"parent_expr\": \"\"") != std::string::npos,
+          "sigma retains computed row with empty expression text");
+    check(json.str().find("\"kind\": \"constant\", \"parent_expr\": \"\"") == std::string::npos,
+          "sigma still prints constant expressions");
+    check(json.str().find("\"kind\": \"partial\", \"parent_expr\": \"\"") == std::string::npos,
+          "sigma still prints partial expressions");
+    check(json.str().find("\"parent_symbols\": [\"parent.x\", \"parent.y\"]") != std::string::npos,
+          "computed binding retains its source symbols");
 }
 
 // The parent-side symbols of a binding are what a transport substitutes, so

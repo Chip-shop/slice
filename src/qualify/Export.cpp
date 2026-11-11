@@ -133,7 +133,10 @@ void writeDatabase(const fs::path &log, const transport::DesignGraph &graph,
                 J bindings = list();
                 for (auto &b : e.bindings) {
                     std::ostringstream expression;
-                    expression << format(b.parentExpr);
+                    // Computed terms remain in the typed connection map for
+                    // lowering; no qualification reader consumes their text.
+                    if (b.kind != transport::BindingKind::Computed)
+                        expression << format(b.parentExpr);
                     append(bindings,
                            object({{"port",
                                     str(frontend::displayName(id2string(b.port.get_identifier())))},

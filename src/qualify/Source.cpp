@@ -256,6 +256,11 @@ const SourceView &SourceReader::get(const J &job, const Product &product) {
                         throw std::runtime_error("invalid original source edge");
                     if (!instances.insert(instance).second)
                         throw std::runtime_error("ambiguous original source instance");
+                    // Older sigma producers may still emit computed text.
+                    // Neither the stored nor the in-memory reader uses it.
+                    for (auto &binding : edge.make_object()["bindings"].make_array())
+                        if (text(binding["kind"]) == "computed")
+                            put(binding, "parent_expr", str(""));
                     if (database)
                         database->binding(edge);
                     else
