@@ -3,10 +3,12 @@
 usage: python3 scripts/collect.py        (run from the bundle root)"""
 import csv, glob, json, os, re
 
-root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+kit = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+root = os.environ.get('PLENA_WORKSPACE', kit)
 groups = {}
 for name in ('properties-decode-all.csv', 'properties.csv'):
-    groups.update({(r['spec_top'], r['label']): r['group'] for r in csv.DictReader(open(os.path.join(root, name)))})
+    groups.update({(r['spec_top'], r['label']): r['group'] for r in csv.DictReader(open(os.path.join(kit, name)))})
+origins = {label: top for top, label in groups}
 
 def stage_name(argv):
     a = [os.path.basename(argv[0])] + argv[1:3]
@@ -58,9 +60,25 @@ for run in sorted(glob.glob(os.path.join(root, 'work', 'size*', 'runs', '*'))):
         row[f'{name}_peak_gb'] = round(m / 2**30, 2)
     rows.append(row)
 
+for table in sorted(glob.glob(os.path.join(root, 'work', 'size*', 'checks', '*', 'results.csv'))):
+    size = int(re.search(r'size(\d+)', table).group(1))
+    run = os.path.dirname(table)
+    for check in csv.DictReader(open(table)):
+        label = check['source_entry'].rsplit('.', 1)[-1]
+        top = origins.get(label, 'plena_scaling_spec')
+        strategy, engine = check['selection'], check['method']
+        rows.append(dict(size=size, group=groups.get((top, label), ''), spec_top=top,
+            label=label, strategy=strategy, engine=engine, status=check['status'],
+            engine_verdict=check['verdict'], check_s=check['wall_s'], engine_s=check['engine_s'],
+            engine_peak_gb=float(check['peak_bytes'])/2**30 if check['peak_bytes'] else '',
+            instance=check['instance'], attempts=1, reason=check['reason'],
+            raw_status=check['raw_status'], bundle_key=check['bundle_key'],
+            result_scope='local engine answer; source qualification not run', lowering_s=0))
+
 cols = ['size', 'group', 'spec_top', 'label', 'strategy', 'engine', 'status', 'engine_verdict', 'check_s', 'engine_s', 'engine_peak_gb',
         'lowering_s', 'lowering_peak_gb', 'source_s', 'source_peak_gb', 'jobs_s', 'jobs_peak_gb', 'active_s',
-        'total_wall_s', 'capped', 'reason', 'check_status', 'instance', 'attempts', 'engine_receipt', 'exit_code']
+        'total_wall_s', 'capped', 'reason', 'check_status', 'instance', 'attempts', 'engine_receipt', 'exit_code',
+        'raw_status', 'bundle_key', 'result_scope']
 with open(os.path.join(root, 'results.csv'), 'w', newline='') as f:
     w = csv.DictWriter(f, fieldnames=cols, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
 print(f'{len(rows)} runs -> results.csv')

@@ -5,7 +5,8 @@ REPO="$(cd "$KIT/../.." && pwd)"
 : "${OSS_CAD_SUITE:=$HOME/.local/oss-cad-suite}"       # OSS CAD Suite, release 2025-06-04
 : "${SLANG_PLUGIN:=$KIT/slang.so}"                     # yosys-slang plugin (see README)
 export KIT REPO VEVAL_BUILD OSS_CAD_SUITE SLANG_PLUGIN
-export PATH="$OSS_CAD_SUITE/bin:$PATH"                 # ltl2tgba (Spot) and cvc5 must also be on PATH
+export PATH="$OSS_CAD_SUITE/bin:$HOME/.local/bin:$PATH" # Spot ltl2tgba is needed only for lowering
 export CONSFLOW_ROOT="$REPO" CONSFLOW_BUILD_DIR="$VEVAL_BUILD"
 VEVAL="$VEVAL_BUILD/veval"
-BUNDLE="$KIT"
+BUNDLE=${PLENA_WORKSPACE:-$KIT}
+export BUNDLE

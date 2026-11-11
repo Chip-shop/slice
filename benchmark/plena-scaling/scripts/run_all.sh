@@ -1,40 +1,36 @@
 #!/usr/bin/env bash
-# Run the whole scaling experiment.
-# usage: scripts/run_all.sh                       (defaults below)
-#        SIZES="8 16 32 64" JOBS=2 LIMIT=3600 ENGINE=kind scripts/run_all.sh
-#   ENGINE kind (k-induction, the paper's setting) or pdr (abc pdr); see run_one.sh
-#   PROPS  property list (default properties.csv; properties-decode-all.csv for experiment 2)
-#   SIZES  values of MLEN = VLEN
-#   JOBS   runs in parallel. One run needs roughly the lowering memory in results.csv
-#          (about 11 GB at size 8); choose JOBS so that JOBS x that memory fits in RAM.
-#   LIMIT  solver time limit per check, in seconds (the paper uses 3600).
-# Finished runs are skipped, so the script can be restarted.
+# Second step only; prepare netlists + lower_once.sh for every size first.
+# SIZES="8 16 32 64" JOBS=2 LIMIT=3600 ENGINE=pdr scripts/run_all.sh
 set -Eeuo pipefail
 source "$(dirname "$0")/env.sh"
-SIZES=${SIZES:-"8 16 32 64"}; JOBS=${JOBS:-2}; LIMIT=${LIMIT:-3600}; export ENGINE=${ENGINE:-kind}
-PROPS=${PROPS:-properties.csv}   # which property list to run
-cd "$BUNDLE"
-props() { tail -n +2 "$PROPS" | cut -d, -f2,3 | tr ',' ' '; }
+SIZES=${SIZES:-"8 16 32 64"}; JOBS=${JOBS:-2}; LIMIT=${LIMIT:-3600}
+export ENGINE=${ENGINE:-kind} MEMORY_GIB=${MEMORY_GIB:-111.758708953857421875}
+PROPS=${PROPS:-properties.csv}
+[[ $JOBS =~ ^[1-9][0-9]*$ ]] || exit 2
+props_file=$PROPS
+[[ $props_file == /* ]] || props_file=$KIT/$props_file
+selected=()
+while IFS=, read -r group top label note; do
+  [[ $group == group ]] && continue
+  [[ $top =~ ^[A-Za-z0-9_]+$ && $label =~ ^[A-Za-z0-9_]+$ ]] || exit 2
+  grep -Eq "^[[:space:]]*$label: assert property" "$KIT/specs/$top.sv" || exit 2
+  selected+=(--property "$label")
+done < "$props_file"
+[[ ${#selected[@]} -gt 0 ]] || exit 2
+batch=$(basename "$props_file" .csv)
+failed=0
 for n in $SIZES; do
-  scripts/gen_netlist.sh "$n" || { echo "size $n skipped (netlist failed)"; continue; }
-  # Deepest first. Its whole-command timeout includes lowering, so give lowering room.
-  props | xargs -P "$JOBS" -L 1 bash -c 'scripts/run_one.sh '"$n"' "$0" "$1" deepest '"$((LIMIT * 3))"
-  python3 scripts/collect.py > /dev/null
-  # Top: the command timeout is LIMIT plus the preparation time measured in the Deepest run of the same property.
-  props | while read -r top label; do
-    prep=$(python3 - "$n" "$top" "$label" <<'PY'
-import csv, os, sys
-n, top, label = sys.argv[1:]
-p = 600.0
-for r in csv.DictReader(open('results.csv')):
-    if r['size'] == n and r['spec_top'] == top and r['label'] == label and r['strategy'] == 'deepest' and r['engine'] == os.environ.get('ENGINE', 'kind'):
-        try: p = float(r['total_wall_s']) - float(r['engine_s'] or 0)
-        except ValueError: pass
-print(int(p * 1.5 + 300))
-PY
-)
-    echo "$top $label $((LIMIT + prep))"
-  done | xargs -P "$JOBS" -L 1 bash -c 'scripts/run_one.sh '"$n"' "$0" "$1" top "$2"'
-  python3 scripts/collect.py | tail -n +1 | head -3
+  [[ -s $BUNDLE/work/size$n/lowered/manifest.json ]] || { echo "missing lowering for $n" >&2; failed=1; continue; }
+  for strategy in deepest top; do
+    # One database per batch; the native command continues independent Jobs
+    # after an engine failure and limits active scratch directories to JOBS.
+    out=$BUNDLE/work/size$n/checks/batch-$batch.$strategy.$ENGINE
+    mkdir -p "$out"
+    if "$VEVAL_BUILD/consflow_check" --bundle "$BUNDLE/work/size$n/lowered" --out "$out" \
+      "${selected[@]}" --select "$strategy" --method "$ENGINE" --timeout "$LIMIT" \
+      --memory "$MEMORY_GIB" --workers "$JOBS" > "$out/run.log" 2>&1; then rc=0; else rc=$?; failed=1; fi
+    printf '%s\n' "$rc" > "$out/exit_code"
+  done
 done
-python3 scripts/collect.py
+python3 "$KIT/scripts/collect.py"
+exit "$failed"
