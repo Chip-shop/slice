@@ -1,0 +1,77 @@
+#include "frontend/ElaboratedDesign.h"
+#include <ebmc/transition_system.h>
+#include <util/std_expr.h>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <unordered_set>
+
+namespace fs = std::filesystem;
+static void need(bool ok, const char *what) {
+    if (!ok) throw std::runtime_error(what);
+}
+static auto read(const fs::path &dir, const std::string &name, const std::string &body) {
+    const auto path = dir / (name + ".sv");
+    { std::ofstream out(path); out << body; need(bool(out), "write fixture"); }
+    veval::frontend::ElaborateOptions options;
+    options.files = {path.string()}; options.top = name; options.verbosity = 0;
+    return veval::frontend::ElaboratedDesign::elaborate(options);
+}
+struct Counts { std::size_t conditionals=0, nondet=0; };
+static Counts count(const exprt &root) {
+    Counts result;
+    std::unordered_set<const void *> seen;
+    std::vector<const exprt *> todo{&root};
+    while (!todo.empty()) {
+        const auto *e=todo.back(); todo.pop_back();
+        if (!seen.insert(&e->read()).second) continue;
+        result.conditionals += e->id()==ID_if;
+        result.nondet += e->id()==ID_nondet_symbol;
+        for (const auto &child:e->operands()) todo.push_back(&child);
+    }
+    return result;
+}
+int main(int argc,char **argv) {
+    need(argc==2,"test output directory required");
+    fs::path dir=argv[1]; fs::create_directories(dir);
+    auto self=read(dir,"self", "module self(output reg y); always @* y=y; endmodule\n");
+    need(count(self.transitionSystem().trans_expr).nondet==1,
+         "a genuine self-reference must still become nondeterministic");
+    std::ostringstream text; self.transitionSystem().output(text);
+    need(text.str().find("self.y == nondet(self.y)")!=std::string::npos,
+         "self-reference lost its identifier");
+    auto collision=read(dir,"collision",
+        "module collision(input [7:0] y_aux0,a, output reg [7:0] y);"
+        "always @* y=a+y_aux0; endmodule\n");
+    need(count(collision.transitionSystem().trans_expr).nondet==0,
+         "a preexisting auxiliary-looking name became nondeterministic");
+    bool foundInput=false,foundFresh=false;
+    for (const auto &entry:collision.transitionSystem().symbol_table.symbols) {
+        const auto &s=entry.second;
+        if (s.base_name=="y_aux0") foundInput |= s.is_input && !s.is_auxiliary;
+        if (s.is_auxiliary) foundFresh |= s.base_name!="y_aux0";
+    }
+    need(foundInput && foundFresh,"fresh name collided with an existing symbol");
+    for (unsigned width:{16u,64u}) {
+        std::ostringstream source;
+        source << "module updates(input clk,rst,en,input [" << width-1
+               << ":0] d,output [" << width-1 << ":0] q); reg [" << width-1
+               << ":0] mem[0:1]; always @(posedge clk) begin\n";
+        for (unsigned i=0;i<width;++i)
+            source << "if(rst) mem[0][" << i << ":" << i
+                   << "]<=1'b0; else if(en) mem[0][" << i << ":" << i
+                   << "]<=d[" << i << "];\n";
+        source << "end assign q=mem[0]; endmodule\n";
+        auto design=read(dir,"updates",source.str());
+        const auto counts=count(design.transitionSystem().trans_expr);
+        need(counts.conditionals>0,"fixture did not construct conditional updates");
+        need(counts.conditionals <= width*8,
+             "shared array-update prefixes expanded into quadratic conditional nodes");
+        need(counts.nondet==0,"clocked partial writes gained nondeterminism");
+        std::cout << width << " bit updates: " << counts.conditionals
+                  << " unique conditional nodes\n";
+    }
+    std::cout << "frontend sharing and self-reference checks passed\n";
+}

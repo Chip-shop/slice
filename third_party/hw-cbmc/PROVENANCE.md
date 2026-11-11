@@ -210,3 +210,19 @@ support for proving arbitrary local-variable properties. Assumptions with local
 variables remain unsupported. Tests and limitations are documented in
 `srcProof/Differential/LocalMonitor/README.md` at the repository root. No CBMC
 library source was modified by this patch.
+
+## Local patch 0038: retain shared prefixes of fresh auxiliary wires
+
+`0038-fresh-aux-wire-sharing.patch` skips the self-reference rewrite only for
+the names created by `replace_by_wire` in the current synthesis object. Their
+right-hand sides predate those fresh names and cannot contain a direct reference
+to them. Subsequent procedural assignments update source variables, not these
+saved auxiliary definitions. The previous mutable traversal detached shared
+array-update prefixes even when it found nothing to replace.
+
+User wires, including incomplete combinational assignments, retain the original
+self-reference-to-nondeterminism handling. This is a storage and traversal
+optimization; it does not simplify expressions or change initial-state,
+array-write, or assignment-priority semantics. The regression `frontend_sharing`
+covers genuine self-reference, collisions with auxiliary-looking user names,
+and shared conditional array updates. No CBMC library source is modified.
