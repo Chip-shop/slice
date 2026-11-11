@@ -154,9 +154,22 @@ std::string displayName(const std::string& text) {
 
     auto result = text;
     for (const auto& prefix : prefixes) {
-        for (auto pos = result.find(prefix); pos != std::string::npos;
-             pos = result.find(prefix, pos))
-            result.erase(pos, prefix.size());
+        // Keep the historical pass order. A removal can expose a different
+        // language prefix for the next pass, but must not rescan to its left.
+        // Copy rather than erase: four linear passes, including long terms.
+        // Bulk searches also avoid a compare at every byte of ordinary names.
+        auto match = result.find(prefix);
+        if (match == std::string::npos) continue;
+        std::string next;
+        next.reserve(result.size());
+        std::size_t pos = 0;
+        do {
+            next.append(result, pos, match - pos);
+            pos = match + prefix.size();
+            match = result.find(prefix, pos);
+        } while (match != std::string::npos);
+        next.append(result, pos, std::string::npos);
+        result.swap(next);
     }
     return result;
 }

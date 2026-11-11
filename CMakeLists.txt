@@ -370,6 +370,9 @@ add_test(NAME group_receipt COMMAND test_group_receipt)
 add_executable(test_atomic_output test/TestAtomicOutput.cpp)
 target_include_directories(test_atomic_output PRIVATE ${VEVAL_SRC})
 add_test(NAME atomic_output COMMAND test_atomic_output)
+add_executable(test_display_name test/TestDisplayName.cpp)
+target_link_libraries(test_display_name PRIVATE veval_frontend)
+add_test(NAME display_name COMMAND test_display_name)
 set_tests_properties(sby_process_lifecycle sby_process_supervision json_escape
     json_escape_roundtrip streaming_receipt isolate process_group process_session group_receipt atomic_output
     PROPERTIES TIMEOUT 20)
