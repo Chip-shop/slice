@@ -70,7 +70,7 @@ def main():
         out = os.path.join(work, "out")
         log = os.path.join(work, "log")
         done = subprocess.run(
-            [VEVAL, "transport", CORPUS, "--top", TOP, "--out", out,
+            [VEVAL, "transport", "--tier2-notes", CORPUS, "--top", TOP, "--out", out,
              "--log", log],
             capture_output=True, text=True, timeout=900, cwd=ROOT)
         if done.returncode != 0:

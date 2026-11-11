@@ -63,7 +63,7 @@ def run(design, top, outDir=None, logDir=None, asJson=False):
     """(stdout, stderr). Both matter: the per-instance report is on stdout and
     the product summary -- `N module spec(s) ... M notice(s)' -- is on
     stderr, and a check that reads only one of them misses half the tool."""
-    argv = [VEVAL, "transport", "--placement", "split", os.path.join(ROOT, design), "--top", top]
+    argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split", os.path.join(ROOT, design), "--top", top]
     if asJson:
         argv.append("--json")
     if outDir:

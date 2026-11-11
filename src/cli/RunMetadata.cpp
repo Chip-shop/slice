@@ -205,7 +205,9 @@ void writeUnifiedResultMetadata(
     veval::util::writeAtomic((root / "README.md").string(), [&](std::ostream& readme) {
         readme << "# " << bench << " result\n\n"
                << "- `products/` contains the Tier-1 module products.\n"
-               << "- `tier2/` contains the unchanged Tier-2 notes.\n"
+               << (invocation.tier2Notes
+                       ? "- `tier2/` contains the unchanged Tier-2 notes.\n"
+                       : "- Tier-2 explanation files are omitted; enable `--tier2-notes` to write them.\n")
                << "- `by-verdict/` contains one rendered file per landing.\n"
                << "- `manifest.json` records this run's inputs and budgets.\n\n"
                << "The machine-readable ledger is under `log/" << bench

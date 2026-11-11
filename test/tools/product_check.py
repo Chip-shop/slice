@@ -230,7 +230,7 @@ def sources(design):
 
 
 def run(design, top, outDir=None, logDir=None, extra=()):
-    argv = [VEVAL, "transport", "--placement", "split"] + sources(design) + ["--top", top]
+    argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split"] + sources(design) + ["--top", top]
     if outDir:
         argv += ["--out", outDir]
     if logDir:
@@ -1353,7 +1353,7 @@ def retirement():
         log = os.path.join(work, "log")
 
         def regenerate(outDir, extra=()):
-            argv = [VEVAL, "transport", "--placement", "split", source, "--top", TOP,
+            argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", TOP,
                     "--out", outDir, "--log", log] + list(extra)
             done = subprocess.run(argv, capture_output=True, text=True,
                                   timeout=1800)
@@ -1397,7 +1397,7 @@ def retirement():
         open(os.path.join(theirs, "boundary_spec.sv"), "w").write(
             "module boundary_spec;\nendmodule\n")
         done = subprocess.run(
-            [VEVAL, "transport", "--placement", "split", source, "--top", TOP, "--out", theirs],
+            [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", TOP, "--out", theirs],
             capture_output=True, text=True, timeout=1800)
         check(done.returncode != 0 and "refusing to write products" in
               done.stderr,
@@ -1413,7 +1413,7 @@ def retirement():
         # nothing else has business putting a file in it.
         def refuses(work, what):
             done = subprocess.run(
-                [VEVAL, "transport", "--placement", "split", source, "--top", TOP, "--out", work],
+                [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", TOP, "--out", work],
                 capture_output=True, text=True, timeout=1800)
             said = done.stderr.strip().splitlines()
             check(done.returncode != 0 and "refusing to write products" in
@@ -1639,7 +1639,7 @@ def environmentRetirement():
         log = os.path.join(work, "log")
 
         def regenerate(outDir, extra=()):
-            argv = [VEVAL, "transport", "--placement", "split", source, "--top", "reset_contract_unit",
+            argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", "reset_contract_unit",
                     "--out", outDir, "--log", log] + list(extra)
             done = subprocess.run(argv, capture_output=True, text=True,
                                   timeout=1800)
@@ -1918,7 +1918,7 @@ def reservedPrefix():
             # NOT `run()': that helper raises on a non-zero exit, and a
             # non-zero exit is the answer being checked.
             done = subprocess.run(
-                [VEVAL, "transport", "--placement", "split",
+                [VEVAL, "transport", "--tier2-notes", "--placement", "split",
                  os.path.join(ROOT, "test/tools", "reset_contract_unit.sv"),
                  "--top", top, "--out", out, "--log", log, "--prove"],
                 capture_output=True, text=True, timeout=1800)
@@ -2378,7 +2378,7 @@ def prerequisiteBlock():
                         os.path.join(moved, name))
         elsewhere = tempfile.mkdtemp(prefix="veval_prereq_out_")
         try:
-            argv = [VEVAL, "transport", "--placement", "split",
+            argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split",
                     os.path.join(moved, "package_ref_pkg.sv"),
                     os.path.join(moved, "package_ref_opcodes.sv"),
                     os.path.join(ROOT, "test/tools/package_ref_unit.sv"),

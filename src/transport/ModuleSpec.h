@@ -1,4 +1,6 @@
-// ModuleSpec: the tool's product, TWO files per module.
+// ModuleSpec: Tier-1 products and optional Tier-2 explanations per module.
+// Tier-2 files are off by default (2026-11-11); tier2Notes restores the
+// historical two-file layout below without changing any classification/count.
 //
 // Everything else `veval transport' prints is a log. THIS is what the tool is
 // for: a module that received obligations gets a `<module>_spec.sv' it can be
@@ -347,10 +349,11 @@ struct ModuleSpecOptions {
     std::map<std::string, std::string> samplingClocks;
     // Export selection only; the transport graph and source inventory stay whole.
     std::string instanceOnly;
-    // Where the product goes, created if absent: the `_spec.sv' files here,
-    // the `_notes.md' files in the `Tier2/' subdirectory this writer makes
-    // under it.
+    // Where the `_spec.sv' products go, created if absent.
     std::string outDir;
+    // Only the explanation files are optional. Classification, ledgers and
+    // all semantic Tier-2 counts are computed regardless of this flag.
+    bool tier2Notes = false;
     // The normal product keeps Tier-2 beside the Tier-1 files, under
     // `outDir/Tier2'. The unified result layout keeps it as a sibling
     // `tier2/' directory instead. Empty preserves the established layout.
@@ -413,9 +416,9 @@ struct ModuleSpecOptions {
     std::vector<std::string> includePaths;
 };
 
-// Write `<module>_spec.sv' and `Tier2/<module>_notes.md' for every module
-// that received anything. Returns what was written; failures to open a file
-// throw.
+// Write `<module>_spec.sv' and, if tier2Notes is enabled, Tier-2 explanation
+// files. Returns counts independently of whether explanations were written.
+// File publication/synchronization failures throw.
 ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                                  const std::map<irep_idt, irep_idt>& aliases,
                                  const namespacet& ns,

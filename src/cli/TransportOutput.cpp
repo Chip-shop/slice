@@ -26,6 +26,7 @@ transport::ModuleSpecOptions makeProductOptions(
     options.multiclock = invocation.multiclock;
     options.samplingClocks = set.samplingClocks;
     options.instanceOnly = invocation.productInstance;
+    options.tier2Notes = invocation.tier2Notes;
     options.boundarySpecPath = boundarySpecPath(invocation.options);
     std::size_t statedHere = 0;
     for (const auto& monitor : set.monitors)
@@ -49,8 +50,7 @@ std::vector<transport::FieldProductOmission> writeTransportProducts(
     const std::map<irep_idt, irep_idt>& aliases, const namespacet& ns,
     transport::ModuleSpecOptions productOptions, const transport::SymEvalSummary& symEval) {
     std::vector<transport::FieldProductOmission> fieldProductOmissions;
-    // The PRODUCT: two files per module that received anything -- the Tier-1
-    // specification and the Tier-2 notes beside it.
+    // Tier-1 specifications, with optional Tier-2 explanation files.
     if (!invocation.outPath.empty()) {
         generation::Phase productPhase("products.export");
         const auto resultRoot = std::filesystem::path(invocation.outPath);
@@ -81,7 +81,8 @@ std::vector<transport::FieldProductOmission> writeTransportProducts(
                   << " design constant(s), " << stats.tier2Partial
                   << " Tier-2 not whole, " << notCarried
                   << " Tier-2 not carried (" << stats.tier2Blocked
-                  << " written out, " << stats.tier2Aggregated
+                  << (invocation.tier2Notes ? " written out, " : " individually classified, ")
+                  << stats.tier2Aggregated
                   << " counted by class)\n";
         // AND THE THIRD NUMBER, whenever it differs. The class lines in the
         // notes files count a LARGER population than the headline: they also
@@ -90,7 +91,9 @@ std::vector<transport::FieldProductOmission> writeTransportProducts(
         // and gets more than the headline is right, and is owed the reason
         // here rather than left to work it out.
         if (stats.tier2Counted != stats.tier2Aggregated)
-            std::cerr << "the class lines in those notes files count "
+            std::cerr << (invocation.tier2Notes
+                              ? "the class lines in those notes files count "
+                              : "the Tier-2 class counts cover ")
                       << stats.tier2Counted << " in all -- "
                       << (stats.tier2Counted - stats.tier2Aggregated)
                       << " more pair(s) that nothing arrived at and no "

@@ -41,7 +41,7 @@ def run(argv,work,name):
     return done
 
 
-def generate(source,design,top,work,certificate_hops=8,placement=None):
+def generate(source,design,top,work,certificate_hops=8,placement=None,tier2_notes=False):
     work=Path(work).resolve();out=work/'out';log=work/'log';cert=work/'certificate.json'
     def modules(path):
         raw=re.sub(r"/\*.*?\*/|//[^\n]*", "", Path(path).read_text(), flags=re.S)
@@ -49,6 +49,7 @@ def generate(source,design,top,work,certificate_hops=8,placement=None):
     defined=modules(source)
     sources=[source]+[d for d in design if not modules(d).issubset(defined)]
     extra=[] if placement is None else ['--placement',placement]
+    if tier2_notes:extra.append('--tier2-notes')
     run([VEVAL,'transport',*sources,'--top',top,'--out',out,'--log',log,'--no-symeval','--certificate',cert,'--certificate-hops',str(certificate_hops),*extra],work,'transport')
     done=run([VEVAL,'sigma',*sources,'--top',top,'--json'],work,'sigma')
     sigma=json.loads(done.stdout);save(work/'sigma.json',sigma)

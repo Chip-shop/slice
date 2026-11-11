@@ -58,6 +58,8 @@ int main(int argc, char** argv) {
               "validated settings reach the transport policy");
 
         auto fresh = parse({"veval", "transport"});
+        check(!fresh.tier2Notes && parse({"veval", "transport", "--tier2-notes"}).tier2Notes,
+              "Tier-2 explanations are opt-in");
         check(!fresh.engineChosen && fresh.engine.empty() && !fresh.sequentialHops,
               "a subsequent parse cannot inherit earlier explicit options");
         const auto config = out / "settings.toml";
@@ -86,7 +88,7 @@ int main(int argc, char** argv) {
             invocation.configPath = config.string();
             cli::applyConfig(invocation);
         }, "--config belongs to");
-        for (const auto* flag : {"--validate-premises", "--symeval", "--result-layout"})
+        for (const auto* flag : {"--validate-premises", "--symeval", "--result-layout", "--tier2-notes"})
             refused([&] { cli::validateInvocation(parse({"veval", "prove", flag})); }, "belongs to");
         refused([] { cli::validateInvocation(parse({"veval", "prove", "--escalate", "sby"})); }, "belongs to");
         refused([] { cli::validateInvocation(parse({"veval", "prove", "--generation-profile", "timing.json"})); }, "belongs to");

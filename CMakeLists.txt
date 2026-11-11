@@ -316,6 +316,9 @@ endfunction()
 veval_add_python_test(root_sampling ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/root_sampling_check.py
     --build ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(root_sampling PROPERTIES TIMEOUT 120)
+veval_add_python_test(tier2_notes ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/tier2_notes_check.py
+    --build ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(tier2_notes PROPERTIES TIMEOUT 180)
 # The HWMCC route of evaluate.sh: cgroup Jobs in per-Job containers, and replay
 # from their measured Results. Skipped (77) without podman or a user systemd.
 veval_add_python_test(hwmcc_route ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/hwmcc_replay_check.py

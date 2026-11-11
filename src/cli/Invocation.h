@@ -40,6 +40,7 @@ struct Invocation {
     bool multiclock = false;
     std::string productInstance;
     bool unifiedResultLayout = false;
+    bool tier2Notes = false;
     bool symEval = false;
     std::string generationProfile;
     std::size_t symEvalConeCap = 2000;

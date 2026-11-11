@@ -58,7 +58,7 @@ def suite(work):
         source = ROOT/'test/tools'/ (top+'.sv'); unit = work/top
         # These are fixed-layout mechanism tests, including input-only facts;
         # the experiment's single-path placement policy is tested separately.
-        out, log, cert, sigma = dev.generate(str(source), [], top, unit, placement='split')
+        out, log, cert, sigma = dev.generate(str(source), [], top, unit, placement='split', tier2_notes=True)
         artifacts[top] = (source, unit, out, log, cert, sigma)
         rows = json.loads((unit/'correspondence.json').read_text())
         for row in rows:

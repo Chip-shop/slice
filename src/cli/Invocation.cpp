@@ -77,6 +77,8 @@ Invocation parseArgs(int argc, const char* const* argv) {
                 throw std::runtime_error("--clock needs a local port identifier");
         } else if (arg == "--multiclock") {
             invocation.multiclock = true;
+        } else if (arg == "--tier2-notes") {
+            invocation.tier2Notes = true;
         } else if (arg == "--product-instance") {
             invocation.productInstance = next();
             if (invocation.productInstance.empty())
@@ -343,6 +345,8 @@ void validateInvocation(const Invocation& invocation) {
         throw std::runtime_error("--assertion belongs to `transport'");
     if (invocation.multiclock && invocation.command != "transport")
         throw std::runtime_error("--multiclock belongs to `transport'");
+    if (invocation.tier2Notes && invocation.command != "transport")
+        throw std::runtime_error("--tier2-notes belongs to `transport'");
     if (!invocation.productInstance.empty() && invocation.command != "transport")
         throw std::runtime_error("--product-instance belongs to `transport'");
     if (invocation.symEval && invocation.command != "transport")

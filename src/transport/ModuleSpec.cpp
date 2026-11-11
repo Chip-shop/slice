@@ -1728,7 +1728,14 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         // The subdirectory is made on the first notes file rather than up
         // front, so a product of Tier-1 files alone stays a flat directory.
         // ------------------------------------------------------------------
-        if (tier2 != 0 || aggregated != 0) {
+        const bool hasTier2 = tier2 != 0 || aggregated != 0;
+        if (hasTier2) {
+            stats.tier2Partial += partial.size();
+            stats.tier2Blocked += blocked.size();
+            stats.tier2Aggregated += aggregated;
+            stats.tier2Counted += notListed;
+        }
+        if (options.tier2Notes && hasTier2) {
             std::filesystem::create_directories(tier2Dir);
             auto notesPath = tier2Dir / notesName;
             util::writeAtomic(notesPath.string(), [&](std::ostream& notes) {
@@ -1780,15 +1787,11 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
 
                 for (const auto* row : partial) {
                     writePartialNote(notes, options, *row);
-                    stats.tier2Partial++;
                 }
                 for (const auto* row : blocked) {
                     writeBlockedNote(notes, options, *row);
-                    stats.tier2Blocked++;
                 }
                 writeAggregateBreakdown(notes, byClass, notListed);
-                stats.tier2Aggregated += aggregated;
-                stats.tier2Counted += notListed;
             }, util::AtomicOutputSync::Deferred);
             writtenNotes.insert(notesName);
             stats.notes++;
@@ -1856,7 +1859,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         //
         // The notes file is named as `Tier2/<module>_notes.md', the path from
         // this file to it: it is no longer this file's neighbour.
-        const bool notesFile = tier2 != 0 || aggregated != 0;
+        const bool notesFile = options.tier2Notes && hasTier2;
         // WHERE THIS INSTANCE SITS, and how much of the boundary got here
         // (SPEC-broadcast D5). The counts are the four buckets `reach.json'
         // reports, restricted to this instance, so a reader comparing the
@@ -1892,7 +1895,9 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
         out << "//\n"
             << "// ledger: boundary states " << properties(stated) << "; "
             << arrive(carried.size()) << " here; the rest: "
-            << (notesFile ? "see " + notesRef : "none traced") << "\n"
+            << (notesFile ? "see " + notesRef
+                         : hasTier2 ? "Tier-2 details omitted; enable --tier2-notes"
+                                    : "none traced") << "\n"
             << "//\n"
             << "// Tier-1 entries: stated at the boundary and carried here\n"
                "// whole, round-trip checked. Proving one of them of this "
@@ -1903,7 +1908,9 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
                "// been asked.\n"
                "// Tier-2 entries are NOT in this file. Nothing is asserted or\n"
                "// assumed about them";
-        out << (tier2 != 0
+        out << (!options.tier2Notes && hasTier2
+                    ? "; details omitted (enable --tier2-notes).\n"
+                : tier2 != 0
                     ? "; each is one pointer line in " + notesRef + ".\n"
                 : notesFile
                     ? ", and this module has none written out: what did not\n"
