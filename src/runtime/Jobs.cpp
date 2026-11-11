@@ -1,11 +1,13 @@
 #include "Support.h"
 #include "Environment.h"
 #include "Contract.h"
+#include "qualify/Database.h"
 #include "qualify/Product.h"
 #include "profile/GenerationProfile.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <set>
 
 namespace veval::runtime {
@@ -53,7 +55,10 @@ static J engine(const Arguments &a, J &defaults) {
 static int jobs(const Arguments &a) {
     veval::profile::Sink profile(a.get("--generation-profile"));
     veval::profile::Phase total("jobs");
-    const fs::path source = absolute(a.required("--out")), out = absolute(a.required("--jobs"));
+    if (a.has("--jobs") && a.has("--store"))
+        throw std::runtime_error("choose --jobs DIR or --store DATABASE");
+    const fs::path source = absolute(a.required("--out"));
+    const fs::path out = absolute(a.has("--store") ? a.get("--store") : a.required("--jobs"));
     if (a.all("--design").empty()) throw std::runtime_error("at least one --design is required");
     if (!a.positional.empty()) throw std::runtime_error("unexpected positional arguments");
     J defaults = list(), engineConfig = engine(a, defaults), include = list(), defines = object();
@@ -147,7 +152,16 @@ static int jobs(const Arguments &a) {
         if (text(job["target"]["instance"]) != root) below.insert(text(job["target"]["source_entry"]));
     veval::profile::Phase exporting("jobs.export");
     J index = list();
-    fs::create_directories(out);
+    std::unique_ptr<Database> store;
+    if (a.has("--store")) {
+        fs::create_directories(out.parent_path());
+        store = std::make_unique<Database>(out, !fs::exists(out));
+        store->exec("CREATE TABLE IF NOT EXISTS check_templates(job_id TEXT PRIMARY KEY,source_entry TEXT NOT NULL,instance TEXT NOT NULL,label TEXT NOT NULL,body TEXT NOT NULL)");
+        if (!store->rows("SELECT 1 FROM check_templates LIMIT 1").empty())
+            throw std::runtime_error("check templates already exist; use a fresh lowering store");
+        store->exec("CREATE INDEX IF NOT EXISTS check_template_source ON check_templates(source_entry,instance)");
+        store->begin();
+    } else fs::create_directories(out);
     for (const auto &job : items(everything)) {
         const auto &t = job["target"];
         J skip = object({{"label", t["label"]}, {"source_entry", t["source_entry"]}, {"instance", t["instance"]}});
@@ -161,11 +175,21 @@ static int jobs(const Arguments &a) {
             append(skipped, skip); continue;
         }
         const auto id = text(job["job_id"]);
-        save(out / (id + ".json"), job);
-        append(index, object({{"job_id", str(id)}, {"job_id_short", str(id.substr(0,24))}, {"file", str(id + ".json")},
-                             {"source_entry", t["source_entry"]}, {"instance", t["instance"]}, {"label", t["label"]}}));
+        if (store)
+            store->exec("INSERT INTO check_templates VALUES(?,?,?,?,?)",
+                        {str(id), t["source_entry"], t["instance"], t["label"], str(canonical(job))});
+        else save(out / (id + ".json"), job);
+        auto item = object({{"job_id", str(id)}, {"job_id_short", str(id.substr(0,24))},
+                            {"source_entry", t["source_entry"]}, {"instance", t["instance"]}, {"label", t["label"]}});
+        if (!store) put(item, "file", str(id + ".json"));
+        append(index, item);
     }
-    save(out / "index.json", object({{"schema", str("consflow-job-index/2")}, {"products", products}, {"jobs", index}, {"skipped", skipped}}));
+    auto catalog = object({{"schema", str("consflow-job-index/2")}, {"products", products}, {"jobs", index}, {"skipped", skipped}});
+    if (store) {
+        put(catalog, "schema", str("consflow-template-index/1"));
+        store->meta("check.templates.index", canonical(catalog));
+        store->commit();
+    } else save(out / "index.json", catalog);
     std::cout << items(index).size() << " jobs, " << items(skipped).size() << " skipped: " << out << '\n';
     return 0;
 }
@@ -176,9 +200,10 @@ int main(int argc, char **argv) {
         installCancellationHandlers();
         Arguments a(argc, argv, {"--help", "--verilog", "--no-memory-limit"},
             {"--out","--log","--design","--harness","--include-file","--jobs","--engine","--solver","--method",
-             "--timeout","--memory","--ladder","--include","--define","--binary","--instance","--whole-design-policy","--whole-design","--generation-profile"});
+             "--timeout","--memory","--ladder","--include","--define","--binary","--instance","--whole-design-policy","--whole-design","--generation-profile","--store"});
         if (a.has("--help")) {
             std::cout << "consflow_jobs --out PRODUCTS --design FILE [--design FILE] --jobs DIR\n"
+                         "  --store DATABASE  save templates in SQLite instead of per-Job files\n"
                          "  [--engine sby|ebmc] [--method METHOD] [--solver SOLVER]\n"
                          "  [--timeout SECONDS] [--memory GiB | --no-memory-limit]\n"
                          "  [--ladder JSON] [--whole-design INSTANCE --whole-design-policy keep|drop-when-below]\n"
