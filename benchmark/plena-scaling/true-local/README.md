@@ -19,6 +19,22 @@ python3 benchmark/plena-scaling/true-local/run_gates.py \
 
 本机已有的对照（`docs/tasks/RESULTS-gates-20261112.md`）：Coral RvvCore 5,428,254 AND；PLENA N=8 整芯片 4,676,861 AND。
 
+## 2026-11-12 gala 任务 2（Leiqi）：求解器拿到的查询有多大
+
+问题：每次检查交给 Boolector 的 SAT/SMT 查询有多大？要 baseline（整个芯片）和 SpecLadder 局部检查两组，各个规模都要。
+
+**不跑新的求解器。** 只从 gala 上已有的检查目录里读：
+- baseline：`baseline-direct-results.csv` 对应的 8、16、32、64、128、256 的检查目录（512 在 Yosys 展平时内存耗尽，没有模型，记 "no model"）。
+- 局部检查：`bundle-results-gala2` 里 8 到 128 的局部证明，和 `manual-local-gala2` 里 128、256、512 的局部证明。
+
+每个检查目录记录：
+1. SMT2 模型文件（SBY 工作目录下 `model/design_smt2.smt2`）的字节数和行数；
+2. `model/design_prep.log` 最后一次 `stat` 里的单元数（Number of cells）和触发器位数（各种 dff/ff 的位宽之和）；
+3. 如果引擎日志里有 smtbmc 打印的变量或断言数量，也一并记下；
+4. 文件已经被清理的，记 "missing"，不要为补数去重跑。
+
+输出：`plena-scaling-results` 分支的 `benchmark/plena-scaling/true-local-gala/query-size.csv`，列为 `size,side,smt2_bytes,smt2_lines,cells,ff_bits,source_dir,note`，`side` 取 `baseline` 或 `local`。完成后 push。
+
 
 用于 Figure 1 的 `m_mm__read_orientation`。规模为 8、16、32、64、128、256、512。
 脚本只复用网表和 manual-local-gala2 的原 request、原 `local_spec.sv`；不做
