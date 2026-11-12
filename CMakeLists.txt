@@ -404,7 +404,7 @@ add_executable(test_display_name test/TestDisplayName.cpp)
 target_link_libraries(test_display_name PRIVATE veval_frontend)
 add_test(NAME display_name COMMAND test_display_name)
 add_executable(test_frontend_sharing test/TestFrontendSharing.cpp)
-target_link_libraries(test_frontend_sharing PRIVATE veval_frontend)
+target_link_libraries(test_frontend_sharing PRIVATE veval_automaton)
 add_test(NAME frontend_sharing COMMAND test_frontend_sharing
     ${CMAKE_CURRENT_BINARY_DIR}/test-output/frontend-sharing)
 set_tests_properties(frontend_sharing PROPERTIES TIMEOUT 30)

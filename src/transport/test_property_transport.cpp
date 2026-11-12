@@ -1916,12 +1916,35 @@ void testBlackboxCommonScopes() {
           "blackbox bodies need two distinct names in the final common instance scope");
 }
 
+void testSequentialArrivalImprovements() {
+    using namespace veval::transport;
+    const irep_idt source{"source"}, first{"first"}, second{"second"};
+    const irep_idt registered{"registered"}, target{"target"}, end{"end"};
+    Attribution graph;
+    graph.combinational[source] = {first, target};
+    std::sort(graph.combinational[source].begin(), graph.combinational[source].end());
+    graph.combinational[first] = {second};
+    graph.combinational[target] = {end};
+    graph.delayed[source] = {registered};
+    graph.delayed[registered] = {target};
+    graph.delayed[second] = {target};
+    const auto oldHops = sequentialHops;
+    sequentialHops = 4;
+    const auto reach = sequentialReach(source, {}, {}, graph);
+    sequentialHops = oldHops;
+    check(reach.stages.at(target) == 1 && reach.stages.at(end) == 1 &&
+              reach.route.at(end) == std::vector<irep_idt>{source, first, second, target, end} &&
+              reach.lastRegister.at(end) == target,
+          "a later path with fewer clock edges improves the witness despite a same-cycle arrival");
+}
+
 int main() {
     testEmptyMonitorIsolation();
     testSharedDependencyDag();
     testCompactForwardDrives();
     testSharedInteriorDependencies();
     testBlackboxCommonScopes();
+    testSequentialArrivalImprovements();
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
                      "these tests\n";

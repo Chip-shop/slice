@@ -1,4 +1,5 @@
 #include "frontend/ElaboratedDesign.h"
+#include "automaton/Sampling.h"
 #include <ebmc/transition_system.h>
 #include <util/std_expr.h>
 #include <util/arith_tools.h>
@@ -73,6 +74,34 @@ int main(int argc,char **argv) {
         if (s.is_auxiliary) foundFresh |= s.base_name!="y_aux0";
     }
     need(foundInput && foundFresh,"fresh name collided with an existing symbol");
+    // Clock declarations must keep their word boundaries across adjacent
+    // modules, comments and strings when locating candidates by keyword.
+    for (const std::string event : {"always @(posedge clk)",
+                                   "always_ff @ (\n posedge clk)"}) {
+        auto clocks = read(dir, "clocks",
+            "module worker(input clk,d,output reg q);\n" + event +
+            " q<=d;\nendmodule\nmodule clocks(input clk,spare,d,output q);\n"
+            "parameter TEXT=\"always @(posedge spare)\";\n"
+            "// always @(posedge spare) ignored <= d;\n"
+            "worker u(.clk(clk),.d(d),.q(q));\n"
+            "good: assert property (@(posedge clk) q==d);\n"
+            "bad: assert property (@(posedge spare) q==d);\nendmodule\n");
+        veval::automaton::SamplingCheck sampling(clocks.transitionSystem());
+        unsigned checked = 0;
+        for (const auto& entry : clocks.transitionSystem().symbol_table.symbols) {
+            if (!entry.second.is_property) continue;
+            const auto reason = sampling.refusal(entry.first, entry.second.value);
+            if (entry.second.base_name == "good") {
+                ++checked;
+                need(reason.empty(), "the declared and aliased flop clock was rejected");
+            } else if (entry.second.base_name == "bad") {
+                ++checked;
+                need(reason.find("which clocks no flop") != std::string::npos,
+                     "a comment or string created a spurious flop clock");
+            }
+        }
+        need(checked == 2, "both sampling fixtures must have been elaborated");
+    }
     for (unsigned width:{16u,64u}) {
         std::ostringstream source;
         source << "module updates(input clk,rst,en,input [" << width-1

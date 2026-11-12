@@ -46,6 +46,30 @@ std::string lastComponent(const std::string& name) {
     return at == std::string::npos ? name : name.substr(at + 1);
 }
 
+// Every match of these declaration patterns starts with a known literal.
+// Locate it with the string search, then apply the unchanged regex at that
+// position. Keeping the preceding character visible preserves word-boundary
+// semantics; the regex still decides whether each candidate is a match.
+template <typename Match>
+void literalMatches(const std::string& text, const std::string& literal,
+                    const std::regex& expression, Match match) {
+    std::size_t from = 0;
+    while (from < text.size()) {
+        const auto at = text.find(literal, from);
+        if (at == std::string::npos) break;
+        auto flags = std::regex_constants::match_continuous;
+        if (at != 0) flags |= std::regex_constants::match_prev_avail;
+        std::smatch found;
+        if (std::regex_search(text.cbegin() + at, text.cend(), found,
+                              expression, flags)) {
+            match(at, found);
+            from = at + found.length();
+        } else {
+            from = at + 1;
+        }
+    }
+}
+
 }  // namespace
 
 struct SamplingCheck::Impl {
@@ -117,13 +141,15 @@ struct SamplingCheck::Impl {
         const std::regex event(R"(\balways(?:_ff|_latch)?\s*@\s*\(\s*(?:posedge|negedge)\s+([A-Za-z_][\w$]*))");
         for (const auto& file : files) {
             const auto& masked = text(file);
-            for (std::sregex_iterator it(masked.begin(), masked.end(), moduleHead), end; it != end; ++it) {
-                const auto begin = static_cast<std::size_t>(it->position());
+            literalMatches(masked, "module", moduleHead,
+                           [&](std::size_t begin, const std::smatch& module) {
                 const auto close = masked.find("endmodule", begin);
                 const auto body = masked.substr(begin, close == std::string::npos ? std::string::npos : close - begin);
-                for (std::sregex_iterator e(body.begin(), body.end(), event), stop; e != stop; ++e)
-                    moduleClocks[(*it)[1].str()].insert((*e)[1].str());
-            }
+                literalMatches(body, "always", event,
+                               [&](std::size_t, const std::smatch& clock) {
+                    moduleClocks[module[1].str()].insert(clock[1].str());
+                });
+            });
         }
 
         // Each instance (and the top) of each module.

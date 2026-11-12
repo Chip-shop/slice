@@ -16,7 +16,6 @@
 #include <util/std_expr.h>
 
 #include <algorithm>
-#include <deque>
 #include <functional>
 #include <optional>
 #include <numeric>
@@ -905,15 +904,26 @@ void visitOperandDagUntil(const exprt& root, Visit visit) {
 class OperandSymbols {
     static constexpr std::size_t maxEntries = 65536;
     static constexpr std::size_t maxNames = 16;
-    std::unordered_map<const void*, std::vector<irep_idt>> cache;
-    std::deque<const void*> insertionOrder;
+    struct CachedNames {
+        const void* key = nullptr;
+        std::vector<irep_idt> names;
+    };
+    std::vector<CachedNames> cache;
     std::uint64_t hits = 0, visited = 0;
+    CachedNames& slot(const void* key) {
+        auto hash = std::hash<const void*>{}(key);
+        hash ^= hash >> 17;
+        hash *= std::size_t{0xed5ad4bbU};
+        hash ^= hash >> 11;
+        return cache[hash & (maxEntries - 1)];
+    }
 public:
     ~OperandSymbols() {
         profile::count("attribution.symbol-cache-hits", hits);
         profile::count("attribution.symbol-nodes", visited);
     }
     std::vector<irep_idt> collect(const exprt& root) {
+        if (cache.empty()) cache.resize(maxEntries);
         std::vector<irep_idt> names;
         std::unordered_set<const void*> seen;
         struct Frame {
@@ -932,11 +942,13 @@ public:
                 return;
             }
             const auto key = &node.read();
-            const auto known = cache.find(key);
-            if (known != cache.end()) {
-                ++hits;
-                names.insert(names.end(), known->second.begin(), known->second.end());
-                return;
+            if (node.read().ref_count > 1) {
+                const auto& known = slot(key);
+                if (known.key == key) {
+                    ++hits;
+                    names.insert(names.end(), known.names.begin(), known.names.end());
+                    return;
+                }
             }
             if (!seen.insert(key).second) {
                 // Its names are already in the root's union, but not
@@ -966,14 +978,13 @@ public:
                 std::sort(first, names.end());
                 names.erase(std::unique(first, names.end()), names.end());
                 if (names.size() - finished.firstName <= maxNames) {
-                    if (cache.size() == maxEntries) {
-                        cache.erase(insertionOrder.front());
-                        insertionOrder.pop_front();
-                    }
                     const auto key = &finished.node->read();
-                    cache.emplace(key, std::vector<irep_idt>(
-                        names.begin() + finished.firstName, names.end()));
-                    insertionOrder.push_back(key);
+                    // A collision replaces only a cached result, never an
+                    // input dependency. Direct slots avoid a chained hash
+                    // lookup on every node of the large expression DAG.
+                    auto& saved = slot(key);
+                    saved.key = key;
+                    saved.names.assign(names.begin() + finished.firstName, names.end());
                 } else {
                     // An ancestor's union cannot be smaller, so avoid sorting
                     // these same large sets at every level of a shared chain.
@@ -2582,7 +2593,12 @@ SequentialReach sequentialReach(const irep_idt& key,
     // CROSS-CLOCK) came from the shortest path rather than the fewest
     // stages promised in PropertyTransport.h. An arrival is pruned only by
     // one with no more hops (an earlier hop) and no more stages.
-    std::map<std::pair<irep_idt, bool>, std::size_t> fewest;
+    // This is lookup-only state: traversal and witness order come from the
+    // frontier and sorted graph edges, never from iteration over this table.
+    // Keep the two clock states separate and avoid a tree search for every
+    // edge in a dense dependency graph. try_emplace also avoids constructing
+    // a temporary node for the overwhelmingly common repeated arrival.
+    std::unordered_map<irep_idt, std::size_t, irep_id_hash> fewest[2];
     std::vector<Node> frontier;
 
     // Start from the whole alias class, not just its representative. The
@@ -2592,7 +2608,7 @@ SequentialReach sequentialReach(const irep_idt& key,
     // from the representative alone can find nothing at all, and finding
     // nothing is indistinguishable from "there is no sequential path".
     auto seed = [&](const irep_idt& name) {
-        if (fewest.emplace(std::make_pair(name, false), 0).second)
+        if (fewest[0].try_emplace(name, 0).second)
             frontier.push_back({name, false, 0, {name}, irep_idt{}});
     };
     auto members = classes.find(key);
@@ -2606,7 +2622,7 @@ SequentialReach sequentialReach(const irep_idt& key,
         auto step = [&](const Node& from, const irep_idt& to, bool delayed) {
             const bool afterClock = from.afterClock || delayed;
             const std::size_t stages = from.stages + (delayed ? 1 : 0);
-            auto best = fewest.emplace(std::make_pair(to, afterClock), stages);
+            auto best = fewest[afterClock ? 1 : 0].try_emplace(to, stages);
             if (!best.second) {
                 if (stages >= best.first->second) return;
                 best.first->second = stages;
