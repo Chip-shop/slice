@@ -1,0 +1,86 @@
+# 只读模块子树的局部检查与门数统计
+
+用于 Figure 1 的 `m_mm__read_orientation`。规模为 8、16、32、64、128、256、512。
+脚本只复用网表和 manual-local-gala2 的原 request、原 `local_spec.sv`；不做
+lowering，不编译/替换工具，不启动 baseline PDR，不推送仓库。
+
+## gala 上运行
+
+先按 `manual-local-gala2/README.md` 设置同一套工具环境。指定原始 request 的
+文件名模式（用 `{size}` 表示规模），不要重新写 request 或规范。网表目录
+`NETLIST_ROOT` 下应有 `size8/netlist/design.v` 等七份文件。
+
+若原目录位于 `$BUNDLE/work/manual-local-gala2` 或 `$BUNDLE/manual-local-gala2`，
+在仓库根目录执行一条命令：
+
+```sh
+bash benchmark/plena-scaling/true-local/run_all.sh "$BUNDLE"
+```
+
+脚本从原 request 的 `design_files` 识别 size，要求每个规模只有一份匹配的
+原始 request；找不到或有歧义就退出，不自动生成替代规范。默认网表是
+`$BUNDLE/work/sizeN/netlist/design.v`，输出到 `$BUNDLE/work/true-local-gala`。
+其他目录布局使用显式参数：
+
+```sh
+bash benchmark/plena-scaling/true-local/run_all.sh "$NETLIST_ROOT" "$REQUESTS" "$CONSFLOW_BUILD_DIR/consflow_sby" "$OUTPUT_DIR" "$OSS_CAD_SUITE/bin/yosys"
+```
+
+`REQUESTS` 是 manual-local-gala2 原目录，或者原 request 的实际路径模式，例如
+`/原实验目录/size{size}/request.json`；`OUTPUT_DIR` 必须是新的可写目录，不能
+指向原实验。原始 request 和 `local_spec.sv` 不随本目录复制或改写。
+
+先完成七个子树检查，再逐规模数子树和整个芯片的门。一次只跑一个，nice 10，
+可用内存低于 40 GiB 时等待。`flock` 防止同一输出目录重复启动。没有另外加
+超时或内存限制；check 的参数全部沿用原 request。所有结果和日志留在输出目录。
+
+数门不放宽栈限制。PLENA 整芯片有已知 mux-function/反馈问题，原生 proc 在
+proc_dlatch 中 SIGSEGV；放宽栈会导致异常内存增长，因此不这样重试。
+整芯片改用冻结 `consflow_relations.so` 的 `consflow_proc; opt_expr`，其余
+pass 不变；它只保护完整的组合 mux 函数，真实 latch/FF 仍交由原生 pass 处理，
+不加状态或假设。data_flow 子树仍用原生 proc。CSV 的 process_lowering 和
+result.json 明确区分两条流程，插件 SHA256 也单列。本机在 data_flow_init 上
+对照过四项计数完全一致。插件默认取 consflow_sby 所在目录，可用第六参数覆盖。
+禁用数门子进程 core dump，避免产生大二进制文件。
+
+也可单独执行 `run_checks.py` 或 `run_gates.py`，均支持 `--sizes 8 128` 之类的
+规模子集。已有成功结果会跳过；遇到未完成的检查目录会报错，不覆盖原数据。
+
+## 检查与输出
+
+- `extract_subtree.py SOURCE 'data_flow_control$plena.data_flow_init' OUTPUT`：
+  流式索引整份生成网表，再原样复制目标模块及全部传递子模块；不把整芯片文本
+  放进内存。对应 Claude 的提取语法。每个规模记录是否仍为 3 个模块、5359 行。
+  行数变化和模块数变化都会打印 NOTICE、保存在 JSON/CSV，不静默忽略。
+- `run_checks.py` 调用 `consflow_sby cell --request request.json`。唯一语义输入
+  变化是 `design_files` 换成子树；`work_dir` 仅改为新的输出目录。其他字段、
+  同一份原 `local_spec.sv` 和工具环境均不变，保存 request 差异和规范 SHA256。
+  沿用 backend 的 flatten 设置；不使用手写的另一套 wrapper/SBY 试点替代原调用。
+- `run_gates.py`：`read_verilog -sv; hierarchy -top TOP; proc; opt_clean;
+  memory_collect; aigmap; opt_clean; stat -json -top TOP`，不展平。AND/NOT
+  用 hierarchy 的实例数相加。触发器用各种 dff/ff 的 WIDTH，存储用 `$mem`
+  的 WIDTH × SIZE，递归按实例加权；位宽和容量通过最终 opt_clean 后的状态单元导出。
+  加权后的单元数量与最终 stat 交叉核对。
+- `results.csv`：`size,object,AND,NOT,flipflop_bits,memory_bits,check_s,peak_gb`
+  为主要列；另有 gate 时间/内存、提取时间、模块数、行数、行数变化、残留单元。
+  `object` 为 `data_flow_init` 或 `full_chip`。本任务不重跑整芯片检查，所以
+  full_chip 的 check_s/peak_gb 留空，门数统计资源记在 gate_s/gate_peak_gb。
+- check_s/peak_gb 来自 `/usr/bin/time` 包围的完整 `consflow_sby cell` 调用，
+  包含读子树及求解；峰值为后代单进程最大 RSS，单位 GiB，不是进程树 RSS 之和。
+  提取与数门是准备步骤，不计入 check_s，另列 extraction_s/gate_s。
+- `sizeN/subtree/design.v.json` 保存模块名单、行数、源网表/子树 SHA256、
+  源文件大小与 mtime、提取时间。`check/` 保留原/新 request、差异、cell.json、
+  引擎日志和资源。`gates-*/` 保留 count.ys、状态单元、stat.json 和 Yosys 日志。
+
+AND/NOT 只指该流程实际转换出的二输入与门和非门。`aigmap` 不转换的算术、
+选择或黑盒单元在 residual_cells 中单列，不能把两项之和称为完整的标准单元
+等价面积。proc 展开的数组计入触发器；保留的 `$mem` 单列存储位；黑盒 RAM 的
+内部容量不会凭空补进 `$mem` 位数。
+
+本机只完成 A 的指定统计；gala 的七规模检查和统计只准备，没有在本机启动。
+本目录只提交脚本、测试和说明，不提交网表、日志、二进制或大文件。
+
+## 轻量验证
+
+`python3 benchmark/plena-scaling/true-local/test_tools.py` 只测试流式提取与
+实例加权统计，不启动求解器。实际 Yosys 流程通过本机 A 的指定对象验证。
