@@ -1,0 +1,8 @@
+FAIL: cvc5 absence did not fail closed
+  note no frozen benchmark ledger is present; the no-mutation guard is vacuous here
+  ok   standalone native decoder cone emits a proved null-instance record
+  ok   standalone public demo: 2/2 full and 2/2 proved
+  ok   default transport is byte-stable with --no-symeval
+  ok   no-prove result uses the unattempted bucket
+  ok   fused decoder/consumer symbolic evaluation with provenance
+  ok   refuted injected target stays blocked

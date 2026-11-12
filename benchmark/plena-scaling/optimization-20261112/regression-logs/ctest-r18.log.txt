@@ -1,0 +1,186 @@
+Internal ctest changing into directory: /home/leiqi/Veval-opt-gala2/build
+Test project /home/leiqi/Veval-opt-gala2/build
+      Start  2: veval_check
+      Start 56: observation_runtime
+      Start  3: veval_check_strategy
+      Start 45: local_repetitions
+      Start 67: fast_refute_corpus
+      Start 63: native_backend
+      Start 46: sva_language
+      Start  9: lowering_bundle
+ 1/68 Test  #9: lowering_bundle ..................   Passed   19.26 sec
+      Start 68: fast_refute_cli
+ 2/68 Test #63: native_backend ...................   Passed   21.30 sec
+      Start  4: veval_check_clock_events
+ 3/68 Test #46: sva_language .....................   Passed   21.99 sec
+      Start 11: sby_process_lifecycle
+ 4/68 Test #11: sby_process_lifecycle ............   Passed    6.16 sec
+      Start 44: local_monitors
+ 5/68 Test #67: fast_refute_corpus ...............   Passed   29.40 sec
+      Start 47: tieoff_sampled_function
+ 6/68 Test #68: fast_refute_cli ..................   Passed   11.83 sec
+      Start 57: native_sva_vectors
+ 7/68 Test #45: local_repetitions ................   Passed   31.69 sec
+      Start 66: fast_refute_session
+ 8/68 Test #44: local_monitors ...................   Passed    3.81 sec
+      Start 64: coral_word_scc
+ 9/68 Test #47: tieoff_sampled_function ..........   Passed    2.94 sec
+      Start 40: sva_crosscheck
+10/68 Test #66: fast_refute_session ..............   Passed    1.78 sec
+      Start  7: tier2_notes
+11/68 Test #40: sva_crosscheck ...................   Passed    1.48 sec
+      Start 36: evaluation
+12/68 Test #64: coral_word_scc ...................   Passed    1.85 sec
+      Start 50: local_repeat_pipeline
+13/68 Test #57: native_sva_vectors ...............   Passed    3.38 sec
+      Start 35: landing_admission
+14/68 Test #50: local_repeat_pipeline ............   Passed    0.99 sec
+      Start 48: unary_cast
+15/68 Test  #7: tier2_notes ......................   Passed    1.42 sec
+      Start 52: abort_fixed_delay
+16/68 Test #36: evaluation .......................   Passed    1.20 sec
+      Start 49: concat_width
+17/68 Test #35: landing_admission ................   Passed    0.79 sec
+      Start 14: sby_prelude
+18/68 Test #48: unary_cast .......................   Passed    0.80 sec
+      Start 53: safety_monitors
+19/68 Test #52: abort_fixed_delay ................   Passed    0.83 sec
+      Start 12: sby_process_supervision
+20/68 Test #49: concat_width .....................   Passed    0.79 sec
+      Start 55: module_context
+21/68 Test #14: sby_prelude ......................   Passed    0.58 sec
+      Start 18: isolate
+22/68 Test #12: sby_process_supervision ..........   Passed    0.44 sec
+      Start 27: qualification
+23/68 Test #18: isolate ..........................   Passed    0.35 sec
+      Start 38: monitor_proof
+24/68 Test #55: module_context ...................   Passed    0.44 sec
+      Start 51: environment_mark
+25/68 Test #27: qualification ....................   Passed    0.29 sec
+      Start 65: fast_refute_task_contracts
+26/68 Test #51: environment_mark .................   Passed    0.22 sec
+      Start 19: run_capture
+27/68 Test #38: monitor_proof ....................   Passed    0.28 sec
+      Start 32: frontend_storage
+28/68 Test #65: fast_refute_task_contracts .......   Passed    0.19 sec
+      Start 20: process_group
+29/68 Test #19: run_capture ......................   Passed    0.19 sec
+      Start 62: yosys_exact_identifier
+30/68 Test #32: frontend_storage .................   Passed    0.23 sec
+      Start 31: sampled_field
+31/68 Test #20: process_group ....................   Passed    0.20 sec
+      Start  8: jobs_store
+32/68 Test #62: yosys_exact_identifier ...........   Passed    0.20 sec
+      Start 21: process_session
+33/68 Test #31: sampled_field ....................   Passed    0.20 sec
+      Start 15: sby_point_window
+34/68 Test  #8: jobs_store .......................   Passed    0.13 sec
+      Start 58: native_sva_guards
+35/68 Test #21: process_session ..................   Passed    0.12 sec
+      Start 42: premise_validation
+36/68 Test #15: sby_point_window .................   Passed    0.13 sec
+      Start  6: root_sampling
+37/68 Test #58: native_sva_guards ................   Passed    0.10 sec
+      Start 24: atomic_output_batch
+38/68 Test #42: premise_validation ...............   Passed    0.09 sec
+      Start 59: liveness_trace_consumer
+39/68 Test #59: liveness_trace_consumer ..........   Passed    0.22 sec
+      Start 25: display_name
+40/68 Test #25: display_name .....................   Passed    0.05 sec
+      Start 13: streaming_receipt
+41/68 Test #53: safety_monitors ..................   Passed    1.87 sec
+      Start 61: coral_cast_backend
+42/68 Test #24: atomic_output_batch ..............   Passed    0.46 sec
+      Start 34: property_transport
+43/68 Test #13: streaming_receipt ................   Passed    0.17 sec
+      Start 17: json_escape_roundtrip
+44/68 Test  #6: root_sampling ....................   Passed    0.48 sec
+      Start 41: verdict_json_roundtrip
+45/68 Test #61: coral_cast_backend ...............   Passed    0.04 sec
+      Start 23: atomic_output
+46/68 Test #41: verdict_json_roundtrip ...........   Passed    0.00 sec
+      Start 29: field_products
+47/68 Test #29: field_products ...................   Passed    0.01 sec
+      Start 39: sequence_boundary
+48/68 Test #39: sequence_boundary ................   Passed    0.01 sec
+      Start  1: cli_invocation
+49/68 Test #23: atomic_output ....................   Passed    0.02 sec
+      Start 22: group_receipt
+50/68 Test  #1: cli_invocation ...................   Passed    0.01 sec
+      Start 30: field_boundary
+51/68 Test #22: group_receipt ....................   Passed    0.00 sec
+      Start 43: coral_cast_print
+52/68 Test #30: field_boundary ...................   Passed    0.00 sec
+      Start 37: free_dont_care
+53/68 Test #17: json_escape_roundtrip ............   Passed    0.04 sec
+      Start 28: adaptive_pool_policy
+54/68 Test #43: coral_cast_print .................   Passed    0.01 sec
+      Start 16: json_escape
+55/68 Test #37: free_dont_care ...................   Passed    0.01 sec
+      Start 26: frontend_sharing
+56/68 Test #28: adaptive_pool_policy .............   Passed    0.00 sec
+      Start 54: typed_constants
+57/68 Test #16: json_escape ......................   Passed    0.00 sec
+      Start 33: connection_map
+58/68 Test #26: frontend_sharing .................   Passed    0.01 sec
+      Start  5: native_runtime
+59/68 Test #54: typed_constants ..................   Passed    0.01 sec
+      Start 10: hwmcc_route
+60/68 Test #33: connection_map ...................   Passed    0.01 sec
+      Start 60: array_observation
+61/68 Test #10: hwmcc_route ......................***Skipped   0.04 sec
+62/68 Test #60: array_observation ................***Failed    0.14 sec
+wrote 4 module spec(s) and 0 notes file(s) to /home/leiqi/Veval-opt-gala2/build/test-output/array-observation/products -- 10 Tier-1, 4 design constant(s), 1 Tier-2 not whole, 2 Tier-2 not carried (2 individually classified, 0 counted by class)
+the Tier-2 class counts cover 21 in all -- 21 more pair(s) that nothing arrived at and no premise fired on, which no earlier run listed either
+wrote effective settings to /home/leiqi/Veval-opt-gala2/build/test-output/array-observation/log/effective_config.json
+wrote log to /home/leiqi/Veval-opt-gala2/build/test-output/array-observation/log/transport.json
+wrote reach report to /home/leiqi/Veval-opt-gala2/build/test-output/array-observation/log/reach.json
+wrote design graph to /home/leiqi/Veval-opt-gala2/build/test-output/array-observation/log/graph.json
+wrote discharge report to /home/leiqi/Veval-opt-gala2/build/test-output/array-observation/log/discharge.json
+wrote indexed lowering database to "/home/leiqi/Veval-opt-gala2/build/test-output/array-observation/log/consflow.sqlite"
+map::at
+
+63/68 Test #34: property_transport ...............   Passed    0.83 sec
+64/68 Test  #3: veval_check_strategy .............   Passed   46.81 sec
+65/68 Test  #4: veval_check_clock_events .........   Passed   33.89 sec
+66/68 Test  #5: native_runtime ...................***Failed   22.62 sec
+54 native Jobs match the original contract on three sourced corpora
+13 native wrappers are byte-identical, including premise witnesses
+2 sourced native SBY solves match known answers
+13 native adapter cases passed; Results validate and SQLite records are present
+7 native relational-mux and compilation-unit constant cases passed
+PASS: four original/native SAT pairs, sliced pmux conversion, correct read/write, false bit, unconstrained idle.
+8 native process lifecycle cases passed
+3 native tables match reference counts and denominators
+Native batch: prepare/resume, four arms, nonempty-Am pairing, pause, crash adoption, qualification and replay passed
+Actual attempts: [('ablation', 4), ('all-depth', 4), ('direct', 5), ('local', 4)]
+Traceback (most recent call last):
+  File "/home/leiqi/Veval-opt-gala2/test/tools/native_batch_cancel_check.py", line 29, in <module>
+    assert process.wait(timeout=10)==130
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+
+67/68 Test #56: observation_runtime ..............   Passed   81.38 sec
+68/68 Test  #2: veval_check ......................***Failed  134.83 sec
+discharge_unit.a_no_reset  assume-only
+discharge_unit.a_gnt_quiet  assume-only
+discharge_unit.p_gnt_needs_req  verified
+discharge_unit.p_gnt_holds  refuted
+discharge_unit.p_tick_needs_req  verified
+discharge_unit.p_done_needs_gnt  verified
+discharge_unit.p_hold_needs_tick  verified
+veval_check: interrupted-resume exited 2; see /home/leiqi/Veval-opt-gala2/experiment/veval-check-tests-1590651/interrupted-resume.log
+
+
+96% tests passed, 3 tests failed out of 68
+
+Total Test time (real) = 134.84 sec
+
+The following tests did not run:
+	 10 - hwmcc_route (Skipped)
+
+The following tests FAILED:
+	  2 - veval_check (Failed)
+	  5 - native_runtime (Failed)
+	 60 - array_observation (Failed)
+Errors while running CTest

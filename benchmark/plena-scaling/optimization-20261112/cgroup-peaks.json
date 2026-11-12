@@ -1,0 +1,93 @@
+{
+  "measurement": "Every 5 seconds, read the kernel cgroup memory.peak counter. The maximum observed value is retained. May miss a peak in the final polling interval; includes file cache and child processes. This is not process RSS.",
+  "runs": {
+    "paired-old8": {
+      "peak_bytes_sampled": 12287115264,
+      "peak_gib_sampled": 11.443267822265625
+    },
+    "paired-new8": {
+      "peak_bytes_sampled": 9049178112,
+      "peak_gib_sampled": 8.427703857421875
+    },
+    "paired-new32": {
+      "peak_bytes_sampled": 31028535296,
+      "peak_gib_sampled": 28.89757537841797
+    },
+    "paired-old32": {
+      "peak_bytes_sampled": 42140524544,
+      "peak_gib_sampled": 39.246421813964844
+    },
+    "final-old8": {
+      "peak_bytes_sampled": 12286308352,
+      "peak_gib_sampled": 11.442516326904297
+    },
+    "final-new8": {
+      "peak_bytes_sampled": 8798117888,
+      "peak_gib_sampled": 8.193885803222656
+    },
+    "final-new32": {
+      "peak_bytes_sampled": 30068346880,
+      "peak_gib_sampled": 28.00333023071289
+    },
+    "final-old32": {
+      "peak_bytes_sampled": 42140053504,
+      "peak_gib_sampled": 39.2459831237793
+    },
+    "release-old8": {
+      "peak_bytes_sampled": 12286296064,
+      "peak_gib_sampled": 11.4425048828125
+    },
+    "release-new8": {
+      "peak_bytes_sampled": 8872615936,
+      "peak_gib_sampled": 8.263267517089844
+    },
+    "release-new32": {
+      "peak_bytes_sampled": 30074744832,
+      "peak_gib_sampled": 28.009288787841797
+    },
+    "release-old32": {
+      "peak_bytes_sampled": 42140217344,
+      "peak_gib_sampled": 39.24613571166992
+    },
+    "r17-8": {
+      "peak_bytes_sampled": 8803926016,
+      "peak_gib_sampled": 8.199295043945312
+    },
+    "r17-32": {
+      "peak_bytes_sampled": 30047223808,
+      "peak_gib_sampled": 27.983657836914062
+    },
+    "r18-8": {
+      "peak_bytes_sampled": 8844988416,
+      "peak_gib_sampled": 8.237537384033203
+    },
+    "r18-32": {
+      "peak_bytes_sampled": 30085427200,
+      "peak_gib_sampled": 28.019237518310547
+    },
+    "r18-128": {
+      "peak_bytes_sampled": 124089626624,
+      "peak_gib_sampled": 115.56747055053711
+    }
+  },
+  "historical_128": {
+    "argv": [
+      "/home/leiqi/Veval-lowering-6c6fbfa/build-optimized/veval",
+      "transport",
+      "/tmp/plena-lowering-6c6fbfa-leiqi/work/size128/lowered/inputs/wrapper-0.sv",
+      "/tmp/plena-lowering-6c6fbfa-leiqi/work/size128/lowered/inputs/design-1.sv",
+      "--top",
+      "plena_scaling_spec",
+      "--out",
+      "/tmp/plena-lowering-6c6fbfa-leiqi/work/size128/lowered/.generate/products",
+      "--log",
+      "/tmp/plena-lowering-6c6fbfa-leiqi/work/size128/lowered/.generate/log",
+      "--placement",
+      "single-path"
+    ],
+    "stage": "transport",
+    "exit_code": 0,
+    "wall_s": 3158.380093926564,
+    "memory_peak_bytes": "183949017088"
+  }
+}

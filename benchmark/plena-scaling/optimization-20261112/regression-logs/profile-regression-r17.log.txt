@@ -1,0 +1,60 @@
+PASS coral/old transport
+PASS coral/old actual strict /3 reader
+PASS coral/old opt-in sidecar
+PASS coral/off transport
+PASS coral/off actual strict /3 reader
+PASS coral/off opt-in sidecar
+PASS coral/on transport
+PASS coral/on actual strict /3 reader
+PASS coral/on opt-in sidecar
+PASS coral/off complete graph.json
+PASS coral/off complete transport.json
+PASS coral/off complete discharge.json
+PASS coral/off complete reach.json
+FAIL coral/off complete symeval.json
+PASS coral/off complete symeval_summary.json
+PASS coral/off exact products contents
+PASS coral/off exact log/symeval-obligations contents
+PASS coral/on complete graph.json
+PASS coral/on complete transport.json
+PASS coral/on complete discharge.json
+PASS coral/on complete reach.json
+FAIL coral/on complete symeval.json
+PASS coral/on complete symeval_summary.json
+PASS coral/on exact products contents
+PASS coral/on exact log/symeval-obligations contents
+PASS coral ordered complete nested profile
+PASS coral actual truncated prefix retains open call
+PASS decoder/old transport
+PASS decoder/old actual strict /3 reader
+PASS decoder/old opt-in sidecar
+PASS decoder/off transport
+PASS decoder/off actual strict /3 reader
+PASS decoder/off opt-in sidecar
+PASS decoder/on transport
+PASS decoder/on actual strict /3 reader
+PASS decoder/on opt-in sidecar
+PASS decoder/off complete graph.json
+PASS decoder/off complete transport.json
+PASS decoder/off complete discharge.json
+PASS decoder/off complete reach.json
+FAIL decoder/off complete symeval.json
+PASS decoder/off complete symeval_summary.json
+PASS decoder/off exact products contents
+PASS decoder/off exact log/symeval-obligations contents
+PASS decoder/on complete graph.json
+PASS decoder/on complete transport.json
+PASS decoder/on complete discharge.json
+PASS decoder/on complete reach.json
+FAIL decoder/on complete symeval.json
+PASS decoder/on complete symeval_summary.json
+PASS decoder/on exact products contents
+PASS decoder/on exact log/symeval-obligations contents
+PASS decoder ordered complete nested profile
+PASS decoder actual truncated prefix retains open call
+PASS header failure unit compiles
+PASS write failure reported once; original exception and stack preserved
+PASS existing rejected before hardware
+PASS out-collision rejected before hardware
+PASS log-collision rejected before hardware
+PASS original frontend error retains unwinding records

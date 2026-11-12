@@ -1,0 +1,15 @@
+Observation test output: /home/leiqi/Veval-opt-gala2/experiment/observation-native-r9
+flat p_internal_identity completed proved 0.264
+flat p_internal_wrong completed refuted 0.284
+nested p_internal_identity completed proved 0.333
+nested p_wrong_sibling completed refuted 0.295
+nested p_input_binding completed proved 0.289
+range p_hold completed proved 0.249
+array p_d0 completed refuted 1.221
+array p_a0 completed refuted 1.28
+array p_dn8 completed refuted 0.632
+array p_an8 completed refuted 0.64
+escaped p_branch0_bit completed proved 13.6
+escaped p_branch1_part completed proved 13.029
+escaped p_wrong_sibling completed refuted 14.948
+PASS: 13 sourced engine attempts; shared inputs, retained traces, and developer-only full readback
