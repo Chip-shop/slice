@@ -1,0 +1,28 @@
+== A. the classifier is the automaton's acceptance, not a keyword
+ok  s_eventually: the negated automaton needs Buechi acceptance
+ok  weak until with no eventuality is SAFETY -- the rc_* shape must not be flagged
+ok  and the always-style property is safety, as it always was
+
+== B. the --prove path refuses liveness and decides the rest
+ok  p_fetch_progress @ u_pe is `unsupported' -- its own word, never `proved' and never `unknown'
+ok  with the refusal sentence on the line
+ok  stated in the monitor's own terms, so the reader can go from the record to `veval automaton' and find the same fact
+ok  and no engine is claimed for a property no engine was asked
+ok  p_low_until_stream (weak until, the PLENA rc_* shape) is DECIDED NORMALLY: proved, untouched by the refusal
+ok  p_clear_zeroes (always-style safety) keeps its verdict: proved
+ok  the run summary counts the refusal, so a table can cite it: 1 landing(s) refused `unsupported' -- no finite-trace violation; safety fragment
+ok  and says the row is out of the escalation's reach
+
+== C. the product's own `proof:' line says refused, not untried
+ok  the liveness entry's proof line begins `unsupported'
+ok  and names liveness as the reason
+
+== D. no engine decides it -- the refusal is at the choke point
+ok  under --engine bdd: every p_fetch_progress landing is unsupported
+ok  and neither `proved' nor `refuted' appears for it -- no finite trace can witness either
+ok  while the weak-until safety property is still answered (proved)
+ok  under the default bounded engine: every p_fetch_progress landing is unsupported
+ok  and neither `proved' nor `refuted' appears for it -- no finite trace can witness either
+ok  while the weak-until safety property is still answered (bounded-clean)
+
+all green

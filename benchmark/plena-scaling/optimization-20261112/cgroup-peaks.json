@@ -122,8 +122,16 @@
       "peak_gib_sampled": 117.27548599243164
     },
     "r22-t8-256": {
-      "peak_bytes_sampled": 105964662784,
-      "peak_gib_sampled": 98.68728256225586
+      "peak_bytes_sampled": 266000027648,
+      "peak_gib_sampled": 247.73183059692383
+    },
+    "r23-both-8": {
+      "peak_bytes_sampled": 8864497664,
+      "peak_gib_sampled": 8.255706787109375
+    },
+    "r23-sqlite-8": {
+      "peak_bytes_sampled": 7753658368,
+      "peak_gib_sampled": 7.221157073974609
     }
   },
   "historical_128": {

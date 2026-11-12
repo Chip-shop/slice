@@ -1,0 +1,19 @@
+ok  premise_validation.json is written
+ok  pv_in_small: three assume copies enumerated
+ok  pv_in_small @ premise_validation_unit.u_dut: proved in premise_validation_unit (run-elaboration)
+ok  pv_in_small @ premise_validation_unit.u_dut.u_mid: proved in premise_validation_unit.u_dut (run-elaboration)
+ok  pv_in_small @ premise_validation_unit.u_dut.u_mid.u_inner: proved in premise_validation_unit.u_dut.u_mid (standalone-harness)
+ok  the derived clamp premise proves in the model it was read from
+ok  the derived tie-off premise proves in the model it was read from
+ok  both reset-contract copies prove (always ancestor -> copy)
+ok  pv_in_small itself is a host promise -- disclosed trust
+ok  pv_live itself is a host promise -- disclosed trust
+ok  the authored reset contract is disclosed trust
+ok  no obligation row exists for the authored entries themselves
+ok  pv_live's copies are unconstructible with the liveness sentence
+ok  summary: 9 obligations -- 7 proved, 2 unconstructible, 3 trust
+ok  transport.json is byte-identical with and without the pass
+ok  discharge.json is byte-identical with and without the pass
+ok  no verdicts.json appears: the pass decides obligations, not landings
+ok  the console summary carries the split
+all ok

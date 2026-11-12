@@ -1,0 +1,67 @@
+
+== A. the four classifications, and the lists they come from
+  ok   four entries over two edges: 8 records
+  ok   p_word_and_go @ u_lane: partial, arrived ['ack', 'rst', 'word'], dropped ['go']
+  ok   p_word_and_go @ u_sink: partial, arrived ['go', 'rst'], dropped ['ack', 'word']
+  ok   a_word_and_go @ u_lane: partial, arrived ['rst', 'word'], dropped ['go']
+  ok   a_word_and_go @ u_sink: partial, arrived ['go', 'rst'], dropped ['word']
+  ok   a_high_bits @ u_lane: partial, arrived ['rst'], dropped ['word']
+  ok   a_high_bits @ u_sink: blocked, arrived ['rst'], dropped ['word']
+  ok   p_go_only @ u_sink: full, arrived ['done', 'go', 'rst'], dropped []
+  ok   p_go_only @ u_lane: blocked, arrived ['rst'], dropped ['done', 'go']
+  ok   a_high_bits @ u_lane: `partial' means both lists non-empty
+  ok   a_word_and_go @ u_lane: `partial' means both lists non-empty
+  ok   a_word_and_go @ u_sink: `partial' means both lists non-empty
+  ok   p_go_only @ u_sink: `full' means nothing dropped
+  ok   p_word_and_go @ u_lane: `partial' means both lists non-empty
+  ok   p_word_and_go @ u_sink: `partial' means both lists non-empty
+  ok   a record whose only arrival is the reset stays `blocked', and the ledger still shows the reset arriving
+
+== B. every dropped signal carries a reason from the fixed table
+  ok   a_high_bits @ u_lane: `word' dropped as WIDTH-TYPE/read-outside
+  ok     and its `reasons' list carries it: ['WIDTH-TYPE/read-outside']
+  ok   a_high_bits @ u_sink: `word' dropped as no-port-binding
+  ok     and `no-port-binding' carries no code list: []
+  ok   a_word_and_go @ u_lane: `go' dropped as no-port-binding
+  ok     and `no-port-binding' carries no code list: []
+  ok   a_word_and_go @ u_sink: `word' dropped as no-port-binding
+  ok     and `no-port-binding' carries no code list: []
+  ok   p_go_only @ u_lane: `done' dropped as no-port-binding
+  ok     and `no-port-binding' carries no code list: []
+  ok   p_go_only @ u_lane: `go' dropped as no-port-binding
+  ok     and `no-port-binding' carries no code list: []
+  ok   p_word_and_go @ u_lane: `go' dropped as no-port-binding
+  ok     and `no-port-binding' carries no code list: []
+  ok   p_word_and_go @ u_sink: `ack' dropped as no-port-binding
+  ok     and `no-port-binding' carries no code list: []
+  ok   p_word_and_go @ u_sink: `word' dropped as no-port-binding
+  ok     and `no-port-binding' carries no code list: []
+  ok   `part-arrived' is not a reason -- it is the result (checkpoint 1)
+  ok   reading outside a slice the binding carries is WIDTH-TYPE/read-outside, not `no-port-binding'
+
+== C. the premise grade: what may be assumed did not widen
+  ok   an assume that lost BITS OF A SLICE grades sound-as-constraint: the binding carries specific bits and the monitor is certified over exactly those
+  ok     it has a certified monitor and it round-trips
+  ok   a_word_and_go @ u_lane: an assume that lost a signal with NO BINDING is refused -- dropping that atom changes the subject, it does not weaken the sentence
+  ok     and no monitor was certified for it
+  ok   a_word_and_go @ u_sink: an assume that lost a signal with NO BINDING is refused -- dropping that atom changes the subject, it does not weaken the sentence
+  ok     and no monitor was certified for it
+  ok   a blocked assume is refused, as it was before D6
+  ok   p_word_and_go @ u_lane carries no grade: it is an assertion
+  ok   p_word_and_go @ u_sink carries no grade: it is an assertion
+  ok   p_go_only @ u_lane carries no grade: it is an assertion
+  ok   p_go_only @ u_sink carries no grade: it is an assertion
+
+== D. a part-arrived assertion is a note, never a property
+  ok   no lane_spec.sv at all: nothing arrived at u_lane whole, and a part-arrived landing is not a Tier-1 property
+  ok   the part-arrived assertion is in Tier2/lane_notes.md
+  ok   and the note names the signal that did not carry
+  ok   the note does NOT report a failed round trip for a landing that never had one attempted
+  ok   nor blame the printer for a monitor that was never built
+  ok   it reports the missing binding, which is what stopped it
+  ok   and the landing that arrived WHOLE is still a Tier-1 property of sink_spec.sv
+  ok   while the part-arrived one is not in it
+
+== E. skipped: the frozen-ledger section reads benchmark results and runs under `make frozen-check' (pass --frozen)
+
+55 checks passed, 0 failed

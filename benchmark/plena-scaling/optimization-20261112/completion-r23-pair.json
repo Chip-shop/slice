@@ -1,0 +1,15 @@
+{
+  "observed_at": "2026-11-12T14:23:39.743907+00:00",
+  "runs": {
+    "r23-both-8": {
+      "normal_exit": true,
+      "verified": true,
+      "comparison": "all raw reports, products and tables"
+    },
+    "r23-sqlite-8": {
+      "normal_exit": true,
+      "verified": true,
+      "comparison": "all products and tables; four reports deliberately absent"
+    }
+  }
+}

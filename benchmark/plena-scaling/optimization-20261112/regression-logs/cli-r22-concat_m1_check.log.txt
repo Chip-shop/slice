@@ -1,0 +1,86 @@
+
+== A. test/tools/concat_cmd_unit.sv -- whole members carry
+  ok   p_vstart_top @ u_lcq : uop_vstart carries, no reason code
+  ok   p_vstart_top @ u_lcq : uop_vstart is a full transport that round trips
+  ok   p_vstart_top @ u_lcq.u_sink : lcmd carries, no reason code
+  ok   p_vstart_top @ u_lcq.u_sink : lcmd is a full transport that round trips
+  ok   p_vstart_whole @ u_lcq : uop_vstart carries, no reason code
+  ok   p_vstart_whole @ u_lcq : uop_vstart is a full transport that round trips
+  ok   p_vstart_whole @ u_lcq.u_sink : lcmd carries, no reason code
+  ok   p_vstart_whole @ u_lcq.u_sink : lcmd is a full transport that round trips
+  ok   p_index_mid @ u_lcq : uop_index_max carries, no reason code
+  ok   p_index_mid @ u_lcq : uop_index_max is a full transport that round trips
+  ok   p_index_mid @ u_lcq.u_sink : lcmd carries, no reason code
+  ok   p_index_mid @ u_lcq.u_sink : lcmd is a full transport that round trips
+  ok   p_evl_mid @ u_lcq : evl carries, no reason code
+  ok   p_evl_mid @ u_lcq : evl is a full transport that round trips
+  ok   p_evl_mid @ u_lcq.u_sink : lcmd carries, no reason code
+  ok   p_evl_mid @ u_lcq.u_sink : lcmd is a full transport that round trips
+  ok   p_vma @ u_lcq : force_vma_agnostic carries, no reason code
+  ok   p_vma @ u_lcq : force_vma_agnostic is a full transport that round trips
+  ok   p_vma @ u_lcq.u_sink : lcmd carries, no reason code
+  ok   p_vma @ u_lcq.u_sink : lcmd is a full transport that round trips
+  ok   p_vta_low @ u_lcq : force_vta_agnostic carries, no reason code
+  ok   p_vta_low @ u_lcq : force_vta_agnostic is a full transport that round trips
+  ok   p_vta_low @ u_lcq.u_sink : lcmd carries, no reason code
+  ok   p_vta_low @ u_lcq.u_sink : lcmd is a full transport that round trips
+  ok   p_two_members @ u_lcq : uop_vstart carries
+  ok   p_two_members @ u_lcq : evl carries
+  ok   p_two_members @ u_lcq.u_sink : lcmd carries
+  ok   the corpus produces exactly 15 triples (found 15)
+  ok   the child's product prints lcmd[19:18] != 2'b11 2x (found 2)
+  ok   the grandchild's prints cmd_i[19:18] != 2'b11 2x (found 2)
+  ok   the child's product prints lcmd[19:15] != 5'b11111 1x (found 1)
+  ok   the grandchild's prints cmd_i[19:15] != 5'b11111 1x (found 1)
+  ok   the child's product prints lcmd[12:10] != 3'b111 1x (found 1)
+  ok   the grandchild's prints cmd_i[12:10] != 3'b111 1x (found 1)
+  ok   the child's product prints lcmd[9:6] != 4'b1111 1x (found 1)
+  ok   the grandchild's prints cmd_i[9:6] != 4'b1111 1x (found 1)
+  ok   the child's product prints lcmd[5:2] != 4'b0000 1x (found 1)
+  ok   the grandchild's prints cmd_i[5:2] != 4'b0000 1x (found 1)
+  ok   the child's product prints !lcmd[1] 1x (found 1)
+  ok   the grandchild's prints !cmd_i[1] 1x (found 1)
+  ok   the child's product prints !lcmd[0] 1x (found 1)
+  ok   the grandchild's prints !cmd_i[0] 1x (found 1)
+  ok   no parent name `uop_vstart' survives into a sentence of the child's spec
+  ok   no parent name `uop_index_max' survives into a sentence of the child's spec
+  ok   no parent name `force_vta_agnostic' survives into a sentence of the child's spec
+
+== B. T16 fixed-layout extension of concat_refused_unit
+  ok   p_inst_top @ u_slicemem : inst is now complete with an exact fixed-layout inverse
+  ok   p_evstart_mid @ u_slicemem : evstart is now complete with an exact fixed-layout inverse
+  ok   p_exp_low @ u_signext : signed_exp_a is now complete with an exact fixed-layout inverse
+  ok   p_evl_in_bundle @ u_signext : evl is now complete with an exact fixed-layout inverse
+  ok   p_csr @ u_pad : csr_vstart is now complete with an exact fixed-layout inverse
+  ok   p_inst_top @ u_signext : inst -- no relation remains no relation
+  ok   p_inst_top @ u_pad : inst -- no relation remains no relation
+  ok   p_evstart_mid @ u_signext : evstart -- no relation remains no relation
+  ok   p_evstart_mid @ u_pad : evstart -- no relation remains no relation
+  ok   p_exp_low @ u_slicemem : signed_exp_a -- no relation remains no relation
+  ok   p_exp_low @ u_pad : signed_exp_a -- no relation remains no relation
+  ok   p_evl_in_bundle @ u_slicemem : evl -- no relation remains no relation
+  ok   p_evl_in_bundle @ u_pad : evl -- no relation remains no relation
+  ok   p_csr @ u_slicemem : csr_vstart -- no relation remains no relation
+  ok   p_csr @ u_signext : csr_vstart -- no relation remains no relation
+  ok   same original property/instance triples retained
+  ok   only the five named complete sentences move to Tier-1
+  ok   sink9: actual printed field and assume-only role retained
+  ok   sink16: actual printed field and assume-only role retained
+  ok   sink8: actual printed field and assume-only role retained
+
+== D. the paths PLAN-2c and PLAN-2d do not touch, byte for byte
+  ok   computed_unit: text is byte-identical to HEAD
+  ok   computed_unit: json equals HEAD once D6's added keys (arrived, dropped, assume_grade, certified) are dropped and `partial' is mapped back to `blocked'
+  ok   computed_unit: log transport.json equals HEAD once D6's added keys (arrived, dropped, assume_grade, certified) are dropped and `partial' is mapped back to `blocked'
+  ok   computed_unit: only the named T16 p_exp printability change is allowed (('1', '0', '0', '1') -> ('1', '0', '0', '1'))
+  ok   register_shapes: text is byte-identical to HEAD
+  ok   register_shapes: json equals HEAD once D6's added keys (arrived, dropped, assume_grade, certified) are dropped and `partial' is mapped back to `blocked'
+  ok   register_shapes: log transport.json equals HEAD once D6's added keys (arrived, dropped, assume_grade, certified) are dropped and `partial' is mapped back to `blocked'
+  ok   register_shapes: only the named T16 p_exp printability change is allowed (('0', '0', '0', '3') -> ('0', '0', '0', '3'))
+  ok   partial_unit: text is byte-identical to HEAD
+  ok   partial_unit: json equals HEAD once D6's added keys (arrived, dropped, assume_grade, certified) are dropped and `partial' is mapped back to `blocked'
+  ok   partial_unit: log transport.json equals HEAD once D6's added keys (arrived, dropped, assume_grade, certified) are dropped and `partial' is mapped back to `blocked'
+  ok   partial_unit original summary remains the frozen baseline
+  ok   partial_unit: only the named T16 p_exp printability change is allowed (('2', '0', '1', '0') -> ('3', '0', '0', '0'))
+
+78 of 78 checks as expected

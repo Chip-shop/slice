@@ -57,6 +57,14 @@
         "Iterative release of owned design IR avoids deep recursive destructors."
       ],
       "source_commit": "b13ee61e4c0c7a7a48954eb546dee8062cc8257b"
+    },
+    "r23": {
+      "source_commit": "9086f040691cc99413496250e33e1e35a864fceb",
+      "binary_sha256": "2b3cb2c9fe6ea262c70ececaae5ba79668364ce481de0fec5b19b22e72d33343",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r23",
+      "changes": [
+        "Optional SQLite-only transport logs; native lowering bundles skip four unused JSON exports."
+      ]
     }
   },
   "lane_versions": {
@@ -70,7 +78,8 @@
     "r18": "r18 / 1986621",
     "r19": "unpromoted cache trial, exact source-r19.patch on e4eecb8",
     "r20": "76b2cd8; dependency worker count appears in lane name and saved command",
-    "r22": "b13ee61, 8 dependency workers; computed name sets and iterative design teardown"
+    "r22": "b13ee61, 8 dependency workers; computed name sets and iterative design teardown",
+    "r23": "9086f04; 8 dependency workers, --log-format both versus sqlite; exact commands retained"
   },
   "versions": {
     "OSS_CAD_Suite": "2025-06-04",
@@ -120,7 +129,7 @@
     "VEVAL_JEMALLOC_LIBRARY": "/usr/lib/x86_64-linux-gnu/libjemalloc.so",
     "vendor_compile_first": true
   },
-  "reported_at_utc": "2026-11-12T13:46:49.099782+00:00",
+  "reported_at_utc": "2026-11-12T14:24:30.408300+00:00",
   "historical_256_transport": {
     "size": 256,
     "status": "failed",

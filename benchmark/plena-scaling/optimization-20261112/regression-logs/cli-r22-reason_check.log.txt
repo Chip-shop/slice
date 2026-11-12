@@ -1,0 +1,106 @@
+
+== test/tools/reason_unit.sv
+  p_aggregate @ u_agg : wide                WIDTH-TYPE/read-outside ['WIDTH-TYPE/read-outside']WIDTH-TYPE/read-outside ['WIDTH-TYPE/read-outside']
+  p_outside @ u_slice : wide                WIDTH-TYPE/read-outside ['WIDTH-TYPE/read-outside']WIDTH-TYPE/read-outside ['WIDTH-TYPE/read-outside']
+  p_staged @ u_staged : wide                NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']
+  p_whole @ u_const : wide                  carried                                     not carried, no code
+  p_whole @ u_whole : wide                  carried                                     carried
+
+== test/tools/register_shapes.sv
+  p_shapes @ u_lo : wide                    NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']
+  p_shapes @ u_plain : wide                 NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']
+  p_shapes @ u_slice : wide                 NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']
+
+== test/tools/class_r7_inertness.sv
+  p_r7 @ u_dec : opcode                     carried                                     carried
+  p_r7 @ u_exe : opcode                     carried                                     not carried, no code
+
+== test/tools/class_handshake.sv
+  p_hs @ u_sink : a_ready                   carried                                     carried
+  p_hs @ u_sink : a_valid                   carried                                     carried
+  p_hs @ u_stage : a_ready                  carried                                     not carried, no code
+
+== test/tools/class_payload.sv
+  p_payload @ u_cons : payload              carried                                     carried
+  p_payload @ u_cons : v                    carried                                     not carried, no code
+
+== test/tools/class_transaction.sv
+  p_tx @ u_port : a_bits                    carried                                     carried
+  p_tx @ u_port : valid                     carried                                     not carried, no code
+
+== test/tools/class_access.sv
+  p_access @ u_arr : req                    carried                                     carried
+  p_access @ u_arr : wen                    carried                                     carried
+  p_access @ u_dec : req                    carried                                     not carried, no code
+
+== test/tools/abort_unit.sv
+  p_guarded @ u_nores : rst                 abort-dropped stronger body: True
+  p_guarded @ u_nores : wide                carried                                     carried
+  p_guarded @ u_res : rst                   carried                                     carried
+  p_guarded @ u_res : wide                  carried                                     carried
+
+== test/tools/computed_unit.sv
+  p_a @ u_comp : a                          NO-SAME-CYCLE-WITNESS ['COMPUTED-COMB', 'NO-SAME-CYCLE-WITNESS', 'REGISTERED']NO-SAME-CYCLE-WITNESS ['COMPUTED-COMB', 'NO-SAME-CYCLE-WITNESS', 'REGISTERED']
+  p_a @ u_whole : a                         carried                                     carried
+
+== test/tools/crossclock_unit.sv
+  xclk_control_bounded @ u_cons2 : source   NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']NO-SAME-CYCLE-WITNESS ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']
+  xclk_source_bounded @ u_cons : source     NO-SAME-CYCLE-WITNESS ['CROSS-CLOCK', 'NO-SAME-CYCLE-WITNESS']NO-SAME-CYCLE-WITNESS ['CROSS-CLOCK', 'NO-SAME-CYCLE-WITNESS']
+
+== test/tools/blackbox_unit.sv
+  p_other @ u_bb : other                    BLACKBOX-INTERFACE ['BLACKBOX-INTERFACE']   BLACKBOX-INTERFACE ['BLACKBOX-INTERFACE']
+  p_wdata @ u_bb : wdata                    carried                                     carried
+  p_wdata @ u_body : wdata                  carried                                     not carried, no code
+  p_wdata @ u_pass : wdata                  carried                                     not carried, no code
+  p_wdata @ u_wrap : wdata                  carried                                     not carried, no code
+
+== test/tools/select_shapes.sv
+  p_exp @ u_exp : signed_exp_a              carried                                     carried
+  p_lane @ u_2d : vert                      COMPUTED-COMB ['COMPUTED-COMB']             COMPUTED-COMB ['COMPUTED-COMB']
+  p_part @ u_ps : v1_element                COMPUTED-COMB ['COMPUTED-COMB']             COMPUTED-COMB ['COMPUTED-COMB']
+
+== test/tools/assume_unit.sv
+  a_no_reset @ u_pe : rst                   carried                                     carried
+  p_accumulate @ u_pe : acc_out             carried                                     carried
+  p_clear_not_streaming @ u_pe : clear_accumulatorcarried                                     carried
+
+== test/tools/partial_unit.sv
+  p_exp @ u_exp : signed_exp_a              carried                                     carried
+  p_lane_high @ u_lane2 : in_top_element    carried                                     carried
+  p_lane_low @ u_lane2 : in_top_element     carried                                     carried
+
+== test/tools/concat_cmd_unit.sv
+  p_evl_mid @ u_lcq : evl                   carried                                     carried
+  p_evl_mid @ u_sink : lcmd                 carried                                     carried
+  p_index_mid @ u_lcq : uop_index_max       carried                                     carried
+  p_index_mid @ u_sink : lcmd               carried                                     carried
+  p_two_members @ u_lcq : evl               carried                                     carried
+  p_two_members @ u_lcq : uop_vstart        carried                                     carried
+  p_two_members @ u_sink : lcmd             carried                                     carried
+  p_vma @ u_lcq : force_vma_agnostic        carried                                     carried
+  p_vma @ u_sink : lcmd                     carried                                     carried
+  p_vstart_top @ u_lcq : uop_vstart         carried                                     carried
+  p_vstart_top @ u_sink : lcmd              carried                                     carried
+  p_vstart_whole @ u_lcq : uop_vstart       carried                                     carried
+  p_vstart_whole @ u_sink : lcmd            carried                                     carried
+  p_vta_low @ u_lcq : force_vta_agnostic    carried                                     carried
+  p_vta_low @ u_sink : lcmd                 carried                                     carried
+
+== test/tools/concat_refused_unit.sv
+  p_csr @ u_pad : csr_vstart                carried                                     carried
+  p_csr @ u_signext : csr_vstart            carried                                     not carried, no code
+  p_csr @ u_slicemem : csr_vstart           carried                                     not carried, no code
+  p_evl_in_bundle @ u_pad : evl             carried                                     not carried, no code
+  p_evl_in_bundle @ u_signext : evl         carried                                     carried
+  p_evl_in_bundle @ u_slicemem : evl        carried                                     not carried, no code
+  p_evstart_mid @ u_pad : evstart           carried                                     not carried, no code
+  p_evstart_mid @ u_signext : evstart       carried                                     not carried, no code
+  p_evstart_mid @ u_slicemem : evstart      carried                                     carried
+  p_exp_low @ u_pad : signed_exp_a          carried                                     not carried, no code
+  p_exp_low @ u_signext : signed_exp_a      carried                                     carried
+  p_exp_low @ u_slicemem : signed_exp_a     carried                                     not carried, no code
+  p_inst_top @ u_pad : inst                 carried                                     not carried, no code
+  p_inst_top @ u_signext : inst             carried                                     not carried, no code
+  p_inst_top @ u_slicemem : inst            carried                                     carried
+
+72 of 72 cases as expected

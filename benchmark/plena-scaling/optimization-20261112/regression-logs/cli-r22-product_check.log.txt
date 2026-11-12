@@ -1,0 +1,922 @@
+
+== A. the retired vocabulary is gone from every product
+  ok   computed_unit: no retired term in any of its 2 product file(s)
+  ok   computed_unit: every .sv states its tier
+  ok   computed_unit: every notes file names the boundary it came from
+  ok   computed_unit: every notes file with an entry points back at the specification
+  ok   computed_unit: every notes ledger agrees with what is on disk about its .sv
+  ok   register_shapes: no retired term in any of its 3 product file(s)
+  ok   register_shapes: every notes file names the boundary it came from
+  ok   register_shapes: every notes file with an entry points back at the specification
+  ok   register_shapes: every notes ledger agrees with what is on disk about its .sv
+  ok   partial_unit: no retired term in any of its 2 product file(s)
+  ok   partial_unit: every .sv states its tier
+  ok   reason_unit: no retired term in any of its 8 product file(s)
+  ok   reason_unit: every .sv states its tier
+  ok   reason_unit: every notes file names the boundary it came from
+  ok   reason_unit: every notes file with an entry points back at the specification
+  ok   reason_unit: every notes ledger agrees with what is on disk about its .sv
+  ok   constant_contract_unit: no retired term in any of its 3 product file(s)
+  ok   constant_contract_unit: every .sv states its tier
+  ok   concat_cmd_unit: no retired term in any of its 2 product file(s)
+  ok   concat_cmd_unit: every .sv states its tier
+  ok   concat_refused_unit: no retired term in any of its 3 product file(s)
+  ok   concat_refused_unit: every .sv states its tier
+  ok   assume_unit: no retired term in any of its 1 product file(s)
+  ok   assume_unit: every .sv states its tier
+  ok   select_shapes: no retired term in any of its 9 product file(s)
+  ok   select_shapes: every notes file names the boundary it came from
+  ok   select_shapes: every notes file with an entry points back at the specification
+  ok   select_shapes: every notes ledger agrees with what is on disk about its .sv
+  ok   blackbox_unit: no retired term in any of its 6 product file(s)
+  ok   blackbox_unit: every .sv states its tier
+  ok   blackbox_unit: every notes file names the boundary it came from
+  ok   blackbox_unit: every notes file with an entry points back at the specification
+  ok   blackbox_unit: every notes ledger agrees with what is on disk about its .sv
+  ok   unary_print_unit: no retired term in any of its 1 product file(s)
+  ok   unary_print_unit: every .sv states its tier
+  ok   select_print_unit: no retired term in any of its 1 product file(s)
+  ok   select_print_unit: every .sv states its tier
+  ok   reset_contract_unit: no retired term in any of its 2 product file(s)
+  ok   reset_contract_unit: every .sv states its tier
+  ok   reset_contract_free_unit: no retired term in any of its 2 product file(s)
+  ok   reset_contract_free_unit: every .sv states its tier
+  ok   reset_contract_high_unit: no retired term in any of its 2 product file(s)
+  ok   reset_contract_high_unit: every .sv states its tier
+  ok   reset_contract_high_free_unit: no retired term in any of its 2 product file(s)
+  ok   reset_contract_high_free_unit: every .sv states its tier
+  ok   reset_contract_driven_unit: no retired term in any of its 2 product file(s)
+  ok   reset_contract_driven_unit: every .sv states its tier
+  ok   derived_premise_unit: no retired term in any of its 8 product file(s)
+  ok   derived_premise_unit: every .sv states its tier
+  ok   derived_premise_unit: every notes file names the boundary it came from
+  ok   derived_premise_unit: every notes file with an entry points back at the specification
+  ok   derived_premise_unit: every notes ledger agrees with what is on disk about its .sv
+  ok   derived_premise_netlist_unit: no retired term in any of its 3 product file(s)
+  ok   derived_premise_netlist_unit: every .sv states its tier
+  ok   whole_design_sole_unit: no retired term in any of its 2 product file(s)
+  ok   whole_design_sole_unit: every .sv states its tier
+  ok   package_ref_unit: no retired term in any of its 2 product file(s)
+  ok   package_ref_unit: every .sv states its tier
+  ok   discharge_unit: no retired term in any of its 7 product file(s)
+  ok   discharge_unit: every .sv states its tier
+  ok   discharge_unit: every notes file names the boundary it came from
+  ok   discharge_unit: every notes file with an entry points back at the specification
+  ok   discharge_unit: every notes ledger agrees with what is on disk about its .sv
+
+== B. every <module>_spec.sv parses and elaborates
+  ok   computed_unit/leaf_c__computed_unit_u_whole_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   computed_unit/leaf_c__computed_unit_u_whole_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   computed_unit/leaf_c__computed_unit_u_whole_spec.sv: the vendored ebmc parses it on its own
+  ok   computed_unit/leaf_c__computed_unit_u_whole_spec.sv: no grammar-illegal printed form
+  ok   partial_unit/exp_add_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   partial_unit/exp_add_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   partial_unit/exp_add_spec.sv: the vendored ebmc parses it on its own
+  ok   partial_unit/exp_add_spec.sv: no grammar-illegal printed form
+  ok   partial_unit/lane_spec.sv: elaborates with all 2 of its properties (converted 2, exit 0)
+  ok   partial_unit/lane_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   partial_unit/lane_spec.sv: the vendored ebmc parses it on its own
+  ok   partial_unit/lane_spec.sv: no grammar-illegal printed form
+  ok   reason_unit/leaf2_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   reason_unit/leaf2_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reason_unit/leaf2_spec.sv: the vendored ebmc parses it on its own
+  ok   reason_unit/leaf2_spec.sv: no grammar-illegal printed form
+  ok   reason_unit/leaf__reason_unit_u_agg_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   reason_unit/leaf__reason_unit_u_agg_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reason_unit/leaf__reason_unit_u_agg_spec.sv: the vendored ebmc parses it on its own
+  ok   reason_unit/leaf__reason_unit_u_agg_spec.sv: no grammar-illegal printed form
+  ok   reason_unit/leaf__reason_unit_u_const_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   reason_unit/leaf__reason_unit_u_const_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reason_unit/leaf__reason_unit_u_const_spec.sv: the vendored ebmc parses it on its own
+  ok   reason_unit/leaf__reason_unit_u_const_spec.sv: no grammar-illegal printed form
+  ok   reason_unit/leaf__reason_unit_u_whole_spec.sv: elaborates with all 4 of its properties (converted 4, exit 0)
+  ok   reason_unit/leaf__reason_unit_u_whole_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reason_unit/leaf__reason_unit_u_whole_spec.sv: the vendored ebmc parses it on its own
+  ok   reason_unit/leaf__reason_unit_u_whole_spec.sv: no grammar-illegal printed form
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_contract_only_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_contract_only_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_contract_only_spec.sv: the vendored ebmc parses it on its own
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_contract_only_spec.sv: no grammar-illegal printed form
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_first_spec.sv: elaborates with all 2 of its properties (converted 2, exit 0)
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_first_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_first_spec.sv: the vendored ebmc parses it on its own
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_first_spec.sv: no grammar-illegal printed form
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_second_spec.sv: elaborates with all 2 of its properties (converted 2, exit 0)
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_second_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_second_spec.sv: the vendored ebmc parses it on its own
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_second_spec.sv: no grammar-illegal printed form
+  ok   concat_cmd_unit/cmd_queue_spec.sv: elaborates with all 7 of its properties (converted 7, exit 0)
+  ok   concat_cmd_unit/cmd_queue_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   concat_cmd_unit/cmd_queue_spec.sv: the vendored ebmc parses it on its own
+  ok   concat_cmd_unit/cmd_queue_spec.sv: no grammar-illegal printed form
+  ok   concat_cmd_unit/cmd_sink_spec.sv: elaborates with all 7 of its properties (converted 7, exit 0)
+  ok   concat_cmd_unit/cmd_sink_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   concat_cmd_unit/cmd_sink_spec.sv: the vendored ebmc parses it on its own
+  ok   concat_cmd_unit/cmd_sink_spec.sv: no grammar-illegal printed form
+  ok   concat_refused_unit/sink16_spec.sv: elaborates with all 2 of its properties (converted 2, exit 0)
+  ok   concat_refused_unit/sink16_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   concat_refused_unit/sink16_spec.sv: the vendored ebmc parses it on its own
+  ok   concat_refused_unit/sink16_spec.sv: no grammar-illegal printed form
+  ok   concat_refused_unit/sink8_spec.sv: elaborates with all 2 of its properties (converted 2, exit 0)
+  ok   concat_refused_unit/sink8_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   concat_refused_unit/sink8_spec.sv: the vendored ebmc parses it on its own
+  ok   concat_refused_unit/sink8_spec.sv: no grammar-illegal printed form
+  ok   concat_refused_unit/sink9_spec.sv: elaborates with all 2 of its properties (converted 2, exit 0)
+  ok   concat_refused_unit/sink9_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   concat_refused_unit/sink9_spec.sv: the vendored ebmc parses it on its own
+  ok   concat_refused_unit/sink9_spec.sv: no grammar-illegal printed form
+  ok   assume_unit/acc_pe_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   assume_unit/acc_pe_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   assume_unit/acc_pe_spec.sv: the vendored ebmc parses it on its own
+  ok   assume_unit/acc_pe_spec.sv: no grammar-illegal printed form
+  ok   blackbox_unit/passthru_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   blackbox_unit/passthru_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   blackbox_unit/passthru_spec.sv: the vendored ebmc parses it on its own
+  ok   blackbox_unit/passthru_spec.sv: no grammar-illegal printed form
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_body_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_body_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_body_spec.sv: the vendored ebmc parses it on its own
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_body_spec.sv: no grammar-illegal printed form
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_wrap_u_inner_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_wrap_u_inner_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_wrap_u_inner_spec.sv: the vendored ebmc parses it on its own
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_wrap_u_inner_spec.sv: no grammar-illegal printed form
+  ok   blackbox_unit/ram_2p_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   blackbox_unit/ram_2p_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   blackbox_unit/ram_2p_spec.sv: the vendored ebmc parses it on its own
+  ok   blackbox_unit/ram_2p_spec.sv: no grammar-illegal printed form
+  ok   blackbox_unit/ram_wrapper_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   blackbox_unit/ram_wrapper_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   blackbox_unit/ram_wrapper_spec.sv: the vendored ebmc parses it on its own
+  ok   blackbox_unit/ram_wrapper_spec.sv: no grammar-illegal printed form
+  ok   unary_print_unit/frontend_regs_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   unary_print_unit/frontend_regs_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   unary_print_unit/frontend_regs_spec.sv: the vendored ebmc parses it on its own
+  ok   unary_print_unit/frontend_regs_spec.sv: no grammar-illegal printed form
+  ok   select_print_unit/tl_a_port_spec.sv: elaborates with all 5 of its properties (converted 5, exit 0)
+  ok   select_print_unit/tl_a_port_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   select_print_unit/tl_a_port_spec.sv: the vendored ebmc parses it on its own
+  ok   select_print_unit/tl_a_port_spec.sv: no grammar-illegal printed form
+  ok   select_print_unit/tl_a_port_spec.sv: prints all five select shapes
+  ok   select_print_unit/tl_a_port_spec.sv: the select over a bus declared [30:8] is still proved of the child -- proved (whole-design instance, and this property's only land
+  ok   reset_contract_unit/cfg_design_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_unit/cfg_design_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_unit/cfg_design_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_unit/cfg_design_spec.sv: no grammar-illegal printed form
+  ok   reset_contract_unit/cfg_route_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_unit/cfg_route_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_unit/cfg_route_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_unit/cfg_route_spec.sv: no grammar-illegal printed form
+  ok   reset_contract_free_unit/cfg_design_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_free_unit/cfg_design_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_free_unit/cfg_design_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_free_unit/cfg_design_spec.sv: no grammar-illegal printed form
+  ok   reset_contract_free_unit/cfg_route_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_free_unit/cfg_route_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_free_unit/cfg_route_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_free_unit/cfg_route_spec.sv: no grammar-illegal printed form
+  ok   reset_contract_high_unit/cfg_design_high_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_high_unit/cfg_design_high_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_high_unit/cfg_design_high_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_high_unit/cfg_design_high_spec.sv: no grammar-illegal printed form
+  ok   reset_contract_high_unit/cfg_route_high_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_high_unit/cfg_route_high_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_high_unit/cfg_route_high_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_high_unit/cfg_route_high_spec.sv: no grammar-illegal printed form
+  ok   reset_contract_high_free_unit/cfg_design_high_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_high_free_unit/cfg_design_high_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_high_free_unit/cfg_design_high_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_high_free_unit/cfg_design_high_spec.sv: no grammar-illegal printed form
+  ok   reset_contract_high_free_unit/cfg_route_high_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_high_free_unit/cfg_route_high_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_high_free_unit/cfg_route_high_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_high_free_unit/cfg_route_high_spec.sv: no grammar-illegal printed form
+  ok   reset_contract_driven_unit/cfg_design_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_driven_unit/cfg_design_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_driven_unit/cfg_design_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_driven_unit/cfg_design_spec.sv: no grammar-illegal printed form
+  ok   reset_contract_driven_unit/cfg_route_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   reset_contract_driven_unit/cfg_route_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   reset_contract_driven_unit/cfg_route_spec.sv: the vendored ebmc parses it on its own
+  ok   reset_contract_driven_unit/cfg_route_spec.sv: no grammar-illegal printed form
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_clamped_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_clamped_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_clamped_spec.sv: the vendored ebmc parses it on its own
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_clamped_spec.sv: no grammar-illegal printed form
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_free_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_free_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_free_spec.sv: the vendored ebmc parses it on its own
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_free_spec.sv: no grammar-illegal printed form
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_netlist_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_netlist_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_netlist_spec.sv: the vendored ebmc parses it on its own
+  ok   derived_premise_unit/capacity_sink__derived_premise_unit_u_dut_u_netlist_spec.sv: no grammar-illegal printed form
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_tied_spec.sv: elaborates with all 2 of its properties (converted 2, exit 0)
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_tied_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_tied_spec.sv: the vendored ebmc parses it on its own
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_tied_spec.sv: no grammar-illegal printed form
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_untied_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_untied_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_untied_spec.sv: the vendored ebmc parses it on its own
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_untied_spec.sv: no grammar-illegal printed form
+  ok   derived_premise_unit/derived_premise_design_spec.sv: elaborates with all 5 of its properties (converted 5, exit 0)
+  ok   derived_premise_unit/derived_premise_design_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   derived_premise_unit/derived_premise_design_spec.sv: the vendored ebmc parses it on its own
+  ok   derived_premise_unit/derived_premise_design_spec.sv: no grammar-illegal printed form
+  ok   derived_premise_netlist_unit/capacity_sink__derived_premise_netlist_unit_u_dut_u_free_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   derived_premise_netlist_unit/capacity_sink__derived_premise_netlist_unit_u_dut_u_free_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   derived_premise_netlist_unit/capacity_sink__derived_premise_netlist_unit_u_dut_u_free_spec.sv: the vendored ebmc parses it on its own
+  ok   derived_premise_netlist_unit/capacity_sink__derived_premise_netlist_unit_u_dut_u_free_spec.sv: no grammar-illegal printed form
+  ok   derived_premise_netlist_unit/capacity_sink__derived_premise_netlist_unit_u_dut_u_netlist_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   derived_premise_netlist_unit/capacity_sink__derived_premise_netlist_unit_u_dut_u_netlist_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   derived_premise_netlist_unit/capacity_sink__derived_premise_netlist_unit_u_dut_u_netlist_spec.sv: the vendored ebmc parses it on its own
+  ok   derived_premise_netlist_unit/capacity_sink__derived_premise_netlist_unit_u_dut_u_netlist_spec.sv: no grammar-illegal printed form
+  ok   derived_premise_netlist_unit/derived_premise_netlist_design_spec.sv: elaborates with all 2 of its properties (converted 2, exit 0)
+  ok   derived_premise_netlist_unit/derived_premise_netlist_design_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   derived_premise_netlist_unit/derived_premise_netlist_design_spec.sv: the vendored ebmc parses it on its own
+  ok   derived_premise_netlist_unit/derived_premise_netlist_design_spec.sv: no grammar-illegal printed form
+  ok   whole_design_sole_unit/sole_design_spec.sv: elaborates with all 2 of its properties (converted 2, exit 0)
+  ok   whole_design_sole_unit/sole_design_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   whole_design_sole_unit/sole_design_spec.sv: the vendored ebmc parses it on its own
+  ok   whole_design_sole_unit/sole_design_spec.sv: no grammar-illegal printed form
+  ok   whole_design_sole_unit/sole_leaf_spec.sv: elaborates with all 1 of its properties (converted 1, exit 0)
+  ok   whole_design_sole_unit/sole_leaf_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   whole_design_sole_unit/sole_leaf_spec.sv: the vendored ebmc parses it on its own
+  ok   whole_design_sole_unit/sole_leaf_spec.sv: no grammar-illegal printed form
+  ok   package_ref_unit/tl_ref_master_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   package_ref_unit/tl_ref_master_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names ['$unit::C_BREAK', '$unit::INVALID_OPCODE', 'tl_ref_pkg::Get'], block present
+  ok   package_ref_unit/tl_ref_master_spec.sv: the vendored ebmc parses it with the 2 prerequisite(s) its header declares
+  ok   package_ref_unit/tl_ref_master_spec.sv: no grammar-illegal printed form
+  ok   package_ref_unit/tl_ref_port_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   package_ref_unit/tl_ref_port_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names ['$unit::C_BREAK', '$unit::INVALID_OPCODE', 'tl_ref_pkg::Get'], block present
+  ok   package_ref_unit/tl_ref_port_spec.sv: the vendored ebmc parses it with the 2 prerequisite(s) its header declares
+  ok   package_ref_unit/tl_ref_port_spec.sv: no grammar-illegal printed form
+  ok   discharge_unit/chain_spec.sv: elaborates with all 7 of its properties (converted 7, exit 0)
+  ok   discharge_unit/chain_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   discharge_unit/chain_spec.sv: the vendored ebmc parses it on its own
+  ok   discharge_unit/chain_spec.sv: no grammar-illegal printed form
+  ok   discharge_unit/drv_spec.sv: elaborates with all 4 of its properties (converted 4, exit 0)
+  ok   discharge_unit/drv_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   discharge_unit/drv_spec.sv: the vendored ebmc parses it on its own
+  ok   discharge_unit/drv_spec.sv: no grammar-illegal printed form
+  ok   discharge_unit/rcv_spec.sv: elaborates with all 5 of its properties (converted 5, exit 0)
+  ok   discharge_unit/rcv_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   discharge_unit/rcv_spec.sv: the vendored ebmc parses it on its own
+  ok   discharge_unit/rcv_spec.sv: no grammar-illegal printed form
+  ok   discharge_unit/snk_spec.sv: elaborates with all 3 of its properties (converted 3, exit 0)
+  ok   discharge_unit/snk_spec.sv: a prerequisite block exactly when the file names another compilation unit -- names none, block absent
+  ok   discharge_unit/snk_spec.sv: the vendored ebmc parses it on its own
+  ok   discharge_unit/snk_spec.sv: no grammar-illegal printed form
+
+== C. the two files carry what the one file carried
+  ok   computed_unit/leaf_c__computed_unit_u_comp: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 1 left, unaccounted []
+  ok   computed_unit/leaf_c__computed_unit_u_comp: and the breakdown's total is at least the 1 of them (1)
+  ok   computed_unit/leaf_c__computed_unit_u_comp: the breakdown's class counts add up to the total it states (1 vs 1)
+  ok   computed_unit/leaf_c__computed_unit_u_comp: all 0 item(s) of the old single file are in the new pair
+  ok   computed_unit/leaf_c__computed_unit_u_comp: no Tier-2 entry leaked into the .sv
+  ok   computed_unit/leaf_c__computed_unit_u_comp: the notes file asserts and assumes nothing
+  ok   computed_unit/leaf_c__computed_unit_u_whole: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   computed_unit/leaf_c__computed_unit_u_whole: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   computed_unit/leaf_c__computed_unit_u_whole: all 3 item(s) of the old single file are in the new pair
+  ok   computed_unit/leaf_c__computed_unit_u_whole: no Tier-2 entry leaked into the .sv
+  ok   computed_unit/leaf_c__computed_unit_u_whole: the notes file asserts and assumes nothing
+  ok   register_shapes/leaf_nr__register_shapes_u_lo: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 1 left, unaccounted []
+  ok   register_shapes/leaf_nr__register_shapes_u_lo: and the breakdown's total is at least the 1 of them (1)
+  ok   register_shapes/leaf_nr__register_shapes_u_lo: the breakdown's class counts add up to the total it states (1 vs 1)
+  ok   register_shapes/leaf_nr__register_shapes_u_lo: all 0 item(s) of the old single file are in the new pair
+  ok   register_shapes/leaf_nr__register_shapes_u_lo: no Tier-2 entry leaked into the .sv
+  ok   register_shapes/leaf_nr__register_shapes_u_lo: the notes file asserts and assumes nothing
+  ok   register_shapes/leaf_nr__register_shapes_u_plain: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 1 left, unaccounted []
+  ok   register_shapes/leaf_nr__register_shapes_u_plain: and the breakdown's total is at least the 1 of them (1)
+  ok   register_shapes/leaf_nr__register_shapes_u_plain: the breakdown's class counts add up to the total it states (1 vs 1)
+  ok   register_shapes/leaf_nr__register_shapes_u_plain: all 0 item(s) of the old single file are in the new pair
+  ok   register_shapes/leaf_nr__register_shapes_u_plain: no Tier-2 entry leaked into the .sv
+  ok   register_shapes/leaf_nr__register_shapes_u_plain: the notes file asserts and assumes nothing
+  ok   register_shapes/leaf_nr__register_shapes_u_slice: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 1 left, unaccounted []
+  ok   register_shapes/leaf_nr__register_shapes_u_slice: and the breakdown's total is at least the 1 of them (1)
+  ok   register_shapes/leaf_nr__register_shapes_u_slice: the breakdown's class counts add up to the total it states (1 vs 1)
+  ok   register_shapes/leaf_nr__register_shapes_u_slice: all 0 item(s) of the old single file are in the new pair
+  ok   register_shapes/leaf_nr__register_shapes_u_slice: no Tier-2 entry leaked into the .sv
+  ok   register_shapes/leaf_nr__register_shapes_u_slice: the notes file asserts and assumes nothing
+  ok   partial_unit/exp_add: named T16 p_exp has exact source/instance/field/type-preserving body and assume role
+  ok   partial_unit/exp_add: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   partial_unit/exp_add: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   partial_unit/exp_add: all 0 item(s) of the old single file are in the new pair
+  ok   partial_unit/exp_add: no Tier-2 entry leaked into the .sv
+  ok   partial_unit/exp_add: the notes file asserts and assumes nothing
+  ok   partial_unit/lane: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   partial_unit/lane: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   partial_unit/lane: all 6 item(s) of the old single file are in the new pair
+  ok   partial_unit/lane: no Tier-2 entry leaked into the .sv
+  ok   partial_unit/lane: the notes file asserts and assumes nothing
+  ok   reason_unit/leaf2: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   reason_unit/leaf2: and the breakdown's total is at least the 0 of them (0)
+  ok   reason_unit/leaf2: the breakdown's class counts add up to the total it states (0 vs 0)
+  ok   reason_unit/leaf2/p_aggregate: exact original abort and implicit sampling body
+  ok   reason_unit/leaf2: all 8 item(s) of the old single file are in the new pair
+  ok   reason_unit/leaf2: no Tier-2 entry leaked into the .sv
+  ok   reason_unit/leaf2: the notes file asserts and assumes nothing
+  ok   reason_unit/leaf__reason_unit_u_agg: named T16 p_outside has exact source/instance/field/type-preserving body and assume role
+  ok   reason_unit/leaf__reason_unit_u_agg: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   reason_unit/leaf__reason_unit_u_agg: and the breakdown's total is at least the 0 of them (0)
+  ok   reason_unit/leaf__reason_unit_u_agg: the breakdown's class counts add up to the total it states (0 vs 0)
+  ok   T16 fixed aggregate layout exposes the genuinely missing wide[1:0], still refused
+  ok   reason_unit/leaf__reason_unit_u_agg: all 4 item(s) of the old single file are in the new pair
+  ok   reason_unit/leaf__reason_unit_u_agg: no Tier-2 entry leaked into the .sv
+  ok   reason_unit/leaf__reason_unit_u_agg: the notes file asserts and assumes nothing
+  ok   reason_unit/leaf__reason_unit_u_const: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 3 left, unaccounted []
+  ok   reason_unit/leaf__reason_unit_u_const: and the breakdown's total is at least the 3 of them (4)
+  ok   reason_unit/leaf__reason_unit_u_const: the breakdown's class counts add up to the total it states (4 vs 4)
+  ok   reason_unit/leaf__reason_unit_u_const: all 1 item(s) of the old single file are in the new pair
+  ok   reason_unit/leaf__reason_unit_u_const: no Tier-2 entry leaked into the .sv
+  ok   reason_unit/leaf__reason_unit_u_const: the notes file asserts and assumes nothing
+  ok   reason_unit/leaf__reason_unit_u_whole: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   reason_unit/leaf__reason_unit_u_whole: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   reason_unit/leaf__reason_unit_u_whole/p_aggregate: exact original abort and implicit sampling body
+  ok   reason_unit/leaf__reason_unit_u_whole/p_outside: exact original abort and implicit sampling body
+  ok   reason_unit/leaf__reason_unit_u_whole/p_whole: exact original abort and implicit sampling body
+  ok   reason_unit/leaf__reason_unit_u_whole: all 12 item(s) of the old single file are in the new pair
+  ok   reason_unit/leaf__reason_unit_u_whole: no Tier-2 entry leaked into the .sv
+  ok   reason_unit/leaf__reason_unit_u_whole: the notes file asserts and assumes nothing
+  ok   reason_unit/leaf_nr: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 4 left, unaccounted []
+  ok   reason_unit/leaf_nr: and the breakdown's total is at least the 4 of them (4)
+  ok   reason_unit/leaf_nr: the breakdown's class counts add up to the total it states (4 vs 4)
+  ok   reason_unit/leaf_nr: all 0 item(s) of the old single file are in the new pair
+  ok   reason_unit/leaf_nr: no Tier-2 entry leaked into the .sv
+  ok   reason_unit/leaf_nr: the notes file asserts and assumes nothing
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_contract_only: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_contract_only: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_contract_only: all 1 item(s) of the old single file are in the new pair
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_contract_only: no Tier-2 entry leaked into the .sv
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_contract_only: the notes file asserts and assumes nothing
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_first: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_first: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_first: all 4 item(s) of the old single file are in the new pair
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_first: no Tier-2 entry leaked into the .sv
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_first: the notes file asserts and assumes nothing
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_second: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_second: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_second: all 4 item(s) of the old single file are in the new pair
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_second: no Tier-2 entry leaked into the .sv
+  ok   constant_contract_unit/data_reg__constant_contract_unit_u_second: the notes file asserts and assumes nothing
+  ok   concat_cmd_unit/cmd_queue: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   concat_cmd_unit/cmd_queue: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   concat_cmd_unit/cmd_queue: all 21 item(s) of the old single file are in the new pair
+  ok   concat_cmd_unit/cmd_queue: no Tier-2 entry leaked into the .sv
+  ok   concat_cmd_unit/cmd_queue: the notes file asserts and assumes nothing
+  ok   concat_cmd_unit/cmd_sink: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   concat_cmd_unit/cmd_sink: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   concat_cmd_unit/cmd_sink: all 21 item(s) of the old single file are in the new pair
+  ok   concat_cmd_unit/cmd_sink: no Tier-2 entry leaked into the .sv
+  ok   concat_cmd_unit/cmd_sink: the notes file asserts and assumes nothing
+  ok   concat_refused_unit/sink16: named T16 p_evl_in_bundle has exact source/instance/field/type-preserving body and assume role
+  ok   concat_refused_unit/sink16: named T16 p_exp_low has exact source/instance/field/type-preserving body and assume role
+  ok   concat_refused_unit/sink16: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   concat_refused_unit/sink16: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   concat_refused_unit/sink16: all 0 item(s) of the old single file are in the new pair
+  ok   concat_refused_unit/sink16: no Tier-2 entry leaked into the .sv
+  ok   concat_refused_unit/sink16: the notes file asserts and assumes nothing
+  ok   concat_refused_unit/sink8: named T16 p_csr has exact source/instance/field/type-preserving body and assume role
+  ok   concat_refused_unit/sink8: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   concat_refused_unit/sink8: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   concat_refused_unit/sink8: all 0 item(s) of the old single file are in the new pair
+  ok   concat_refused_unit/sink8: no Tier-2 entry leaked into the .sv
+  ok   concat_refused_unit/sink8: the notes file asserts and assumes nothing
+  ok   concat_refused_unit/sink9: named T16 p_evstart_mid has exact source/instance/field/type-preserving body and assume role
+  ok   concat_refused_unit/sink9: named T16 p_inst_top has exact source/instance/field/type-preserving body and assume role
+  ok   concat_refused_unit/sink9: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   concat_refused_unit/sink9: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   concat_refused_unit/sink9: all 0 item(s) of the old single file are in the new pair
+  ok   concat_refused_unit/sink9: no Tier-2 entry leaked into the .sv
+  ok   concat_refused_unit/sink9: the notes file asserts and assumes nothing
+  ok   assume_unit/acc_pe: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   assume_unit/acc_pe: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   assume_unit/acc_pe: all 8 item(s) of the old single file are in the new pair
+  ok   assume_unit/acc_pe: the 1 entr(ies) HEAD could not print are present, and now printable
+  ok   assume_unit/acc_pe: no Tier-2 entry leaked into the .sv
+  ok   assume_unit/acc_pe: the notes file asserts and assumes nothing
+  ok   select_shapes/lane_pe__select_shapes_lanes_0__u_2d: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   select_shapes/lane_pe__select_shapes_lanes_0__u_2d: and the breakdown's total is at least the 0 of them (2)
+  ok   select_shapes/lane_pe__select_shapes_lanes_0__u_2d: the breakdown's class counts add up to the total it states (2 vs 2)
+  ok   select_shapes/lane_pe__select_shapes_lanes_0__u_2d: all 2 item(s) of the old single file are in the new pair
+  ok   select_shapes/lane_pe__select_shapes_lanes_0__u_2d: no Tier-2 entry leaked into the .sv
+  ok   select_shapes/lane_pe__select_shapes_lanes_0__u_2d: the notes file asserts and assumes nothing
+  ok   select_shapes/lane_pe__select_shapes_lanes_1__u_2d: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   select_shapes/lane_pe__select_shapes_lanes_1__u_2d: and the breakdown's total is at least the 0 of them (2)
+  ok   select_shapes/lane_pe__select_shapes_lanes_1__u_2d: the breakdown's class counts add up to the total it states (2 vs 2)
+  ok   select_shapes/lane_pe__select_shapes_lanes_1__u_2d: all 2 item(s) of the old single file are in the new pair
+  ok   select_shapes/lane_pe__select_shapes_lanes_1__u_2d: no Tier-2 entry leaked into the .sv
+  ok   select_shapes/lane_pe__select_shapes_lanes_1__u_2d: the notes file asserts and assumes nothing
+  ok   select_shapes/lane_pe__select_shapes_lanes_2__u_2d: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   select_shapes/lane_pe__select_shapes_lanes_2__u_2d: and the breakdown's total is at least the 0 of them (2)
+  ok   select_shapes/lane_pe__select_shapes_lanes_2__u_2d: the breakdown's class counts add up to the total it states (2 vs 2)
+  ok   select_shapes/lane_pe__select_shapes_lanes_2__u_2d: all 2 item(s) of the old single file are in the new pair
+  ok   select_shapes/lane_pe__select_shapes_lanes_2__u_2d: no Tier-2 entry leaked into the .sv
+  ok   select_shapes/lane_pe__select_shapes_lanes_2__u_2d: the notes file asserts and assumes nothing
+  ok   select_shapes/lane_pe__select_shapes_lanes_3__u_2d: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   select_shapes/lane_pe__select_shapes_lanes_3__u_2d: and the breakdown's total is at least the 0 of them (2)
+  ok   select_shapes/lane_pe__select_shapes_lanes_3__u_2d: the breakdown's class counts add up to the total it states (2 vs 2)
+  ok   select_shapes/lane_pe__select_shapes_lanes_3__u_2d: all 2 item(s) of the old single file are in the new pair
+  ok   select_shapes/lane_pe__select_shapes_lanes_3__u_2d: no Tier-2 entry leaked into the .sv
+  ok   select_shapes/lane_pe__select_shapes_lanes_3__u_2d: the notes file asserts and assumes nothing
+  ok   select_shapes/lane_pe__select_shapes_parts_0__u_ps: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 1 left, unaccounted []
+  ok   select_shapes/lane_pe__select_shapes_parts_0__u_ps: and the breakdown's total is at least the 1 of them (3)
+  ok   select_shapes/lane_pe__select_shapes_parts_0__u_ps: the breakdown's class counts add up to the total it states (3 vs 3)
+  ok   select_shapes/lane_pe__select_shapes_parts_0__u_ps: all 0 item(s) of the old single file are in the new pair
+  ok   select_shapes/lane_pe__select_shapes_parts_0__u_ps: no Tier-2 entry leaked into the .sv
+  ok   select_shapes/lane_pe__select_shapes_parts_0__u_ps: the notes file asserts and assumes nothing
+  ok   select_shapes/lane_pe__select_shapes_parts_1__u_ps: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 1 left, unaccounted []
+  ok   select_shapes/lane_pe__select_shapes_parts_1__u_ps: and the breakdown's total is at least the 1 of them (3)
+  ok   select_shapes/lane_pe__select_shapes_parts_1__u_ps: the breakdown's class counts add up to the total it states (3 vs 3)
+  ok   select_shapes/lane_pe__select_shapes_parts_1__u_ps: all 0 item(s) of the old single file are in the new pair
+  ok   select_shapes/lane_pe__select_shapes_parts_1__u_ps: no Tier-2 entry leaked into the .sv
+  ok   select_shapes/lane_pe__select_shapes_parts_1__u_ps: the notes file asserts and assumes nothing
+  ok   select_shapes/lane_pe__select_shapes_parts_2__u_ps: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 1 left, unaccounted []
+  ok   select_shapes/lane_pe__select_shapes_parts_2__u_ps: and the breakdown's total is at least the 1 of them (3)
+  ok   select_shapes/lane_pe__select_shapes_parts_2__u_ps: the breakdown's class counts add up to the total it states (3 vs 3)
+  ok   select_shapes/lane_pe__select_shapes_parts_2__u_ps: all 0 item(s) of the old single file are in the new pair
+  ok   select_shapes/lane_pe__select_shapes_parts_2__u_ps: no Tier-2 entry leaked into the .sv
+  ok   select_shapes/lane_pe__select_shapes_parts_2__u_ps: the notes file asserts and assumes nothing
+  ok   select_shapes/lane_pe__select_shapes_parts_3__u_ps: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 1 left, unaccounted []
+  ok   select_shapes/lane_pe__select_shapes_parts_3__u_ps: and the breakdown's total is at least the 1 of them (3)
+  ok   select_shapes/lane_pe__select_shapes_parts_3__u_ps: the breakdown's class counts add up to the total it states (3 vs 3)
+  ok   select_shapes/lane_pe__select_shapes_parts_3__u_ps: all 0 item(s) of the old single file are in the new pair
+  ok   select_shapes/lane_pe__select_shapes_parts_3__u_ps: no Tier-2 entry leaked into the .sv
+  ok   select_shapes/lane_pe__select_shapes_parts_3__u_ps: the notes file asserts and assumes nothing
+  ok   blackbox_unit/passthru: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   blackbox_unit/passthru: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   blackbox_unit/passthru: all 3 item(s) of the old single file are in the new pair
+  ok   blackbox_unit/passthru: no Tier-2 entry leaked into the .sv
+  ok   blackbox_unit/passthru: the notes file asserts and assumes nothing
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_body: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_body: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_body: all 3 item(s) of the old single file are in the new pair
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_body: no Tier-2 entry leaked into the .sv
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_body: the notes file asserts and assumes nothing
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_wrap_u_inner: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_wrap_u_inner: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_wrap_u_inner: all 3 item(s) of the old single file are in the new pair
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_wrap_u_inner: no Tier-2 entry leaked into the .sv
+  ok   blackbox_unit/ram_2p_modelled__blackbox_unit_u_wrap_u_inner: the notes file asserts and assumes nothing
+  ok   blackbox_unit/ram_2p: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 1 left, unaccounted []
+  ok   blackbox_unit/ram_2p: and the breakdown's total is at least the 1 of them (1)
+  ok   blackbox_unit/ram_2p: the breakdown's class counts add up to the total it states (1 vs 1)
+  ok   blackbox_unit/ram_2p: all 3 item(s) of the old single file are in the new pair
+  ok   blackbox_unit/ram_2p: no Tier-2 entry leaked into the .sv
+  ok   blackbox_unit/ram_2p: the notes file asserts and assumes nothing
+  ok   blackbox_unit/ram_wrapper: every entry that is no longer written out is a row the log says is COUNTED here, by label -- 0 left, unaccounted []
+  ok   blackbox_unit/ram_wrapper: and the breakdown's total is at least the 0 of them (no breakdown)
+  ok   blackbox_unit/ram_wrapper: all 3 item(s) of the old single file are in the new pair
+  ok   blackbox_unit/ram_wrapper: no Tier-2 entry leaked into the .sv
+  ok   blackbox_unit/ram_wrapper: the notes file asserts and assumes nothing
+
+== D. the four proof lines, each genuinely produced
+  ok   every Tier-1 entry carries a proof line (found 4 for 4 entries)
+  ok   p_clear_zeroes is PROVED, and the line names the unbounded engine and the k it ran at
+  ok   and an unbounded run produces no bounded-clean line
+  ok   p_stream_sets is REFUTED, and the line points at the counterexample
+  ok   and at the record the counterexample was written to
+  ok   the two environment constraints are host promises: nothing inside the design owes either, and the line says so
+  ok   and the old sentence, which named no site, is gone
+  ok   the two obligations that landed on u_dut -- the whole design -- are not attempted, and the line says which exclusion it is
+  ok   and no engine was run on the whole design at all
+  ok   while the same two properties, landed one level below it, are decided -- the exclusion is the instance, not the property
+  ok   verdicts.json carries the same exclusion, against the whole-design instance and nothing else (found {'prove_verdicts_unit.u_dut'})
+  ok   a bounded engine writes no `proved' line anywhere
+  ok   the clean bounded run is `bounded-clean (k=8)', the bound and all -- its own status, not `unknown'
+  ok   and a bounded refutation is still a refutation
+  ok   and verdicts.json carries `bounded-clean' as the status itself, not as a note on an unknown
+  ok   the wall clock fires and both attempts say `unknown (timeout Ns)'
+  ok   and `--scout-bound 0' means exactly that: no second attempt is mentioned on any line
+  ok   the address-space cap fires and the attempt says `unknown (memory cap NG)' (found 1)
+  ok   and that blamed line does SAY allocation, so the FIX-6 rule below is checked against a non-empty list -- ['unknown (memory cap 0.005G -- out of memory budget: inherited address space already exceeds RLIMIT_AS cap)']
+  ok   a death under the cap is blamed on the cap only when it SAYS allocation (FIX-6) -- ['unknown (memory cap 0.005G -- out of memory budget: inherited address space already exceeds RLIMIT_AS cap)', 'unknown (memory cap 0.005G -- out of memory budget: inherited address space already exceeds RLIMIT_AS cap)']
+  ok   and a death that does not say allocation is never written `unknown (memory cap ...)' (FIX-6) -- []
+  ok   an unknown the scout runs clean to its bound becomes `bounded-clean (k=20)', and the line says the scout is where it came from -- ['bounded-clean (k=20; assuming 2 environment constraint(s); by the BMC scout, after the first attempt returned unknown)']
+  ok   an unknown the scout refutes becomes `refuted', with the counterexample pointer and the scout's name on it
+  ok   and neither obligation is left at the unknown the first attempt returned
+  ok   verdicts.json carries the scout's two verdicts as the statuses themselves
+  ok   and every scout verdict records the property text it was decided against, as an induction verdict does
+  ok   and a regeneration with no --prove replays the scout's verdicts byte for byte
+  ok   a scout that is beaten by the same valve leaves the first failure primary and appends its own -- ['unknown (memory cap 0.005G -- out of memory budget: inherited address space already exceeds RLIMIT_AS cap; BMC scout also failed: memory cap)']
+
+== E. the verdicts survive a regeneration that proves nothing
+  ok   verdicts.json records both verdicts under the property they belong to
+  ok   and one line per Tier-1 landing (found 8)
+  ok   regenerating without --prove replays every verdict from verdicts.json rather than resetting it to unknown
+  ok   and the rebuilt product is byte-identical to the proved one -- one command, same file
+  ok   and with no verdicts at all the obligations read `unknown (not attempted: no engine has been asked)'
+
+== F. an edited property does not inherit the old verdict
+  ok   every verdict records the property text it was decided against
+  ok   the corpus edit applied (the test is real)
+  ok   the edited property is not replayed: it reads `unknown (not attempted: property text changed since last verdict)'
+  ok   and the properties that did not change replay untouched
+  ok   restoring the property text brings its verdict back -- the record is retired, never deleted
+  ok   --out refuses a directory holding a file veval did not generate
+  ok   and nothing was written into it or removed from it
+  ok   --out refuses a file veval did not generate inside `Tier2/' -- exit 1, veval: refusing to write products into /tmp/veval_2d_retire_v3i6r0l2/intruder: T
+  ok   and the file in `Tier2/' is still there
+  ok   --out refuses a subdirectory it does not write -- exit 1, veval: refusing to write products into /tmp/veval_2d_retire_v3i6r0l2/stranger: T
+
+== G. the reset contract decides what a free power-on state did not
+  ok   active-low: with the contract the published configuration is decided -- proved (k-induction, k=10; assuming 1 environment constraint(s) and 1 derived premise(s))
+  ok   active-low: without it the same property is refuted at cycle 0, which is the artefact -- refuted -- counterexample at cycle 0, from k-induction; assuming 1 environment constraint(s)
+  ok   active-low: the held-in-reset question is still refuted with the contract in force -- refuted -- counterexample at cycle 1, from k-induction; assuming 1 environment constraint(s) and 1 derived premise(s)
+  ok   active-low: the reset-contract entry is written out as a property nowhere in the product
+  ok   active-low: the ledger counts the three properties the boundary states and not the environment fact (found {'3'})
+  ok   active-low: the product names the premise the attempt stood on, and where it came from
+  ok   active-high: with the contract the published configuration is decided -- proved (k-induction, k=10; assuming 1 environment constraint(s) and 1 derived premise(s))
+  ok   active-high: without it the same property is refuted at cycle 0, which is the artefact -- refuted -- counterexample at cycle 0, from k-induction; assuming 1 environment constraint(s)
+  ok   active-high: the held-in-reset question is still refuted with the contract in force -- refuted -- counterexample at cycle 1, from k-induction; assuming 1 environment constraint(s) and 1 derived premise(s)
+  ok   active-high: the reset-contract entry is written out as a property nowhere in the product
+  ok   active-high: the ledger counts the three properties the boundary states and not the environment fact (found {'3'})
+  ok   active-high: the product names the premise the attempt stood on, and where it came from
+
+== H. the parent's own logic is read as the child's environment
+  ok   a tie-off the design itself states is fed to the child -- proved (k-induction, k=10; assuming 0 environment constraint(s) and 1 derived premise(s))
+  ok   and the line counts it apart from the carried assumptions
+  ok   while the same property at the instance whose `stall' is a free input is refuted -- refuted -- counterexample at cycle 1, from k-induction; assuming 0 environment constraint(s)
+  ok   a min-clamp in the parent's driving expression bounds the child's input -- proved (k-induction, k=10; assuming 0 environment constraint(s) and 1 derived premise(s))
+  ok   and the same clamp as the netlist spells it -- a ternary through an alias chain, widened by a zero concatenation -- is recognised too: proved (k-induction, k=10; assuming 0 environment constraint(s) and 1 derived premise(s))
+  ok   while the same property at the instance with no clamp in front of it is refuted -- refuted -- counterexample at cycle 0, from k-induction; assuming 0 environment constraint(s)
+  ok   the clamp is recognised when the signal it compares comes through a sibling instance's output port, as coral's does -- proved (k-induction, k=10; assuming 0 environment constraint(s) and 1 derived premise(s))
+  ok   and it is the clamp fact that was fed, counted apart from the carried assumptions
+  ok   while the control with a free input in front of it is refuted -- refuted -- counterexample at cycle 0, from k-induction; assuming 0 environment constraint(s)
+
+== I. the whole design is attempted when it is the only landing
+  ok   the property whose only Tier-1 landing is the whole design is attempted, and the line says which exception it is -- proved (whole-design instance, and this property's only landing, so it was attempted; k-induction, k=10; assuming 0 environment constraint(s))
+  ok   and what is recorded is a measured outcome rather than a stated exclusion -- proved (whole-design instance, and this property's only landing, so it was attempted; k-induction, k=10; assuming 0 environment constraint(s))
+  ok   the property that lands on a module inside keeps the stated exclusion on the whole design -- unknown (not attempted: whole-design instance; monolithic proof is out of scope)
+  ok   and is decided where it belongs -- proved (k-induction, k=10; assuming 0 environment constraint(s))
+  ok   and verdicts.json carries the exclusion for that property alone (found {'p_leaf_clear_zeroes'})
+
+== J. a verdict is retired when its environment changes
+  ok   every verdict records the environment it was decided in
+  ok   the property is decided under the contract
+  ok   the corpus edit applied (the test is real)
+  ok   the verdict decided under the contract is not replayed once the contract is gone, and the reason names the environment -- unknown (not attempted: the environment it was proved in changed since last verdict)
+  ok   putting the contract back brings the verdict back -- the record is retired, never deleted
+
+== K. a refutation leaves the engine's own trace behind
+  ok   the refuted entry's proof line points at a trace -- refuted -- counterexample at cycle 1, from k-induction; assuming 1 environment constraint(s) and 1 derived premise(s); recorded in /tmp/veval_cexlog_w5r3foq2/verdicts.json; trace: /tmp/veval_cexlog_w5r3foq2/cex/reset_contract_unit.p_reset_no_accept__reset_contract_unit.u_dut.u_leaf.txt
+  ok   and the two pointers are in the order a reader follows them, the record then the counterexample
+  ok   the file is named from the property and the instance, deterministically -- /tmp/veval_cexlog_w5r3foq2/cex/reset_contract_unit.p_reset_no_accept__reset_contract_unit.u_dut.u_leaf.txt
+  ok   and it is there -- /tmp/veval_cexlog_w5r3foq2/cex/reset_contract_unit.p_reset_no_accept__reset_contract_unit.u_dut.u_leaf.txt
+  ok   the header names the property, the instance and the module it was decided about -- {'property': 'reset_contract_unit.p_reset_no_accept', 'instance': 'reset_contract_unit.u_dut.u_leaf', 'module': 'cfg_route', 'engine': 'k-induction, bound 10', 'fails at': 'cycle 1', 'timeframes': '2 written of 11 in the trace', 'premises': '1 fed at this instance', 'assumptions': '1 carried here'}
+  ok   and which engine found it -- k-induction, bound 10
+  ok   the cycle in the trace is the cycle on the proof line -- cycle 1 vs refuted -- counterexample at cycle 1, from k-induction; assu
+  ok   and it is the known answer: the leaf accepts a request one cycle into reset -- cycle 1
+  ok   the header names the premise set that was fed, and where it came from -- 1 fed at this instance
+  ok   and the assumptions carried to the instance -- 1 carried here
+  ok   one block per timeframe up to the failure, and no block after it -- [0, 1]
+  ok   and the failing timeframe carries the values that are the finding: held in reset, and accepting -- ['reset_contract_unit.u_dut.u_leaf.rstn = 0', 'reset_contract_unit.u_dut.u_leaf.req_i = 1', 'reset_contract_unit.u_dut.u_leaf.clk = ?', 'reset_contract_unit.u_dut.u_leaf.cfg_we = 1']
+  ok   signals are named as the design names them, not as the isolated harness does -- ['reset_contract_unit.u_dut.u_leaf.rstn = 0', 'reset_contract_unit.u_dut.u_leaf.req_i = 1']
+  ok   verdicts.json carries the pointer, against the refuted landing and no other -- {'reset_contract_unit.p_reset_no_accept': '/tmp/veval_cexlog_w5r3foq2/cex/reset_contract_unit.p_reset_no_accept__reset_contract_unit.u_dut.u_leaf.txt'}
+  ok   and the directory holds that one file: a proved or unknown attempt has no counterexample and writes nothing -- ['reset_contract_unit.p_reset_no_accept__reset_contract_unit.u_dut.u_leaf.txt']
+  ok   no other proof line points at a trace
+  ok   the per-timeframe cap says how many signals it cut, in every timeframe -- ['... truncated: 8 more signal(s) in this timeframe (cap 2)', '... truncated: 8 more signal(s) in this timeframe (cap 2)']
+  ok   and what survives the cut is what the property names -- ['reset_contract_unit.u_dut.u_leaf.rstn = 0', 'reset_contract_unit.u_dut.u_leaf.req_i = 1']
+  ok   a stale trace is removed on every path a landing can take, the skipped ones included -- none left
+  ok   while the refuted landing's trace is rewritten in place
+
+== L. the reserved prefix on an `assert' stops the run
+  ok   reset_contract_mislabel_unit: the run exits non-zero (over a signal the instance drives) -- exit 2
+  ok   and the offending label is named, as an error
+  ok   and the message says what to do about it
+  ok   and the summary line says nothing was done, citing the ruling
+  ok   reset_contract_mislabel_unit: neither a product nor a log was written -- []
+  ok   and the run announced writing nothing
+  ok   reset_contract_granted_unit: the run exits non-zero (over signals the instance only receives) -- exit 2
+  ok   and the offending label is named, as an error
+  ok   and the message says what to do about it
+  ok   and the summary line says nothing was done, citing the ruling
+  ok   reset_contract_granted_unit: neither a product nor a log was written -- []
+  ok   and the run announced writing nothing
+  ok   the same boundary without the mislabel is not refused and warns about no label
+  ok   nor about a premise, since its reset contract feeds one
+  ok   and its ledger still counts three properties (found {'3'})
+  ok   a reset-contract `assume' that feeds no premise is still a warning, naming the entry and the landings
+  ok   and it is NOT refused -- the prefix is legal on an `assume'
+  ok   and the product's counts are unchanged -- ['6 Tier-1, 0 design constant(s), 0 Tier-2 not whole, 0 Tier-2 not carried (0 written out, 0 counted by class)', 'wrote 6 verdict(s)']
+  ok   and its ledger counts the same three properties -- the extra reset-contract entry is an environment fact either way (found {'3'})
+  ok   and every entry, verdict and premise count is the boundary's own -- {'a_cfg_legal': 'assumed here; trusted (host promise, no internal owner)', 'p_published_cfg_defined': 'proved (k-induction, k=10; assuming 1 environment constraint(s) and 1 derived premise(s))', 'p_reset_no_accept': 'refuted -- counterexample at cycle 1, from k-induction; assuming 1 environment constraint(s) and 1 derived premise(s)'}
+  ok   with the reset-contract entries still not written out as properties anywhere
+
+== M. what a notes file writes out, and what it counts (D3)
+  ok   the WIDTH-TYPE/read-outside entry is written out, byte for byte as it was before the filter, plus the `reason:' line D5 adds -- the D3 vocabulary, so joining this file to reach.json joins one word to itself
+  ok   the known fixed concatenation remains refused because the requested low bits are absent
+  ok   the instance no property of the boundary has a port-binding relation to writes out no entry at all
+  ok   p_aggregate is not an entry of its own at u_const
+  ok   p_outside is not an entry of its own at u_const
+  ok   p_whole is not an entry of its own at u_const
+  ok   and all four are counted under `no port-binding relation' -- the label says what sigma established, not that the nets are unconnected
+  ok   and the bare label `no relation', which reads as `structurally unconnected', is nowhere in the product
+  ok   the counted rows are broken down by the class that stopped them, not summed into one number
+  ok   and none of them is written out one by one
+  ok   a refusal code that is a fact about the TARGET rather than about the binding shape is counted, not written out
+  ok   a landing that arrived and failed its round trip gets a notes file of its own -- ['exp_pe_notes.md', 'lane_pe__select_shapes_lanes_0__u_2d_notes.md', 'lane_pe__select_shapes_lanes_1__u_2d_notes.md', 'lane_pe__select_shapes_lanes_2__u_2d_notes.md', 'lane_pe__select_shapes_lanes_3__u_2d_notes.md', 'lane_pe__select_shapes_parts_0__u_ps_notes.md', 'lane_pe__select_shapes_parts_1__u_ps_notes.md', 'lane_pe__select_shapes_parts_2__u_ps_notes.md', 'lane_pe__select_shapes_parts_3__u_ps_notes.md']
+  ok   nine notes files, the ninth being that one
+  ok   and it is written out as an entry, not counted
+  ok   and the entry says the round trip is what stopped it, rather than leaving `Stopped by' empty -- 'ved here in part, and is written out above rather than\ncounted in this list.\n\n  - no port-binding relation: 2\n\nTHE RECORD IS NOT AGGREGATED, only this file is. Every one of\nthem keeps its full per-obs'
+  ok   and the run counts it as Tier-2 not whole, which was 0 before -- ['wrote 0 module spec(s) and 9 notes file(s) to /tmp/veval_d3_shapes_2ejr4voj -- 0 Tier-1, 0 design constant(s), 1 Tier-2 not whole, 8 Tier-2 not carried (4 written out, 4 counted by class)']
+  ok   computed_unit: every notes ledger states what it writes out and what it only counts, as two numbers -- []
+  ok   computed_unit: and the number it claims to write out is the number of entries in the file -- []
+  ok   computed_unit: every notes file carries the breakdown, `0' included, so none of them reads as a complete listing
+  ok   register_shapes: every notes ledger states what it writes out and what it only counts, as two numbers -- []
+  ok   register_shapes: and the number it claims to write out is the number of entries in the file -- []
+  ok   register_shapes: every notes file carries the breakdown, `0' included, so none of them reads as a complete listing
+  ok   reason_unit: every notes ledger states what it writes out and what it only counts, as two numbers -- []
+  ok   reason_unit: and the number it claims to write out is the number of entries in the file -- []
+  ok   reason_unit: every notes file carries the breakdown, `0' included, so none of them reads as a complete listing
+  ok   select_shapes: every notes ledger states what it writes out and what it only counts, as two numbers -- []
+  ok   select_shapes: and the number it claims to write out is the number of entries in the file -- []
+  ok   select_shapes: every notes file carries the breakdown, `0' included, so none of them reads as a complete listing
+  ok   blackbox_unit: every notes ledger states what it writes out and what it only counts, as two numbers -- []
+  ok   blackbox_unit: and the number it claims to write out is the number of entries in the file -- []
+  ok   blackbox_unit: every notes file carries the breakdown, `0' included, so none of them reads as a complete listing
+  ok   derived_premise_unit: every notes ledger states what it writes out and what it only counts, as two numbers -- []
+  ok   derived_premise_unit: and the number it claims to write out is the number of entries in the file -- []
+  ok   derived_premise_unit: every notes file carries the breakdown, `0' included, so none of them reads as a complete listing
+  ok   discharge_unit: every notes ledger states what it writes out and what it only counts, as two numbers -- []
+  ok   discharge_unit: and the number it claims to write out is the number of entries in the file -- []
+  ok   discharge_unit: every notes file carries the breakdown, `0' included, so none of them reads as a complete listing
+  ok   computed_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (1 vs 1)
+  ok   computed_unit: and `written out' + `counted by class' PARTITIONS it -- 1 Tier-2 not carried (0 written out, 1 counted by class)
+  ok   computed_unit: the breakdowns total the same 1, so no second line is printed
+  ok   register_shapes: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (3 vs 3)
+  ok   register_shapes: and `written out' + `counted by class' PARTITIONS it -- 3 Tier-2 not carried (0 written out, 3 counted by class)
+  ok   register_shapes: the breakdowns total the same 3, so no second line is printed
+  ok   partial_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   partial_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   partial_unit: the breakdowns total the same 0, so no second line is printed
+  ok   reason_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (9 vs 9)
+  ok   reason_unit: and `written out' + `counted by class' PARTITIONS it -- 9 Tier-2 not carried (2 written out, 7 counted by class)
+  ok   reason_unit: the class lines total 8, more than the 7 of the headline, and the run says so with both numbers -- the class lines in those notes files count 8 in all -- 1 more pair
+  ok   constant_contract_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   constant_contract_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   constant_contract_unit: the breakdowns total the same 0, so no second line is printed
+  ok   concat_cmd_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   concat_cmd_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   concat_cmd_unit: the breakdowns total the same 0, so no second line is printed
+  ok   concat_refused_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   concat_refused_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   concat_refused_unit: the breakdowns total the same 0, so no second line is printed
+  ok   assume_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   assume_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   assume_unit: the breakdowns total the same 0, so no second line is printed
+  ok   select_shapes: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (8 vs 8)
+  ok   select_shapes: and `written out' + `counted by class' PARTITIONS it -- 8 Tier-2 not carried (4 written out, 4 counted by class)
+  ok   select_shapes: the class lines total 22, more than the 4 of the headline, and the run says so with both numbers -- the class lines in those notes files count 22 in all -- 18 more pair
+  ok   blackbox_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (1 vs 1)
+  ok   blackbox_unit: and `written out' + `counted by class' PARTITIONS it -- 1 Tier-2 not carried (0 written out, 1 counted by class)
+  ok   blackbox_unit: the breakdowns total the same 1, so no second line is printed
+  ok   unary_print_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   unary_print_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   unary_print_unit: the breakdowns total the same 0, so no second line is printed
+  ok   select_print_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   select_print_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   select_print_unit: the breakdowns total the same 0, so no second line is printed
+  ok   reset_contract_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   reset_contract_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   reset_contract_unit: the breakdowns total the same 0, so no second line is printed
+  ok   reset_contract_free_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   reset_contract_free_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   reset_contract_free_unit: the breakdowns total the same 0, so no second line is printed
+  ok   reset_contract_high_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   reset_contract_high_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   reset_contract_high_unit: the breakdowns total the same 0, so no second line is printed
+  ok   reset_contract_high_free_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   reset_contract_high_free_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   reset_contract_high_free_unit: the breakdowns total the same 0, so no second line is printed
+  ok   reset_contract_driven_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   reset_contract_driven_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   reset_contract_driven_unit: the breakdowns total the same 0, so no second line is printed
+  ok   derived_premise_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (2 vs 2)
+  ok   derived_premise_unit: and `written out' + `counted by class' PARTITIONS it -- 2 Tier-2 not carried (0 written out, 2 counted by class)
+  ok   derived_premise_unit: the class lines total 8, more than the 2 of the headline, and the run says so with both numbers -- the class lines in those notes files count 8 in all -- 6 more pair
+  ok   derived_premise_netlist_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   derived_premise_netlist_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   derived_premise_netlist_unit: the breakdowns total the same 0, so no second line is printed
+  ok   whole_design_sole_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   whole_design_sole_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   whole_design_sole_unit: the breakdowns total the same 0, so no second line is printed
+  ok   package_ref_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (0 vs 0)
+  ok   package_ref_unit: and `written out' + `counted by class' PARTITIONS it -- 0 Tier-2 not carried (0 written out, 0 counted by class)
+  ok   package_ref_unit: the breakdowns total the same 0, so no second line is printed
+  ok   discharge_unit: the headline `N Tier-2 not carried' is still the raw count scripts/table.py shows (1 vs 1)
+  ok   discharge_unit: and `written out' + `counted by class' PARTITIONS it -- 1 Tier-2 not carried (0 written out, 1 counted by class)
+  ok   discharge_unit: the class lines total 4, more than the 1 of the headline, and the run says so with both numbers -- the class lines in those notes files count 4 in all -- 3 more pair
+
+== O. the product's two sections, and what each entry says (D5)
+  ok   the header carries `// depth:' -- how deep this instance sits below the boundary
+  ok   the header carries `// arrived:' -- the four buckets restricted to this instance
+  ok   and points at the command rather than embedding it: the product is a byte stream other things fingerprint, and the proving run and the regeneration that replays it differ in their argv by construction
+  ok   drv sits 2 below the boundary -- 2
+  ok   both section headings are in the file
+  ok   assumptions come first: a property's `premises:' line names them
+  ok   a_gnt_quiet is in the assumptions section
+  ok   a_no_reset is in the assumptions section
+  ok   p_gnt_holds is in the properties section
+  ok   p_gnt_needs_req is in the properties section
+  ok   four entries in drv_spec.sv -- 4
+  ok   each has a `from:' and a `route:' -- []
+  ok   graph.json calls the hop composite over 2 levels -- 2
+  ok   and the product says the same words
+  ok   and lists the pair `discharge_unit.gnt_o -> discharge_unit.u_dut.u_drv.g'
+  ok   and lists the pair `discharge_unit.req -> discharge_unit.u_dut.u_drv.req'
+  ok   an assumption says how much of it arrived
+  ok   and a property names the assumptions this file plants for it
+  ok   one of each per entry, and never both on one entry
+  ok   mid_spec.sv retains the exact nested DUT object at the ownership step with its legal wrapper hierarchy; no free wrapper alias or rewrite into mid ports replaces it
+  ok   and the header says so, and says it is a step on the ownership path rather than a leaked name
+  ok   while inner_spec.sv, where the signal is the module's own `q', says nothing of the kind
+
+== N. a product that names another compilation unit says so
+  ok   the product prints the qualified names the boundary wrote -- ['$unit::C_BREAK', '$unit::INVALID_OPCODE', 'tl_ref_pkg::Get']
+  ok   its header declares the package file first -- ['/home/leiqi/Veval-opt-gala2/test/tools/package_ref_pkg.sv', '/home/leiqi/Veval-opt-gala2/test/tools/package_ref_opcodes.sv']
+  ok   and says which names each prerequisite answers for
+  ok   and does NOT list the run's other input, which declares neither
+  ok   the declared order parses -- exit 0 
+  ok   and the file alone is a syntax error, which is why the block exists -- ["file /tmp/veval_prereq_ryg37fo8/tl_ref_master_spec.sv line 99: syntax error, unexpected :: before '::'"]
+  ok   and the same files with the product FIRST are a syntax error, so `read these first' is the instruction it says it is
+  ok   withholding the compilation-unit prerequisite fails to typecheck, by name -- ['file /tmp/veval_prereq_ryg37fo8/tl_ref_master_spec.sv line 74: identifier C_BREAK not found in package $unit']
+  ok   and with every prerequisite it typechecks and synthesises, the qualified names intact -- exit 0
+  ok   the paths follow the run's own inputs rather than being constants -- ['/tmp/veval_prereq_moved_14x0pvsk/package_ref_pkg.sv', '/tmp/veval_prereq_moved_14x0pvsk/package_ref_opcodes.sv']
+  ok   and the run announces both of them
+
+== O. the Tier-1 root and the Tier2/ subdirectory
+  ok   computed_unit: the product root holds Tier-1 files only -- 1 file(s)
+  ok   computed_unit: and one subdirectory at most, `Tier2/' -- ['Tier2']
+  ok   computed_unit: `Tier2/' holds Tier-2 notes only -- 1 file(s)
+  ok   computed_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   computed_unit/leaf_c__computed_unit_u_comp: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   register_shapes: the product root holds Tier-1 files only -- 0 file(s)
+  ok   register_shapes: and one subdirectory at most, `Tier2/' -- ['Tier2']
+  ok   register_shapes: `Tier2/' holds Tier-2 notes only -- 3 file(s)
+  ok   register_shapes: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   register_shapes/leaf_nr__register_shapes_u_lo: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   register_shapes/leaf_nr__register_shapes_u_plain: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   register_shapes/leaf_nr__register_shapes_u_slice: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   partial_unit: the product root holds Tier-1 files only -- 2 file(s)
+  ok   partial_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   partial_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   partial_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   reason_unit: the product root holds Tier-1 files only -- 4 file(s)
+  ok   reason_unit: and one subdirectory at most, `Tier2/' -- ['Tier2']
+  ok   reason_unit: `Tier2/' holds Tier-2 notes only -- 4 file(s)
+  ok   reason_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   reason_unit/leaf2: both tiers -- the .sv at the root points at `Tier2/leaf2_notes.md', the notes back at `../leaf2_spec.sv'
+  ok   reason_unit/leaf__reason_unit_u_agg: both tiers -- the .sv at the root points at `Tier2/leaf__reason_unit_u_agg_notes.md', the notes back at `../leaf__reason_unit_u_agg_spec.sv'
+  ok   reason_unit/leaf__reason_unit_u_const: both tiers -- the .sv at the root points at `Tier2/leaf__reason_unit_u_const_notes.md', the notes back at `../leaf__reason_unit_u_const_spec.sv'
+  ok   reason_unit/leaf_nr: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   constant_contract_unit: the product root holds Tier-1 files only -- 3 file(s)
+  ok   constant_contract_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   constant_contract_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   constant_contract_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   concat_cmd_unit: the product root holds Tier-1 files only -- 2 file(s)
+  ok   concat_cmd_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   concat_cmd_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   concat_cmd_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   concat_refused_unit: the product root holds Tier-1 files only -- 3 file(s)
+  ok   concat_refused_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   concat_refused_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   concat_refused_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   assume_unit: the product root holds Tier-1 files only -- 1 file(s)
+  ok   assume_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   assume_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   assume_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   select_shapes: the product root holds Tier-1 files only -- 0 file(s)
+  ok   select_shapes: and one subdirectory at most, `Tier2/' -- ['Tier2']
+  ok   select_shapes: `Tier2/' holds Tier-2 notes only -- 9 file(s)
+  ok   select_shapes: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   select_shapes/exp_pe: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   select_shapes/lane_pe__select_shapes_lanes_0__u_2d: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   select_shapes/lane_pe__select_shapes_lanes_1__u_2d: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   select_shapes/lane_pe__select_shapes_lanes_2__u_2d: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   select_shapes/lane_pe__select_shapes_lanes_3__u_2d: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   select_shapes/lane_pe__select_shapes_parts_0__u_ps: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   select_shapes/lane_pe__select_shapes_parts_1__u_ps: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   select_shapes/lane_pe__select_shapes_parts_2__u_ps: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   select_shapes/lane_pe__select_shapes_parts_3__u_ps: Tier-2 only -- the notes file is under `Tier2/', nothing of it is at the root, and its ledger says why
+  ok   blackbox_unit: the product root holds Tier-1 files only -- 5 file(s)
+  ok   blackbox_unit: and one subdirectory at most, `Tier2/' -- ['Tier2']
+  ok   blackbox_unit: `Tier2/' holds Tier-2 notes only -- 1 file(s)
+  ok   blackbox_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   blackbox_unit/ram_2p: both tiers -- the .sv at the root points at `Tier2/ram_2p_notes.md', the notes back at `../ram_2p_spec.sv'
+  ok   unary_print_unit: the product root holds Tier-1 files only -- 1 file(s)
+  ok   unary_print_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   unary_print_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   unary_print_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   select_print_unit: the product root holds Tier-1 files only -- 1 file(s)
+  ok   select_print_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   select_print_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   select_print_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   reset_contract_unit: the product root holds Tier-1 files only -- 2 file(s)
+  ok   reset_contract_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   reset_contract_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   reset_contract_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   reset_contract_free_unit: the product root holds Tier-1 files only -- 2 file(s)
+  ok   reset_contract_free_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   reset_contract_free_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   reset_contract_free_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   reset_contract_high_unit: the product root holds Tier-1 files only -- 2 file(s)
+  ok   reset_contract_high_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   reset_contract_high_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   reset_contract_high_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   reset_contract_high_free_unit: the product root holds Tier-1 files only -- 2 file(s)
+  ok   reset_contract_high_free_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   reset_contract_high_free_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   reset_contract_high_free_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   reset_contract_driven_unit: the product root holds Tier-1 files only -- 2 file(s)
+  ok   reset_contract_driven_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   reset_contract_driven_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   reset_contract_driven_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   derived_premise_unit: the product root holds Tier-1 files only -- 6 file(s)
+  ok   derived_premise_unit: and one subdirectory at most, `Tier2/' -- ['Tier2']
+  ok   derived_premise_unit: `Tier2/' holds Tier-2 notes only -- 2 file(s)
+  ok   derived_premise_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_tied: both tiers -- the .sv at the root points at `Tier2/data_reg__derived_premise_unit_u_dut_u_tied_notes.md', the notes back at `../data_reg__derived_premise_unit_u_dut_u_tied_spec.sv'
+  ok   derived_premise_unit/data_reg__derived_premise_unit_u_dut_u_untied: both tiers -- the .sv at the root points at `Tier2/data_reg__derived_premise_unit_u_dut_u_untied_notes.md', the notes back at `../data_reg__derived_premise_unit_u_dut_u_untied_spec.sv'
+  ok   derived_premise_netlist_unit: the product root holds Tier-1 files only -- 3 file(s)
+  ok   derived_premise_netlist_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   derived_premise_netlist_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   derived_premise_netlist_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   whole_design_sole_unit: the product root holds Tier-1 files only -- 2 file(s)
+  ok   whole_design_sole_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   whole_design_sole_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   whole_design_sole_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   package_ref_unit: the product root holds Tier-1 files only -- 2 file(s)
+  ok   package_ref_unit: and one subdirectory at most, `Tier2/' -- []
+  ok   package_ref_unit: `Tier2/' holds Tier-2 notes only -- 0 file(s)
+  ok   package_ref_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   discharge_unit: the product root holds Tier-1 files only -- 4 file(s)
+  ok   discharge_unit: and one subdirectory at most, `Tier2/' -- ['Tier2']
+  ok   discharge_unit: `Tier2/' holds Tier-2 notes only -- 3 file(s)
+  ok   discharge_unit: every pointer between the two tiers resolves from the file that prints it -- []
+  ok   discharge_unit/drv: both tiers -- the .sv at the root points at `Tier2/drv_notes.md', the notes back at `../drv_spec.sv'
+  ok   discharge_unit/rcv: both tiers -- the .sv at the root points at `Tier2/rcv_notes.md', the notes back at `../rcv_spec.sv'
+  ok   discharge_unit/snk: both tiers -- the .sv at the root points at `Tier2/snk_notes.md', the notes back at `../snk_spec.sv'
+  ok   the corpora exercise both shapes -- 9 module(s) with both tiers, 14 with Tier-2 alone
+  ok   a pre-split product directory migrates itself: both root-level notes files are counted as stale -- ['removed 2 file(s) left by an earlier run']
+  ok   and neither is at the root any more -- []
+  ok   while the notes file this run wrote, one level down, is untouched
+  ok   and what is left is byte for byte what a clean run wrote
+  ok   and a run over its own output removes nothing -- stale is 0
+  ok   and writes the same bytes a third time
+
+== P. the discharge report, the premise tiers and the guard
+  ok   one record per assumed landing -- ten of them (found 10)
+  ok   every record names the property, the consumer, its classification, its discharge sites and whether it was granted at a driver of what it names
+  ok   and no fifth classification exists
+  ok   every site names the driver instance and what an engine said about it
+  ok   the four classifications, hand-computed in the corpus: 1 proved, 1 refuted, 1 undecided, 7 host promises -- {'proved': 1, 'refuted': 1, 'undecided': 1, 'host_promise': 7, 'driven_elsewhere': 3, 'granted_over_driven': 2, 'unconditional': 0, 'conditional_refuted': 1, 'conditional_undecided': 1, 'conditional_granted': 2}
+  ok   the assumption u_rcv stands on is DISCHARGED-PROVED, at the instance that drives the signal
+  ok   the one whose driver broke it is DISCHARGED-REFUTED
+  ok   and it keeps that word although a second site was never decided -- refuted wins over undecided
+  ok   the one whose only asserted copy is the whole design is UNDECIDED, and the record says where that copy is
+  ok   a HOST PROMISE has no discharge site at all -- that is what makes it one
+  ok   and the two host promises are the two authored assumes -- ['discharge_unit.a_gnt_quiet', 'discharge_unit.a_no_reset']
+  ok   and the host promise over a driven net names the instances that drive it and were never asked to assert it
+  ok   while the one over a chip input names none, which is what `no internal owner' means
+  ok   the product says WHERE a discharged-proved assumption was discharged, and how many other sites there are
+  ok   a REFUTED discharge is shouted, on the file of the module that was allowed to stand on it
+  ok   an undecided one says so, and names the site nobody decided
+  ok   and a host promise is written as the trust it is
+  ok   the sentence that named no site appears nowhere
+  ok   an authored assume over a driven net is trusted as the AUTHOR'S assumption, not as a host promise
+  ok   and only at the CONSUMER, where the signal arrives through an input -- ['rcv_spec.sv']
+  ok   while the two files whose module DRIVES it say that instead, which is the sentence their tier is computed from -- ['chain_spec.sv', 'drv_spec.sv']
+  ok   `no internal owner' is printed only where the record shows none -- ['a_no_reset']
+  ok   the two sentences are one classification -- seven host promises, three of them the author's -- {'proved': 1, 'refuted': 1, 'undecided': 1, 'host_promise': 7, 'driven_elsewhere': 3, 'granted_over_driven': 2, 'unconditional': 0, 'conditional_refuted': 1, 'conditional_undecided': 1, 'conditional_granted': 2}
+  ok   no discharge line passes column 79 -- []
+  ok   every decided verdict carries the tier the corpus computes by hand -- ['conditional-granted', 'conditional-granted', 'conditional-refuted', 'conditional-undecided']
+  ok   a proof standing on a premise over a net the checked instance DRIVES is never unconditional, whatever its classification
+  ok   and the flag says which of the two premises did it: the one over `gnt_o', not the one over the chip's `rst'
+  ok   the SAME assumption at the consumer is not flagged, so ordinary assume-guarantee costs no tier -- the test is about the landing, not about the property
+  ok   verdicts.json carries the same word on the same verdict, so a table reading the record can print the column
+  ok   and a landing nobody decided carries no tier: the word qualifies a result, and there is none
+  ok   the run's own summary counts the classifications
+  ok   and the tiers
+  ok   and the run says how many premises cost a tier, beside the line that says how many name a net something inside drives
+  ok   the guard fires exactly twice -- once per landing of the authored assume at an instance that drives what it names
+  ok   and it names the property and the internal driver
+  ok   it does NOT fire on the authored assume over a chip input: nothing inside drives `rst'
+  ok   nor on an `assert' that is an assumption by DIRECTION -- the guard is about what the author wrote, not about where it landed
+  ok   and the manifest records the same two pairs -- [{'property': 'discharge_unit.a_gnt_quiet', 'instance': 'discharge_unit.u_dut', 'module': 'chain', 'signal': 'discharge_unit.u_dut.gnt_o'}, {'property': 'discharge_unit.a_gnt_quiet', 'instance': 'discharge_unit.u_dut.u_drv', 'module': 'drv', 'signal': 'discharge_unit.u_dut.u_drv.gnt'}]
+  ok   each naming a signal that instance drives
+  ok   a run that writes no log points at no file: the warning and the summary state their facts and stop
+  ok   while saying everything else it said before
+  ok   the flagged entry is still written `assume' in all three files it reaches, the driver's included -- ['chain_spec.sv', 'drv_spec.sv', 'rcv_spec.sv']
+  ok   and is still fed to the attempts at the instance that drives it -- two premises at u_drv, as before
+  ok   a run that found none writes no such key at all
+  ok   and says nothing about it
+  ok   a regeneration that proves nothing pairs the assumptions exactly as the proving run did
+  ok   and rebuilds the same product, discharge sentences and all
+  ok   and a second regeneration writes discharge.json byte for byte again
+  ok   and the same product bytes again
+  ok   with no engine ever asked, the seven host promises stand and the other three are undecided -- {'proved': 0, 'refuted': 0, 'undecided': 3, 'host_promise': 7, 'driven_elsewhere': 3, 'granted_over_driven': 2, 'unconditional': 0, 'conditional_refuted': 0, 'conditional_undecided': 0, 'conditional_granted': 0}
+  ok   and not one tier is written: no verdict, nothing to qualify
+  ok   which the run says out loud
+
+886 of 886 checks as expected

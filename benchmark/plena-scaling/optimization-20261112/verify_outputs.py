@@ -33,6 +33,8 @@ def main():
     parser.add_argument('new', type=Path)
     parser.add_argument('--old-bundle', action='store_true',
                         help='OLD contains lowering.sqlite with stored products')
+    parser.add_argument('--new-sqlite-only', action='store_true',
+                        help='NEW deliberately omits the four legacy JSON reports; compare all products and tables')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     old, new = args.old.resolve(), args.new.resolve()
@@ -42,6 +44,10 @@ def main():
     dbs = [sqlite3.connect(p.as_uri() + '?mode=ro', uri=True) for p in files]
     checks = {'old': str(old), 'new': str(new), 'tables': {}, 'products': {},
               'reports': {}, 'excluded': {}, 'post_transport_tables': {}}
+    report_names = ['transport.json', 'graph.json', 'reach.json', 'discharge.json']
+    if args.new_sqlite_only:
+        checks['omitted_new_reports'] = {name: not (new / 'log' / name).exists()
+                                         for name in report_names}
     tables = [{row[0] for row in db.execute(
         "SELECT name FROM sqlite_master WHERE type='table'")} for db in dbs]
     permitted_old_only = {'bundle_files', 'check_templates'} if args.old_bundle else set()
@@ -53,10 +59,14 @@ def main():
             'metadata': 'Bundle packaging and raw transport have different metadata contracts.',
             'old_only_tables': sorted(permitted_old_only),
             'reports': 'Original JSON files were removed by successful bundle packaging.'}
-    else:
-        for name in ['transport.json', 'graph.json', 'reach.json', 'discharge.json']:
+    elif not args.new_sqlite_only:
+        for name in report_names:
             hashes = [sha256(p / 'log' / name) for p in [old, new]]
             checks['reports'][name] = {'equal': hashes[0] == hashes[1], 'sha256': hashes}
+    if args.new_sqlite_only:
+        checks['excluded']['new_reports'] = (
+            'Explicit --new-sqlite-only comparison: all four JSON reports must be absent in NEW. '
+            'This compares products and database records, not raw JSON equality.')
     for table in sorted(compare_tables):
         quoted = identifier(table)
         schemas = [db.execute('PRAGMA table_info(' + quoted + ')').fetchall() for db in dbs]
@@ -101,6 +111,7 @@ def main():
         checks['table_inventory_equal'] and checks['product_inventory_equal']
         and all(v['equal'] for group in ['reports', 'tables', 'products'] for v in checks[group].values())
         and all(v['stored_hash_valid'] for v in checks['products'].values())
+        and all(checks.get('omitted_new_reports', {}).values())
         and all(v['schema_equal'] and v['raw_transport_empty']
                 for v in checks['post_transport_tables'].values()))
     args.output.write_text(json.dumps(checks, indent=2) + '\n')

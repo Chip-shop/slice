@@ -2243,13 +2243,27 @@
         "outputs_equal": true
       },
       "256": {
-        "command_status": "incomplete",
-        "outputs_equal": false
+        "command_status": "completed",
+        "outputs_equal": true
       }
     },
     "targeted": "3/3 pass, including 65536-level teardown on a 1 MiB stack and external shared ownership",
     "ctest": "64 pass, 3 previously reproduced failures, 1 optional skip",
     "cleanup_diagnostic": "Same size256 inputs: before exit139 in recursive remove_ref; after normal exit0. Diagnostic timings are excluded.",
-    "scope": "Transport generation only, all 126 monitors. No local proof or baseline solver in this dataset."
+    "scope": "Transport generation only, all 126 monitors. No local proof or baseline solver in this dataset.",
+    "cli": {
+      "passed": 18,
+      "failures": {
+        "test/tools/symeval_check.py": 1
+      },
+      "known_failure": "symeval_check expects cvc5 to be absent; this host has /usr/bin/cvc5. Reproduced on the unchanged original binary."
+    }
+  },
+  "r23": {
+    "targeted": "5/5 passed: cli_invocation, transport_log_format, jobs_store, lowering_bundle, qualification",
+    "size8_both": "All four JSON reports, all 24 tables and all 119 products equal to R22.",
+    "size8_sqlite": "All 24 tables and all 119 products equal to the same R23 binary in both mode; the four reports are explicitly absent.",
+    "integration": "Existing lowering_bundle test passed with SQLite-only generation, real kind/PDR fixture checks, relocation, reuse and restored source qualification. This is a unit fixture, not the 111-property PDR experiment.",
+    "scope": "Small-case format validation only; no new 128/256/512 performance claim for R23."
   }
 }
