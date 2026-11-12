@@ -1471,7 +1471,11 @@ Inverse invert(const InstanceEdge& edge,
     };
 
     for (const auto& binding : edge.bindings) {
-        auto symbols = binding.parentSymbols();
+        // Computed bindings only populate a name -> port map. Repeating
+        // a symbol cannot change that map, so walk their shared DAG once.
+        // Whole/Partial bindings retain occurrence multiplicity for layouts.
+        auto symbols = binding.kind == BindingKind::Computed
+            ? std::vector<symbol_exprt>{} : binding.parentSymbols();
 
         switch (binding.kind) {
             case BindingKind::Whole:
@@ -1568,9 +1572,9 @@ Inverse invert(const InstanceEdge& edge,
                         canonical(to_symbol_expr(to_unary_expr(rhs).op())
                                       .get_identifier()),
                         binding.port);
-                for (const auto& symbol : symbols)
+                for (const auto& name : binding.parentSymbolNames())
                     inverse.computed.emplace(
-                        canonical(symbol.get_identifier()),
+                        canonical(name),
                         display(binding.port.get_identifier()));
                 break;
             }

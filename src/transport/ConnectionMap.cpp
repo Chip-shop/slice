@@ -268,6 +268,29 @@ std::vector<symbol_exprt> PortBinding::parentSymbols() const {
     return result;
 }
 
+std::vector<irep_idt> PortBinding::parentSymbolNames() const {
+    const auto& portName = id2string(port.get_identifier());
+    const auto dot = portName.rfind('.');
+    const auto prefix = dot == std::string::npos ? "." : portName.substr(0, dot + 1);
+    std::vector<irep_idt> result;
+    std::unordered_set<irep_idt, irep_id_hash> names;
+    std::unordered_set<const void*> seen;
+    std::vector<const exprt*> pending{&parentExpr};
+    while (!pending.empty()) {
+        const auto& node = *pending.back();
+        pending.pop_back();
+        if (node.id() == ID_symbol) {
+            const auto& id = node.get(ID_identifier);
+            if (id2string(id).compare(0, prefix.size(), prefix) != 0 && names.insert(id).second)
+                result.push_back(id);
+        } else if (!node.operands().empty() && seen.insert(&node.read()).second) {
+            for (auto child = node.operands().rbegin(); child != node.operands().rend(); ++child)
+                pending.push_back(&*child);
+        }
+    }
+    return result;
+}
+
 std::vector<InstanceEdge> connectionMap(
     const transition_systemt& transitionSystem) {
     const auto& symbolTable = transitionSystem.symbol_table;
