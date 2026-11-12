@@ -69,3 +69,8 @@ local proof 均选择同一性质 `m_mm__read_orientation` 的最深落点 `plen
 调度脚本曾取名 queue.py，与 Python 标准库同名。系统异常报告程序导入它时触发了意外重跑，8 到 128 的缓存复用耗时一度覆盖运行展示。现已将调度脚本改名为 campaign.py，恢复 Git 快照中首次生成的成本数据，缓存复用耗时没有混入本表。
 
 用户决定结束 lowering 路线，直接编写本地 spec 跑 local proof。新 spec 使用之前 8 到 128 已核对相同的 m_mm__read_orientation 表达式和初始 reset 前提，并按实际端口调整 v_sram_mask 等宽度。正在先复核 128，再跑 256 和 512；原有 bundle 数据保留。
+
+
+## 手写本地 spec 完成（2026-11-12 08:55 UTC）
+
+用户改为直接编写本地 spec，128 复核及 256、512 local proof 均完成，全部 proved-by-induction（depth=5、k=3）。后端时间分别为 84.42、193.00、461.75 秒，运行峰值分别为 54.767、108.614、238.722 GiB。手写 spec 保留相同的目标性质和初始 reset 前提，按实际端口调整宽度；三条回执的 reset contract 与原 128 local proof 一致。精确 CSV、spec、请求及原始回执在 manual-local-gala2/。这次入口直接调用原生后端，计时口径在该目录 README 中说明。
