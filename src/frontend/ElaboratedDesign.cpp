@@ -18,6 +18,24 @@
 namespace veval {
 namespace frontend {
 
+namespace {
+// Dropping the last owner of a deep shared expression normally recurses
+// through the vendor IR destructor. Large array-update chains can overflow
+// the process stack after otherwise successful generation. Move children of
+// uniquely owned nodes onto an explicit work list before releasing the node.
+// Shared nodes are left intact for their other owners; no COW copy is needed.
+void releaseIrep(irept& root, std::vector<irept>& pending) {
+    pending.push_back(std::move(root));
+    while (!pending.empty()) {
+        irept node = std::move(pending.back());
+        pending.pop_back();
+        if (node.read().ref_count != 1) continue;
+        for (auto& child : node.get_sub()) pending.push_back(std::move(child));
+        for (auto& entry : node.get_named_sub()) pending.push_back(std::move(entry.second));
+    }
+}
+} // namespace
+
 // The frontend reads its options straight off a cmdlinet rather than from a
 // struct, so we build one. Keeping that here means the rest of the project
 // never has to know hw-cbmc's option spelling.
@@ -28,6 +46,20 @@ struct ElaboratedDesign::Impl {
     std::unique_ptr<ui_message_handlert> messageHandler;
     std::optional<transition_systemt> transitionSystem;
     std::string topModule;
+
+    ~Impl() {
+        if (!transitionSystem) return;
+        std::vector<irept> pending;
+        pending.reserve(64);
+        auto& system = *transitionSystem;
+        releaseIrep(system.trans_expr, pending);
+        for (auto it = system.symbol_table.begin(); it != system.symbol_table.end(); ++it) {
+            auto& symbol = it.get_writeable_symbol();
+            releaseIrep(symbol.value, pending);
+            releaseIrep(symbol.type, pending);
+            releaseIrep(symbol.location, pending);
+        }
+    }
 };
 
 ElaboratedDesign::ElaboratedDesign(std::unique_ptr<Impl> _impl)
