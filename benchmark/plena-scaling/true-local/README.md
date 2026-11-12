@@ -1,5 +1,25 @@
 # 只读模块子树的局部检查与门数统计
 
+## 2026-11-12 gala 任务（Leiqi）：只做 N=64 整芯片门数
+
+这次只要 **N=64（MLEN=VLEN=64，PLENA RTL 的默认配置）整个芯片的门数**，用于论文 Table 1。本目录下面描述的七个规模的子树检查和其他门数统计**这次不跑**，等另行通知。
+
+在仓库根目录执行（`$BUNDLE` 是 gala 上 plena-scaling 实验的根目录，`work/size64/netlist/design.v` 已在那里）：
+
+```sh
+python3 benchmark/plena-scaling/true-local/run_gates.py \
+  --netlist-root "$BUNDLE/work" --out "$BUNDLE/work/true-local-gala" --sizes 64 \
+  --yosys "$OSS_CAD_SUITE/bin/yosys" \
+  --relations-plugin "$CONSFLOW_BUILD_DIR/consflow_relations.so"
+```
+
+`run_gates.py` 对每个规模会先数 `data_flow_init` 子树（几秒），再数整个芯片。本机 N=8 整芯片：360 s，峰值 13.7 GiB；N=64 网表约 970 万行，估计要几十 GiB。
+
+完成后把 `$BUNDLE/work/true-local-gala/results.csv` 和 `size64/gates-*/` 里的 `stat.json`、`result.json`（不要日志以外的大文件）提交到 `plena-scaling-results` 分支的 `benchmark/plena-scaling/true-local-gala/`，然后 push。需要的数是 `size=64, object=full_chip` 那一行的 AND、NOT、flipflop_bits、memory_bits 和 residual_cells。
+
+本机已有的对照（`docs/tasks/RESULTS-gates-20261112.md`）：Coral RvvCore 5,428,254 AND；PLENA N=8 整芯片 4,676,861 AND。
+
+
 用于 Figure 1 的 `m_mm__read_orientation`。规模为 8、16、32、64、128、256、512。
 脚本只复用网表和 manual-local-gala2 的原 request、原 `local_spec.sv`；不做
 lowering，不编译/替换工具，不启动 baseline PDR，不推送仓库。
