@@ -212,29 +212,31 @@ void writeTransportLogs(const Invocation& invocation, const TransportLogView& re
             std::cerr << "wrote symeval summary to " << summaryPath.string()
                       << "\n";
         }
-        auto path =
-            std::filesystem::path(invocation.logDir) / "transport.json";
-        generation::timed("logs.transport-json", [&] {
-            veval::util::writeAtomic(path.string(), [&](std::ostream& file) {
-                veval::transport::writeJson(transports, file, set.unsupported, authoredOverDriven,
-                                            stoppedAbove);
+        if (invocation.logFormat == "both") {
+            auto path =
+                std::filesystem::path(invocation.logDir) / "transport.json";
+            generation::timed("logs.transport-json", [&] {
+                veval::util::writeAtomic(path.string(), [&](std::ostream& file) {
+                    veval::transport::writeJson(transports, file, set.unsupported, authoredOverDriven,
+                                                stoppedAbove);
+                });
             });
-        });
-        std::cerr << "wrote log to " << path.string() << "\n";
+            std::cerr << "wrote log to " << path.string() << "\n";
 
-        // THE SAME RECORDS, PER AUTHORED ENTRY (SPEC-broadcast D3). Written
-        // by the same execution that wrote the ledger, so the two can never
-        // disagree, and it checks its own identity as it writes: a report
-        // whose buckets do not add up throws rather than being read.
-        auto reachPath =
-            std::filesystem::path(invocation.logDir) / "reach.json";
-        generation::timed("logs.reach-json", [&] {
-            veval::util::writeAtomic(reachPath.string(), [&](std::ostream& reachFile) {
-                veval::transport::writeJson(
-                    veval::transport::reachReport(transports), reachFile);
+            // THE SAME RECORDS, PER AUTHORED ENTRY (SPEC-broadcast D3). Written
+            // by the same execution that wrote the ledger, so the two can never
+            // disagree, and it checks its own identity as it writes: a report
+            // whose buckets do not add up throws rather than being read.
+            auto reachPath =
+                std::filesystem::path(invocation.logDir) / "reach.json";
+            generation::timed("logs.reach-json", [&] {
+                veval::util::writeAtomic(reachPath.string(), [&](std::ostream& reachFile) {
+                    veval::transport::writeJson(
+                        veval::transport::reachReport(transports), reachFile);
+                });
             });
-        });
-        std::cerr << "wrote reach report to " << reachPath.string() << "\n";
+            std::cerr << "wrote reach report to " << reachPath.string() << "\n";
+        }
 
         // AND THE DESIGN ITSELF (SPEC-broadcast D4). Every question about
         // why an entry stopped where it did is a question about the graph,
@@ -243,32 +245,31 @@ void writeTransportLogs(const Invocation& invocation, const TransportLogView& re
         // forty-one ports of which four are of a kind nothing transports
         // across. Later specs -- proof lifting, counterexample lifting --
         // read this rather than the ledger.
-        auto graphPath =
-            std::filesystem::path(invocation.logDir) / "graph.json";
         const auto graph = generation::timed("logs.graph-build", [&] {
             return veval::transport::designGraph(edges, transports, invocation.environmentProfile);
         });
-        generation::timed("logs.graph-json", [&] {
-            veval::util::writeAtomic(graphPath.string(), [&](std::ostream& graphFile) {
-                veval::transport::writeGraphJson(graph, graphFile);
+        if (invocation.logFormat == "both") {
+            auto graphPath =
+                std::filesystem::path(invocation.logDir) / "graph.json";
+            generation::timed("logs.graph-json", [&] {
+                veval::util::writeAtomic(graphPath.string(), [&](std::ostream& graphFile) {
+                    veval::transport::writeGraphJson(graph, graphFile);
+                });
             });
-        });
-        std::cerr << "wrote design graph to " << graphPath.string() << "\n";
+            std::cerr << "wrote design graph to " << graphPath.string() << "\n";
 
-        // AND THE PAIRING, beside it. Written on every run that keeps a log,
-        // proving or regenerating: the assumptions a product grants are the
-        // same assumptions whether or not an engine ran this time, and a
-        // rebuild that dropped the record of who owes them would leave the
-        // product's `proof:' lines pointing at a file that is not there.
-        auto dischargePath =
-            std::filesystem::path(invocation.logDir) / "discharge.json";
-        generation::timed("logs.discharge-json", [&] {
-            veval::util::writeAtomic(dischargePath.string(), [&](std::ostream& dischargeFile) {
-                veval::transport::writeJson(discharge, dischargeFile);
+            // AND THE PAIRING, beside it. The native database below stores the
+            // same pairing even when these legacy JSON reports are omitted.
+            auto dischargePath =
+                std::filesystem::path(invocation.logDir) / "discharge.json";
+            generation::timed("logs.discharge-json", [&] {
+                veval::util::writeAtomic(dischargePath.string(), [&](std::ostream& dischargeFile) {
+                    veval::transport::writeJson(discharge, dischargeFile);
+                });
             });
-        });
-        std::cerr << "wrote discharge report to " << dischargePath.string()
-                  << "\n";
+            std::cerr << "wrote discharge report to " << dischargePath.string()
+                      << "\n";
+        }
         generation::timed("logs.database", [&] {
             veval::qualify::writeDatabase(invocation.logDir, graph, transports,
                                          discharge, edges, symEval.records, set);

@@ -339,6 +339,10 @@ veval_add_python_test(jobs_store ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/jobs_sto
     $<TARGET_FILE:veval> $<TARGET_FILE:consflow_jobs> ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment/jobs-store-tests)
 set_tests_properties(jobs_store PROPERTIES TIMEOUT 180)
+veval_add_python_test(transport_log_format ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/log_format_check.py
+    $<TARGET_FILE:veval> ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment/log-format-tests)
+set_tests_properties(transport_log_format PROPERTIES TIMEOUT 240)
 veval_add_python_test(lowering_bundle ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/bundle_check.py
     $<TARGET_FILE:veval> $<TARGET_FILE:consflow_check> ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment/bundle-tests)

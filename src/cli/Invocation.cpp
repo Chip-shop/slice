@@ -236,6 +236,10 @@ Invocation parseArgs(int argc, const char* const* argv) {
             invocation.symEvalConstraints = next();
         } else if (arg == "--log") {
             invocation.logDir = next();
+        } else if (arg == "--log-format") {
+            invocation.logFormat = next();
+            if (invocation.logFormat != "both" && invocation.logFormat != "sqlite")
+                throw std::runtime_error("--log-format needs both or sqlite");
         } else if (arg == "--blind") {
             invocation.blind = true;
         } else if (arg == "--show-trans") {
@@ -318,6 +322,12 @@ void applyConfig(Invocation& invocation) {
 }
 
 void validateInvocation(const Invocation& invocation) {
+    if (invocation.given.count("--log-format")) {
+        if (invocation.command != "transport")
+            throw std::runtime_error("--log-format belongs to transport");
+        if (invocation.logDir.empty())
+            throw std::runtime_error("--log-format requires --log DIR");
+    }
     if (invocation.generationThreads && invocation.command != "transport")
         throw std::runtime_error("--generation-threads belongs to transport");
     if (!invocation.generationProfile.empty() && invocation.command != "transport")

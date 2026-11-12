@@ -154,6 +154,15 @@ runtime policy; validation and policy application happen before dispatch.
 renders the final records and shares product options with SBY escalation, so
 engine staging and exported products use the same environment and provenance.
 
+`transport --log DIR` retains both SQLite and the legacy JSON reports by default.
+Use `--log-format sqlite` to omit `transport.json`, `reach.json`, `graph.json`,
+and `discharge.json` when the consumer reads `consflow.sqlite`. Products and
+database rows are unchanged; configuration and other diagnostic records remain.
+This mode refuses a directory containing older copies of those four reports.
+`veval lower` uses this mode automatically: bundles store the database and never
+consume the duplicate reports. Legacy JSON reporting scripts still need the
+default `both` mode.
+
 The SBY task runner is a separate C++ library, `fast_refute_tasks`, without an
 EBMC dependency. Its configuration, backend receipts, context method, resource
 supervision and reports have separate owners; see its

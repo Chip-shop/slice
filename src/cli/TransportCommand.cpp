@@ -66,6 +66,16 @@ std::string designDigest(const transition_systemt& system) {
 }  // namespace
 
 int runTransport(const Invocation& invocation) {
+    // Otherwise an older JSON report could silently describe a different run
+    // from the new database. Never remove an existing diagnostic on the user's
+    // behalf; refuse before elaborating and require a separate destination.
+    if (invocation.logFormat == "sqlite") {
+        for (const auto* name : {"transport.json", "reach.json", "graph.json", "discharge.json"})
+            if (std::filesystem::exists(std::filesystem::path(invocation.logDir) / name))
+                throw std::runtime_error(
+                    "--log-format sqlite requires a log directory without legacy JSON reports; "
+                    "choose a fresh log directory");
+    }
     if (!invocation.logDir.empty())
         veval::qualify::checkDatabaseDestination(invocation.logDir);
     if (!invocation.generationProfile.empty()) {

@@ -58,6 +58,19 @@ int main(int argc, char** argv) {
               "validated settings reach the transport policy");
 
         auto fresh = parse({"veval", "transport"});
+        check(fresh.logFormat == "both", "legacy JSON reports remain the transport default");
+        const auto databaseOnly = parse({"veval", "transport", "--log", "records",
+                                         "--log-format", "sqlite"});
+        cli::validateInvocation(databaseOnly);
+        check(databaseOnly.logFormat == "sqlite", "native-only log selection survives parsing");
+        refused([] { parse({"veval", "transport", "--log-format", "json"}); }, "--log-format");
+        refused([] {
+            cli::validateInvocation(parse({"veval", "transport", "--log-format", "sqlite"}));
+        }, "requires --log");
+        refused([] {
+            cli::validateInvocation(parse({"veval", "prove", "--log", "records",
+                                            "--log-format", "both"}));
+        }, "belongs to transport");
         check(!fresh.generationThreads, "dependency workers default to the serial path");
         const auto threaded = parse({"veval", "transport", "--generation-threads", "8"});
         cli::validateInvocation(threaded);
