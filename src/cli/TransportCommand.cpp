@@ -131,7 +131,8 @@ int runTransport(const Invocation& invocation) {
     // runs must produce identical landings.
     auto attribution = generation::timed("design.attribution", [&] {
         return invocation.blind ? veval::transport::Attribution{}
-            : veval::transport::attributionInputs(design.transitionSystem(), edges, aliases);
+            : veval::transport::attributionInputs(design.transitionSystem(), edges, aliases,
+                                                  invocation.generationThreads.value_or(1));
     });
     // Which instances have no body, computed once. Read from the symbol
     // table, not from trans(), so it is a sigma-side fact and `--blind' does

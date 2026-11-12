@@ -16,6 +16,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(veval CXX)
 find_package(SQLite3 REQUIRED)
+find_package(Threads REQUIRED)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -128,7 +129,7 @@ add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/Reach.cpp
     ${VEVAL_SRC}/transport/ReachReport.cpp
     ${VEVAL_SRC}/transport/GraphExport.cpp)
-target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
+target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton Threads::Threads)
 
 # Shared linear JSON parser; proof ledgers do not depend on the qualification database.
 add_library(veval_json STATIC ${VEVAL_SRC}/qualify/Json.cpp)

@@ -740,9 +740,13 @@ struct Attribution {
     bool empty() const { return delayed.empty() && combinational.empty(); }
 };
 
+// Optional workers share an immutable IR and copy only already-interned IDs.
+// No other thread may mutate the IR or intern names while this call runs;
+// all workers join before clock extraction or return. Zero uses the serial path.
 Attribution attributionInputs(const transition_systemt&,
                               const std::vector<InstanceEdge>&,
-                              const std::map<irep_idt, irep_idt>& aliases);
+                              const std::map<irep_idt, irep_idt>& aliases,
+                              std::size_t workers = 1);
 
 // The instances whose module is an interface with no body (TODO.md 7).
 //

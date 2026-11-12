@@ -95,6 +95,7 @@ void usage() {
            "                   the child only reads them; split keeps every\n"
            "                   landing, assumptions by direction included\n"
            "  --generation-profile PATH  transport: flushed diagnostic phase JSONL\n"
+           "  --generation-threads N     transport: read-only dependency workers (default 1)\n"
            "  --symeval        transport: enable checked through-logic symbolic\n"
            "                   evaluation\n"
            "  --no-symeval     transport: keep binding-only transport (default)\n"

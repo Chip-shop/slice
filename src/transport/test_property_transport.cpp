@@ -22,6 +22,7 @@
 #include <util/namespace.h>
 
 #include <ebmc/transition_system.h>
+#include <trans-word-level/next_symbol.h>
 
 #include "../automaton/BuechiMonitor.h"
 #include "../frontend/ElaboratedDesign.h"
@@ -1893,6 +1894,44 @@ void testSharedInteriorDependencies() {
           "different assignment roots retain all names in their shared interior DAG");
 }
 
+void testParallelDependencies() {
+    using namespace veval::transport;
+    const symbol_exprt input{"parallel.input", bool_typet{}};
+    const symbol_exprt enable{"parallel.enable", bool_typet{}};
+    exprt shared = input;
+    for (unsigned i = 0; i < 40; ++i)
+        shared = if_exprt{enable, shared, not_exprt{shared}};
+    exprt::operandst combinational, delayed;
+    for (unsigned i = 0; i < 640; ++i) {
+        const symbol_exprt q{"parallel.q" + std::to_string(i), bool_typet{}};
+        const equal_exprt comb{q, or_exprt{shared, q}};
+        // Equalities shared across distinct work chunks must still produce
+        // exactly the same unique edges as a single serial traversal.
+        combinational.push_back(and_exprt{comb, comb});
+        delayed.push_back(equal_exprt{next_symbol_exprt{q.get_identifier(), q.type()},
+                                     if_exprt{enable, shared, q}});
+    }
+    transition_systemt system;
+    system.trans_expr.invar() = and_exprt{combinational};
+    system.trans_expr.trans() = and_exprt{delayed};
+    const auto before = shared.read().ref_count;
+    const auto serial = attributionInputs(system, {}, {}, 1);
+    for (const auto workers : {2u, 4u, 8u}) {
+        const auto parallel = attributionInputs(system, {}, {}, workers);
+        check(parallel.combinational == serial.combinational &&
+                  parallel.delayed == serial.delayed && parallel.clocks == serial.clocks,
+              "parallel dependency graphs preserve every edge and witness ordering (" +
+                  std::to_string(workers) + " workers)");
+        check(shared.read().ref_count == before,
+              "parallel extraction leaves shared IR ownership untouched");
+    }
+    const auto zero = attributionInputs(system, {}, {}, 0);
+    check(zero.combinational == serial.combinational && zero.delayed == serial.delayed,
+          "zero workers at the library boundary falls back to serial extraction");
+    transition_systemt empty;
+    check(attributionInputs(empty, {}, {}, 8).empty(), "parallel extraction accepts an empty design");
+}
+
 void testBlackboxCommonScopes() {
     using namespace veval::transport;
     InstanceEdge parent, child, neighbor, pass, duplicate;
@@ -1943,6 +1982,7 @@ int main() {
     testSharedDependencyDag();
     testCompactForwardDrives();
     testSharedInteriorDependencies();
+    testParallelDependencies();
     testBlackboxCommonScopes();
     testSequentialArrivalImprovements();
     if (!haveSpot()) {

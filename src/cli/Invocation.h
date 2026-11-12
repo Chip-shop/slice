@@ -43,6 +43,7 @@ struct Invocation {
     bool tier2Notes = false;
     bool symEval = false;
     std::string generationProfile;
+    std::optional<std::size_t> generationThreads;
     std::size_t symEvalConeCap = 2000;
     double symEvalTimeoutSeconds = 60;
     bool symEvalCrosscheck = false;

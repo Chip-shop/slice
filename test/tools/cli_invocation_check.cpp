@@ -58,6 +58,16 @@ int main(int argc, char** argv) {
               "validated settings reach the transport policy");
 
         auto fresh = parse({"veval", "transport"});
+        check(!fresh.generationThreads, "dependency workers default to the serial path");
+        const auto threaded = parse({"veval", "transport", "--generation-threads", "8"});
+        cli::validateInvocation(threaded);
+        check(threaded.generationThreads == 8, "explicit dependency worker count survives parsing");
+        for (const auto* invalid : {"0", "-1", "2.5", "3x"})
+            refused([&] { parse({"veval", "transport", "--generation-threads", invalid}); },
+                    "--generation-threads");
+        refused([] {
+            cli::validateInvocation(parse({"veval", "prove", "--generation-threads", "1"}));
+        }, "belongs to transport");
         check(!fresh.tier2Notes && parse({"veval", "transport", "--tier2-notes"}).tier2Notes,
               "Tier-2 explanations are opt-in");
         check(!fresh.engineChosen && fresh.engine.empty() && !fresh.sequentialHops,

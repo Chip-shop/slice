@@ -16,7 +16,9 @@
 #include <util/std_expr.h>
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
+#include <future>
 #include <optional>
 #include <numeric>
 
@@ -28,6 +30,7 @@
 #include <set>
 #include <unordered_set>
 #include <unordered_map>
+#include <thread>
 
 namespace veval {
 namespace transport {
@@ -910,6 +913,7 @@ class OperandSymbols {
     };
     std::vector<CachedNames> cache;
     std::uint64_t hits = 0, visited = 0;
+    bool report;
     CachedNames& slot(const void* key) {
         auto hash = std::hash<const void*>{}(key);
         hash ^= hash >> 17;
@@ -918,9 +922,14 @@ class OperandSymbols {
         return cache[hash & (maxEntries - 1)];
     }
 public:
+    explicit OperandSymbols(bool report = true) : report(report) {}
+    std::uint64_t cacheHits() const { return hits; }
+    std::uint64_t visitedNodes() const { return visited; }
     ~OperandSymbols() {
-        profile::count("attribution.symbol-cache-hits", hits);
-        profile::count("attribution.symbol-nodes", visited);
+        if (report) {
+            profile::count("attribution.symbol-cache-hits", hits);
+            profile::count("attribution.symbol-nodes", visited);
+        }
     }
     std::vector<irep_idt> collect(const exprt& root) {
         if (cache.empty()) cache.resize(maxEntries);
@@ -1052,8 +1061,31 @@ void stableSortTransports(std::vector<Transport>& rows, std::size_t first,
 
 namespace {
 template <typename Emit>
-void forEachDrive(const exprt& relation, bool delayed, Emit emit) {
-    OperandSymbols symbols;
+void equalityDrives(const exprt& expr, bool delayed, OperandSymbols& symbols, Emit emit) {
+    if (expr.id() != ID_equal || expr.operands().size() != 2) return;
+    auto record = [&](const exprt& target, const exprt& source) {
+        if (target.id() != (delayed ? ID_next_symbol : ID_symbol)) return;
+        const auto name = target.get(ID_identifier);
+        if (delayed && name.empty()) return;
+        if (source.operands().empty()) {
+            if (source.id() == ID_symbol || source.id() == ID_next_symbol) {
+                const auto from = source.get(ID_identifier);
+                if (delayed || from != name) emit(name, from);
+            }
+            return;
+        }
+        const auto names = symbols.collect(source);
+        for (const auto& from : names)
+            if (delayed || from != name) emit(name, from);
+    };
+    // A symbol on either side supplies a target. Delayed self-edges remain;
+    // combinational ones do not.
+    record(expr.operands()[0], expr.operands()[1]);
+    record(expr.operands()[1], expr.operands()[0]);
+}
+
+template <typename Visit>
+void forEachEquality(const exprt& relation, Visit visit) {
     std::vector<const exprt*> pending{&relation};
     while (!pending.empty()) {
         const auto& expr = *pending.back();
@@ -1061,38 +1093,21 @@ void forEachDrive(const exprt& relation, bool delayed, Emit emit) {
         if (expr.id() == ID_and) {
             for (auto op = expr.operands().rbegin(); op != expr.operands().rend(); ++op)
                 pending.push_back(&*op);
-            continue;
+        } else if (expr.id() == ID_equal && expr.operands().size() == 2) {
+            visit(expr);
         }
-        if (expr.id() != ID_equal || expr.operands().size() != 2) continue;
-        auto record = [&](const exprt& target, const exprt& source) {
-            if (target.id() != (delayed ? ID_next_symbol : ID_symbol)) return;
-            const auto name = target.get(ID_identifier);
-            if (delayed && name.empty()) return;
-            if (source.operands().empty()) {
-                if (source.id() == ID_symbol || source.id() == ID_next_symbol) {
-                    const auto from = source.get(ID_identifier);
-                    if (delayed || from != name) emit(name, from);
-                }
-                return;
-            }
-            const auto names = symbols.collect(source);
-            for (const auto& from : names)
-                if (delayed || from != name) emit(name, from);
-        };
-        // A symbol on either side supplies a target, as in the original
-        // extraction. Delayed self-edges remain; combinational ones do not.
-        record(expr.operands()[0], expr.operands()[1]);
-        record(expr.operands()[1], expr.operands()[0]);
     }
 }
 
-ForwardDrives forwardDrives(const exprt& relation, bool delayed) {
-    profile::Phase timer(delayed ? "attribution.delayed-drives"
-                                : "attribution.combinational-drives");
-    ForwardDrives forward;
-    forEachDrive(relation, delayed, [&](const irep_idt& target, const irep_idt& source) {
-        forward[source].push_back(target);
+template <typename Emit>
+void forEachDrive(const exprt& relation, bool delayed, Emit emit) {
+    OperandSymbols symbols;
+    forEachEquality(relation, [&](const exprt& expr) {
+        equalityDrives(expr, delayed, symbols, emit);
     });
+}
+
+std::uint64_t normalizeDrives(ForwardDrives& forward) {
     std::uint64_t edges = 0;
     for (auto& entry : forward) {
         auto& targets = entry.second;
@@ -1100,7 +1115,89 @@ ForwardDrives forwardDrives(const exprt& relation, bool delayed) {
         targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
         edges += targets.size();
     }
-    profile::count("attribution.dependency-edges", edges);
+    return edges;
+}
+
+ForwardDrives parallelForwardDrives(const exprt& relation, bool delayed,
+                                    std::size_t requestedWorkers) {
+    std::vector<const exprt*> assignments;
+    forEachEquality(relation, [&](const exprt& expr) { assignments.push_back(&expr); });
+    constexpr std::size_t chunkSize = 64;
+    const auto workers = std::min({requestedWorkers,
+        std::size_t{std::max(1u, std::thread::hardware_concurrency())},
+        (assignments.size() + chunkSize - 1) / chunkSize});
+    profile::count("attribution.workers", workers);
+    struct Partial {
+        ForwardDrives forward;
+        std::uint64_t hits = 0, visited = 0;
+    };
+    std::atomic<std::size_t> next{0};
+    std::atomic<bool> cancelled{false};
+    std::vector<std::future<Partial>> pending;
+    pending.reserve(workers);
+    // The IR has non-atomic reference counts and a global string interner.
+    // Workers ONLY borrow const nodes and copy existing scalar irep_idt IDs:
+    // no expression copies, interning, IR writes or shared profile calls.
+    // All futures join before the caller can inspect/mutate/release the IR.
+    for (std::size_t i = 0; i < workers; ++i) {
+        pending.push_back(std::async(std::launch::async, [&] {
+            try {
+                Partial result;
+                OperandSymbols symbols(false);
+                while (!cancelled.load(std::memory_order_relaxed)) {
+                    const auto first = next.fetch_add(chunkSize, std::memory_order_relaxed);
+                    if (first >= assignments.size()) break;
+                    const auto end = std::min(first + chunkSize, assignments.size());
+                    for (auto at = first; at < end; ++at)
+                        equalityDrives(*assignments[at], delayed, symbols,
+                            [&](const irep_idt& target, const irep_idt& source) {
+                                result.forward[source].push_back(target);
+                            });
+                }
+                result.hits = symbols.cacheHits();
+                result.visited = symbols.visitedNodes();
+                normalizeDrives(result.forward);
+                return result;
+            } catch (...) {
+                cancelled.store(true, std::memory_order_relaxed);
+                throw;
+            }
+        }));
+    }
+    ForwardDrives forward;
+    for (auto& task : pending) {
+        auto part = task.get();
+        profile::count("attribution.symbol-cache-hits", part.hits);
+        profile::count("attribution.symbol-nodes", part.visited);
+        for (auto& [source, targets] : part.forward) {
+            auto found = forward.find(source);
+            if (found == forward.end()) {
+                forward.emplace(source, std::move(targets));
+            } else {
+                auto& dest = found->second;
+                dest.insert(dest.end(), targets.begin(), targets.end());
+                // Release each consumed vector; merging must not retain a
+                // second full graph until the entire worker map is gone.
+                std::vector<irep_idt>().swap(targets);
+            }
+        }
+    }
+    return forward;
+}
+
+ForwardDrives forwardDrives(const exprt& relation, bool delayed, std::size_t workers) {
+    profile::Phase timer(delayed ? "attribution.delayed-drives"
+                                : "attribution.combinational-drives");
+    ForwardDrives forward;
+    if (workers > 1) {
+        forward = parallelForwardDrives(relation, delayed, workers);
+    } else {
+        profile::count("attribution.workers", 1);
+        forEachDrive(relation, delayed, [&](const irep_idt& target, const irep_idt& source) {
+            forward[source].push_back(target);
+        });
+    }
+    profile::count("attribution.dependency-edges", normalizeDrives(forward));
     return forward;
 }
 } // namespace
@@ -2668,10 +2765,11 @@ SequentialReach sequentialReach(const irep_idt& key,
 
 Attribution attributionInputs(const transition_systemt& system,
                               const std::vector<InstanceEdge>& edges,
-                              const std::map<irep_idt, irep_idt>& aliases) {
+                              const std::map<irep_idt, irep_idt>& aliases,
+                              std::size_t workers) {
     Attribution attribution;
-    attribution.delayed = forwardDrives(system.trans_expr.trans(), true);
-    attribution.combinational = forwardDrives(system.trans_expr.invar(), false);
+    attribution.delayed = forwardDrives(system.trans_expr.trans(), true, workers);
+    attribution.combinational = forwardDrives(system.trans_expr.invar(), false, workers);
     attribution.clocks = clockNets(edges, aliases);
     return attribution;
 }

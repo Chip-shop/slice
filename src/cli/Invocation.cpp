@@ -220,6 +220,8 @@ Invocation parseArgs(int argc, const char* const* argv) {
             invocation.unifiedResultLayout = true;
         } else if (arg == "--generation-profile") {
             invocation.generationProfile = next();
+        } else if (arg == "--generation-threads") {
+            invocation.generationThreads = count(arg, next(), 1);
         } else if (arg == "--symeval") {
             invocation.symEval = true;
         } else if (arg == "--no-symeval") {
@@ -316,6 +318,8 @@ void applyConfig(Invocation& invocation) {
 }
 
 void validateInvocation(const Invocation& invocation) {
+    if (invocation.generationThreads && invocation.command != "transport")
+        throw std::runtime_error("--generation-threads belongs to transport");
     if (!invocation.generationProfile.empty() && invocation.command != "transport")
         throw std::runtime_error("--generation-profile belongs to transport");
 
