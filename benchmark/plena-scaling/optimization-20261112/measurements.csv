@@ -27,4 +27,8 @@ r20-t1-8,8,completed,61.75,50.63,9.66,5133636,4.895816802978516,0,generation,end
 r20-t8-8,8,completed,64.91,55.71,9.86,5179504,4.9395599365234375,0,generation,end
 r20-t8-32,32,completed,175.35,152.41,24.76,16803340,16.024913787841797,0,generation,end
 r20-t1-32,32,completed,172.43,147.01,22.28,16618160,15.848312377929688,0,generation,end
-r20-t8-128,128,incomplete,,,,,,,transport.source,begin
+r20-t8-128,128,completed,880.37,937.05,107.99,69379492,66.16543960571289,0,generation,end
+r22-t8-8,8,completed,51.06,45.87,5.54,5114184,4.877265930175781,0,generation,end
+r22-t8-32,32,completed,184.5,158.20,30.44,16797044,16.018909454345703,0,generation,end
+r22-t8-128,128,incomplete,,,,,,,design.blackboxes,begin
+r22-t8-256,256,incomplete,,,,,,,frontend.elaborate,begin

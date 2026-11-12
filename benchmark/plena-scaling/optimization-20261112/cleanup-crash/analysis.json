@@ -1,0 +1,16 @@
+{
+  "scope": "Same immutable size256 input files; elaborate then destroy, no transport/proof. Separate diagnostic binary, not included in benchmark times.",
+  "before_binary": "/home/leiqi/plena-experiment/optimization-20261112/elaborate-cleanup-probe",
+  "before_binary_sha256": "e10fed220877a7da5c0b25be30ec2a7d94b566095ede0e65c78fead65a94f492",
+  "signal": 11,
+  "exit_status": 139,
+  "stage": "ElaboratedDesign normal destruction after elaboration completed",
+  "recursive_function": "sharing_treet<irept, forward_list_as_mapt<dstringt, irept>>::remove_ref",
+  "stack_top": "0x7ffdacbb6000",
+  "fault_sp": "0x7ffdac3b6000",
+  "fault_address": "0x7ffdac3b5ff8",
+  "soft_stack_limit_bytes": 8388608,
+  "observed_depth_bytes": 8388608,
+  "repeated_frame_count": 252,
+  "inference": "Stack exhaustion while recursively releasing the design. Matches the timing of the failed full transport, which has no direct backtrace. A successful full run is still required."
+}

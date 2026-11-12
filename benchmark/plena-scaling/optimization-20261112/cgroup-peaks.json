@@ -106,8 +106,24 @@
       "peak_gib_sampled": 28.001171112060547
     },
     "r20-t8-128": {
-      "peak_bytes_sampled": 61608419328,
-      "peak_gib_sampled": 57.37731170654297
+      "peak_bytes_sampled": 125771886592,
+      "peak_gib_sampled": 117.13419723510742
+    },
+    "r22-t8-8": {
+      "peak_bytes_sampled": 8850083840,
+      "peak_gib_sampled": 8.24228286743164
+    },
+    "r22-t8-32": {
+      "peak_bytes_sampled": 30264344576,
+      "peak_gib_sampled": 28.185867309570312
+    },
+    "r22-t8-128": {
+      "peak_bytes_sampled": 51451207680,
+      "peak_gib_sampled": 47.91767120361328
+    },
+    "r22-t8-256": {
+      "peak_bytes_sampled": 96746782720,
+      "peak_gib_sampled": 90.10246276855469
     }
   },
   "historical_128": {

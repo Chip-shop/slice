@@ -2220,12 +2220,18 @@
   "r20": {
     "targeted": "4/4 passed, including 2/4/8-worker shared-DAG and CLI validation cases",
     "ctest": "64 passed, 3 previously reproduced failures, 1 optional skip",
-    "exact_outputs": "verified-r20-t8-8.json, verified-r20-t8-32.json, verified-r20-thread-pair32.json",
+    "exact_outputs": "verified-r20-t8-8.json, verified-r20-t8-32.json, verified-r20-thread-pair32.json; size128 verified-r20-t8-128.json (1443 products, 22 comparable tables)",
     "thread_sanitizer": "Could not execute on this host: runtime fatal unexpected memory mapping for both PIE and non-PIE. This is not a passed race check.",
     "concurrency_review": "Worker paths borrow const exprt nodes, copy existing scalar irep_idt IDs, and use private caches/graphs. No IR reference-count updates, interning or profile writes in workers; futures join before IR release."
   },
   "r18_256": {
     "artifacts": "All 24 tables, 4 raw JSON reports and 2852 product files match old failed transport.",
     "completion": "Failed with SIGSEGV after export; artifact equality is not a successful command."
+  },
+  "r22": {
+    "small_outputs": "sizes 8 and 32 all 24 tables, 4 JSON reports and products match baseline",
+    "targeted": "3/3 pass, including deep teardown on 1 MiB stack and shared external ownership",
+    "ctest": "64 pass, 3 known failures, 1 skip",
+    "large_runs": "128 and 256 pending"
   }
 }

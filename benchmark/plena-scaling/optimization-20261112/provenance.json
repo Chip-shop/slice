@@ -46,6 +46,17 @@
       "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r20",
       "note": "R18 port cache retained; slower R19 trial was not promoted.",
       "source_commit": "76b2cd8738bc1102073b7d702b3b8bc5e6b535fd"
+    },
+    "r22": {
+      "base_commit": "4877e2606602f72155c247bcd3a6546bd716fa6e",
+      "source_diff": "source-r22.patch",
+      "binary_sha256": "1a49262a70aab4a6633ede87651d277c03c5be8aec31c53380ac0ea4763e3021",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r22",
+      "changes": [
+        "Set-valued computed-binding queries visit shared DAG nodes once.",
+        "Iterative release of owned design IR avoids deep recursive destructors."
+      ],
+      "source_commit": "b13ee61e4c0c7a7a48954eb546dee8062cc8257b"
     }
   },
   "lane_versions": {
@@ -58,7 +69,8 @@
     "release-new": "r17 / 4298e38",
     "r18": "r18 / 1986621",
     "r19": "unpromoted cache trial, exact source-r19.patch on e4eecb8",
-    "r20": "76b2cd8; dependency worker count appears in lane name and saved command"
+    "r20": "76b2cd8; dependency worker count appears in lane name and saved command",
+    "r22": "b13ee61, 8 dependency workers; computed name sets and iterative design teardown"
   },
   "versions": {
     "OSS_CAD_Suite": "2025-06-04",
@@ -97,7 +109,8 @@
     "Peak RSS is /usr/bin/time max RSS in KiB; divide by 1048576 for GiB.",
     "Shared server, CPU load varied substantially. No CPU affinity or NUMA pinning.",
     "No timeout for large preparation. External watcher stops only this optimization runs at 95% host memory used or less than 10 GiB disk free.",
-    "Profiler-instrumented and deliberately stopped intermediate runs are excluded from completed measurements."
+    "Profiler-instrumented and deliberately stopped intermediate runs are excluded from completed measurements.",
+    "R22 scales run concurrently. Thread-pair 8/32 runs were ordered, but other host and diagnostic work continued."
   ],
   "build_configuration": {
     "build_type": "Release",
@@ -107,7 +120,7 @@
     "VEVAL_JEMALLOC_LIBRARY": "/usr/lib/x86_64-linux-gnu/libjemalloc.so",
     "vendor_compile_first": true
   },
-  "reported_at_utc": "2026-11-12T13:07:11.015546+00:00",
+  "reported_at_utc": "2026-11-12T13:21:40.471967+00:00",
   "historical_256_transport": {
     "size": 256,
     "status": "failed",
