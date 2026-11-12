@@ -1,0 +1,28 @@
+[
+  {
+    "size": 256,
+    "status": "failed",
+    "stage": "transport",
+    "generation_wall_s": 19160.25,
+    "transport_wall_s": 18787.58439229615,
+    "transport_peak_bytes": 427505860608,
+    "transport_peak_gib": 398.14585876464844,
+    "result": "exit-code",
+    "exit_status": "139",
+    "source_command": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size256/lowered/.generate/commands/3835885-11256828394685274/command.json",
+    "local_proof": "not run; bundle incomplete"
+  },
+  {
+    "size": 512,
+    "status": "failed",
+    "stage": "transport",
+    "generation_wall_s": 10296.835,
+    "transport_wall_s": 9484.451833555475,
+    "transport_peak_bytes": 472388993024,
+    "transport_peak_gib": 439.946533203125,
+    "result": "oom-kill",
+    "exit_status": "9",
+    "source_command": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size512/lowered/.generate/commands/975813-11276438115787067/command.json",
+    "local_proof": "not run; bundle incomplete"
+  }
+]

@@ -60,3 +60,12 @@ Yosys 的 CHECK 确实报告过 HBM 通路的 `found logic loop`。128 base 的�
 local proof 均选择同一性质 `m_mm__read_orientation` 的最深落点 `plena_scaling_spec.u_dut.data_flow_init`，在各自规模的 bundle 输入上运行 kind，全部 `proved`，depth=5、k=3。记录的是 local engine answer。预算为每条 31536000 秒，单条 cgroup 内存上限等于整机物理内存的 95%，另有整机 95% 使用率监控。保留了工作目录，没有重复 lowering。
 
 `bundle-results-gala2/` 保存生成成本、带 bundle_key/result_scope 的本地证明 CSV、manifest 和原始证明回执。256 lowering 仍在运行，本地证明在等待该 bundle。
+
+
+## 2026-11-12 更新
+
+256 lowering 的 transport 运行 18787.6 秒后以 139 退出，已记录服务峰值 398.146 GiB。stderr 显示在 22:56 UTC 已写出 indexed lowering database，23:02 退出；没有成功发布 bundle，jobs 阶段未运行。512 lowering 在 transport 阶段被 OOM killer 终止，服务峰值 439.947 GiB，也没有完整 bundle。这两次 local proof 尚未通过 bundle 入口运行。原始命令和停止时资源信息在 bundle-results-gala2 中。
+
+调度脚本曾取名 queue.py，与 Python 标准库同名。系统异常报告程序导入它时触发了意外重跑，8 到 128 的缓存复用耗时一度覆盖运行展示。现已将调度脚本改名为 campaign.py，恢复 Git 快照中首次生成的成本数据，缓存复用耗时没有混入本表。
+
+用户决定结束 lowering 路线，直接编写本地 spec 跑 local proof。新 spec 使用之前 8 到 128 已核对相同的 m_mm__read_orientation 表达式和初始 reset 前提，并按实际端口调整 v_sram_mask 等宽度。正在先复核 128，再跑 256 和 512；原有 bundle 数据保留。

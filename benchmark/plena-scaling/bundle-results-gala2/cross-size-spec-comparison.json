@@ -1,0 +1,52 @@
+[
+  {
+    "size": 8,
+    "instance_equal": true,
+    "module_equal": true,
+    "assertion_hash": "11d5f2af8cad69bfca63e641c2910e5c845a4a03acf231f206a28960dca6b8ad",
+    "premises_equal": true,
+    "setup_equal": true,
+    "spec_without_comments_equal": true,
+    "spec_normalized_sha256": "2d6b706d455e87215bfce51b9dc2bcfbaa1ef93c974b4ebc7743426d5da56e71"
+  },
+  {
+    "size": 16,
+    "instance_equal": true,
+    "module_equal": true,
+    "assertion_hash": "11d5f2af8cad69bfca63e641c2910e5c845a4a03acf231f206a28960dca6b8ad",
+    "premises_equal": true,
+    "setup_equal": true,
+    "spec_without_comments_equal": false,
+    "spec_normalized_sha256": "eec87311a4e8a292e0269f55777410606417636ecc02528188ec2aa67993690b"
+  },
+  {
+    "size": 32,
+    "instance_equal": true,
+    "module_equal": true,
+    "assertion_hash": "11d5f2af8cad69bfca63e641c2910e5c845a4a03acf231f206a28960dca6b8ad",
+    "premises_equal": true,
+    "setup_equal": true,
+    "spec_without_comments_equal": false,
+    "spec_normalized_sha256": "c3261478532af97dc8020adce8c22506cb2bd17f59e67fabd6d97a38eaa6d1e7"
+  },
+  {
+    "size": 64,
+    "instance_equal": true,
+    "module_equal": true,
+    "assertion_hash": "11d5f2af8cad69bfca63e641c2910e5c845a4a03acf231f206a28960dca6b8ad",
+    "premises_equal": true,
+    "setup_equal": true,
+    "spec_without_comments_equal": false,
+    "spec_normalized_sha256": "ec249642c482bcd7865bff87b0d0ac483b576a2f973030d003a39923092457ea"
+  },
+  {
+    "size": 128,
+    "instance_equal": true,
+    "module_equal": true,
+    "assertion_hash": "11d5f2af8cad69bfca63e641c2910e5c845a4a03acf231f206a28960dca6b8ad",
+    "premises_equal": true,
+    "setup_equal": true,
+    "spec_without_comments_equal": false,
+    "spec_normalized_sha256": "3a65ceffaa7b35dd8ef3d276b288f60a824e2dc0bc475c2bfac574de0f5b5ece"
+  }
+]

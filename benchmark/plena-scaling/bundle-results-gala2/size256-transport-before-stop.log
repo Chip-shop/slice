@@ -1,0 +1,9 @@
+RuntimeMaxUSec=infinity
+Result=exit-code
+ExecMainStatus=139
+ControlGroup=
+MemoryPeak=427505860608
+MemoryMax=infinity
+MemorySwapMax=infinity
+LoadState=loaded
+SubState=failed
