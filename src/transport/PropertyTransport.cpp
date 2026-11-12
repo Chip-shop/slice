@@ -16,6 +16,7 @@
 #include <util/std_expr.h>
 
 #include <algorithm>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <numeric>
@@ -884,58 +885,106 @@ namespace {
 // one root: a second assignment must still get its own complete dependency
 // set. An explicit stack also handles long shared array-update chains.
 template <typename Visit>
-void visitOperandDag(const exprt& root, Visit visit) {
+void visitOperandDagUntil(const exprt& root, Visit visit) {
     std::unordered_set<const void*> seen;
     std::vector<const exprt*> pending{&root};
     while (!pending.empty()) {
         const auto& node = *pending.back();
         pending.pop_back();
         if (!seen.insert(&node.read()).second) continue;
-        visit(node);
-        for (const auto& op : node.operands()) pending.push_back(&op);
+        if (visit(node)) return;
+        for (auto op = node.operands().rbegin(); op != node.operands().rend(); ++op)
+            pending.push_back(&*op);
     }
 }
 
 // Successive array updates share a growing RHS prefix across assignments.
 // A per-root visited set alone still scans that prefix for every assignment.
-// Remember small name sets for shared roots and reuse them when encountered
-// inside a later RHS. Bounds only control cache admission, never the answer.
+// Remember small complete name sets for shared interior nodes as well as
+// roots. Bounds only control cache admission, never the answer.
 class OperandSymbols {
     static constexpr std::size_t maxEntries = 65536;
     static constexpr std::size_t maxNames = 16;
     std::unordered_map<const void*, std::vector<irep_idt>> cache;
+    std::deque<const void*> insertionOrder;
     std::uint64_t hits = 0, visited = 0;
 public:
     ~OperandSymbols() {
         profile::count("attribution.symbol-cache-hits", hits);
         profile::count("attribution.symbol-nodes", visited);
     }
-    std::set<irep_idt> collect(const exprt& root) {
-        std::set<irep_idt> names;
+    std::vector<irep_idt> collect(const exprt& root) {
+        std::vector<irep_idt> names;
         std::unordered_set<const void*> seen;
-        std::vector<const exprt*> pending{&root};
-        while (!pending.empty()) {
-            const auto& node = *pending.back();
-            pending.pop_back();
+        struct Frame {
+            const exprt* node;
+            std::size_t child, firstName;
+            bool complete;
+        };
+        std::vector<Frame> pending;
+        const auto enter = [&](const exprt& node) {
+            // Leaves have no descendant traversal to memoize. Collect their
+            // names contiguously and deduplicate once, avoiding one allocation
+            // per name and per visited leaf.
+            if (node.operands().empty()) {
+                if (node.id() == ID_symbol || node.id() == ID_next_symbol)
+                    names.push_back(node.get(ID_identifier));
+                return;
+            }
             const auto key = &node.read();
-            if (!seen.insert(key).second) continue;
-            ++visited;
             const auto known = cache.find(key);
             if (known != cache.end()) {
                 ++hits;
-                names.insert(known->second.begin(), known->second.end());
+                names.insert(names.end(), known->second.begin(), known->second.end());
+                return;
+            }
+            if (!seen.insert(key).second) {
+                // Its names are already in the root's union, but not
+                // necessarily in this parent's suffix. Never cache a partial
+                // subtree summary and reuse it for a different assignment.
+                if (!pending.empty()) pending.back().complete = false;
+                return;
+            }
+            ++visited;
+            pending.push_back({&node, 0, names.size(), true});
+            if (node.id() == ID_symbol || node.id() == ID_next_symbol)
+                names.push_back(node.get(ID_identifier));
+        };
+        enter(root);
+        while (!pending.empty()) {
+            auto& frame = pending.back();
+            const auto& operands = frame.node->operands();
+            if (frame.child < operands.size()) {
+                const auto& child = operands[frame.child++];
+                enter(child);
                 continue;
             }
-            if (node.id() == ID_symbol || node.id() == ID_next_symbol)
-                names.insert(node.get(ID_identifier));
-            for (const auto& op : node.operands()) pending.push_back(&op);
+            auto finished = frame;
+            pending.pop_back();
+            if (finished.complete && finished.node->read().ref_count > 1) {
+                const auto first = names.begin() + finished.firstName;
+                std::sort(first, names.end());
+                names.erase(std::unique(first, names.end()), names.end());
+                if (names.size() - finished.firstName <= maxNames) {
+                    if (cache.size() == maxEntries) {
+                        cache.erase(insertionOrder.front());
+                        insertionOrder.pop_front();
+                    }
+                    const auto key = &finished.node->read();
+                    cache.emplace(key, std::vector<irep_idt>(
+                        names.begin() + finished.firstName, names.end()));
+                    insertionOrder.push_back(key);
+                } else {
+                    // An ancestor's union cannot be smaller, so avoid sorting
+                    // these same large sets at every level of a shared chain.
+                    finished.complete = false;
+                }
+            }
+            if (!finished.complete && !pending.empty())
+                pending.back().complete = false;
         }
-        if (root.read().ref_count > 1 && !root.operands().empty() &&
-            names.size() <= maxNames) {
-            if (cache.size() == maxEntries) cache.clear();
-            cache.emplace(&root.read(),
-                          std::vector<irep_idt>{names.begin(), names.end()});
-        }
+        std::sort(names.begin(), names.end());
+        names.erase(std::unique(names.begin(), names.end()), names.end());
         return names;
     }
 };
@@ -990,77 +1039,76 @@ void stableSortTransports(std::vector<Transport>& rows, std::size_t first,
 // harmless -- q feeding itself adds a self-edge the visited set absorbs.
 }  // namespace
 
-DelayedDrives delayedDrives(const transition_systemt& system) {
-    profile::Measure timer("attribution.delayed-drives");
-    DelayedDrives drives;
+namespace {
+template <typename Emit>
+void forEachDrive(const exprt& relation, bool delayed, Emit emit) {
     OperandSymbols symbols;
-
-    std::function<void(const exprt&)> walk = [&](const exprt& expr) {
+    std::vector<const exprt*> pending{&relation};
+    while (!pending.empty()) {
+        const auto& expr = *pending.back();
+        pending.pop_back();
         if (expr.id() == ID_and) {
-            for (const auto& op : expr.operands()) walk(op);
-            return;
+            for (auto op = expr.operands().rbegin(); op != expr.operands().rend(); ++op)
+                pending.push_back(&*op);
+            continue;
         }
-        if (expr.id() != ID_equal) return;
-        if (expr.operands().size() != 2) return;
-
-        const auto& lhs = expr.operands()[0];
-        const auto& rhs = expr.operands()[1];
-        auto next = [](const exprt& side) {
-            return side.id() == ID_next_symbol ? side.get(ID_identifier)
-                                               : irep_idt{};
-        };
-
+        if (expr.id() != ID_equal || expr.operands().size() != 2) continue;
         auto record = [&](const exprt& target, const exprt& source) {
-            auto name = next(target);
-            if (name.empty()) return;
+            if (target.id() != (delayed ? ID_next_symbol : ID_symbol)) return;
+            const auto name = target.get(ID_identifier);
+            if (delayed && name.empty()) return;
+            if (source.operands().empty()) {
+                if (source.id() == ID_symbol || source.id() == ID_next_symbol) {
+                    const auto from = source.get(ID_identifier);
+                    if (delayed || from != name) emit(name, from);
+                }
+                return;
+            }
             const auto names = symbols.collect(source);
-            if (!names.empty())
-                drives[name].insert(names.begin(), names.end());
+            for (const auto& from : names)
+                if (delayed || from != name) emit(name, from);
         };
+        // A symbol on either side supplies a target, as in the original
+        // extraction. Delayed self-edges remain; combinational ones do not.
+        record(expr.operands()[0], expr.operands()[1]);
+        record(expr.operands()[1], expr.operands()[0]);
+    }
+}
 
-        record(lhs, rhs);
-        record(rhs, lhs);
-    };
+ForwardDrives forwardDrives(const exprt& relation, bool delayed) {
+    profile::Phase timer(delayed ? "attribution.delayed-drives"
+                                : "attribution.combinational-drives");
+    ForwardDrives forward;
+    forEachDrive(relation, delayed, [&](const irep_idt& target, const irep_idt& source) {
+        forward[source].push_back(target);
+    });
+    std::uint64_t edges = 0;
+    for (auto& entry : forward) {
+        auto& targets = entry.second;
+        std::sort(targets.begin(), targets.end());
+        targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
+        edges += targets.size();
+    }
+    profile::count("attribution.dependency-edges", edges);
+    return forward;
+}
+} // namespace
 
-    walk(system.trans_expr.trans());
-
+DelayedDrives delayedDrives(const transition_systemt& system) {
+    DelayedDrives drives;
+    forEachDrive(system.trans_expr.trans(), true,
+                 [&](const irep_idt& target, const irep_idt& source) {
+        drives[target].insert(source);
+    });
     return drives;
 }
 
 DelayedDrives combinationalDrives(const transition_systemt& system) {
-    profile::Measure timer("attribution.combinational-drives");
     DelayedDrives drives;
-    OperandSymbols symbols;
-
-    std::function<void(const exprt&)> walk = [&](const exprt& expr) {
-        if (expr.id() == ID_and) {
-            for (const auto& op : expr.operands()) walk(op);
-            return;
-        }
-        if (expr.id() != ID_equal || expr.operands().size() != 2) return;
-
-        // One side names a signal; the other names what decides it. Recorded
-        // in the direction rhs -> lhs only: an equality has no direction, but
-        // following it both ways reaches 99.3% of PLENA from a single signal,
-        // which would make every answer "yes" and the code worthless. Taking
-        // the written direction is a choice with a cost, and the cost is
-        // stated rather than hidden -- a binding written the other way round
-        // is a path this will miss.
-        auto record = [&](const exprt& target, const exprt& source) {
-            if (target.id() != ID_symbol) return;
-            auto name = target.get(ID_identifier);
-            auto names = symbols.collect(source);
-            names.erase(name);
-            if (!names.empty())
-                drives[name].insert(names.begin(), names.end());
-        };
-
-        record(expr.operands()[0], expr.operands()[1]);
-        record(expr.operands()[1], expr.operands()[0]);
-    };
-
-    walk(system.trans_expr.invar());
-
+    forEachDrive(system.trans_expr.invar(), false,
+                 [&](const irep_idt& target, const irep_idt& source) {
+        drives[target].insert(source);
+    });
     return drives;
 }
 
@@ -2507,23 +2555,6 @@ automaton::Monitor rerootToChild(const Transport& transport,
     return automaton::substituteAtoms(transport.monitor, substitution);
 }
 
-// The delayed map read the other way: source -> the registers it feeds.
-//
-// The search walks FORWARD -- from an observation towards a port -- while the
-// map is keyed by the register. Scanning it for every frontier signal makes
-// the search quadratic in the design, which is precisely the mistake the
-// first connectionMap made (a walk of the whole invariant per instance, which
-// never finished on PLENA). Here it turned a five-and-a-half-minute chip
-// transport into one still running after half an hour. Invert once, look up
-// afterwards.
-DelayedDrives invertDrives(const DelayedDrives& drives) {
-    DelayedDrives back;
-    for (const auto& entry : drives)
-        for (const auto& source : entry.second)
-            back[source].insert(entry.first);
-    return back;
-}
-
 SequentialReach sequentialReach(const irep_idt& key,
                                 const std::map<irep_idt, irep_idt>& aliases,
                                 const AliasClasses& classes,
@@ -2623,8 +2654,8 @@ Attribution attributionInputs(const transition_systemt& system,
                               const std::vector<InstanceEdge>& edges,
                               const std::map<irep_idt, irep_idt>& aliases) {
     Attribution attribution;
-    attribution.delayed = invertDrives(delayedDrives(system));
-    attribution.combinational = invertDrives(combinationalDrives(system));
+    attribution.delayed = forwardDrives(system.trans_expr.trans(), true);
+    attribution.combinational = forwardDrives(system.trans_expr.invar(), false);
     attribution.clocks = clockNets(edges, aliases);
     return attribution;
 }
@@ -2692,13 +2723,6 @@ BlackboxSet blackboxInstances(const transition_systemt& system,
             return;
         }
 
-        std::set<std::string> names;
-        visitOperandDag(expr, [&](const exprt& e) {
-            if (e.id() == ID_symbol || e.id() == ID_next_symbol)
-                names.insert(display(e.get(ID_identifier)));
-        });
-        if (names.size() < 2) return;
-
         // The deepest scope containing all of them, by dotted component --
         // not by character, or `u_a1' and `u_a2' would share `u_a'.
         auto components = [](const std::string& name) {
@@ -2716,29 +2740,45 @@ BlackboxSet blackboxInstances(const transition_systemt& system,
             return parts;
         };
 
-        std::vector<std::string> common = components(*names.begin());
-        for (const auto& name : names) {
-            auto parts = components(name);
-            std::size_t keep = 0;
-            while (keep < common.size() && keep < parts.size() &&
-                   common[keep] == parts[keep])
-                keep++;
-            common.resize(keep);
-        }
-
-        // The names themselves are inside the scope, so the last shared
-        // component is the scope only when every name has more beyond it.
-        // Trim upwards until an instance is found.
-        while (!common.empty()) {
-            std::string scope = common.front();
-            for (std::size_t i = 1; i < common.size(); i++)
-                scope += '.' + common[i];
-            if (instances.count(scope)) {
-                hasBody.insert(scope);
-                return;
+        std::vector<std::string> common;
+        std::string firstName;
+        bool haveName = false, multipleNames = false, settled = false;
+        const auto owningInstance = [&]() {
+            auto candidate = common;
+            while (!candidate.empty()) {
+                std::string scope = candidate.front();
+                for (std::size_t i = 1; i < candidate.size(); ++i)
+                    scope += '.' + candidate[i];
+                if (instances.count(scope)) return scope;
+                candidate.pop_back();
             }
-            common.pop_back();
-        }
+            return std::string{};
+        };
+        visitOperandDagUntil(expr, [&](const exprt& e) {
+            if (e.id() != ID_symbol && e.id() != ID_next_symbol) return false;
+            const auto name = display(e.get(ID_identifier));
+            auto parts = components(name);
+            if (!haveName) {
+                firstName = name;
+                haveName = true;
+                common = std::move(parts);
+            } else {
+                multipleNames |= name != firstName;
+                std::size_t keep = 0;
+                while (keep < common.size() && keep < parts.size() &&
+                       common[keep] == parts[keep])
+                    ++keep;
+                common.resize(keep);
+            }
+            const auto scope = owningInstance();
+            // More names can only move the common scope upwards. Every
+            // instance ancestor already has a body by the child-instance
+            // census above. Once the current scope is known, no remaining
+            // expression can establish a previously unknown body.
+            settled = scope.empty() || hasBody.count(scope) != 0;
+            return settled;
+        });
+        if (!settled && multipleNames) hasBody.insert(owningInstance());
     };
     walk(system.trans_expr.invar());
     walk(system.trans_expr.trans());

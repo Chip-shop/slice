@@ -1833,9 +1833,95 @@ void testSharedDependencyDag() {
           "shared expressions establish the owning instance's body only");
 }
 
+void testCompactForwardDrives() {
+    using namespace veval::transport;
+    const symbol_exprt a{"a", bool_typet{}}, b{"b", bool_typet{}};
+    const symbol_exprt q{"q", bool_typet{}}, r{"r", bool_typet{}};
+    transition_systemt system;
+    const equal_exprt logic{q, and_exprt{a, b}};
+    system.trans_expr.invar() = and_exprt{exprt::operandst{
+        logic, logic, equal_exprt{r, a}, equal_exprt{a, b}, equal_exprt{r, r}}};
+    exprt nextQ{ID_next_symbol, bool_typet{}}, nextB{ID_next_symbol, bool_typet{}};
+    nextQ.set(ID_identifier, q.get_identifier());
+    nextB.set(ID_identifier, b.get_identifier());
+    system.trans_expr.trans() = and_exprt{
+        equal_exprt{nextQ, and_exprt{q, a}}, equal_exprt{r, nextB}};
+    ForwardDrives expectedComb{
+        {a.get_identifier(), {q.get_identifier(), r.get_identifier(), b.get_identifier()}},
+        {b.get_identifier(), {q.get_identifier(), a.get_identifier()}},
+        {r.get_identifier(), {a.get_identifier()}}};
+    ForwardDrives expectedDelayed{
+        {q.get_identifier(), {q.get_identifier()}},
+        {a.get_identifier(), {q.get_identifier()}},
+        {r.get_identifier(), {b.get_identifier()}}};
+    for (auto& entry : expectedComb) std::sort(entry.second.begin(), entry.second.end());
+    const auto actual = attributionInputs(system, {}, {});
+    check(actual.combinational == expectedComb && actual.delayed == expectedDelayed,
+          "compact drives keep both named directions, remove duplicates, and retain clocked holds");
+}
+
+void testSharedInteriorDependencies() {
+    using namespace veval::transport;
+    const symbol_exprt q{"q", bool_typet{}}, r{"r", bool_typet{}};
+    const symbol_exprt extra{"extra", bool_typet{}};
+    exprt::operandst inputs;
+    std::set<irep_idt> expected{extra.get_identifier()};
+    for (unsigned i = 0; i < 21; ++i) {
+        const symbol_exprt input{"input" + std::to_string(i), bool_typet{}};
+        inputs.push_back(input);
+        expected.insert(input.get_identifier());
+    }
+    const and_exprt broad{inputs};
+    const or_exprt nested{broad, extra};
+    transition_systemt system;
+    system.trans_expr.invar() = and_exprt{
+        equal_exprt{q, and_exprt{broad, nested}}, equal_exprt{r, nested}};
+    const auto drives = combinationalDrives(system);
+    check(drives.at(q.get_identifier()) == expected &&
+              drives.at(r.get_identifier()) == expected,
+          "a shared interior subtree keeps dependencies already visited in a sibling");
+
+    exprt shared = inputs.front();
+    for (unsigned i = 0; i < 100; ++i)
+        shared = if_exprt{extra, shared, not_exprt{shared}};
+    system.trans_expr.invar() = and_exprt{
+        equal_exprt{q, not_exprt{shared}}, equal_exprt{r, or_exprt{shared, extra}}};
+    const auto smallDrives = combinationalDrives(system);
+    const std::set<irep_idt> small{extra.get_identifier(), inputs.front().get(ID_identifier)};
+    check(smallDrives.at(q.get_identifier()) == small &&
+              smallDrives.at(r.get_identifier()) == small,
+          "different assignment roots retain all names in their shared interior DAG");
+}
+
+void testBlackboxCommonScopes() {
+    using namespace veval::transport;
+    InstanceEdge parent, child, neighbor, pass, duplicate;
+    parent.instance = "top.u_a";
+    child.instance = "top.u_a.child";
+    neighbor.instance = "top.u_a1";
+    pass.instance = "top.u_pass";
+    duplicate.instance = "top.u_duplicate";
+    const symbol_exprt a{"Verilog::top.u_a.child.a", bool_typet{}};
+    const symbol_exprt b{"Verilog::top.u_a.child.b", bool_typet{}};
+    const symbol_exprt outside{"Verilog::top.u_a1.x", bool_typet{}};
+    const symbol_exprt d{"Verilog::top.u_duplicate.x", bool_typet{}};
+    const symbol_exprt p{"Verilog::top.u_pass.p", bool_typet{}};
+    const symbol_exprt q{"Verilog::top.u_pass.q", bool_typet{}};
+    transition_systemt system;
+    system.trans_expr.invar() = and_exprt{exprt::operandst{
+        equal_exprt{a, and_exprt{b, outside}},
+        equal_exprt{d, d}, equal_exprt{p, q}}};
+    check(blackboxInstances(system, {parent, child, neighbor, pass, duplicate}) ==
+              BlackboxSet{child.instance, neighbor.instance, duplicate.instance},
+          "blackbox bodies need two distinct names in the final common instance scope");
+}
+
 int main() {
     testEmptyMonitorIsolation();
     testSharedDependencyDag();
+    testCompactForwardDrives();
+    testSharedInteriorDependencies();
+    testBlackboxCommonScopes();
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
                      "these tests\n";

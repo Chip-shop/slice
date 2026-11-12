@@ -44,6 +44,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 namespace veval {
 namespace transport {
@@ -726,13 +727,14 @@ DelayedDrives combinationalDrives(const transition_systemt&);
 // reasoning behind them. That is what `--blind' passes, and the CI check is
 // that landings are identical with and without it.
 // Both maps are held FORWARD -- source -> what it reaches -- because that is
-// the direction the search walks. delayedDrives() and combinationalDrives()
-// return them keyed the other way, and attributionInputs() inverts them once
-// for the whole run. Inverting per search would be the same quadratic mistake
-// that has already cost this project three runs.
+// the direction the search walks. Build them directly, with sorted unique
+// destination vectors. This preserves the set's witness tie order without
+// allocating a tree node per dependency or holding an inverse graph as well.
+using ForwardDrives =
+    std::unordered_map<irep_idt, std::vector<irep_idt>, irep_id_hash>;
 struct Attribution {
-    DelayedDrives delayed;
-    DelayedDrives combinational;
+    ForwardDrives delayed;
+    ForwardDrives combinational;
     std::map<std::string, std::string> clocks;
 
     bool empty() const { return delayed.empty() && combinational.empty(); }
