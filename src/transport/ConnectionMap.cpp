@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <unordered_set>
 #include <ostream>
 #include <sstream>
 
@@ -176,20 +177,42 @@ bool isDirectMember(const irep_idt& identifier, const irep_idt& instance) {
     return id.find('.', prefix.size()) == std::string::npos;
 }
 
-bool isBelow(const irep_idt& identifier, const irep_idt& instance) {
-    const auto& id = id2string(identifier);
-    auto prefix = id2string(instance) + ".";
-    return id.compare(0, prefix.size(), prefix) == 0;
-}
-
 void collectSymbols(const exprt& expr, const irep_idt& instance,
                     std::vector<symbol_exprt>& dest) {
-    if (expr.id() == ID_symbol) {
-        const auto& symbol = to_symbol_expr(expr);
-        if (!isBelow(symbol.get_identifier(), instance)) dest.push_back(symbol);
-        return;
+    // Keep the original occurrence order and multiplicity: callers use both.
+    // Only memoize subtrees that contribute nothing after filtering names
+    // owned by this instance. Shared internal update chains can otherwise
+    // expand exponentially even though the returned vector is empty.
+    const auto prefix = id2string(instance) + ".";
+    std::unordered_set<const void*> empty;
+    struct Frame {
+        const exprt* node;
+        std::size_t child, firstSymbol;
+    };
+    std::vector<Frame> pending;
+    const auto enter = [&](const exprt& node) {
+        if (node.id() == ID_symbol) {
+            const auto& symbol = to_symbol_expr(node);
+            const auto& name = id2string(symbol.get_identifier());
+            if (name.compare(0, prefix.size(), prefix) != 0)
+                dest.push_back(symbol);
+        } else if (!node.operands().empty() && !empty.count(&node.read())) {
+            pending.push_back({&node, 0, dest.size()});
+        }
+    };
+    enter(expr);
+    while (!pending.empty()) {
+        auto& frame = pending.back();
+        const auto& operands = frame.node->operands();
+        if (frame.child < operands.size()) {
+            const auto& child = operands[frame.child++];
+            enter(child);
+        } else {
+            if (dest.size() == frame.firstSymbol && frame.node->read().ref_count > 1)
+                empty.insert(&frame.node->read());
+            pending.pop_back();
+        }
     }
-    for (const auto& op : expr.operands()) collectSymbols(op, instance, dest);
 }
 
 // What does the child port see of the parent's side?
