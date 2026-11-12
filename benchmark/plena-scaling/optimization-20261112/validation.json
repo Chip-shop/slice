@@ -2229,9 +2229,27 @@
     "completion": "Failed with SIGSEGV after export; artifact equality is not a successful command."
   },
   "r22": {
-    "small_outputs": "sizes 8 and 32 all 24 tables, 4 JSON reports and products match baseline",
-    "targeted": "3/3 pass, including deep teardown on 1 MiB stack and shared external ownership",
-    "ctest": "64 pass, 3 known failures, 1 skip",
-    "large_runs": "128 and 256 pending"
+    "runs": {
+      "8": {
+        "command_status": "completed",
+        "outputs_equal": true
+      },
+      "32": {
+        "command_status": "completed",
+        "outputs_equal": true
+      },
+      "128": {
+        "command_status": "completed",
+        "outputs_equal": true
+      },
+      "256": {
+        "command_status": "incomplete",
+        "outputs_equal": false
+      }
+    },
+    "targeted": "3/3 pass, including 65536-level teardown on a 1 MiB stack and external shared ownership",
+    "ctest": "64 pass, 3 previously reproduced failures, 1 optional skip",
+    "cleanup_diagnostic": "Same size256 inputs: before exit139 in recursive remove_ref; after normal exit0. Diagnostic timings are excluded.",
+    "scope": "Transport generation only, all 126 monitors. No local proof or baseline solver in this dataset."
   }
 }

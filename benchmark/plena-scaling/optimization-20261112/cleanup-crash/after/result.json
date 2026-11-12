@@ -1,0 +1,9 @@
+{
+  "status": "completed",
+  "exit_status": 0,
+  "binary": "/home/leiqi/plena-experiment/optimization-20261112/elaborate-cleanup-probe-after",
+  "binary_sha256": "cf544b244bd050e7bc6b5db4bca088af38a4906e71f3586d13ba88d257b75829",
+  "source_commit": "b13ee61e4c0c7a7a48954eb546dee8062cc8257b",
+  "scope": "Only elaborate and destroy the same size256 inputs. Diagnostic uses glibc allocator and a signal backtrace preload, not benchmark timing.",
+  "verified_at": "2026-11-12T13:38:42.897975+00:00"
+}
