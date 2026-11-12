@@ -86,10 +86,14 @@ ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
 
     const char* spec =
         "(top):(module):I:D:(systemverilog)(reset):(ignore-initial)"
-        "(initial-zero)";
+        "(initial-zero)(veval-release-source-trees)";
     if (impl->cmdline.parse(static_cast<int>(impl->argv.size()),
                             impl->argv.data(), spec))
         throw std::runtime_error("elaborate: could not set up the frontend");
+    // This consumer needs the elaborated hierarchy, not the parser's source
+    // forest. Release that forest after typechecking, before synthesis adds
+    // the transition relation. The ordinary EBMC diagnostic path retains it.
+    impl->cmdline.set("veval-release-source-trees");
 
     impl->messageHandler =
         std::make_unique<ui_message_handlert>(impl->cmdline, "veval");

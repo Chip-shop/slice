@@ -1252,6 +1252,32 @@ void testSharedEdgesAndPerPropertyDedup() {
         independent &= a.str() == b.str();
     }
     check(independent, "later property deduplication leaves every earlier property's rows intact");
+
+    // Even callers supplying repeated property names retain the original
+    // source order for equal final sort keys. Distinguish the two sources
+    // by assertion/assumption kind, and compare with independent calls.
+    veval::automaton::MonitorSet repeated;
+    repeated.monitors = {monitors.monitors.front(), monitors.monitors.front()};
+    repeated.monitors.back().isAssumption = !repeated.monitors.front().isAssumption;
+    std::vector<Transport> expectedTies;
+    for (const auto& monitor : repeated.monitors) {
+        veval::automaton::MonitorSet one;
+        one.monitors.push_back(monitor);
+        auto part = veval::transport::transportAll(one, edges, aliases, attribution, blackboxes);
+        expectedTies.insert(expectedTies.end(), part.begin(), part.end());
+    }
+    std::stable_sort(expectedTies.begin(), expectedTies.end(),
+                     [](const Transport& a, const Transport& b) {
+        if (a.property != b.property) return a.property < b.property;
+        if (a.depth != b.depth) return a.depth < b.depth;
+        return a.instance < b.instance;
+    });
+    const auto actualTies = veval::transport::transportAll(
+        repeated, edges, aliases, attribution, blackboxes);
+    std::ostringstream tiesA, tiesB;
+    veval::transport::writeJson(actualTies, tiesA);
+    veval::transport::writeJson(expectedTies, tiesB);
+    check(tiesA.str() == tiesB.str(), "equal final keys retain source order");
     veval::transport::singlePathPlacement = placement;
 }
 
@@ -1759,7 +1785,57 @@ void testSequentialIntersectionWitness() {
     }
 }
 
+void testEmptyMonitorIsolation() {
+    Transport first, second;
+    const auto before = second.monitor;
+    first.monitor.stateSymbol.set_identifier("private-state");
+    first.monitor.sourceProperty = true_exprt{};
+    first.source.abortAtoms.emplace_back("private-reset", bool_typet{});
+    first.monitor.property = "private-property";
+    check(second.monitor.stateSymbol == before.stateSymbol &&
+              second.monitor.sourceProperty.is_nil() &&
+              second.monitor.property.empty() && second.source.abortAtoms.empty(),
+          "editing an empty transport monitor cannot alter another row");
+    const Transport later;
+    check(later.monitor.stateSymbol == before.stateSymbol &&
+              later.monitor.sourceProperty.is_nil() && later.source.abortAtoms.empty(),
+          "editing a monitor cannot alter defaults of future rows");
+}
+
+void testSharedDependencyDag() {
+    const symbol_exprt a{"Verilog::top.u_logic.a", bool_typet{}};
+    const symbol_exprt b{"Verilog::top.u_logic.b", bool_typet{}};
+    const symbol_exprt q{"Verilog::top.u_logic.q", bool_typet{}};
+    const symbol_exprt r{"Verilog::top.u_logic.r", bool_typet{}};
+    exprt shared = b;
+    for (unsigned i = 0; i < 28; ++i)
+        shared = if_exprt{a, shared, not_exprt{shared}};
+
+    transition_systemt system;
+    system.trans_expr.invar() = and_exprt{
+        equal_exprt{q, shared}, equal_exprt{r, shared}};
+    exprt next{ID_next_symbol, bool_typet{}};
+    next.set(ID_identifier, q.get_identifier());
+    system.trans_expr.trans() = equal_exprt{next, shared};
+    const std::set<irep_idt> expected{a.get_identifier(), b.get_identifier()};
+    const auto comb = veval::transport::combinationalDrives(system);
+    const auto delayed = veval::transport::delayedDrives(system);
+    check(comb.at(q.get_identifier()) == expected &&
+              comb.at(r.get_identifier()) == expected &&
+              delayed.at(q.get_identifier()) == expected,
+          "shared DAG dependencies remain complete for every assignment");
+
+    veval::transport::InstanceEdge logic, empty;
+    logic.instance = "top.u_logic";
+    empty.instance = "top.u_empty";
+    const auto boxes = veval::transport::blackboxInstances(system, {logic, empty});
+    check(boxes == veval::transport::BlackboxSet{"top.u_empty"},
+          "shared expressions establish the owning instance's body only");
+}
+
 int main() {
+    testEmptyMonitorIsolation();
+    testSharedDependencyDag();
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
                      "these tests\n";

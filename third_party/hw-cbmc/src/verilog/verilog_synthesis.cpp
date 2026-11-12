@@ -248,9 +248,18 @@ exprt verilog_synthesist::synth_expr_rec(exprt expr, symbol_statet symbol_state)
       to_hierarchical_identifier_expr(std::move(expr)), symbol_state);
   }
 
-  // Do the operands recursively
-  for(auto &op : expr.operands())
-    op = synth_expr_rec(op, symbol_state);
+  // Read before writing: the mutable operand accessor detaches an entire
+  // shared node, even at a leaf or when every recursive result is unchanged.
+  // Preserve those nodes and detach only the parents of actual rewrites.
+  for(std::size_t i = 0; i < static_cast<const exprt &>(expr).operands().size();
+      ++i)
+  {
+    auto rewritten = synth_expr_rec(
+        static_cast<const exprt &>(expr).operands()[i], symbol_state);
+    if(&rewritten.read() !=
+       &static_cast<const exprt &>(expr).operands()[i].read())
+      expr.operands()[i] = std::move(rewritten);
+  }
 
   if(expr.id()==ID_symbol)
   {
@@ -291,7 +300,8 @@ exprt verilog_synthesist::synth_expr_rec(exprt expr, symbol_statet symbol_state)
   else if(expr.id() == ID_typecast)
   {
     // We do some simplification
-    if(to_typecast_expr(expr).op().type().id() == ID_integer)
+    if(to_typecast_expr(static_cast<const exprt &>(expr)).op().type().id() ==
+       ID_integer)
       expr = simplify_expr(expr, ns);
     return expr;
   }

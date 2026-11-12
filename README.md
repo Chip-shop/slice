@@ -358,6 +358,12 @@ cmake --build build -j2
 # binaries: build/veval and third_party/hw-cbmc/src/ebmc/ebmc
 ```
 
+For large elaborated designs, install `libjemalloc-dev` and add
+`-DVEVAL_USE_JEMALLOC=ON` to the CMake configure command. This optional allocator
+reduces allocation overhead in `veval`; it does not change the RTL, properties,
+proof engines, or the allocator used by external tools. The default build has
+no jemalloc dependency. Record this build option when reporting performance.
+
 For the full unit regression, install Spot (`ltl2tgba`) and the OSS CAD Suite
 tools, then run `make test` from this directory. The existing CLI regression
 scripts require Python 3; task configuration expansion additionally needs

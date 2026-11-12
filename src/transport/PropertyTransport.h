@@ -539,7 +539,7 @@ struct Transport {
 
     // The monitor over the child's ports. Only meaningful when the result is
     // Full or Partial.
-    automaton::Monitor monitor;
+    automaton::Monitor monitor = automaton::emptyMonitor();
 
     // The monitor as it ARRIVED at this edge, before anything here touched
     // it, kept only on a landing.
@@ -552,7 +552,7 @@ struct Transport {
     // Blocked transports do not carry it: there is no landing to certify and
     // keeping a monitor copy per refused pair is what would make a chip-wide
     // run unaffordable.
-    automaton::Monitor source;
+    automaton::Monitor source = automaton::emptyMonitor();
 
     // What this code CLAIMS it did: the atom substitution and the bit-select
     // rebases, as data.

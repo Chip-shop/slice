@@ -64,10 +64,10 @@ protected:
 
   symbol_tablet elaborate_compilation_units(const parse_treest &);
   transition_systemt typecheck(
-    const parse_treest &,
+    parse_treest &,
     const std::vector<irep_idt> &top_level_modules,
     symbol_tablet &&);
-  void typecheck_module(modulet &, symbol_tablet &);
+  void typecheck_module(modulet &, symbol_tablet &, parse_treest * = nullptr);
 
   void create_root_module(
     const std::vector<irep_idt> &top_level_modules,

@@ -1,6 +1,9 @@
 #include "frontend/ElaboratedDesign.h"
 #include <ebmc/transition_system.h>
 #include <util/std_expr.h>
+#include <util/arith_tools.h>
+#include <util/bitvector_types.h>
+#include <verilog/verilog_lowering.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -36,7 +39,23 @@ static Counts count(const exprt &root) {
 int main(int argc,char **argv) {
     need(argc==2,"test output directory required");
     fs::path dir=argv[1]; fs::create_directories(dir);
+    // Lowering an ordinary two-state leaf must preserve all annotations and
+    // its shared representation; mutating the result must still detach it.
+    for (exprt original : {exprt{from_integer(7, unsignedbv_typet{8})},
+                          exprt{symbol_exprt{"probe", unsignedbv_typet{8}}}}) {
+        original.add_source_location().set_file("sharing-source.sv");
+        const auto saved = original;
+        auto lowered = verilog_lowering(original);
+        need(irep_full_eq{}(lowered, saved), "unchanged leaf lost typed metadata");
+        need(&lowered.read() == &original.read(), "unchanged leaf was copied");
+        lowered.set("#test-only", true);
+        need(irep_full_eq{}(original, saved) && !original.get_bool("#test-only"),
+             "editing lowered leaf changed its shared input");
+    }
     auto self=read(dir,"self", "module self(output reg y); always @* y=y; endmodule\n");
+    for (const auto& entry : self.transitionSystem().symbol_table.symbols)
+        need(entry.second.type.id() != ID_module_source,
+             "completed elaboration retained its parser-only module sources");
     need(count(self.transitionSystem().trans_expr).nondet==1,
          "a genuine self-reference must still become nondeterministic");
     std::ostringstream text; self.transitionSystem().output(text);

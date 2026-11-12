@@ -241,6 +241,18 @@ add_dependencies(veval consflow_jobs consflow_engine consflow_sby consflow_const
 add_dependencies(veval consflow_experiment_store)
 target_link_libraries(veval PRIVATE veval_cli)
 
+# Large elaborated designs allocate many small immutable expression nodes.
+# Opt in explicitly; only the veval executable uses this allocator. In
+# particular, do not preload it into external solvers or Yosys plugins.
+option(VEVAL_USE_JEMALLOC "Link veval with jemalloc for large designs" OFF)
+if(VEVAL_USE_JEMALLOC)
+    find_library(VEVAL_JEMALLOC_LIBRARY NAMES jemalloc)
+    if(NOT VEVAL_JEMALLOC_LIBRARY)
+        message(FATAL_ERROR "VEVAL_USE_JEMALLOC requires libjemalloc (development package)")
+    endif()
+    target_link_libraries(veval PRIVATE ${VEVAL_JEMALLOC_LIBRARY})
+endif()
+
 # --- the smt2_convt reuse probe ---------------------------------------------
 #
 # An INVESTIGATION for SPEC-generation-baseline D1: can CBMC's converter
