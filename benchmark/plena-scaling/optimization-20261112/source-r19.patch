@@ -1,0 +1,56 @@
+diff --git a/src/transport/ConnectionMap.cpp b/src/transport/ConnectionMap.cpp
+index 89e8535..3396d4d 100644
+--- a/src/transport/ConnectionMap.cpp
++++ b/src/transport/ConnectionMap.cpp
+@@ -191,12 +191,15 @@ void collectSymbols(const exprt& expr, const irep_idt& instance,
+     };
+     std::vector<Frame> pending;
+     const auto enter = [&](const exprt& node) {
++        if (empty.count(&node.read())) return;
+         if (node.id() == ID_symbol) {
+             const auto& symbol = to_symbol_expr(node);
+             const auto& name = id2string(symbol.get_identifier());
+             if (name.compare(0, prefix.size(), prefix) != 0)
+                 dest.push_back(symbol);
+-        } else if (!node.operands().empty() && !empty.count(&node.read())) {
++            else
++                empty.insert(&node.read());
++        } else if (!node.operands().empty()) {
+             pending.push_back({&node, 0, dest.size()});
+         }
+     };
+@@ -208,7 +211,9 @@ void collectSymbols(const exprt& expr, const irep_idt& instance,
+             const auto& child = operands[frame.child++];
+             enter(child);
+         } else {
+-            if (dest.size() == frame.firstSymbol && frame.node->read().ref_count > 1)
++            // A singly owned subtree can still be revisited through a
++            // shared ancestor that also contributes external occurrences.
++            if (dest.size() == frame.firstSymbol)
+                 empty.insert(&frame.node->read());
+             pending.pop_back();
+         }
+diff --git a/src/transport/test_connection_map.cpp b/src/transport/test_connection_map.cpp
+index 3734a9b..cad0de6 100644
+--- a/src/transport/test_connection_map.cpp
++++ b/src/transport/test_connection_map.cpp
+@@ -278,6 +278,19 @@ void testFilteredSharedExpressions() {
+     binding.parentExpr = and_exprt{repeated, repeated};
+     check(binding.parentSymbols() == std::vector<symbol_exprt>{outside, neighbor, outside, neighbor},
+           "a shared subtree with external names contributes on every occurrence");
++
++    exprt internal = inside;
++    for (unsigned i = 0; i < 512; ++i)
++        internal = and_exprt{internal, true_exprt{}};
++    const and_exprt mixed{internal, outside};
++    internal = nil_exprt{};
++    check(mixed.op0().read().ref_count == 1,
++          "fixture has a singly owned empty subtree under a shared ancestor");
++    exprt nested = mixed;
++    for (unsigned i = 0; i < 10; ++i) nested = and_exprt{nested, nested};
++    binding.parentExpr = nested;
++    check(binding.parentSymbols() == std::vector<symbol_exprt>(1024, outside),
++          "repeated mixed ancestors preserve every external occurrence");
+ }
+ 
+ }  // namespace

@@ -32,6 +32,20 @@
       "binary_sha256": "8bb5e69da11dce9343de3d96a0fe146221d27f8792ec21a3ca12e034ec4bcd1e",
       "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r18",
       "source_commit": "1986621f82adffa0520fc7e74a3e70ed1c2e792a"
+    },
+    "r19": {
+      "base_commit": "e4eecb8a4eec3e772d15722a9dbfb670a59c02bf",
+      "source_diff": "source-r19.patch",
+      "binary_sha256": "04b5f7e169f30c8c728c06f49196c327b16968d07be60d32a5390701dc9859b4",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r19"
+    },
+    "r20": {
+      "base_commit": "e4eecb8a4eec3e772d15722a9dbfb670a59c02bf",
+      "source_diff": "source-r20.patch",
+      "binary_sha256": "39c5b11aad21e14e3400d93f42201af912466f3398a608a581b477ed6af48077",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r20",
+      "note": "R18 port cache retained; slower R19 trial was not promoted.",
+      "source_commit": "76b2cd8738bc1102073b7d702b3b8bc5e6b535fd"
     }
   },
   "lane_versions": {
@@ -42,7 +56,9 @@
     "r17": "r17 / 4298e38",
     "release-old": "6c6fbfa",
     "release-new": "r17 / 4298e38",
-    "r18": "r18 / 1986621"
+    "r18": "r18 / 1986621",
+    "r19": "unpromoted cache trial, exact source-r19.patch on e4eecb8",
+    "r20": "76b2cd8; dependency worker count appears in lane name and saved command"
   },
   "versions": {
     "OSS_CAD_Suite": "2025-06-04",
@@ -91,5 +107,32 @@
     "VEVAL_JEMALLOC_LIBRARY": "/usr/lib/x86_64-linux-gnu/libjemalloc.so",
     "vendor_compile_first": true
   },
-  "reported_at_utc": "2026-11-12T11:51:23.436553+00:00"
+  "reported_at_utc": "2026-11-12T13:07:11.015546+00:00",
+  "historical_256_transport": {
+    "size": 256,
+    "status": "failed",
+    "stage": "transport",
+    "generation_wall_s": 19160.25,
+    "transport_wall_s": 18787.58439229615,
+    "transport_peak_bytes": 427505860608,
+    "transport_peak_gib": 398.14585876464844,
+    "result": "exit-code",
+    "exit_status": "139",
+    "source_command": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size256/lowered/.generate/commands/3835885-11256828394685274/command.json",
+    "local_proof": "not run; bundle incomplete",
+    "comparison_limit": "The old run failed with exit 139. Its surviving transport artifacts can be compared, but its duration is not a completed-run baseline."
+  },
+  "r18_256_result": {
+    "status": "failed",
+    "exit_status": 139,
+    "signal": 11,
+    "wall_s": 4590.0,
+    "peak_rss_kib": 145417900,
+    "peak_rss_gib": 138.68131637573242,
+    "cgroup_peak_bytes": 262689259520,
+    "cgroup_peak_source": "systemctl show MemoryPeak after failure; final kernel peak",
+    "last_phase": "logs.export end; no generation end",
+    "artifacts_equal_to_failed_old_run": true,
+    "note": "GNU time also printed Exit status 0 after its signal 11 line. Signal is authoritative. This is not a completed lowering result."
+  }
 }

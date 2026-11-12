@@ -68,6 +68,46 @@
     "r18-128": {
       "peak_bytes_sampled": 124089626624,
       "peak_gib_sampled": 115.56747055053711
+    },
+    "r18-256": {
+      "peak_bytes_sampled": 262689259520,
+      "peak_gib_sampled": 244.6484375
+    },
+    "r19-8": {
+      "peak_bytes_sampled": 8819924992,
+      "peak_gib_sampled": 8.214195251464844
+    },
+    "r19-32": {
+      "peak_bytes_sampled": 30081146880,
+      "peak_gib_sampled": 28.01525115966797
+    },
+    "r19-128": {
+      "peak_bytes_sampled": 124090609664,
+      "peak_gib_sampled": 115.56838607788086
+    },
+    "r19-256": {
+      "peak_bytes_sampled": 105108447232,
+      "peak_gib_sampled": 97.8898696899414
+    },
+    "r20-t1-8": {
+      "peak_bytes_sampled": 8830701568,
+      "peak_gib_sampled": 8.224231719970703
+    },
+    "r20-t8-8": {
+      "peak_bytes_sampled": 8004739072,
+      "peak_gib_sampled": 7.454994201660156
+    },
+    "r20-t8-32": {
+      "peak_bytes_sampled": 30266081280,
+      "peak_gib_sampled": 28.187484741210938
+    },
+    "r20-t1-32": {
+      "peak_bytes_sampled": 30066028544,
+      "peak_gib_sampled": 28.001171112060547
+    },
+    "r20-t8-128": {
+      "peak_bytes_sampled": 61608419328,
+      "peak_gib_sampled": 57.37731170654297
     }
   },
   "historical_128": {

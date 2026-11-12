@@ -24,8 +24,12 @@ for name in args.lanes:
             except json.JSONDecodeError:
                 break  # A live writer may not have finished its last line.
     timing = {}
+    signal = None
     if (lane / 'time.txt').exists():
-        for line in (lane / 'time.txt').read_text().splitlines():
+        time_text = (lane / 'time.txt').read_text()
+        match = re.search(r'Command terminated by signal (\d+)', time_text)
+        signal = int(match.group(1)) if match else None
+        for line in time_text.splitlines():
             if ': ' in line:
                 key, value = line.strip().rsplit(': ', 1)
                 timing[key] = value
@@ -38,9 +42,14 @@ for name in args.lanes:
         seconds = round(seconds, 6)
     rss = timing.get('Maximum resident set size (kbytes)', '')
     exit_code = timing.get('Exit status', '')
+    # GNU time can print "Exit status: 0" after a fatal signal. The signal
+    # line is authoritative; don't classify a completed export as a clean run.
+    if signal is not None:
+        exit_code = str(128 + signal)
     completed = exit_code == '0' and profile and profile[-1]['phase'] == 'generation' and profile[-1]['event'] == 'end'
+    stopped = (lane / 'stopped.json').exists()
     row = dict(lane=name, scale=re.search(r'(\d+)$', name).group(1),
-               status='completed' if completed else 'incomplete',
+               status='stopped' if stopped else ('completed' if completed else ('failed' if signal or exit_code not in ('', '0') else 'incomplete')),
                wall_s=seconds, user_s=timing.get('User time (seconds)', ''),
                system_s=timing.get('System time (seconds)', ''),
                peak_rss_kib=rss, peak_rss_gib=float(rss) / 1048576 if rss else '',
