@@ -1,0 +1,14 @@
+case_id	top	spec	design	prelude	includes	scope	asserts	assumes
+coral-system	rvvcore_system_spec	benchmark/coral-npu/spec/propagation/rvvcore_system_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	system	64	50
+coral-div8	coral_div8_spec	benchmark/coral-npu/spec/propagation/coral_div8_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	4	0
+coral-div16	coral_div16_spec	benchmark/coral-npu/spec/propagation/coral_div16_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	4	0
+coral-div32	coral_div32_spec	benchmark/coral-npu/spec/propagation/coral_div32_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	4	0
+coral-ari	coral_ari_spec	benchmark/coral-npu/spec/propagation/coral_ari_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	component	416	0
+coral-lsu	coral_lsu_spec	benchmark/coral-npu/spec/propagation/coral_lsu_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	component	235	0
+coral-alu	coral_alu_spec	benchmark/coral-npu/spec/propagation/coral_alu_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	45	0
+coral-shift	coral_shift_spec	benchmark/coral-npu/spec/propagation/coral_shift_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	15	0
+coral-mask	coral_mask_spec	benchmark/coral-npu/spec/propagation/coral_mask_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	20	0
+coral-other	coral_other_spec	benchmark/coral-npu/spec/propagation/coral_other_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	component	9	0
+coral-mac	coral_mac_spec	benchmark/coral-npu/spec/propagation/coral_mac_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	27	0
+coral-reduction	coral_reduction_spec	benchmark/coral-npu/spec/propagation/coral_reduction_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	component	24	0
+coral-mac-contract	coral_mac_contract_spec	benchmark/coral-npu/spec/propagation/coral_mac_contract_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	27	2

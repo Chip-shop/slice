@@ -1,0 +1,3 @@
+case_id	top	spec	design	prelude	includes	scope	asserts	assumes
+coral-decode-env	coral_assume_decode_spec	benchmark/coral-npu/spec/assumption-propagation/coral_assume_decode_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	538	8
+coral-mulmac-env	coral_assume_mulmac_spec	benchmark/coral-npu/spec/assumption-propagation/coral_assume_mulmac_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	30	2

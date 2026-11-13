@@ -1,0 +1,10 @@
+case_id	top	spec	design	prelude	includes	scope	asserts	assumes
+coral-kinds-dec-l4p	kinds_dec_l4p_spec	benchmark/coral-npu/spec/kinds/kinds_dec_l4p_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	18	0
+coral-kinds-dec-l4w	kinds_dec_l4w_spec	benchmark/coral-npu/spec/kinds/kinds_dec_l4w_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	18	0
+coral-kinds-dec-l4p-env	kinds_dec_l4p_env_spec	benchmark/coral-npu/spec/kinds/kinds_dec_l4p_env_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	11	8
+coral-kinds-dec-l3p	kinds_dec_l3p_spec	benchmark/coral-npu/spec/kinds/kinds_dec_l3p_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	36	0
+coral-kinds-dec-l3p-env	kinds_dec_l3p_env_spec	benchmark/coral-npu/spec/kinds/kinds_dec_l3p_env_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	22	16
+coral-kinds-dec-l2	kinds_dec_l2_spec	benchmark/coral-npu/spec/kinds/kinds_dec_l2_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	18	0
+coral-kinds-mac-l3p	kinds_mac_l3p_spec	benchmark/coral-npu/spec/kinds/kinds_mac_l3p_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	10	0
+coral-kinds-mac-l3w	kinds_mac_l3w_spec	benchmark/coral-npu/spec/kinds/kinds_mac_l3w_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	10	0
+coral-kinds-mac-l2	kinds_mac_l2_spec	benchmark/coral-npu/spec/kinds/kinds_mac_l2_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	6	0

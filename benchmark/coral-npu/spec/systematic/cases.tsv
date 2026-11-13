@@ -1,0 +1,12 @@
+case_id	top	spec	design	prelude	includes	scope	asserts	assumes
+coral-sys-dec-unit-ports	coral_sys_dec_unit_ports_spec	benchmark/coral-npu/spec/systematic/coral_sys_dec_unit_ports_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	752	0
+coral-sys-dec-unit-ports-env	coral_sys_dec_unit_ports_env_spec	benchmark/coral-npu/spec/systematic/coral_sys_dec_unit_ports_env_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	538	8
+coral-sys-dec-unit-shared	coral_sys_dec_unit_shared_spec	benchmark/coral-npu/spec/systematic/coral_sys_dec_unit_shared_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	753	0
+coral-sys-dec-unit-shared-env	coral_sys_dec_unit_shared_env_spec	benchmark/coral-npu/spec/systematic/coral_sys_dec_unit_shared_env_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	538	8
+coral-sys-dec-stage-ports	coral_sys_dec_stage_ports_spec	benchmark/coral-npu/spec/systematic/coral_sys_dec_stage_ports_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	1504	0
+coral-sys-dec-stage-ports-env	coral_sys_dec_stage_ports_env_spec	benchmark/coral-npu/spec/systematic/coral_sys_dec_stage_ports_env_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	1076	16
+coral-sys-dec-backend-shared	coral_sys_dec_backend_shared_spec	benchmark/coral-npu/spec/systematic/coral_sys_dec_backend_shared_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	1504	0
+coral-sys-dec-backend-shared-env	coral_sys_dec_backend_shared_env_spec	benchmark/coral-npu/spec/systematic/coral_sys_dec_backend_shared_env_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	1076	16
+coral-sys-mac-shared	coral_sys_mac_shared_spec	benchmark/coral-npu/spec/systematic/coral_sys_mac_shared_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	62	0
+coral-sys-mac-ports	coral_sys_mac_ports_spec	benchmark/coral-npu/spec/systematic/coral_sys_mac_ports_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	89	0
+coral-sys-mac-backend	coral_sys_mac_backend_spec	benchmark/coral-npu/spec/systematic/coral_sys_mac_backend_spec.sv	benchmark/coral-npu/netlist/design.v	-	-	subsystem	89	0
