@@ -17,6 +17,12 @@ metadata in `inputs/`, `lowering.sqlite` and `manifest.json`. It does not
 pre-create one `.sby` file per property. Checks materialize the inputs they
 need when they start.
 
+The `.sby` source-preparation step currently accepts module declarations
+only; it rejects compilation-unit packages. Such inputs can use the
+lower-level `transport` generator described below, which reads them directly
+through the hw-cbmc frontend. This restriction is in task preparation, not in
+that frontend's package parser.
+
 To obtain source-level results, including correspondence checks and ancestor
 checks for local counterexamples:
 
