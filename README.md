@@ -36,8 +36,14 @@ below. Each module can then be checked alone, on a much smaller model.
 checkers, so it does not compile on macOS or Windows; use a Linux machine, a
 virtual machine or a Linux container there.
 
-Needs a C++17 compiler, CMake 3.16+, SQLite3 and OpenSSL headers, flex, bison
-and GNU make. On Ubuntu:
+Install these first; the repository does not contain them:
+
+- for the bundled hw-cbmc: a C++17 compiler, GNU make, flex and bison 3.0 or
+  newer (Apple's bison 2.3 is too old; Homebrew's works);
+- for `veval` itself: CMake 3.16+ and the SQLite3 and OpenSSL development
+  headers.
+
+On Ubuntu:
 
 ```sh
 sudo apt-get install g++ flex bison make cmake libsqlite3-dev libssl-dev
