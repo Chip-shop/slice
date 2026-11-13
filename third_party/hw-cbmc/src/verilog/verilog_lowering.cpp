@@ -471,60 +471,67 @@ exprt verilog_lowering(exprt expr)
     }
   }
 
-  // Do the operands recursively
-  for(auto &op : expr.operands())
-    op = verilog_lowering(op);
+  // Keep already lowered subtrees shared. A mutable operands() access would
+  // copy the node before we know whether a child needs changing.
+  for(std::size_t i = 0; i < static_cast<const exprt &>(expr).operands().size();
+      ++i)
+  {
+    auto lowered =
+        verilog_lowering(static_cast<const exprt &>(expr).operands()[i]);
+    if(&lowered.read() !=
+       &static_cast<const exprt &>(expr).operands()[i].read())
+      expr.operands()[i] = std::move(lowered);
+  }
 
   if(expr.id() == ID_constant)
   {
-    auto &constant_expr = to_constant_expr(expr);
+    const auto &constant_expr =
+        to_constant_expr(static_cast<const exprt &>(expr));
+    const auto type = constant_expr.type();
 
-    if(
-      expr.type().id() == ID_verilog_unsignedbv ||
-      expr.type().id() == ID_verilog_signedbv)
+    if(type.id() == ID_verilog_unsignedbv || type.id() == ID_verilog_signedbv)
     {
       // encode into aval/bval
       return lower_to_aval_bval(constant_expr);
     }
-    else if(
-      expr.type().id() == ID_verilog_real ||
-      expr.type().id() == ID_verilog_realtime ||
-      expr.type().id() == ID_verilog_shortreal)
+    else if(type.id() == ID_verilog_real || type.id() == ID_verilog_realtime ||
+            type.id() == ID_verilog_shortreal)
     {
       // turn into floatbv -- same encoding,
       // no need to change value
-      expr.type() = verilog_lowering(expr.type());
+      expr.type() = verilog_lowering(type);
     }
-    else if(expr.type().id() == ID_string)
+    else if(type.id() == ID_string)
     {
       auto result = convert_string_literal(constant_expr.get_value());
       result.add_source_location() = expr.source_location();
       expr = std::move(result);
     }
-    else if(expr.type().id() == ID_verilog_chandle)
+    else if(type.id() == ID_verilog_chandle)
     {
       // this is 'null'
-      return to_verilog_chandle_type(expr.type()).null_expr();
+      return to_verilog_chandle_type(type).null_expr();
     }
-    else if(expr.type().id() == ID_verilog_event)
+    else if(type.id() == ID_verilog_event)
     {
       // this is 'null'
-      return to_verilog_event_type(expr.type()).null_expr();
+      return to_verilog_event_type(type).null_expr();
     }
 
     return expr;
   }
   else if(expr.id() == ID_symbol)
   {
-    auto &symbol_expr = to_symbol_expr(expr);
-    if(expr.type().id() == ID_verilog_chandle)
+    const auto &symbol_expr = to_symbol_expr(static_cast<const exprt &>(expr));
+    const auto &type = symbol_expr.type();
+    if(type.id() == ID_verilog_chandle)
     {
-      auto &chandle_type = to_verilog_chandle_type(expr.type());
+      const auto &chandle_type = to_verilog_chandle_type(type);
       return symbol_exprt{symbol_expr.identifier(), chandle_type.encoding()};
     }
-    else if(expr.type().id() == ID_verilog_event)
+    else if(type.id() == ID_verilog_event)
     {
-      auto &event_type = to_verilog_event_type(expr.type());
+      const auto &event_type = to_verilog_event_type(type);
       return symbol_exprt{symbol_expr.identifier(), event_type.encoding()};
     }
     else

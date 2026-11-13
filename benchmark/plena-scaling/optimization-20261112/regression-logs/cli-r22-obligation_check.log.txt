@@ -1,0 +1,48 @@
+
+== A. an assumed landing has a word of its own
+  ok   the corpus states ten assumed landings, hand-counted in its own header -- 10 found
+  ok   and every one of them is `assume-only' -- ['assume-only']
+  ok   p_gnt_needs_req @ u_rcv, which only READS gnt_o, is assume-only
+  ok   while the same property @ u_drv, which DRIVES it, is proved -- the word is about the landing, not about the property
+  ok   the detail beside the new word is the sentence it always was, so nothing that greps for it has to be rewritten
+  ok   and no engine is claimed for a landing no engine was asked
+  ok   nor a premise tier: a tier qualifies a RESULT, and there is none
+
+== B. and it is out of the undecided column
+  ok   not one `unknown' row is an assumption any more
+  ok   the five undecided rows are the whole-design landings and nothing else -- 5 found
+  ok   the run reports them in a BUCKET OF THEIR OWN, so the tail of the log never folds them into the unknowns: 10 landing(s) recorded `assume-only' (not obligations) -- the property
+  ok   and says what they are
+  ok   discharge.json still carries one record per assumed landing -- the ten, unchanged (10)
+  ok   and not one DISCHARGE SITE is `assume-only': the sites are the asserted copies, so the new word cannot be counted twice -- ['proved', 'refuted', 'unknown']
+  ok   and the four classifications are what the corpus computes by hand, unchanged by the new word: {'proved': 1, 'refuted': 1, 'undecided': 1, 'host_promise': 7, 'driven_elsewhere': 3, 'granted_over_driven': 2, 'unconditional': 0, 'conditional_refuted': 1, 'conditional_undecided': 1, 'conditional_granted': 2}
+
+== and no `proof:' line calls an assumption an undecided obligation
+  ok   chain_spec.sv: the assumed entries print their discharge sentence, and the old `unknown' one appears nowhere
+  ok   rcv_spec.sv: the assumed entries print their discharge sentence, and the old `unknown' one appears nowhere
+  ok   drv_spec.sv: the assumed entries print their discharge sentence, and the old `unknown' one appears nowhere
+
+== C. the whole-design landing is OFFERED to the escalation
+  ok   p_clear_zeroes @ u_pe is decided IN-PROCESS -- proved, by our own engine, exactly as before the ruling
+  ok   and the same property's WHOLE-DESIGN landing is handed to the escalation, which is the comparison the ruling is about
+  ok   all four whole-design landings reach an adapter, the liveness one included: since 2026-10-09 a liveness landing is encoded for SBY through liveness-to-safety instead of being refused (4)
+  ok   each with the selection reason that says WHY it is a candidate, so the cell's request.json carries it verbatim
+  ok   and each got a cell directory of its own, holding the request the run can be reproduced from
+  ok   the whole-design LIVENESS landing reaches the adapter through the liveness-to-safety encoding
+  ok   and nothing on its row calls it refused: not attempted: whole-design instance; monolithic proof is out of scope
+  ok   and it got a cell directory like every other candidate
+  ok   the in-process line is what it always was: `unknown (not attempted: whole-design instance...)'. No child was forked for a monolithic proof
+  ok   the escalation summary's `considered' counts every candidate handed over, none refused -- 5 reached the adapter, 5 counted
+  ok   and they are counted APART as well, so the paper can quote what became of the chip-level cells without re-deriving it
+  ok   and the liveness bucket there reads zero -- -- 0 proved, 0 refuted, 0 bounded-clean, 0 refutation(s) WITHHELD by the premise audit, 0
+  ok   the stub decided nothing and no row moved: an adapter cannot downgrade a verdict
+  ok   and every cell's outcome is on its own line -- a cell is never silently skipped
+
+== D. where the two rulings meet: an assumption ON the whole design
+  ok   the corpus's four assumed landings are `assume-only' (4)
+  ok   not one of them is offered to the outside engine: the escalation reads `unknown' and reads nothing else, so the word does the work and no second rule has to be remembered
+  ok   and the instance whose only landings are assumptions gets no cell directory at all -- nothing was even prepared for it
+  ok   an assumption that lands ON the whole-design instance is `assume-only', not `unknown (whole-design)' -- ruling 1 wins
+  ok   and it is NOT escalated, although every other landing on that same instance now is: it is not an obligation anywhere, so there is nothing for an outside engine to be asked
+
+36 of 36 checks as expected

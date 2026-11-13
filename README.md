@@ -154,6 +154,15 @@ runtime policy; validation and policy application happen before dispatch.
 renders the final records and shares product options with SBY escalation, so
 engine staging and exported products use the same environment and provenance.
 
+`transport --log DIR` retains both SQLite and the legacy JSON reports by default.
+Use `--log-format sqlite` to omit `transport.json`, `reach.json`, `graph.json`,
+and `discharge.json` when the consumer reads `consflow.sqlite`. Products and
+database rows are unchanged; configuration and other diagnostic records remain.
+This mode refuses a directory containing older copies of those four reports.
+`veval lower` uses this mode automatically: bundles store the database and never
+consume the duplicate reports. Legacy JSON reporting scripts still need the
+default `both` mode.
+
 The SBY task runner is a separate C++ library, `fast_refute_tasks`, without an
 EBMC dependency. Its configuration, backend receipts, context method, resource
 supervision and reports have separate owners; see its
@@ -357,6 +366,12 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j2
 # binaries: build/veval and third_party/hw-cbmc/src/ebmc/ebmc
 ```
+
+For large elaborated designs, install `libjemalloc-dev` and add
+`-DVEVAL_USE_JEMALLOC=ON` to the CMake configure command. This optional allocator
+reduces allocation overhead in `veval`; it does not change the RTL, properties,
+proof engines, or the allocator used by external tools. The default build has
+no jemalloc dependency. Record this build option when reporting performance.
 
 For the full unit regression, install Spot (`ltl2tgba`) and the OSS CAD Suite
 tools, then run `make test` from this directory. The existing CLI regression

@@ -1,0 +1,49 @@
+== A. the abort is applied at the automaton, not folded into the body
+ok   both corpora convert whole -- 7 monitors and 2, none unsupported
+ok   the error line carries `&& !C': an attempt may not FAIL on a cycle at which the abort condition holds
+ok   and the transition relation RESTARTS the automaton at such a cycle -- the attempt is killed, not merely excused
+ok   the body's own edges no longer mention the guard at all -- it is read once per cycle by the restart, not once per attempt by a disjunct
+ok   p_stream_sets_within_three carries the same two lines -- the treatment is by shape, not by family
+ok   p_stream_sets_now carries the same two lines -- the treatment is by shape, not by family
+ok   p_never_set_while_clearing carries the same two lines -- the treatment is by shape, not by family
+ok   p_stream_sets_from_past carries the same two lines -- the treatment is by shape, not by family
+ok   p_acc_low_until_stream carries the same two lines -- the treatment is by shape, not by family
+ok   a property with no `disable iff' is untouched: no mask, no restart
+ok   and so is the unguarded assertion of the assume-side corpus
+ok   the weak-until shape under an abort is still classified SAFETY -- the abort does not disturb the liveness fail-closed criterion
+ok   and so is every other entry of the corpus
+
+== B. the verdicts: two move on the assert side, one on the assume side, three do not move at all
+ok   p_stream_sets_acc (`|=>', a two-cycle window): PROVED. Before the fix: refuted at cycle 1, on a reset strictly inside the window
+ok   p_stream_sets_within_three (`|-> ##[1:3]', a four-cycle window): PROVED. Before the fix: refuted -- three of the four cycles were unguarded
+ok   p_stream_sets_now (`|->', boolean consequent, W=0): refuted at cycle 0, exactly as before -- the fold was exact here
+ok   p_never_set_while_clearing (bare boolean, W=0): proved, exactly as before
+ok   p_stream_sets_from_past (`$past', W=0): refuted at cycle 1, exactly as before -- `$past' samples history, it does not widen the attempt, and the reset its witness turns on is at cycle 0, BEFORE the attempt and so outside any abort
+ok   p_acc_low_until_stream (weak `until' under an abort): proved, exactly as before
+ok   and the unguarded assumption is still `assume-only' -- discharged where it is asserted
+ok   p_no_dropped_offer: REFUTED at cycle 1. Before the fix: `proved' -- a false proof, standing on an environment the specification does not forbid
+ok   and it is a refutation on an UNCONDITIONAL premise set, so the answer is not itself resting on an undecided promise
+ok   the guarded assumption itself lands `assume-only', as every assumption does
+
+== C. the product prints the abort the author wrote
+ok   the leaf product carries all 7 entries
+ok   every guarded entry prints `disable iff (rst) (...)' -- the abort at the head of the property, where SVA puts it
+ok   and NO entry prints the vendored fold `always ((rst) or ...)', which is the sentence this fix stopped asking
+ok   an entry with no abort prints none
+ok   abort_array_spec.sv parses under the vendored ebmc
+ok   abort_pe_spec.sv parses under the vendored ebmc
+
+== D. the sby exporter ORs the abort across the window, or refuses
+ok   p_stream_sets_acc: `(rst) || (veval_d2) || ((veval_d1) || ((acc_out)))' -- the abort read at BOTH cycles of the window
+ok   and veval_d2 is a one-deep register of the abort condition itself, not of the antecedent
+ok   while veval_d1 still holds the antecedent alone -- before the fix the guard was latched INSIDE this register, which is why a reset at the consequent cycle could not excuse the check
+ok   p_stream_sets_now (W=0): one abort term and no register -- character-for-character the wrapper the fold produced
+ok   p_never_set_while_clearing (W=0, bare boolean): likewise
+ok   a_offer_persists exports with both abort terms too -- one change, both directions
+ok   and the unguarded assertion beside it exports with none
+ok   the `##[1:3]' window is REFUSED by the translator, as it was before -- an abort it cannot place is not exported at all
+ok   and so is the unbounded `until' window
+ok   a `disable iff' anywhere but the head of the property refuses the cell: '@(posedge clk) always (disable iff (rst) a)'
+ok   a `disable iff' anywhere but the head of the property refuses the cell: '@(posedge clk) always ((disable iff (rst) a) or b)'
+
+40 of 40 checks as expected

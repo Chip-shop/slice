@@ -108,7 +108,8 @@ fs::path ensureLowering(Process &caller,const Input &input,const J &inventory,co
     std::vector<std::string> command{binary.string(),"transport"};
     for(const auto &source:strings(shared["sources"]))command.push_back(source);
     command.insert(command.end(),{"--top",input.top,"--out",(p.out/"products").string(),
-        "--log",(p.out/"log").string(),"--placement",text(effective["placement"])});
+        "--log",(p.out/"log").string(),"--log-format","sqlite",
+        "--placement",text(effective["placement"])});
     if(input.multiclock)command.push_back("--multiclock");
     std::cout<<"lowering: generate all source properties -> "<<bundle<<std::endl;
     completed(p.run("transport",command));

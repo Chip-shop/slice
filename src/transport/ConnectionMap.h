@@ -66,6 +66,11 @@ struct PortBinding {
 
     // The parent-side symbols this binding mentions.
     std::vector<symbol_exprt> parentSymbols() const;
+
+    // Distinct identifiers in first-occurrence order. For set-valued
+    // dependency queries only: layouts and clock matching need the original
+    // occurrence multiplicity returned by parentSymbols().
+    std::vector<irep_idt> parentSymbolNames() const;
 };
 
 // A whole constant input or a contiguous constant bit range of an input.

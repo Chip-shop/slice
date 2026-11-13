@@ -1,0 +1,52 @@
+
+== A. config wins over the flag, per field
+  ok   --symeval asked for it and the file said false: effective false, from config
+  ok   cone cap: flag 9, file 4001, effective 4001
+  ok   timeout: flag 99, file 3, effective 3
+  ok   profile: flag isolation, file full, effective full
+  ok   with no file: a given flag reads `flag', an untouched valve reads `default'
+  ok   and `config' is null in the record, not an empty string
+
+== B. same values through a file and through flags: same ledger
+  ok   transport.json is equal key for key (28 records)
+  ok   and the effective values agree: {'symeval': False, 'symeval_cone_cap': 137, 'symeval_timeout': 7.5, 'environment_profile': 'isolation', 'placement': 'single-path'}
+  ok   the record names the file and its SHA-256
+  ok   and keeps the command line verbatim
+
+== C. [engine] is recorded and marked unapplied
+  ok   the record carries the engine block with applied: false
+  ok   with the four fields as written: {'applied': False, 'name': 'k-induction', 'timeout': 900, 'memory': 190, 'ladder': 'prove:5,prove:10,bmc:25'}
+  ok   a file with no [engine] records null, not an empty object
+
+== D. every malformed line exits non-zero, naming file and line
+  ok   unknown-key -- exit 1, says "unknown key `simeval'"
+  ok   unknown-table -- exit 1, says 'unknown table [solver]'
+  ok   bad-bool -- exit 1, says 'symeval takes true or false'
+  ok   bad-number -- exit 1, says 'symeval_cone_cap takes a number'
+  ok   fractional-count -- exit 1, says 'symeval_cone_cap takes a whole number'
+  ok   negative -- exit 1, says 'symeval_timeout cannot be negative'
+  ok   bad-enum -- exit 1, says 'environment_profile must be full, isolation, or allowlist'
+  ok   unquoted-enum -- exit 1, says 'environment_profile takes a quoted string'
+  ok   twice -- exit 1, says 'symeval is set twice'
+  ok   no-equals -- exit 1, says "expected `key = value'"
+  ok   no-value -- exit 1, says 'symeval has no value'
+  ok   unknown-engine-key -- exit 1, says "unknown key `engine.bound'"
+  ok   unterminated -- exit 1, says 'unterminated table header'
+  ok   missing-file -- exit 1, says 'cannot read --config'
+  ok   and it names the line: veval: /tmp/tmpo2_avu2h/line.toml:4: unknown key `nonsense'
+  ok   `sigma --config' is refused, not silently ignored
+
+== E. comments, blanks and quoted `#'
+  ok   a trailing comment is dropped, the value is not
+  ok   and a `#' inside quotes stays in the string
+
+== F. one default per valve, and production says so (D2)
+  ok   config/production.toml is in the tree
+  ok   the shipped production settings turn symeval on by SAYING so, and the record credits the file
+  ok   a settings file that does not mention symeval leaves it off: one default per valve, and it is the tool's
+  ok   and the record says `default' for the field the file is silent about and `config' for the one it names -- {'symeval': 'default', 'symeval_cone_cap': 'config', 'symeval_timeout': 'default', 'environment_profile': 'default', 'placement': 'default'}
+  ok   with no settings file symeval stays off: every frozen ledger was produced that way, and a bare run must keep answering what it answered
+  ok   and a file that is silent about it reads the same as no file at all -- the file adds settings, it does not switch defaults
+  ok   `symeval = false' in the file turns it off -- A5's control arm
+
+38 checks passed, 0 failed

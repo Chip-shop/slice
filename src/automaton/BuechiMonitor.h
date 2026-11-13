@@ -50,6 +50,14 @@ namespace automaton {
 // two-state subset. This inspection never builds a monitor or starts Spot.
 std::string xzConstruct(const exprt&);
 
+// A refused transport has two empty monitors. Share their initial state
+// expression instead of allocating a new IREP map for every property/edge
+// pair. IREP copy-on-write keeps later state assignments independent.
+inline const symbol_exprt& emptyMonitorState() {
+    static const symbol_exprt state{irep_idt{}, typet{}};
+    return state;
+}
+
 struct Monitor {
     // The property this monitor came from, as the design names it.
     std::string property;
@@ -107,7 +115,7 @@ struct Monitor {
     exprt originalProperty = nil_exprt{};
 
     // The automaton's own state. Not a design signal, and never substituted.
-    symbol_exprt stateSymbol{irep_idt{}, typet{}};
+    symbol_exprt stateSymbol = emptyMonitorState();
     // Constraints over stateSymbol and the design's signals.
     //
     // `trans' CARRIES THE ABORT for a property written `disable iff (C)':
@@ -166,6 +174,11 @@ struct Monitor {
     // These, and only these, are what a transport substitutes.
     std::vector<symbol_exprt> atomSymbols() const;
 };
+
+inline const Monitor& emptyMonitor() {
+    static const Monitor monitor;
+    return monitor;
+}
 
 struct UnsupportedProperty {
     std::string property;

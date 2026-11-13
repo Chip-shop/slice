@@ -1,0 +1,24 @@
+Command exited with non-zero status 139
+	Command being timed: "env LD_PRELOAD=/home/leiqi/plena-experiment/optimization-20261112/crash-trace.so /home/leiqi/plena-experiment/optimization-20261112/elaborate-cleanup-probe plena_scaling_spec /tmp/plena-lowering-6c6fbfa-leiqi/work/size256/lowered/inputs/wrapper-0.sv /tmp/plena-lowering-6c6fbfa-leiqi/work/size256/lowered/inputs/design-1.sv"
+	User time (seconds): 764.59
+	System time (seconds): 58.60
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 13:43.31
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 119019832
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 38815892
+	Voluntary context switches: 1891
+	Involuntary context switches: 2919
+	Swaps: 0
+	File system inputs: 48
+	File system outputs: 80
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 139

@@ -83,6 +83,9 @@ in the patched source itself.
 | `0033-right-operand-same-precedence-brackets.patch` | `expr2verilog.cpp` | `convert_binary` bracketed an operand only when it bound more loosely than the operator (`precedence > op.p`), so a RIGHT operand at the same precedence printed bare. Every binary operator groups to the left (1800-2017 table 11-2), so `7 - (1 - 1)` printed `7 - 1 - 1`, which reads `(7 - 1) - 1`: legal, parseable, and a different number. `lower()` builds exactly that shape for a bit select on an ascending `[lo:hi]` vector (`(W-1) - (i - lo)`, patch `0028`), so `w[1] == x[7]` over `logic [1:8] w` printed a select of bit 5 and refuted a property that holds; `a - (b + c)`, `a / (b * c)` and `a == (b == c)` were wrong the same way. A right operand at equal precedence is now bracketed, except under the same associative operator (`+`, `*`, `&`, `\|`, `^`, `&&`, `\|\|`), where both groupings are one value -- so products that only nest those print byte-identical text. Found by the `srcProof` review (2026-10-26); known answers in `srcProof/Transport/repro/ascending-range/` (four properties over a `[1:8]` internal vector, all decided `verified` by the engine after the fix, `q_msb` refuted before it). |
 | `0034-veval-review-front-end-and-printer-repairs.patch` | `expr2verilog.cpp`, `parser.y`, `sva_expr.cpp`, `verilog_elaborate.cpp`, `verilog_synthesis.cpp`, `verilog_synthesis_class.h`, `verilog_typecheck_expr.cpp`, `temporal-logic/ltl_to_buechi.cpp` | Ten repairs from the `srcProof` differential review (2026-10-27), each with a reproducer under `srcProof/Differential/`: (1) `convert_if` bracketed all three operands by the condition's precedence with `>`, so `((c ? x : y) ? a : b)` printed `c ? x : y ? a : b`, which reads `c ? x : (y ? a : b)`; each operand is now bracketed by its own precedence, the condition also at equal precedence. (2) Boolean `xor`/`xnor` printed as `xor(a, b)`, and `popcount` (from `$countones`) as an irep dump; they print as `^`, `~^` and `$countones(...)`. (3) `dist` had no parser action, so `x dist {0:=1, 1:=2}` became the Boolean `x != 0`; it is now `x inside {...}` (weights dropped; 1800-2017 16.14.2). (4) `>>>` in an unsigned context stayed an arithmetic shift; it becomes a logical one (11.4.10). (5) An index into a packed array whose outer range has an offset or ascends, and any part select of a packed array, were lowered as if the array were a flat zero-based vector; they are now refused with an error instead. (6) A gated or explicitly clocked `$past`/`$stable`/`$rose`/`$fell`/`$changed` lost its gate or clock in synthesis; the result is marked `#veval_dropped_sampling_arguments` so veval refuses the property. (7) Localparams are marked `is_file_local` (as enum names already are), so a tool restating an instance can pass only the parameters that may be overridden. (8) A variable written both by a continuous assignment and by a procedural block (`assign v[3:0] = ...` beside `always_comb v[7:4] = ...`, the coral `barrel_shifter.sv` shape on a packed array) lost the procedural writes; it is now an elaboration error. (9) A `default:` item of a property `case` was built with its result as operand 0, so the typechecker read past the end and crashed (exit 139); and `sva_case_exprt::lower` turned its empty pattern list into `false`, so the default arm never applied. The item now carries a `default` marker and the lowering places its result as the final else. (10) `ltl_to_buechi` read every acceptance mark of the HOA output as Buechi acceptance without checking the `Acceptance:` header; it now requires `1 Inf(0)`. |
 
+| `0039-readonly-expression-walks.patch` | `verilog_lowering.cpp`, `verilog_synthesis.cpp` | Preserve unchanged operand DAG nodes and typed leaves; detach only when a recursive rewrite changes node identity. No expression rule or metadata is removed. |
+| `0040-release-typed-source-forest.patch` | `verilog_ebmc_language.{h,cpp}` | Allow Veval's single-top consumer to release parser trees and module-source templates after complete typechecking and before synthesis. Default EBMC diagnostics and multiple-top calls retain source trees. |
+
 
 Patch `0035-function-locality-prefix-index.patch` adds a shared lexical symbol
 index during Verilog synthesis. `function_locality` retains its exact
@@ -226,3 +229,27 @@ optimization; it does not simplify expressions or change initial-state,
 array-write, or assignment-priority semantics. The regression `frontend_sharing`
 covers genuine self-reference, collisions with auxiliary-looking user names,
 and shared conditional array updates. No CBMC library source is modified.
+
+
+## Local patch 0039: read before detaching expression nodes
+
+`0039-readonly-expression-walks.patch` uses const operand access in lowering and
+synthesis. It detaches a parent only when a child's storage identity changes.
+Unchanged two-state constants and symbols retain their exact types, annotations
+and shared nodes. Mutating a returned value still uses the existing copy-on-write
+semantics. `frontend_sharing` checks full annotated-IR equality and isolation of
+a subsequently edited copy; transport regressions compare generated products.
+
+## Local patch 0040: release the source forest before synthesis
+
+`0040-release-typed-source-forest.patch` is enabled by Veval's internal
+`veval-release-source-trees` option. With one explicit top, typechecking has
+completed every parameterized instance before the source forest is released.
+The parse-tree containers and standards remain alive; only their item index,
+parser payload and `ID_module_source` symbols are removed. Elaborated module
+values, interfaces, parameters, package constants and property symbols remain.
+Synthesis consumes those elaborated values. Ordinary EBMC invocations and
+multiple-top processing keep their original source-retention behavior.
+
+Rebuild the Verilog archive and EBMC before relinking Veval for both patches.
+No source under `lib/cbmc/` is modified.

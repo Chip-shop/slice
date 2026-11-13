@@ -1,0 +1,7 @@
+  note no frozen benchmark ledger is present; the no-mutation guard is vacuous here
+  ok   authored host promise folds to conditional-granted
+  ok   proved source owner leaves the symeval tier unconditional
+  ok   refuted source owner weakens, without changing target verdict
+  ok   tiny owner timeout folds to conditional-undecided
+  ok   symeval-off unit output is byte-stable
+symeval premise tier: PASS

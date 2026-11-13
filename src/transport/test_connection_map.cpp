@@ -20,6 +20,7 @@
 #include <verilog/verilog_lowering.h>
 #include <util/simplify_expr.h>
 #include <util/symbol_table.h>
+#include <util/std_expr.h>
 
 #include "../frontend/ElaboratedDesign.h"
 #include "ConnectionMap.h"
@@ -261,12 +262,38 @@ void testPackedDirections() {
     }
 }
 
+void testFilteredSharedExpressions() {
+    const symbol_exprt inside{"Verilog::top.child.internal", bool_typet{}};
+    const symbol_exprt outside{"Verilog::top.outside", bool_typet{}};
+    const symbol_exprt neighbor{"Verilog::top.child1.input", bool_typet{}};
+    exprt shared = inside;
+    for (unsigned i = 0; i < 30; ++i) shared = and_exprt{shared, shared};
+    PortBinding binding{
+        symbol_exprt{"Verilog::top.child.port", bool_typet{}},
+        and_exprt{exprt::operandst{outside, shared, neighbor, outside}},
+        false, BindingKind::Computed};
+    check(binding.parentSymbols() == std::vector<symbol_exprt>{outside, neighbor, outside},
+          "shared internal DAG is filtered without changing occurrence order or multiplicity");
+    const and_exprt repeated{outside, neighbor};
+    binding.parentExpr = and_exprt{repeated, repeated};
+    check(binding.parentSymbols() == std::vector<symbol_exprt>{outside, neighbor, outside, neighbor},
+          "a shared subtree with external names contributes on every occurrence");
+    check(binding.parentSymbolNames() == std::vector<irep_idt>{outside.get_identifier(), neighbor.get_identifier()},
+          "set-valued parent names preserve first occurrence and instance-prefix boundaries");
+    exprt broad = binding.parentExpr;
+    for (unsigned i = 0; i < 30; ++i) broad = and_exprt{broad, broad};
+    binding.parentExpr = broad;
+    check(binding.parentSymbolNames() == std::vector<irep_idt>{outside.get_identifier(), neighbor.get_identifier()},
+          "computed dependency names traverse shared nonempty DAG nodes once");
+}
+
 }  // namespace
 
 int main() {
     testWholeBindings();
     testBindingKinds();
     testParentSymbols();
+    testFilteredSharedExpressions();
     testLeafModule();
     testPackedDirections();
 

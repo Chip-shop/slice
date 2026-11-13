@@ -22,6 +22,7 @@
 #include <util/namespace.h>
 
 #include <ebmc/transition_system.h>
+#include <trans-word-level/next_symbol.h>
 
 #include "../automaton/BuechiMonitor.h"
 #include "../frontend/ElaboratedDesign.h"
@@ -1252,6 +1253,32 @@ void testSharedEdgesAndPerPropertyDedup() {
         independent &= a.str() == b.str();
     }
     check(independent, "later property deduplication leaves every earlier property's rows intact");
+
+    // Even callers supplying repeated property names retain the original
+    // source order for equal final sort keys. Distinguish the two sources
+    // by assertion/assumption kind, and compare with independent calls.
+    veval::automaton::MonitorSet repeated;
+    repeated.monitors = {monitors.monitors.front(), monitors.monitors.front()};
+    repeated.monitors.back().isAssumption = !repeated.monitors.front().isAssumption;
+    std::vector<Transport> expectedTies;
+    for (const auto& monitor : repeated.monitors) {
+        veval::automaton::MonitorSet one;
+        one.monitors.push_back(monitor);
+        auto part = veval::transport::transportAll(one, edges, aliases, attribution, blackboxes);
+        expectedTies.insert(expectedTies.end(), part.begin(), part.end());
+    }
+    std::stable_sort(expectedTies.begin(), expectedTies.end(),
+                     [](const Transport& a, const Transport& b) {
+        if (a.property != b.property) return a.property < b.property;
+        if (a.depth != b.depth) return a.depth < b.depth;
+        return a.instance < b.instance;
+    });
+    const auto actualTies = veval::transport::transportAll(
+        repeated, edges, aliases, attribution, blackboxes);
+    std::ostringstream tiesA, tiesB;
+    veval::transport::writeJson(actualTies, tiesA);
+    veval::transport::writeJson(expectedTies, tiesB);
+    check(tiesA.str() == tiesB.str(), "equal final keys retain source order");
     veval::transport::singlePathPlacement = placement;
 }
 
@@ -1759,7 +1786,205 @@ void testSequentialIntersectionWitness() {
     }
 }
 
+void testEmptyMonitorIsolation() {
+    Transport first, second;
+    const auto before = second.monitor;
+    first.monitor.stateSymbol.set_identifier("private-state");
+    first.monitor.sourceProperty = true_exprt{};
+    first.source.abortAtoms.emplace_back("private-reset", bool_typet{});
+    first.monitor.property = "private-property";
+    check(second.monitor.stateSymbol == before.stateSymbol &&
+              second.monitor.sourceProperty.is_nil() &&
+              second.monitor.property.empty() && second.source.abortAtoms.empty(),
+          "editing an empty transport monitor cannot alter another row");
+    const Transport later;
+    check(later.monitor.stateSymbol == before.stateSymbol &&
+              later.monitor.sourceProperty.is_nil() && later.source.abortAtoms.empty(),
+          "editing a monitor cannot alter defaults of future rows");
+}
+
+void testSharedDependencyDag() {
+    const symbol_exprt a{"Verilog::top.u_logic.a", bool_typet{}};
+    const symbol_exprt b{"Verilog::top.u_logic.b", bool_typet{}};
+    const symbol_exprt q{"Verilog::top.u_logic.q", bool_typet{}};
+    const symbol_exprt r{"Verilog::top.u_logic.r", bool_typet{}};
+    exprt shared = b;
+    for (unsigned i = 0; i < 28; ++i)
+        shared = if_exprt{a, shared, not_exprt{shared}};
+
+    transition_systemt system;
+    system.trans_expr.invar() = and_exprt{
+        equal_exprt{q, shared}, equal_exprt{r, shared}};
+    exprt next{ID_next_symbol, bool_typet{}};
+    next.set(ID_identifier, q.get_identifier());
+    system.trans_expr.trans() = equal_exprt{next, shared};
+    const std::set<irep_idt> expected{a.get_identifier(), b.get_identifier()};
+    const auto comb = veval::transport::combinationalDrives(system);
+    const auto delayed = veval::transport::delayedDrives(system);
+    check(comb.at(q.get_identifier()) == expected &&
+              comb.at(r.get_identifier()) == expected &&
+              delayed.at(q.get_identifier()) == expected,
+          "shared DAG dependencies remain complete for every assignment");
+
+    veval::transport::InstanceEdge logic, empty;
+    logic.instance = "top.u_logic";
+    empty.instance = "top.u_empty";
+    const auto boxes = veval::transport::blackboxInstances(system, {logic, empty});
+    check(boxes == veval::transport::BlackboxSet{"top.u_empty"},
+          "shared expressions establish the owning instance's body only");
+}
+
+void testCompactForwardDrives() {
+    using namespace veval::transport;
+    const symbol_exprt a{"a", bool_typet{}}, b{"b", bool_typet{}};
+    const symbol_exprt q{"q", bool_typet{}}, r{"r", bool_typet{}};
+    transition_systemt system;
+    const equal_exprt logic{q, and_exprt{a, b}};
+    system.trans_expr.invar() = and_exprt{exprt::operandst{
+        logic, logic, equal_exprt{r, a}, equal_exprt{a, b}, equal_exprt{r, r}}};
+    exprt nextQ{ID_next_symbol, bool_typet{}}, nextB{ID_next_symbol, bool_typet{}};
+    nextQ.set(ID_identifier, q.get_identifier());
+    nextB.set(ID_identifier, b.get_identifier());
+    system.trans_expr.trans() = and_exprt{
+        equal_exprt{nextQ, and_exprt{q, a}}, equal_exprt{r, nextB}};
+    ForwardDrives expectedComb{
+        {a.get_identifier(), {q.get_identifier(), r.get_identifier(), b.get_identifier()}},
+        {b.get_identifier(), {q.get_identifier(), a.get_identifier()}},
+        {r.get_identifier(), {a.get_identifier()}}};
+    ForwardDrives expectedDelayed{
+        {q.get_identifier(), {q.get_identifier()}},
+        {a.get_identifier(), {q.get_identifier()}},
+        {r.get_identifier(), {b.get_identifier()}}};
+    for (auto& entry : expectedComb) std::sort(entry.second.begin(), entry.second.end());
+    const auto actual = attributionInputs(system, {}, {});
+    check(actual.combinational == expectedComb && actual.delayed == expectedDelayed,
+          "compact drives keep both named directions, remove duplicates, and retain clocked holds");
+}
+
+void testSharedInteriorDependencies() {
+    using namespace veval::transport;
+    const symbol_exprt q{"q", bool_typet{}}, r{"r", bool_typet{}};
+    const symbol_exprt extra{"extra", bool_typet{}};
+    exprt::operandst inputs;
+    std::set<irep_idt> expected{extra.get_identifier()};
+    for (unsigned i = 0; i < 21; ++i) {
+        const symbol_exprt input{"input" + std::to_string(i), bool_typet{}};
+        inputs.push_back(input);
+        expected.insert(input.get_identifier());
+    }
+    const and_exprt broad{inputs};
+    const or_exprt nested{broad, extra};
+    transition_systemt system;
+    system.trans_expr.invar() = and_exprt{
+        equal_exprt{q, and_exprt{broad, nested}}, equal_exprt{r, nested}};
+    const auto drives = combinationalDrives(system);
+    check(drives.at(q.get_identifier()) == expected &&
+              drives.at(r.get_identifier()) == expected,
+          "a shared interior subtree keeps dependencies already visited in a sibling");
+
+    exprt shared = inputs.front();
+    for (unsigned i = 0; i < 100; ++i)
+        shared = if_exprt{extra, shared, not_exprt{shared}};
+    system.trans_expr.invar() = and_exprt{
+        equal_exprt{q, not_exprt{shared}}, equal_exprt{r, or_exprt{shared, extra}}};
+    const auto smallDrives = combinationalDrives(system);
+    const std::set<irep_idt> small{extra.get_identifier(), inputs.front().get(ID_identifier)};
+    check(smallDrives.at(q.get_identifier()) == small &&
+              smallDrives.at(r.get_identifier()) == small,
+          "different assignment roots retain all names in their shared interior DAG");
+}
+
+void testParallelDependencies() {
+    using namespace veval::transport;
+    const symbol_exprt input{"parallel.input", bool_typet{}};
+    const symbol_exprt enable{"parallel.enable", bool_typet{}};
+    exprt shared = input;
+    for (unsigned i = 0; i < 40; ++i)
+        shared = if_exprt{enable, shared, not_exprt{shared}};
+    exprt::operandst combinational, delayed;
+    for (unsigned i = 0; i < 640; ++i) {
+        const symbol_exprt q{"parallel.q" + std::to_string(i), bool_typet{}};
+        const equal_exprt comb{q, or_exprt{shared, q}};
+        // Equalities shared across distinct work chunks must still produce
+        // exactly the same unique edges as a single serial traversal.
+        combinational.push_back(and_exprt{comb, comb});
+        delayed.push_back(equal_exprt{next_symbol_exprt{q.get_identifier(), q.type()},
+                                     if_exprt{enable, shared, q}});
+    }
+    transition_systemt system;
+    system.trans_expr.invar() = and_exprt{combinational};
+    system.trans_expr.trans() = and_exprt{delayed};
+    const auto before = shared.read().ref_count;
+    const auto serial = attributionInputs(system, {}, {}, 1);
+    for (const auto workers : {2u, 4u, 8u}) {
+        const auto parallel = attributionInputs(system, {}, {}, workers);
+        check(parallel.combinational == serial.combinational &&
+                  parallel.delayed == serial.delayed && parallel.clocks == serial.clocks,
+              "parallel dependency graphs preserve every edge and witness ordering (" +
+                  std::to_string(workers) + " workers)");
+        check(shared.read().ref_count == before,
+              "parallel extraction leaves shared IR ownership untouched");
+    }
+    const auto zero = attributionInputs(system, {}, {}, 0);
+    check(zero.combinational == serial.combinational && zero.delayed == serial.delayed,
+          "zero workers at the library boundary falls back to serial extraction");
+    transition_systemt empty;
+    check(attributionInputs(empty, {}, {}, 8).empty(), "parallel extraction accepts an empty design");
+}
+
+void testBlackboxCommonScopes() {
+    using namespace veval::transport;
+    InstanceEdge parent, child, neighbor, pass, duplicate;
+    parent.instance = "top.u_a";
+    child.instance = "top.u_a.child";
+    neighbor.instance = "top.u_a1";
+    pass.instance = "top.u_pass";
+    duplicate.instance = "top.u_duplicate";
+    const symbol_exprt a{"Verilog::top.u_a.child.a", bool_typet{}};
+    const symbol_exprt b{"Verilog::top.u_a.child.b", bool_typet{}};
+    const symbol_exprt outside{"Verilog::top.u_a1.x", bool_typet{}};
+    const symbol_exprt d{"Verilog::top.u_duplicate.x", bool_typet{}};
+    const symbol_exprt p{"Verilog::top.u_pass.p", bool_typet{}};
+    const symbol_exprt q{"Verilog::top.u_pass.q", bool_typet{}};
+    transition_systemt system;
+    system.trans_expr.invar() = and_exprt{exprt::operandst{
+        equal_exprt{a, and_exprt{b, outside}},
+        equal_exprt{d, d}, equal_exprt{p, q}}};
+    check(blackboxInstances(system, {parent, child, neighbor, pass, duplicate}) ==
+              BlackboxSet{child.instance, neighbor.instance, duplicate.instance},
+          "blackbox bodies need two distinct names in the final common instance scope");
+}
+
+void testSequentialArrivalImprovements() {
+    using namespace veval::transport;
+    const irep_idt source{"source"}, first{"first"}, second{"second"};
+    const irep_idt registered{"registered"}, target{"target"}, end{"end"};
+    Attribution graph;
+    graph.combinational[source] = {first, target};
+    std::sort(graph.combinational[source].begin(), graph.combinational[source].end());
+    graph.combinational[first] = {second};
+    graph.combinational[target] = {end};
+    graph.delayed[source] = {registered};
+    graph.delayed[registered] = {target};
+    graph.delayed[second] = {target};
+    const auto oldHops = sequentialHops;
+    sequentialHops = 4;
+    const auto reach = sequentialReach(source, {}, {}, graph);
+    sequentialHops = oldHops;
+    check(reach.stages.at(target) == 1 && reach.stages.at(end) == 1 &&
+              reach.route.at(end) == std::vector<irep_idt>{source, first, second, target, end} &&
+              reach.lastRegister.at(end) == target,
+          "a later path with fewer clock edges improves the witness despite a same-cycle arrival");
+}
+
 int main() {
+    testEmptyMonitorIsolation();
+    testSharedDependencyDag();
+    testCompactForwardDrives();
+    testSharedInteriorDependencies();
+    testParallelDependencies();
+    testBlackboxCommonScopes();
+    testSequentialArrivalImprovements();
     if (!haveSpot()) {
         std::cout << "SKIP -- ltl2tgba not on PATH; install Spot to run "
                      "these tests\n";

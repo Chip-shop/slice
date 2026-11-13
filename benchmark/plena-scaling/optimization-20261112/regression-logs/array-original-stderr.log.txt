@@ -1,0 +1,8 @@
+wrote 4 module spec(s) and 0 notes file(s) to /tmp/veval-opt-gala2-20261112/array-original/products -- 10 Tier-1, 4 design constant(s), 1 Tier-2 not whole, 2 Tier-2 not carried (2 individually classified, 0 counted by class)
+the Tier-2 class counts cover 21 in all -- 21 more pair(s) that nothing arrived at and no premise fired on, which no earlier run listed either
+wrote effective settings to /tmp/veval-opt-gala2-20261112/array-original/log/effective_config.json
+wrote log to /tmp/veval-opt-gala2-20261112/array-original/log/transport.json
+wrote reach report to /tmp/veval-opt-gala2-20261112/array-original/log/reach.json
+wrote design graph to /tmp/veval-opt-gala2-20261112/array-original/log/graph.json
+wrote discharge report to /tmp/veval-opt-gala2-20261112/array-original/log/discharge.json
+wrote indexed lowering database to "/tmp/veval-opt-gala2-20261112/array-original/log/consflow.sqlite"

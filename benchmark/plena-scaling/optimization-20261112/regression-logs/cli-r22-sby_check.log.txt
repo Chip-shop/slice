@@ -1,0 +1,182 @@
+
+== A. the translator: the printed vocabulary, and what it refuses
+  ok   scripts/sby_engine.py --self-test passes
+  ok   every translator known answer holds -- self-test: 32/32 passed
+  ok   nine accepted shapes -- five taken off coral's own products, plus the four `disable iff' rows of the 2026-08-11 abort fix
+  ok   eight refused shapes, including the three SOURCE spellings a product must never print (|->, ##1, $stable) and `disable iff' anywhere but the head of the property, where it IS implemented
+  ok   and the derived `premise:' lines carry their own five known answers
+  ok   a property stated over a signal inside the instance is caught by name before yosys can invent a wire for it
+  ok   while the encoder's own registers and the product's ports pass
+  ok   and a sized literal is not mistaken for a name
+  ok   a dotted name whose components are BOTH declared ports is still refused -- the token scan cannot see it
+  ok   and the token scan indeed passes it, which is why the dotted check exists and runs first
+  ok   so the cell drops the target and is refused rather than built
+  ok   with its OWN message, not the undeclared-token one -- the property is stated over the hierarchical name 'rst.elem', which re
+  ok   and the dotted shapes carry their own five known answers
+  ok   $past is NOT forbidden -- it is the one system function encoded
+  ok   $stable IS forbidden even as a whole leaf (the \b-before-$ hole)
+  ok   coral's own clamp premise line becomes an assume -- [('derived_premise_0', "queue_capacity_i <= 4'b1000")]
+  ok   and the reset contract is NOT one: it is an initial-instant fact and becomes the gadget, not an always-assume
+  ok   a premise shape nobody taught the adapter to read REFUSES the cell
+  ok   and so does one naming a signal the product's header has not got
+
+== D. the soundness guards, on real-form counterexample traces
+  ok   every witness high in every timeframe: the refutation stands
+  ok   and the verdict is `refuted'
+  ok   one witness low in one timeframe: the engine answered a WEAKER question
+  ok   and the audit names which premise, in which timeframe
+  ok   and the verdict is WITHHELD -- never reported as a refutation
+  ok   known compiled empty premise set passes a zero-item audit
+  ok   an empty witness list without compiled-empty evidence is refused
+  ok   unknown witness metadata never passes the empty premise audit
+  ok   a FAIL with no trace at all cannot be audited
+  ok   and is `refuted-unaudited' -- a witness-free refutation is never trusted
+  ok   a response-liveness refutation passes only with a checked full-state lasso and held premises
+  ok   premise witnesses cannot rescue a liveness failure without the native lasso audit
+  ok   and the C++ AdapterResult gate consumes liveness_audit independently of the premise audit
+  ok   a `mode prove' FAIL whose BASE CASE did not fail is not a shape this reader understands, and is not certified
+  ok   and is reported unaudited rather than as a refutation
+  ok   and the induction half's trace is set aside from the audit, because it is not a counterexample
+  ok   a trace carrying no witness is not evidence that the premises held
+  ok   the scalar VCD form (`1n17') is read as well as the vector form
+  ok   and only the witness wires are read -- the reader is keyed on the prefix, not on the scope
+
+== E. with no flag, nothing about this feature is reachable
+  ok   a run without --escalate writes no `engine' field at all
+  ok   and no `escalated_from' -- the record is the record it always was, byte for byte
+  ok   and prints no per-engine split: one engine has nothing to split
+  ok   and says nothing about an escalation that did not happen
+  ok   and writes no cell directory
+  ok   `--engine sby' is refused, and the message names `--escalate sby' rather than silently selecting the bounded engine
+  ok   `--escalate sby' without --prove is refused: there is nothing for it to escalate
+  ok   and no other escalation engine is silently accepted
+  ok   with no --log and no --escalate-work the run stops: evidence a verdict points at has to be written somewhere
+
+== G. a refutation with no premise audit is never trusted
+  ok   p_clear_zeroes @ u_pe: the tool refuses a `refuted' the adapter did not audit -- the row stays unknown
+  ok     and says so on the line rather than dropping it silently
+  ok     and names the reason: no audit was reported at all
+  ok     and claims no engine for an answer it did not take
+  ok   p_stream_sets @ u_pe: the tool refuses a `refuted' the adapter did not audit -- the row stays unknown
+  ok     and says so on the line rather than dropping it silently
+  ok     and names the reason: no audit was reported at all
+  ok     and claims no engine for an answer it did not take
+  ok   p_hold_two @ u_pe: the tool refuses a `refuted' the adapter did not audit -- the row stays unknown
+  ok     and says so on the line rather than dropping it silently
+  ok     and names the reason: no audit was reported at all
+  ok     and claims no engine for an answer it did not take
+  ok   p_stream_eventually @ u_pe: the tool refuses a `refuted' the adapter did not audit -- the row stays unknown
+  ok     and says so on the line rather than dropping it silently
+  ok     and names the reason: no audit was reported at all
+  ok     and a liveness trace cannot pass on premises alone
+  ok     and claims no engine for an answer it did not take
+  ok   p_clear_zeroes @ u_dut: the tool refuses a `refuted' the adapter did not audit -- the row stays unknown
+  ok     and says so on the line rather than dropping it silently
+  ok     and names the reason: no audit was reported at all
+  ok     and claims no engine for an answer it did not take
+  ok   p_stream_sets @ u_dut: the tool refuses a `refuted' the adapter did not audit -- the row stays unknown
+  ok     and says so on the line rather than dropping it silently
+  ok     and names the reason: no audit was reported at all
+  ok     and claims no engine for an answer it did not take
+  ok   p_hold_two @ u_dut: the tool refuses a `refuted' the adapter did not audit -- the row stays unknown
+  ok     and says so on the line rather than dropping it silently
+  ok     and names the reason: no audit was reported at all
+  ok     and claims no engine for an answer it did not take
+  ok   p_stream_eventually @ u_dut: the tool refuses a `refuted' the adapter did not audit -- the row stays unknown
+  ok     and says so on the line rather than dropping it silently
+  ok     and names the reason: no audit was reported at all
+  ok     and a liveness trace cannot pass on premises alone
+  ok     and claims no engine for an answer it did not take
+  ok   and all eight are counted as WITHHELD, not as refutations: 8 landing(s) considered -- 0 proved, 0 refuted, 0 bounded-clean, 8 refutation(s) WITHHELD by the premise audit, 0 refuse
+  ok   four of them on the whole design, counted apart: 4 landing(s) considered -- 0 proved, 0 refuted, 0 bounded-clean, 4 refutation(s) WITHHELD by the premise audit
+  ok   with the refuted count at zero -- an unaudited claim never reaches it
+  ok   and not one `proof:' line in the product OPENS with `refuted' -- ['assumed', 'unknown']
+
+== H. the path shapes: a name that must be asked for, and a relative launch
+  ok   the run completes from a foreign working directory with a relative --log
+  ok   one product per escalated instance -- two instances of ONE module, so two renders in two directories, plus the whole-design instance the 2026-08-10 ruling added (3)
+  ok   and the writer SANITISED the specialised module name into the filename -- ['acc_SbyPaths_leaf_spec.sv', 'sby_paths_array_spec.sv']
+  ok   so rebuilding the name as `<module>_spec.sv' would look for `acc$SbyPaths.leaf_spec.sv', which does not exist -- the 229-row coral failure
+  ok   and every instance renders into its OWN directory, so one cell can never be built from another instance's product
+  ok   the two instances of the shared module in particular -- one name, two directories (2)
+  ok   no row reports `no product was written for this instance'
+  ok     ... and nor does p_stream_sets_b @ u_dut
+  ok     ... and nor does p_clear_zeroes_a @ u_pe_a
+  ok     ... and nor does p_stream_sets_b @ u_pe_b
+  ok   p_clear_zeroes_a @ u_pe_a: escalated PROVED
+  ok   p_stream_sets_b @ u_pe_b: escalated REFUTED -- the OPPOSITE answer, from the other instance of the same module
+  ok   and its counterexample was audited, so a refutation still costs a premise check even here
+  ok   not one stage exits 125 -- the shape every whole-chip coral cell had, /usr/bin/time dying on a path resolved twice
+  ok   every stage returns a real sby status: ['PASS']
+  ok   and leaves a real sby work tree behind, so yosys was reached
+  ok   and took solver time rather than milliseconds: [0.1983644664287567]s
+  ok   the adapter resolved the cell and the product to ABSOLUTE paths before deriving anything from them
+  ok   and the tool handed it absolute design files
+  ok   the refutation's audit passes
+  ok   and audited the base-case trace, which is what the verdict is about -- 1 audited
+  ok   and SET ASIDE nothing but induction traces (0 this run) -- sby labels that one `counterexample trace [induction]', but an induction half that did not close is not a counterexample and its initial state is free, so its witnesses read `x'
+
+== I. the adapter, invoked directly with RELATIVE paths
+  ok   a product to build the cell from
+  ok   the adapter exits 0 when handed relative paths -- 
+  ok   and reaches a real verdict: proved-by-induction
+  ok   it RESOLVED the relative work_dir before deriving anything from it -- /tmp/veval_sby_relreq_cy0l9w8u/cell
+  ok   and the relative product path too -- /tmp/veval_sby_relreq_cy0l9w8u/products/sby_acc_pe_spec.sv
+  ok   so /usr/bin/time is given a path that exists and the stage does not exit 125 before yosys starts
+  ok   and sby ran to a real status with a real work tree
+
+== B. the finite and response-liveness outcomes, end to end
+  ok   eight landings were escalated -- three ordinary unknowns and the exact response-liveness refusal at the leaf, plus four whole-design landings that the in-process pass declines to attempt
+  ok   p_clear_zeroes @ u_pe: escalated PROVED
+  ok   and the record names the engine that answered
+  ok   and says what that answer replaced
+  ok   and how -- temporal induction, the only unbounded rung of the ladder
+  ok   closed on the FIRST rung (prove depth 5), so the ladder is ordered cheapest first -- sby-smtbmc-boolector: smtbmc boolector complete proof receipt; temporal inductio
+  ok   and carries the unknown it replaced, valve and all
+  ok   the PRODUCT's proof: line names the engine too -- a reader of the file is never left to guess
+  ok   p_stream_sets @ u_pe: escalated REFUTED
+  ok   and is engine-tagged the same way a proof is
+  ok   and the refutation was AUDITED against the premise set before the word was written
+  ok   and points at a counterexample that is actually on disk
+  ok   and the product's proof: line says so
+  ok   the reset-contract gadget is rebuilt at ACTIVE-HIGH polarity (`veval_started || rst'), which is this benchmark's own
+  ok   and not at the other polarity -- nothing in the tool knows one
+  ok   two premise witnesses: the reset contract and the carried assumption
+  ok   the same-instance assumption is carried into the wrapper as an assume, not dropped -- a dropped premise answers a weaker question
+  ok   and BOTH witnesses were read back out of every COUNTEREXAMPLE trace and found high in every timeframe -- 2 witness reading(s) over 1 audited trace(s), 0 set aside as induction halves
+  ok   and every `premise:' line the product carries was accounted for -- here the reset contract and nothing else, so nothing was dropped
+  ok   no adapter text reaches the record as a Python repr -- a brace in a `detail' truncates the row its reader is scanning
+  ok   p_hold_two @ u_pe: native ##1/sequence monitoring is escalated and proved
+  ok   the answer closes at k=3: clear at t0 makes acc_out zero at t1, so the non-overlapped consequent's first !acc_out arm holds
+  ok   p_stream_eventually @ u_pe: explicit escalation offers this exact upstream liveness refusal and the native response reduction refutes it
+  ok   both source premises and a checked native full-state lasso are required for the response-liveness refutation
+  ok   and the full-state counterexample lasso is on disk
+  ok   p_clear_zeroes @ u_dut -- the WHOLE DESIGN -- is escalated and PROVED by stock sby, while our own engine proved the same property one level down: that pair is the comparison
+  ok   and the row still carries the in-process line it replaced, so a reader can see the landing was never attempted here
+  ok   and the leaf's own verdict is untouched by the chip-level one
+  ok   p_stream_sets @ u_dut is escalated REFUTED -- and the premise audit is demanded of a whole-design cell exactly as of a leaf cell
+  ok   its wrapper carries the reset gadget, at this benchmark's polarity
+  ok   and both premise witnesses -- the premise set of a whole-design cell is the one the in-process attempt would have stood on, or the cell is refused
+  ok   p_hold_two @ u_dut is likewise proved by native sequence monitoring
+  ok   the whole-design response-liveness counterexample has both audits
+  ok   while the ASSUMPTION landing on that same whole-design instance is `assume-only' and was never escalated -- the two rulings meet here and the assumption one wins
+  ok   the run counts the whole-design cells apart from the rest, so the paper can quote them verbatim: 4 landing(s) considered -- 2 proved, 2 refuted, 0 bounded-cl
+  ok   the four whole-design requests are decided by finite and response-liveness paths -- 4 landing(s) considered -- 2 proved, 2 refuted, 0 bounded-clean, 0 refutation(s) WITHHELD by the premise audit, 0 refuse
+  ok   the run prints a per-engine split
+  ok   with both engines named and counted apart -- never one merged number: 0 decided in-process, 8 decided by sby-smtbmc-boolector after escalation -- 4 sby-smtbmc-b
+  ok   all eight eligible landings have hand-derived finite/liveness answers: 8 landing(s) considered -- 4 proved, 4 refuted, 0 bounded-clean, 0 refutation(s) WITHHELD by the premise audit
+  ok   and every considered landing ends in a named outcome -- nothing is silently absent from the count
+  ok   the in-process pass is where the liveness refusal is counted now: 1 landing(s) refused `unsupported' -- no finite-trace violation; safet
+
+== C. what an escalated verdict is worth downstream
+  ok   the assumption p_clear_zeroes grants at u_sink is classified PROVED -- a sby proof licenses an assume exactly as an in-process one does
+  ok   and the discharge site it names is the landing sby proved
+  ok   the escalated proof gets a premise tier like any other verdict
+  ok   and so does the escalated refutation
+  ok   and the tier is written back into the record beside the verdict
+
+== F. a proof is never downgraded; one command still rebuilds it
+  ok   a regeneration with no --prove and no --escalate replays the escalated verdict, engine and all
+  ok   and the rebuilt product is byte-identical to the escalated one -- one command, same file
+
+162 of 162 checks as expected

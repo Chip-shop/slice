@@ -58,6 +58,29 @@ int main(int argc, char** argv) {
               "validated settings reach the transport policy");
 
         auto fresh = parse({"veval", "transport"});
+        check(fresh.logFormat == "both", "legacy JSON reports remain the transport default");
+        const auto databaseOnly = parse({"veval", "transport", "--log", "records",
+                                         "--log-format", "sqlite"});
+        cli::validateInvocation(databaseOnly);
+        check(databaseOnly.logFormat == "sqlite", "native-only log selection survives parsing");
+        refused([] { parse({"veval", "transport", "--log-format", "json"}); }, "--log-format");
+        refused([] {
+            cli::validateInvocation(parse({"veval", "transport", "--log-format", "sqlite"}));
+        }, "requires --log");
+        refused([] {
+            cli::validateInvocation(parse({"veval", "prove", "--log", "records",
+                                            "--log-format", "both"}));
+        }, "belongs to transport");
+        check(!fresh.generationThreads, "dependency workers default to the serial path");
+        const auto threaded = parse({"veval", "transport", "--generation-threads", "8"});
+        cli::validateInvocation(threaded);
+        check(threaded.generationThreads == 8, "explicit dependency worker count survives parsing");
+        for (const auto* invalid : {"0", "-1", "2.5", "3x"})
+            refused([&] { parse({"veval", "transport", "--generation-threads", invalid}); },
+                    "--generation-threads");
+        refused([] {
+            cli::validateInvocation(parse({"veval", "prove", "--generation-threads", "1"}));
+        }, "belongs to transport");
         check(!fresh.tier2Notes && parse({"veval", "transport", "--tier2-notes"}).tier2Notes,
               "Tier-2 explanations are opt-in");
         check(!fresh.engineChosen && fresh.engine.empty() && !fresh.sequentialHops,

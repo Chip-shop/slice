@@ -1,0 +1,160 @@
+{
+  "hostname": "gala2",
+  "kernel": "6.8.0-134-generic",
+  "os": "Ubuntu 24.04.2 LTS",
+  "cpu": "2 x AMD EPYC 9355",
+  "physical_cores": 64,
+  "logical_cpus": 128,
+  "memory_total_bytes": 1622866960384,
+  "scope": "veval transport, all 126 monitors, same immutable input contents; not Top/baseline proof or full lowering bundle preparation",
+  "baseline_source_commit": "6c6fbfac0487807c58d68857a3977164a7c6d466",
+  "baseline_binary_sha256": "9345bc8e2eb2ab52e81deb015fd947ef651d8616e125091e9779010903655588",
+  "optimized_builds": {
+    "r9": {
+      "source_commit": "e3265f414b6dbe34cf7cba3aebe199287ec59eb4",
+      "binary_sha256": "9c7071c5cd6f741952258a10a54020b9b25b34f4cf0dbd133ec1dd9fa2712402"
+    },
+    "r14": {
+      "source_commit": "4e462cae026140303bc19cc551bf51fff198bde0",
+      "binary_sha256": "4e240aa60c01c8e6db3bb7ba73ceda7b08e3ea898b2a7945bc668534fc3ce12d",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r14"
+    },
+    "r17": {
+      "base_commit": "4e462ca",
+      "source_diff": "source-r17.patch",
+      "binary_sha256": "7c9f0019d29edac5255ea9590346fbb7edac538121bdd50bc049e41953489c50",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r17",
+      "source_commit": "4298e3806ff4f79837f63eff4ac8be5448c23076"
+    },
+    "r18": {
+      "base_commit": "4298e38",
+      "source_diff": "source-r18.patch",
+      "binary_sha256": "8bb5e69da11dce9343de3d96a0fe146221d27f8792ec21a3ca12e034ec4bcd1e",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r18",
+      "source_commit": "1986621f82adffa0520fc7e74a3e70ed1c2e792a"
+    },
+    "r19": {
+      "base_commit": "e4eecb8a4eec3e772d15722a9dbfb670a59c02bf",
+      "source_diff": "source-r19.patch",
+      "binary_sha256": "04b5f7e169f30c8c728c06f49196c327b16968d07be60d32a5390701dc9859b4",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r19"
+    },
+    "r20": {
+      "base_commit": "e4eecb8a4eec3e772d15722a9dbfb670a59c02bf",
+      "source_diff": "source-r20.patch",
+      "binary_sha256": "39c5b11aad21e14e3400d93f42201af912466f3398a608a581b477ed6af48077",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r20",
+      "note": "R18 port cache retained; slower R19 trial was not promoted.",
+      "source_commit": "76b2cd8738bc1102073b7d702b3b8bc5e6b535fd"
+    },
+    "r22": {
+      "base_commit": "4877e2606602f72155c247bcd3a6546bd716fa6e",
+      "source_diff": "source-r22.patch",
+      "binary_sha256": "1a49262a70aab4a6633ede87651d277c03c5be8aec31c53380ac0ea4763e3021",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r22",
+      "changes": [
+        "Set-valued computed-binding queries visit shared DAG nodes once.",
+        "Iterative release of owned design IR avoids deep recursive destructors."
+      ],
+      "source_commit": "b13ee61e4c0c7a7a48954eb546dee8062cc8257b"
+    },
+    "r23": {
+      "source_commit": "9086f040691cc99413496250e33e1e35a864fceb",
+      "binary_sha256": "2b3cb2c9fe6ea262c70ececaae5ba79668364ce481de0fec5b19b22e72d33343",
+      "build_directory": "/home/leiqi/plena-experiment/optimization-20261112/build-r23",
+      "changes": [
+        "Optional SQLite-only transport logs; native lowering bundles skip four unused JSON exports."
+      ]
+    }
+  },
+  "lane_versions": {
+    "paired-old": "6c6fbfa",
+    "paired-new": "r9 / e3265f4",
+    "final-old": "6c6fbfa",
+    "final-new": "r14 / 4e462ca",
+    "r17": "r17 / 4298e38",
+    "release-old": "6c6fbfa",
+    "release-new": "r17 / 4298e38",
+    "r18": "r18 / 1986621",
+    "r19": "unpromoted cache trial, exact source-r19.patch on e4eecb8",
+    "r20": "76b2cd8; dependency worker count appears in lane name and saved command",
+    "r22": "b13ee61, 8 dependency workers; computed name sets and iterative design teardown",
+    "r23": "9086f04; 8 dependency workers, --log-format both versus sqlite; exact commands retained"
+  },
+  "versions": {
+    "OSS_CAD_Suite": "2025-06-04",
+    "Yosys": "0.53+81 c21cd300a",
+    "SBY": "v0.53-1-gb47d282",
+    "Spot": "2.15.1",
+    "cvc5": "1.4.2 282d5e0",
+    "Boolector": "3.2.4",
+    "jemalloc": "5.3.0",
+    "CMake": "3.28.3",
+    "root_compiler": "GCC 12.4.0",
+    "hw_cbmc_compiler": "GCC 13.3.0",
+    "slang_frontend": "8.1.0",
+    "slang_plugin_sha256": "c3e06a45f87f2edfb85a9bc80e6057dee27e42b725e3f7313764d286596dc30a",
+    "yosys_slang_commit": "9c274f560248fe855ddc234b41890801c31b3a1a"
+  },
+  "input_sha256": {
+    "8": {
+      "wrapper-0.sv": "174a46b96267c3530b03d2c986a019a78c744021a6b8d21bda039ca3bd905839",
+      "design-1.sv": "31b841d5a62deab4d0a97c0b4861436200f563ca9cd11aec727d99f5e16182a6"
+    },
+    "32": {
+      "wrapper-0.sv": "174a46b96267c3530b03d2c986a019a78c744021a6b8d21bda039ca3bd905839",
+      "design-1.sv": "252961a90492a3c448190532424c6b922961c468828b003d473acf66493848f1"
+    },
+    "128": {
+      "wrapper-0.sv": "174a46b96267c3530b03d2c986a019a78c744021a6b8d21bda039ca3bd905839",
+      "design-1.sv": "9e40b6cc23f3b5818cb1e07e2925cfb2130257f12a1134c30875d2ad39d4125b"
+    },
+    "256": {
+      "wrapper-0.sv": "174a46b96267c3530b03d2c986a019a78c744021a6b8d21bda039ca3bd905839",
+      "design-1.sv": "bdea4722b736c9a3414ddb52ca295f76edc629f14ab21003a4860b34aac66fa5"
+    }
+  },
+  "measurement_notes": [
+    "Peak RSS is /usr/bin/time max RSS in KiB; divide by 1048576 for GiB.",
+    "Shared server, CPU load varied substantially. No CPU affinity or NUMA pinning.",
+    "No timeout for large preparation. External watcher stops only this optimization runs at 95% host memory used or less than 10 GiB disk free.",
+    "Profiler-instrumented and deliberately stopped intermediate runs are excluded from completed measurements.",
+    "R22 scales run concurrently. Thread-pair 8/32 runs were ordered, but other host and diagnostic work continued."
+  ],
+  "build_configuration": {
+    "build_type": "Release",
+    "CMAKE_CXX_COMPILER": "/usr/bin/g++-12",
+    "CMAKE_CXX_FLAGS": "-include /home/leiqi/plena-experiment/oss-glibc-compat.h",
+    "VEVAL_USE_JEMALLOC": true,
+    "VEVAL_JEMALLOC_LIBRARY": "/usr/lib/x86_64-linux-gnu/libjemalloc.so",
+    "vendor_compile_first": true
+  },
+  "reported_at_utc": "2026-11-12T14:24:30.408300+00:00",
+  "historical_256_transport": {
+    "size": 256,
+    "status": "failed",
+    "stage": "transport",
+    "generation_wall_s": 19160.25,
+    "transport_wall_s": 18787.58439229615,
+    "transport_peak_bytes": 427505860608,
+    "transport_peak_gib": 398.14585876464844,
+    "result": "exit-code",
+    "exit_status": "139",
+    "source_command": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size256/lowered/.generate/commands/3835885-11256828394685274/command.json",
+    "local_proof": "not run; bundle incomplete",
+    "comparison_limit": "The old run failed with exit 139. Its surviving transport artifacts can be compared, but its duration is not a completed-run baseline."
+  },
+  "r18_256_result": {
+    "status": "failed",
+    "exit_status": 139,
+    "signal": 11,
+    "wall_s": 4590.0,
+    "peak_rss_kib": 145417900,
+    "peak_rss_gib": 138.68131637573242,
+    "cgroup_peak_bytes": 262689259520,
+    "cgroup_peak_source": "systemctl show MemoryPeak after failure; final kernel peak",
+    "last_phase": "logs.export end; no generation end",
+    "artifacts_equal_to_failed_old_run": true,
+    "note": "GNU time also printed Exit status 0 after its signal 11 line. Signal is authoritative. This is not a completed lowering result."
+  }
+}

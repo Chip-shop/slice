@@ -43,6 +43,7 @@ struct Invocation {
     bool tier2Notes = false;
     bool symEval = false;
     std::string generationProfile;
+    std::optional<std::size_t> generationThreads;
     std::size_t symEvalConeCap = 2000;
     double symEvalTimeoutSeconds = 60;
     bool symEvalCrosscheck = false;
@@ -51,6 +52,9 @@ struct Invocation {
     // `--log': where transport writes its machine-readable record. The
     // experiment reads this; the tool's product never depends on it.
     std::string logDir;
+    // SQLite already contains the records needed by native bundle consumers.
+    // Keep the legacy JSON exports by default for existing reporting tools.
+    std::string logFormat = "both";
     std::string freeXList;
     std::string taintList;
     std::string certificate;

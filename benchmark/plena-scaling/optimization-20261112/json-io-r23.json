@@ -1,0 +1,90 @@
+{
+  "source_commit": "9086f040691cc99413496250e33e1e35a864fceb",
+  "scope": "All 126 PLENA monitors, transport generation only; mode comparison uses the same R23 executable, both first then sqlite. No generation+jobs+bundle wall-time claim.",
+  "size8": {
+    "r23-both-8": {
+      "measurement": {
+        "lane": "r23-both-8",
+        "scale": "8",
+        "status": "completed",
+        "wall_s": "50.84",
+        "user_s": "45.35",
+        "system_s": "5.88",
+        "peak_rss_kib": "5159316",
+        "peak_rss_gib": "4.920307159423828",
+        "exit_code": "0",
+        "last_phase": "generation",
+        "last_event": "end"
+      },
+      "export_phases_s": {
+        "logs.config": 0.038431557,
+        "logs.transport-json": 2.17044646,
+        "logs.reach-json": 0.386350798,
+        "logs.graph-build": 1.178328409,
+        "logs.graph-json": 0.116786947,
+        "logs.discharge-json": 0.0002828,
+        "logs.database": 8.320150402,
+        "logs.export": 12.219281016
+      },
+      "log_bytes": 2114515722,
+      "legacy_json_bytes": 1060227948
+    },
+    "r23-sqlite-8": {
+      "measurement": {
+        "lane": "r23-sqlite-8",
+        "scale": "8",
+        "status": "completed",
+        "wall_s": "51.75",
+        "user_s": "43.03",
+        "system_s": "9.05",
+        "peak_rss_kib": "5162484",
+        "peak_rss_gib": "4.923328399658203",
+        "exit_code": "0",
+        "last_phase": "generation",
+        "last_event": "end"
+      },
+      "export_phases_s": {
+        "logs.config": 0.036752823,
+        "logs.graph-build": 1.146525176,
+        "logs.database": 9.744061912,
+        "logs.export": 10.950325645
+      },
+      "log_bytes": 1054287782,
+      "legacy_json_bytes": 0
+    }
+  },
+  "size256_r22": {
+    "measurement": {
+      "lane": "r22-t8-256",
+      "scale": "256",
+      "status": "completed",
+      "wall_s": "3692.0",
+      "user_s": "4445.19",
+      "system_s": "280.65",
+      "peak_rss_kib": "148623688",
+      "peak_rss_gib": "141.73859405517578",
+      "exit_code": "0",
+      "last_phase": "generation",
+      "last_event": "end"
+    },
+    "export_phases_s": {
+      "logs.config": 0.76829649,
+      "logs.transport-json": 73.227399774,
+      "logs.reach-json": 16.045449167,
+      "logs.graph-build": 31.946005928,
+      "logs.graph-json": 3.986145286,
+      "logs.discharge-json": 0.000355859,
+      "logs.database": 501.597036756,
+      "logs.export": 627.873063508
+    },
+    "legacy_json_bytes": {
+      "transport.json": 35262083182,
+      "reach.json": 1408988783,
+      "graph.json": 1903579053,
+      "discharge.json": 7330
+    },
+    "size_source": "Old raw JSON files, whose full SHA256 matches R22 in verified-r22-t8-256.json. New raw logs have been losslessly archived.",
+    "first_source_transport_s": 1759.087129756
+  },
+  "interpretation": "Removing legacy reports saves their bytes and serialization. This size8 pair does not show an end-to-end speedup. SQLite export time includes CPU formatting, inserts, indexing, transaction commit and filesystem writes; it is not a measurement of disk time alone."
+}

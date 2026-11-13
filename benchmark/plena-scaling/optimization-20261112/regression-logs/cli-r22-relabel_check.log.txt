@@ -1,0 +1,51 @@
+
+== A. the control: the finding is there, and its proof is no longer called unconditional
+  ok   p_gnt_holds @ u_drv is REFUTED -- `req' may drop before the next edge, which is the finding this corpus exists to state
+  ok   and the consumer standing on it is told so: the record at u_rcv is classified refuted
+  ok   so u_rcv's own proof is conditional-refuted, unchanged by either fix
+  ok   both verdicts at u_drv are conditional-granted, NOT unconditional: u_drv was handed `a_gnt_quiet', a sentence about a net it drives -- conditional-granted / conditional-granted
+  ok   and u_snk, which was handed no such thing, keeps the tier it had
+  ok   the four classifications are the corpus's hand-computed ones, unmoved by content-keying: {'proved': 1, 'refuted': 1, 'undecided': 1, 'host_promise': 7, 'driven_elsewhere': 3, 'granted_over_driven': 2, 'unconditional': 0, 'conditional_refuted': 1, 'conditional_undecided': 1, 'conditional_granted': 2}
+  ok   two of the ten landings are granted AT a driver of what they name (a_gnt_quiet @ u_dut and @ u_drv), of the three whose property something inside drives: {'proved': 1, 'refuted': 1, 'undecided': 1, 'host_promise': 7, 'driven_elsewhere': 3, 'granted_over_driven': 2, 'unconditional': 0, 'conditional_refuted': 1, 'conditional_undecided': 1, 'conditional_granted': 2}
+
+== B. the hazard reproduced: one relabelled line erases a refutation
+  ok   p_gnt_holds @ u_drv is now PROVED where the control refutes it -- the engine was handed the sentence it was asked to establish
+  ok   and the record at u_rcv follows it: the refutation is gone from the discharge report too
+  ok   the copy is three more assumed landings -- everywhere p_gnt_holds lands, because a copy of a sentence names the same signals (13)
+
+== C. FIX A: the relabelled copy is the same obligation
+  ok   a_gnt_holds_copy @ u_dut is NOT `host-promise' -- the sentence is asserted inside this design, so `no module inside owes it' would be false (proved)
+  ok   and it pairs with exactly p_gnt_holds's asserted copies, although no label anywhere connects the two
+  ok   a_gnt_holds_copy @ u_dut.u_drv is NOT `host-promise' -- the sentence is asserted inside this design, so `no module inside owes it' would be false (proved)
+  ok   and it pairs with exactly p_gnt_holds's asserted copies, although no label anywhere connects the two
+  ok   a_gnt_holds_copy @ u_dut.u_rcv is NOT `host-promise' -- the sentence is asserted inside this design, so `no module inside owes it' would be false (proved)
+  ok   and it pairs with exactly p_gnt_holds's asserted copies, although no label anywhere connects the two
+  ok   the pairing finds `proved', not `refuted': the copy is granted at the driver too, so the asserted copy there had already been proved against it. FIX A ALONE LEAVES THE TIER UNCONDITIONAL -- this is the measurement, not a wish
+
+== D. FIX B: the proof that stands on the gift says so
+  ok   a_gnt_holds_copy @ u_drv is flagged `granted_over_driven': u_drv drives `gnt_o' and was handed a sentence about it
+  ok   so is its landing on the whole-design instance, which drives it too
+  ok   and the erased finding's replacement proof is `conditional-granted' -- the word a table prints, where before it printed `unconditional' (conditional-granted)
+  ok   every other verdict at that instance too: the gift is in force for the whole attempt, not for one property
+  ok   two of the four decided verdicts carry the new tier: {'proved': 5, 'refuted': 0, 'undecided': 1, 'host_promise': 7, 'driven_elsewhere': 7, 'granted_over_driven': 4, 'unconditional': 1, 'conditional_refuted': 0, 'conditional_undecided': 1, 'conditional_granted': 2}
+  ok   four landings are granted at a driver of what they name -- the copy's two and a_gnt_quiet's two (4)
+  ok   and r_drv_spec.sv says it on the entry's own `proof:' line, not only in the log
+  ok   KNOWN RESIDUAL: u_rcv's own verdict is still unconditional -- fix B disqualifies the instance that was handed the premise, not the instances downstream of it. Transitive tiers are a separate ruling
+
+== E. the fix does not fire on genuine composition
+  ok   the SAME copy at u_rcv is not flagged: u_rcv receives `gnt_o' through an input, so the assumption tells it something it cannot determine itself -- which is assume-guarantee working
+  ok   and its `internally_driven' list is NOT empty, which is exactly why the flag had to be a per-landing test: a rule keyed on that list would have flagged this landing too -- ['u_dut', 'u_dut.u_drv']
+  ok   same for a_gnt_quiet at u_rcv, for the same reason
+  ok   and a_no_reset is flagged nowhere: `rst' is a chip input at every landing, so no instance inside drives it
+
+== F. fail-closed, stated as invariants
+  ok   discharge_unit: not one verdict at an instance holding a granted premise is `unconditional' -- none
+  ok   discharge_unit: every tier is one of the four words, so a reader of the column never meets a fifth -- ['conditional-granted', 'conditional-refuted', 'conditional-undecided']
+  ok   discharge_unit: the summary's four tier counts add up to the tiers written (4 of 4)
+  ok   discharge_unit: and the run's own summary names the new tier, so a console log is as complete as the file -- 4 decided verdicts -- 0 unconditional, 1 conditional-refuted, 1 conditional-undecided, 2
+  ok   relabel_unit: not one verdict at an instance holding a granted premise is `unconditional' -- none
+  ok   relabel_unit: every tier is one of the four words, so a reader of the column never meets a fifth -- ['conditional-granted', 'conditional-undecided', 'unconditional']
+  ok   relabel_unit: the summary's four tier counts add up to the tiers written (4 of 4)
+  ok   relabel_unit: and the run's own summary names the new tier, so a console log is as complete as the file -- 4 decided verdicts -- 1 unconditional, 0 conditional-refuted, 1 conditional-undecided, 2
+
+37 of 37 checks as expected

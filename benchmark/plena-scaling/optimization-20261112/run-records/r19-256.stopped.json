@@ -1,0 +1,22 @@
+{
+  "reason": "Rejected the R19 cache expansion after size128 first-source time regressed from 156s (R18) to 430s (R19). Stop this superseded trial; not a timeout or memory failure. R20 retains the R18 cache.",
+  "utc": "2026-11-12T12:57:00.204758+00:00",
+  "last_profile": {
+    "schema": "consflow-generation-profile/1",
+    "seq": 13,
+    "pid": 271994,
+    "run_id": "271994:11324396307689098",
+    "call_id": 8,
+    "parent_call_id": 6,
+    "phase": "attribution.combinational-drives",
+    "subject": "",
+    "event": "begin",
+    "monotonic_s": 11325113.3320301,
+    "elapsed_s": 2.01e-07,
+    "process_elapsed_s": 717.024341014,
+    "rss_kib": 86989392,
+    "hwm_kib": 102419728,
+    "counters": {},
+    "aggregate_inclusive_s": {}
+  }
+}

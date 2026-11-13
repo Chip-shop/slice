@@ -1,0 +1,21 @@
+{
+  "test/tools/config_check.py": 0,
+  "test/tools/partial_reach_check.py": 0,
+  "test/tools/reach_check.py": 0,
+  "test/tools/graph_explain_check.py": 0,
+  "test/tools/decoder_reach_check.py": 0,
+  "test/tools/bottom_reach_check.py": 0,
+  "scripts/reason_check.py": 0,
+  "test/tools/product_check.py": 0,
+  "test/tools/concat_m1_check.py": 0,
+  "test/tools/liveness_check.py": 0,
+  "test/tools/obligation_check.py": 0,
+  "test/tools/relabel_check.py": 0,
+  "test/tools/abort_check.py": 0,
+  "test/tools/premise_validation_check.py": 0,
+  "test/tools/sby_check.py": 0,
+  "test/tools/symeval_check.py": 1,
+  "test/tools/symeval_tier_check.py": 0,
+  "test/tools/symeval_parity_check.py": 0,
+  "test/tools/verdict_cost_check.py": 0
+}

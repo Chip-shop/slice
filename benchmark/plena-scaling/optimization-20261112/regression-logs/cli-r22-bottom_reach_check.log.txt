@@ -1,0 +1,24 @@
+== A. the record-level reason: the highest code, by PRECEDENCE
+  ok   p_abort @ u_aux is blocked as DISABLE-IFF-INCOMPATIBLE: nothing arrives, and the guard the child cannot see is the highest code standing for the record (('DISABLE-IFF-INCOMPATIBLE', ['DISABLE-IFF-INCOMPATIBLE']))
+  ok   p_req_only @ u_sink is blocked as NO-SAME-CYCLE-WITNESS: `req' gets there only through u_hold's register
+  ok   and `reasons' carries REGISTERED ALONGSIDE it, in PRECEDENCE order -- the upgrade stands beside the base code rather than replacing it: ['NO-SAME-CYCLE-WITNESS', 'REGISTERED']
+
+== B. the signal-level reason, on entries that partly arrived
+  ok   p_abort @ u_hold carries the complete stronger body with an abort-dropped route
+  ok   and at u_sink both codes appear at once, one per signal: {'flush': 'DISABLE-IFF-INCOMPATIBLE', 'req': 'NO-SAME-CYCLE-WITNESS'}
+  ok   `part-arrived' appears nowhere as a reason: it is the result
+
+== C. `untouched' is not a stop
+  ok   p_req_only has one untouched instance -- u_aux, which `req' has no binding at
+  ok   and u_aux is NOT in `blocked': there is nothing it stopped for (['u_sink'])
+  ok   p_abort has none: its `flush' atom fires a code at every instance, so every record is a stop rather than a silence
+
+== D. graph.json and the notes say the same thing
+  ok   graph.json p_abort @ u_aux: stop_reason DISABLE-IFF-INCOMPATIBLE
+  ok   graph.json p_req_only @ u_sink: stop_reason NO-SAME-CYCLE-WITNESS
+  ok   and the untouched record is not in graph.json's records[] at all, only in its count
+  ok   which is 1: 1
+  ok   Tier2/aux_notes.md exists
+  ok   and it names DISABLE-IFF-INCOMPATIBLE, the same code the ledger gave
+
+15 checks passed, 0 failed

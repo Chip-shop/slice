@@ -1,0 +1,14 @@
+Internal ctest changing into directory: /home/leiqi/Veval-opt-gala2/build
+Test project /home/leiqi/Veval-opt-gala2/build
+    Start 26: frontend_sharing
+1/4 Test #26: frontend_sharing .................   Passed    0.01 sec
+    Start 33: connection_map
+2/4 Test #33: connection_map ...................   Passed    0.01 sec
+    Start 34: property_transport
+3/4 Test #34: property_transport ...............   Passed    0.76 sec
+    Start 54: typed_constants
+4/4 Test #54: typed_constants ..................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   0.80 sec

@@ -66,6 +66,16 @@ std::string designDigest(const transition_systemt& system) {
 }  // namespace
 
 int runTransport(const Invocation& invocation) {
+    // Otherwise an older JSON report could silently describe a different run
+    // from the new database. Never remove an existing diagnostic on the user's
+    // behalf; refuse before elaborating and require a separate destination.
+    if (invocation.logFormat == "sqlite") {
+        for (const auto* name : {"transport.json", "reach.json", "graph.json", "discharge.json"})
+            if (std::filesystem::exists(std::filesystem::path(invocation.logDir) / name))
+                throw std::runtime_error(
+                    "--log-format sqlite requires a log directory without legacy JSON reports; "
+                    "choose a fresh log directory");
+    }
     if (!invocation.logDir.empty())
         veval::qualify::checkDatabaseDestination(invocation.logDir);
     if (!invocation.generationProfile.empty()) {
@@ -131,7 +141,8 @@ int runTransport(const Invocation& invocation) {
     // runs must produce identical landings.
     auto attribution = generation::timed("design.attribution", [&] {
         return invocation.blind ? veval::transport::Attribution{}
-            : veval::transport::attributionInputs(design.transitionSystem(), edges, aliases);
+            : veval::transport::attributionInputs(design.transitionSystem(), edges, aliases,
+                                                  invocation.generationThreads.value_or(1));
     });
     // Which instances have no body, computed once. Read from the symbol
     // table, not from trans(), so it is a sigma-side fact and `--blind' does

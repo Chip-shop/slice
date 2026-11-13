@@ -1,0 +1,273 @@
+== A. the identity holds on every entry of every corpus (A2)
+  ok   abort_assume_unit: 2 entries, 2 instances each -- all four buckets add up
+  ok   abort_unit: 1 entries, 2 instances each -- all four buckets add up
+  ok   abort_window_unit: 7 entries, 2 instances each -- all four buckets add up
+  ok   assume_unit: 3 entries, 1 instances each -- all four buckets add up
+  ok   blackbox_unit: 2 entries, 5 instances each -- all four buckets add up
+  ok   bottom_reach_unit: 2 entries, 3 instances each -- all four buckets add up
+  ok   class_access: 1 entries, 2 instances each -- all four buckets add up
+  ok   class_handshake: 1 entries, 2 instances each -- all four buckets add up
+  ok   class_payload: 1 entries, 1 instances each -- all four buckets add up
+  ok   class_r7_inertness: 1 entries, 2 instances each -- all four buckets add up
+  ok   class_transaction: 1 entries, 1 instances each -- all four buckets add up
+  ok   computed_unit: 1 entries, 2 instances each -- all four buckets add up
+  ok   concat_cmd_unit: 7 entries, 2 instances each -- all four buckets add up
+  ok   concat_refused_unit: 5 entries, 3 instances each -- all four buckets add up
+  ok   constant_contract_unit: 2 entries, 3 instances each -- all four buckets add up
+  ok   crossclock_unit: 2 entries, 4 instances each -- all four buckets add up
+  ok   decoder_reach_unit: 1 entries, 3 instances each -- all four buckets add up
+  ok   derived_premise_netlist_unit: 2 entries, 4 instances each -- all four buckets add up
+  ok   derived_premise_unit: 5 entries, 6 instances each -- all four buckets add up
+  ok   discharge_unit: 7 entries, 4 instances each -- all four buckets add up
+  ok   dropped_assumption_unit: 2 entries, 1 instances each -- all four buckets add up
+  ok   liveness_unit: 4 entries, 2 instances each -- all four buckets add up
+  ok   ownership_path_unit: 1 entries, 2 instances each -- all four buckets add up
+  ok   partial_reach_unit: 4 entries, 2 instances each -- all four buckets add up
+  ok   partial_unit: 3 entries, 2 instances each -- all four buckets add up
+  ok   premise_validation_unit: 4 entries, 4 instances each -- all four buckets add up
+  ok   prove_verdicts_unit: 4 entries, 2 instances each -- all four buckets add up
+  ok   reason_unit: 4 entries, 5 instances each -- all four buckets add up
+  ok   register_shapes: 1 entries, 3 instances each -- all four buckets add up
+  ok   relabel_unit: 8 entries, 4 instances each -- all four buckets add up
+  ok   reset_contract_unit: 4 entries, 2 instances each -- all four buckets add up
+  ok   select_print_unit: 5 entries, 1 instances each -- all four buckets add up
+  ok   select_shapes: 3 entries, 9 instances each -- all four buckets add up
+  ok   symeval_unit: 3 entries, 6 instances each -- all four buckets add up
+  ok   unary_print_unit: 1 entries, 1 instances each -- all four buckets add up
+  ok   whole_design_sole_unit: 2 entries, 2 instances each -- all four buckets add up
+
+== B. the same partition transport.json states
+  ok   abort_assume_unit: no (entry, instance) pair in two buckets
+  ok   abort_assume_unit: every ledger record's bucket agrees with its result
+  ok   abort_assume_unit: `untouched' counts exactly the records the report names nowhere
+  ok   abort_unit: no (entry, instance) pair in two buckets
+  ok   abort_unit: every ledger record's bucket agrees with its result
+  ok   abort_unit: `untouched' counts exactly the records the report names nowhere
+  ok   abort_window_unit: no (entry, instance) pair in two buckets
+  ok   abort_window_unit: every ledger record's bucket agrees with its result
+  ok   abort_window_unit: `untouched' counts exactly the records the report names nowhere
+  ok   assume_unit: no (entry, instance) pair in two buckets
+  ok   assume_unit: every ledger record's bucket agrees with its result
+  ok   assume_unit: `untouched' counts exactly the records the report names nowhere
+  ok   blackbox_unit: no (entry, instance) pair in two buckets
+  ok   blackbox_unit: every ledger record's bucket agrees with its result
+  ok   blackbox_unit: `untouched' counts exactly the records the report names nowhere
+  ok   bottom_reach_unit: no (entry, instance) pair in two buckets
+  ok   bottom_reach_unit: every ledger record's bucket agrees with its result
+  ok   bottom_reach_unit: `untouched' counts exactly the records the report names nowhere
+  ok   class_access: no (entry, instance) pair in two buckets
+  ok   class_access: every ledger record's bucket agrees with its result
+  ok   class_access: `untouched' counts exactly the records the report names nowhere
+  ok   class_handshake: no (entry, instance) pair in two buckets
+  ok   class_handshake: every ledger record's bucket agrees with its result
+  ok   class_handshake: `untouched' counts exactly the records the report names nowhere
+  ok   class_payload: no (entry, instance) pair in two buckets
+  ok   class_payload: every ledger record's bucket agrees with its result
+  ok   class_payload: `untouched' counts exactly the records the report names nowhere
+  ok   class_r7_inertness: no (entry, instance) pair in two buckets
+  ok   class_r7_inertness: every ledger record's bucket agrees with its result
+  ok   class_r7_inertness: `untouched' counts exactly the records the report names nowhere
+  ok   class_transaction: no (entry, instance) pair in two buckets
+  ok   class_transaction: every ledger record's bucket agrees with its result
+  ok   class_transaction: `untouched' counts exactly the records the report names nowhere
+  ok   computed_unit: no (entry, instance) pair in two buckets
+  ok   computed_unit: every ledger record's bucket agrees with its result
+  ok   computed_unit: `untouched' counts exactly the records the report names nowhere
+  ok   concat_cmd_unit: no (entry, instance) pair in two buckets
+  ok   concat_cmd_unit: every ledger record's bucket agrees with its result
+  ok   concat_cmd_unit: `untouched' counts exactly the records the report names nowhere
+  ok   concat_refused_unit: no (entry, instance) pair in two buckets
+  ok   concat_refused_unit: every ledger record's bucket agrees with its result
+  ok   concat_refused_unit: `untouched' counts exactly the records the report names nowhere
+  ok   constant_contract_unit: no (entry, instance) pair in two buckets
+  ok   constant_contract_unit: every ledger record's bucket agrees with its result
+  ok   constant_contract_unit: `untouched' counts exactly the records the report names nowhere
+  ok   crossclock_unit: no (entry, instance) pair in two buckets
+  ok   crossclock_unit: every ledger record's bucket agrees with its result
+  ok   crossclock_unit: `untouched' counts exactly the records the report names nowhere
+  ok   decoder_reach_unit: no (entry, instance) pair in two buckets
+  ok   decoder_reach_unit: every ledger record's bucket agrees with its result
+  ok   decoder_reach_unit: `untouched' counts exactly the records the report names nowhere
+  ok   derived_premise_netlist_unit: no (entry, instance) pair in two buckets
+  ok   derived_premise_netlist_unit: every ledger record's bucket agrees with its result
+  ok   derived_premise_netlist_unit: `untouched' counts exactly the records the report names nowhere
+  ok   derived_premise_unit: no (entry, instance) pair in two buckets
+  ok   derived_premise_unit: every ledger record's bucket agrees with its result
+  ok   derived_premise_unit: `untouched' counts exactly the records the report names nowhere
+  ok   discharge_unit: no (entry, instance) pair in two buckets
+  ok   discharge_unit: every ledger record's bucket agrees with its result
+  ok   discharge_unit: `untouched' counts exactly the records the report names nowhere
+  ok   dropped_assumption_unit: no (entry, instance) pair in two buckets
+  ok   dropped_assumption_unit: every ledger record's bucket agrees with its result
+  ok   dropped_assumption_unit: `untouched' counts exactly the records the report names nowhere
+  ok   liveness_unit: no (entry, instance) pair in two buckets
+  ok   liveness_unit: every ledger record's bucket agrees with its result
+  ok   liveness_unit: `untouched' counts exactly the records the report names nowhere
+  ok   ownership_path_unit: no (entry, instance) pair in two buckets
+  ok   ownership_path_unit: every ledger record's bucket agrees with its result
+  ok   ownership_path_unit: `untouched' counts exactly the records the report names nowhere
+  ok   partial_reach_unit: no (entry, instance) pair in two buckets
+  ok   partial_reach_unit: every ledger record's bucket agrees with its result
+  ok   partial_reach_unit: `untouched' counts exactly the records the report names nowhere
+  ok   partial_unit: no (entry, instance) pair in two buckets
+  ok   partial_unit: every ledger record's bucket agrees with its result
+  ok   partial_unit: `untouched' counts exactly the records the report names nowhere
+  ok   premise_validation_unit: no (entry, instance) pair in two buckets
+  ok   premise_validation_unit: every ledger record's bucket agrees with its result
+  ok   premise_validation_unit: `untouched' counts exactly the records the report names nowhere
+  ok   prove_verdicts_unit: no (entry, instance) pair in two buckets
+  ok   prove_verdicts_unit: every ledger record's bucket agrees with its result
+  ok   prove_verdicts_unit: `untouched' counts exactly the records the report names nowhere
+  ok   reason_unit: no (entry, instance) pair in two buckets
+  ok   reason_unit: every ledger record's bucket agrees with its result
+  ok   reason_unit: `untouched' counts exactly the records the report names nowhere
+  ok   register_shapes: no (entry, instance) pair in two buckets
+  ok   register_shapes: every ledger record's bucket agrees with its result
+  ok   register_shapes: `untouched' counts exactly the records the report names nowhere
+  ok   relabel_unit: no (entry, instance) pair in two buckets
+  ok   relabel_unit: every ledger record's bucket agrees with its result
+  ok   relabel_unit: `untouched' counts exactly the records the report names nowhere
+  ok   reset_contract_unit: no (entry, instance) pair in two buckets
+  ok   reset_contract_unit: every ledger record's bucket agrees with its result
+  ok   reset_contract_unit: `untouched' counts exactly the records the report names nowhere
+  ok   select_print_unit: no (entry, instance) pair in two buckets
+  ok   select_print_unit: every ledger record's bucket agrees with its result
+  ok   select_print_unit: `untouched' counts exactly the records the report names nowhere
+  ok   select_shapes: no (entry, instance) pair in two buckets
+  ok   select_shapes: every ledger record's bucket agrees with its result
+  ok   select_shapes: `untouched' counts exactly the records the report names nowhere
+  ok   symeval_unit: no (entry, instance) pair in two buckets
+  ok   symeval_unit: every ledger record's bucket agrees with its result
+  ok   symeval_unit: `untouched' counts exactly the records the report names nowhere
+  ok   unary_print_unit: no (entry, instance) pair in two buckets
+  ok   unary_print_unit: every ledger record's bucket agrees with its result
+  ok   unary_print_unit: `untouched' counts exactly the records the report names nowhere
+  ok   whole_design_sole_unit: no (entry, instance) pair in two buckets
+  ok   whole_design_sole_unit: every ledger record's bucket agrees with its result
+  ok   whole_design_sole_unit: `untouched' counts exactly the records the report names nowhere
+
+== C. `untouched' is not `blocked'
+  ok   p_go_only stops at u_lane with a reason, so it is `blocked', not `untouched': the reset DID arrive there
+  ok     and its record-level reason is no-port-binding: {'instance': 'partial_reach_unit.u_lane', 'depth': 1, 'reason': 'no-port-binding', 'reasons': []}
+  ok   discharge_unit: 3 (entry, instance) pairs are untouched -- the entry names nothing with a binding there
+
+== D. the per-landing detail
+  ok   abort_assume_unit: every kind, via, grade and reason is from its fixed table
+  ok   abort_unit: every kind, via, grade and reason is from its fixed table
+  ok   abort_window_unit: every kind, via, grade and reason is from its fixed table
+  ok   assume_unit: every kind, via, grade and reason is from its fixed table
+  ok   blackbox_unit: every kind, via, grade and reason is from its fixed table
+  ok   bottom_reach_unit: every kind, via, grade and reason is from its fixed table
+  ok   class_access: every kind, via, grade and reason is from its fixed table
+  ok   class_handshake: every kind, via, grade and reason is from its fixed table
+  ok   class_payload: every kind, via, grade and reason is from its fixed table
+  ok   class_r7_inertness: every kind, via, grade and reason is from its fixed table
+  ok   class_transaction: every kind, via, grade and reason is from its fixed table
+  ok   computed_unit: every kind, via, grade and reason is from its fixed table
+  ok   concat_cmd_unit: every kind, via, grade and reason is from its fixed table
+  ok   concat_refused_unit: every kind, via, grade and reason is from its fixed table
+  ok   constant_contract_unit: every kind, via, grade and reason is from its fixed table
+  ok   crossclock_unit: every kind, via, grade and reason is from its fixed table
+  ok   decoder_reach_unit: every kind, via, grade and reason is from its fixed table
+  ok   derived_premise_netlist_unit: every kind, via, grade and reason is from its fixed table
+  ok   derived_premise_unit: every kind, via, grade and reason is from its fixed table
+  ok   discharge_unit: every kind, via, grade and reason is from its fixed table
+  ok   dropped_assumption_unit: every kind, via, grade and reason is from its fixed table
+  ok   liveness_unit: every kind, via, grade and reason is from its fixed table
+  ok   ownership_path_unit: every kind, via, grade and reason is from its fixed table
+  ok   partial_reach_unit: every kind, via, grade and reason is from its fixed table
+  ok   partial_unit: every kind, via, grade and reason is from its fixed table
+  ok   premise_validation_unit: every kind, via, grade and reason is from its fixed table
+  ok   prove_verdicts_unit: every kind, via, grade and reason is from its fixed table
+  ok   reason_unit: every kind, via, grade and reason is from its fixed table
+  ok   register_shapes: every kind, via, grade and reason is from its fixed table
+  ok   relabel_unit: every kind, via, grade and reason is from its fixed table
+  ok   reset_contract_unit: every kind, via, grade and reason is from its fixed table
+  ok   select_print_unit: every kind, via, grade and reason is from its fixed table
+  ok   select_shapes: every kind, via, grade and reason is from its fixed table
+  ok   symeval_unit: every kind, via, grade and reason is from its fixed table
+  ok   unary_print_unit: every kind, via, grade and reason is from its fixed table
+  ok   whole_design_sole_unit: every kind, via, grade and reason is from its fixed table
+  ok   `no-port-binding' never appears in `reasons[]': it names the absence of a code, not a code
+
+== E. scripts/reach_table.py agrees with the file
+  ok   abort_assume_unit: reach_table.py --tsv exits 0
+  ok   abort_assume_unit: 2 rows, every count equal to reach.json
+  ok   abort_unit: reach_table.py --tsv exits 0
+  ok   abort_unit: 1 rows, every count equal to reach.json
+  ok   abort_window_unit: reach_table.py --tsv exits 0
+  ok   abort_window_unit: 7 rows, every count equal to reach.json
+  ok   assume_unit: reach_table.py --tsv exits 0
+  ok   assume_unit: 3 rows, every count equal to reach.json
+  ok   blackbox_unit: reach_table.py --tsv exits 0
+  ok   blackbox_unit: 2 rows, every count equal to reach.json
+  ok   bottom_reach_unit: reach_table.py --tsv exits 0
+  ok   bottom_reach_unit: 2 rows, every count equal to reach.json
+  ok   class_access: reach_table.py --tsv exits 0
+  ok   class_access: 1 rows, every count equal to reach.json
+  ok   class_handshake: reach_table.py --tsv exits 0
+  ok   class_handshake: 1 rows, every count equal to reach.json
+  ok   class_payload: reach_table.py --tsv exits 0
+  ok   class_payload: 1 rows, every count equal to reach.json
+  ok   class_r7_inertness: reach_table.py --tsv exits 0
+  ok   class_r7_inertness: 1 rows, every count equal to reach.json
+  ok   class_transaction: reach_table.py --tsv exits 0
+  ok   class_transaction: 1 rows, every count equal to reach.json
+  ok   computed_unit: reach_table.py --tsv exits 0
+  ok   computed_unit: 1 rows, every count equal to reach.json
+  ok   concat_cmd_unit: reach_table.py --tsv exits 0
+  ok   concat_cmd_unit: 7 rows, every count equal to reach.json
+  ok   concat_refused_unit: reach_table.py --tsv exits 0
+  ok   concat_refused_unit: 5 rows, every count equal to reach.json
+  ok   constant_contract_unit: reach_table.py --tsv exits 0
+  ok   constant_contract_unit: 2 rows, every count equal to reach.json
+  ok   crossclock_unit: reach_table.py --tsv exits 0
+  ok   crossclock_unit: 2 rows, every count equal to reach.json
+  ok   decoder_reach_unit: reach_table.py --tsv exits 0
+  ok   decoder_reach_unit: 1 rows, every count equal to reach.json
+  ok   derived_premise_netlist_unit: reach_table.py --tsv exits 0
+  ok   derived_premise_netlist_unit: 2 rows, every count equal to reach.json
+  ok   derived_premise_unit: reach_table.py --tsv exits 0
+  ok   derived_premise_unit: 5 rows, every count equal to reach.json
+  ok   discharge_unit: reach_table.py --tsv exits 0
+  ok   discharge_unit: 7 rows, every count equal to reach.json
+  ok   dropped_assumption_unit: reach_table.py --tsv exits 0
+  ok   dropped_assumption_unit: 2 rows, every count equal to reach.json
+  ok   liveness_unit: reach_table.py --tsv exits 0
+  ok   liveness_unit: 4 rows, every count equal to reach.json
+  ok   ownership_path_unit: reach_table.py --tsv exits 0
+  ok   ownership_path_unit: 1 rows, every count equal to reach.json
+  ok   partial_reach_unit: reach_table.py --tsv exits 0
+  ok   partial_reach_unit: 4 rows, every count equal to reach.json
+  ok   partial_unit: reach_table.py --tsv exits 0
+  ok   partial_unit: 3 rows, every count equal to reach.json
+  ok   premise_validation_unit: reach_table.py --tsv exits 0
+  ok   premise_validation_unit: 4 rows, every count equal to reach.json
+  ok   prove_verdicts_unit: reach_table.py --tsv exits 0
+  ok   prove_verdicts_unit: 4 rows, every count equal to reach.json
+  ok   reason_unit: reach_table.py --tsv exits 0
+  ok   reason_unit: 4 rows, every count equal to reach.json
+  ok   register_shapes: reach_table.py --tsv exits 0
+  ok   register_shapes: 1 rows, every count equal to reach.json
+  ok   relabel_unit: reach_table.py --tsv exits 0
+  ok   relabel_unit: 8 rows, every count equal to reach.json
+  ok   reset_contract_unit: reach_table.py --tsv exits 0
+  ok   reset_contract_unit: 4 rows, every count equal to reach.json
+  ok   select_print_unit: reach_table.py --tsv exits 0
+  ok   select_print_unit: 5 rows, every count equal to reach.json
+  ok   select_shapes: reach_table.py --tsv exits 0
+  ok   select_shapes: 3 rows, every count equal to reach.json
+  ok   symeval_unit: reach_table.py --tsv exits 0
+  ok   symeval_unit: 3 rows, every count equal to reach.json
+  ok   unary_print_unit: reach_table.py --tsv exits 0
+  ok   unary_print_unit: 1 rows, every count equal to reach.json
+  ok   whole_design_sole_unit: reach_table.py --tsv exits 0
+  ok   whole_design_sole_unit: 2 rows, every count equal to reach.json
+
+== F. a symeval run: derived monitors are landings, not rows
+  ok   the symeval run exits 0 -- the identity is checked as the file is written, so a bad row fails here
+  ok   no synthetic `symeval__*' entry is a row: ['symeval_unit.p_cap', 'symeval_unit.p_sequential', 'symeval_unit.p_symeval']
+  ok   the identity holds on every row
+  ok   and the symeval landings are attributed to the authored entry, with via=symeval: [('p_symeval', 'u_consumer'), ('p_symeval', 'u_decode')]
+
+260 checks passed, 0 failed

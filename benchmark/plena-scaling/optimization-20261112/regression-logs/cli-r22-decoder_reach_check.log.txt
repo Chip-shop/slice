@@ -1,0 +1,34 @@
+== A. binding only: the constraint stops at the unit
+  ok   with --no-symeval the entry arrives whole only at u_decode, whose own input it names: ['u_decode']
+  ok   u_issue is blocked, and what the attribution can say is that `mode' gets there a cycle later with no same-cycle bit-source: {'u_issue': 'NO-SAME-CYCLE-WITNESS'}
+  ok   u_spare is untouched -- sigma has no entry for `mode' there at all, which is not a refusal of anything (untouched 1)
+  ok   no issue_spec.sv: nothing arrived at the unit to state
+
+== B. with symeval: it lands, and the report says how
+  ok   the entry now arrives whole at u_issue, via symeval: {'u_decode': 'binding', 'u_issue': 'symeval'}
+  ok   and the landing that never needed it still reads `binding'
+  ok   u_spare is still untouched -- symeval did not invent a route to an instance the entry has nothing to do with (untouched 1)
+  ok   and the identity still holds with a symeval landing in it: 3 == 3
+
+== C. the product states it over the DECODED signal
+  ok   issue_spec.sv exists
+  ok   the local sentence names `unit_en_i', the unit's own decoded input
+  ok   and the sentence itself does NOT name `mode', which this module does not have: ['always unit_en_i);']
+  ok   and it is planted as an assumption, not asked as an obligation
+
+== D. graph.json carries the route it came down
+  ok   graph.json has a record for the unit
+  ok   two records for the pair, one blocked and one full: the binding attempt and the re-expression it forced (['blocked', 'full'])
+  ok   its route is a symeval hop then the landing binding hop: ['symeval', 'binding']
+  ok   and the symeval hop's relation is a symeval.json record id: field:2d13c84b2153e3eb0366f08232b71df0b401f4a6469f74dd158e56eed8caf530
+  ok   the derived monitor is not an entry of its own: the landing is attributed to the authored constraint
+
+== E. the shipped production settings, and the counts
+  ok   config/production.toml alone gets the landing at the unit: nobody has to know the flag {'u_decode': 'binding', 'u_issue': 'symeval'}
+  ok   and the run's counts are written down: 3 candidate edge(s), 2 obligation(s) proved, 1 landing(s) recovered
+  ok   a design with nothing to re-express runs
+  ok   only the five named incomplete-readset pairs are inspected and refused: {'schema': 'consflow-symeval-run/1', 'enabled': True, 'cone_cap': 2000, 'timeout_s': 60, 'candidate_edges': 5, 'obligations_proved': 0, 'partial': 0, 'failed': 5, 'landings_recovered': 0, 'records': 5, 'reasons': {'field: incomplete readset or unsupported relation': 5}}
+  ok   new diagnostic attempts do not manufacture any recovered landing
+  ok   failed field diagnostics add no products or local sentences
+
+23 checks passed, 0 failed

@@ -1,0 +1,394 @@
+lane,phase,inclusive_s,rss_end_kib,hwm_kib,counters
+base8,frontend.elaborate,27.079415569,5567408,5567408,{}
+base8,frontend.monitors,10.46649822,5568512,5656236,{}
+base8,design.connection-map,2.858597119,5568704,5656236,{}
+base8,design.aliases,1.089090338,5568704,5656236,{}
+base8,design.attribution,3.25162207,5993376,5993376,{}
+base8,design.blackboxes,5.18829724,5993396,5993396,{}
+base8,transport.initial,12.527120537,8414704,8566944,{}
+base8,products.prepare,1.988938818,8414768,8566944,{}
+base8,products.export,1.332009637,8414896,8566944,{}
+base8,logs.export,16.377206661,8416168,8566944,{}
+base32,frontend.elaborate,101.92988505,16589496,16589496,{}
+base32,frontend.monitors,26.516432882,16590924,16858376,{}
+base32,design.connection-map,8.701735731,16591496,16858376,{}
+base32,design.aliases,3.476314942,16591496,16858376,{}
+base32,design.attribution,16.994183004,18710812,18710812,{}
+base32,design.blackboxes,22.014705979,18710960,18710960,{}
+base32,transport.initial,54.599964791,28143276,28778556,{}
+base32,products.prepare,6.681630619,28143340,28778556,{}
+base32,products.export,3.918675971,28143468,28778556,{}
+base32,logs.export,62.258462577,28144736,28778556,{}
+paired-old8,frontend.elaborate,38.968404242,5567416,5567416,{}
+paired-old8,frontend.monitors,13.671583055,5568516,5653728,{}
+paired-old8,design.connection-map,4.338293678,5568644,5653728,{}
+paired-old8,design.aliases,2.052212895,5568644,5653728,{}
+paired-old8,design.attribution,4.81463012,5993316,5993316,{}
+paired-old8,design.blackboxes,5.441239688,5993336,5993336,{}
+paired-old8,transport.initial,16.630807779,8414716,8563952,{}
+paired-old8,products.prepare,2.286245688,8414780,8563952,{}
+paired-old8,products.export,1.248222206,8414908,8563952,{}
+paired-old8,logs.export,23.388170479,8416068,8563952,{}
+paired-new8,frontend.elaborate,21.450903874,4184224,4410800,{}
+paired-new8,frontend.monitors,9.980107764,3647080,4410800,{}
+paired-new8,design.connection-map,1.77855141,3671052,4410800,{}
+paired-new8,design.aliases,0.715916836,3674264,4410800,{}
+paired-new8,design.attribution,3.948722027,4003248,4410800,"{""attribution.combinational-drives"": 1, ""attribution.delayed-drives"": 1, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 18516819}"
+paired-new8,design.blackboxes,3.945234001,3958200,4410800,{}
+paired-new8,transport.initial,7.045520221,5130108,5130108,{}
+paired-new8,products.prepare,1.851553531,5131144,5131144,{}
+paired-new8,products.export,1.007661849,5133192,5133192,{}
+paired-new8,logs.export,14.743271779,5193544,5314040,{}
+paired-new32,frontend.elaborate,59.328555285,11288308,13223988,{}
+paired-new32,frontend.monitors,23.11979072,11045964,13223988,{}
+paired-new32,design.connection-map,6.71266803,11133660,13223988,{}
+paired-new32,design.aliases,2.590433482,11132620,13223988,{}
+paired-new32,design.attribution,18.110659507,12832728,13223988,"{""attribution.combinational-drives"": 1, ""attribution.delayed-drives"": 1, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 101463446}"
+paired-new32,design.blackboxes,18.436019347,12210704,13223988,{}
+paired-new32,transport.initial,28.870882693,17108352,17123348,{}
+paired-new32,products.prepare,5.604262471,17100884,17123348,{}
+paired-new32,products.export,2.795706538,17112544,17123348,{}
+paired-new32,logs.export,46.26427888,17126516,17551032,{}
+paired-old32,frontend.elaborate,95.727188047,16589652,16589652,{}
+paired-old32,frontend.monitors,27.505806573,16591172,16857780,{}
+paired-old32,design.connection-map,8.917192508,16591680,16857780,{}
+paired-old32,design.aliases,3.70167927,16591680,16857780,{}
+paired-old32,design.attribution,17.221481809,18710996,18710996,{}
+paired-old32,design.blackboxes,22.127243105,18711144,18711144,{}
+paired-old32,transport.initial,56.589202951,28143496,28777612,{}
+paired-old32,products.prepare,6.702592086,28143496,28777612,{}
+paired-old32,products.export,3.893233771,28143560,28777612,{}
+paired-old32,logs.export,60.37870098,28144896,28777612,{}
+final-old8,frontend.elaborate,37.581676209,5567604,5567604,{}
+final-old8,frontend.monitors,14.491439753,5568768,5654100,{}
+final-old8,design.connection-map,3.535448823,5568896,5654100,{}
+final-old8,design.aliases,1.81473748,5568896,5654100,{}
+final-old8,design.attribution,4.343041539,5993568,5993568,{}
+final-old8,design.blackboxes,6.189701709,5993588,5993588,{}
+final-old8,transport.initial,18.748463413,8414900,8566480,{}
+final-old8,products.prepare,2.81818919,8414900,8566480,{}
+final-old8,products.export,1.971036846,8414964,8566480,{}
+final-old8,logs.export,26.852592305,8416304,8566480,{}
+final-new8,frontend.elaborate,33.79627237,3950320,4403560,{}
+final-new8,frontend.monitors,14.543659841,3641604,4403560,{}
+final-new8,design.connection-map,3.385002232,3668844,4403560,{}
+final-new8,design.aliases,1.411934658,3671360,4403560,{}
+final-new8,attribution.delayed-drives,0.019097029,3671436,4403560,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708}"
+final-new8,attribution.combinational-drives,2.909867059,3699684,4403560,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 32040, ""attribution.symbol-nodes"": 8141708}"
+final-new8,design.attribution,3.562779088,3696936,4403560,{}
+final-new8,design.blackboxes,2.159450826,3696944,4403560,{}
+final-new8,transport.initial,10.075730123,4935900,4935900,{}
+final-new8,products.prepare,2.338146106,4934808,4934808,{}
+final-new8,products.export,1.553112516,4936852,4936852,{}
+final-new8,logs.export,21.488162579,4971236,5118396,{}
+final-new32,frontend.elaborate,100.086723049,11177156,13222524,{}
+final-new32,frontend.monitors,38.405288338,11045792,13222524,{}
+final-new32,design.connection-map,9.538549896,11133476,13222524,{}
+final-new32,design.aliases,4.88139416,11130272,13222524,{}
+final-new32,attribution.delayed-drives,0.058547536,11131512,13222524,"{""attribution.dependency-edges"": 44946, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 67304}"
+final-new32,attribution.combinational-drives,12.066548951,11296396,13222524,"{""attribution.dependency-edges"": 19945584, ""attribution.symbol-cache-hits"": 96939, ""attribution.symbol-nodes"": 42675349}"
+final-new32,design.attribution,13.899173335,11288600,13222524,{}
+final-new32,design.blackboxes,7.235046121,11257716,13222524,{}
+final-new32,transport.initial,39.791317626,16147144,16158996,{}
+final-new32,products.prepare,7.797190423,16140504,16158996,{}
+final-new32,products.export,4.252402531,16155304,16158996,{}
+final-new32,logs.export,53.284506159,16192988,16578724,{}
+final-old32,frontend.elaborate,94.608370161,16589404,16589404,{}
+final-old32,frontend.monitors,34.135037291,16590864,16852528,{}
+final-old32,design.connection-map,9.387634793,16591440,16852528,{}
+final-old32,design.aliases,3.853341293,16591440,16852528,{}
+final-old32,design.attribution,18.318803432,18710760,18710760,{}
+final-old32,design.blackboxes,23.282610096,18710904,18710904,{}
+final-old32,transport.initial,58.885982442,28143228,28772920,{}
+final-old32,products.prepare,7.322681935,28143292,28772920,{}
+final-old32,products.export,4.383211733,28143356,28772920,{}
+final-old32,logs.export,83.071589025,28144632,28772920,{}
+release-old8,frontend.elaborate,41.611018805,5567396,5567396,{}
+release-old8,frontend.monitors,16.680110721,5568564,5653260,{}
+release-old8,design.connection-map,4.409320308,5568692,5653260,{}
+release-old8,design.aliases,1.771918195,5568692,5653260,{}
+release-old8,design.attribution,4.656691018,5993360,5993360,{}
+release-old8,design.blackboxes,7.923524994,5993380,5993380,{}
+release-old8,transport.initial,18.281228958,8414756,8562828,{}
+release-old8,products.prepare,2.733128652,8414756,8562828,{}
+release-old8,products.export,2.020375703,8414884,8562828,{}
+release-old8,logs.export,24.315803031,8416112,8562828,{}
+release-new8,frontend.elaborate,30.308016259,4051936,4405492,{}
+release-new8,frontend.monitors,6.009667799,3658756,4405492,{}
+release-new8,design.connection-map,2.909429151,3669164,4405492,{}
+release-new8,design.aliases,1.323343087,3672056,4405492,{}
+release-new8,attribution.delayed-drives,0.018139406,3672120,4405492,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708}"
+release-new8,attribution.combinational-drives,1.671400067,3700864,4405492,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 32040, ""attribution.symbol-nodes"": 8141711}"
+release-new8,design.attribution,2.279069435,3698124,4405492,{}
+release-new8,design.blackboxes,2.34720109,3698556,4405492,{}
+release-new8,transport.initial,8.644820318,4936544,4936544,{}
+release-new8,products.prepare,2.01581741,4935324,4936212,{}
+release-new8,products.export,1.431207199,4937092,4937092,{}
+release-new8,logs.export,15.009189284,4996040,5170560,{}
+release-new32,frontend.elaborate,71.167074813,11143552,13220596,{}
+release-new32,frontend.monitors,13.252614967,11046048,13220596,{}
+release-new32,design.connection-map,10.049505794,11133664,13220596,{}
+release-new32,design.aliases,4.355025106,11131704,13220596,{}
+release-new32,attribution.delayed-drives,0.046469261,11135160,13220596,"{""attribution.dependency-edges"": 44946, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 67304}"
+release-new32,attribution.combinational-drives,7.439256022,11300684,13220596,"{""attribution.dependency-edges"": 19945584, ""attribution.symbol-cache-hits"": 96938, ""attribution.symbol-nodes"": 42675375}"
+release-new32,design.attribution,9.201102158,11294524,13220596,{}
+release-new32,design.blackboxes,5.245444269,11260964,13220596,{}
+release-new32,transport.initial,36.249996544,16149504,16167876,{}
+release-new32,products.prepare,5.79967418,16137688,16167876,{}
+release-new32,products.export,2.835054103,16155024,16167876,{}
+release-new32,logs.export,50.503093764,16185720,16596668,{}
+release-old32,frontend.elaborate,93.773401528,16589336,16589336,{}
+release-old32,frontend.monitors,24.520328775,16591088,16858648,{}
+release-old32,design.connection-map,9.564221201,16591532,16858648,{}
+release-old32,design.aliases,3.917018833,16591532,16858648,{}
+release-old32,design.attribution,17.844936268,18710784,18710784,{}
+release-old32,design.blackboxes,24.828057513,18710932,18710932,{}
+release-old32,transport.initial,54.07965686,28143280,28779212,{}
+release-old32,products.prepare,7.763212346,28143344,28779212,{}
+release-old32,products.export,4.161704586,28143536,28779212,{}
+release-old32,logs.export,70.013366958,28144720,28779212,{}
+r17-8,frontend.elaborate,19.981743726,4152768,4410904,{}
+r17-8,frontend.monitors,4.634665544,3764036,4410904,{}
+r17-8,design.connection-map,1.838754339,3696600,4410904,{}
+r17-8,design.aliases,0.736998031,3675960,4410904,{}
+r17-8,attribution.delayed-drives,0.01345628,3676180,4410904,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708}"
+r17-8,attribution.combinational-drives,1.488018443,3700732,4410904,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 32040, ""attribution.symbol-nodes"": 8141712}"
+r17-8,design.attribution,1.990381675,3700440,4410904,{}
+r17-8,design.blackboxes,1.468927101,3698816,4410904,{}
+r17-8,transport.initial,6.734561554,4940272,4940272,{}
+r17-8,products.prepare,2.331142424,4941516,4941516,{}
+r17-8,products.export,1.155562604,4943552,4943552,{}
+r17-8,logs.export,15.273957706,4999448,5110844,{}
+r17-32,frontend.elaborate,64.94784879,11246304,13219652,{}
+r17-32,frontend.monitors,8.875778121,11049896,13219652,{}
+r17-32,design.connection-map,9.318253229,11133820,13219652,{}
+r17-32,design.aliases,3.583746108,11132004,13219652,{}
+r17-32,attribution.delayed-drives,0.041472872,11135524,13219652,"{""attribution.dependency-edges"": 44946, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 67304}"
+r17-32,attribution.combinational-drives,6.150765423,11302380,13219652,"{""attribution.dependency-edges"": 19945584, ""attribution.symbol-cache-hits"": 96939, ""attribution.symbol-nodes"": 42675363}"
+r17-32,design.attribution,7.823188489,11296756,13219652,{}
+r17-32,design.blackboxes,5.290554398,11261732,13219652,{}
+r17-32,transport.initial,33.492339684,16149200,16168156,{}
+r17-32,products.prepare,7.690849393,16139416,16168156,{}
+r17-32,products.export,3.043184685,16155324,16168156,{}
+r17-32,logs.export,59.900307473,16177236,16603060,{}
+r18-8,frontend.elaborate,20.815421348,4249660,4412844,{}
+r18-8,frontend.monitors,4.932938388,3778380,4412844,{}
+r18-8,design.connection-map,1.913242524,3694328,4412844,{}
+r18-8,design.aliases,0.813918269,3675876,4412844,{}
+r18-8,attribution.delayed-drives,0.014166323,3676040,4412844,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708}"
+r18-8,attribution.combinational-drives,1.554054856,3703964,4412844,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 32040, ""attribution.symbol-nodes"": 8141710}"
+r18-8,design.attribution,2.081753221,3701228,4412844,{}
+r18-8,design.blackboxes,1.487814081,3701572,4412844,{}
+r18-8,transport.initial,5.692492351,4940188,4940188,{}
+r18-8,products.prepare,1.889525862,4939060,4939060,{}
+r18-8,products.export,1.14363112,4941096,4941096,{}
+r18-8,logs.export,13.497348826,5008132,5146996,{}
+r18-32,frontend.elaborate,74.053536641,11180384,13221256,{}
+r18-32,frontend.monitors,11.183323915,11046288,13221256,{}
+r18-32,design.connection-map,7.246579902,11134088,13221256,{}
+r18-32,design.aliases,2.773301867,11133044,13221256,{}
+r18-32,attribution.delayed-drives,0.054949481,11136188,13221256,"{""attribution.dependency-edges"": 44946, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 67304}"
+r18-32,attribution.combinational-drives,6.233902022,11306824,13221256,"{""attribution.dependency-edges"": 19945584, ""attribution.symbol-cache-hits"": 96938, ""attribution.symbol-nodes"": 42675365}"
+r18-32,design.attribution,7.867013603,11301140,13221256,{}
+r18-32,design.blackboxes,4.759611771,11264936,13221256,{}
+r18-32,transport.initial,25.227714763,16145380,16161628,{}
+r18-32,products.prepare,7.042184996,16139744,16161628,{}
+r18-32,products.export,3.219728223,16154900,16161628,{}
+r18-32,logs.export,50.613513046,16189404,16617032,{}
+r18-128,frontend.elaborate,254.257613686,42175816,50144616,{}
+r18-128,frontend.monitors,25.904228647,42093624,50144616,{}
+r18-128,design.connection-map,27.260730254,42442512,50144616,{}
+r18-128,design.aliases,11.53826598,42417016,50144616,{}
+r18-128,attribution.delayed-drives,0.15439484,42424916,50144616,"{""attribution.dependency-edges"": 171840, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 251180}"
+r18-128,attribution.combinational-drives,126.596793059,44664368,50144616,"{""attribution.dependency-edges"": 365171636, ""attribution.symbol-cache-hits"": 365654, ""attribution.symbol-nodes"": 737808435}"
+r18-128,design.attribution,132.591459109,44660600,50144616,{}
+r18-128,design.blackboxes,18.476544392,44670352,50144616,{}
+r18-128,transport.initial,246.399601764,65871432,65947456,{}
+r18-128,products.prepare,24.592627127,65854536,65947456,{}
+r18-128,products.export,13.562681305,65936236,65947456,{}
+r18-128,logs.export,272.996420169,65988504,67753708,{}
+r18-256,frontend.elaborate,549.802169438,86413656,102425500,{}
+r18-256,frontend.monitors,62.527094152,86318032,102425500,{}
+r18-256,design.connection-map,64.615513223,87019304,102425500,{}
+r18-256,design.aliases,37.035857532,86974992,102425500,{}
+r18-256,attribution.delayed-drives,0.394879526,86989272,102425500,"{""attribution.dependency-edges"": 347407, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 503482}"
+r18-256,attribution.combinational-drives,1381.787580603,96908604,102425500,"{""attribution.dependency-edges"": 1736865113, ""attribution.symbol-cache-hits"": 734579, ""attribution.symbol-nodes"": 3481884809}"
+r18-256,design.attribution,1395.072679377,96902976,102425500,{}
+r18-256,design.blackboxes,38.550139784,96923536,102425500,{}
+r18-256,transport.initial,1661.606346659,141423724,141591468,{}
+r18-256,products.prepare,70.684737416,141402956,141591468,{}
+r18-256,products.export,31.925365407,141528124,141591468,{}
+r18-256,logs.export,641.332019544,141665620,145417900,{}
+r19-8,frontend.elaborate,20.05543887,4217440,4408340,{}
+r19-8,frontend.monitors,4.698892732,3789084,4408340,{}
+r19-8,design.connection-map,1.967269804,3697376,4408340,{}
+r19-8,design.aliases,0.741019065,3675880,4408340,{}
+r19-8,attribution.delayed-drives,0.013667652,3676108,4408340,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708}"
+r19-8,attribution.combinational-drives,1.468812686,3700652,4408340,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 32040, ""attribution.symbol-nodes"": 8141714}"
+r19-8,design.attribution,1.991361732,3700364,4408340,{}
+r19-8,design.blackboxes,1.455681402,3698740,4408340,{}
+r19-8,transport.initial,5.408930945,4940204,4940204,{}
+r19-8,products.prepare,1.594560536,4941444,4941444,{}
+r19-8,products.export,1.195041312,4943484,4943484,{}
+r19-8,logs.export,12.198732007,5003552,5105772,{}
+r19-32,frontend.elaborate,68.349497766,11230232,13222104,{}
+r19-32,frontend.monitors,7.940612951,11050048,13222104,{}
+r19-32,design.connection-map,6.457381997,11133792,13222104,{}
+r19-32,design.aliases,2.618118162,11132908,13222104,{}
+r19-32,attribution.delayed-drives,0.044315085,11136424,13222104,"{""attribution.dependency-edges"": 44946, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 67304}"
+r19-32,attribution.combinational-drives,6.082885411,11306668,13222104,"{""attribution.dependency-edges"": 19945584, ""attribution.symbol-cache-hits"": 96939, ""attribution.symbol-nodes"": 42675359}"
+r19-32,design.attribution,7.705644254,11301028,13222104,{}
+r19-32,design.blackboxes,4.52489838,11266056,13222104,{}
+r19-32,transport.initial,28.063767601,16148336,16165084,{}
+r19-32,products.prepare,5.565317223,16138000,16165084,{}
+r19-32,products.export,2.832922316,16154616,16165084,{}
+r19-32,logs.export,44.058586542,16187552,16600296,{}
+r19-128,frontend.elaborate,243.182146674,42191656,50142344,{}
+r19-128,frontend.monitors,27.227963819,42093716,50142344,{}
+r19-128,design.connection-map,28.418974741,42442564,50142344,{}
+r19-128,design.aliases,11.480868568,42417200,50142344,{}
+r19-128,attribution.delayed-drives,0.168798891,42425048,50142344,"{""attribution.dependency-edges"": 171840, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 251180}"
+r19-128,attribution.combinational-drives,150.400064745,44664300,50142344,"{""attribution.dependency-edges"": 365171636, ""attribution.symbol-cache-hits"": 365653, ""attribution.symbol-nodes"": 737808441}"
+r19-128,design.attribution,157.02624021,44660344,50142344,{}
+r19-128,design.blackboxes,19.157600639,44670100,50142344,{}
+r19-128,transport.initial,516.41718307,65861036,65920416,{}
+r19-128,products.prepare,34.032753257,65854252,65920416,{}
+r19-128,products.export,12.570802879,65935964,65935964,{}
+r19-128,logs.export,221.499809203,65940264,67734640,{}
+r19-256,frontend.elaborate,561.769162569,86477736,102419728,{}
+r19-256,frontend.monitors,64.58958267,86318768,102419728,{}
+r19-256,design.connection-map,62.896865931,87020072,102419728,{}
+r19-256,design.aliases,27.207154114,86975660,102419728,{}
+r19-256,attribution.delayed-drives,0.560235267,86989392,102419728,"{""attribution.dependency-edges"": 347407, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 503482}"
+r20-t1-8,frontend.elaborate,20.560231017,4089992,4410164,{}
+r20-t1-8,frontend.monitors,3.90104923,3771704,4410164,{}
+r20-t1-8,design.connection-map,2.684545902,3685496,4410164,{}
+r20-t1-8,design.aliases,1.922423692,3672460,4410164,{}
+r20-t1-8,attribution.delayed-drives,0.052285713,3675024,4410164,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708, ""attribution.workers"": 1}"
+r20-t1-8,attribution.combinational-drives,2.012302314,3701236,4410164,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 32040, ""attribution.symbol-nodes"": 8141708, ""attribution.workers"": 1}"
+r20-t1-8,design.attribution,2.689134494,3701248,4410164,{}
+r20-t1-8,design.blackboxes,1.504192532,3699324,4410164,{}
+r20-t1-8,transport.initial,6.548492056,4941064,4941064,{}
+r20-t1-8,products.prepare,1.732892104,4942544,4942544,{}
+r20-t1-8,products.export,1.273601494,4944456,4944456,{}
+r20-t1-8,logs.export,14.394701385,4999508,5133636,{}
+r20-t8-8,frontend.elaborate,23.116558563,4108564,4400976,{}
+r20-t8-8,frontend.monitors,4.775842895,3731212,4400976,{}
+r20-t8-8,design.connection-map,2.307110631,3675044,4400976,{}
+r20-t8-8,design.aliases,0.944150742,3673348,4400976,{}
+r20-t8-8,attribution.delayed-drives,0.006437725,3675508,4400976,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708, ""attribution.workers"": 8}"
+r20-t8-8,attribution.combinational-drives,0.493637004,3753772,4400976,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 31871, ""attribution.symbol-nodes"": 8146016, ""attribution.workers"": 8}"
+r20-t8-8,design.attribution,1.114057877,3753748,4400976,{}
+r20-t8-8,design.blackboxes,2.053326774,3754056,4400976,{}
+r20-t8-8,transport.initial,7.31573385,4994604,4994604,{}
+r20-t8-8,products.prepare,2.065286941,4995820,4995820,{}
+r20-t8-8,products.export,1.195243647,4997776,4997776,{}
+r20-t8-8,logs.export,15.192493712,5050848,5179504,{}
+r20-t8-32,frontend.elaborate,59.030928752,11386852,13218392,{}
+r20-t8-32,frontend.monitors,8.531440529,11045748,13218392,{}
+r20-t8-32,design.connection-map,5.996521207,11133428,13218392,{}
+r20-t8-32,design.aliases,2.504685606,11132528,13218392,{}
+r20-t8-32,attribution.delayed-drives,0.015229427,11137948,13218392,"{""attribution.dependency-edges"": 44946, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 67304, ""attribution.workers"": 8}"
+r20-t8-32,attribution.combinational-drives,1.619148064,11469392,13218392,"{""attribution.dependency-edges"": 19945584, ""attribution.symbol-cache-hits"": 96490, ""attribution.symbol-nodes"": 42686466, ""attribution.workers"": 8}"
+r20-t8-32,design.attribution,3.117360693,11469408,13218392,{}
+r20-t8-32,design.blackboxes,4.377670145,11461552,13218392,{}
+r20-t8-32,transport.initial,21.825609742,16348464,16361048,{}
+r20-t8-32,products.prepare,6.137574234,16338060,16361048,{}
+r20-t8-32,products.export,3.272137482,16354276,16361048,{}
+r20-t8-32,logs.export,47.265317197,16391004,16803340,{}
+r20-t1-32,frontend.elaborate,57.499111251,11329728,13224872,{}
+r20-t1-32,frontend.monitors,8.427673971,11045396,13224872,{}
+r20-t1-32,design.connection-map,6.1263846,11133116,13224872,{}
+r20-t1-32,design.aliases,2.469069523,11132388,13224872,{}
+r20-t1-32,attribution.delayed-drives,0.040398549,11135848,13224872,"{""attribution.dependency-edges"": 44946, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 67304, ""attribution.workers"": 1}"
+r20-t1-32,attribution.combinational-drives,5.82948855,11306120,13224872,"{""attribution.dependency-edges"": 19945584, ""attribution.symbol-cache-hits"": 96939, ""attribution.symbol-nodes"": 42675363, ""attribution.workers"": 1}"
+r20-t1-32,design.attribution,7.352807178,11300220,13224872,{}
+r20-t1-32,design.blackboxes,4.553895699,11266040,13224872,{}
+r20-t1-32,transport.initial,20.466628264,16151864,16173232,{}
+r20-t1-32,products.prepare,5.328774146,16140924,16173232,{}
+r20-t1-32,products.export,2.628241164,16154916,16173232,{}
+r20-t1-32,logs.export,44.809409688,16178492,16618160,{}
+r20-t8-128,frontend.elaborate,246.663113908,42186356,50126216,{}
+r20-t8-128,frontend.monitors,28.525833221,42094908,50126216,{}
+r20-t8-128,design.connection-map,39.712415211,42439376,50126216,{}
+r20-t8-128,design.aliases,20.135482994,42418112,50126216,{}
+r20-t8-128,attribution.delayed-drives,0.068331945,42434108,50126216,"{""attribution.dependency-edges"": 171840, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 251180, ""attribution.workers"": 8}"
+r20-t8-128,attribution.combinational-drives,33.068353134,46429808,50126216,"{""attribution.dependency-edges"": 365171636, ""attribution.symbol-cache-hits"": 364343, ""attribution.symbol-nodes"": 737841311, ""attribution.workers"": 8}"
+r20-t8-128,design.attribution,40.508445258,46303360,50126216,{}
+r20-t8-128,design.blackboxes,17.849341538,46316156,50126216,{}
+r20-t8-128,transport.initial,177.960779114,67506436,67574348,{}
+r20-t8-128,products.prepare,26.032251037,67490960,67574348,{}
+r20-t8-128,products.export,11.909971518,67563928,67574348,{}
+r20-t8-128,logs.export,216.198532855,67649048,69379492,{}
+r22-t8-8,frontend.elaborate,18.522371214,4215672,4412948,{}
+r22-t8-8,frontend.monitors,4.237323985,3842716,4412948,{}
+r22-t8-8,design.connection-map,1.795490845,3731356,4412948,{}
+r22-t8-8,design.aliases,0.735221209,3698052,4412948,{}
+r22-t8-8,attribution.delayed-drives,0.00543981,3700232,4412948,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708, ""attribution.workers"": 8}"
+r22-t8-8,attribution.combinational-drives,0.370645071,3756476,4412948,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 31870, ""attribution.symbol-nodes"": 8146042, ""attribution.workers"": 8}"
+r22-t8-8,design.attribution,0.901447742,3756480,4412948,{}
+r22-t8-8,design.blackboxes,1.445945173,3751484,4412948,{}
+r22-t8-8,transport.initial,4.270112484,4992932,4994956,{}
+r22-t8-8,products.prepare,1.707989855,4991576,4994956,{}
+r22-t8-8,products.export,1.051272786,4993440,4994956,{}
+r22-t8-8,logs.export,11.867948481,5032836,5114184,{}
+r22-t8-32,frontend.elaborate,59.632545717,11151524,13225124,{}
+r22-t8-32,frontend.monitors,9.030686992,11048808,13225124,{}
+r22-t8-32,design.connection-map,9.647251888,11133040,13225124,{}
+r22-t8-32,design.aliases,3.945269005,11131540,13225124,{}
+r22-t8-32,attribution.delayed-drives,0.035284598,11136988,13225124,"{""attribution.dependency-edges"": 44946, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 67304, ""attribution.workers"": 8}"
+r22-t8-32,attribution.combinational-drives,1.898759333,11477096,13225124,"{""attribution.dependency-edges"": 19945584, ""attribution.symbol-cache-hits"": 96484, ""attribution.symbol-nodes"": 42686620, ""attribution.workers"": 8}"
+r22-t8-32,design.attribution,3.473716324,11476948,13225124,{}
+r22-t8-32,design.blackboxes,4.560954064,11467752,13225124,{}
+r22-t8-32,transport.initial,22.668340516,16356096,16374456,{}
+r22-t8-32,products.prepare,5.873023755,16342468,16374456,{}
+r22-t8-32,products.export,2.855933417,16358600,16374456,{}
+r22-t8-32,logs.export,46.691135378,16371936,16797044,{}
+r22-t8-128,frontend.elaborate,259.757624371,42190092,50140068,{}
+r22-t8-128,frontend.monitors,26.786951722,42094940,50140068,{}
+r22-t8-128,design.connection-map,26.996443358,42442648,50140068,{}
+r22-t8-128,design.aliases,11.433113919,42417276,50140068,{}
+r22-t8-128,attribution.delayed-drives,0.069875078,42433756,50140068,"{""attribution.dependency-edges"": 171840, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 251180, ""attribution.workers"": 8}"
+r22-t8-128,attribution.combinational-drives,25.550747511,46712320,50140068,"{""attribution.dependency-edges"": 365171636, ""attribution.symbol-cache-hits"": 364332, ""attribution.symbol-nodes"": 737841639, ""attribution.workers"": 8}"
+r22-t8-128,design.attribution,31.922603137,46436040,50140068,{}
+r22-t8-128,design.blackboxes,18.218497613,46449080,50140068,{}
+r22-t8-128,transport.initial,270.855850825,67639632,67717996,{}
+r22-t8-128,products.prepare,26.807348949,67624312,67717996,{}
+r22-t8-128,products.export,13.020926492,67687908,67717996,{}
+r22-t8-128,logs.export,237.507286859,67740560,69525544,{}
+r22-t8-256,frontend.elaborate,539.541390477,86619624,102421708,{}
+r22-t8-256,frontend.monitors,47.932927204,86316884,102421708,{}
+r22-t8-256,design.connection-map,56.876704724,87018244,102421708,{}
+r22-t8-256,design.aliases,23.890797722,86973844,102421708,{}
+r22-t8-256,attribution.delayed-drives,0.10315987,87005288,102421708,"{""attribution.dependency-edges"": 347407, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 503482, ""attribution.workers"": 8}"
+r22-t8-256,attribution.combinational-drives,181.090118547,100635908,103229788,"{""attribution.dependency-edges"": 1736865113, ""attribution.symbol-cache-hits"": 732054, ""attribution.symbol-nodes"": 3481948646, ""attribution.workers"": 8}"
+r22-t8-256,design.attribution,200.939585796,100122544,103229788,{}
+r22-t8-256,design.blackboxes,38.249052889,100149824,103229788,{}
+r22-t8-256,transport.initial,1954.454585323,144629868,144795568,{}
+r22-t8-256,products.prepare,52.189948983,144613292,144795568,{}
+r22-t8-256,products.export,24.912661048,144740228,144795568,{}
+r22-t8-256,logs.export,627.873063508,144940068,148623688,{}
+r23-both-8,frontend.elaborate,17.883907697,4216812,4412804,{}
+r23-both-8,frontend.monitors,4.173566155,3869744,4412804,{}
+r23-both-8,design.connection-map,1.825766851,3743452,4412804,{}
+r23-both-8,design.aliases,0.739122159,3704072,4412804,{}
+r23-both-8,attribution.delayed-drives,0.005346071,3706220,4412804,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708, ""attribution.workers"": 8}"
+r23-both-8,attribution.combinational-drives,0.387915173,3763828,4412804,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 31870, ""attribution.symbol-nodes"": 8146016, ""attribution.workers"": 8}"
+r23-both-8,design.attribution,0.866970987,3761852,4412804,{}
+r23-both-8,design.blackboxes,1.403248248,3752896,4412804,{}
+r23-both-8,transport.initial,4.443701695,4991124,4993108,{}
+r23-both-8,products.prepare,1.662671658,4992312,4993108,{}
+r23-both-8,products.export,1.031417777,4994228,4994228,{}
+r23-both-8,logs.export,12.219281016,5038200,5159316,{}
+r23-sqlite-8,frontend.elaborate,17.331095113,4181020,4411692,{}
+r23-sqlite-8,frontend.monitors,4.421573037,3826268,4411692,{}
+r23-sqlite-8,design.connection-map,1.91999241,3717924,4411692,{}
+r23-sqlite-8,design.aliases,0.711207172,3692520,4411692,{}
+r23-sqlite-8,attribution.delayed-drives,0.005424317,3694620,4411692,"{""attribution.dependency-edges"": 14641, ""attribution.symbol-cache-hits"": 0, ""attribution.symbol-nodes"": 22708, ""attribution.workers"": 8}"
+r23-sqlite-8,attribution.combinational-drives,0.369109738,3758128,4411692,"{""attribution.dependency-edges"": 3544271, ""attribution.symbol-cache-hits"": 31870, ""attribution.symbol-nodes"": 8146040, ""attribution.workers"": 8}"
+r23-sqlite-8,design.attribution,0.862089294,3758128,4411692,{}
+r23-sqlite-8,design.blackboxes,1.42923789,3753188,4411692,{}
+r23-sqlite-8,transport.initial,4.138613095,4993772,4993772,{}
+r23-sqlite-8,products.prepare,1.705592188,4992536,4992536,{}
+r23-sqlite-8,products.export,1.365620292,4994596,4994596,{}
+r23-sqlite-8,logs.export,10.950325645,5022132,5162484,{}

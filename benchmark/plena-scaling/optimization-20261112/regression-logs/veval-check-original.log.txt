@@ -1,0 +1,21 @@
+Internal ctest changing into directory: /home/leiqi/Veval-lowering-6c6fbfa/build-optimized
+Test project /home/leiqi/Veval-lowering-6c6fbfa/build-optimized
+    Start 2: veval_check
+1/1 Test #2: veval_check ......................***Failed  132.53 sec
+discharge_unit.a_no_reset  assume-only
+discharge_unit.a_gnt_quiet  assume-only
+discharge_unit.p_gnt_needs_req  verified
+discharge_unit.p_gnt_holds  refuted
+discharge_unit.p_tick_needs_req  verified
+discharge_unit.p_done_needs_gnt  verified
+discharge_unit.p_hold_needs_tick  verified
+veval_check: interrupted-resume exited 2; see /home/leiqi/Veval-lowering-6c6fbfa/experiment/veval-check-tests-4061374/interrupted-resume.log
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) = 132.53 sec
+
+The following tests FAILED:
+	  2 - veval_check (Failed)
+Errors while running CTest

@@ -1,0 +1,103 @@
+== A. the graph is a graph
+  ok   blackbox_unit: 5 nodes, 5 edges, every parent and child accounted for
+  ok     one edge per instance: 5 = 5
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   bottom_reach_unit: 3 nodes, 3 edges, every parent and child accounted for
+  ok     one edge per instance: 3 = 3
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   concat_cmd_unit: 2 nodes, 2 edges, every parent and child accounted for
+  ok     one edge per instance: 2 = 2
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   decoder_reach_unit: 3 nodes, 3 edges, every parent and child accounted for
+  ok     one edge per instance: 3 = 3
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   discharge_unit: 4 nodes, 4 edges, every parent and child accounted for
+  ok     one edge per instance: 4 = 4
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   ownership_path_unit: 2 nodes, 2 edges, every parent and child accounted for
+  ok     one edge per instance: 2 = 2
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   partial_reach_unit: 2 nodes, 2 edges, every parent and child accounted for
+  ok     one edge per instance: 2 = 2
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   reason_unit: 5 nodes, 5 edges, every parent and child accounted for
+  ok     one edge per instance: 5 = 5
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   register_shapes: 3 nodes, 3 edges, every parent and child accounted for
+  ok     one edge per instance: 3 = 3
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   select_shapes: 9 nodes, 9 edges, every parent and child accounted for
+  ok     one edge per instance: 9 = 9
+  ok     and no edge reports more unsupported bindings than ports
+  ok   select_shapes: all nine actual module instances are one boundary below top
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+  ok   symeval_unit: 6 nodes, 6 edges, every parent and child accounted for
+  ok     one edge per instance: 6 = 6
+  ok     and no edge reports more unsupported bindings than ports
+  ok     every binding hop's span is the landing instance's depth, and `composite' says whether that is more than one
+
+== B. nothing is dropped silently
+  ok   blackbox_unit: 6 records + 4 untouched = 10 ledger records
+  ok   bottom_reach_unit: 5 records + 1 untouched = 6 ledger records
+  ok   concat_cmd_unit: 14 records + 0 untouched = 14 ledger records
+  ok   decoder_reach_unit: 4 records + 1 untouched = 5 ledger records
+  ok   discharge_unit: 25 records + 3 untouched = 28 ledger records
+  ok   ownership_path_unit: 2 records + 0 untouched = 2 ledger records
+  ok   partial_reach_unit: 8 records + 0 untouched = 8 ledger records
+  ok   reason_unit: 19 records + 1 untouched = 20 ledger records
+  ok   register_shapes: 3 records + 0 untouched = 3 ledger records
+  ok   select_shapes: 9 records + 18 untouched = 27 ledger records
+  ok   symeval_unit: 7 records + 14 untouched = 21 ledger records
+
+== C. the records agree with the ledger
+  ok   blackbox_unit: 6 records, each with a result, a route and a stop reason that agree
+  ok   bottom_reach_unit: 5 records, each with a result, a route and a stop reason that agree
+  ok   concat_cmd_unit: 14 records, each with a result, a route and a stop reason that agree
+  ok   decoder_reach_unit: 4 records, each with a result, a route and a stop reason that agree
+  ok   discharge_unit: 25 records, each with a result, a route and a stop reason that agree
+  ok   ownership_path_unit: 2 records, each with a result, a route and a stop reason that agree
+  ok   partial_reach_unit: 8 records, each with a result, a route and a stop reason that agree
+  ok   reason_unit: 19 records, each with a result, a route and a stop reason that agree
+  ok   register_shapes: 3 records, each with a result, a route and a stop reason that agree
+  ok   select_shapes: 9 records, each with a result, a route and a stop reason that agree
+  ok   symeval_unit: 7 records, each with a result, a route and a stop reason that agree
+
+== D. A3: explain's chain is recoverable from the route
+  ok   blackbox_unit: 2 entries, explain's chain and graph.json's route agree in both directions
+  ok   bottom_reach_unit: 2 entries, explain's chain and graph.json's route agree in both directions
+  ok   concat_cmd_unit: 7 entries, explain's chain and graph.json's route agree in both directions
+  ok   decoder_reach_unit: 1 entries, explain's chain and graph.json's route agree in both directions
+  ok   discharge_unit: 7 entries, explain's chain and graph.json's route agree in both directions
+  ok   ownership_path_unit: 1 entries, explain's chain and graph.json's route agree in both directions
+  ok   partial_reach_unit: 4 entries, explain's chain and graph.json's route agree in both directions
+  ok   reason_unit: 4 entries, explain's chain and graph.json's route agree in both directions
+  ok   register_shapes: 1 entries, explain's chain and graph.json's route agree in both directions
+  ok   select_shapes: 3 entries, explain's chain and graph.json's route agree in both directions
+  ok   symeval_unit: 3 entries, explain's chain and graph.json's route agree in both directions
+  ok   and 2 of them have a real symbolic-evaluation chain -- otherwise A3 passed by having nothing to check
+  ok   symeval_unit: every id in a route is a symeval.json record (4)
+  ok   decoder_reach_unit: every id in a route is a symeval.json record (2)
+
+== E. premises are an INSTANCE's environment, not a landing's
+  ok   blackbox_unit: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   bottom_reach_unit: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   concat_cmd_unit: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   decoder_reach_unit: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   discharge_unit: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   ownership_path_unit: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   partial_reach_unit: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   reason_unit: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   register_shapes: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   select_shapes: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+  ok   symeval_unit: the premise list is on the node, names only assumes the tool would grant there, and says which environment profile decided it
+
+92 checks passed, 0 failed

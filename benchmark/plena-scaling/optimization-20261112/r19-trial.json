@@ -1,0 +1,12 @@
+{
+  "promoted": false,
+  "reason": "Expanded empty-node cache preserved size8/32 outputs but size128 first source was slower (430.029s vs R18 155.985608292s); dropped in R20.",
+  "r19_128_wall_s": 1328.65,
+  "r19_128_peak_rss_kib": 67734640,
+  "r19_256_status": "deliberately stopped while superseded; not a timeout or OOM",
+  "source_patch": "source-r19.patch",
+  "small_output_checks": [
+    "verified-r19-8.json",
+    "verified-r19-32.json"
+  ]
+}

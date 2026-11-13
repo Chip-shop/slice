@@ -1,0 +1,36 @@
+{
+  "checks": {
+    "coral/old/field:502eb5b5c435c987eb5c7a62a57bf38c34912a0b02a01aa644761dcabe53c335/identity_digest_valid": true,
+    "coral/old/field:97f7623f1856ef83068145db498a8fae92e23849fd23ae8e632a29afccb83d9d/identity_digest_valid": true,
+    "coral/off/field:502eb5b5c435c987eb5c7a62a57bf38c34912a0b02a01aa644761dcabe53c335/identity_digest_valid": true,
+    "coral/off/field:97f7623f1856ef83068145db498a8fae92e23849fd23ae8e632a29afccb83d9d/identity_digest_valid": true,
+    "coral/on/field:502eb5b5c435c987eb5c7a62a57bf38c34912a0b02a01aa644761dcabe53c335/identity_digest_valid": true,
+    "coral/on/field:97f7623f1856ef83068145db498a8fae92e23849fd23ae8e632a29afccb83d9d/identity_digest_valid": true,
+    "coral/all_record_fields_with_derived_path_normalized_digest": true,
+    "coral/complete_referenced_frontend_identity": true,
+    "decoder/old/field:2d13c84b2153e3eb0366f08232b71df0b401f4a6469f74dd158e56eed8caf530/identity_digest_valid": true,
+    "decoder/off/field:2d13c84b2153e3eb0366f08232b71df0b401f4a6469f74dd158e56eed8caf530/identity_digest_valid": true,
+    "decoder/on/field:2d13c84b2153e3eb0366f08232b71df0b401f4a6469f74dd158e56eed8caf530/identity_digest_valid": true,
+    "decoder/all_record_fields_with_derived_path_normalized_digest": true,
+    "decoder/complete_referenced_frontend_identity": true
+  },
+  "all_passed": true,
+  "query_time_s": {
+    "coral/old/field:502eb5b5c435c987eb5c7a62a57bf38c34912a0b02a01aa644761dcabe53c335": 0.1,
+    "coral/old/field:97f7623f1856ef83068145db498a8fae92e23849fd23ae8e632a29afccb83d9d": 0.1,
+    "coral/off/field:502eb5b5c435c987eb5c7a62a57bf38c34912a0b02a01aa644761dcabe53c335": 0.1,
+    "coral/off/field:97f7623f1856ef83068145db498a8fae92e23849fd23ae8e632a29afccb83d9d": 0.1,
+    "coral/on/field:502eb5b5c435c987eb5c7a62a57bf38c34912a0b02a01aa644761dcabe53c335": 0.0,
+    "coral/on/field:97f7623f1856ef83068145db498a8fae92e23849fd23ae8e632a29afccb83d9d": 0.1,
+    "decoder/old/field:2d13c84b2153e3eb0366f08232b71df0b401f4a6469f74dd158e56eed8caf530": 0.0,
+    "decoder/old/low:a974ed19520322bc": 0.0,
+    "decoder/old/low:0417f2bc0dc708ca": 0.0,
+    "decoder/off/field:2d13c84b2153e3eb0366f08232b71df0b401f4a6469f74dd158e56eed8caf530": 0.0,
+    "decoder/off/low:a974ed19520322bc": 0.0,
+    "decoder/off/low:0417f2bc0dc708ca": 0.0,
+    "decoder/on/field:2d13c84b2153e3eb0366f08232b71df0b401f4a6469f74dd158e56eed8caf530": 0.0,
+    "decoder/on/low:a974ed19520322bc": 0.0,
+    "decoder/on/low:0417f2bc0dc708ca": 0.0
+  },
+  "normalization": "Output lane prefix, diagnostic wall_s and measured obligation.time_s (retained separately). Verify each original identity SHA256 first, then derive its replacement from complete path-normalized identity content."
+}

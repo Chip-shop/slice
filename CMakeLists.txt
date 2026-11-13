@@ -16,6 +16,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(veval CXX)
 find_package(SQLite3 REQUIRED)
+find_package(Threads REQUIRED)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -128,7 +129,7 @@ add_library(veval_transport STATIC
     ${VEVAL_SRC}/transport/Reach.cpp
     ${VEVAL_SRC}/transport/ReachReport.cpp
     ${VEVAL_SRC}/transport/GraphExport.cpp)
-target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton)
+target_link_libraries(veval_transport PUBLIC veval_frontend veval_automaton Threads::Threads)
 
 # Shared linear JSON parser; proof ledgers do not depend on the qualification database.
 add_library(veval_json STATIC ${VEVAL_SRC}/qualify/Json.cpp)
@@ -241,6 +242,18 @@ add_dependencies(veval consflow_jobs consflow_engine consflow_sby consflow_const
 add_dependencies(veval consflow_experiment_store)
 target_link_libraries(veval PRIVATE veval_cli)
 
+# Large elaborated designs allocate many small immutable expression nodes.
+# Opt in explicitly; only the veval executable uses this allocator. In
+# particular, do not preload it into external solvers or Yosys plugins.
+option(VEVAL_USE_JEMALLOC "Link veval with jemalloc for large designs" OFF)
+if(VEVAL_USE_JEMALLOC)
+    find_library(VEVAL_JEMALLOC_LIBRARY NAMES jemalloc)
+    if(NOT VEVAL_JEMALLOC_LIBRARY)
+        message(FATAL_ERROR "VEVAL_USE_JEMALLOC requires libjemalloc (development package)")
+    endif()
+    target_link_libraries(veval PRIVATE ${VEVAL_JEMALLOC_LIBRARY})
+endif()
+
 # --- the smt2_convt reuse probe ---------------------------------------------
 #
 # An INVESTIGATION for SPEC-generation-baseline D1: can CBMC's converter
@@ -326,6 +339,10 @@ veval_add_python_test(jobs_store ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/jobs_sto
     $<TARGET_FILE:veval> $<TARGET_FILE:consflow_jobs> ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment/jobs-store-tests)
 set_tests_properties(jobs_store PROPERTIES TIMEOUT 180)
+veval_add_python_test(transport_log_format ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/log_format_check.py
+    $<TARGET_FILE:veval> ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment/log-format-tests)
+set_tests_properties(transport_log_format PROPERTIES TIMEOUT 240)
 veval_add_python_test(lowering_bundle ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/bundle_check.py
     $<TARGET_FILE:veval> $<TARGET_FILE:consflow_check> ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment/bundle-tests)
@@ -392,7 +409,7 @@ add_executable(test_display_name test/TestDisplayName.cpp)
 target_link_libraries(test_display_name PRIVATE veval_frontend)
 add_test(NAME display_name COMMAND test_display_name)
 add_executable(test_frontend_sharing test/TestFrontendSharing.cpp)
-target_link_libraries(test_frontend_sharing PRIVATE veval_frontend)
+target_link_libraries(test_frontend_sharing PRIVATE veval_automaton)
 add_test(NAME frontend_sharing COMMAND test_frontend_sharing
     ${CMAKE_CURRENT_BINARY_DIR}/test-output/frontend-sharing)
 set_tests_properties(frontend_sharing PROPERTIES TIMEOUT 30)

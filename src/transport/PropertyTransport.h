@@ -44,6 +44,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 namespace veval {
 namespace transport {
@@ -539,7 +540,7 @@ struct Transport {
 
     // The monitor over the child's ports. Only meaningful when the result is
     // Full or Partial.
-    automaton::Monitor monitor;
+    automaton::Monitor monitor = automaton::emptyMonitor();
 
     // The monitor as it ARRIVED at this edge, before anything here touched
     // it, kept only on a landing.
@@ -552,7 +553,7 @@ struct Transport {
     // Blocked transports do not carry it: there is no landing to certify and
     // keeping a monitor copy per refused pair is what would make a chip-wide
     // run unaffordable.
-    automaton::Monitor source;
+    automaton::Monitor source = automaton::emptyMonitor();
 
     // What this code CLAIMS it did: the atom substitution and the bit-select
     // rebases, as data.
@@ -726,21 +727,26 @@ DelayedDrives combinationalDrives(const transition_systemt&);
 // reasoning behind them. That is what `--blind' passes, and the CI check is
 // that landings are identical with and without it.
 // Both maps are held FORWARD -- source -> what it reaches -- because that is
-// the direction the search walks. delayedDrives() and combinationalDrives()
-// return them keyed the other way, and attributionInputs() inverts them once
-// for the whole run. Inverting per search would be the same quadratic mistake
-// that has already cost this project three runs.
+// the direction the search walks. Build them directly, with sorted unique
+// destination vectors. This preserves the set's witness tie order without
+// allocating a tree node per dependency or holding an inverse graph as well.
+using ForwardDrives =
+    std::unordered_map<irep_idt, std::vector<irep_idt>, irep_id_hash>;
 struct Attribution {
-    DelayedDrives delayed;
-    DelayedDrives combinational;
+    ForwardDrives delayed;
+    ForwardDrives combinational;
     std::map<std::string, std::string> clocks;
 
     bool empty() const { return delayed.empty() && combinational.empty(); }
 };
 
+// Optional workers share an immutable IR and copy only already-interned IDs.
+// No other thread may mutate the IR or intern names while this call runs;
+// all workers join before clock extraction or return. Zero uses the serial path.
 Attribution attributionInputs(const transition_systemt&,
                               const std::vector<InstanceEdge>&,
-                              const std::map<irep_idt, irep_idt>& aliases);
+                              const std::map<irep_idt, irep_idt>& aliases,
+                              std::size_t workers = 1);
 
 // The instances whose module is an interface with no body (TODO.md 7).
 //

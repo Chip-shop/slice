@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/home/leiqi/Veval-opt-gala2/test/tools/native_batch_cancel_check.py", line 29, in <module>
+    assert process.wait(timeout=10)==130
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
