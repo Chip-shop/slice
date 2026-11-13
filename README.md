@@ -59,11 +59,11 @@ Suite).
 
 ## Benchmarks
 
-- Coral NPU specifications: `benchmark/coral-npu/spec/`
-- PLENA specifications: `benchmark/PLENA_full/spec/`
-- PLENA scaling: `benchmark/plena-scaling/README.md`, results in
+- **The benchmark of the paper** (297 Coral NPU and 174 PLENA properties):
+  [`benchmark/PAPER.md`](benchmark/PAPER.md) lists every file.
+- PLENA scaling experiment: `benchmark/plena-scaling/README.md`, results in
   `benchmark/plena-scaling/RESULTS-gala2.md`
-- Overview of all benchmarks: `benchmark/BENCHMARK.md`
+- Older benchmark sets: `benchmark/BENCHMARK.md`
 
 ## More documentation
 
