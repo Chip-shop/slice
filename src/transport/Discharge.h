@@ -99,7 +99,7 @@
 //
 // AND WHAT EACH PROOF STOOD ON. The same pairing answers the other half of the
 // question: an attempt at an instance is fed every landing there that is
-// usable as an assumption (prove/ProductProof.cpp), so the tier of a decided
+// usable as an assumption (usableAsAssumption), so the tier of a decided
 // verdict is the worst classification among those premises --
 // `conditional-refuted', `conditional-undecided', `conditional-granted', or
 // `unconditional' when every one of them is proved or is a disclosed host
@@ -192,8 +192,7 @@ struct DischargeRecord {
 
 struct DischargeReport {
     // By proofKey(instance, property), one per landing usable as an
-    // assumption -- which is exactly the set prove/ProductProof.cpp feeds an
-    // attempt, so a premise can never be missing a record.
+    // assumption, matching the product inputs to a check.
     std::map<std::string, DischargeRecord> records;
     // By proofKey(instance, property), for every DECIDED assert landing:
     // `unconditional', `conditional-refuted', `conditional-undecided' or

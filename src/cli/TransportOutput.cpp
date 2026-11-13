@@ -16,7 +16,7 @@ namespace generation = veval::profile;
 namespace veval::cli {
 
 transport::ModuleSpecOptions makeProductOptions(
-    const Invocation& invocation, const automaton::MonitorSet& set,
+    const Invocation& invocation, const sva::MonitorSet& set,
     const std::map<std::string, std::string>& environmentFingerprint,
     const std::map<std::string, std::vector<std::string>>& environmentShown,
     const transport::EnvironmentProfile& profile) {
@@ -118,16 +118,8 @@ std::vector<transport::FieldProductOmission> writeTransportProducts(
                 if (!veval::transport::isTier1(transport)) continue;
                 const auto key = veval::transport::proofKey(
                     transport.instance, transport.property);
-                if (invocation.prove) {
-                    const auto found = productOptions.proofs.find(key);
-                    viewVerdicts[key] = found == productOptions.proofs.end()
-                                            ? veval::transport::ProofLine{
-                                                  "unknown", "not attempted: no verdict record"}
-                                            : found->second;
-                } else {
-                    viewVerdicts[key] = {"unattempted",
-                                         "not attempted: --prove was not requested"};
-                }
+                viewVerdicts[key] = veval::transport::ProofLine{
+                    "unattempted", "not attempted: use veval check or consflow_check"};
                 attachSymEvalProvenance(transport, viewVerdicts[key],
                                         symevalRecords);
             }

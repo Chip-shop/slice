@@ -1,5 +1,5 @@
 #include "frontend/ElaboratedDesign.h"
-#include "automaton/Sampling.h"
+#include "sva/Sampling.h"
 #include <ebmc/transition_system.h>
 #include <util/std_expr.h>
 #include <util/arith_tools.h>
@@ -128,7 +128,7 @@ int main(int argc,char **argv) {
             "worker u(.clk(clk),.d(d),.q(q));\n"
             "good: assert property (@(posedge clk) q==d);\n"
             "bad: assert property (@(posedge spare) q==d);\nendmodule\n");
-        veval::automaton::SamplingCheck sampling(clocks.transitionSystem());
+        veval::sva::SamplingCheck sampling(clocks.transitionSystem());
         unsigned checked = 0;
         for (const auto& entry : clocks.transitionSystem().symbol_table.symbols) {
             if (!entry.second.is_property) continue;

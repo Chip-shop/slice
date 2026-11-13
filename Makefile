@@ -1,111 +1,12 @@
-# veval -- the whole flow, one entry point.
-#
-#   make build                 build the tool (into build/)
-#   make run BENCH=PLENA_mcu   run the tool on one benchmark:
-#                                product -> $(EVAL_ROOT)/Result/<BENCH>/products/*_spec.sv
-#                                           (Tier-1) and
-#                                           $(EVAL_ROOT)/Result/<BENCH>/tier2/*_notes.md
-#                                log     -> $(EVAL_ROOT)/log/<BENCH>/transport.json
-#   make run BENCH=X PROVE=1   the same, and decide every Tier-1 entry:
-#                                $(EVAL_ROOT)/log/<BENCH>/verdicts.json, and a filled-in
-#                                `proof:' line in each product. A refuted
-#                                entry also writes the engine's own
-#                                counterexample to $(EVAL_ROOT)/log/<BENCH>/cex/, which
-#                                both the proof line and the record point at
-#                                (the tool's `--trace-signals' caps how much
-#                                of each timeframe it writes; nothing else
-#                                writes a trace)
-#                              PROVE_TIMEOUT=S and PROVE_MEMORY=G override the
-#                                ruled per-attempt budget (60 s, 32 GB), which
-#                                the tool applies on its own when neither is
-#                                given. The engine is not a make variable:
-#                                --prove picks k-induction, and anything else
-#                                is the tool's own --engine.
-#   make table                 tables from every $(EVAL_ROOT)/log/<bench>/, via
-#                                build/consflow_table
-#   make test                  the tool's own regression corpora, all of them:
-#                                ctest (the C++ unit tests) then the six
-#                                known-answer suites driven through the CLI --
-#                                test/tools/config_check.py (the settings
-#                                file: the file wins over the flag, the same
-#                                values through either produce the same
-#                                ledger, and a malformed line stops the run),
-#                                test/tools/partial_reach_check.py (PART
-#                                ARRIVED: the four classifications and the
-#                                arrived/dropped lists they are a function
-#                                of, the fixed reason vocabulary, and the
-#                                soundness half -- reporting part-arrival
-#                                did not widen what may be assumed),
-#                                test/tools/reach_check.py (the per-entry
-#                                reach report: its identity on every entry
-#                                of eight corpora, that its four buckets are
-#                                the same partition transport.json states,
-#                                and that scripts/reach_table.py's table is
-#                                a function of the file),
-#                                test/tools/graph_explain_check.py (the
-#                                design graph: that it is a graph, that
-#                                |records| + untouched equals the ledger's
-#                                record count, and A3 -- `veval explain''s
-#                                chain is recoverable from records[].route,
-#                                hop for hop and in its order),
-#                                test/tools/decoder_reach_check.py (a
-#                                constraint that only reaches the child
-#                                THROUGH DECODE: blocked with binding-only
-#                                transport, landed via symeval, and stated in
-#                                the product over the decoded signal),
-#                                test/tools/bottom_reach_check.py (the stop
-#                                reasons: DISABLE-IFF-INCOMPATIBLE and
-#                                NO-SAME-CYCLE-WITNESS at the record level
-#                                and the signal level, read back out of
-#                                reach.json, graph.json and the notes),
-#                                scripts/reason_check.py (attribution codes),
-#                                test/tools/product_check.py (the product's
-#                                vocabulary, its split, --prove, and every
-#                                generated .sv parsed by the vendored ebmc),
-#                                test/tools/concat_m1_check.py (whole-
-#                                member concatenation),
-#                                test/tools/liveness_check.py (the liveness
-#                                fail-closed refusal),
-#                                test/tools/obligation_check.py (which
-#                                landings are obligations: the `assume-only'
-#                                status, and the whole-design landings the
-#                                escalation is offered),
-#                                test/tools/relabel_check.py (the
-#                                relabelled-guarantee hazard: pairing by the
-#                                property's sentence, and the tier a premise
-#                                granted at its own driver costs),
-#                                test/tools/abort_check.py (`disable iff'
-#                                aborts an attempt at EVERY cycle of its
-#                                window, on the assert side and the assume
-#                                side alike, and W=0 shapes do not move),
-#                                test/tools/premise_validation_check.py (the
-#                                --validate-premises pass: every planted
-#                                premise's formal obligation -- a healthy
-#                                assume chain proves, a derived clamp/tie-off
-#                                proves in the model it was read from, a host
-#                                promise is disclosed trust, liveness is
-#                                unconstructible; the hand-broken transport
-#                                that must REFUTE is the premise_validation
-#                                ctest, built at the validation layer's input
-#                                format because the transport machinery
-#                                refuses to create it) and
-#                                test/tools/sby_check.py (the sby escalation
-#                                engine), native_result_check.py (the retained
-#                                by-verdict oracle over frozen read-only
-#                                ledgers), symeval_check.py (the public
-#                                ConsFlow demo plus fused unit corpus), and
-#                                symeval_tier_check.py (antecedent premise
-#                                tiers through checked symeval routes). Unit
-#                                corpora only -- no benchmark is transported
-#                                here.
-#
-#                              sby_check.py needs the OSS CAD Suite (sby,
-#                                yosys, boolector) in ~/.local/oss-cad-suite/
-#                                bin or on PATH, and REFUSES to run without
-#                                it rather than reporting success for a flow
-#                                nobody ran -- the same discipline
-#                                product_check.py applies to the vendored
-#                                ebmc. $OSS_CAD_BIN moves it.
+# veval: build, lower, and check.
+# make build                      builds the frontend, tool and SBY plugins.
+# make run BENCH=X                generates products; no solver is started.
+# make check TASK=design.sby      runs the current SBY workflow.
+# make test                       CTest plus CLI generation regressions.
+# Tests use small known-answer corpora, not the paper benchmark campaign.
+# Runtime tests exercise proof, counterexample, limits, replay and cleanup.
+# Shared SVA tests cover abort, liveness and local-variable monitor semantics.
+# The old embedded-EBMC suites were retired with their removed entry points.
 #
 # A benchmark is a folder under benchmark/ with rtl/ (patches + netlist.sh),
 # netlist/ (the tool's input, regenerated by rtl/netlist.sh) and spec/ (the
@@ -121,37 +22,14 @@ OUT_DIR ?= $(EVAL_ROOT)/Result/$(BENCH)
 LOG_DIR ?= $(EVAL_ROOT)/log/$(BENCH)
 VEVAL := build/veval
 
-# make run BENCH=X PROVE=1 -- decide each Tier-1 entry in the product against
-# the child alone, in the same run, and write the verdict into its `proof:'
-# line and into $(EVAL_ROOT)/log/<BENCH>/verdicts.json. Off by default: proving is minutes
-# per module where transporting is seconds. The verdicts are merged back on
-# the next plain `make run', so the product stays rebuildable in one command.
-#
-# The two valves are RULED at 60 seconds and 32 GB per attempt (the memory
-# valve was 8 GB until the refinement round, where it was firing on attempts a
-# workstation could have finished) and the tool applies both by itself, so
-# neither variable is needed for a ruled run. They exist because a valve that
-# cannot be moved from the entry point gets moved by editing the entry point,
-# and then a run's budget is whatever the file said that day. Set them and the
-# run says what it used.
-#
-# The BMC scout -- one bounded attempt after every unknown, ruled at bound 20
-# and 30 seconds -- is likewise the tool's own default, and is turned off with
-# the tool's `--scout-bound 0' rather than from here.
-PROVE ?=
+# Budgets below belong to the explicit `e2e` experiment workflow.
 PROVE_TIMEOUT ?=
 PROVE_MEMORY ?=
-ifneq ($(PROVE),)
-PROVE_FLAGS := --prove
-ifneq ($(PROVE_TIMEOUT),)
-PROVE_FLAGS += --prove-timeout $(PROVE_TIMEOUT)
-endif
-ifneq ($(PROVE_MEMORY),)
-PROVE_FLAGS += --prove-memory $(PROVE_MEMORY)
-endif
+ifneq ($(strip $(PROVE)),)
+$(error PROVE was removed with the embedded EBMC solver; use make check TASK=design.sby)
 endif
 
-.PHONY: build run table by-verdict symeval-test symeval-tier-test native-result-check test
+.PHONY: build run table by-verdict symeval-test native-result-check test
 
 BUILD_JOBS ?= 8
 BUILD_DIR ?= build
@@ -190,7 +68,7 @@ $(NETLIST):
 run: build $(NETLIST) $(PRELUDE)
 	$(VEVAL) transport $(PRELUDE) $(SPEC) $(NETLIST) --top $(TOP) \
 	    --verilog $(INCLUDES) \
-	    --out "$(OUT_DIR)" --result-layout --log "$(LOG_DIR)" $(PROVE_FLAGS)
+	    --out "$(OUT_DIR)" --result-layout --log "$(LOG_DIR)"
 else
 run:
 	@echo "usage: make run BENCH=<benchmark>   (a folder under benchmark/)" >&2
@@ -281,18 +159,10 @@ endif
 symeval-test: build
 	python3 test/tools/symeval_check.py
 
-symeval-tier-test: build
-	python3 test/tools/symeval_tier_check.py
-
 native-result-check: build
 	python3 test/tools/native_result_check.py
 
-# Every known-answer suite in the repository, in the order that fails fastest.
-# `test' ran reason_check.py alone until 2026-08-02, which meant the other
-# three were reachable only by someone who knew their paths -- and a suite
-# nobody runs from the documented entry point is a suite that is not run.
-# ctest first: it needs no corpus and takes seconds. Each line stops the
-# target on failure, which is what a regression should do.
+# Run unit and CLI regressions; a missing external dependency is an error.
 # The OSS CAD Suite tools (yosys, sby, z3, yosys-smtbmc) that the SBY-side
 # checks and the fast_refute CTest group call by name.
 OSS_CAD_BIN ?= $(HOME)/.local/oss-cad-suite/bin
@@ -310,16 +180,8 @@ test: build
 	python3 scripts/reason_check.py
 	python3 test/tools/product_check.py
 	python3 test/tools/concat_m1_check.py
-	python3 test/tools/liveness_check.py
-	python3 test/tools/obligation_check.py
-	python3 test/tools/relabel_check.py
-	python3 test/tools/abort_check.py
-	python3 test/tools/premise_validation_check.py
-	python3 test/tools/sby_check.py
 	python3 test/tools/symeval_check.py
-	python3 test/tools/symeval_tier_check.py
 	python3 test/tools/symeval_parity_check.py
-	python3 test/tools/verdict_cost_check.py
 
 # Suites that read the frozen benchmark ledgers and products (log/<bench>,
 # Result/<bench>Spec, the retained Tiny baseline). They are benchmark data,

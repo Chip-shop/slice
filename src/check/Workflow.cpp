@@ -182,31 +182,17 @@ int workflow(Process &p, Journal &journal) {
             }
             for(const auto &label:requested)require(known.count(label),"--property "+label+" names no source assertion");
         }
+        require(!config["inprocess_prove"].is_true(),
+                "the built-in EBMC solver has been removed; choose a new --out for an SBY check");
         if (!journal.done("transport")) {
             retainIncomplete(p.out / "transport", p.out);
-            if (!config["inprocess_prove"].is_true()) {
-                const auto key=loweringKey(input,inventory,effective);
-                const auto bundle=truth(config["lowering"])?fs::path(text(config["lowering"])):
-                    p.out.parent_path()/".veval-lowering"/key;
-                ensureLowering(p,input,inventory,effective,binary,bundle);
-                restoreLowering(bundle,p.out/"transport",inventory);
-                put(journal.value,"lowering_bundle",str(bundle.string()));
-                put(journal.value,"lowering_key",str(key));
-            } else {
-            std::vector<std::string> command{binary.string(), "transport"};
-            auto sources = strings(inventory["sources"]); command.insert(command.end(), sources.begin(), sources.end());
-            // A selection narrows the assertions only: every source
-            // assumption, including the reset contract, stays in force.
-            for (const auto &label : strings(config["properties"])) command.insert(command.end(), {"--assertion", label});
-            command.insert(command.end(), {"--top", input.top, "--out", products.string(), "--log", log.string(),
-                "--placement", text(effective["placement"])});
-            // Clock-event checking needs clock-event products (sampling port
-            // from the source clock, platform ties in the connections).
-            if (input.multiclock) command.push_back("--multiclock");
-            if (config["inprocess_prove"].is_true()) command.insert(command.end(),
-                {"--prove", "--prove-timeout", "0", "--prove-memory", "0", "--scout-timeout", "0"});
-            completed(p.run("transport", command));
-            }
+            const auto key=loweringKey(input,inventory,effective);
+            const auto bundle=truth(config["lowering"])?fs::path(text(config["lowering"])):
+                p.out.parent_path()/".veval-lowering"/key;
+            ensureLowering(p,input,inventory,effective,binary,bundle);
+            restoreLowering(bundle,p.out/"transport",inventory);
+            put(journal.value,"lowering_bundle",str(bundle.string()));
+            put(journal.value,"lowering_key",str(key));
             // The Job preparation step adds advisory environment metadata to
             // these two records. Seal products now, metadata when Jobs finish.
             auto immutable = filesUnder(p.out / "transport");

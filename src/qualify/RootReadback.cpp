@@ -3,9 +3,9 @@
 #include "Database.h"
 #include "Product.h"
 #include "SourcePaths.h"
-#include "automaton/BuechiMonitor.h"
-#include "automaton/LocalMonitor.h"
-#include "automaton/Sampling.h"
+#include "sva/BuechiMonitor.h"
+#include "sva/LocalMonitor.h"
+#include "sva/Sampling.h"
 #include "frontend/ElaboratedDesign.h"
 #include "frontend/TypedPrint.h"
 #include "transport/ConnectionMap.h"
@@ -97,11 +97,11 @@ static exprt constantSlice(exprt e) {
     return extractbits_exprt{shift.operands()[0], from_integer(*amount + *offset, integer_typet{}), e.type()};
 }
 static exprt normalized(const exprt &original, const namespacet &ns) {
-    need(automaton::xzConstruct(original).empty(), "X/Z-sensitive source or product");
-    exprt e = automaton::canonicalLocalVariables(original);
+    need(sva::xzConstruct(original).empty(), "X/Z-sensitive source or product");
+    exprt e = sva::canonicalLocalVariables(original);
     need(e.id() != ID_sva_assume, "target/source is not an assertion");
-    auto locals = automaton::localDeclarations(e);
-    e = automaton::withoutLocalDeclarations(std::move(e));
+    auto locals = sva::localDeclarations(e);
+    e = sva::withoutLocalDeclarations(std::move(e));
     exprt guard = nil_exprt{};
     if (abortIn(e)) {
         // Preserve the supported head abort as an operator, not a Boolean disjunct.
@@ -312,7 +312,7 @@ class WrapperSampling {
     const transition_systemt &system;
     std::string top;
     find_symbols_sett used;
-    automaton::SamplingCheck sampling;
+    sva::SamplingCheck sampling;
   public:
     WrapperSampling(const transition_systemt &s, std::string t)
         : system(s), top(std::move(t)), sampling(s) {

@@ -24,7 +24,7 @@
 #include <ebmc/transition_system.h>
 #include <trans-word-level/next_symbol.h>
 
-#include "../automaton/BuechiMonitor.h"
+#include "../sva/BuechiMonitor.h"
 #include "../frontend/ElaboratedDesign.h"
 #include "ConnectionMap.h"
 #include "GraphExport.h"
@@ -73,7 +73,7 @@ std::vector<Transport> transportsOf(const std::string& name,
     options.verbosity = 0;
 
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+    auto monitors = veval::sva::monitors(design.transitionSystem(),
                                                design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
@@ -246,7 +246,7 @@ void testAtomsAreRenamedAndNothingElseIs() {
     options.top = "parent";
     options.verbosity = 0;
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+    auto monitors = veval::sva::monitors(design.transitionSystem(),
                                                design.messageHandler());
     for (const auto& original : monitors.monitors) {
         if (original.property != full->property) continue;
@@ -485,7 +485,7 @@ void testRebasePrintsTheRightBits() {
     options.verbosity = 0;
 
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+    auto monitors = veval::sva::monitors(design.transitionSystem(),
                                                design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
@@ -563,7 +563,7 @@ void testDesignStatedContractsInProduct() {
     options.verbosity = 0;
 
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+    auto monitors = veval::sva::monitors(design.transitionSystem(),
                                                design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
@@ -647,7 +647,7 @@ void testCertificateIsBounded() {
     options.verbosity = 0;
 
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+    auto monitors = veval::sva::monitors(design.transitionSystem(),
                                                design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
@@ -810,7 +810,7 @@ void testWholeMemberConcatCarries() {
     options.verbosity = 0;
 
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+    auto monitors = veval::sva::monitors(design.transitionSystem(),
                                                design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
@@ -935,7 +935,7 @@ void testWholeMemberConcatPrints() {
     options.verbosity = 0;
 
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(),
+    auto monitors = veval::sva::monitors(design.transitionSystem(),
                                                design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
@@ -1010,7 +1010,7 @@ void testFixedConcatLayouts() {
     options.top = "concat_refused_unit";
     options.verbosity = 0;
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto monitors = veval::sva::monitors(design.transitionSystem(), design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
     auto transports = veval::transport::transportAll(monitors, edges, aliases);
@@ -1050,7 +1050,7 @@ void testFixedLayoutCoverage() {
     options.top = "fixed_layout_probes";
     options.verbosity = 0;
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto monitors = veval::sva::monitors(design.transitionSystem(), design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
     auto rows = veval::transport::transportAll(monitors, edges, aliases);
@@ -1063,7 +1063,7 @@ void testFixedLayoutCoverage() {
     options.files = {corpusPath("fixed_layout_missing.sv")};
     options.top = "fixed_layout_missing";
     auto missing = ElaboratedDesign::elaborate(options);
-    auto m = veval::automaton::monitors(missing.transitionSystem(), missing.messageHandler());
+    auto m = veval::sva::monitors(missing.transitionSystem(), missing.messageHandler());
     auto e = veval::transport::connectionMap(missing.transitionSystem());
     auto a = veval::transport::signalAliases(missing.transitionSystem());
     auto mr = veval::transport::transportAll(m,e,a);
@@ -1081,7 +1081,7 @@ void testFixedLayoutCastBoundaries() {
     options.top = "signed_layout_unit";
     options.verbosity = 0;
     auto design = ElaboratedDesign::elaborate(options);
-    auto m = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto m = veval::sva::monitors(design.transitionSystem(), design.messageHandler());
     auto e = veval::transport::connectionMap(design.transitionSystem());
     auto a = veval::transport::signalAliases(design.transitionSystem());
     auto rows = veval::transport::transportAll(m,e,a);
@@ -1093,7 +1093,7 @@ void testFixedLayoutCastBoundaries() {
           "typed source signing cast stays exact and reaches the explicit typed product printer");
     options.files = {corpusPath("cast_layout_unit.sv")}; options.top = "cast_layout_unit";
     auto rejected = ElaboratedDesign::elaborate(options);
-    m = veval::automaton::monitors(rejected.transitionSystem(), rejected.messageHandler());
+    m = veval::sva::monitors(rejected.transitionSystem(), rejected.messageHandler());
     e = veval::transport::connectionMap(rejected.transitionSystem());
     a = veval::transport::signalAliases(rejected.transitionSystem());
     rows = veval::transport::transportAll(m,e,a);
@@ -1144,7 +1144,7 @@ void testPreparedEdgesKeepMonitorAndCallContext() {
         return equal;
     };
     auto design = elaborate("prepared_alias_go", source);
-    auto m = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto m = veval::sva::monitors(design.transitionSystem(), design.messageHandler());
     auto e = veval::transport::connectionMap(design.transitionSystem());
     auto a = veval::transport::signalAliases(design.transitionSystem());
     auto rows = veval::transport::transportAll(m, e, a);
@@ -1160,7 +1160,7 @@ void testPreparedEdgesKeepMonitorAndCallContext() {
     changed.replace(changed.find("assign routed = go;"),
                     std::string("assign routed = go;").size(), "assign routed = rst_n;");
     auto other = elaborate("prepared_alias_reset", changed);
-    auto m2 = veval::automaton::monitors(other.transitionSystem(), other.messageHandler());
+    auto m2 = veval::sva::monitors(other.transitionSystem(), other.messageHandler());
     auto e2 = veval::transport::connectionMap(other.transitionSystem());
     auto a2 = veval::transport::signalAliases(other.transitionSystem());
     auto rows2 = veval::transport::transportAll(m2,e2,a2);
@@ -1186,7 +1186,7 @@ void testSharedEdgesAndPerPropertyDedup() {
     options.top = "discharge_unit";
     options.verbosity = 0;
     auto design = ElaboratedDesign::elaborate(options);
-    const auto monitors = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    const auto monitors = veval::sva::monitors(design.transitionSystem(), design.messageHandler());
     const auto edges = veval::transport::connectionMap(design.transitionSystem());
     const auto aliases = veval::transport::signalAliases(design.transitionSystem());
     const auto attribution = veval::transport::attributionInputs(design.transitionSystem(), edges, aliases);
@@ -1241,7 +1241,7 @@ void testSharedEdgesAndPerPropertyDedup() {
 
     bool independent = true;
     for (const auto& monitor : monitors.monitors) {
-        veval::automaton::MonitorSet one;
+        veval::sva::MonitorSet one;
         one.monitors.push_back(monitor);
         const auto separate = veval::transport::transportAll(one, edges, aliases, attribution, blackboxes);
         std::vector<Transport> together;
@@ -1257,12 +1257,12 @@ void testSharedEdgesAndPerPropertyDedup() {
     // Even callers supplying repeated property names retain the original
     // source order for equal final sort keys. Distinguish the two sources
     // by assertion/assumption kind, and compare with independent calls.
-    veval::automaton::MonitorSet repeated;
+    veval::sva::MonitorSet repeated;
     repeated.monitors = {monitors.monitors.front(), monitors.monitors.front()};
     repeated.monitors.back().isAssumption = !repeated.monitors.front().isAssumption;
     std::vector<Transport> expectedTies;
     for (const auto& monitor : repeated.monitors) {
-        veval::automaton::MonitorSet one;
+        veval::sva::MonitorSet one;
         one.monitors.push_back(monitor);
         auto part = veval::transport::transportAll(one, edges, aliases, attribution, blackboxes);
         expectedTies.insert(expectedTies.end(), part.begin(), part.end());
@@ -1553,10 +1553,10 @@ endmodule
     options.top = "top";
     options.verbosity = 0;
     auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto monitors = veval::sva::monitors(design.transitionSystem(), design.messageHandler());
     auto edges = veval::transport::connectionMap(design.transitionSystem());
     auto aliases = veval::transport::signalAliases(design.transitionSystem());
-    auto monitorOf = [&](const std::string& suffix) -> const veval::automaton::Monitor* {
+    auto monitorOf = [&](const std::string& suffix) -> const veval::sva::Monitor* {
         for (const auto& monitor : monitors.monitors)
             if (monitor.property.size() >= suffix.size() &&
                 monitor.property.compare(monitor.property.size() - suffix.size(), suffix.size(), suffix) == 0)
@@ -1726,7 +1726,7 @@ void testSequentialIntersectionWitness() {
     const symbol_exprt b{"top.seq_b", bool_typet{}};
     const auto tie = std::min(a.get_identifier(), b.get_identifier());
     auto one = [&](bool manyPorts, bool tied, bool computed) {
-        veval::automaton::Monitor monitor;
+        veval::sva::Monitor monitor;
         monitor.property = "top.p_seq_intersection";
         monitor.init = true_exprt{};
         monitor.trans = true_exprt{};

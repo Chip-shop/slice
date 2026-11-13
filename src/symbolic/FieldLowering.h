@@ -9,7 +9,7 @@ namespace veval {
 namespace symbolic {
 // Indexed original combinational relations; never consumes trans().
 std::vector<Record> lowerFields(
-    const transition_systemt&, const automaton::MonitorSet&,
+    const transition_systemt&, const sva::MonitorSet&,
     std::vector<transport::Transport>&,
     const std::vector<transport::InstanceEdge>&, const Options&);
 void writeFieldProductManifest(const std::vector<Record>&,
@@ -19,7 +19,7 @@ void writeFieldProductManifest(const std::vector<Record>&,
 // Diagnostic semantic query: re-elaborated original R and actual printed APs.
 // The caller supplies relation indices, never candidate layout equations.
 std::string checkPrintedField(const transition_systemt&,
-    const automaton::Monitor&, const transport::InstanceEdge&,
+    const sva::Monitor&, const transport::InstanceEdge&,
     const std::vector<std::size_t>& relationIndices,
     const std::string& printedBody, const Options&, bool activeContext = false);
 }

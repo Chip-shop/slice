@@ -3,7 +3,7 @@
 #ifndef VEVAL_PROVE_RESULTWRITER_H
 #define VEVAL_PROVE_RESULTWRITER_H
 
-#include "ProductProof.h"
+#include "VerdictRecord.h"
 
 #include <map>
 #include <string>

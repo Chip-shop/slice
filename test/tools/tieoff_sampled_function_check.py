@@ -45,12 +45,9 @@ def main():
         count+=1
         return row
 
-    def prepare(folder, prove=False):
+    def prepare(folder):
         command=[build/'veval','transport',folder/'spec.sv',folder/'rtl.sv',
                  '--top','sample','--out',folder/'products','--log',folder/'log']
-        if prove:
-            command+=['--prove','--prove-timeout','10']
-            if sys.platform == 'darwin': command+=['--prove-memory','0']
         run(command,folder,'transport')
         run([build/'consflow_jobs','--out',folder/'products','--log',folder/'log',
              '--jobs',folder/'jobs','--design',folder/'rtl.sv','--timeout','30',*JOB_MEMORY],folder,'jobs')
@@ -101,11 +98,11 @@ leaf u_leaf(.clk(clk),.imm_value({10'b0,imm}),.result(result)); endmodule
 mid u_dut(.*);
 p: assert property (@(posedge clk) result=={10'b0,imm}); endmodule
 ''')
-        prepare(folder, prove=True)
+        prepare(folder)
         product=folder/'products/leaf_spec.sv'; text=product.read_text()
         assert "imm_value[31:22] == 10'b0000000000" in text, text
         assert text.count('sigma_tie_0:')==1 and 'sigma_tie_1:' not in text
-        assert ('proof: refuted' if bad else 'proof: proved') in text, text
+        assert not (folder/'log/verdicts.json').exists(), 'generation must not run a solver'
         count+=2
         row=solve(folder,'p','refuted' if bad else 'proved')
         # Check the same source equality used by the native qualifier, with

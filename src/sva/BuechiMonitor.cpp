@@ -31,7 +31,7 @@
 #include <sstream>
 
 namespace veval {
-namespace automaton {
+namespace sva {
 
 namespace {
 
@@ -635,19 +635,16 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             //
             // Sound on both kinds of entry, for the same reason: the reset
             // removes runs, an assertion is `error is unreachable' and an
-            // assumption is spliced as `invar: !error'
-            // (prove/MonitorProof.cpp), so fewer runs weaken both alike --
+            // assumption constrains its monitor's error to false, so fewer
+            // runs weaken both alike --
             // which is the direction splitAbort's comment says the correction
             // has to go.
             //
             // LIVENESS. The equivalence above is stated for finite windows,
-            // i.e. for a safety body. All three paths that can produce a
-            // verdict refuse a monitor whose negation is not co-safety BEFORE
-            // any engine is asked -- prove::prove (MonitorProof.cpp),
-            // prove::proveProducts (ProductProof.cpp) and the sby escalation
-            // (SbyEngine.cpp rule 4), all reading isSafetyOnly(), all
-            // answering `unsupported' (c5a35dd) -- so no verdict is ever
-            // derived from the liveness case. Nor does the split move the
+            // i.e. for a safety body. The SBY monitor compiler accepts only
+            // its supported safety shapes; it does not treat a pending
+            // liveness obligation as a finite safety proof. The split keeps
+            // the acceptance
             // classification: `C or BODY' and `BODY' have the same acceptance
             // class, since a state predicate disjoined onto a formula cannot
             // add or remove an eventuality. The abort
@@ -974,5 +971,5 @@ void writeJson(const MonitorSet& set, std::ostream& out) {
     out << " ]\n}\n";
 }
 
-}  // namespace automaton
+}  // namespace sva
 }  // namespace veval

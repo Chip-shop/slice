@@ -31,26 +31,17 @@ int main(int argc, char** argv) {
         if (std::strcmp(argv[1], "__check-command") == 0) return veval::check::superviseCommand(argc, argv);
         auto invocation = parseArgs(argc, argv);
         applyConfig(invocation);
-#ifdef __APPLE__
-        if (((invocation.prove || invocation.validatePremises) && invocation.proveMemoryGb != 0) ||
-            invocation.redeemSharedMemoryGb != 0 ||
-            (!invocation.escalate.empty() && invocation.escalateMemoryGb != 0) ||
-            (invocation.command == "evaluate" && invocation.memoryLimitGb != 0))
-            throw std::runtime_error("memory-limited proofs are not yet supported on macOS; explicitly use --prove-memory 0, --escalate-memory 0 or --memory 0");
-#endif
         validateInvocation(invocation);
         applyRuntimePolicy(invocation);
 
         if (invocation.command == "freex") return runFreeX(invocation);
         if (invocation.command == "sigma") return runSigma(invocation);
         if (invocation.command == "contracts") return runContracts(invocation);
-        if (invocation.command == "automaton") return runAutomaton(invocation);
+        if (invocation.command == "inspect-sva") return runInspectSva(invocation);
         if (invocation.command == "symeval") return runSymEval(invocation);
         if (invocation.command == "explain") return runExplain(invocation);
         if (invocation.command == "transport") return runTransport(invocation);
         if (invocation.command == "reach") return runReach(invocation);
-        if (invocation.command == "prove") return runProve(invocation);
-        if (invocation.command == "evaluate") return runEvaluate(invocation);
 
         std::cerr << "veval: unknown command '" << invocation.command << "'\n";
         usage();

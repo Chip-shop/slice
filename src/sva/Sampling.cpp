@@ -15,7 +15,7 @@
 #include <set>
 
 namespace veval {
-namespace automaton {
+namespace sva {
 
 namespace {
 
@@ -276,5 +276,5 @@ std::string SamplingCheck::clock(const irep_idt& propertyId, const exprt& origin
     return net;
 }
 
-}  // namespace automaton
+}  // namespace sva
 }  // namespace veval

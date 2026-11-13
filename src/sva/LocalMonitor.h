@@ -1,7 +1,7 @@
 #pragma once
 #include "BuechiMonitor.h"
 
-namespace veval::automaton {
+namespace veval::sva {
 bool hasLocalVariables(const exprt &);
 // Alpha-normalize rule-local names; design identifiers are untouched.
 exprt canonicalLocalVariables(exprt, bool keepDisplayNames = false);
@@ -19,4 +19,4 @@ struct LocalEncoding {
 // Unsupported shapes and local-variable assumptions throw with a reason.
 LocalEncoding localViolationMonitor(const exprt &, const std::string &property);
 bool localAbortWindowExact(const exprt &);
-} // namespace veval::automaton
+} // namespace veval::sva

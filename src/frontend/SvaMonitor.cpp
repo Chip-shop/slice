@@ -2,8 +2,8 @@
 // Python only supplies the standalone declarations and invokes this executable.
 #include "ElaboratedDesign.h"
 #include "TypedPrint.h"
-#include "automaton/BuechiMonitor.h"
-#include "automaton/LocalMonitor.h"
+#include "sva/BuechiMonitor.h"
+#include "sva/LocalMonitor.h"
 #include <ebmc/ebmc_error.h>
 #include <ebmc/ebmc_properties.h>
 #include <ebmc/transition_system.h>
@@ -161,10 +161,10 @@ std::string condition(const irept& label, const std::map<hoat::intt, std::string
 }
 
 void compile(const exprt& original, Compiler& compiler, const std::filesystem::path& out) {
-    if (veval::automaton::hasLocalVariables(original)) {
-        if (!veval::automaton::xzConstruct(original).empty())
+    if (veval::sva::hasLocalVariables(original)) {
+        if (!veval::sva::xzConstruct(original).empty())
             throw std::runtime_error("four-state-sensitive SVA with local variables");
-        auto encoding = veval::automaton::localViolationMonitor(original,"selected");
+        auto encoding = veval::sva::localViolationMonitor(original,"selected");
         const auto data = compiler.name("data"), choice = compiler.name("choice"),
             state = compiler.name("state"), next = compiler.name("next"), ok = compiler.name("ok");
         compiler.internal.emplace(encoding.monitor.stateSymbol.identifier(),state);
@@ -196,11 +196,11 @@ void compile(const exprt& original, Compiler& compiler, const std::filesystem::p
     }
     if (contains(body, ID_sva_disable_iff) || has_temporal_operator(abort))
         throw std::runtime_error("only a single outer state-predicate disable iff is supported");
-    if (!abort.is_false() && !veval::automaton::abortWindowExact(body))
+    if (!abort.is_false() && !veval::sva::abortWindowExact(body))
         throw std::runtime_error("disable iff over a body whose failure can be reported before the "
                                  "attempt's window ends is unsupported (abort window too short)");
-    auto xz = veval::automaton::xzConstruct(body);
-    if (xz.empty()) xz = veval::automaton::xzConstruct(abort);
+    auto xz = veval::sva::xzConstruct(body);
+    if (xz.empty()) xz = veval::sva::xzConstruct(abort);
     if (!xz.empty()) throw std::runtime_error("four-state-sensitive SVA unsupported: " + xz);
     for (const auto& id : {ID_sva_accept_on, ID_sva_reject_on, ID_sva_sync_accept_on, ID_sva_sync_reject_on})
         if (contains(body, id))

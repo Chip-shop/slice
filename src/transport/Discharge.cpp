@@ -65,7 +65,7 @@ void recountTiers(DischargeReport& report) {
 
 // Does this landing carry an obligation an engine can be asked about?
 //
-// Exactly prove/ProductProof.cpp's own filter, and it has to stay exactly it:
+// Match the product obligation filter:
 // a site listed here that the prover never visits would be a debt nobody owes,
 // and a landing the prover decides that is missing here would be a discharge
 // nobody is told about.
@@ -298,7 +298,7 @@ DischargeReport dischargeReport(
     // PASS 3 -- what each decided verdict stood on.
     //
     // The premises of an attempt at an instance are every landing THERE that
-    // is usable as an assumption (prove/ProductProof.cpp), which is every
+    // is usable as an assumption (usableAsAssumption), which is every
     // record built above with that instance. The tier is the worst of their
     // classifications, and a host promise is not a defect: it is trust the
     // record discloses, so it never degrades a tier.

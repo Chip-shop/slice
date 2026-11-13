@@ -23,9 +23,9 @@ int main(int argc, const char** argv) {
         input.files = args.args; input.top = args.get_value("top");
         auto design = veval::frontend::ElaboratedDesign::elaborate(input);
         const auto& system = design.transitionSystem();
-        auto set = veval::automaton::monitors(system, design.messageHandler());
+        auto set = veval::sva::monitors(system, design.messageHandler());
         auto edges = veval::transport::connectionMap(system);
-        const veval::automaton::Monitor* source = nullptr;
+        const veval::sva::Monitor* source = nullptr;
         const veval::transport::InstanceEdge* edge = nullptr;
         for (const auto& monitor : set.monitors)
             if (monitor.property == args.get_value("entry")) source = &monitor;

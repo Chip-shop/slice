@@ -1,5 +1,5 @@
-#include "automaton/BuechiMonitor.h"
-#include "automaton/LocalMonitor.h"
+#include "sva/BuechiMonitor.h"
+#include "sva/LocalMonitor.h"
 #include "frontend/ElaboratedDesign.h"
 #include <ebmc/transition_system.h>
 #include <trans-word-level/next_symbol.h>
@@ -14,7 +14,7 @@
 #include <random>
 #include <stdexcept>
 
-using veval::automaton::Monitor;
+using veval::sva::Monitor;
 using Sample=std::map<std::string,unsigned>;
 using Trace=std::vector<Sample>;
 static unsigned checks=0;
@@ -82,7 +82,7 @@ int main(int argc,char** argv) {
   sv<<"endmodule\n";sv.close();
   veval::frontend::ElaborateOptions opts;opts.files={file.string()};opts.top="repeats";opts.verbosity=0;
   auto design=veval::frontend::ElaboratedDesign::elaborate(opts);
-  auto set=veval::automaton::monitors(design.transitionSystem(),design.messageHandler());
+  auto set=veval::sva::monitors(design.transitionSystem(),design.messageHandler());
   std::map<std::string,Monitor> monitors;
   for(auto& m:set.monitors)monitors.emplace(m.property.substr(8),m);
   for(auto& r:set.unsupported)std::cout<<r.property<<": "<<r.reason<<'\n';

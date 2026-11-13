@@ -228,18 +228,10 @@ void writeUnifiedResultMetadata(
                  << "\", \"netlist\": \"" << jsonEscape(netlist)
                  << "\", \"netlist_sha256\": \"" << sha256(netlist)
                  << "\"},\n"
-                 << "  \"budgets\": {\"prove_timeout_s\": "
-                 << invocation.proveTimeoutSeconds << ", \"prove_memory_gb\": "
-                 << invocation.proveMemoryGb << ", \"scout_bound\": "
-                 << invocation.scoutBound << ", \"symeval_cone_cap\": "
+                 << "  \"budgets\": {\"symeval_cone_cap\": "
                  << invocation.symEvalConeCap << ", \"symeval_timeout_s\": "
                  << invocation.symEvalTimeoutSeconds << "},\n"
-                 << "  \"flags\": {\"prove\": "
-                 << (invocation.prove ? "true" : "false")
-                 << ", \"escalate\": \"" << jsonEscape(invocation.escalate)
-                 << "\", \"validate_premises\": "
-                 << (invocation.validatePremises ? "true" : "false")
-                 << ", \"symeval\": " << (invocation.symEval ? "true" : "false")
+                 << "  \"flags\": {\"symeval\": " << (invocation.symEval ? "true" : "false")
                  << "},\n"
                  << "  \"counts\": {";
         bool first = true;

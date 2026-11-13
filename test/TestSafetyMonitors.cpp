@@ -1,9 +1,8 @@
 // Safety-monitor semantics on unchanged sourced property corpora. Inputs are
 // constrained to explicit traces; no RTL or property statement is invented.
-#include "automaton/BuechiMonitor.h"
-#include "automaton/SafetyMonitor.h"
+#include "sva/BuechiMonitor.h"
+#include "sva/SafetyMonitor.h"
 #include "frontend/ElaboratedDesign.h"
-#include "prove/MonitorProof.h"
 #include <ebmc/transition_system.h>
 #include <temporal-logic/ltl_to_buechi.h>
 #include <trans-word-level/next_symbol.h>
@@ -22,9 +21,8 @@
 #include <cstdlib>
 
 namespace fs = std::filesystem;
-using veval::automaton::Monitor;
+using veval::sva::Monitor;
 using veval::frontend::ElaboratedDesign;
-using veval::prove::Verdict;
 namespace {
 unsigned checks = 0;
 void check(bool condition, const std::string& message) {
@@ -44,7 +42,7 @@ ElaboratedDesign design(const fs::path& path, const std::string& top) {
     return ElaboratedDesign::elaborate(options);
 }
 Monitor monitor(ElaboratedDesign& source, const std::string& name) {
-    auto set = veval::automaton::monitors(source.transitionSystem(), source.messageHandler());
+    auto set = veval::sva::monitors(source.transitionSystem(), source.messageHandler());
     for (auto& candidate : set.monitors)
         if (candidate.property == name) return candidate;
     throw std::runtime_error("missing monitor " + name + "; check Spot and the source property");
@@ -107,29 +105,6 @@ void assumptionSemantics(const fs::path& corpus, const fs::path& out) {
     }
     auto source = design(selected, "implication");
     const auto delayed = monitor(source, "implication.ok_impl_2");
-    // Native-engine identity check over free signals, not a hardware proof:
-    // splice independent copies of the same sourced monitor in opposite
-    // roles. A property must imply itself even when its NFA has multiple runs.
-    std::vector<std::string> engines{"", "bdd"};
-    if (std::getenv("VEVAL_DIAG_INDUCTION")) engines.insert(engines.end(), {"k-induction", "ic3", "new-ic3"});
-    for (const std::string& engine : engines) {
-        auto native = design(selected, "implication");
-        veval::prove::ProveOptions options;
-        options.bound = 5;
-        options.engine = engine;
-        options.verbosity = 0;
-        const auto result = veval::prove::prove(native, delayed, options, {delayed});
-        std::cout << "two-cycle identity, " << (engine.empty() ? "bmc" : engine) << ": "
-                  << veval::prove::toString(result.verdict) << '\n';
-        if (engine.empty() || engine == "bdd")
-            check(result.verdict == (engine.empty() ? Verdict::ProvedWithBound : Verdict::Proved),
-                  "native engine must not refute a monitor implied by its independently spliced assumption");
-        else {
-            std::cout << "  diagnostic detail: " << result.detail << '\n';
-            check(result.verdict == Verdict::Proved || result.verdict == Verdict::Inconclusive,
-                  "induction diagnostic may decline but cannot refute monitor identity");
-        }
-    }
     // Exhaust every four-cycle a/b trace, including simultaneous outstanding
     // obligations from a[0] and a[1]. In-flight obligations at the horizon
     // must not forbid a valid prefix.
@@ -188,7 +163,7 @@ void subsetLimit(const fs::path& corpus, const fs::path& out) {
         widen(widen, nfa.init); widen(widen, nfa.trans); widen(widen, nfa.error_signal);
         const auto before = nfa;
         bool refused = false;
-        try { veval::automaton::determinizeSafety(nfa, source.messageHandler()); }
+        try { veval::sva::determinizeSafety(nfa, source.messageHandler()); }
         catch (const std::runtime_error& error) {
             refused = std::string(error.what()).find("4096-state subset encoding limit") != std::string::npos;
             if (!refused) throw;
@@ -210,22 +185,14 @@ void rangedAlways(const fs::path& corpus, const fs::path& helper, const fs::path
         const auto target = monitor(source, "property_ops.p_always_rng");
         const auto atoms = target.atomSymbols();
         check(atoms.size() == 1, "the ranged-always source has exactly the observed input a");
-        const auto& a = atoms.front();
-        const next_symbol_exprt next{a.get_identifier(), a.type()};
-        auto& system = source.transitionSystem();
-        system.trans_expr.init() = and_exprt{system.trans_expr.init(),
-            equal_exprt{a, from_integer(trace == "false" ? 0 : 1, a.type())}};
-        system.trans_expr.trans() = and_exprt{system.trans_expr.trans(),
-            trace == "alternating" ? exprt(notequal_exprt{next, a}) : exprt(equal_exprt{next, a})};
-        veval::prove::ProveOptions options;
-        options.bound = 6;
-        options.verbosity = 0;
-        const auto result = veval::prove::prove(source, target, options);
-        std::cout << "always [1:3], " << trace << ": " << veval::prove::toString(result.verdict) << '\n';
-        // A false sample at tick 1 violates G[1:3]. Alternation still has a
-        // true sample in every three-tick window, so the old F encoding holds.
-        check(result.verdict == (trace == "true" ? Verdict::ProvedWithBound : Verdict::Refuted),
+        std::vector<std::map<std::string, bool>> samples;
+        for (unsigned tick = 0; tick != 7; ++tick)
+            samples.push_back({{"a", trace == "true" || (trace == "alternating" && tick % 2 == 0)}});
+        const bool violation = trace != "true";
+        check(permits(target, samples, violation, source.messageHandler()),
               "ranged always must inspect every sample: " + trace);
+        check(!permits(target, samples, !violation, source.messageHandler()),
+              "ranged always must reject the opposite answer: " + trace);
     }
 
     // The SBY helper consumes one selected assertion. Copy its declaration and
@@ -266,9 +233,9 @@ module point(input clk, input rst, input a, input b);
 endmodule
 )";
     auto source = design(path, "point");
-    const auto set = veval::automaton::monitors(source.transitionSystem(), source.messageHandler());
+    const auto set = veval::sva::monitors(source.transitionSystem(), source.messageHandler());
     check(set.monitors.size() == 3 && set.unsupported.empty(), "three exact delay-two forms admitted");
-    const auto body = veval::automaton::withoutAbort(monitor(source, "point.source"));
+    const auto body = veval::sva::withoutAbort(monitor(source, "point.source"));
     check(body.has_value(), "source monitor has a checked abort-free body");
     for (unsigned bits=0; bits<512; ++bits) {
         std::vector<std::map<std::string,bool>> trace(3);
@@ -323,7 +290,7 @@ module bad(input clk, input rst, input a, input b, input c);
 endmodule
 )";
     auto no=design(negative,"bad");
-    const auto rejected=veval::automaton::monitors(no.transitionSystem(),no.messageHandler());
+    const auto rejected=veval::sva::monitors(no.transitionSystem(),no.messageHandler());
     check(rejected.monitors.empty()&&rejected.unsupported.size()==3,"nonexact shapes remain refused");
 }
 
@@ -339,7 +306,7 @@ void nestedFixedDelayAbort(const fs::path& helper, const fs::path& out) {
             << extra << " b);\nprinted: assert property (@(posedge clk) disable iff(rst) "
             << "(!a) or (always [1:1] ##" << extra << " b));\nendmodule\n";
         auto source = design(path,"point");
-        const auto set = veval::automaton::monitors(source.transitionSystem(),source.messageHandler());
+        const auto set = veval::sva::monitors(source.transitionSystem(),source.messageHandler());
         check(set.monitors.size()==2 && set.unsupported.empty(),"nested fixed delay must compile");
         // Every a/b combination with two completed overlapping attempts, with
         // reset either absent or asserted at one selected sample.
@@ -381,7 +348,7 @@ module point(input clk,rst,a,b,c);
 endmodule
 )";
     auto source=design(negative,"point");
-    const auto set=veval::automaton::monitors(source.transitionSystem(),source.messageHandler());
+    const auto set=veval::sva::monitors(source.transitionSystem(),source.messageHandler());
     check(set.monitors.empty() && set.unsupported.size()==4,"inexact nested abort windows stay refused");
 }
 
@@ -432,7 +399,7 @@ module point(input clk, input rst, input a, input b);
 endmodule
 )";
     auto rejected = design(negative, "point");
-    const auto rejectedSet = veval::automaton::monitors(rejected.transitionSystem(), rejected.messageHandler());
+    const auto rejectedSet = veval::sva::monitors(rejected.transitionSystem(), rejected.messageHandler());
     check(rejectedSet.monitors.empty() && rejectedSet.unsupported.size() == 2,
           "impossible consequents and unhandled normalized windows remain refused");
 }

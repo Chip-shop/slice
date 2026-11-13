@@ -6,8 +6,7 @@
 #include "qualify/Export.h"
 #include "transport/Discharge.h"
 #include "prove/Environment.h"
-#include "prove/PremiseValidation.h"
-#include "prove/Redemption.h"
+#include "prove/VerdictRecord.h"
 #include "TransportOutput.h"
 #include "util/AtomicOutput.h"
 #include <ebmc/transition_system.h>
@@ -100,18 +99,7 @@ int runTransport(const Invocation& invocation) {
     }
     generation::Sink timing(invocation.generationProfile);
     generation::Phase whole("generation");
-    // Checked before a single edge is walked, for the same reason ruling 8's
-    // gate is: a bad escalation invocation should cost an elaboration, not an
-    // evening.
-    auto sby = sbyOptions(invocation);
     const auto profile = environmentProfile(invocation);
-    // The premise-validation record needs a home before anything runs, for
-    // the same reason the sby cells do: evidence a verdict points at has to
-    // be written somewhere a reader can find it.
-    if (invocation.validatePremises && invocation.logDir.empty())
-        throw std::runtime_error(
-            "--validate-premises writes premise_validation.json into the "
-            "run's log directory; give --log DIR");
     if (invocation.symEval && invocation.logDir.empty())
         throw std::runtime_error(
             "--symeval writes symeval.json beside transport.json; give --log DIR");
@@ -122,8 +110,8 @@ int runTransport(const Invocation& invocation) {
         return veval::frontend::ElaboratedDesign::elaborate(invocation.options);
     });
     auto set = generation::timed("frontend.monitors", [&] {
-        return veval::automaton::selectAssertions(veval::automaton::filter(
-            veval::automaton::monitors(design.transitionSystem(), design.messageHandler()),
+        return veval::sva::selectAssertions(veval::sva::filter(
+            veval::sva::monitors(design.transitionSystem(), design.messageHandler()),
             invocation.propertyFilters), invocation.assertionLabels);
     });
     reportRefusals(set);
@@ -271,159 +259,21 @@ int runTransport(const Invocation& invocation) {
     // not a rebuild.
     veval::prove::VerdictMap verdicts;
     std::string verdictsPath;
-    std::string coverPath;
     if (!invocation.logDir.empty()) {
-        verdictsPath =
-            (std::filesystem::path(invocation.logDir) / "verdicts.json")
-                .string();
-        if (invocation.coverAntecedent) {
-            coverPath =
-                (std::filesystem::path(invocation.logDir) / "cover.json")
-                    .string();
-        } else {
-            std::ifstream previous(verdictsPath);
-            if (previous) {
-                verdicts = veval::prove::readVerdicts(previous, verdictsPath);
-                std::cerr << "read " << verdicts.size() << " previous verdict(s) "
-                          << "from " << verdictsPath << "\n";
-                // A stored verdict is keyed by property text and environment,
-                // neither of which covers the design: after an RTL change the
-                // product still printed the old `proof: proved'. Replayed
-                // only when the elaborated design is the same (designDigest).
-                if (!verdicts.empty() && readText(verdictsPath + ".design") != designDigest(design.transitionSystem())) {
-                    std::cerr << "retired " << verdicts.size() << " previous verdict(s): "
-                              << "the design changed, or its digest was not recorded\n";
-                    verdicts.clear();
-                }
+        verdictsPath = (std::filesystem::path(invocation.logDir) / "verdicts.json").string();
+        std::ifstream previous(verdictsPath);
+        if (previous) {
+            verdicts = veval::prove::readVerdicts(previous, verdictsPath);
+            std::cerr << "read " << verdicts.size() << " previous verdict(s) from " << verdictsPath << "\n";
+            if (!verdicts.empty() && readText(verdictsPath + ".design") != designDigest(design.transitionSystem())) {
+                std::cerr << "retired " << verdicts.size() << " previous verdict(s): the design changed, or its digest was not recorded\n";
+                verdicts.clear();
             }
         }
     }
-
-    if (invocation.prove) {
-        veval::prove::ProductProofOptions proveOptions;
-        proveOptions.design = invocation.options;
-        proveOptions.parent = &design.transitionSystem();
-        proveOptions.prove.bound = invocation.bound;
-        // A bounded engine can never write the line --prove exists for, so
-        // the flag chooses the engine when the user has not.
-        proveOptions.prove.engine =
-            invocation.engineChosen ? invocation.engine : "k-induction";
-        proveOptions.prove.verbosity = invocation.options.verbosity;
-        proveOptions.timeoutSeconds = invocation.proveTimeoutSeconds;
-        proveOptions.memoryGb = invocation.proveMemoryGb;
-        proveOptions.scoutBound = invocation.coverAntecedent
-                                      ? 0
-                                      : invocation.scoutBound;
-        proveOptions.scoutTimeoutSeconds = invocation.scoutTimeoutSeconds;
-        proveOptions.verdictsPath = invocation.coverAntecedent
-                                        ? coverPath
-                                        : verdictsPath;
-        // WHERE A REFUTATION'S COUNTEREXAMPLE GOES. Beside the record that
-        // points at it, under the same `--log' directory the run was given,
-        // so the evidence travels with the log rather than with whatever
-        // directory the tool was launched from. Only refutations write here;
-        // the directory is created by the attempt that first needs it.
-        if (!invocation.logDir.empty())
-            proveOptions.traceDir =
-                (std::filesystem::path(invocation.logDir) /
-                 (invocation.coverAntecedent ? "cover-cex" : "cex"))
-                    .string();
-        proveOptions.prove.trace.signalsPerTimeframe = invocation.traceSignals;
-        // WHICH INSTANCE IS THE DESIGN ENTIRE, from the connection map this
-        // run already built. Landings there are not attempted: that is the
-        // monolithic proof, which is what this tool is measured against.
-        proveOptions.wholeDesignInstance =
-            veval::prove::wholeDesignInstance(edges);
-        proveOptions.environment = environment;
-        proveOptions.environmentProfile = profile;
-
-        veval::prove::VerdictMap fresh;
-        if (!invocation.redeemTargets.empty()) {
-            // THE REDEMPTION PASS. Only the named landings are decided;
-            // everything else in the record (read back above from the log
-            // directory this run was pointed at) survives untouched, so the
-            // written verdicts.json is frozen-union-redeemed by construction.
-            veval::prove::RedemptionOptions redemption;
-            redemption.base = proveOptions;
-            redemption.targetsPath = invocation.redeemTargets;
-            redemption.sharedMemoryGb = invocation.redeemSharedMemoryGb;
-            redemption.deadlineEpoch = invocation.redeemDeadlineEpoch;
-            redemption.coverAntecedent = invocation.coverAntecedent;
-            redemption.coverBound = invocation.coverBound;
-            if (!invocation.logDir.empty())
-                redemption.ledgerPath =
-                    (std::filesystem::path(invocation.logDir) /
-                     (invocation.coverAntecedent ? "cover.jsonl"
-                                                 : "redemption.jsonl"))
-                        .string();
-            fresh = veval::prove::redeemProducts(transports, redemption,
-                                                 std::cerr);
-        } else {
-            fresh =
-                veval::prove::proveProducts(transports, proveOptions, std::cerr);
-        }
-
-        // WHAT THE ENGINE WAS ASKED, stored with what it answered. The
-        // fingerprint of the property text as the product prints it: on a
-        // later regeneration the product replays a verdict only onto the
-        // sentence it was decided against, so editing a property at the
-        // boundary retires its old answer instead of inheriting it.
-        namespacet proofNs(design.transitionSystem().symbol_table);
-        for (const auto& transport : transports) {
-            if (!veval::transport::isTier1(transport)) continue;
-            auto key = veval::transport::proofKey(transport.instance,
-                                                  transport.property);
-            auto found = fresh.find(key);
-            if (found == fresh.end()) continue;
-            found->second.content =
-                veval::transport::propertyFingerprint(transport, proofNs);
-            // And what it was allowed to stand on. Same map the product reads
-            // when it decides whether to replay this answer.
-            auto environmentAt = environmentFingerprint.find(transport.instance);
-            found->second.environment =
-                environmentAt == environmentFingerprint.end()
-                    ? std::string()
-                    : environmentAt->second;
-        }
-
-        if (invocation.coverAntecedent) {
-            if (!coverPath.empty()) {
-                veval::util::writeAtomic(coverPath, [&](std::ostream& file) {
-                    veval::prove::writeVerdicts(fresh, file);
-                });
-                std::cerr << "wrote " << fresh.size()
-                          << " antecedent-cover result(s) to " << coverPath
-                          << "\n";
-            }
-        } else {
-            for (const auto& [key, line] : fresh) verdicts[key] = line;
-        }
-    }
-
-    // Both engine staging and final export use this product context. Only
-    // verdicts and discharge change after escalation has answered.
     auto productOptions = makeProductOptions(invocation, set,
         environmentFingerprint, environmentShown, profile);
     productOptions.proofs = verdicts;
-
-    veval::prove::SbyStats sbyStats;
-    if (invocation.prove && sby.enabled && !invocation.coverAntecedent) {
-        namespacet productNs(design.transitionSystem().symbol_table);
-        std::filesystem::create_directories(sby.workDir);
-        std::filesystem::create_directories(sby.productDir);
-        std::cerr << "escalating unknown and whole-design landings to "
-                  << invocation.escalate
-                  << " -- adapter " << sby.adapter << ", cells in "
-                  << sby.workDir << ", ladder";
-        for (const auto& stage : sby.stages)
-            std::cerr << " " << stage.mode << ":" << stage.depth;
-        std::cerr << ", caps " << sby.wallLimitSeconds << "s / "
-                  << sby.memoryGb << "G per stage\n";
-
-        sbyStats = veval::prove::escalate(transports, aliases, productNs,
-                                          productOptions, sby, verdicts,
-                                          std::cerr);
-    }
 
     // THE DISCHARGE REPORT: which instance owes each assumption this run
     // grants, and what became of it. Computed once, from the verdicts as they
@@ -449,25 +299,6 @@ int runTransport(const Invocation& invocation) {
     }
     attachSymEvalProvenance(transports, verdicts, symEval.records);
 
-    if (invocation.prove && !verdictsPath.empty() &&
-        !invocation.coverAntecedent) {
-        std::filesystem::create_directories(invocation.logDir);
-        veval::util::writeAtomic(verdictsPath, [&](std::ostream& file) {
-            veval::prove::writeVerdicts(verdicts, file);
-        });
-        veval::util::writeAtomic(verdictsPath + ".design", [&](std::ostream& file) {
-            file << designDigest(design.transitionSystem());
-        });
-        std::cerr << "wrote " << verdicts.size() << " verdict(s) to "
-                  << verdictsPath << "\n";
-    }
-
-    // THE PER-ENGINE SPLIT, printed only by a run that had two engines. A run
-    // with one engine has nothing to split, and printing a line about the
-    // absent one would change what every existing run prints to say nothing.
-    if (invocation.prove && sby.enabled)
-        veval::prove::writeEngineSplit(verdicts, sbyStats, std::cerr);
-
     veval::transport::writeText(discharge, std::cerr,
                                 !invocation.logDir.empty());
 
@@ -480,45 +311,6 @@ int runTransport(const Invocation& invocation) {
     writeTransportLogs(invocation,
         {transports, edges, set, authoredOverDriven, stoppedAbove, symEval, discharge},
         fieldProductOmissions);
-
-    // THE PREMISE VALIDATION (ruling, Leiqi, 2026-08-12): a formal proof
-    // obligation for every assumption this run plants, each decided in the
-    // context that justifies it. AFTER the record and the product, because it
-    // changes neither: verdicts.json, discharge.json and the module specs are
-    // byte for byte what they were, and premise_validation.json is laid down
-    // beside them. See prove/PremiseValidation.h for the obligations and the
-    // soundness argument.
-    if (invocation.validatePremises) {
-        veval::prove::PremiseValidationOptions validation;
-        validation.design = invocation.options;
-        validation.environmentProfile = profile;
-        validation.prove.bound = invocation.bound;
-        // The same engine rule as --prove: only an unbounded engine can
-        // write `proved', which is the one word this ledger exists for.
-        validation.prove.engine =
-            invocation.engineChosen ? invocation.engine : "k-induction";
-        validation.prove.verbosity = invocation.options.verbosity;
-        validation.prove.trace.signalsPerTimeframe = invocation.traceSignals;
-        validation.timeoutSeconds = invocation.proveTimeoutSeconds;
-        validation.memoryGb = invocation.proveMemoryGb;
-        validation.traceDir =
-            (std::filesystem::path(invocation.logDir) / "premise_cex")
-                .string();
-        std::filesystem::create_directories(validation.traceDir);
-        validation.wholeDesignInstance =
-            veval::prove::wholeDesignInstance(edges);
-
-        auto validated = veval::prove::validatePremises(
-            design, transports, set, edges, environment, validation,
-            std::cerr);
-
-        auto path = std::filesystem::path(invocation.logDir) /
-                    "premise_validation.json";
-        veval::util::writeAtomic(path.string(), [&](std::ostream& file) {
-            veval::prove::writeJson(validated, file);
-        });
-        veval::prove::writeSummary(validated, std::cerr, path.string());
-    }
 
     // Both forms from one elaboration.
     //

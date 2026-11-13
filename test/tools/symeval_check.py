@@ -20,8 +20,6 @@ FROZEN = ("coral-npu", "PLENA_full", "tiny-tpu")
 
 
 def run(args, cwd=ROOT, env=None):
-    if sys.platform == "darwin" and "--prove" in args:
-        args = [*args, "--prove-memory", "0"]
     return subprocess.run(
         [str(arg) for arg in args],
         cwd=cwd,
@@ -123,8 +121,7 @@ def main():
         log = work / "log"
         fused = run([VEVAL, "transport", "--placement", "split", UNIT, "--top", "symeval_unit",
                      "--out", result, "--result-layout", "--log", log, "--symeval",
-                     "--symeval-cone-cap", "1", "--symeval-crosscheck", "--prove",
-                     "--prove-timeout", "20", "--scout-bound", "0"])
+                     "--symeval-cone-cap", "1", "--symeval-crosscheck"])
         check("top reasons:" in fused.stderr
               and "symeval: sequential cone" in fused.stderr
               and "symeval: cone over cap" in fused.stderr,
@@ -163,27 +160,18 @@ def main():
         check(all(row["property"] != "symeval_unit.p_symeval" for row in symevaled),
               "symeval labels escaped their reserved namespace")
 
-        verdicts = json.loads((log / "verdicts.json").read_text())["verdicts"]
-        consumer = [
-            row for row in verdicts
-            if row["property"].startswith("symeval__p_symeval")
-            and row["instance"] == "symeval_unit.u_consumer"
-            and row["status"] == "proved"
-        ]
-        check(consumer, "symeval consumer landing was not proved")
-        check(all(row.get("evidence_origin") == "symeval_unit.p_symeval"
-                  for row in consumer),
-              "proved symeval landing lost its evidence origin")
-        rendered = list((result / "by-verdict" / "proved").glob("*p_symeval*.sv"))
-        check(rendered, "no proved by-verdict file for the symeval property")
+        check(not (log / "verdicts.json").exists(),
+              "generation must not invoke a model checker or create verdicts")
+        rendered = list((result / "by-verdict" / "unattempted").glob("*p_symeval*.sv"))
+        check(rendered, "no unattempted by-verdict file for the symeval property")
         rendered_text = "\n".join(path.read_text() for path in rendered)
         check("// route:" in rendered_text and "cvc5 proved " in rendered_text
               and " s)" in rendered_text and "// symeval:        yes" in rendered_text,
               "by-verdict symeval provenance is missing")
         explain = run([VEVAL, "explain", "symeval_unit.p_symeval", "--log", log])
         check(all(token in explain.stdout for token in (
-            "symeval(low:", "role:", "premises:", "verdict:", "trace:"
-        )), "veval explain did not print the complete symeval chain")
+            "symeval(low:", "role:", "verdict: no matching proof record"
+        )), "veval explain lost the symeval chain or invented a proof record")
         print("  ok   fused decoder/consumer symbolic evaluation with provenance")
 
         false_constraints = work / "false.constraints"

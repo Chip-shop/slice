@@ -45,7 +45,7 @@ LandingAdmission admitLanding(const Transport& row, LandingUse use) {
     return LandingAdmission(row, refusal(row, use));
 }
 
-automaton::Monitor LandingAdmission::forChild(const std::string& childScope) const {
+sva::Monitor LandingAdmission::forChild(const std::string& childScope) const {
     if (!*this)
         throw std::logic_error(std::string("refused landing: ") + toString(refusal_));
     return rerootToChild(*row_, childScope);

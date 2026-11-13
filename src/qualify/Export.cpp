@@ -23,7 +23,7 @@ void writeDatabase(const fs::path &log, const transport::DesignGraph &graph,
                    const transport::DischargeReport &discharge,
                    const std::vector<transport::InstanceEdge> &edges,
                    const std::vector<symbolic::Record> &relations,
-                   const automaton::MonitorSet &sources) {
+                   const sva::MonitorSet &sources) {
     auto final = fs::absolute(log / "consflow.sqlite");
     checkDatabaseDestination(log);
     auto pending = final.string() + ".pending." + std::to_string(getpid());

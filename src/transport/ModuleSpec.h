@@ -195,9 +195,8 @@ struct ProofLine {
     //                  obligation here (2026-08-10). The same word the
     //                  paper's specification tables print in their fate cell.
     //
-    // BOTH ARE INVISIBLE TO THE SBY ESCALATION, and by construction rather
-    // than by a second rule: that pass reads rows whose status is `unknown'
-    // and reads no others (prove/SbyEngine.cpp rule 1).
+    // Historical imported annotations use this vocabulary. New SBY results
+    // are recorded separately by the runtime and qualification pipeline.
     std::string status = "unknown";
     // What to put in the parentheses, or after `refuted -- ': the engine, the
     // bound, the valve that fired, the pointer to the counterexample.
@@ -291,10 +290,8 @@ std::string proofKey(const std::string& instance, const std::string& property);
 
 // Does this landing become a Tier-1 property in the product?
 //
-// Exported because the prover must decide exactly the entries the product
-// prints: a verdict about anything else has no line to land on, and a Tier-1
-// line with no verdict is the thing --prove exists to remove. One predicate,
-// two readers -- see prove/ProductProof.cpp.
+// Shared by product generation and result views, so every exported entry has
+// the same eligibility decision.
 bool isTier1(const Transport&);
 
 // A fingerprint of the property text the product prints for this landing --

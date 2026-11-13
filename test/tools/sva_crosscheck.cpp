@@ -2,6 +2,15 @@
 // encodings. Bounds are measurements of each encoding, not assertion ticks.
 #include "qualify/Json.h"
 #include "runtime/Process.h"
+#include "frontend/ElaboratedDesign.h"
+#include "sva/BuechiMonitor.h"
+#include <trans-word-level/next_symbol.h>
+#include <util/arith_tools.h>
+#include <util/replace_expr.h>
+#include <util/namespace.h>
+#include <util/symbol_table.h>
+#include <solvers/flattening/bv_pointers.h>
+#include <solvers/sat/satcheck.h>
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
@@ -77,17 +86,46 @@ States ebmcStates(const fs::path& path, unsigned bound) {
     return result;
 }
 
-States vevalStates(const fs::path& path, unsigned bound) {
+// Check the shared SVA encoding against each corpus's explicit four-cycle
+// input trace. This is a test-only monitor query, not a production solver.
+// The external EBMC side checks the unchanged RTL independently; hand verdicts
+// remain the oracle for both encodings, including their first failing bound.
+States monitorStates(const veval::sva::MonitorSet& monitors, unsigned bound,
+                     message_handlert& handler) {
     States result;
-    std::istringstream in(read(path));
-    const std::regex row(R"(^top\.(\w+)\s+->\s+\S+\s+:\s+\S+\s+(refuted|bounded-clean)(?:\s+\(bound (\d+)\))?(?:\s.*)?$)");
-    for (std::string line; std::getline(in, line);) {
-        std::smatch match;
-        if (!std::regex_match(line, match, row)) continue;
-        if (match[2] == "bounded-clean")
-            need(match[3].matched ? std::stoul(match[3]) == bound : bound == 0,
-                 "veval returned the wrong clean bound");
-        need(result.emplace(match[1], match[2]).second, "duplicate veval property " + match[1].str());
+    for (const auto& m : monitors.monitors) {
+        symbol_tablet symbols;
+        namespacet ns{symbols};
+        satcheckt sat{handler};
+        bv_pointerst solver{ns, sat, handler};
+        auto frame = [&](exprt expression, unsigned tick) {
+            replace_mapt replacements;
+            replacements.insert({m.stateSymbol, symbol_exprt{"state" + std::to_string(tick), m.stateSymbol.type()}});
+            replacements.insert({next_symbol_exprt{m.stateSymbol.get_identifier(), m.stateSymbol.type()},
+                                 symbol_exprt{"state" + std::to_string(tick + 1), m.stateSymbol.type()}});
+            const std::map<std::string, bool> inputs{{"a", tick % 4 == 0}, {"b", tick % 4 == 2},
+                {"hold", tick % 4 != 3}, {"rst_n", tick % 4 != 0}, {"one", true}, {"never", false}};
+            for (const auto& atom : m.atomSymbols()) {
+                const auto name = id2string(atom.get_identifier());
+                const auto leaf = name.substr(name.find_last_of('.') + 1);
+                need(inputs.count(leaf), "unknown corpus input " + name);
+                replacements.insert({atom, from_integer(inputs.at(leaf) ? 1 : 0, atom.type())});
+            }
+            replace_expr(replacements, expression);
+            return expression;
+        };
+        solver.set_to_true(frame(m.init, 0));
+        std::vector<exprt> errors;
+        for (unsigned tick = 0; tick <= bound; ++tick) {
+            solver.set_to_true(frame(m.trans, tick));
+            errors.push_back(frame(m.errorSignal, tick));
+        }
+        solver.set_to_true(disjunction(errors));
+        const auto answer = solver();
+        need(answer != decision_proceduret::resultt::D_ERROR, "monitor trace query failed");
+        const auto label = m.property.substr(m.property.rfind('.') + 1);
+        need(result.emplace(label, answer == decision_proceduret::resultt::D_SATISFIABLE
+            ? "refuted" : "bounded-clean").second, "duplicate monitor " + label);
     }
     return result;
 }
@@ -133,6 +171,10 @@ int main(int argc, char** argv) {
         for (const auto& family : {"implication", "sequence_ops"}) {
             const auto source = fs::absolute(fs::path(argv[3]) / (std::string(family) + ".sv"));
             const auto hand = expectations(source);
+            veval::frontend::ElaborateOptions options;
+            options.files = {source.string()}; options.top = "top"; options.verbosity = 0;
+            auto design = veval::frontend::ElaboratedDesign::elaborate(options);
+            auto monitors = veval::sva::monitors(design.transitionSystem(), design.messageHandler());
             std::vector<States> ebmc, veval;
             for (unsigned bound = 0; bound <= ceiling; ++bound) {
                 const auto prefix = out / "raw" / (std::string(family) + ".bound" + std::to_string(bound));
@@ -141,10 +183,11 @@ int main(int argc, char** argv) {
                 const auto status = run({argv[2], source.string(), "--top", "top", "--bound",
                                          std::to_string(bound), "--json-result", left + ".json"}, left);
                 need(status == 0 || status == 10, "EBMC failed: " + left);
-                need(run({argv[1], "prove", source.string(), "--top", "top", "--bound",
-                          std::to_string(bound)}, right) == 0, "veval failed: " + right);
                 ebmc.push_back(ebmcStates(left + ".json", bound));
-                veval.push_back(vevalStates(right + ".stdout", bound));
+                veval.push_back(monitorStates(monitors, bound, design.messageHandler()));
+                auto nativeRows = object();
+                for (const auto& [label, verdict] : veval.back()) put(nativeRows, label, str(verdict));
+                save(right + ".json", nativeRows);
                 for (const auto* side : {&ebmc.back(), &veval.back()}) {
                     need(side->size() == hand.size(), "missing or extra property rows: " + prefix.string());
                     for (const auto& [label, expected] : hand)

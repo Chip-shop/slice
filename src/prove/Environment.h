@@ -50,7 +50,6 @@
 #ifndef VEVAL_PROVE_ENVIRONMENT_H
 #define VEVAL_PROVE_ENVIRONMENT_H
 
-#include "MonitorProof.h"
 
 #include "../transport/ConnectionMap.h"
 #include "../transport/PropertyTransport.h"
@@ -127,13 +126,6 @@ std::map<std::string, InstanceEnvironment> environment(
     const std::vector<transport::Transport>& transports,
     const std::vector<transport::InstanceEdge>& edges,
     const transition_systemt& system, const namespacet& ns);
-
-// The same premises, re-rooted onto a standalone elaboration of the child --
-// `top.u_c0.port' becomes `<childTop>.port' -- and split by when they hold.
-// The counterpart of transport::rerootToChild, for expressions rather than
-// monitors.
-Environment forChild(const InstanceEnvironment&, const std::string& instance,
-                     const std::string& childTop);
 
 }  // namespace prove
 }  // namespace veval

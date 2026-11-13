@@ -8,8 +8,8 @@
 // statement is read back by label and location, as FieldLowering does, and
 // such a property is refused. When the statement cannot be located uniquely
 // nothing is said: the check refuses only on positive evidence.
-#ifndef VEVAL_AUTOMATON_SAMPLING_H
-#define VEVAL_AUTOMATON_SAMPLING_H
+#ifndef VEVAL_SVA_SAMPLING_H
+#define VEVAL_SVA_SAMPLING_H
 
 #include <util/expr.h>
 #include <util/irep.h>
@@ -20,7 +20,7 @@
 class transition_systemt;
 
 namespace veval {
-namespace automaton {
+namespace sva {
 
 class SamplingCheck {
 public:
@@ -39,7 +39,7 @@ private:
     std::unique_ptr<Impl> impl;
 };
 
-}  // namespace automaton
+}  // namespace sva
 }  // namespace veval
 
 #endif

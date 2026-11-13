@@ -54,7 +54,7 @@ void conjuncts(const exprt& expr, std::vector<exprt>& into) {
     into.push_back(expr);
 }
 
-void writeMonitor(const automaton::Monitor& monitor, std::ostream& out,
+void writeMonitor(const sva::Monitor& monitor, std::ostream& out,
                   const char* indent) {
     out << indent << "{\"property\": \"" << escape(monitor.property)
         << "\",\n"
@@ -194,8 +194,8 @@ void writeCertificates(const std::vector<Transport>& transports,
         if (transport.abortDropped) {
             out2 << ",\n   \"relation\": \"target-implies-source\",\n   \"source_body\":\n";
             const auto body = transport.source.abortDropped
-                ? std::optional<automaton::Monitor>{transport.source}
-                : automaton::withoutAbort(transport.source);
+                ? std::optional<sva::Monitor>{transport.source}
+                : sva::withoutAbort(transport.source);
             if (!body) throw std::logic_error("abort-dropped certificate lacks a source body");
             writeMonitor(*body, out2, "    ");
         }

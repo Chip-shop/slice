@@ -8,7 +8,7 @@ namespace veval::cli {
 
 // Shared input/provenance/environment for engine staging and final export.
 transport::ModuleSpecOptions makeProductOptions(
-    const Invocation&, const automaton::MonitorSet&,
+    const Invocation&, const sva::MonitorSet&,
     const std::map<std::string, std::string>& environmentFingerprint,
     const std::map<std::string, std::vector<std::string>>& environmentShown,
     const transport::EnvironmentProfile& profile);
@@ -22,7 +22,7 @@ std::vector<transport::FieldProductOmission> writeTransportProducts(
 struct TransportLogView {
     const std::vector<transport::Transport>& transports;
     const std::vector<transport::InstanceEdge>& edges;
-    const automaton::MonitorSet& monitors;
+    const sva::MonitorSet& monitors;
     const std::vector<transport::AuthoredAssumeOverDriven>& authoredOverDriven;
     const std::vector<transport::StoppedAbove>& stoppedAbove;
     const transport::SymEvalSummary& symEval;

@@ -1,36 +1,9 @@
 #!/usr/bin/env python3
-"""consflow.py -- the end-to-end ConsFlow driver: (I, h) -> elaboration -> O-hat
--> S-hat -> module-level formal checks -> one aggregated report per source intent.
+"""Read reports from historical ConsFlow ledgers.
 
-GLUE ONLY. Stages 1-4 are the existing `veval transport ... --prove
---result-layout' call (exactly what `make run BENCH=<b> PROVE=1' issues); this
-script names a run directory for it, optionally runs the matched BASELINE (the
-same I attempted directly at the top, in-process, same engine, same budget,
-through the tool's existing `--redeem' mechanism), and then JOINS the ledgers
-the tool already writes into a per-intent report. It computes no new verdict.
-
-    consflow run      --bench <b> [--run-id ID] [--prove-timeout S] [--prove-memory G] [--cores N]
-                                  [--escalate sby] [--validate-premises] [--symeval]
-    consflow baseline --bench <b> --run-id ID [--prove-timeout S] [--prove-memory G] [--cores N]
-    consflow report   --bench <b> (--run-id ID | --log DIR --products DIR)
-                                  [--baseline-log DIR] [--out-dir DIR] [--json]
-    consflow all      --bench <b> [...]           # run + baseline + report
-
-Run directories: experiment/log/runs/<ID>/<bench>[-baseline] and
-experiment/Result/runs/<ID>/<bench>[-baseline], relative to this checkout.
-VEVAL_EVAL_ROOT overrides the shared output root. Historical checkout/evaluation-root log/
-and Result/ ledgers outside their runs/ subdirectories remain frozen; a report
-over a frozen ledger requires --out-dir.
-
-Status rule per source intent I (asserts only; counting law E5, one row per
-property, never per landing):
-  REFUTED                if any assert landing of I is `refuted'
-  COVERED_CHECKS_PASSED  if none is refuted and >= 1 is `proved'
-  INCONCLUSIVE           otherwise (unknown / bounded-clean / unsupported only,
-                         or no assert landing at all)
-Authored assumes (assumed at the boundary) are listed separately and never
-given a status. Claim boundary: a passed local check is a NECESSARY condition
-of I, never a proof of I.
+The embedded-EBMC run/baseline/all workflows have been removed. New runs use
+veval lower/check or scripts/experiments/evaluate.sh. Report-only commands
+remain available for existing records.
 """
 import argparse
 import collections
@@ -284,26 +257,8 @@ def invoke_tool(args, stage, cmd, log_dir, out_dir, extra_record):
 # run -- stages 1-4 through the existing tool, into a named run directory
 # ---------------------------------------------------------------------------
 def cmd_run(args):
-    spec, top, includes, defines, prelude, netlist = benchmark_inputs(args)
-    args.run_id = check_run_id(args.run_id or default_run_id())
-    log_dir, out_dir = run_dirs(args.bench, args.run_id)
-    timeout_s, memory_gib, _ = budgets_of(args)
-    cmd = [str(VEVAL), "transport"]
-    if prelude:
-        cmd.append(prelude)
-    cmd += [spec, rel(netlist), "--top", top, "--verilog", *includes, *defines,
-            "--out", rel(out_dir), "--result-layout", "--log", rel(log_dir),
-            "--prove", "--prove-timeout", str(timeout_s), "--prove-memory", str(memory_gib)]
-    if args.escalate:
-        cmd += ["--escalate", args.escalate]
-    if args.escalate_timeout is not None:
-        cmd += ["--escalate-timeout", str(args.escalate_timeout)]
-    if args.validate_premises:
-        cmd.append("--validate-premises")
-    if args.symeval:
-        cmd.append("--symeval")
-    return invoke_tool(args, "run", cmd, log_dir, out_dir,
-                       [f"spec: {spec}", f"top: {top}", f"netlist: {rel(netlist)}"])
+    sys.exit("consflow: the embedded EBMC workflow was removed; "
+             "use veval lower/check or scripts/experiments/evaluate.sh")
 
 
 # ---------------------------------------------------------------------------
@@ -337,46 +292,8 @@ def asserted_properties(verdict_rows):
 
 
 def cmd_baseline(args):
-    if not args.run_id:
-        sys.exit("consflow baseline: --run-id ID is required (the run whose intents are the targets)")
-    args.run_id = check_run_id(args.run_id)
-    spec, top_mod, includes, defines, prelude, netlist = benchmark_inputs(args)
-    log_dir, out_dir = run_dirs(args.bench, args.run_id, "-baseline")
-    # Targets: every ASSERTED source intent, at the top instance. Taken from
-    # the paired run's own ledger when it exists, else (read-only) from the
-    # frozen E4 ledger of the benchmark, else from --targets-from.
-    src = Path(args.targets_from) if args.targets_from else None
-    if src is None:
-        paired = run_dirs(args.bench, args.run_id)[0] / "verdicts.json"
-        frozen = EVAL_ROOT / "log" / args.bench / "verdicts.json"
-        src = paired if paired.is_file() else frozen
-    rows = load_json(src if src.name == "verdicts.json" else src / "verdicts.json", "verdicts.json (targets source)")["verdicts"]
-    top, _, ambiguous = top_instance(rows)
-    if ambiguous:
-        sys.exit(f"consflow baseline: top instance ambiguous in {rel(src)}")
-    if not top.startswith(top_mod + "."):
-        sys.exit(f"consflow baseline: top instance {top} is not below --top {top_mod}")
-    props = asserted_properties(rows)
-    log_dir.mkdir(parents=True, exist_ok=True)
-    targets = log_dir / "targets.tsv"
-    targets.write_text("# instance\tproperty\tclass\n" + "".join(f"{top}\t{p}\tbaseline\n" for p in props))
-    timeout_s, memory_gib, _ = budgets_of(args)
-    cmd = [str(VEVAL), "transport"]
-    if prelude:
-        cmd.append(prelude)
-    # Same shape as scripts/run_redemption_chain.sh phase C. `--redeem' decides
-    # ONLY the targets and attempts the whole-design instance in-process; the
-    # redemption's memory valve is --redeem-shared-memory (RLIMIT_AS on the
-    # context group and every attempt), so it is set to the same G as
-    # --prove-memory to keep the budget matched.
-    cmd += [spec, rel(netlist), "--top", top_mod, "--verilog", *includes, *defines,
-            "--out", rel(out_dir), "--log", rel(log_dir),
-            "--prove", "--prove-timeout", str(timeout_s), "--prove-memory", str(memory_gib),
-            "--redeem", rel(targets), "--redeem-shared-memory", str(memory_gib)]
-    return invoke_tool(args, "baseline", cmd, log_dir, out_dir,
-                       [f"spec: {spec}", f"top: {top_mod}", f"netlist: {rel(netlist)}",
-                        f"top_instance: {top}", f"targets: {rel(targets)}", f"targets_source: {rel(src)}",
-                        f"target_count: {len(props)}", f"redeem_shared_memory_gib: {memory_gib}"])
+    sys.exit("consflow: the embedded EBMC workflow was removed; "
+             "use veval lower/check or scripts/experiments/evaluate.sh")
 
 
 # ---------------------------------------------------------------------------

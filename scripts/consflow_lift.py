@@ -1788,7 +1788,7 @@ def prepare_inputs(manifest, arm, work_dir):
                   ["--top", manifest["inputs"]["top"], "--out", out,
                    "--log", log]
         if manifest["inputs"].get("prove"):
-            command.append("--prove")
+            raise ValueError("embedded EBMC pre-proof was removed; use the external engine adapter")
         inputs = manifest["inputs"]
         if inputs.get("config"):
             command += ["--config", inputs["config"]]

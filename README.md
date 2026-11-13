@@ -17,11 +17,24 @@ below. Each module can then be checked alone, on a much smaller model.
    proves the original property. A counterexample at a module is checked again
    at the parent.
 
+The former embedded EBMC commands (`prove`, `evaluate`, `transport --prove`,
+`--validate-premises`, `--redeem`, and `check --inprocess-prove`) have been
+removed. Use `veval lower` to generate reusable products, then `veval check`
+or `consflow_check` to check them with SBY. Removed commands fail with a
+migration message; they never silently become generation-only runs.
+
+The bundled hw-cbmc frontend is still required for RTL elaboration and SVA
+expressions. Shared SVA conversion lives in `src/sva/`; it is used by both
+lowering and SBY. The separate EBMC executable adapter remains available for
+external-engine jobs and regression comparisons; no EBMC model checker is
+linked into `veval`.
+
 ## Repository layout
 
 | Path | Content |
 |---|---|
 | `src/` | the tool (C++) |
+| `src/sva/` | shared SVA conversion, monitors, local variables and sampling checks |
 | `third_party/` | bundled hw-cbmc (EBMC/CBMC) and SymbiYosys, with our patches; part of the build |
 | `benchmark/` | designs and specifications: Coral NPU, PLENA, NVDLA, tiny-tpu |
 | `benchmark/plena-scaling/` | PLENA scaling experiment (sizes 8 to 512) and its results |
@@ -37,8 +50,7 @@ bundled hw-cbmc before configuring and building veval; no separate hw-cbmc
 installation is required. Install the platform prerequisites below first.
 
 On macOS, the native build supports `lower`, `check`, `consflow_check`,
-`consflow_process`, `consflow_batch`, property transport,
-in-process proving, and SBY escalation. Stages launched by `check` and
+`consflow_process`, `consflow_batch`, and property transport. Stages launched by `check` and
 `lower` run in private sessions and clean up their session members, including
 children that change process group. A child that deliberately starts a new
 session is outside this cleanup boundary. macOS does not enforce aggregate
@@ -51,8 +63,6 @@ on macOS. It also needs Python 3, jq, and the SQLite CLI. On Linux, ordinary
 they do not need systemd, a user D-Bus session, or root. Aggregate memory admission,
 the HWMCC container runner, and the standalone `veval-fast-refute` task
 workflow require Linux.
-For premise validation, redemption, and antecedent coverage, pass
-`--prove-memory 0`.
 
 On macOS, install the build tools and Spot with Homebrew:
 
@@ -65,13 +75,6 @@ build/veval check test/check/sby.sby --lowering /tmp/veval-lowered \
 build/veval sigma --top computed_unit test/tools/computed_unit.sv
 build/veval transport test/tools/computed_unit.sv --top computed_unit \
   --placement split --out /tmp/veval-products --log /tmp/veval-log
-# The macOS proof path has no memory cap; request that explicitly:
-build/veval transport test/tools/prove_verdicts_unit.sv --top prove_verdicts_unit \
-  --placement split --prove --prove-memory 0 --out /tmp/veval-proofs --log /tmp/veval-proof-log
-# With matching Yosys, SBY, and Z3 on PATH, an external fallback is available:
-build/veval transport test/tools/prove_verdicts_unit.sv --top prove_verdicts_unit \
-  --placement split --prove --prove-memory 0 --escalate sby --escalate-memory 0 \
-  --out /tmp/veval-sby-proofs --log /tmp/veval-sby-log
 ```
 
 The `.sby` path and output directories can contain spaces and Unicode. For
@@ -96,7 +99,7 @@ includes macOS session and Yosys integration checks on macOS, and native
 process-tree checks on Linux. The optional HWMCC container tests still need
 their separate container/cgroup environment. Spot is needed for property-to-automaton
 conversion, including the transport example.
-The macOS SBY fallback uses Z3; Linux retains its Boolector default.
+The macOS SBY adapter uses Z3; Linux retains its Boolector default.
 Field equivalence checks (`--symeval`) require `cvc5` on PATH. Several
 regression suites also use `boolector`, `iverilog` and `vvp` from OSS CAD Suite.
 When using its solvers alongside Homebrew Yosys, keep Homebrew Yosys first

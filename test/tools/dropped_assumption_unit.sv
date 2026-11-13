@@ -1,5 +1,5 @@
 // Known answers for the DROPPED-PREMISE GUARD (src/prove/MonitorProof.cpp,
-// src/automaton/BuechiMonitor.cpp::engineDropsAsAssumption).
+// src/sva/BuechiMonitor.cpp::engineDropsAsAssumption).
 //
 // WHAT THIS CORPUS IS ABOUT. An engine that quietly declines a premise can
 // still answer, and the answer is only half safe. A proof that lost a premise

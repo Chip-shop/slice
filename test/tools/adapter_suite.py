@@ -42,14 +42,11 @@ CHECKS = (
     "adapter_sby_check",
     "adapter_ebmc_check",
     "adapter_failure_check",
-    "adapter_parity_check",
 )
 
-# The helper's own regression. It is NOT an adapter check and its count is
-# not added to the adapter total, but this round changed sby_engine.py's
-# timing and cancellation, so the compatibility evidence has to be SAVED
-# rather than quoted (review M2).
-HELPER_CHECKS = ("sby_check",)
+# The former embedded driver and its parity/helper suites were removed.
+# Native-versus-external adapter parity is covered by native_runtime_check.sh.
+HELPER_CHECKS = ()
 
 
 def sha256(path):

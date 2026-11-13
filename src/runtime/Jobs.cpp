@@ -167,7 +167,7 @@ static int jobs(const Arguments &a) {
         J skip = object({{"label", t["label"]}, {"source_entry", t["source_entry"]}, {"instance", t["instance"]}});
         if (!root.empty() && policy == "drop-when-below" && text(t["instance"]) == root && below.count(text(t["source_entry"]))) {
             put(skip, "kind", str("skipped-by-policy")); put(skip, "policy", str(policy));
-            put(skip, "reason", str("whole-design instance; monolithic proof is out of scope, and this property lands below it (ProductProof.cpp:328)"));
+            put(skip, "reason", str("whole-design instance; monolithic proof is out of scope, and this property lands below it"));
             append(skipped, skip); continue;
         }
         if (a.has("--instance") && text(t["instance"]) != a.get("--instance")) {

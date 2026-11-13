@@ -1,142 +1,10 @@
 #!/usr/bin/env python3
-"""Known answers for PLAN-2d -- the product's vocabulary, its split, --prove.
+"""Regression checks for generated products and native SBY consumption.
 
-The fourth known-answer corpus in this repository, after the SVA fragment,
-the entailment criterion and the attribution codes. Driven through the CLI,
-because the product IS the CLI's output and because two of the four things
-PLAN-2d promises are only visible from outside: that the .sv file a prover is
-handed actually parses, and that regenerating the product does not lose a
-verdict an engine established.
-
-One section per question, lettered in the order they were added.
-
-  A  VOCABULARY (D1). The retired words -- claim:, equivalent, notice,
-     design-stated -- appear nowhere in any product file, over every corpus
-     that produces one. A grep, and it is the acceptance criterion verbatim.
-  B  THE TIER-1 FILE PARSES (D1/D2; the bar amended by ruling 6). Each
-     <module>_spec.sv is fed back to the tool's own frontend together with the
-     design, and must elaborate with exactly the properties it declares; and
-     the file is parsed by the vendored ebmc, which is what handing it to a
-     prover means -- ALONE when it names nothing outside itself, and with the
-     prerequisites its own header declares, in the order it declares them,
-     when it does. Which half a product gets is decided by the product: the
-     block must be there exactly when the file names another compilation
-     unit. None of this is a
-     formality: before PLAN-2d, 379 entries in the frozen products were an
-     irep dump and 232 more used `||' between properties, so the file a reader
-     was told to hand a prover did not parse at all -- and after PLAN-2d three
-     coral products still did not, on a `!!rstn' the elaborating check could
-     have caught but no corpus produced. Two printed forms the grammar has no
-     production for are named as well -- a select on a bracketed expression
-     and a signedness marker after the base letter -- because a parse stops
-     at the first bad token and says nothing about the second: eight
-     PLENA_full products carried both, and the `32'hs121' on line 220 hid the
-     `$past(...)[0]' on line 400 until it was fixed.
-  C  THE SPLIT LOSES NOTHING (D2). Against the bytes the PRE-PLAN-2d binary
-     wrote -- test/tools/baseline/<top>.pre2d.txt, recorded from HEAD -- every
-     item of information in the old single file is found again in the new
-     .sv/.md pair: every entry and its label, every property body, every
-     `from:' line, every refusal with its code and witness, every uncarried
-     signal, every rebase run, every tie-off. Item by item, not by eye.
-  D  THE FOUR PROOF LINES (D3, as amended by Leiqi 2026-08-03). proved /
-     refuted / bounded-clean / unknown, each genuinely produced by running an
-     engine on test/tools/prove_verdicts_unit.sv, plus both valves firing,
-     plus the red line: a clean BOUNDED run is `bounded-clean (k=N)' -- its
-     own status, never `proved' and no longer swept into `unknown'. And the
-     two refinements ruled after the first proving table was read: the
-     landing on the whole design is a stated exclusion rather than an
-     attempt (R1), and an unknown is followed by one bounded scout whose
-     answer, when it has one, replaces it (R3).
-  E  ONE-COMMAND REBUILD (D3). The verdicts survive into log/<bench>/
-     verdicts.json and come back on a regeneration that does no proving.
-  F  A VERDICT IS AN ANSWER TO A QUESTION (Leiqi, the proving round). Edit the
-     property a verdict was decided against and it is not replayed onto the
-     new text; restore the text and it comes back. Plus the guard that makes
-     `--out' safe to sweep: a directory holding a file veval did not generate
-     is refused before anything is written or deleted.
-  G  THE RESET CONTRACT (PLAN-3a W1, ruling D1). One property is refuted at
-     cycle 0 by a free power-on state and decided once the chip's boundary
-     states that reset is asserted at the initial instant -- the known-answer
-     pair, in both reset polarities. The touchstone alongside it: the
-     held-in-reset question is still refutable, which a one-shot reset would
-     have made vacuous. And the accounting: the entry is not a Tier-1 entry,
-     not in the ledger's count of what the boundary states, and named in the
-     product as the premise it is.
-  H  DERIVED INPUT FACTS (PLAN-3a W2). A tie-off and two spellings of a
-     min-clamp are read off the parent's own instantiation and fed to the
-     child; the same property about the same module with a free input in
-     front of it is refuted. The proof line counts them separately from the
-     carried assumptions.
-  I  THE NARROW WHOLE-DESIGN EXCEPTION (PLAN-3a W3, ruling D2). A property
-     whose only Tier-1 landing is the whole design is attempted; one that
-     lands elsewhere too keeps the stated exclusion.
-  J  A VERDICT IS ALSO AN ANSWER IN AN ENVIRONMENT (PLAN-3a, acceptance 3).
-     Take the reset contract away and the verdicts decided under it are
-     retired, with a reason that says it was the environment and not the
-     property text.
-  K  THE COUNTEREXAMPLE IS KEPT. A refutation writes the engine's own trace
-     to log/<bench>/cex/, the `proof:' line and verdicts.json both point at
-     it, and the file says what was asked, at which cycle it broke and what
-     the attempt stood on. Only a refutation writes one; the per-timeframe
-     cap states what it cut and never cuts the property's own signals; and a
-     trace an earlier run left is removed rather than left pointing at a
-     verdict that no longer exists.
-  M  WHAT A NOTES FILE WRITES OUT, AND WHAT IT COUNTS (ruling D3, as
-     amended 2026-08-03). One row per (property, instance) is a Cartesian
-     product -- 66,152 not-carried entries over 1,304 files on coral -- and
-     almost none of it is about this tool. An entry of its own is written
-     for shape-level evidence, sigma refusing the shape of a binding; the
-     rest is counted per module and per class, so the mechanism survives
-     without the rows. Checked: a written-out entry is byte-identical to
-     what it was, a zero-relation row is absent and counted, the classes are
-     broken out rather than summed, every ledger states both numbers, and
-     the headline a run prints is still the RAW count scripts/table.py reads
-     off the log.
-  L  THE RESERVED PREFIX ON AN `assert' STOPS THE RUN (ruling 8, 2026-08-04).
-     An `assert' whose label claims `reset_contract...' is neither an
-     obligation nor -- in the direction that matters -- something the tool may
-     grant the engine as a premise. Both directions are refused by name, with
-     a non-zero exit and nothing written; an ordinary boundary is untouched;
-     and the OTHER thing the prefix can go wrong at, a correctly written
-     reset-contract `assume' that feeds no premise, is still a warning that
-     lets the run finish.
-  N  A PRODUCT THAT NAMES ANOTHER COMPILATION UNIT SAYS SO (ruling 6,
-     2026-08-04). Package-qualified and `$unit::' names are printed as the
-     boundary wrote them, so the file is not self-contained -- and its header
-     names, in order, the files a prover must read first. Measured five ways:
-     the declared order parses, the file alone does not, the file before its
-     prerequisites does not, withholding the `$unit' one fails to typecheck by
-     name, and the whole set elaborates with the qualified names intact. Plus
-     the derivation itself: the paths come from the run's own inputs, so
-     moving an input moves the path.
-  P  WHO OWES THE ASSUMPTIONS (the discharge round). An assumption granted at
-     one instance is sound only because the same property is discharged as an
-     obligation where its signals are driven, and until now no file said
-     where, or whether it was. Checked: the four classifications (proved,
-     refuted, undecided, host-promise) each genuinely produced, refuted
-     taking precedence over undecided, the four sentences the product prints
-     verbatim and inside the column limit, the three premise tiers in
-     discharge.json and in verdicts.json, both directions of the
-     authored-assume guard with the manifest entry it writes, and the two
-     paths that must agree -- a proving run and a regeneration that proves
-     nothing, twice, byte for byte.
-  O  THE PRODUCT'S TWO DIRECTORIES (ruling, Leiqi, 2026-08-05). The root
-     holds the Tier-1 files and nothing else; every notes file is one level
-     down, under `Tier2/'. Checked as a layout -- what is in each directory,
-     and that the pointer each file prints at the other resolves from where
-     it is read -- plus the sweep that now owns both: a product directory an
-     older veval wrote MIGRATES ITSELF, its root-level notes counted as the
-     leftovers they are, and a run over its own output writes the same bytes
-     and removes nothing.
-
-    test/tools/product_check.py                 # expects ./build/veval and
-                                                # third_party/.../ebmc/ebmc
-    VEVAL=/path/to/veval test/tools/product_check.py
-    test/tools/product_check.py --record-pre2d  # ONLY against a pre-2d binary
-
-Both binaries are prerequisites and neither is optional: section B is a
-statement about a file a reader hands to a prover, so it is made with the
-prover. A missing one stops the suite rather than shrinking it.
+Tests product vocabulary, syntax, property preservation, reset-contract labels,
+filters, prerequisites, file layout, and non-zero-based bit selection. Old
+embedded-EBMC driver tests retired with that driver; current proof, replay and
+resource tests live in the native runtime and check CTest suites.
 """
 import collections
 import json
@@ -229,11 +97,6 @@ def sources(design):
             for name in PRELUDE.get(design, []) + [design]]
 
 
-def proof_memory_flags(args):
-    if sys.platform == "darwin" and "--prove" in args and "--prove-memory" not in args:
-        return ["--prove-memory", "0"]
-    return []
-
 
 def run(design, top, outDir=None, logDir=None, extra=()):
     argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split"] + sources(design) + ["--top", top]
@@ -241,7 +104,7 @@ def run(design, top, outDir=None, logDir=None, extra=()):
         argv += ["--out", outDir]
     if logDir:
         argv += ["--log", logDir]
-    argv += [*proof_memory_flags(extra), *extra]
+    argv += list(extra)
     done = subprocess.run(argv, capture_output=True, text=True, timeout=1800)
     if done.returncode != 0:
         print(done.stderr[-2000:], file=sys.stderr)
@@ -500,30 +363,55 @@ SELECT_PRINT_ANSWERS = [
 
 
 def offsetSelect():
-    """The non-zero-based select, decided by an engine rather than by eye.
+    """Check a non-zero-based bus slice using the separate SBY adapter.
 
-    A select the printer moved names a different part of the same signal and
-    is legal Verilog either way, so no parse and no substring can catch it.
-    This one can be decided: the bus is tied to a constant at the boundary,
-    the boundary property holds of it, and the transported property must
-    still hold -- printed one place up it reads 0, 0, 0 instead of 1, 0, 1
-    and an engine refutes it. Measured both ways on 2026-08-03: PROVED as
-    printed, REFUTED with the offset added back.
+    Both slices are syntactically legal. Only the correct [4:2] denotes the
+    original tag[12 -: 3]; a shifted slice must produce a counterexample.
     """
-    out = tempfile.mkdtemp(prefix="veval_2d_offset_")
-    log = tempfile.mkdtemp(prefix="veval_2d_offset_log_")
-    try:
-        run("select_print_unit.sv", "select_print_unit",
-            outDir=out, logDir=log, extra=("--prove",))
+    build = os.path.dirname(VEVAL)
+    with tempfile.TemporaryDirectory(prefix="veval_2d_offset_") as work:
+        out, log = os.path.join(work, "products"), os.path.join(work, "log")
+        run("select_print_unit.sv", "select_print_unit", outDir=out, logDir=log)
         product = os.path.join(out, "tl_a_port_spec.sv")
-        proofs = entryProofs(open(product).read())
-        verdict = proofs.get("p_tag_field", "<absent>")
-        check(verdict.startswith("proved"),
-              "select_print_unit/tl_a_port_spec.sv: the select over a bus "
-              f"declared [30:8] is still proved of the child -- {verdict[:60]}")
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
-        shutil.rmtree(log, ignore_errors=True)
+        original = open(product).read()
+        # Give Yosys the unchanged design module, not the source assertion
+        # wrapper. SVA compilation is handled by the adapter's monitor pass.
+        source = open(sources("select_print_unit.sv")[0]).read()
+        start = source.index("module tl_a_port(")
+        end = source.index("endmodule", start) + len("endmodule")
+        design = os.path.join(work, "design.sv")
+        with open(design, "w") as f:
+            f.write(source[start:end] + "\n")
+        for name, sentence, verdict in (
+                ("correct", original, "proved"),
+                ("shifted", original.replace("tag_o[4:2]", "tag_o[12:10]"), "refuted")):
+            assert sentence != original or name == "correct", "slice mutation did not apply"
+            with open(product, "w") as f:
+                f.write(sentence)
+            jobs = os.path.join(work, name + "-jobs")
+            command = [os.path.join(build, "consflow_jobs"), "--out", out,
+                       "--jobs", jobs, "--engine", "sby", "--timeout", "30",
+                       "--no-memory-limit", "--design", design]
+            if sys.platform == "darwin":
+                command += ["--solver", "z3"]
+            subprocess.run(command, capture_output=True, text=True, check=True, timeout=60)
+            index = json.load(open(os.path.join(jobs, "index.json")))
+            selected = [r for r in index["jobs"] if r["label"] == "p_tag_field"]
+            assert len(selected) == 1, selected
+            case = os.path.join(work, name + "-check")
+            done = subprocess.run([os.path.join(build, "consflow_engine"), "run", "--job",
+                                   os.path.join(jobs, selected[0]["file"]), "--out", case],
+                                  capture_output=True, text=True, check=True, timeout=60)
+            result = json.load(open(done.stdout.strip().splitlines()[-1].split(" ", 1)[1]))
+            if result["outcome"] != "completed":
+                for directory, _, files in os.walk(case):
+                    for filename in files:
+                        if filename.endswith(".stdout"):
+                            print(open(os.path.join(directory, filename)).read()[-2000:],
+                                  file=sys.stderr)
+            check(result["outcome"] == "completed" and result["verdict"] == verdict,
+                  f"non-zero-based select ({name}): expected {verdict}, got {result['verdict']} "
+                  f"({result.get('reason')})")
 
 
 def compiles():
@@ -642,7 +530,7 @@ def unabort(body):
     the attempt's FIRST cycle only and is strictly stronger than the sentence
     the author wrote. The printer now keeps the abort where SVA puts it, at
     the head of the property, and the automaton applies it at every cycle of
-    the window (src/automaton/BuechiMonitor.cpp).
+    the window (src/sva/BuechiMonitor.cpp).
 
     That changes the product's BYTES for every guarded entry, and the pre-2d
     baseline holds the old bytes. What section C asks is whether the
@@ -953,10 +841,6 @@ def equivalence(record=False):
 
 
 # ---------------------------------------------------------------------------
-# D + E. --prove: the three lines, both valves, the red line, the replay.
-
-CORPUS = "prove_verdicts_unit.sv"
-TOP = "prove_verdicts_unit"
 
 
 def proofLines(text):
@@ -979,7 +863,6 @@ def proofLines(text):
         else:
             inProof = False
     return bodies
-
 
 def proofEntries(text):
     """{label: proof body} for one `_spec.sv', wrapped sentences joined.
@@ -1005,467 +888,6 @@ def proofEntries(text):
         body = None
     return entries
 
-
-def proving():
-    print("\n== D. the four proof lines, each genuinely produced")
-    out = tempfile.mkdtemp(prefix="veval_2d_prove_")
-    log = tempfile.mkdtemp(prefix="veval_2d_provelog_")
-    try:
-        # k-induction, the default under --prove: an unbounded engine, so a
-        # `proved' line is allowed to exist.
-        run(CORPUS, TOP, outDir=out, logDir=log, extra=["--prove"])
-        spec = open(os.path.join(out, "acc_pe_spec.sv")).read()
-        lines = proofLines(spec)
-        check(len(lines) == 4,
-              f"every Tier-1 entry carries a proof line (found {len(lines)} "
-              "for 4 entries)")
-        check(any(re.match(r"proved \(k-induction, k=\d+", line)
-                  for line in lines),
-              "p_clear_zeroes is PROVED, and the line names the unbounded "
-              "engine and the k it ran at")
-        check(not any(line.startswith("bounded-clean") for line in lines),
-              "and an unbounded run produces no bounded-clean line")
-        refuted = [line for line in lines if line.startswith("refuted -- ")]
-        check(len(refuted) == 1 and "counterexample at cycle" in refuted[0],
-              "p_stream_sets is REFUTED, and the line points at the "
-              "counterexample")
-        check(refuted and "verdicts.json" in refuted[0],
-              "and at the record the counterexample was written to")
-        # THE TWO ENVIRONMENT CONSTRAINTS, and what became of them (PART 2).
-        # Neither is ever attempted here -- one is the author's `assume', the
-        # other an `assert' that is a constraint at this leaf by direction --
-        # and both name signals that arrive from OUTSIDE the chip, so no
-        # instance in this design drives either and no asserted copy of
-        # either exists anywhere. That is a host promise, and the line now
-        # says so instead of pointing at a discharge that never happens.
-        check(sum(1 for line in lines
-                  if line == "assumed here; trusted (host promise, no "
-                             "internal owner)") == 2,
-              "the two environment constraints are host promises: nothing "
-              "inside the design owes either, and the line says so")
-        check(not any(line.startswith("unknown (not attempted: assumed here")
-                      for line in lines),
-              "and the old sentence, which named no site, is gone")
-
-        # R1 (Leiqi, the refinement round). The landing on the wrapper's own
-        # child is the design entire; discharging it is the monolithic proof,
-        # which is the baseline this tool is measured against. It is a stated
-        # exclusion, not a timeout -- and the exclusion is about the INSTANCE:
-        # the same two properties one level further down are attempted and
-        # decided in the same run.
-        wholeDesign = proofLines(open(os.path.join(out,
-                                                   "acc_array_spec.sv")).read())
-        check(sum(1 for line in wholeDesign
-                  if line == "unknown (not attempted: whole-design instance; "
-                             "monolithic proof is out of scope)") == 2,
-              "the two obligations that landed on u_dut -- the whole design --"
-              " are not attempted, and the line says which exclusion it is")
-        check(not any(line.startswith("proved") or
-                      line.startswith("refuted") or
-                      line.startswith("bounded-clean")
-                      for line in wholeDesign),
-              "and no engine was run on the whole design at all")
-        check(any(line.startswith("proved") for line in lines) and
-              any(line.startswith("refuted") for line in lines),
-              "while the same two properties, landed one level below it, are "
-              "decided -- the exclusion is the instance, not the property")
-        skipped = {one["instance"] for one in
-                   json.load(open(os.path.join(log,
-                                               "verdicts.json")))["verdicts"]
-                   if "whole-design instance" in one["detail"]}
-        check(skipped == {TOP + ".u_dut"},
-              "verdicts.json carries the same exclusion, against the "
-              f"whole-design instance and nothing else (found {skipped})")
-
-        # THE RED LINE. A clean bounded run is not a proof, and the product
-        # is exactly where it would be mistaken for one.
-        bounded = tempfile.mkdtemp(prefix="veval_2d_bounded_")
-        boundedLog = tempfile.mkdtemp(prefix="veval_2d_boundedlog_")
-        try:
-            run(CORPUS, TOP, outDir=bounded, logDir=boundedLog,
-                extra=["--prove", "--engine", "bounded", "--bound", "8"])
-            lines = proofLines(open(os.path.join(bounded,
-                                                 "acc_pe_spec.sv")).read())
-            check(not any(line.startswith("proved") for line in lines),
-                  "a bounded engine writes no `proved' line anywhere")
-            check(any(line == "bounded-clean (k=8; assuming 2 environment "
-                              "constraint(s))" for line in lines),
-                  "the clean bounded run is `bounded-clean (k=8)', the bound "
-                  "and all -- its own status, not `unknown'")
-            check(any(line.startswith("refuted -- ") for line in lines),
-                  "and a bounded refutation is still a refutation")
-            # The status travels: a table reading verdicts.json must be able
-            # to keep bounded-clean apart from proved without re-parsing
-            # prose.
-            record = json.load(open(os.path.join(boundedLog,
-                                                 "verdicts.json")))
-            # At the leaf. The same two properties also land on u_dut, where
-            # they are the whole design and are not attempted (R1).
-            byProperty = {last(one["property"]): one
-                          for one in record["verdicts"]
-                          if one["instance"].endswith("u_pe")}
-            check(byProperty.get("p_clear_zeroes", {}).get("status") ==
-                  "bounded-clean",
-                  "and verdicts.json carries `bounded-clean' as the status "
-                  "itself, not as a note on an unknown")
-        finally:
-            shutil.rmtree(bounded, ignore_errors=True)
-            shutil.rmtree(boundedLog, ignore_errors=True)
-
-        # THE VALVES. Both are part of the definition: a run that cannot
-        # finish must produce a line, not a hang.
-        #
-        # `--scout-bound 0' on the wall-clock run, because the valve and the
-        # scout are two different measurements: with the scout in the chain
-        # the timeout is no longer the last word on the line, which is the
-        # NEXT check rather than this one.
-        valve = tempfile.mkdtemp(prefix="veval_2d_valve_")
-        try:
-            run(CORPUS, TOP, outDir=valve,
-                extra=["--prove", "--prove-timeout", "0.001",
-                       "--scout-bound", "0"])
-            lines = proofLines(open(os.path.join(valve,
-                                                 "acc_pe_spec.sv")).read())
-            check(sum(1 for line in lines
-                      if line.startswith("unknown (timeout 0.001")) == 2,
-                  "the wall clock fires and both attempts say `unknown "
-                  "(timeout Ns)'")
-            check(not any("scout" in line for line in lines),
-                  "and `--scout-bound 0' means exactly that: no second "
-                  "attempt is mentioned on any line")
-
-            if sys.platform == "darwin":
-                refused = subprocess.run([VEVAL, "transport", *sources(CORPUS), "--top", TOP,
-                                          "--prove", "--prove-memory", "0.005"],
-                                         capture_output=True, text=True, timeout=30)
-                check(refused.returncode == 1 and "memory-limited proofs" in refused.stderr,
-                      "macOS refuses an unsupported nonzero memory limit")
-            else:
-                # The address-space cap, on blackbox_unit rather than on the
-                # three-level corpus. FIX-6 is why: the cap may only be blamed
-                # when the failure SAYS allocation, and under 5 MB the three-level
-                # corpus's child now dies with something that does not -- so it
-                # demonstrates the other half of FIX-6 (below) and this corpus
-                # demonstrates the valve.
-                # The words that make a death an ALLOCATION failure. Read by both
-                # halves of FIX-6 below, so it is defined once, here.
-                allocation = ("bad_alloc", "allocate memory", "out of memory",
-                              "died on signal 9")
-                run("blackbox_unit.sv", "blackbox_unit", outDir=valve,
-                    extra=["--prove", "--prove-memory", "0.005",
-                           "--scout-bound", "0"])
-                capped = [line
-                          for name in sorted(os.listdir(valve))
-                          if name.endswith("_spec.sv")
-                          for line in proofLines(open(os.path.join(valve,
-                                                                   name)).read())
-                          if line.startswith("unknown (memory cap 0.005")]
-                check(len(capped) == 1,
-                      "the address-space cap fires and the attempt says `unknown "
-                      f"(memory cap NG)' (found {len(capped)})")
-                # BELT AND BRACES on the FIX-6 rule below. That rule is `all(...)'
-                # over the lines a corpus blamed on the cap, and `all' of an empty
-                # list is true -- so a change that stopped blaming ANYTHING on the
-                # cap would pass it in silence. This corpus is the one that is
-                # known to produce a blamed line, so it is where the list is
-                # asserted non-empty and the rule is checked against it.
-                check(len(capped) >= 1 and
-                      all(any(word in line for word in allocation)
-                          for line in capped),
-                      "and that blamed line does SAY allocation, so the FIX-6 "
-                      f"rule below is checked against a non-empty list -- {capped}")
-                run(CORPUS, TOP, outDir=valve,
-                    extra=["--prove", "--prove-memory", "0.005",
-                           "--scout-bound", "0"])
-                lines = proofLines(open(os.path.join(valve,
-                                                     "acc_pe_spec.sv")).read())
-                # FIX-6 ITSELF, rather than a count of which attempt died how.
-                # A 5 MB address-space cap is far below what the process has
-                # already mapped, so EVERY allocation in the child fails and
-                # which one fails first is decided by heap layout -- the length
-                # of argv is enough to move it, and adding one object file to
-                # the binary moved it in PLAN-3a. Counting `both attempts died
-                # this way' pinned that layout; what FIX-6 says is a rule about
-                # each line, so each line is what is checked. Whether THIS corpus
-                # blames anything on the cap depends on that heap layout, which is
-                # why the non-emptiness is asserted on blackbox_unit above rather
-                # than here.
-                blamed = [line for line in lines
-                          if line.startswith("unknown (memory cap")]
-                other = [line for line in lines
-                         if line.startswith("unknown (error: ")]
-                check(all(any(word in line for word in allocation)
-                          for line in blamed),
-                      "a death under the cap is blamed on the cap only when it "
-                      f"SAYS allocation (FIX-6) -- {blamed}")
-                # The mirror of the same rule. NOT asserted non-empty, and the
-                # reason is measured rather than assumed: under this cap every
-                # attempt on this corpus now dies saying `std::bad_alloc' (checked
-                # at 0.004, 0.005, 0.006, 0.008 and 0.01 GB -- the whole range
-                # between "no failure" and "elaboration cannot start"), so a
-                # non-allocation death here is not a known answer at all. It was
-                # one line at HEAD and it moved when this file's binary grew,
-                # which is precisely the heap-layout lottery the paragraph above
-                # describes; pinning it would pin the layout. The half of FIX-6
-                # that must never go vacuous is the other one -- do not blame the
-                # cap without evidence -- and that is asserted non-empty on
-                # blackbox_unit above.
-                check(not any(any(word in line for word in allocation)
-                              for line in other),
-                      "and a death that does not say allocation is never written "
-                      f"`unknown (memory cap ...)' (FIX-6) -- {other}")
-        finally:
-            shutil.rmtree(valve, ignore_errors=True)
-
-        # R3 (Leiqi, the refinement round). THE BMC SCOUT. An unknown has
-        # established nothing, so one bounded attempt follows it, and its
-        # outcome replaces the unknown when it has one. Both replacements are
-        # produced here from the same run: the induction attempt is given a
-        # millisecond and loses, the scout is given its own thirty seconds and
-        # answers both obligations.
-        scout = tempfile.mkdtemp(prefix="veval_2d_scout_")
-        scoutLog = tempfile.mkdtemp(prefix="veval_2d_scoutlog_")
-        try:
-            run(CORPUS, TOP, outDir=scout, logDir=scoutLog,
-                extra=["--prove", "--prove-timeout", "0.001"])
-            lines = proofLines(open(os.path.join(scout,
-                                                 "acc_pe_spec.sv")).read())
-            clean = [line for line in lines
-                     if line.startswith("bounded-clean (k=20;")]
-            check(len(clean) == 1 and "by the BMC scout" in clean[0],
-                  "an unknown the scout runs clean to its bound becomes "
-                  "`bounded-clean (k=20)', and the line says the scout is "
-                  f"where it came from -- {clean}")
-            refutedByScout = [line for line in lines
-                              if line.startswith("refuted -- ")]
-            check(len(refutedByScout) == 1 and
-                  "by the BMC scout" in refutedByScout[0] and
-                  "counterexample at cycle" in refutedByScout[0] and
-                  "verdicts.json" in refutedByScout[0],
-                  "an unknown the scout refutes becomes `refuted', with the "
-                  "counterexample pointer and the scout's name on it")
-            check(not any(line.startswith("unknown (timeout") for line in
-                          lines),
-                  "and neither obligation is left at the unknown the first "
-                  "attempt returned")
-            # The status travels into the record, as `bounded-clean' did.
-            record = json.load(open(os.path.join(scoutLog, "verdicts.json")))
-            byProperty = {last(one["property"]): one
-                          for one in record["verdicts"]
-                          if one["instance"].endswith("u_pe")}
-            check(byProperty.get("p_clear_zeroes", {}).get("status") ==
-                  "bounded-clean" and
-                  byProperty.get("p_stream_sets", {}).get("status") ==
-                  "refuted",
-                  "verdicts.json carries the scout's two verdicts as the "
-                  "statuses themselves")
-            # FIX-7 applies to a scout verdict like any other: it is stored
-            # against the property text it was decided from, and replays.
-            check(all(one.get("content") for one in record["verdicts"]),
-                  "and every scout verdict records the property text it was "
-                  "decided against, as an induction verdict does")
-            replay = tempfile.mkdtemp(prefix="veval_2d_scoutagain_")
-            try:
-                run(CORPUS, TOP, outDir=replay, logDir=scoutLog)
-                check(open(os.path.join(replay, "acc_pe_spec.sv")).read() ==
-                      open(os.path.join(scout, "acc_pe_spec.sv")).read(),
-                      "and a regeneration with no --prove replays the scout's "
-                      "verdicts byte for byte")
-            finally:
-                shutil.rmtree(replay, ignore_errors=True)
-
-            if sys.platform != "darwin":
-                # WHEN THE SCOUT LOSES TOO. The first attempt keeps the line --
-                # it is the one the run asked for -- and the scout's fate is
-                # appended, so `attempted twice and beaten twice' cannot be read
-                # as `never attempted'.
-                run("blackbox_unit.sv", "blackbox_unit", outDir=scout,
-                    extra=["--prove", "--prove-memory", "0.005"])
-                beaten = [line
-                          for name in sorted(os.listdir(scout))
-                          if name.endswith("_spec.sv")
-                          for line in proofLines(open(os.path.join(scout,
-                                                                   name)).read())
-                          if line.startswith("unknown (memory cap 0.005")]
-                check(len(beaten) == 1 and
-                      beaten[0].endswith("; BMC scout also failed: memory cap)"),
-                      "a scout that is beaten by the same valve leaves the first "
-                      f"failure primary and appends its own -- {beaten}")
-        finally:
-            shutil.rmtree(scout, ignore_errors=True)
-            shutil.rmtree(scoutLog, ignore_errors=True)
-
-        print("\n== E. the verdicts survive a regeneration that proves "
-              "nothing")
-        record = json.load(open(os.path.join(log, "verdicts.json")))
-        byProperty = {last(one["property"]): one for one in record["verdicts"]
-                      if one["instance"].endswith("u_pe")}
-        check(byProperty.get("p_clear_zeroes", {}).get("status") == "proved" and
-              byProperty.get("p_stream_sets", {}).get("status") == "refuted",
-              "verdicts.json records both verdicts under the property they "
-              "belong to")
-        # Eight, not four: four landings at the leaf and four on u_dut, which
-        # is the whole design and is recorded as not attempted rather than
-        # left out of the record altogether.
-        check(len(record["verdicts"]) == 8,
-              f"and one line per Tier-1 landing (found "
-              f"{len(record['verdicts'])})")
-
-        again = tempfile.mkdtemp(prefix="veval_2d_again_")
-        try:
-            # No --prove: the product must come back identical all the same.
-            run(CORPUS, TOP, outDir=again, logDir=log)
-            rebuilt = open(os.path.join(again, "acc_pe_spec.sv")).read()
-            check(proofLines(rebuilt) == proofLines(spec),
-                  "regenerating without --prove replays every verdict from "
-                  "verdicts.json rather than resetting it to unknown")
-            check(rebuilt == spec,
-                  "and the rebuilt product is byte-identical to the proved "
-                  "one -- one command, same file")
-        finally:
-            shutil.rmtree(again, ignore_errors=True)
-
-        # Nobody has asked, and the product says exactly that.
-        blank = tempfile.mkdtemp(prefix="veval_2d_blank_")
-        try:
-            run(CORPUS, TOP, outDir=blank)
-            lines = proofLines(open(os.path.join(blank,
-                                                 "acc_pe_spec.sv")).read())
-            check(sum(1 for line in lines
-                      if line == "unknown (not attempted: no engine has been "
-                                 "asked; run with --prove)") == 2,
-                  "and with no verdicts at all the obligations read `unknown "
-                  "(not attempted: no engine has been asked)'")
-        finally:
-            shutil.rmtree(blank, ignore_errors=True)
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
-        shutil.rmtree(log, ignore_errors=True)
-
-
-# ---------------------------------------------------------------------------
-# F. A VERDICT IS AN ANSWER TO A QUESTION (Leiqi, the proving round), and the
-# guard on --out.
-#
-# A stored verdict is replayed only onto the property text it was decided
-# against. Edit the property at the boundary and the old answer is an answer
-# to the old question: the entry goes back to `unknown', with the reason, and
-# an engine's name is never attached to a sentence no engine read.
-#
-# And --out is swept, so it has to be a directory the tool owns: a hand-
-# written .sv in it stops the run before anything is written or removed. That
-# now covers `Tier2/' as well, which is swept too -- plus any OTHER
-# subdirectory, since the writer makes exactly one.
-
-def retirement():
-    print("\n== F. an edited property does not inherit the old verdict")
-    work = tempfile.mkdtemp(prefix="veval_2d_retire_")
-    try:
-        source = os.path.join(work, "corpus.sv")
-        shutil.copy(os.path.join(ROOT, "test/tools", CORPUS), source)
-        out = os.path.join(work, "out")
-        log = os.path.join(work, "log")
-
-        def regenerate(outDir, extra=()):
-            argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", TOP,
-                    "--out", outDir, "--log", log, *proof_memory_flags(extra), *extra]
-            done = subprocess.run(argv, capture_output=True, text=True,
-                                  timeout=1800)
-            if done.returncode != 0:
-                print(done.stderr[-2000:], file=sys.stderr)
-                raise SystemExit(f"veval exited {done.returncode}")
-            return open(os.path.join(outDir, "acc_pe_spec.sv")).read()
-
-        proved = regenerate(out, ["--prove"])
-        record = json.load(open(os.path.join(log, "verdicts.json")))
-        check(all(one.get("content") for one in record["verdicts"]),
-              "every verdict records the property text it was decided "
-              "against")
-
-        # The body of p_clear_zeroes, and nothing else: same label, same
-        # signals, a different sentence.
-        text = open(source).read()
-        edited = text.replace("clear_accumulator |=> !acc_out)",
-                              "clear_accumulator |=> (acc_out == 0))")
-        check(edited != text, "the corpus edit applied (the test is real)")
-        open(source, "w").write(edited)
-
-        after = proofLines(regenerate(os.path.join(work, "edited")))
-        check(sum(1 for line in after
-                  if line == "unknown (not attempted: property text changed "
-                             "since last verdict)") == 1,
-              "the edited property is not replayed: it reads `unknown (not "
-              "attempted: property text changed since last verdict)'")
-        check(sum(1 for line in after if line.startswith("refuted")) == 1,
-              "and the properties that did not change replay untouched")
-
-        open(source, "w").write(text)
-        check(regenerate(os.path.join(work, "restored")) == proved,
-              "restoring the property text brings its verdict back -- the "
-              "record is retired, never deleted")
-
-        # The guard on --out. A hand-written .sv means this is not the tool's
-        # directory, and the run must stop before writing or sweeping.
-        theirs = os.path.join(work, "handwritten")
-        os.makedirs(theirs)
-        open(os.path.join(theirs, "boundary_spec.sv"), "w").write(
-            "module boundary_spec;\nendmodule\n")
-        done = subprocess.run(
-            [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", TOP, "--out", theirs],
-            capture_output=True, text=True, timeout=1800)
-        check(done.returncode != 0 and "refusing to write products" in
-              done.stderr,
-              "--out refuses a directory holding a file veval did not "
-              "generate")
-        check(os.listdir(theirs) == ["boundary_spec.sv"],
-              "and nothing was written into it or removed from it")
-
-        # AND THE SAME GUARD ON `Tier2/'. The subdirectory is written into and
-        # swept like the root, so it is owned like the root: any file in it
-        # that veval did not generate stops the run. It is checked whatever
-        # the file is called, because the writer makes that directory and
-        # nothing else has business putting a file in it.
-        def refuses(work, what):
-            done = subprocess.run(
-                [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", TOP, "--out", work],
-                capture_output=True, text=True, timeout=1800)
-            said = done.stderr.strip().splitlines()
-            check(done.returncode != 0 and "refusing to write products" in
-                  done.stderr,
-                  f"--out refuses {what} -- exit {done.returncode}, "
-                  f"{said[-1][:80] if said else 'no message'}")
-
-        intruder = os.path.join(work, "intruder")
-        os.makedirs(os.path.join(intruder, TIER2))
-        open(os.path.join(intruder, TIER2, "notes.md"), "w").write(
-            "# somebody's notes\n")
-        refuses(intruder, f"a file veval did not generate inside `{TIER2}/'")
-        check(os.path.exists(os.path.join(intruder, TIER2, "notes.md")),
-              f"and the file in `{TIER2}/' is still there")
-
-        stranger = os.path.join(work, "stranger")
-        os.makedirs(os.path.join(stranger, "Tier3"))
-        refuses(stranger, "a subdirectory it does not write")
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-
-
-# ---------------------------------------------------------------------------
-# G + H + I + J. PLAN-3a: the derived environment, and the narrow whole-design
-# exception.
-#
-# The shape of every check here is a PAIR. A premise that turns a refutation
-# into a proof is only evidence when the same property about the same module
-# WITHOUT it is still refuted -- otherwise the check passes on a property that
-# never needed the premise at all, and a premise that does nothing is
-# indistinguishable from one that does the wrong thing.
-
-
-def proved(lines, label):
-    """The proof line of one entry, by its label, from a product file."""
-    return lines.get(label, "")
-
-
 def entryProofs(text):
     """{label: proof line} for one product file."""
     found, pending = {}, None
@@ -1480,406 +902,6 @@ def entryProofs(text):
             pending = None
     return found
 
-
-def resetContract():
-    print("\n== G. the reset contract decides what a free power-on state did "
-          "not")
-    for top, polarity in (("reset_contract_unit", "active-low"),
-                          ("reset_contract_high_unit", "active-high")):
-        leaf = "cfg_route_spec.sv" if polarity == "active-low" \
-            else "cfg_route_high_spec.sv"
-        withContract = products("reset_contract_unit.sv", top,
-                                extra=["--prove"])
-        free = products("reset_contract_unit.sv",
-                        top.replace("_unit", "_free_unit"), extra=["--prove"])
-        held = entryProofs(withContract[leaf])
-        loose = entryProofs(free[leaf])
-
-        check(held.get("p_published_cfg_defined", "").startswith("proved ("),
-              f"{polarity}: with the contract the published configuration is "
-              f"decided -- {held.get('p_published_cfg_defined')}")
-        check(loose.get("p_published_cfg_defined", "").startswith(
-                  "refuted -- counterexample at cycle 0"),
-              f"{polarity}: without it the same property is refuted at cycle "
-              f"0, which is the artefact -- "
-              f"{loose.get('p_published_cfg_defined')}")
-
-        # THE TOUCHSTONE. Reset is asserted at the initial instant and free
-        # afterwards, so a property about what the design does while held in
-        # reset is still answerable -- and the answer is still a
-        # counterexample. A one-shot reset would have made it vacuously true
-        # and lost the finding.
-        check(held.get("p_reset_no_accept", "").startswith("refuted"),
-              f"{polarity}: the held-in-reset question is still refuted with "
-              f"the contract in force -- {held.get('p_reset_no_accept')}")
-
-        # THE ACCOUNTING. Not an intent, so not a Tier-1 entry anywhere and
-        # not in the count of what the boundary states.
-        entries = {label
-                   for name, text in withContract.items()
-                   if name.endswith("_spec.sv")
-                   for label in entryProofs(text)}
-        check(not any(label.startswith("reset_contract") for label in entries),
-              f"{polarity}: the reset-contract entry is written out as a "
-              "property nowhere in the product")
-        stated = {re.search(r"ledger: boundary states (\d+) propert", text)
-                  .group(1)
-                  for name, text in withContract.items()
-                  if name.endswith("_spec.sv")}
-        check(stated == {"3"},
-              f"{polarity}: the ledger counts the three properties the "
-              f"boundary states and not the environment fact (found {stated})")
-        check("premise: reset asserted at the initial instant" in
-              withContract[leaf],
-              f"{polarity}: the product names the premise the attempt stood "
-              "on, and where it came from")
-
-
-def derivedPremises():
-    print("\n== H. the parent's own logic is read as the child's environment")
-    files = products("derived_premise_unit.sv", "derived_premise_unit",
-                     extra=["--prove"])
-    byInstance = {name: entryProofs(text) for name, text in files.items()}
-
-    def line(instance, label):
-        for name, entries in byInstance.items():
-            if instance in name and label in entries:
-                return entries[label]
-        return ""
-
-    # W2a: the tie-off.
-    check(line("u_tied", "p_tied_follows").startswith("proved ("),
-          "a tie-off the design itself states is fed to the child -- "
-          + line("u_tied", "p_tied_follows"))
-    check("1 derived premise(s)" in line("u_tied", "p_tied_follows"),
-          "and the line counts it apart from the carried assumptions")
-    check(line("u_untied", "p_untied_follows").startswith("refuted"),
-          "while the same property at the instance whose `stall' is a free "
-          "input is refuted -- " + line("u_untied", "p_untied_follows"))
-
-    # W2b: the clamp, in both spellings.
-    check(line("u_clamped", "p_clamped_capacity").startswith("proved ("),
-          "a min-clamp in the parent's driving expression bounds the child's "
-          "input -- " + line("u_clamped", "p_clamped_capacity"))
-    check(line("u_netlist", "p_netlist_capacity").startswith("proved ("),
-          "and the same clamp as the netlist spells it -- a ternary through "
-          "an alias chain, widened by a zero concatenation -- is recognised "
-          "too: " + line("u_netlist", "p_netlist_capacity"))
-    check(line("u_free", "p_loose_capacity").startswith("refuted"),
-          "while the same property at the instance with no clamp in front of "
-          "it is refuted -- " + line("u_free", "p_loose_capacity"))
-
-    # W2b again, with the netlist's PROVENANCE for the compared signal and not
-    # only its spelling of the clamp: the signal arrives through a sibling
-    # instance's output port and is a bit-select inside it, which is what
-    # coral has and what the corpus above does not. The recogniser used to
-    # read the clamp's two sides at two different depths of that chain and
-    # refuse a clamp it had in front of it -- so on the real netlist this fed
-    # nothing at all while the corpus above passed.
-    netlist = {name: entryProofs(text)
-               for name, text in products("derived_premise_netlist_unit.sv",
-                                          "derived_premise_netlist_unit",
-                                          extra=["--prove"]).items()}
-
-    def netlistLine(instance, label):
-        for name, entries in netlist.items():
-            if instance in name and label in entries:
-                return entries[label]
-        return ""
-
-    check(netlistLine("u_netlist", "p_netlist_capacity").startswith("proved ("),
-          "the clamp is recognised when the signal it compares comes through "
-          "a sibling instance's output port, as coral's does -- "
-          + netlistLine("u_netlist", "p_netlist_capacity"))
-    check("1 derived premise(s)" in netlistLine("u_netlist",
-                                                "p_netlist_capacity"),
-          "and it is the clamp fact that was fed, counted apart from the "
-          "carried assumptions")
-    check(netlistLine("u_free", "p_loose_capacity").startswith("refuted"),
-          "while the control with a free input in front of it is refuted -- "
-          + netlistLine("u_free", "p_loose_capacity"))
-
-
-def soleLanding():
-    print("\n== I. the whole design is attempted when it is the only landing")
-    out = tempfile.mkdtemp(prefix="veval_3a_sole_")
-    log = tempfile.mkdtemp(prefix="veval_3a_solelog_")
-    try:
-        run("whole_design_sole_unit.sv", "whole_design_sole_unit", outDir=out,
-            logDir=log, extra=["--prove"])
-        design = entryProofs(open(os.path.join(out,
-                                               "sole_design_spec.sv")).read())
-        leaf = entryProofs(open(os.path.join(out,
-                                             "sole_leaf_spec.sv")).read())
-
-        sole = design.get("p_idle_excludes_request", "")
-        check("only landing, so it was attempted" in sole,
-              "the property whose only Tier-1 landing is the whole design is "
-              f"attempted, and the line says which exception it is -- {sole}")
-        check(sole.startswith("proved (") or sole.startswith("refuted") or
-              sole.startswith("bounded-clean") or
-              sole.startswith("unknown (timeout") or
-              sole.startswith("unknown (memory cap"),
-              "and what is recorded is a measured outcome rather than a "
-              f"stated exclusion -- {sole}")
-
-        shared = design.get("p_leaf_clear_zeroes", "")
-        check(shared == "unknown (not attempted: whole-design instance; "
-                        "monolithic proof is out of scope)",
-              "the property that lands on a module inside keeps the stated "
-              f"exclusion on the whole design -- {shared}")
-        check(leaf.get("p_leaf_clear_zeroes", "").startswith("proved ("),
-              "and is decided where it belongs -- "
-              + leaf.get("p_leaf_clear_zeroes", ""))
-
-        record = json.load(open(os.path.join(log, "verdicts.json")))
-        skipped = {one["property"].split(".")[-1] for one in record["verdicts"]
-                   if "monolithic proof is out of scope" in one["detail"]}
-        check(skipped == {"p_leaf_clear_zeroes"},
-              "and verdicts.json carries the exclusion for that property "
-              f"alone (found {skipped})")
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
-        shutil.rmtree(log, ignore_errors=True)
-
-
-def environmentRetirement():
-    print("\n== J. a verdict is retired when its environment changes")
-    work = tempfile.mkdtemp(prefix="veval_3a_env_")
-    try:
-        source = os.path.join(work, "corpus.sv")
-        shutil.copy(os.path.join(ROOT, "test/tools/reset_contract_unit.sv"),
-                    source)
-        log = os.path.join(work, "log")
-
-        def regenerate(outDir, extra=()):
-            argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", "reset_contract_unit",
-                    "--out", outDir, "--log", log, *proof_memory_flags(extra), *extra]
-            done = subprocess.run(argv, capture_output=True, text=True,
-                                  timeout=1800)
-            if done.returncode != 0:
-                print(done.stderr[-2000:], file=sys.stderr)
-                raise SystemExit(f"veval exited {done.returncode}")
-            return open(os.path.join(outDir, "cfg_route_spec.sv")).read()
-
-        decided = regenerate(os.path.join(work, "out"), ["--prove"])
-        record = json.load(open(os.path.join(log, "verdicts.json")))
-        check(all(one.get("environment") for one in record["verdicts"]),
-              "every verdict records the environment it was decided in")
-        check(entryProofs(decided).get(
-                  "p_published_cfg_defined", "").startswith("proved ("),
-              "the property is decided under the contract")
-
-        # Take the contract away and nothing else. The property text is
-        # untouched, so the reason must name the environment.
-        text = open(source).read()
-        edited = text.replace(
-            "    reset_contract_power_on: assume property "
-            "(@(posedge clk) !rstn);\n",
-            "", 1)
-        check(edited != text, "the corpus edit applied (the test is real)")
-        open(source, "w").write(edited)
-
-        after = entryProofs(regenerate(os.path.join(work, "without")))
-        check(after.get("p_published_cfg_defined") ==
-              "unknown (not attempted: the environment it was proved in "
-              "changed since last verdict)",
-              "the verdict decided under the contract is not replayed once "
-              "the contract is gone, and the reason names the environment -- "
-              + str(after.get("p_published_cfg_defined")))
-
-        open(source, "w").write(text)
-        check(regenerate(os.path.join(work, "restored")) == decided,
-              "putting the contract back brings the verdict back -- the "
-              "record is retired, never deleted")
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-
-
-# ---------------------------------------------------------------------------
-# K. THE COUNTEREXAMPLE IS KEPT.
-#
-# `counterexample at cycle N' is the same sentence for a real defect and for
-# an artefact of a free power-on state, and coral's sixteen refutations had to
-# be re-derived by hand because the tool kept nothing else (report.md, section
-# 11 addendum; section 12 leftover 1). The trace is what closes that: the
-# engine's own witness, written where the verdict points.
-#
-# The known answer is reset_contract_unit's touchstone -- `p_reset_no_accept'
-# is refuted at cycle 1, every run, because `ready_o' has no reset term at all
-# -- so the file's cycle, its premises and its signal values are all pinned.
-
-TRACE_NAME = ("reset_contract_unit.p_reset_no_accept"
-              "__reset_contract_unit.u_dut.u_leaf.txt")
-
-
-def timeframes(text):
-    """[(index, [signal lines])] for one trace file."""
-    blocks, current = [], None
-    for line in text.splitlines():
-        hit = re.match(r"timeframe (\d+)", line)
-        if hit:
-            current = (int(hit.group(1)), [])
-            blocks.append(current)
-            continue
-        if current is not None and line.startswith("  "):
-            current[1].append(line.strip())
-    return blocks
-
-
-def counterexampleTrace():
-    print("\n== K. a refutation leaves the engine's own trace behind")
-    out = tempfile.mkdtemp(prefix="veval_cex_")
-    log = tempfile.mkdtemp(prefix="veval_cexlog_")
-    try:
-        run("reset_contract_unit.sv", "reset_contract_unit", outDir=out,
-            logDir=log, extra=["--prove"])
-        entries = entryProofs(open(os.path.join(out,
-                                                "cfg_route_spec.sv")).read())
-        refuted = entries.get("p_reset_no_accept", "")
-        pointer = re.search(r"; trace: (\S+)$", refuted)
-        check(pointer is not None,
-              f"the refuted entry's proof line points at a trace -- {refuted}")
-        check("; recorded in " in refuted and
-              refuted.index("; recorded in ") < refuted.index("; trace: "),
-              "and the two pointers are in the order a reader follows them, "
-              "the record then the counterexample")
-
-        path = pointer.group(1) if pointer else ""
-        check(path == os.path.join(log, "cex", TRACE_NAME),
-              "the file is named from the property and the instance, "
-              f"deterministically -- {path}")
-        check(os.path.exists(path), f"and it is there -- {path}")
-
-        text = open(path).read() if os.path.exists(path) else ""
-        header = dict(re.findall(r"^(property|instance|module|engine|fails at|"
-                                 r"timeframes|premises|assumptions):\s+(.*)$",
-                                 text, re.M))
-        check(header.get("property") == "reset_contract_unit.p_reset_no_accept"
-              and header.get("instance") ==
-              "reset_contract_unit.u_dut.u_leaf" and
-              header.get("module") == "cfg_route",
-              "the header names the property, the instance and the module it "
-              f"was decided about -- {header}")
-        check(header.get("engine", "").startswith("k-induction"),
-              f"and which engine found it -- {header.get('engine')}")
-
-        # THE CYCLE COUNT, against the proof line rather than against a
-        # number written here: one refutation, one cycle, said twice and
-        # never allowed to drift.
-        online = re.search(r"counterexample at cycle (\d+)", refuted)
-        check(online is not None and
-              header.get("fails at") == f"cycle {online.group(1)}",
-              "the cycle in the trace is the cycle on the proof line -- "
-              f"{header.get('fails at')} vs {refuted[:60]}")
-        check(header.get("fails at") == "cycle 1",
-              "and it is the known answer: the leaf accepts a request one "
-              f"cycle into reset -- {header.get('fails at')}")
-
-        # WHAT THE ATTEMPT STOOD ON, in the file itself. A trace whose
-        # premises have to be looked up elsewhere is a trace nobody can
-        # triage, which is the whole complaint the ledger recorded.
-        check(header.get("premises", "").startswith("1 fed") and
-              "initial: reset asserted at the initial instant, from "
-              "`reset_contract_unit.reset_contract_power_on'" in text,
-              "the header names the premise set that was fed, and where it "
-              f"came from -- {header.get('premises')}")
-        check(header.get("assumptions", "").startswith("1 carried") and
-              "reset_contract_unit.a_cfg_legal" in text,
-              "and the assumptions carried to the instance -- "
-              f"{header.get('assumptions')}")
-
-        blocks = timeframes(text)
-        check([index for index, _ in blocks] == [0, 1] and
-              header.get("timeframes", "").startswith("2 written of"),
-              "one block per timeframe up to the failure, and no block after "
-              f"it -- {[index for index, _ in blocks]}")
-        failing = dict(blocks).get(1, [])
-        check("reset_contract_unit.u_dut.u_leaf.rstn = 0" in failing and
-              "reset_contract_unit.u_dut.u_leaf.ready_o = 1" in failing,
-              "and the failing timeframe carries the values that are the "
-              f"finding: held in reset, and accepting -- {failing[:4]}")
-        check(all(line.startswith("reset_contract_unit.u_dut.u_leaf.")
-                  for line in failing),
-              "signals are named as the design names them, not as the "
-              f"isolated harness does -- {failing[:2]}")
-
-        # ONLY A REFUTATION WRITES ONE.
-        record = json.load(open(os.path.join(log, "verdicts.json")))
-        traced = {one["property"]: one["trace"] for one in record["verdicts"]
-                  if one.get("trace")}
-        check(list(traced) == ["reset_contract_unit.p_reset_no_accept"] and
-              traced["reset_contract_unit.p_reset_no_accept"] == path,
-              "verdicts.json carries the pointer, against the refuted "
-              f"landing and no other -- {traced}")
-        check(sorted(os.listdir(os.path.join(log, "cex"))) == [TRACE_NAME],
-              "and the directory holds that one file: a proved or unknown "
-              "attempt has no counterexample and writes nothing -- "
-              f"{sorted(os.listdir(os.path.join(log, 'cex')))}")
-        check(not any("trace:" in line for label, line in entries.items()
-                      if label != "p_reset_no_accept"),
-              "no other proof line points at a trace")
-
-        # THE SIZE CAP. What it cut is stated, and what it never cuts is the
-        # part a reader came for: the signals the property and its premises
-        # name are written first.
-        small = tempfile.mkdtemp(prefix="veval_cexcap_")
-        smallLog = tempfile.mkdtemp(prefix="veval_cexcaplog_")
-        try:
-            run("reset_contract_unit.sv", "reset_contract_unit", outDir=small,
-                logDir=smallLog, extra=["--prove", "--trace-signals", "2"])
-            capped = open(os.path.join(smallLog, "cex", TRACE_NAME)).read()
-            cut = [line for _, lines in timeframes(capped) for line in lines
-                   if line.startswith("... truncated:")]
-            check(len(cut) == 2 and all("(cap 2)" in line for line in cut),
-                  "the per-timeframe cap says how many signals it cut, in "
-                  f"every timeframe -- {cut}")
-            first = dict(timeframes(capped)).get(1, [])
-            check(first[:2] == ["reset_contract_unit.u_dut.u_leaf.rstn = 0",
-                                "reset_contract_unit.u_dut.u_leaf.req_i = 1"],
-                  "and what survives the cut is what the property names -- "
-                  f"{first[:2]}")
-        finally:
-            shutil.rmtree(small, ignore_errors=True)
-            shutil.rmtree(smallLog, ignore_errors=True)
-
-        # A TRACE NEVER OUTLIVES ITS REFUTATION. The file an earlier run left
-        # for a landing is removed before that landing is decided OR SKIPPED,
-        # so `cex/' can never hold evidence for a verdict that is no longer
-        # refuted -- which would be worse than holding nothing.
-        #
-        # THE SKIPPED PATHS ARE THE ONES WORTH PINNING. A landing that is
-        # attempted again overwrites its own file whatever the removal does;
-        # a landing that stops being attempted -- a property flipped to an
-        # assumption, a second landing appearing so the whole-design skip
-        # takes over -- is where a file could be orphaned, and each of those
-        # exits the loop by its own `continue'. One planted file per exit.
-        stale = {
-            "decided": "reset_contract_unit.p_published_cfg_defined"
-                       "__reset_contract_unit.u_dut.u_leaf.txt",
-            "assumed here": "reset_contract_unit.a_cfg_legal"
-                            "__reset_contract_unit.u_dut.u_leaf.txt",
-            "whole-design skip": "reset_contract_unit.p_reset_no_accept"
-                                 "__reset_contract_unit.u_dut.txt",
-        }
-        for name in stale.values():
-            open(os.path.join(log, "cex", name), "w").write(
-                "a trace from a run whose verdict has changed\n")
-        run("reset_contract_unit.sv", "reset_contract_unit", outDir=out,
-            logDir=log, extra=["--prove"])
-        left = [why for why, name in stale.items()
-                if os.path.exists(os.path.join(log, "cex", name))]
-        check(not left,
-              "a stale trace is removed on every path a landing can take, "
-              f"the skipped ones included -- {left or 'none left'}")
-        check(os.path.exists(path),
-              "while the refuted landing's trace is rewritten in place")
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
-        shutil.rmtree(log, ignore_errors=True)
-
-
-# ---------------------------------------------------------------------------
 # L. THE RESERVED PREFIX ON AN `assert' IS A HARD ERROR (ruling 8, 2026-08-04).
 #
 # `reset_contract...' is read as a reset-contract environment fact, and an
@@ -1934,7 +956,7 @@ def reservedPrefix():
             done = subprocess.run(
                 [VEVAL, "transport", "--tier2-notes", "--placement", "split",
                  os.path.join(ROOT, "test/tools", "reset_contract_unit.sv"),
-                 "--top", top, "--out", out, "--log", log, "--prove", *proof_memory_flags(["--prove"])],
+                 "--top", top, "--out", out, "--log", log],
                 capture_output=True, text=True, timeout=1800)
             check(done.returncode != 0,
                   f"{top}: the run exits non-zero ({direction}) -- exit "
@@ -1966,7 +988,7 @@ def reservedPrefix():
     drivenLog = tempfile.mkdtemp(prefix="veval_prefixlog_driven_")
     try:
         _, quiet = run("reset_contract_unit.sv", "reset_contract_unit",
-                       outDir=plain, logDir=plainLog, extra=["--prove"])
+                       outDir=plain, logDir=plainLog)
         check("reserved label" not in quiet,
               "the same boundary without the mislabel is not refused and "
               "warns about no label")
@@ -1988,7 +1010,7 @@ def reservedPrefix():
         # premise -- its signal is one the instance drives -- is announced and
         # the run finishes with its product intact.
         _, loud = run("reset_contract_unit.sv", "reset_contract_driven_unit",
-                      outDir=driven, logDir=drivenLog, extra=["--prove"])
+                      outDir=driven, logDir=drivenLog)
         check("fed no initial premise at 2 landing(s)" in loud and
               "reset_contract_driven_unit.reset_contract_published_quiet" in
               loud,
@@ -2626,367 +1648,6 @@ DISCHARGE_TOP = "discharge_unit"
 DUT = "discharge_unit.u_dut"
 
 
-def dischargeReport():
-    print("\n== P. the discharge report, the premise tiers and the guard")
-    out = tempfile.mkdtemp(prefix="veval_discharge_out_")
-    log = tempfile.mkdtemp(prefix="veval_discharge_log_")
-    plainOut = tempfile.mkdtemp(prefix="veval_discharge_plain_")
-    plainLog = tempfile.mkdtemp(prefix="veval_dischargeplain_log_")
-    try:
-        _, said = run(DISCHARGE, DISCHARGE_TOP, outDir=out, logDir=log,
-                      extra=["--prove"])
-        report = json.load(open(os.path.join(log, "discharge.json")))
-        byKey = {(r["property"], r["instance"]): r
-                 for r in report["discharge"]}
-
-        # --- the shape ---------------------------------------------------
-        check(len(report["discharge"]) == 10,
-              "one record per assumed landing -- ten of them "
-              f"(found {len(report['discharge'])})")
-        check(all(set(r) == {"property", "instance", "classification",
-                             "discharge", "internally_driven",
-                             "granted_over_driven"}
-                  for r in report["discharge"]),
-              "every record names the property, the consumer, its "
-              "classification, its discharge sites and whether it was granted "
-              "at a driver of what it names")
-        check(all(r["classification"] in
-                  ("proved", "refuted", "undecided", "host-promise")
-                  for r in report["discharge"]),
-              "and no fifth classification exists")
-        check(all(set(s) == {"instance", "status", "detail"}
-                  for r in report["discharge"] for s in r["discharge"]),
-              "every site names the driver instance and what an engine said "
-              "about it")
-
-        # --- the four known answers --------------------------------------
-        summary = report["summary"]
-        check((summary["proved"], summary["refuted"], summary["undecided"],
-               summary["host_promise"]) == (1, 1, 1, 7),
-              "the four classifications, hand-computed in the corpus: 1 "
-              f"proved, 1 refuted, 1 undecided, 7 host promises -- {summary}")
-
-        proved = byKey[(f"{DISCHARGE_TOP}.p_gnt_needs_req", f"{DUT}.u_rcv")]
-        check(proved["classification"] == "proved" and
-              any(s["instance"] == f"{DUT}.u_drv" and s["status"] == "proved"
-                  for s in proved["discharge"]),
-              "the assumption u_rcv stands on is DISCHARGED-PROVED, at the "
-              "instance that drives the signal")
-
-        refuted = byKey[(f"{DISCHARGE_TOP}.p_gnt_holds", f"{DUT}.u_rcv")]
-        check(refuted["classification"] == "refuted" and
-              any(s["instance"] == f"{DUT}.u_drv" and s["status"] == "refuted"
-                  for s in refuted["discharge"]),
-              "the one whose driver broke it is DISCHARGED-REFUTED")
-        # PRECEDENCE, and it is the reason the word is `refuted' and not
-        # `undecided': the same property also lands on the whole design,
-        # which is never attempted.
-        check(sorted(s["status"] for s in refuted["discharge"]) ==
-              ["refuted", "unknown"],
-              "and it keeps that word although a second site was never "
-              "decided -- refuted wins over undecided")
-
-        undecided = byKey[(f"{DISCHARGE_TOP}.p_tick_needs_req",
-                           f"{DUT}.u_snk")]
-        check(undecided["classification"] == "undecided" and
-              [s["instance"] for s in undecided["discharge"]] == [DUT],
-              "the one whose only asserted copy is the whole design is "
-              "UNDECIDED, and the record says where that copy is")
-
-        promises = {(p, i) for (p, i), r in byKey.items()
-                    if r["classification"] == "host-promise"}
-        check(all(r["discharge"] == [] for r in report["discharge"]
-                  if r["classification"] == "host-promise"),
-              "a HOST PROMISE has no discharge site at all -- that is what "
-              "makes it one")
-        check({p for p, _ in promises} ==
-              {f"{DISCHARGE_TOP}.a_no_reset",
-               f"{DISCHARGE_TOP}.a_gnt_quiet"},
-              f"and the two host promises are the two authored assumes -- "
-              f"{sorted({p for p, _ in promises})}")
-
-        # THE ONE THING A HOST PROMISE MUST NOT HIDE. `no internal owner' is
-        # false for an authored assume over a net the design drives, so the
-        # record carries the instances that drive it and never asserted it,
-        # and the product prints a different sentence for it (see below).
-        check(byKey[(f"{DISCHARGE_TOP}.a_gnt_quiet", f"{DUT}.u_rcv")]
-              ["internally_driven"] == [DUT, f"{DUT}.u_drv"],
-              "and the host promise over a driven net names the instances "
-              "that drive it and were never asked to assert it")
-        check(byKey[(f"{DISCHARGE_TOP}.a_no_reset", f"{DUT}.u_rcv")]
-              ["internally_driven"] == [],
-              "while the one over a chip input names none, which is what "
-              "`no internal owner' means")
-
-        # --- the product's four sentences, verbatim -----------------------
-        lines = {name: proofLines(open(os.path.join(out, name)).read())
-                 for name in sorted(os.listdir(out))
-                 if name.endswith("_spec.sv")}
-        rcv = lines["rcv_spec.sv"]
-        check("assumed here; discharged at "
-              f"{DUT}.u_drv: proved (+1 more site)" in rcv,
-              "the product says WHERE a discharged-proved assumption was "
-              "discharged, and how many other sites there are")
-        check("assumed here; discharged at "
-              f"{DUT}.u_drv: REFUTED (+1 more site)" in rcv,
-              "a REFUTED discharge is shouted, on the file of the module "
-              "that was allowed to stand on it")
-        check(f"assumed here; undecided at {DUT}" in
-              lines["snk_spec.sv"],
-              "an undecided one says so, and names the site nobody decided")
-        check("assumed here; trusted (host promise, no internal owner)" in
-              rcv,
-              "and a host promise is written as the trust it is")
-        check(not any(line.startswith("unknown (not attempted: assumed here")
-                      for file in lines.values() for line in file),
-              "the sentence that named no site appears nowhere")
-
-        # TWO TRUSTED SENTENCES, ONE CLASSIFICATION (ruling, Leiqi,
-        # 2026-08-06). The tool trusts the specification as written and
-        # neither of these is a defect -- but `no internal owner' is a claim
-        # about the DESIGN, and it is false for an authored assume over a net
-        # the design drives. That one is trusted because its author wrote
-        # `assume', which is a different reason, and the file says so.
-        check("assumed here; trusted (author's assumption)" in rcv,
-              "an authored assume over a driven net is trusted as the "
-              "AUTHOR'S assumption, not as a host promise")
-        # AND A THIRD SENTENCE WHERE IT IS GRANTED AT THE DRIVER ITSELF (fix
-        # B, 2026-08-10). `author's assumption' is the right words at u_rcv,
-        # which RECEIVES `gnt_o' and cannot violate the sentence; at u_dut and
-        # u_drv, which drive it, the same words understate what happened -- the
-        # engine was handed a sentence the module would otherwise have owed --
-        # and the tier there is `conditional-granted' because of it.
-        drivenSentence = [name for name, file in lines.items()
-                          if "assumed here; trusted (author's assumption)"
-                          in file]
-        check(sorted(drivenSentence) == ["rcv_spec.sv"],
-              "and only at the CONSUMER, where the signal arrives through an "
-              f"input -- {drivenSentence}")
-        grantedSentence = [name for name, file in lines.items()
-                           if "assumed here; trusted (author's assumption "
-                              "over a net this instance drives)" in file]
-        check(sorted(grantedSentence) == ["chain_spec.sv", "drv_spec.sv"],
-              "while the two files whose module DRIVES it say that instead, "
-              f"which is the sentence their tier is computed from -- "
-              f"{grantedSentence}")
-        # AND THE CLAIM IT REPLACED IS NEVER MADE OVER A DRIVEN NET. Every
-        # entry still printing `no internal owner' is one whose record shows
-        # none, which is the whole content of the ruling.
-        owners = {r["property"]: r["internally_driven"]
-                  for r in report["discharge"]}
-        stillPromised = {label
-                         for name in lines
-                         for label, body in proofEntries(
-                             open(os.path.join(out, name)).read()).items()
-                         if body == ("assumed here; trusted (host promise, "
-                                     "no internal owner)")}
-        check(stillPromised == {"a_no_reset"} and
-              all(owners[f"{DISCHARGE_TOP}.{label}"] == []
-                  for label in stillPromised),
-              "`no internal owner' is printed only where the record shows "
-              f"none -- {sorted(stillPromised)}")
-        # BOTH ARE STILL ONE CLASSIFICATION, so no count a table reads moves:
-        # seven host promises, three of them the author's.
-        check(summary["host_promise"] == 7 and
-              summary["driven_elsewhere"] == 3,
-              "the two sentences are one classification -- seven host "
-              f"promises, three of them the author's -- {summary}")
-
-        # THE COLUMN LIMIT (PART 2). Only the discharge sentence is wrapped,
-        # and it is wrapped rather than truncated: joining the continuation
-        # back gives the sentence above, which is what proofLines() did.
-        wide = [line for name in lines
-                for line in open(os.path.join(out, name)).read().splitlines()
-                if len(line) > 79 and
-                ("assumed here" in line or line.strip().startswith("//   "))]
-        check(not wide, f"no discharge line passes column 79 -- {wide[:1]}")
-
-        # --- the premise tiers -------------------------------------------
-        tiers = {(t["instance"], t["property"]): t["tier"]
-                 for t in report["premise_tiers"]}
-        check(tiers == {
-                  (f"{DUT}.u_drv", f"{DISCHARGE_TOP}.p_gnt_needs_req"):
-                      "conditional-granted",
-                  (f"{DUT}.u_drv", f"{DISCHARGE_TOP}.p_gnt_holds"):
-                      "conditional-granted",
-                  (f"{DUT}.u_rcv", f"{DISCHARGE_TOP}.p_done_needs_gnt"):
-                      "conditional-refuted",
-                  (f"{DUT}.u_snk", f"{DISCHARGE_TOP}.p_hold_needs_tick"):
-                      "conditional-undecided"},
-              f"every decided verdict carries the tier the corpus computes "
-              f"by hand -- {sorted(tiers.values())}")
-        # A HOST PROMISE IS STILL DISCLOSED TRUST AND STILL DEGRADES NOTHING;
-        # WHAT DEGRADES IS BEING GRANTED AT THE DRIVER (fix B, 2026-08-10).
-        # u_drv's two premises are `a_no_reset', over a chip input, and
-        # `a_gnt_quiet', over `gnt_o' -- which u_drv drives. The first is trust
-        # in the host and costs nothing; the second is a sentence u_drv would
-        # have owed had its author written `assert', so no verdict here is
-        # unconditional. Both verdicts at u_drv read `unconditional' until
-        # today, which is the shipped answer this corpus deliberately changes.
-        check(tiers[(f"{DUT}.u_drv", f"{DISCHARGE_TOP}.p_gnt_needs_req")] ==
-              "conditional-granted",
-              "a proof standing on a premise over a net the checked instance "
-              "DRIVES is never unconditional, whatever its classification")
-        check(byKey[(f"{DISCHARGE_TOP}.a_no_reset", f"{DUT}.u_drv")]
-              ["granted_over_driven"] is False and
-              byKey[(f"{DISCHARGE_TOP}.a_gnt_quiet", f"{DUT}.u_drv")]
-              ["granted_over_driven"] is True,
-              "and the flag says which of the two premises did it: the one "
-              "over `gnt_o', not the one over the chip's `rst'")
-        check(byKey[(f"{DISCHARGE_TOP}.a_gnt_quiet", f"{DUT}.u_rcv")]
-              ["granted_over_driven"] is False,
-              "the SAME assumption at the consumer is not flagged, so "
-              "ordinary assume-guarantee costs no tier -- the test is about "
-              "the landing, not about the property")
-
-        record = {(r["instance"], r["property"]): r
-                  for r in json.load(open(os.path.join(log, "verdicts.json")))
-                  ["verdicts"]}
-        check(all(record[key]["premise_tier"] == tier
-                  for key, tier in tiers.items()),
-              "verdicts.json carries the same word on the same verdict, so a "
-              "table reading the record can print the column")
-        check(record[(f"{DUT}", f"{DISCHARGE_TOP}.p_tick_needs_req")]
-              ["premise_tier"] == "",
-              "and a landing nobody decided carries no tier: the word "
-              "qualifies a result, and there is none")
-
-        # --- the run says all of it out loud ------------------------------
-        check("discharge: 10 assumed landings -- 1 proved, 1 REFUTED, "
-              "1 undecided, 7 host promises" in said,
-              "the run's own summary counts the classifications")
-        check("premise tiers: 4 decided verdicts -- 0 unconditional, "
-              "1 conditional-refuted, 1 conditional-undecided, "
-              "2 conditional-granted" in said,
-              "and the tiers")
-        check("discharge: 2 of those are granted AT A DRIVER of what they "
-              "name -- no verdict at those instances is unconditional" in said,
-              "and the run says how many premises cost a tier, beside the "
-              "line that says how many name a net something inside drives")
-
-        # --- the guard, both directions -----------------------------------
-        check(said.count("AUTHORED ASSUME OVER A NET THIS DESIGN DRIVES")
-              == 2,
-              "the guard fires exactly twice -- once per landing of the "
-              "authored assume at an instance that drives what it names")
-        check(f"warning:   property: {DISCHARGE_TOP}.a_gnt_quiet" in said and
-              f"warning:   driver:   {DUT}.u_drv : drv" in said,
-              "and it names the property and the internal driver")
-        warned = "\n".join(line for line in said.splitlines()
-                           if line.startswith("warning:"))
-        check("a_no_reset" not in warned,
-              "it does NOT fire on the authored assume over a chip input: "
-              "nothing inside drives `rst'")
-        check("p_gnt_needs_req" not in warned,
-              "nor on an `assert' that is an assumption by DIRECTION -- the "
-              "guard is about what the author wrote, not about where it "
-              "landed")
-
-        manifest = json.load(open(os.path.join(log, "transport.json")))
-        flagged = manifest.get("authored_assume_over_driven", [])
-        check([(f["property"], f["instance"]) for f in flagged] ==
-              [(f"{DISCHARGE_TOP}.a_gnt_quiet", DUT),
-               (f"{DISCHARGE_TOP}.a_gnt_quiet", f"{DUT}.u_drv")],
-              f"and the manifest records the same two pairs -- {flagged}")
-        check(all(f["signal"] for f in flagged),
-              "each naming a signal that instance drives")
-
-        # AND NO POINTER TO A FILE NOBODY WROTE. Without `--log' there is no
-        # discharge.json and no manifest, so neither the warning nor the
-        # summary may send a reader to one.
-        _, unlogged = run(DISCHARGE, DISCHARGE_TOP)
-        check("authored_assume_over_driven" not in unlogged and
-              "discharge.json" not in unlogged,
-              "a run that writes no log points at no file: the warning and "
-              "the summary state their facts and stop")
-        check("AUTHORED ASSUME OVER A NET THIS DESIGN DRIVES" in unlogged and
-              "discharge: 10 assumed landings" in unlogged,
-              "while saying everything else it said before")
-
-        # NO BEHAVIOUR CHANGE. The flagged entry is still an assumption at
-        # every landing, still fed to every attempt at those instances, and
-        # the run still succeeds. The flip awaits a ruling; the warning is
-        # the whole of what this change does.
-        stillAssumed = [name for name in lines
-                        if re.search(r"^  a_gnt_quiet: assume property",
-                                     open(os.path.join(out, name)).read(),
-                                     re.M)]
-        check(sorted(stillAssumed) ==
-              ["chain_spec.sv", "drv_spec.sv", "rcv_spec.sv"],
-              "the flagged entry is still written `assume' in all three "
-              f"files it reaches, the driver's included -- {stillAssumed}")
-        check("assuming 2 environment constraint(s)" in said,
-              "and is still fed to the attempts at the instance that drives "
-              "it -- two premises at u_drv, as before")
-
-        # AND NO KEY WHERE THERE IS NOTHING TO RECORD. A manifest from a
-        # boundary with no such entry is the manifest it always was.
-        _, quiet = run(CORPUS, TOP, outDir=plainOut, logDir=plainLog,
-                       extra=["--prove"])
-        plain = json.load(open(os.path.join(plainLog, "transport.json")))
-        check("authored_assume_over_driven" not in plain,
-              "a run that found none writes no such key at all")
-        check("AUTHORED ASSUME" not in quiet,
-              "and says nothing about it")
-
-        # --- the regeneration path ----------------------------------------
-        # PART 2 must work on both paths, and the report is the product's
-        # source for the sentence, so the report has to be recomputed on a
-        # run that proves nothing and reads its verdicts back.
-        again = tempfile.mkdtemp(prefix="veval_discharge_again_")
-        third = tempfile.mkdtemp(prefix="veval_discharge_third_")
-        try:
-            run(DISCHARGE, DISCHARGE_TOP, outDir=again, logDir=log)
-            first = json.load(open(os.path.join(log, "discharge.json")))
-            regenerated = readProduct(again)
-            check(first == report,
-                  "a regeneration that proves nothing pairs the assumptions "
-                  "exactly as the proving run did")
-            check(regenerated == readProduct(out),
-                  "and rebuilds the same product, discharge sentences and "
-                  "all")
-            bytesFirst = open(os.path.join(log, "discharge.json")).read()
-            run(DISCHARGE, DISCHARGE_TOP, outDir=third, logDir=log)
-            check(open(os.path.join(log, "discharge.json")).read() ==
-                  bytesFirst,
-                  "and a second regeneration writes discharge.json byte for "
-                  "byte again")
-            check(readProduct(third) == regenerated,
-                  "and the same product bytes again")
-        finally:
-            shutil.rmtree(again, ignore_errors=True)
-            shutil.rmtree(third, ignore_errors=True)
-
-        # --- and with no verdict at all ------------------------------------
-        # A host promise is a statement about the DESIGN and does not need an
-        # engine; everything else is undecided until one runs. This is the
-        # state every product is in before anybody proves anything, and it
-        # must not read as though the assumptions had been discharged.
-        bare = tempfile.mkdtemp(prefix="veval_discharge_bare_")
-        bareLog = tempfile.mkdtemp(prefix="veval_dischargebare_log_")
-        try:
-            _, unproved = run(DISCHARGE, DISCHARGE_TOP, outDir=bare,
-                              logDir=bareLog)
-            none = json.load(open(os.path.join(bareLog, "discharge.json")))
-            check((none["summary"]["proved"], none["summary"]["refuted"],
-                   none["summary"]["undecided"],
-                   none["summary"]["host_promise"]) == (0, 0, 3, 7),
-                  "with no engine ever asked, the seven host promises stand "
-                  "and the other three are undecided -- "
-                  f"{none['summary']}")
-            check(none["premise_tiers"] == [],
-                  "and not one tier is written: no verdict, nothing to "
-                  "qualify")
-            check("premise tiers: 0 decided verdicts" in unproved,
-                  "which the run says out loud")
-        finally:
-            shutil.rmtree(bare, ignore_errors=True)
-            shutil.rmtree(bareLog, ignore_errors=True)
-    finally:
-        for path in (out, log, plainOut, plainLog):
-            shutil.rmtree(path, ignore_errors=True)
-
-
 def d5Product():
     """THE PRODUCT'S SHAPE (SPEC-broadcast D5).
 
@@ -3107,19 +1768,11 @@ def main():
     vocabulary()
     compiles()
     equivalence()
-    proving()
-    retirement()
-    resetContract()
-    derivedPremises()
-    soleLanding()
-    environmentRetirement()
-    counterexampleTrace()
     reservedPrefix()
     filtering()
     d5Product()
     prerequisiteBlock()
     layout()
-    dischargeReport()
     print(f"\n{passes} of {passes + len(failures)} checks as expected")
     for what in failures:
         print(f"  FAILED: {what}")

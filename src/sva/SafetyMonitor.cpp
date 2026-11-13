@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace veval::automaton {
+namespace veval::sva {
 namespace {
 [[noreturn]] void unexpected() {
     throw std::runtime_error("unsupported safety automaton encoding for determinization");

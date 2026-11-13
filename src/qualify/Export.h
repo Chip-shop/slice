@@ -1,5 +1,5 @@
 #pragma once
-#include "automaton/BuechiMonitor.h"
+#include "sva/BuechiMonitor.h"
 #include "symbolic/SymbolicEvaluator.h"
 #include "transport/Discharge.h"
 #include "transport/GraphExport.h"
@@ -12,5 +12,5 @@ void writeDatabase(const std::filesystem::path &log, const transport::DesignGrap
                    const transport::DischargeReport &discharge,
                    const std::vector<transport::InstanceEdge> &edges,
                    const std::vector<symbolic::Record> &relations,
-                   const automaton::MonitorSet &sources);
+                   const sva::MonitorSet &sources);
 } // namespace veval::qualify

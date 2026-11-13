@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace veval::automaton { struct Monitor; }
+namespace veval::sva { struct Monitor; }
 
 namespace veval::transport {
 struct Transport;
@@ -24,7 +24,7 @@ class LandingAdmission {
 public:
     explicit operator bool() const { return refusal_ == LandingRefusal::None; }
     LandingRefusal refusal() const { return refusal_; }
-    automaton::Monitor forChild(const std::string& childScope) const;
+    sva::Monitor forChild(const std::string& childScope) const;
 
 private:
     friend LandingAdmission admitLanding(const Transport&, LandingUse);

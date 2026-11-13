@@ -26,7 +26,7 @@ namespace transport {
 namespace {
 
 struct WorkItem {
-    automaton::Monitor monitor;
+    sva::Monitor monitor;
     std::string origin;
     std::vector<Transport::FlowEdge> flow;
     bool needsBlockedRoute = true;
@@ -76,7 +76,7 @@ std::string safeLabel(const std::string& property) {
     return label.empty() ? "property" : label;
 }
 
-bool onlyInput(const automaton::Monitor& monitor, const irep_idt& input) {
+bool onlyInput(const sva::Monitor& monitor, const irep_idt& input) {
     const auto atoms = monitor.atomSymbols();
     if (atoms.empty()) return false;
     for (const auto& atom : atoms)
@@ -151,7 +151,7 @@ std::string symEvalRoute(const Transport& transport) {
 }
 
 SymEvalSummary fuseSymEval(
-    const transition_systemt& system, const automaton::MonitorSet& set,
+    const transition_systemt& system, const sva::MonitorSet& set,
     std::vector<Transport>& transports, const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases, const Attribution& attribution,
     const BlackboxSet& blackboxes, const SymEvalOptions& options) {
@@ -232,7 +232,7 @@ SymEvalSummary fuseSymEval(
                         candidate.outputWidth = widthOf(outputBinding.port.type());
                         candidate.substitution.emplace(input->get_identifier(),
                                                        *output);
-                        auto target = automaton::substituteAtoms(
+                        auto target = sva::substituteAtoms(
                             item.monitor, candidate.substitution);
                         candidate.targetText = rendered(target.sourceProperty);
                         candidates.push_back(std::move(candidate));
@@ -287,7 +287,7 @@ SymEvalSummary fuseSymEval(
                 continue;
             }
             summary.full++;
-            auto evaluated = automaton::substituteAtoms(
+            auto evaluated = sva::substituteAtoms(
                 candidate.source.monitor, candidate.substitution);
             evaluated.property = "symeval__" + safeLabel(candidate.source.origin) +
                                "__" + std::to_string(symEvalId++);
@@ -298,7 +298,7 @@ SymEvalSummary fuseSymEval(
             // turning T itself into an assumed copy everywhere downstream.
             evaluated.isAssumption = false;
 
-            automaton::MonitorSet one;
+            sva::MonitorSet one;
             one.monitors.push_back(evaluated);
             auto added = profile::timed("transport.legacy-recovery", [&] {
                 return transportAll(one, edges, aliases, attribution, blackboxes);

@@ -582,8 +582,9 @@ int main(int argc, char **argv) {
         { Database db(out / "unlimited/check.sqlite");
           check(db.rows("SELECT job_id FROM problems WHERE budget_s IS NOT NULL OR memory_gb IS NOT NULL").empty(), "database filled in a private budget"); }
         auto inprocess = command(out / "unlimited.sby", out / "unlimited-inprocess"); inprocess.push_back("--inprocess-prove");
-        run(inprocess, "unlimited-inprocess");
-        check(fs::exists(out / "unlimited-inprocess/transport/log/verdicts.json"), "legacy pre-proof comparison did not run");
+        run(inprocess, "unlimited-inprocess", 2);
+        check(readText(out / "unlimited-inprocess.log").find("built-in EBMC solver has been removed") != std::string::npos, "retired pre-proof needs a migration message");
+        check(!fs::exists(out / "unlimited-inprocess"), "retired option created a check directory");
         for (const auto &option : {"--attempt-timeout", "--attempt-memory"}) {
             auto removed = command(out / "unlimited.sby", out / "removed-option");
             removed.insert(removed.end(), {option, "1"}); run(removed, std::string("removed") + option, 2);

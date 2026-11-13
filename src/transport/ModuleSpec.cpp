@@ -2,7 +2,7 @@
 #include "Landing.h"
 #include "../util/AtomicOutput.h"
 #include "../util/GeneratedSva.h"
-#include "../automaton/LocalMonitor.h"
+#include "../sva/LocalMonitor.h"
 
 #include "GraphExport.h"
 
@@ -834,7 +834,7 @@ std::optional<std::string> propertyText(const exprt& expr,
 // changes the lifetime of an attempt (notably in native EBMC). Only undo
 // that frontend-inserted wrapper when the original body was not itself G.
 exprt productExpression(exprt carried, exprt original) {
-    if (automaton::hasLocalVariables(carried)) {
+    if (sva::hasLocalVariables(carried)) {
         // The implicit per-clock always is not an authored persistent attempt.
         if (carried.id() == ID_sva_disable_iff) {
             auto& body = carried.operands()[1];
@@ -937,7 +937,7 @@ exprt printedExpression(const Transport& transport, const namespacet& ns) {
     std::set<std::string> used{"u_dut"};
     for (const auto& port : transport.edge->ports) used.insert(port);
     std::map<irep_idt,std::string> names;
-    for (const auto& d : automaton::localDeclarations(expr)) {
+    for (const auto& d : sva::localDeclarations(expr)) {
         const auto& symbol=to_symbol_expr(d.operands()[0]);
         auto name=id2string(symbol.get("#veval_sva_local_name"));
         if (!std::regex_match(name,std::regex("[A-Za-z_][A-Za-z_0-9]*")))
@@ -959,7 +959,7 @@ std::optional<std::string> printedProperty(const Transport& transport,
 std::string localDeclarationsText(const Transport& transport, const namespacet& ns) {
     std::string text;
     auto expr = printedExpression(transport,ns);
-    for (const auto& d : automaton::localDeclarations(expr)) {
+    for (const auto& d : sva::localDeclarations(expr)) {
         const auto& symbol = to_symbol_expr(d.operands()[0]);
         const auto& type = symbol.type();
         const unsigned width = type.id() == ID_bool ? 1 : to_bitvector_type(type).get_width();
@@ -1171,7 +1171,7 @@ std::string specPointer(const ModuleSpecOptions& options,
 // verdict is only replayed onto the sentence it was decided against: edit the
 // property at the boundary and the old answer is an answer to the old
 // question, and printing `proved' over the new one would put an engine's name
-// on something no engine read. The record is not deleted -- re-run --prove
+// on something no engine read. The record is not deleted -- run veval check
 // and it is decided again -- but it is not spoken for either.
 std::string proofBody(const ModuleSpecOptions& options,
                       const Transport& transport, bool assumedHere,
@@ -1218,8 +1218,8 @@ std::string proofBody(const ModuleSpecOptions& options,
     if (assumedHere)
         return "assume-only (not attempted: assumed here, discharged where it "
                "is asserted)";
-    return "unknown (not attempted: no engine has been asked; run with "
-           "--prove)";
+    return "unknown (not attempted: no engine has been asked; use "
+           "veval check or consflow_check)";
 }
 
 // The `proof:' comment, at the file's column limit.
@@ -2055,7 +2055,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             stats.designStated++;
         }
 
-        // WHAT `--prove' STOOD ON, beyond the tie-offs written above. A
+        // WHAT THE CHECK USES, beyond the tie-offs written above. A
         // reset contract carried from the chip's boundary, a range the
         // parent's own driving expression clamps an input to: facts about how
         // this instance is USED, derived mechanically and never authored
@@ -2069,7 +2069,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             !environmentLines->second.empty()) {
             out << "\n  // ------------------------------------------------"
                 << "---------------------\n"
-                << "  // The environment `--prove' was given, derived from "
+                << "  // The environment the check is given, derived from "
                    "the design\n"
                 << "  // itself. Not carried intent, and nothing here is "
                    "asserted or\n"
@@ -2267,12 +2267,9 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
 
             // THE DROPPED-ASSUMPTION WARNING (the product route).
             //
-            // Everything this tool decides for itself is decided on a MONITOR
-            // AUTOMATON spliced into the transition system, which no engine
-            // can decline -- see the guard in src/prove/MonitorProof.cpp. This
-            // line is the other route: the header a few lines above tells a
-            // reader to run `ebmc <prereqs> <this file> --top <wrapper>', and
-            // on THAT route the assumption is an SVA sentence the engine is
+            // The SBY route compiles assumptions as monitors. A reader can
+            // also hand the product to the external EBMC executable. On
+            // that route the assumption is an SVA sentence the engine is
             // free to throw away. It does, and quietly: k-induction marks it
             // UNSUPPORTED and carries on, the BDD engine prints `ASSUMED'
             // beside an assumption it never used. The assertion below is then
@@ -2283,7 +2280,7 @@ ModuleSpecStats writeModuleSpecs(const std::vector<Transport>& transports,
             // stream other things fingerprint, and this is a fact about the
             // engine a reader might use, not about the specification. Said
             // once per assumption, on stderr, naming it.
-            if (assume && veval::automaton::engineDropsAsAssumption(
+            if (assume && veval::sva::engineDropsAsAssumption(
                               monitor.sourceProperty))
                 std::cerr
                     << "WARNING: " << wrapper << ".sv writes `" << label

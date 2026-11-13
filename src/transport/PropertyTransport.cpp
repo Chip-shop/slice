@@ -1753,7 +1753,7 @@ struct EdgeIndex {
     bool blackbox = false;
 };
 
-EdgeIndex indexEdge(const automaton::Monitor& monitor,
+EdgeIndex indexEdge(const sva::Monitor& monitor,
                     const PreparedEdge& prepared) {
     EdgeIndex index{prepared.inverse, prepared.direct, {}, prepared.blackbox};
     for (const auto& atom : monitor.abortAtoms)
@@ -1781,7 +1781,7 @@ struct Unexplained {
 // no path from it to any.
 struct Carried {
     // The monitor with its bit selects rebased. Not yet substituted.
-    automaton::Monitor rewritten;
+    sva::Monitor rewritten;
     std::map<irep_idt, exprt> substitution;
     std::vector<Transport::ClaimedRebase> rebased;
     std::vector<SignalFate> fates;
@@ -1807,7 +1807,7 @@ struct Carried {
 // with an empty fate, for attributeAll to finish. Splitting it that way is
 // what lets this function be blind: it can say "nothing here", which needs no
 // trans(), without being able to say why, which does.
-Carried carry(const automaton::Monitor& monitor,
+Carried carry(const sva::Monitor& monitor,
               const std::vector<symbol_exprt>& observations,
               const InstanceEdge& edge,
               const std::map<irep_idt, irep_idt>& aliases,
@@ -2199,7 +2199,7 @@ void simplifyComplements(exprt& expr) {
     }
 }
 
-void simplifyComplements(automaton::Monitor& monitor) {
+void simplifyComplements(sva::Monitor& monitor) {
     for (exprt* part : {&monitor.init, &monitor.trans, &monitor.errorSignal,
                         &monitor.livenessSignal, &monitor.sourceProperty,
                         &monitor.originalProperty})
@@ -2208,7 +2208,7 @@ void simplifyComplements(automaton::Monitor& monitor) {
 
 // Complements are simplified only for a route that carried a signal as a
 // complement, so every other comparison is the one it always was.
-void normalizeForComparison(automaton::Monitor& monitor, bool complements) {
+void normalizeForComparison(sva::Monitor& monitor, bool complements) {
     for (exprt* part : {&monitor.errorSignal, &monitor.trans, &monitor.init}) {
         if (complements) simplifyComplements(*part);
         normalizeContiguousReads(*part);
@@ -2216,7 +2216,7 @@ void normalizeForComparison(automaton::Monitor& monitor, bool complements) {
     }
 }
 
-bool sameMonitor(const automaton::Monitor& a, const automaton::Monitor& b,
+bool sameMonitor(const sva::Monitor& a, const sva::Monitor& b,
                  bool complements = false) {
     auto x = a, y = b;
     normalizeForComparison(x, complements);
@@ -2270,8 +2270,8 @@ void complementAtoms(exprt& expr, const std::map<irep_idt, irep_idt>& complement
 
 // Undo one edge: put the parent's names back for the child's ports and
 // reverse every claimed rebase. Nothing when it cannot be undone.
-std::optional<automaton::Monitor> undoHop(
-    const automaton::Monitor& landed, const std::map<irep_idt, exprt>& substitution,
+std::optional<sva::Monitor> undoHop(
+    const sva::Monitor& landed, const std::map<irep_idt, exprt>& substitution,
     const std::vector<Transport::ClaimedRebase>& rebased) {
     std::map<irep_idt, irep_idt> reverse;
     // child port -> the parent signal that was carried as its complement
@@ -2322,14 +2322,14 @@ std::optional<automaton::Monitor> undoHop(
 // about the child which is perfectly provable and about the wrong thing.
 //
 // One edge: undo it and compare with what arrived at the parent.
-bool roundTripsBack(const automaton::Monitor& arrived,
-                    const automaton::Monitor& landed,
+bool roundTripsBack(const sva::Monitor& arrived,
+                    const sva::Monitor& landed,
                     const std::map<irep_idt, exprt>& substitution,
                     const std::vector<Transport::ClaimedRebase>& rebased) {
     const auto back = undoHop(landed, substitution, rebased);
     if (!back) return false;
     if (landed.abortDropped && !arrived.abortDropped) {
-        const auto body = automaton::withoutAbort(arrived);
+        const auto body = sva::withoutAbort(arrived);
         return body && sameMonitor(*body, *back, usesComplement(substitution));
     }
     return sameMonitor(arrived, *back, usesComplement(substitution));
@@ -2348,7 +2348,7 @@ bool roundTripsBack(const automaton::Monitor& arrived,
 // Deliberately not the basis of any check here either: the checker rebuilds
 // its own map from the raw elaborated equalities and then compares, so a
 // disagreement between the rebuilt map and this one is itself a finding.
-void exportClaims(Transport& transport, const automaton::Monitor& source,
+void exportClaims(Transport& transport, const sva::Monitor& source,
                   const std::map<irep_idt, exprt>& substitution,
                   const std::vector<Transport::ClaimedRebase>& rebased) {
     transport.source = source;
@@ -2358,9 +2358,9 @@ void exportClaims(Transport& transport, const automaton::Monitor& source,
 
 }  // namespace
 
-bool roundTripsToTop(const automaton::Monitor& original,
+bool roundTripsToTop(const sva::Monitor& original,
                      const std::vector<const Transport*>& hops) {
-    std::optional<automaton::Monitor> back = hops.front()->monitor;
+    std::optional<sva::Monitor> back = hops.front()->monitor;
     bool complements = false;
     for (const auto* hop : hops) {
         back = undoHop(*back, hop->claimedSubstitution, hop->claimedRebases);
@@ -2368,7 +2368,7 @@ bool roundTripsToTop(const automaton::Monitor& original,
         complements = complements || usesComplement(hop->claimedSubstitution);
     }
     if (back->abortDropped && !original.abortDropped) {
-        const auto body = automaton::withoutAbort(original);
+        const auto body = sva::withoutAbort(original);
         return body && sameMonitor(*body, *back, complements);
     }
     return sameMonitor(original, *back, complements);
@@ -2379,18 +2379,18 @@ bool roundTripsToTop(const automaton::Monitor& original,
 // cache with that exact monitor, not with a property name: a later frontier
 // has already been renamed into another scope and needs a fresh read set.
 struct MonitorReadCache {
-    const automaton::Monitor& monitor;
+    const sva::Monitor& monitor;
     std::vector<symbol_exprt> observations;
     bool bodyComputed = false;
-    std::optional<automaton::Monitor> body;
+    std::optional<sva::Monitor> body;
     std::vector<symbol_exprt> bodyObservations;
 
-    explicit MonitorReadCache(const automaton::Monitor& source)
+    explicit MonitorReadCache(const sva::Monitor& source)
         : monitor(source), observations(source.atomSymbols()) {}
 
-    const automaton::Monitor* withoutAbort() {
+    const sva::Monitor* withoutAbort() {
         if (!bodyComputed) {
-            body = automaton::withoutAbort(monitor);
+            body = sva::withoutAbort(monitor);
             if (body) bodyObservations = body->atomSymbols();
             bodyComputed = true;
         }
@@ -2531,7 +2531,7 @@ static Transport transportDownPrepared(MonitorReadCache& readCache,
 
     if (carriedWhole) {
         transport.monitor =
-            automaton::substituteAtoms(carried.rewritten, carried.substitution);
+            sva::substituteAtoms(carried.rewritten, carried.substitution);
         if (carried.complemented) simplifyComplements(transport.monitor);
         exportClaims(transport, monitor, carried.substitution, carried.rebased);
         transport.roundTrips = roundTripsBack(monitor, transport.monitor,
@@ -2543,7 +2543,7 @@ static Transport transportDownPrepared(MonitorReadCache& readCache,
     return transport;
 }
 
-Transport transportDown(const automaton::Monitor& monitor,
+Transport transportDown(const sva::Monitor& monitor,
                         const InstanceEdge& edge,
                         const std::map<irep_idt, irep_idt>& aliases,
                         const Attribution& attribution,
@@ -2641,7 +2641,7 @@ void warnAuthoredAssumesOverDriven(
             << " over nets the design drives.\n";
 }
 
-automaton::Monitor rerootToChild(const Transport& transport,
+sva::Monitor rerootToChild(const Transport& transport,
                                  const std::string& childTop) {
     // `top.u_c1.' -> `<childTop>.'
     const auto instancePrefix = transport.instance + '.';
@@ -2665,7 +2665,7 @@ automaton::Monitor rerootToChild(const Transport& transport,
                              symbol_exprt{renamed, symbol.type()});
     }
 
-    return automaton::substituteAtoms(transport.monitor, substitution);
+    return sva::substituteAtoms(transport.monitor, substitution);
 }
 
 SequentialReach sequentialReach(const irep_idt& key,
@@ -2972,7 +2972,7 @@ void placeSinglePath(std::vector<Transport>& rows, std::vector<StoppedAbove>* st
 }
 
 std::vector<Transport> transportAll(
-    const automaton::MonitorSet& set,
+    const sva::MonitorSet& set,
     const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases,
     const Attribution& attribution, const BlackboxSet& blackboxes,
@@ -3075,7 +3075,7 @@ std::vector<Transport> transportAll(
         // What has arrived somewhere and can be pushed further. Each entry is
         // a monitor named in some instance's scope, plus that instance.
         struct Arrival {
-            automaton::Monitor monitor;
+            sva::Monitor monitor;
             std::string instance;  // empty at the top
             std::size_t depth = 0;
             // The rows this arrival came through, top first, as indices into
@@ -3295,7 +3295,7 @@ void writeText(const std::vector<Transport>& transports, std::ostream& out) {
 }
 
 void writeJson(const std::vector<Transport>& transports, std::ostream& out,
-               const std::vector<automaton::UnsupportedProperty>& refused,
+               const std::vector<sva::UnsupportedProperty>& refused,
                const std::vector<AuthoredAssumeOverDriven>& driven,
                const std::vector<StoppedAbove>& stopped) {
     out << "{\n \"excluded\": [";

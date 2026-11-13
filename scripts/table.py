@@ -40,7 +40,7 @@ TOP = re.compile(r"^\s*TOP\s*:?=\s*(\S+)")
 # missing-`semantic_class:' red line, which its section deliberately does not
 # carry. The red line still fires for every ordinary property.
 #
-# The convention is the one the tool reads (automaton::resetContractLabel):
+# The convention is the one the tool reads (sva::resetContractLabel):
 # the label begins with `reset_contract'. A comment could not carry it -- the
 # tool sees an elaborated design, where comments are gone -- so the label is
 # the channel, and one convention serves the tool and this script.

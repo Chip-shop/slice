@@ -52,15 +52,27 @@ Invocation parseArgs(int argc, const char* const* argv) {
     if (argc < 2) throw std::runtime_error("expected a command");
 
     invocation.command = argv[1];
-    // How this binary was invoked, kept for one purpose: finding
-    // scripts/sby_engine.py beside it when `--escalate sby' asks for it and
-    // no path was given. A tool that guessed a compiled-in path would be
-    // right on one checkout and quietly wrong on the next.
+    // Retain the old diagnostic spelling for scripts. It is not a solver.
+    if (invocation.command == "automaton") invocation.command = "inspect-sva";
+    if (invocation.command == "prove" || invocation.command == "evaluate")
+        throw std::runtime_error("the built-in EBMC solver has been removed; use veval lower followed by veval check or consflow_check");
+    // Keep the invocation for generated product headers.
     invocation.program = argv[0];
     for (int i = 0; i < argc; i++) invocation.argv.push_back(argv[i]);
 
     for (int i = 2; i < argc; i++) {
         std::string arg = argv[i];
+        static const std::set<std::string> retired{
+            "--engine", "--bound", "--memory", "--timeout", "--min-depth",
+            "--no-monolithic", "--entailment", "--tainted", "--prove",
+            "--validate-premises", "--prove-timeout", "--prove-memory",
+            "--redeem", "--redeem-shared-memory", "--redeem-deadline",
+            "--cover-antecedent", "--cover-bound", "--scout-bound", "--scout-timeout",
+            "--escalate", "--escalate-timeout", "--escalate-memory", "--escalate-ladder",
+            "--escalate-work", "--escalate-adapter", "--escalate-oss-cad", "--trace-signals"
+        };
+        if (retired.count(arg.substr(0, arg.find('='))))
+            throw std::runtime_error(arg + ": the built-in EBMC solver has been removed; use veval lower followed by veval check or consflow_check");
         if (arg.size() > 1 && arg[0] == '-') invocation.given.insert(arg);
         auto next = [&]() -> std::string {
             if (i + 1 >= argc)
@@ -89,42 +101,6 @@ Invocation parseArgs(int argc, const char* const* argv) {
             invocation.options.includePaths.push_back(next());
         } else if (arg == "-D") {
             invocation.options.defines.push_back(next());
-        } else if (arg == "--engine") {
-            invocation.engine = next();
-            // `--engine sby' IS REFUSED, and the refusal is the design.
-            //
-            // `--engine' names the engine of the in-process attempt, and its
-            // value is handed to the vendored solver as a mode. sby is not
-            // one of those: it is a different encoding, a different algorithm
-            // and a different solver, reached by a different code path, and
-            // it can only answer AFTER an in-process attempt has left the row
-            // unknown -- there is nothing for it to be the first answer to.
-            // Accepting the name here would let a run ask for sby and get the
-            // bounded engine, which is the kind of silent substitution the
-            // proof table cannot survive.
-            if (invocation.engine == "sby")
-                throw std::runtime_error(
-                    "--engine names the in-process engine (k-induction, bdd, "
-                    "ic3, bounded); sby is an escalation engine and is asked "
-                    "for with `--escalate sby', which runs it only on a "
-                    "landing the in-process attempt left unknown");
-            // The bounded engine is the empty name internally, and `bounded'
-            // is what every message in this tool calls it. Without this there
-            // is no way to ASK for it -- only to omit the option -- and
-            // `transport --prove' reads an omitted engine as k-induction,
-            // which would leave the bounded path unreachable from the CLI.
-            if (invocation.engine == "bounded") invocation.engine.clear();
-            // Any other name is refused too: the vendored frontend ignores an
-            // option it does not know, so `--engine k_induction' ran the
-            // bounded engine under the typo's name.
-            else if (invocation.engine != "k-induction" && invocation.engine != "bdd" &&
-                     invocation.engine != "ic3" && invocation.engine != "new-ic3")
-                throw std::runtime_error(
-                    "--engine must be k-induction, bdd, ic3, new-ic3 or bounded, not `" +
-                    invocation.engine + "'");
-            invocation.engineChosen = true;
-        } else if (arg == "--bound") {
-            invocation.bound = count(arg, next(), 0);
         } else if (arg == "--property") {
             invocation.propertyFilters.push_back(next());
         } else if (arg == "--assertion") {
@@ -141,10 +117,6 @@ Invocation parseArgs(int argc, const char* const* argv) {
             invocation.environmentAllowlist = next();
         } else if (arg == "--config") {
             invocation.configPath = next();
-        } else if (arg == "--memory") {
-            invocation.memoryLimitGb = amount(arg, next());
-        } else if (arg == "--timeout") {
-            invocation.timeoutSeconds = amount(arg, next());
         } else if (arg == "--boundary") {
             invocation.boundary = next();
         } else if (arg == "--boundary-depth") {
@@ -155,14 +127,8 @@ Invocation parseArgs(int argc, const char* const* argv) {
             invocation.internalBoundary = true;
         } else if (arg == "--to") {
             invocation.reachTo = next();
-        } else if (arg == "--min-depth") {
-            invocation.minDepth = count(arg, next(), 0);
-        } else if (arg == "--no-monolithic") {
-            invocation.skipMonolithic = true;
         } else if (arg == "--list") {
             invocation.freeXList = next();
-        } else if (arg == "--tainted") {
-            invocation.taintList = next();
         } else if (arg == "--certificate") {
             invocation.certificate = next();
         } else if (arg == "--certificate-hops") {
@@ -176,44 +142,6 @@ Invocation parseArgs(int argc, const char* const* argv) {
             // exists so "no path within 4" and "no path at all" can be told
             // apart, which is a measurement nobody can make otherwise.
             invocation.sequentialHops = count(arg, next(), 0);
-        } else if (arg == "--prove") {
-            invocation.prove = true;
-        } else if (arg == "--validate-premises") {
-            invocation.validatePremises = true;
-        } else if (arg == "--prove-timeout") {
-            invocation.proveTimeoutSeconds = amount(arg, next());
-        } else if (arg == "--prove-memory") {
-            invocation.proveMemoryGb = amount(arg, next());
-        } else if (arg == "--redeem") {
-            invocation.redeemTargets = next();
-        } else if (arg == "--redeem-shared-memory") {
-            invocation.redeemSharedMemoryGb = amount(arg, next());
-        } else if (arg == "--redeem-deadline") {
-            invocation.redeemDeadlineEpoch = amount(arg, next());
-        } else if (arg == "--cover-antecedent") {
-            invocation.coverAntecedent = true;
-        } else if (arg == "--cover-bound") {
-            invocation.coverBound = count(arg, next(), 1);
-        } else if (arg == "--scout-bound") {
-            invocation.scoutBound = count(arg, next(), 0);
-        } else if (arg == "--scout-timeout") {
-            invocation.scoutTimeoutSeconds = amount(arg, next());
-        } else if (arg == "--escalate") {
-            invocation.escalate = next();
-        } else if (arg == "--escalate-timeout") {
-            invocation.escalateTimeoutSeconds = amount(arg, next());
-        } else if (arg == "--escalate-memory") {
-            invocation.escalateMemoryGb = amount(arg, next());
-        } else if (arg == "--escalate-ladder") {
-            invocation.escalateLadder = next();
-        } else if (arg == "--escalate-work") {
-            invocation.escalateWork = next();
-        } else if (arg == "--escalate-adapter") {
-            invocation.escalateAdapter = next();
-        } else if (arg == "--escalate-oss-cad") {
-            invocation.escalateOssCad = next();
-        } else if (arg == "--trace-signals") {
-            invocation.traceSignals = count(arg, next(), 0);
         } else if (arg == "--out") {
             invocation.outPath = next();
         } else if (arg == "--result-layout") {
@@ -244,8 +172,6 @@ Invocation parseArgs(int argc, const char* const* argv) {
             invocation.blind = true;
         } else if (arg == "--show-trans") {
             invocation.showTrans = true;
-        } else if (arg == "--entailment") {
-            invocation.entailment = true;
         } else if (arg == "--verilog") {
             invocation.options.systemVerilog = false;
         } else if (arg == "--systemverilog") {
@@ -333,26 +259,6 @@ void validateInvocation(const Invocation& invocation) {
     if (!invocation.generationProfile.empty() && invocation.command != "transport")
         throw std::runtime_error("--generation-profile belongs to transport");
 
-    // `--escalate' belongs to `transport --prove' and to nothing else.
-    // The separate `prove' command writes no record and no product, so an
-    // escalated verdict there would have nowhere to land -- and a flag
-    // that is silently ignored is a flag a reader believes took effect.
-    if (!invocation.escalate.empty() && invocation.command != "transport")
-        throw std::runtime_error(
-            "--escalate belongs to `transport --prove', which is where the "
-            "verdict record and the product it writes into are; `" +
-            invocation.command + "' has neither");
-
-    // The same rule for the premise validation: it enumerates the pairs
-    // from the transport machinery and writes beside the transport's own
-    // record, and a flag silently ignored is a flag a reader believes
-    // took effect.
-    if (invocation.validatePremises && invocation.command != "transport")
-        throw std::runtime_error(
-            "--validate-premises belongs to `transport', whose landings "
-            "and derived premises are what it validates; `" +
-            invocation.command + "' has none");
-
     if (!invocation.clockPort.empty() && invocation.command != "transport")
         throw std::runtime_error("--clock belongs to `transport'");
     if (!invocation.assertionLabels.empty() && invocation.command != "transport")
@@ -382,27 +288,6 @@ void validateInvocation(const Invocation& invocation) {
             "--result-layout belongs to `transport', which writes the "
             "result tree");
 
-    // The antecedent rewriting exists only in the redemption pass. Without
-    // --redeem the PROPERTIES' own proofs were written to cover.json as
-    // "antecedent-cover results", where `refuted' reads "reached".
-    if ((invocation.given.count("--cover-antecedent") || invocation.given.count("--cover-bound")) &&
-        (invocation.command != "transport" || invocation.redeemTargets.empty()))
-        throw std::runtime_error(
-            "--cover-antecedent and --cover-bound belong to `transport --redeem'");
-
-    // Options a command reads nothing from: refused, because a flag silently
-    // ignored is a flag a reader believes took effect.
-    const std::map<std::string, std::vector<std::string>> ignored{
-        {"evaluate", {"--out", "--log", "--certificate", "--json-out"}},
-        {"prove", {"--json", "--out", "--log", "--certificate", "--json-out"}},
-        {"transport",
-         {"--timeout", "--memory", "--min-depth", "--tainted", "--entailment", "--no-monolithic"}},
-    };
-    if (auto found = ignored.find(invocation.command); found != ignored.end())
-        for (const auto& option : found->second)
-            if (invocation.given.count(option))
-                throw std::runtime_error(option + " has no effect on `" + invocation.command +
-                                         "' and is refused rather than ignored");
 
 }
 
@@ -410,8 +295,7 @@ void validateInvocation(const Invocation& invocation) {
 void applyRuntimePolicy(const Invocation& invocation) {
     if (invocation.sequentialHops)
         transport::sequentialHops = *invocation.sequentialHops;
-    if (invocation.command == "transport" || invocation.command == "prove" ||
-        invocation.command == "evaluate")
+    if (invocation.command == "transport")
         transport::singlePathPlacement = invocation.placement == "single-path";
 }
 

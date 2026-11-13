@@ -3,7 +3,7 @@
 WRAPPED, NOT REWRITTEN.  sby_engine.py owns the translation into the yosys
 subset, the sby invocation, the VCD read-back and the premise audit.  Those
 are a soundness surface with known answers pinned on them
-(test/tools/sby_check.py, 151 checks), and its own header says why they live
+(test/tools/adapter_sby_check.py), and its own header says why they live
 there rather than in a driver: "a rule that lives in the thing being driven is
 a rule the driver can be talked out of".  This file builds a request and reads
 the flat `key<TAB>value' block back.  It contains no second translator.

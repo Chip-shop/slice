@@ -440,8 +440,7 @@ def main():
                     "kind": "skipped-by-policy",
                     "policy": "drop-when-below",
                     "reason": "whole-design instance; monolithic proof is out "
-                              "of scope, and this property lands below it "
-                              "(ProductProof.cpp:328)"})
+                              "of scope, and this property lands below it"})
                 continue
             keep.append(job)
         everything = keep

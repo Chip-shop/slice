@@ -34,7 +34,6 @@ static int run(int argc, char **argv) {
                      "                       the experiment strategies)\n"
                      "  Each of the three may instead be set in [options] as veval_strategy,\n"
                      "  veval_placement or veval_reuse; a command-line value wins.\n"
-                     "  --inprocess-prove    include the legacy pre-proof for comparison\n"
                      "  --property LABEL     check only these source assertions (repeatable); every\n"
                      "                       source assumption and the reset contract are kept\n";
 #ifdef __APPLE__
@@ -49,13 +48,13 @@ static int run(int argc, char **argv) {
     // Unset strategy/placement/reuse fall back to the task, then to defaults.
     std::string selected, whole, placement, reuse, strategy, lowering;
     std::vector<std::string> chosen;
-    double wall = 0; bool resume = false, inprocess = false;
+    double wall = 0; bool resume = false;
     for (int i = 3; i < argc; ++i) {
         std::string arg = argv[i];
         auto next = [&] { require(i + 1 < argc, "missing value for " + arg); return std::string(argv[++i]); };
         if (arg == "--out") process.out = fs::absolute(next()).lexically_normal();
         else if (arg == "--resume") resume = true;
-        else if (arg == "--inprocess-prove") inprocess = true;
+        else if (arg == "--inprocess-prove") throw std::runtime_error("the built-in EBMC solver has been removed; use the SBY check workflow");
         else if (arg == "--wall-cap") wall = positive(next());
         else if (arg == "--whole-design") whole = next();
         else if (arg == "--lowering") lowering = fs::absolute(next()).lexically_normal().string();
@@ -111,7 +110,7 @@ static int run(int argc, char **argv) {
         {"out", str(process.out.string())}, {"binary", fileIdentity(binary, process.out / "integrity")},
         {"environment", environment},
         {"reuse", str(reuse)}, {"strategy", str(strategy)}, {"properties", stringArray(chosen)},
-        {"whole_design", str(whole)}, {"placement", str(placement)}, {"inprocess_prove", boolean(inprocess)},
+        {"whole_design", str(whole)}, {"placement", str(placement)}, {"inprocess_prove", boolean(false)},
         {"lowering",str(lowering)},
         {"wall_cap_s", num(wall)}});
     Journal journal(process, configuration, resume, started, startedWall);

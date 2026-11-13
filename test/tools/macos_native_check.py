@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the macOS frontend, transport, and memory-limited proof boundary."""
+"""Exercise the macOS frontend, lowering, and retired solver command boundary."""
 import hashlib
 import json
 import pathlib
@@ -33,15 +33,6 @@ with tempfile.TemporaryDirectory(prefix="veval-macos-") as tmp:
     assert any(row["sha256"] == digest for row in identities), identities
     blocked = run("transport", source, "--top", "computed_unit", "--prove",
                   "--out", str(pathlib.Path(tmp) / "must-not-exist"))
-    assert blocked.returncode != 0 and "memory-limited proofs are not yet supported on macOS" in blocked.stderr
+    assert blocked.returncode != 0 and "removed" in blocked.stderr
     assert not (pathlib.Path(tmp) / "must-not-exist").exists()
-    corpus = str(pathlib.Path(root) / "test/tools/prove_verdicts_unit.sv")
-    proven = run("transport", corpus, "--top", "prove_verdicts_unit", "--placement", "split",
-                 "--prove", "--prove-memory", "0", "--out", str(pathlib.Path(tmp) / "proofs"),
-                 "--log", str(pathlib.Path(tmp) / "proof-log"))
-    assert proven.returncode == 0, proven.stderr
-    proof_output = proven.stdout + proven.stderr
-    assert "p_clear_zeroes -> prove_verdicts_unit.u_dut.u_pe : acc_pe  proved" in proof_output
-    assert "p_stream_sets -> prove_verdicts_unit.u_dut.u_pe : acc_pe  refuted" in proof_output
-    assert list((pathlib.Path(tmp) / "proof-log" / "cex").glob("*.txt"))
-print("macOS native frontend, transport, proof, and memory-limit checks passed")
+print("macOS native frontend, lowering, and retired-command checks passed")

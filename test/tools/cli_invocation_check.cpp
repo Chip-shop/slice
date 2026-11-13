@@ -38,15 +38,13 @@ int main(int argc, char** argv) {
         const auto originalHops = transport::sequentialHops;
         const auto originalPlacement = transport::singlePathPlacement;
         auto parsed = parse({"veval", "transport", "--hops", "7", "--placement", "split",
-                             "--engine", "bounded", "-Iinclude directory", "-D", "FLAG=1",
+                             "-Iinclude directory", "-D", "FLAG=1",
                              "--property", "one", "--property", "two", "design.sv"});
         check(transport::sequentialHops == originalHops &&
                   transport::singlePathPlacement == originalPlacement,
               "parsing must not mutate runtime policy");
         check(parsed.sequentialHops == 7 && parsed.placement == "split",
               "parse retains requested transport policy");
-        check(parsed.engineChosen && parsed.engine.empty(),
-              "explicit bounded engine remains distinct from the default");
         check(parsed.options.includePaths == std::vector<std::string>{"include directory"} &&
                   parsed.options.defines == std::vector<std::string>{"FLAG=1"} &&
                   parsed.options.files == std::vector<std::string>{"design.sv"} &&
@@ -68,7 +66,7 @@ int main(int argc, char** argv) {
             cli::validateInvocation(parse({"veval", "transport", "--log-format", "sqlite"}));
         }, "requires --log");
         refused([] {
-            cli::validateInvocation(parse({"veval", "prove", "--log", "records",
+            cli::validateInvocation(parse({"veval", "sigma", "--log", "records",
                                             "--log-format", "both"}));
         }, "belongs to transport");
         check(!fresh.generationThreads, "dependency workers default to the serial path");
@@ -79,11 +77,11 @@ int main(int argc, char** argv) {
             refused([&] { parse({"veval", "transport", "--generation-threads", invalid}); },
                     "--generation-threads");
         refused([] {
-            cli::validateInvocation(parse({"veval", "prove", "--generation-threads", "1"}));
+            cli::validateInvocation(parse({"veval", "sigma", "--generation-threads", "1"}));
         }, "belongs to transport");
         check(!fresh.tier2Notes && parse({"veval", "transport", "--tier2-notes"}).tier2Notes,
               "Tier-2 explanations are opt-in");
-        check(!fresh.engineChosen && fresh.engine.empty() && !fresh.sequentialHops,
+        check(!fresh.sequentialHops,
               "a subsequent parse cannot inherit earlier explicit options");
         const auto config = out / "settings.toml";
         { std::ofstream file(config); file << "placement = \"single-path\"\n"; }
@@ -94,27 +92,35 @@ int main(int argc, char** argv) {
         check(!transport::singlePathPlacement, "config merge must not apply runtime policy early");
         cli::applyRuntimePolicy(parsed);
         check(transport::singlePathPlacement, "merged placement wins at dispatch");
-        for (const auto* command : {"prove", "evaluate"}) {
+        for (const auto* command : {"transport"}) {
             auto invocation = parse({"veval", command, "--placement", "split"});
             cli::validateInvocation(invocation);
             cli::applyRuntimePolicy(invocation);
-            check(!transport::singlePathPlacement, "verification entry must apply placement");
+            check(!transport::singlePathPlacement, "transport entry must apply placement");
             invocation.placement = "single-path";
             cli::applyRuntimePolicy(invocation);
-            check(transport::singlePathPlacement, "verification entry must restore requested placement");
+            check(transport::singlePathPlacement, "transport entry must restore requested placement");
         }
         refused([] { parse({"veval", "transport", "--top"}); }, "needs a value");
         refused([] { parse({"veval", "transport", "--placement", "invalid"}); }, "--placement");
-        refused([] { parse({"veval", "prove", "--engine", "sby"}); }, "escalation engine");
+        refused([] { parse({"veval", "sigma", "--engine", "sby"}); }, "built-in EBMC solver has been removed");
         refused([&] {
-            auto invocation = parse({"veval", "prove"});
+            auto invocation = parse({"veval", "sigma"});
             invocation.configPath = config.string();
             cli::applyConfig(invocation);
         }, "--config belongs to");
-        for (const auto* flag : {"--validate-premises", "--symeval", "--result-layout", "--tier2-notes"})
-            refused([&] { cli::validateInvocation(parse({"veval", "prove", flag})); }, "belongs to");
-        refused([] { cli::validateInvocation(parse({"veval", "prove", "--escalate", "sby"})); }, "belongs to");
-        refused([] { cli::validateInvocation(parse({"veval", "prove", "--generation-profile", "timing.json"})); }, "belongs to");
+        for (const auto* flag : {"--symeval", "--result-layout", "--tier2-notes"})
+            refused([&] { cli::validateInvocation(parse({"veval", "sigma", flag})); }, "belongs to");
+        refused([] { cli::validateInvocation(parse({"veval", "sigma", "--escalate", "sby"})); }, "built-in EBMC solver has been removed");
+        refused([] { cli::validateInvocation(parse({"veval", "sigma", "--generation-profile", "timing.json"})); }, "belongs to");
+        check(parse({"veval", "inspect-sva"}).command == "inspect-sva" &&
+              parse({"veval", "automaton"}).command == "inspect-sva",
+              "SVA inspection keeps the historical diagnostic alias");
+        for (const auto* command : {"prove", "evaluate"})
+            refused([&] { parse({"veval", command}); }, "built-in EBMC solver has been removed");
+        for (const auto* flag : {"--prove", "--validate-premises", "--redeem", "--cover-antecedent",
+                                 "--engine", "--bound", "--scout-bound", "--escalate", "--prove-memory"})
+            refused([&] { parse({"veval", "transport", flag}); }, "built-in EBMC solver has been removed");
         transport::sequentialHops = originalHops;
         transport::singlePathPlacement = originalPlacement;
         std::cout << checks << " CLI invocation checks passed; evidence " << out << '\n';

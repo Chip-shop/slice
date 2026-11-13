@@ -612,7 +612,7 @@ std::string maskComments(const std::string& file) {
     return masked;
 }
 std::optional<Sampling> sampling(const transition_systemt& system,
-                                const automaton::Monitor& monitor,
+                                const sva::Monitor& monitor,
                                 const InstanceEdge& edge, const Relations& index,
                                 Projection& projection, const std::string& clockPort,
                                 std::string* failure = nullptr) {
@@ -695,7 +695,7 @@ std::optional<Sampling> sampling(const transition_systemt& system,
     return refuse("source or actual writer clock port declaration unavailable");
 }
 
-std::optional<automaton::Monitor> readback(
+std::optional<sva::Monitor> readback(
     const InstanceEdge& edge, const std::string& body,
     const symbol_exprt& clock, const std::filesystem::path& dir,
     const transition_systemt& original) {
@@ -724,9 +724,9 @@ std::optional<automaton::Monitor> readback(
     frontend::ElaborateOptions options;
     options.files = {source.string()}; options.top = "veval_field_readback";
     auto design = frontend::ElaboratedDesign::elaborate(options);
-    auto set = automaton::monitors(design.transitionSystem(), design.messageHandler());
+    auto set = sva::monitors(design.transitionSystem(), design.messageHandler());
     if (set.monitors.size() != 1) return {};
-    auto result = automaton::substituteAtoms(set.monitors[0], restore);
+    auto result = sva::substituteAtoms(set.monitors[0], restore);
     const auto raw = result.sourceProperty;
     std::ofstream(dir / "raw-printed.typed.json") << dump(raw);
     std::size_t collapses = 0;
@@ -741,7 +741,7 @@ std::optional<automaton::Monitor> readback(
 }
 
 std::optional<Record> lowerOne(
-    const Relations& index, const automaton::Monitor& originalSource,
+    const Relations& index, const sva::Monitor& originalSource,
     const InstanceEdge& edge, std::vector<Transport>& transports,
     const Options& options) {
     profile::count("field.lower-one-calls");
@@ -853,7 +853,7 @@ std::optional<Record> lowerOne(
     if (directory.empty()) directory = std::filesystem::temp_directory_path() / ("veval-symeval-obligations-" + std::to_string(::getpid()));
     directory /= record.id;
     std::filesystem::create_directories(directory);
-    std::optional<automaton::Monitor> printed;
+    std::optional<sva::Monitor> printed;
     try { printed = readback(edge, *body, clock->target, directory, index.system); }
     catch (const std::exception& e) {
         record.reason = "field: actual target readback failed: " + std::string(e.what()); return record;
@@ -1059,7 +1059,7 @@ std::optional<Record> lowerOne(
 }  // namespace
 
 std::vector<Record> lowerFields(
-    const transition_systemt& system, const automaton::MonitorSet& set,
+    const transition_systemt& system, const sva::MonitorSet& set,
     std::vector<Transport>& transports, const std::vector<InstanceEdge>& edges,
     const Options& options) {
     profile::Phase phase("symeval.field");
@@ -1084,7 +1084,7 @@ std::vector<Record> lowerFields(
     return records;
 }
 std::string checkPrintedField(
-    const transition_systemt& system, const automaton::Monitor& original,
+    const transition_systemt& system, const sva::Monitor& original,
     const InstanceEdge& edge, const std::vector<std::size_t>& indices,
     const std::string& body, const Options& options, bool activeContext) {
     json_objectt result;

@@ -29,8 +29,8 @@
 // — a design will generally have some properties that convert and some that
 // do not.
 
-#ifndef VEVAL_AUTOMATON_BUECHIMONITOR_H
-#define VEVAL_AUTOMATON_BUECHIMONITOR_H
+#ifndef VEVAL_SVA_BUECHIMONITOR_H
+#define VEVAL_SVA_BUECHIMONITOR_H
 
 #include <util/std_expr.h>
 
@@ -44,7 +44,7 @@ class message_handlert;
 class transition_systemt;
 
 namespace veval {
-namespace automaton {
+namespace sva {
 
 // The first four-state-sensitive construct, or empty for the supported
 // two-state subset. This inspection never builds a monitor or starts Spot.
@@ -228,14 +228,10 @@ std::optional<Monitor> withoutAbort(const Monitor& monitor);
 // Would the vendored engine THROW THIS ASSUMPTION AWAY if it were handed the
 // SVA sentence rather than the automaton?
 //
-// This project never finds out the hard way: prove/MonitorProof.cpp splices
-// every assumption in as a monitor automaton whose error line is constrained,
-// so what the engine receives is a transition-system invariant and not an
-// `sva_assume' property it could decline. The predicate exists for the OTHER
-// end of the tool -- the generated `<module>_spec.sv', which prints the same
-// assumptions as SVA text and whose header tells a reader to run
-// `ebmc <prereqs> <this file> --top <wrapper>'. On that route the engine does
-// decline, and declines QUIETLY:
+// The native SBY route compiles assumptions as monitors. Generated products
+// can also be handed to the separate EBMC executable, whose support for SVA
+// assumptions differs by method. This predicate supplies a warning for that
+// external route; it is not an embedded solver entry point.
 //
 //   k-induction  third_party/hw-cbmc/src/ebmc/k_induction.cpp:196-201 marks
 //                the assumption UNSUPPORTED and carries on without it. Since
@@ -309,7 +305,7 @@ MonitorSet selectAssertions(MonitorSet, const std::vector<std::string>& labels);
 void writeText(const MonitorSet&, std::ostream&);
 void writeJson(const MonitorSet&, std::ostream&);
 
-}  // namespace automaton
+}  // namespace sva
 }  // namespace veval
 
-#endif  // VEVAL_AUTOMATON_BUECHIMONITOR_H
+#endif  // VEVAL_SVA_BUECHIMONITOR_H

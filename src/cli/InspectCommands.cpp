@@ -1,6 +1,6 @@
 #include "Commands.h"
 #include "Invocation.h"
-#include "automaton/BuechiMonitor.h"
+#include "sva/BuechiMonitor.h"
 #include "frontend/FreeDontCare.h"
 #include "transport/Reach.h"
 #include <ebmc/transition_system.h>
@@ -96,18 +96,18 @@ int runSigma(const Invocation& invocation) {
     return 0;
 }
 
-int runAutomaton(const Invocation& invocation) {
+int runInspectSva(const Invocation& invocation) {
     auto design =
         veval::frontend::ElaboratedDesign::elaborate(invocation.options);
-    auto set = veval::automaton::filter(
-        veval::automaton::monitors(design.transitionSystem(),
+    auto set = veval::sva::filter(
+        veval::sva::monitors(design.transitionSystem(),
                                    design.messageHandler()),
         invocation.propertyFilters);
 
     if (invocation.json)
-        veval::automaton::writeJson(set, std::cout);
+        veval::sva::writeJson(set, std::cout);
     else
-        veval::automaton::writeText(set, std::cout);
+        veval::sva::writeText(set, std::cout);
 
     return set.monitors.empty() && !set.unsupported.empty() ? 1 : 0;
 }

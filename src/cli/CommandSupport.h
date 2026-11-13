@@ -1,14 +1,12 @@
 #pragma once
 
 #include "Invocation.h"
-#include "automaton/BuechiMonitor.h"
+#include "sva/BuechiMonitor.h"
 #include "transport/EnvironmentProfile.h"
-#include "prove/SbyEngine.h"
 
 namespace veval::cli {
 transport::EnvironmentProfile environmentProfile(const Invocation&);
-void reportRefusals(const automaton::MonitorSet&);
-std::size_t reportReservedLabels(const automaton::MonitorSet&);
+void reportRefusals(const sva::MonitorSet&);
+std::size_t reportReservedLabels(const sva::MonitorSet&);
 std::string boundarySpecPath(const frontend::ElaborateOptions&);
-prove::SbyOptions sbyOptions(const Invocation&);
 } // namespace veval::cli

@@ -46,7 +46,7 @@ struct SymEvalSummary {
 // list. Normal binding transport is never changed: failed records leave
 // blocked rows in place.
 SymEvalSummary fuseSymEval(
-    const transition_systemt&, const automaton::MonitorSet&, std::vector<Transport>&,
+    const transition_systemt&, const sva::MonitorSet&, std::vector<Transport>&,
     const std::vector<InstanceEdge>&,
     const std::map<irep_idt, irep_idt>&, const Attribution&,
     const BlackboxSet&, const SymEvalOptions&);

@@ -13,7 +13,7 @@
 #include <util/replace_expr.h>
 #include <verilog/sva_expr.h>
 
-namespace veval::automaton {
+namespace veval::sva {
 namespace {
 constexpr const char *localsId = "#veval_sva_locals";
 constexpr const char *matchId = "#veval_sva_match";
@@ -642,4 +642,4 @@ LocalEncoding localViolationMonitor(const exprt &raw, const std::string &name) {
     }
     return out;
 }
-} // namespace veval::automaton
+} // namespace veval::sva

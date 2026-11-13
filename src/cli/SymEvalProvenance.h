@@ -1,7 +1,7 @@
 #pragma once
 
 #include "transport/SymbolicEval.h"
-#include "prove/ProductProof.h"
+#include "prove/VerdictRecord.h"
 
 namespace veval::cli {
 using SymEvalRecordIndex = std::map<std::string, const symbolic::Record*>;

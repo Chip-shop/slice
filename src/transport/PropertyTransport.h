@@ -33,7 +33,7 @@
 #ifndef VEVAL_TRANSPORT_PROPERTYTRANSPORT_H
 #define VEVAL_TRANSPORT_PROPERTYTRANSPORT_H
 
-#include "../automaton/BuechiMonitor.h"
+#include "../sva/BuechiMonitor.h"
 #include "ConnectionMap.h"
 
 #include <util/mp_arith.h>
@@ -391,7 +391,7 @@ struct Transport {
 
     // Carried from the monitor: this is a reset-contract entry (PLAN-3a W1),
     // an environment fact stated once at the chip's top boundary and read at
-    // the INITIAL INSTANT only. See automaton::Monitor::isResetContract.
+    // the INITIAL INSTANT only. See sva::Monitor::isResetContract.
     //
     // It rides the ordinary transport channel -- that is how `rstn' is
     // re-expressed in each child's own naming -- and then leaves it: it is
@@ -540,7 +540,7 @@ struct Transport {
 
     // The monitor over the child's ports. Only meaningful when the result is
     // Full or Partial.
-    automaton::Monitor monitor = automaton::emptyMonitor();
+    sva::Monitor monitor = sva::emptyMonitor();
 
     // The monitor as it ARRIVED at this edge, before anything here touched
     // it, kept only on a landing.
@@ -553,7 +553,7 @@ struct Transport {
     // Blocked transports do not carry it: there is no landing to certify and
     // keeping a monitor copy per refused pair is what would make a chip-wide
     // run unaffordable.
-    automaton::Monitor source = automaton::emptyMonitor();
+    sva::Monitor source = sva::emptyMonitor();
 
     // What this code CLAIMS it did: the atom substitution and the bit-select
     // rebases, as data.
@@ -891,7 +891,7 @@ SequentialReach sequentialReach(const irep_idt& key,
 // here per call; transportAll passes ones built once for the whole run, which
 // is the only way the chip-wide attributed transport terminates in reasonable
 // time.
-Transport transportDown(const automaton::Monitor&, const InstanceEdge&,
+Transport transportDown(const sva::Monitor&, const InstanceEdge&,
                         const std::map<irep_idt, irep_idt>& aliases,
                         const Attribution& attribution = {},
                         const AliasClasses& classes = {},
@@ -923,7 +923,7 @@ bool usableAsAssumption(const Transport&);
 // in order up to the top; each contributes the substitution and rebases it
 // claimed. transportAll applies this to every deep landing; it is exposed so
 // a test can drive two explicit edges through it.
-bool roundTripsToTop(const automaton::Monitor& original,
+bool roundTripsToTop(const sva::Monitor& original,
                      const std::vector<const Transport*>& hops);
 
 // AN AUTHORED `assume' OVER A NET THE DESIGN ITSELF DRIVES.
@@ -989,7 +989,7 @@ void warnAuthoredAssumesOverDriven(
 // `childTop' is the child design's top identifier, as ElaboratedDesign::top()
 // gives it. Atoms outside the instance are left alone; a Full transport has
 // none, and a Partial one is not provable against the child regardless.
-automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
+sva::Monitor rerootToChild(const Transport&, const std::string& childTop);
 
 // Push every property as deep as it will go.
 //
@@ -1009,7 +1009,7 @@ automaton::Monitor rerootToChild(const Transport&, const std::string& childTop);
 //
 // `stopped' receives the landings the placement rule removed (see
 // singlePathPlacement); it may be null.
-std::vector<Transport> transportAll(const automaton::MonitorSet&,
+std::vector<Transport> transportAll(const sva::MonitorSet&,
                                     const std::vector<InstanceEdge>&,
                                     const std::map<irep_idt, irep_idt>& aliases,
                                     const Attribution& attribution = {},
@@ -1032,7 +1032,7 @@ void writeText(const std::vector<Transport>&, std::ostream&);
 // and every manifest a run wrote before the guard existed stays byte for byte
 // what it was.
 void writeJson(const std::vector<Transport>&, std::ostream&,
-               const std::vector<automaton::UnsupportedProperty>& refused = {},
+               const std::vector<sva::UnsupportedProperty>& refused = {},
                const std::vector<AuthoredAssumeOverDriven>& driven = {},
                const std::vector<StoppedAbove>& stopped = {});
 

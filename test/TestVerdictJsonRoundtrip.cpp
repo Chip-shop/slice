@@ -1,5 +1,5 @@
 // Real verdict writer/reader interfaces; pure text cases, no hardware run.
-#include "../src/prove/ProductProof.h"
+#include "../src/prove/VerdictRecord.h"
 #include "../src/transport/ModuleSpec.h"
 #include <iostream>
 #include <fstream>

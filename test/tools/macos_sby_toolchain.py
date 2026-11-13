@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory(prefix='veval-sby-test-') as name:
             raise RuntimeError(f'{label}: stage cleanup incomplete: {stage["reaped"]}')
         if shlex.quote(str(selected / 'yosys')) not in (work / 'prove_d5.stdout').read_text():
             raise RuntimeError('SBY did not use the selected Yosys')
-    # Exercise the actual Veval escalation, including outer adapter ownership.
+    # Exercise generated checks through the external native runner.
     whole_spec = root / 'whole.sv'
     whole_spec.write_text('module sample_spec(input logic clk, a, output logic y);\n'
                           ' sample_array u_dut(.clk(clk), .a(a), .y(y));\n'
@@ -93,8 +93,8 @@ with tempfile.TemporaryDirectory(prefix='veval-sby-test-') as name:
     refused = subprocess.run([veval, 'transport', str(whole_spec), str(good), '--top', 'sample_spec',
                               '--prove', '--prove-memory', '0', '--escalate', 'sby',
                               '--out', str(refused_out)], text=True, capture_output=True, env=env)
-    if refused.returncode == 0 or 'memory-limited proofs are not yet supported' not in refused.stderr or refused_out.exists():
-        raise RuntimeError('unsupported escalation memory limit was not refused before work')
+    if refused.returncode == 0 or 'removed' not in refused.stderr or refused_out.exists():
+        raise RuntimeError('retired embedded solver was not refused before work')
     for label, design, expected in (('good', good, 'proved'), ('bad', bad, 'refuted')):
         hierarchical = root / ('whole_' + label + '.v')
         hierarchical.write_text(design.read_text() +
@@ -102,11 +102,18 @@ with tempfile.TemporaryDirectory(prefix='veval-sby-test-') as name:
                                 ' sample_core u_pe(.clk(clk), .a(a), .y(y));\nendmodule\n')
         out, log = root / ('out_' + label), root / ('log_' + label)
         run([veval, 'transport', str(whole_spec), str(hierarchical), '--top', 'sample_spec',
-             '--placement', 'split', '--prove', '--prove-memory', '0', '--escalate', 'sby',
-             '--escalate-memory', '0', '--escalate-timeout', '30', '--out', str(out),
+             '--placement', 'split', '--out', str(out),
              '--log', str(log)], env)
-        results = json.loads((log / 'verdicts.json').read_text())
-        landing = next(row for row in results['verdicts'] if row['instance'] == 'sample_spec.u_dut')
-        if landing['status'] != expected or landing['engine'] != 'sby-smtbmc-z3':
-            raise RuntimeError('unexpected whole-design escalation result: ' + repr(landing))
+        build = Path(veval).parent
+        jobs = root / ('jobs_' + label)
+        run([str(build / 'consflow_jobs'), '--out', str(out), '--log', str(log),
+             '--jobs', str(jobs), '--design', str(hierarchical), '--timeout', '30',
+             '--no-memory-limit', '--solver', 'z3'], env)
+        index = json.loads((jobs / 'index.json').read_text())['jobs']
+        landing = next(row for row in index if row['instance'] == 'sample_spec.u_dut')
+        output = run([str(build / 'consflow_engine'), 'run', '--job', str(jobs / landing['file']),
+                      '--out', str(root / ('result_' + label))], env)
+        result = json.loads(Path(output.strip().splitlines()[-1].split(' ', 1)[1]).read_text())
+        if result['outcome'] != 'completed' or result['verdict'] != expected:
+            raise RuntimeError('unexpected external-check result: ' + repr(result))
 print('SBY used the selected Yosys; proof and counterexample passed')
