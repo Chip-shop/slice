@@ -28,5 +28,10 @@
     "SubState": "running"
   },
   "branch": "plena-scaling-results",
-  "source_branch_head_before_export": "6f53da148aa58667d3d0200482b0f22cc144081b"
+  "source_branch_head_before_export": "6f53da148aa58667d3d0200482b0f22cc144081b",
+  "metric_schema_update": {
+    "utc": "2026-11-13T21:28:35.861803+00:00",
+    "source_snapshot_commit": "17dcad117e0d7cf9c9e75dbdf6431c98199fef6c",
+    "note": "Add derived cell totals and explicit OOM outcome; measurements and original evidence unchanged."
+  }
 }

@@ -25,3 +25,10 @@ Coral NPU 正在综合。其余设计的排队/重试状态见 sizes.csv；每�
 限制：论文年份、清单中的代码年份、测量 commit 年分别保存。正式按年份画图前需统一年份和硬件边界，不能把当前扩展版当成早期原版。并行运行了 PLENA 512，本批 wall time 仅供诊断。
 磁盘：已出数的粗/门级大网表在核验计数、输入 hash 和文件 hash 后删除；保存字节数和 hash、压缩日志与状态证据。没有上传大网表或 RTL 源码树。旧 PLENA SMT2 档案保留在服务器。
 文件：sizes.csv 每设计一行，适合取图数据；results.csv 包含所有尝试，不能把重试当成新硬件样本。evidence/ 保留每次尝试的配置、命令、原始统计及状态。详见 METHODS.txt。
+
+指标澄清（2026-11-13）
+DnnWeaver v2 的整体运行结果是 OOM，不计作完整跑通。CSV 的 run_outcome 直接写 out_of_memory；AND 等计数是 OOM 前已生成并核验保存的统计。OOM 发生在最后的 CHECK，触发的是该新任务的 64 GiB worker 上限。
+AND2 是沿用早先 Table 1 的 AIG 定义，不是物理标准单元总数，也不是仅挑出 RTL 中的 AND 操作。OR/XOR/MUX 等组合逻辑已转换为 AND/NOT。
+新增 mapped_logic_cells=AND+NOT；flipflop_cells、latch_cells 和 memory_cells 分列；total_netlist_cells 是这些单元与残留单元的合计，排除 $scopeinfo 元数据。一个 memory cell 可代表很多 bit，因此 cell 合计不能当作含存储器面积的物理总门数。
+所有原始统计保留，结构检查是否完成/通过另外列出。这次只补充已有统计的汇总，不改综合流程，不重跑设计。
+Yosys aigmap 定义：https://yosyshq.readthedocs.io/projects/yosys/en/v0.53/cmd/aigmap.html

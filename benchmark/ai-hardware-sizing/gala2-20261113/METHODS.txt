@@ -71,3 +71,10 @@ bytes and was deleted after validation. See runs/ita-default-ba96519-r4/.
 
 Collection correction, 2026-11-13: $scopeinfo cells preserve hierarchy/source attributes after flattening and contain no ports or hardware. The collector lists them as metadata_cells and excludes them from residual logic cells; raw_residual_cells is preserved. AND, inverter and state counts are unchanged. Evidence: preparation/yosys-scopeinfo-evidence.txt.
 DnnWeaver v2 completed mapping and Verilog output but hit its 64 GiB worker cap in final CHECK. partial-result.json records size data and explicitly marks final_check_completed=false; the failed job is not relabeled successful. Raw Verilog was deleted after hash and input validation as requested.
+
+指标澄清（2026-11-13）
+DnnWeaver v2 的整体运行结果是 OOM，不计作完整跑通。CSV 的 run_outcome 直接写 out_of_memory；AND 等计数是 OOM 前已生成并核验保存的统计。OOM 发生在最后的 CHECK，触发的是该新任务的 64 GiB worker 上限。
+AND2 是沿用早先 Table 1 的 AIG 定义，不是物理标准单元总数，也不是仅挑出 RTL 中的 AND 操作。OR/XOR/MUX 等组合逻辑已转换为 AND/NOT。
+新增 mapped_logic_cells=AND+NOT；flipflop_cells、latch_cells 和 memory_cells 分列；total_netlist_cells 是这些单元与残留单元的合计，排除 $scopeinfo 元数据。一个 memory cell 可代表很多 bit，因此 cell 合计不能当作含存储器面积的物理总门数。
+所有原始统计保留，结构检查是否完成/通过另外列出。这次只补充已有统计的汇总，不改综合流程，不重跑设计。
+Yosys aigmap 定义：https://yosyshq.readthedocs.io/projects/yosys/en/v0.53/cmd/aigmap.html
