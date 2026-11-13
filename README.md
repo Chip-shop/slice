@@ -32,6 +32,10 @@ below. Each module can then be checked alone, on a much smaller model.
 
 ## Build
 
+**Linux only.** The tool uses Linux system calls to run and supervise the
+checkers, so it does not compile on macOS or Windows; use a Linux machine, a
+virtual machine or a Linux container there.
+
 Needs a C++17 compiler, CMake 3.16+, SQLite3 and OpenSSL headers, flex, bison
 and GNU make. On Ubuntu:
 
