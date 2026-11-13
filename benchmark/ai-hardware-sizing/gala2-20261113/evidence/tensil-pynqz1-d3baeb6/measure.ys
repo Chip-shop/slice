@@ -1,0 +1,17 @@
+read_verilog -sv -DSYNTHESIS -I"/home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog" "/home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/bram_dp_128x2048.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/bram_dp_128x8192.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/top_pynqz1.v"
+hierarchy -check -top top_pynqz1
+proc
+flatten
+hierarchy -check -top top_pynqz1
+synth -top top_pynqz1 -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/coarse-stat.json" stat -json -top top_pynqz1
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top top_pynqz1
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/stat.json" stat -json -top top_pynqz1
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/mapped.v"
+check

@@ -1,0 +1,11 @@
+{
+  "observed_utc": "2026-11-13T18:05:57.651010+00:00",
+  "scope": "All experiment services in this user app.slice, including current PLENA baseline and this task",
+  "slice": "app.slice",
+  "cap_bytes": 1000000000000,
+  "swap_cap_bytes": 0,
+  "new_job_memory_cap_bytes": 68719476736,
+  "max_new_job_concurrency": 1,
+  "retention": "After result/stat/input validation, remove reproducible large generated netlists. Keep CSV, JSON, scripts, source fingerprints and compressed evidence. Preserve prior SMT2 archives explicitly requested by user.",
+  "kernel": "ControlGroup=/user.slice/user-1038.slice/user@1038.service/app.slice\nMemoryCurrent=821532872704\nMemoryMax=1000000000000\nMemorySwapMax=0\n"
+}

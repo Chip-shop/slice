@@ -1,0 +1,10 @@
+{
+  "cgroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/ai-netlist-tensil-pynqz1-d3baeb6-20261113.service",
+  "observed_utc": "2026-11-13T19:51:00.256278+00:00",
+  "memory.current": "94961664",
+  "memory.peak": "1649020928",
+  "memory.max": "68719476736",
+  "memory.swap.max": "0",
+  "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+  "cpu.stat": "usage_usec 60125953\nuser_usec 59269996\nsystem_usec 855956\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+}

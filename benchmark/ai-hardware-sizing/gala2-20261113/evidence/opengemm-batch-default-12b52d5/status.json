@@ -1,0 +1,10 @@
+{
+  "status": "finished",
+  "started_utc": "2026-11-13T19:48:19.942278+00:00",
+  "top": "BatchGemm",
+  "commit": "12b52d5629e53bd4d6eae65bda2666543d4ea9b0",
+  "finished_utc": "2026-11-13T19:49:50.623932+00:00",
+  "wall_s": 90.68166236000252,
+  "returncode": 0,
+  "complete_logic_mapping": true
+}

@@ -1,0 +1,17 @@
+read_slang --top OpenEye_Parallel -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027/sources.f
+hierarchy -check -top OpenEye_Parallel
+proc
+flatten
+hierarchy -check -top OpenEye_Parallel
+synth -top OpenEye_Parallel -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027/coarse-stat.json" stat -json -top OpenEye_Parallel
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top OpenEye_Parallel
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027/stat.json" stat -json -top OpenEye_Parallel
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027/mapped.v"
+check

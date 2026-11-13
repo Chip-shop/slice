@@ -1,0 +1,10 @@
+{
+  "cgroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/ai-netlist-dnnweaver2-default-28c5f83-20261113.service",
+  "observed_utc": "2026-11-13T18:21:30.725592+00:00",
+  "memory.current": "8892416",
+  "memory.peak": "374812672",
+  "memory.max": "68719476736",
+  "memory.swap.max": "0",
+  "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+  "cpu.stat": "usage_usec 468829\nuser_usec 369865\nsystem_usec 98963\ncore_sched.force_idle_usec 0"
+}

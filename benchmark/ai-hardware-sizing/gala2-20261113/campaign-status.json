@@ -1,0 +1,25 @@
+{
+  "status": "running",
+  "completed": [
+    "maeri-ms32-9ea7072",
+    "opengemm-batch-default-12b52d5",
+    "tensil-pynqz1-d3baeb6"
+  ],
+  "failed": [
+    "neureka-default-b2a04aa"
+  ],
+  "started_utc": "2026-11-13T19:47:19.673384+00:00",
+  "current_run": "coral-vme-core-fbc6d2d",
+  "current_unit": "ai-netlist-coral-vme-core-fbc6d2d-20261113.service",
+  "current_job": {
+    "Result": "success",
+    "ExecMainStatus": "0",
+    "MemoryCurrent": "15760924672",
+    "MemoryPeak": "19229384704",
+    "ActiveState": "active",
+    "SubState": "running"
+  },
+  "job_peak_sample_bytes": 19229384704,
+  "experiment_total_bytes": 837489508352,
+  "updated_utc": "2026-11-13T21:17:17.570963+00:00"
+}

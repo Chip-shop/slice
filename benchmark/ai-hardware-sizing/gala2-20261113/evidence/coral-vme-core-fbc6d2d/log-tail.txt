@@ -1,0 +1,133 @@
+slice$3620574 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3625970 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3630653 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3635579 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3640590 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3645138 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3674517 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3679347 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$10291844 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3330107 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3318436 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3477703 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3341590 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3398311 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3383259 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3430245 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3448291 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$10290885 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3355694 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3408667 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$10290591 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3418559 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3504132 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3463341 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3370184 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$10289513 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3521907 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3489987 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+
+9.9. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VmeCoreMiniAxi..
+Removed 1153 unused cells and 21656 unused wires.
+<suppressed ~1154 debug messages>
+
+9.10. Rerunning OPT passes. (Removed registers in this run.)
+
+9.11. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VmeCoreMiniAxi.
+<suppressed ~14098 debug messages>
+
+9.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VmeCoreMiniAxi'.
+<suppressed ~11283 debug messages>
+Removed a total of 3761 cells.
+
+9.13. Executing OPT_DFF pass (perform DFF optimizations).
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3567391 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3574234 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3579755 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3585291 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3590774 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3596625 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3601737 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3606737 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3611807 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3616789 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3622549 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3627514 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3632663 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3637453 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3642400 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3647278 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3676253 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3680962 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3685390 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3690473 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3695163 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3700230 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3704926 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3709523 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3714812 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3719943 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3724861 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3729205 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3733940 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3738424 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3742634 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3747509 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3773831 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3778233 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3784356 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3789540 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3794413 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3799289 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3805554 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3811462 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3816959 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3822608 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3841361 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3860531 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3869329 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3874049 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3880411 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3887187 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$1773108 ($_DFF_PP0_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$1760128 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+
+9.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \VmeCoreMiniAxi..
+Removed 546 unused cells and 5917 unused wires.
+<suppressed ~569 debug messages>
+
+9.15. Rerunning OPT passes. (Removed registers in this run.)
+
+9.16. Executing OPT_EXPR pass (perform const folding).
+Optimizing module VmeCoreMiniAxi.
+<suppressed ~22569 debug messages>
+
+9.17. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\VmeCoreMiniAxi'.
+<suppressed ~1839 debug messages>
+Removed a total of 613 cells.
+
+9.18. Executing OPT_DFF pass (perform DFF optimizations).
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3775431 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3780330 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3786484 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3791298 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3796157 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3801045 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3807344 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3813162 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3818982 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3824303 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3845438 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3864267 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3871182 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3875898 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3882687 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$3889430 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$1761354 ($_DFFE_PP0P_) from module VmeCoreMiniAxi.
+
+9.19. Executing OPT_CLEAN pass (remove unused cells and wires).

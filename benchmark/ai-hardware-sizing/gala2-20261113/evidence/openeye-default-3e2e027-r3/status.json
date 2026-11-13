@@ -1,0 +1,10 @@
+{
+  "status": "finished",
+  "started_utc": "2026-11-13T18:25:02.740833+00:00",
+  "top": "OpenEye_Parallel",
+  "commit": "3e2e0272a2d3b34efa3de594d66af56d396e46d7",
+  "finished_utc": "2026-11-13T18:56:42.833422+00:00",
+  "wall_s": 1900.092600791002,
+  "returncode": 0,
+  "complete_logic_mapping": false
+}

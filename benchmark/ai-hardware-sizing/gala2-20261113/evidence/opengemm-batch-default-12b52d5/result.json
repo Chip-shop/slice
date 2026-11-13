@@ -1,0 +1,40 @@
+{
+  "and2": 680089,
+  "inverters": 769899,
+  "flipflop_bits": 2932,
+  "latch_bits": 0,
+  "memory_bits": 0,
+  "residual_cells": {},
+  "complete_logic_mapping": true,
+  "total_cells_including_storage": 1452920,
+  "cells_by_type": {
+    "$_AND_": 680089,
+    "$_DFFE_PP0P_": 2928,
+    "$_DFF_PP0_": 4,
+    "$_NOT_": 769899
+  },
+  "structural_check_problems": 0,
+  "frontend": "slang",
+  "design": "OpenGeMM",
+  "commit": "12b52d5629e53bd4d6eae65bda2666543d4ea9b0",
+  "top": "BatchGemm",
+  "snapshot_year": 2024,
+  "wall_s": 90.68166236000252,
+  "completed_utc": "2026-11-13T19:49:50.629878+00:00",
+  "property_specific_reduction": false,
+  "memory_policy": "Preserve inferred memories as $mem_v2 and report their capacity separately. Register/latch storage is counted separately. Unknown blackbox capacity is not assumed zero.",
+  "netlist_files": {
+    "coarse.v": {
+      "bytes": 743660,
+      "lines": 12205,
+      "sha256": "1ebd15a0b0fcabdc169ac61dcb2654ee2f87ad20494835a970280f28d8a45073"
+    },
+    "mapped.v": {
+      "bytes": 143272013,
+      "lines": 7643591,
+      "sha256": "f1e754b9d3e5acf104bbb86fa19613ba342798612de77e001184778edc8e9908"
+    }
+  },
+  "tool_version": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+  "input_hashes_verified": true
+}

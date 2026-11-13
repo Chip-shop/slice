@@ -1,0 +1,29 @@
+{
+  "status": "finished",
+  "command": [
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/tensil-ai__tensil/mill",
+    "-i",
+    "rtl.run",
+    "--arch",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/tensil-ai__tensil/arch/pynqz1.tarch",
+    "--target",
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog"
+  ],
+  "cwd": "/home/leiqi/ai-netlist-sizing-20261113/repos/tensil-ai__tensil",
+  "started_utc": "2026-11-13T18:36:35.827391+00:00",
+  "source_commit": "d3baeb669b5801675589a81888181a22dbb6ab12",
+  "source_status_before": "",
+  "environment_overrides": {
+    "JAVA_TOOL_OPTIONS": "-Xmx8g -XX:ActiveProcessorCount=4",
+    "COURSIER_REPOSITORIES": "https://repo.maven.apache.org/maven2"
+  },
+  "returncode": 0,
+  "wall_s": 36.518721530999755,
+  "finished_utc": "2026-11-13T18:37:12.354286+00:00",
+  "source_status_after": "",
+  "resources": {
+    "memory.peak": "2209132544",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.max": "34359738368"
+  }
+}

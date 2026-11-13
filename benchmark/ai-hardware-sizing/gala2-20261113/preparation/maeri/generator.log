@@ -1,0 +1,111 @@
+checking package dependencies
+compiling ./AcceleratorConfig.bsv
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/lib/CReg.bsv
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/lib/CReg.bsv", line 24, column 8: (T0157)
+  Package `RWire' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/lib/Fifo.bsv
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/fixedPointUnits/FixedTypes.bsv
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/BaseTypes.bsv
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/DataTypes.bsv
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/VirtualNeuronTypes.bsv
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/VirtualNeuronTypes.bsv", line 26, column 8: (T0157)
+  Package `Vector' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/VirtualNeuronTypes.bsv", line 29, column 8: (T0157)
+  Package `BaseTypes' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/VirtualNeuronTypes.bsv", line 30, column 8: (T0157)
+  Package `DataTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/ARTTypes.bsv
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/ARTTypes.bsv", line 30, column 8: (T0157)
+  Package `DataTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/DistributeNetworkTypes.bsv
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/MultSwitchTypes.bsv
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/MultSwitchTypes.bsv", line 27, column 8: (T0157)
+  Package `BaseTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/PlainTreeTypes.bsv
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types/PlainTreeTypes.bsv", line 27, column 8: (T0157)
+  Package `BaseTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/lib/MatrixArbiter.bsv
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/lib/MatrixArbiter.bsv", line 27, column 8: (T0157)
+  Package `Fifo' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/lib/Selector.bsv
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/lib/Selector.bsv", line 27, column 8: (T0157)
+  Package `RWire' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/ARTSelector.bsv
+code generation for mkARTSelector starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkARTSelector.v
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/ARTSelector.bsv", line 28, column 8: (T0157)
+  Package `BaseTypes' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/ARTSelector.bsv", line 29, column 8: (T0157)
+  Package `DataTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/distributionNetwork/PlainTreeController.bsv
+code generation for mkPlainTreeController starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkPlainTreeController.v
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/distributionNetwork/PlainTreeNode.bsv
+code generation for mkPlainTreeNode starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkPlainTreeNode.v
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/distributionNetwork/PlainTreeNode.bsv", line 26, column 8: (T0157)
+  Package `RWire' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/distributionNetwork/PlainTree.bsv
+code generation for mkPlainTree starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkPlainTree.v
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/distributionNetwork/DistributionTree.bsv
+code generation for mkDistributionTree starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkDistributionTree.v
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/distributionNetwork/DistributionTree.bsv", line 30, column 8: (T0157)
+  Package `BaseTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/fixedPointUnits/FixedMultiplier.bsv
+code generation for mkSCFixedMultiplier starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkSCFixedMultiplier.v
+code generation for mkLIFixedMultiplier starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkLIFixedMultiplier.v
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/multiplierSwitch/MultiplierSwitch.bsv
+code generation for mkMultiplierSwitch starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkMultiplierSwitch.v
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/multiplierSwitch/MultiplierSwitch.bsv", line 35, column 8: (T0157)
+  Package `DistributeNetworkTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/multiplierSwitch/MultiplierSwitchArray.bsv
+code generation for mkMultiplierSwitchArray starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkMultiplierSwitchArray.v
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/multiplierSwitch/MultiplierSwitchArray.bsv", line 27, column 8: (T0157)
+  Package `Fifo' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/multiplierSwitch/MultiplierSwitchArray.bsv", line 31, column 8: (T0157)
+  Package `BaseTypes' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/multiplierSwitch/MultiplierSwitchArray.bsv", line 33, column 8: (T0157)
+  Package `VirtualNeuronTypes' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/multiplierSwitch/MultiplierSwitchArray.bsv", line 35, column 8: (T0157)
+  Package `DistributeNetworkTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/fixedPointUnits/FixedAdder.bsv
+code generation for mkSCFixedAdder starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkSCFixedAdder.v
+code generation for mkLIFixedAdder starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkLIFixedAdder.v
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/AdderSwitch.bsv
+code generation for mkAdderSwitch starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkAdderSwitch.v
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/AdderSwitch.bsv", line 27, column 8: (T0157)
+  Package `CReg' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/AdderSwitch.bsv", line 31, column 8: (T0157)
+  Package `BaseTypes' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/AdderSwitch.bsv", line 32, column 8: (T0157)
+  Package `DataTypes' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/AdderSwitch.bsv", line 33, column 8: (T0157)
+  Package `VirtualNeuronTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/ART.bsv
+code generation for mkART starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkART.v
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/ART.bsv", line 33, column 8: (T0157)
+  Package `BaseTypes' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART/ART.bsv", line 34, column 8: (T0157)
+  Package `DataTypes' is imported but not used
+compiling /home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/MAERI_Top.bsv
+code generation for mkMAERI_Top starts
+Verilog file created: /home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkMAERI_Top.v
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/MAERI_Top.bsv", line 27, column 8: (T0157)
+  Package `Fifo' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/MAERI_Top.bsv", line 31, column 8: (T0157)
+  Package `BaseTypes' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/MAERI_Top.bsv", line 32, column 8: (T0157)
+  Package `DataTypes' is imported but not used
+Warning: "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/MAERI_Top.bsv", line 33, column 8: (T0157)
+  Package `VirtualNeuronTypes' is imported but not used
+All packages are up to date.

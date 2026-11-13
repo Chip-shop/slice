@@ -1,0 +1,15 @@
++incdir+/home/leiqi/ai-netlist-sizing-20261113/tools/bsc-2026.07.1-ubuntu-22.04/lib/Verilog
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkART.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkARTSelector.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkAdderSwitch.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkDistributionTree.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkLIFixedAdder.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkLIFixedMultiplier.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkMAERI_Top.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkMultiplierSwitch.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkMultiplierSwitchArray.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkPlainTree.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkPlainTreeController.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkPlainTreeNode.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkSCFixedAdder.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkSCFixedMultiplier.v
