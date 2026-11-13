@@ -39,7 +39,12 @@ virtual machine or a Linux container there.
 Install these first; the repository does not contain them:
 
 - for the bundled hw-cbmc: a C++17 compiler, GNU make, flex and bison 3.0 or
-  newer (Apple's bison 2.3 is too old; Homebrew's works);
+  newer (Apple's bison 2.3 is too old; Homebrew's works). These are the
+  prerequisites of hw-cbmc itself: step 1 of
+  [`third_party/hw-cbmc/COMPILING.md`](third_party/hw-cbmc/COMPILING.md) gives
+  the package names for Debian/Ubuntu, Fedora and Amazon Linux. Its other
+  steps (submodule, MiniSat download, `make`) are not needed: CBMC and MiniSat
+  are already in the repository, and `make build` below builds hw-cbmc;
 - for `veval` itself: CMake 3.16+ and the SQLite3 and OpenSSL development
   headers.
 
