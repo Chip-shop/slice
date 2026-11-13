@@ -36,12 +36,9 @@ third_party/hw-cbmc/lib/minisat-2.2.1/
 third_party/hw-cbmc/lib/glucose-syrup/
 third_party/hw-cbmc/lib/cbmc/src/minisat2_2.2.1.orig.tar.gz
 
-# Borrowed designs and their derivatives are NOT tracked: they carry no licence
-# that permits redistribution. What IS tracked is everything needed to rebuild
-# them -- our patches and the synthesis recipe -- because an experiment whose
-# actual input is not in version control cannot be read back correctly. That is
-# not a hypothetical: the drift mutation lived only in a scratch directory for a
-# week and its results were repeatedly explained with the wrong patch.
+# Full external design checkouts and generated netlists remain local.
+# PLENA regression headers are explicitly tracked in this private repository;
+# see benchmark/PLENA_full/rtl/TEST_HEADERS.md.
 benchmark/*/design/rtl/src/
 benchmark/*/design/netlist/*.v
 benchmark/*/design/netlist/*.sv
@@ -54,8 +51,7 @@ work/
 # Experiment inputs, outputs, logs and retained evidence stay local.
 /experiment/
 
-# coordination mail. Kept local: it discusses a borrowed, unreleased design,
-# and the central AgentGit has a public remote.
+# Local coordination messages are not part of the tool or test inputs.
 .agent-mailbox/
 
 # Per-benchmark inputs: the borrowed source and the netlist derived from it.
