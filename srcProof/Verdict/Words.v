@@ -10,10 +10,10 @@ From Stdlib Require Import List Bool Arith Lia.
 Import ListNotations.
 
 (* The public verdict words of a ProofLine status.
-   models src/prove/ResultWriter.cpp:20-22 (kVerdicts) plus `unattempted'
-   (src/prove/ResultWriter.cpp:305) and any other string (WOther); the
+   models src/artifacts/VerdictReport.cpp:20-22 (kVerdicts) plus `unattempted'
+   (src/artifacts/VerdictReport.cpp:305) and any other string (WOther); the
    status field is read unvalidated from verdicts.json at
-   src/prove/ProductProof.cpp:818, so WOther is reachable. *)
+   src/artifacts/ProductProof.cpp:818, so WOther is reachable. *)
 Inductive word :=
 | WProved | WRefuted | WBoundedClean | WUnknown
 | WUnsupported | WAssumeOnly | WUnattempted | WOther.
@@ -29,7 +29,7 @@ Proof. intros a b; unfold weqb; destruct (word_eq_dec a b); split; congruence. Q
 Lemma weqb_refl : forall a, weqb a a = true.
 Proof. intros a; apply weqb_true; reflexivity. Qed.
 
-(* A "decision" in the sense of src/prove/SbyEngine.cpp:622. *)
+(* A "decision" in the sense of src/artifacts/SbyEngine.cpp:622. *)
 Definition decision (w : word) : bool :=
   match w with WProved | WRefuted => true | _ => false end.
 

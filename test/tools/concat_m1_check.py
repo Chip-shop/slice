@@ -4,7 +4,7 @@
 Driven through the CLI, because the CLI is what a user runs and because three
 of the four things milestone 1 promises are only visible there: the reason
 code, the witness that says which member blocked a refusal, and the bits the
-PRODUCT prints. The C++ half (src/transport/test_property_transport.cpp,
+PRODUCT prints. The C++ half (test/lowering/test_property_transport.cpp,
 testWholeMemberConcat*) pins the same arithmetic one level down, in
 `claimedRebases'; if the two ever disagree, the disagreement is the finding.
 

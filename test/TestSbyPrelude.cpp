@@ -1,7 +1,7 @@
 // Product prelude cleanup: stripTrailingComments must give exactly the result
 // of the regex it replaced, and must not recurse on long comment blocks.
 // Pure text test, no hardware corpus or solver.
-#include "../src/runtime/SbyEncoding.h"
+#include "../src/verification/SbyHarness.h"
 #include <iostream>
 #include <regex>
 #include <stdexcept>
@@ -16,7 +16,7 @@ static std::string viaRegex(const std::string& text) {
     return std::regex_replace(text, trailing, "\n");
 }
 int main() {
-    using veval::runtime::stripTrailingComments;
+    using veval::verification::stripTrailingComments;
     const std::vector<std::string> lines = {
         "", " ", "\t", "\r", "// note", "  // indented", "//", " /", "wire a;",
         "assign b = c; // trailing", "x//y", "/ /"};

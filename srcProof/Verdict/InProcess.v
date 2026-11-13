@@ -2,12 +2,12 @@
    status, in the two places that classify an isolated attempt, plus the
    BMC scout.
 
-   models src/prove/MonitorProof.cpp:93-112 (verdictOf),
-          src/prove/ProductProof.cpp:29-31 and src/prove/Redemption.cpp:42-45
+   models src/artifacts/MonitorProof.cpp:93-112 (verdictOf),
+          src/artifacts/ProductProof.cpp:29-31 and src/artifacts/Redemption.cpp:42-45
             (unbounded),
-          src/prove/ProductProof.cpp:482-552 (classify),
-          src/prove/Redemption.cpp:605-656 (classify, second copy),
-          src/prove/ProductProof.cpp:569-606 (the BMC scout).
+          src/artifacts/ProductProof.cpp:482-552 (classify),
+          src/artifacts/Redemption.cpp:605-656 (classify, second copy),
+          src/artifacts/ProductProof.cpp:569-606 (the BMC scout).
 
    Abstractions: the --engine string becomes [engine] (EngBmc is the empty
    string, i.e. word-level BMC); IsolatedResult becomes [isolated] with the
@@ -28,7 +28,7 @@ Inductive ebmc_status :=
 Inductive pverdict := VProved | VProvedWithBound | VRefuted | VInconclusive
                     | VUnsupported | VTimeout | VError.
 
-(* models src/prove/MonitorProof.cpp:93-112 *)
+(* models src/artifacts/MonitorProof.cpp:93-112 *)
 Definition verdict_of (s : ebmc_status) : pverdict :=
   match s with
   | SPROVED => VProved
@@ -41,7 +41,7 @@ Definition verdict_of (s : ebmc_status) : pverdict :=
 
 Inductive engine := EngBmc | EngKInduction | EngBdd | EngIc3 | EngNewIc3 | EngAig | EngOther.
 
-(* models src/prove/ProductProof.cpp:29-31 *)
+(* models src/artifacts/ProductProof.cpp:29-31 *)
 Definition unbounded (e : engine) : bool :=
   match e with EngKInduction | EngBdd | EngIc3 | EngNewIc3 => true | _ => false end.
 
@@ -52,7 +52,7 @@ Definition unbounded (e : engine) : bool :=
 Record isolated := { i_timed_out : bool; i_verdict : pverdict; i_alloc : bool;
                      i_liveness : bool }.
 
-(* models src/prove/ProductProof.cpp:482-552; [capped] is memoryKb > 0. *)
+(* models src/artifacts/ProductProof.cpp:482-552; [capped] is memoryKb > 0. *)
 Definition classify_pp (capped : bool) (e : engine) (i : isolated) : word :=
   if i_timed_out i then WUnknown else
   match i_verdict i with
@@ -63,7 +63,7 @@ Definition classify_pp (capped : bool) (e : engine) (i : isolated) : word :=
   | _ => WUnknown                         (* Inconclusive, Unsupported, Timeout *)
   end.
 
-(* models src/prove/Redemption.cpp:605-656 *)
+(* models src/artifacts/Redemption.cpp:605-656 *)
 Definition classify_red (e : engine) (i : isolated) : word :=
   if i_timed_out i then WUnknown else
   match i_verdict i with
@@ -176,7 +176,7 @@ Theorem hazard_scout_answers_proof_request_bounded :
 Proof. split; reflexivity. Qed.
 
 (* ---- Group receipts: which words may cross a context-group pipe. ----
-   models src/prove/GroupResultLine.h:121-127 (the verdict whitelist of
+   models src/artifacts/GroupResultLine.h:121-127 (the verdict whitelist of
    parseGroupResultLine).  [wide] is resultFields == 7; the word is the
    receipt's second field, with WOther for any other string. *)
 Definition receipt_accepts (wide : bool) (w : word) : bool :=
@@ -204,7 +204,7 @@ Proof.
 Qed.
 
 (* ---- The repaired Redemption classifier (2026-10-26). ----
-   models src/prove/Redemption.cpp classify after the repair: `unsupported'
+   models src/artifacts/Redemption.cpp classify after the repair: `unsupported'
    only when the detail is livenessRefusalDetail(), i.e. the monitor was
    refused because no safety encoding carries it; every other Unsupported
    answer is `unknown', as in ProductProof. *)

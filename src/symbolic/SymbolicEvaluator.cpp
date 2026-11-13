@@ -1,10 +1,10 @@
-#include "common/Sha256.h"
+#include "util/Sha256.h"
 #include "../util/JsonEscape.h"
 #include "SymbolicEvaluator.h"
-#include "../profile/GenerationProfile.h"
+#include "../util/GenerationProfile.h"
 
 #include "../frontend/ElaboratedDesign.h"
-#include "../transport/ConnectionMap.h"
+#include "../lowering/ConnectionMap.h"
 
 #include <ebmc/transition_system.h>
 #include <util/arith_tools.h>
@@ -165,14 +165,14 @@ class ConeExtractor {
 public:
     explicit ConeExtractor(const transition_systemt& system) : system(system) {}
 
-    Cone fromEdge(const transport::InstanceEdge& edge,
+    Cone fromEdge(const lowering::InstanceEdge& edge,
                   const Request& request) const {
         Cone cone;
         const auto prefix = edge.instance + '.';
         std::set<std::string> cells;
         for (const auto& binding : edge.bindings) {
             if (binding.port.get_identifier() == request.coneOutput &&
-                binding.kind == transport::BindingKind::Computed)
+                binding.kind == lowering::BindingKind::Computed)
                 cone.definition = binding.parentExpr;
             if (!containsLocalSymbol(binding.parentExpr, prefix)) continue;
             if (binding.parentExpr.id() == ID_symbol &&
@@ -572,7 +572,7 @@ void writeMapping(std::ostream& out, const Mapping& mapping) {
 
 }  // namespace
 
-Record evaluateEdge(const transition_systemt& system, const transport::InstanceEdge& edge,
+Record evaluateEdge(const transition_systemt& system, const lowering::InstanceEdge& edge,
                     const Request& request, const Options& options) {
     profile::Measure extraction("legacy.cone-extract");
     const auto cone = ConeExtractor(system).fromEdge(edge, request);

@@ -54,7 +54,7 @@ RECORD = re.compile(r"record: (\S+)")
 TIERS = ("unconditional", "conditional-granted", "conditional-undecided", "conditional-refuted")
 VERDICTS = ("proved", "refuted", "bounded-clean", "unknown", "unsupported")
 # Premise-record classes, named after the ledger's own fields. The tool's tier rule
-# (src/transport/Discharge.h) takes the WORST class among the records fed to an attempt:
+# (src/lowering/AssumptionDependencies.h) takes the WORST class among the records fed to an attempt:
 # refuted > undecided > granted-over-driven > everything else (= unconditional).
 CLASSES = ("host-promise, no internal driver", "host-promise, driven elsewhere inside",
            "host-promise, granted over a net this instance drives", "proved upstream",
@@ -110,7 +110,7 @@ def carried(row, recs):
     independent reading wrapper.premise_witnesses minus the authored assumes, and the
     witnesses that are not authored assumes are asserted to be exactly the tie-offs plus
     one label per premise line. Both k readings are checked against the premise records at
-    the instance (the set prove/ProductProof.cpp feeds an attempt)."""
+    the instance (the premise set used by the historical embedded checker)."""
     labels = {r["property"].split(".")[-1] for r in recs}
     m = ASSUMING.search(row["detail"])
     if m:
@@ -364,7 +364,7 @@ def main():
       "assumptions; for in-process rows m is the detail string's `m derived premise(s)`, for sby-escalated rows it is "
       "the sby record's `product.premise_lines` (the reset-initial premise) plus its `sigma_tie_*` tie-offs, asserted "
       "equal to `wrapper.premise_witnesses` minus the authored assumes (the record's `wrapper.derived_premises` field "
-      "is empty in every escalation record and is not used). The *premise tier* of a decided landing is the tool's rule (src/transport/Discharge.h): the worst "
+      "is empty in every escalation record and is not used). The *premise tier* of a decided landing is the tool's rule (src/lowering/AssumptionDependencies.h): the worst "
       "class among the premises it stood on -- refuted upstream > undecided upstream > host-promise granted over a "
       "net the instance itself drives > everything else (`unconditional`: every premise is proved upstream or is a "
       "disclosed host promise).")

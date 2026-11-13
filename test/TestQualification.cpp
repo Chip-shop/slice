@@ -1,8 +1,8 @@
-#include "qualify/Database.h"
-#include "qualify/ProofGraph.h"
-#include "qualify/Ledger.h"
-#include "qualify/Replay.h"
-#include "qualify/Source.h"
+#include "result_validation/LoweringDatabase.h"
+#include "result_validation/ProofDependencies.h"
+#include "result_validation/ResultLedger.h"
+#include "result_validation/Replay.h"
+#include "result_validation/SourceCorrespondence.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -10,14 +10,14 @@
 #include <thread>
 #include <unistd.h>
 
-using namespace veval::qualify;
+using namespace veval::result_validation;
 #ifdef __APPLE__
 static constexpr double testMemoryCap = 0;
 #else
 static constexpr double testMemoryCap = 1;
 #endif
 
-namespace veval::qualify {
+namespace veval::result_validation {
 bool validateField(const J &, const fs::path &, Files &, Budget &, J &, std::string &);
 }
 static size_t checks = 0;

@@ -39,17 +39,17 @@
 
 Hazards (2026-10-27): H6 **fixed** (`replay-ablation` labelled `isolation`). H8 **fixed** (a `--property` filter that matches nothing is an error). H3 kept deliberately: the `systemctl` calls are cleanup that must run even after the whole-command deadline, and an unbounded wait could hang forever. H2, H4, H5, H7 unchanged (watchdog-owned groups, recorded toolchain identity, fast_refute's own caps, import order).
 
-Scope: src/main.cpp, src/cli/*.cpp, src/Config.cpp, src/evaluate/,
-src/experiment/Store.cpp, the non-verdict parts of src/fast_refute/
+Scope: src/main.cpp, src/cli/*.cpp, src/GenerationConfig.cpp, src/evaluate/,
+src/experiments/MeasurementStore.cpp, the non-verdict parts of src/bmc/
 (TaskProcess/TaskRun/TaskSupervisor/TaskWorker/Task CLI), and the CLI-facing
-parts of src/check/ (argument parsing, resume, deadline). No Coq model: these
+parts of src/workflow/ (argument parsing, resume, deadline). No Coq model: these
 are argument, path and process-handling findings, each confirmed by running
 build/veval (as built from the current working tree) on unit corpora, under
 `ulimit -v 16000000` and `timeout 300`. No source, test or build file changed.
 
 Reproducers: repro/<name>/run.sh, run from the repository root; each writes
 only below $OUT (default: a fresh mktemp -d). The check-* ones run
-`veval check` on test/check/sby.sby (about one minute each).
+`veval check` on test/workflow/sby.sby (about one minute each).
 
 Already covered elsewhere, not repeated: the whole-design fast_refute round
 keeping `refuted` against a disagreeing original check (../Verdict H4); the
@@ -75,8 +75,8 @@ B1. evaluate skips the ruling-8 gate and grants a mislabelled assert as a premis
     Expected: the same hard error and exit 2 as prove.
 
 B2. --engine accepts any name and silently runs the bounded engine
-    src/cli/Invocation.cpp:35-60 checks only `sby' and `bounded'.
-    src/prove/MonitorProof.cpp:83 passes --<name> to the vendored frontend,
+    src/cli/Arguments.cpp:35-60 checks only `sby' and `bounded'.
+    src/artifacts/MonitorProof.cpp:83 passes --<name> to the vendored frontend,
     which ignores unknown options, so a typo becomes a bounded run. The
     summary labels bounded-clean answers with the unknown engine name and
     prints no depth (VerificationCommands.cpp:174-176 prints the bound only
@@ -88,7 +88,7 @@ B2. --engine accepts any name and silently runs the bounded engine
     Expected: refuse any name other than k-induction, bdd, ic3 and bounded.
 
 B3. --cover-antecedent without --redeem writes property verdicts as antecedent-cover results
-    src/cli/TransportCommand.cpp:222-252, 322-330. The usage text says the
+    src/cli/LoweringCommand.cpp:222-252, 322-330. The usage text says the
     flag belongs to `transport --redeem' (Usage.cpp:115), and the antecedent
     rewriting exists only in the redemption pass (:284-285). Without --redeem:
       - the ordinary k-induction proofs of the PROPERTIES go to cover.json,
@@ -117,7 +117,7 @@ B4. A harness that is not the instance is counted as the non-verdict `unsupporte
               or unknown. Never unsupported.
 
 B5. veval check --resume is refused at random (sby --dumpfiles order varies)
-    src/check/Input.cpp:179-183 (file written at :90-93). SBY prints the
+    src/workflow/SbyInput.cpp:179-183 (file written at :90-93). SBY prints the
     --dumpfiles set in Python hash order, which changes per process.
     verifyTask compares it byte for byte with task/external-files.txt.
     input-identities.json (:94-117, hashed into check_runs.inputs_sha256)
@@ -125,12 +125,12 @@ B5. veval check --resume is refused at random (sby --dumpfiles order varies)
     Command:  repro/check-resume-file-order/run.sh (six resumes of one finished, unchanged run)
     Observed: 3 of 6 resumes exit 2 with "expanded SBY inputs changed;
               choose a new --out directory". `sby --dumpfiles
-              test/check/sby.sby` printed both orders across 5 calls.
+              test/workflow/sby.sby` printed both orders across 5 calls.
     Expected: compare the file sets (for example sorted lines), or run SBY
               with a fixed PYTHONHASHSEED.
 
 B6. Every attempt fails when the veval check --out path contains a space
-    src/runtime/Sby.cpp:226 writes "[files]\n<absolute dir>/top.v" unquoted,
+    src/verification/SbyRunner.cpp:226 writes "[files]\n<absolute dir>/top.v" unquoted,
     and SBY splits the line.
     Command:  repro/check-out-with-space/run.sh
     Observed: exit 2, finished-with-errors, adapter-failed=6, every source
@@ -142,7 +142,7 @@ B6. Every attempt fails when the veval check --out path contains a space
               quote the path.
 
 B7. Out-of-range or malformed numbers are accepted and change the question
-    src/cli/Invocation.cpp:62,76-78,82-84,90,100,109,115-131,147,159-161,182
+    src/cli/Arguments.cpp:62,76-78,82-84,90,100,109,115-131,147,159-161,182
     use std::stoul/std::stod with no end check and no range check;
     src/evaluate/Isolate.cpp:167-170 and :204 decide what happens next.
     All were observed with `veval evaluate --top prove_verdicts_unit ...
@@ -171,7 +171,7 @@ B8. A cap above the inherited hard RLIMIT_AS turns every attempt into an error
     src/evaluate/Isolate.cpp:204-216 sets {cap, cap} without clamping to the
     inherited rlim_max; setrlimit fails with EPERM, and the attempt becomes
     `error'. transport --prove behaves the same way with its default
-    --prove-memory 32. (src/qualify/Source.cpp:44-45 clamps correctly.)
+    --prove-memory 32. (src/result_validation/SourceCorrespondence.cpp:44-45 clamps correctly.)
     Command:  under ulimit -v 16000000, veval evaluate --top prove_verdicts_unit --memory 20 test/tools/prove_verdicts_unit.sv
               (repro/rlimit-above-hard-limit/)
     Observed: "monolithic 0 proved, 0 refuted, 0 bounded-clean, 3 unknown",
@@ -181,8 +181,8 @@ B8. A cap above the inherited hard RLIMIT_AS turns every attempt into an error
     Expected: run under the stricter inherited limit and say so.
 
 B9. A fast_refute stage started after the task budget is spent runs with no deadline
-    src/fast_refute/TaskRun.cpp:42 passes max(0, budget - elapsed), and
-    src/fast_refute/TaskProcess.cpp:64-65 reads 0 as "no execution
+    src/bmc/RunTask.cpp:42 passes max(0, budget - elapsed), and
+    src/bmc/TaskProcess.cpp:64-65 reads 0 as "no execution
     deadline". Once the SBY `timeout' budget is spent, the next stage
     (original-model confirmation, input-check, the next context round) has
     no deadline. Only systemd RuntimeMaxSec (default 1190 s) still applies.
@@ -221,7 +221,7 @@ B11. evaluate text: "reached no child" printed for filtered landings, and a mixe
     populations bare, against rule 7.
 
 B12. veval contracts emits assumptions that do not compile in the module
-    src/cli/InspectCommands.cpp:45-49 hard-codes `posedge clk' and prints
+    src/cli/InspectionCommands.cpp:45-49 hard-codes `posedge clk' and prints
     the port by its full hierarchical name.
     Command:  veval contracts --top tie_top srcProof/Cli/repro/contracts-clock/tie.sv
     Observed: "sigma_tie_0: assume property (@(posedge clk) tie_top.u_leaf.mode_i == 5);"
@@ -229,7 +229,7 @@ B12. veval contracts emits assumptions that do not compile in the module
     Severity: low; no script calls `contracts'.
 
 B13. consflow_experiment_store mark-pruned with an unregistered path exits 0
-    src/experiment/Store.cpp:563-569. A path matching no artifact (other than
+    src/experiments/MeasurementStore.cpp:563-569. A path matching no artifact (other than
     a result.json) updates zero rows and succeeds.
     Command:  consflow_experiment_store mark-pruned --db <scratch copy> --path no/such/file.json
     Observed: exit 0.  Expected: refuse.

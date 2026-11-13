@@ -22,12 +22,12 @@ claims the code makes about itself in comments.
 
 Files (build in this order, `cd srcProof && coqc -R . VevalProof Verdict/<f>.v`):
 `Words.v` (shared word type and counters), `SbyCell.v` (native SBY cell,
-`src/runtime/Sby.cpp`), `SbyEscalation.v` (`--escalate sby`,
-`src/prove/SbyEngine.cpp`), `Adapter.v` (`consflow_engine`,
-`src/runtime/Adapter.cpp`), `InProcess.v` (`MonitorProof`/`ProductProof`/
+`src/verification/SbyRunner.cpp`), `SbyEscalation.v` (`--escalate sby`,
+`src/artifacts/SbyEngine.cpp`), `Adapter.v` (`consflow_engine`,
+`src/verification/RunJob.cpp`), `InProcess.v` (`MonitorProof`/`ProductProof`/
 `Redemption` classifiers, `GroupResultLine.h`), `FastRefute.v`
-(`src/fast_refute/TaskBackend.cpp`, `TaskContext.cpp`), `Summary.v`
-(`src/prove/ResultWriter.cpp`).
+(`src/bmc/TaskBackend.cpp`, `TaskContext.cpp`), `Summary.v`
+(`src/artifacts/VerdictReport.cpp`).
 
 What the models leave out: strings become enumerations with a catch-all
 "other" constructor. Log regexes and VCD read-back become booleans. File
@@ -40,7 +40,7 @@ Hazards (2026-10-27): H3 **fixed** (`ResultWriter.cpp`: an unexpected status lan
 ## Bug
 
 **B1. The liveness lasso check in the escalation driver never runs.**
-`src/prove/SbyEngine.cpp:514` (`verdict == "refuted" && auditCertifies`) is
+`src/artifacts/SbyEngine.cpp:514` (`verdict == "refuted" && auditCertifies`) is
 tested before `untrustedRefutation` (`:489-494`, `:523`). So the clause
 `!isSafetyOnly() && livenessAudit != "checked"` can never change the result.
 Two comments claim the driver enforces this check itself: SbyEngine.h:36-41
@@ -58,8 +58,8 @@ when its own lasso check passed (Sby.cpp:252). Any other adapter allowed by
 
 **B2. A runtime failure inside the SBY cell is reported as `unsupported`.**
 `runSby` turns every `Unsupported` exception into `refused-by-translator`
-(`src/runtime/Sby.cpp:266`). `sbyDecision` turns that into outcome
-`unsupported` (`src/runtime/Adapter.cpp:52`). The exceptions come from more
+(`src/verification/SbyRunner.cpp:266`). `sbyDecision` turns that into outcome
+`unsupported` (`src/verification/RunJob.cpp:52`). The exceptions come from more
 than the translator:
 - `trace unreadable` after SBY said FAIL (Sby.cpp:160);
 - a helper that exits non-zero, e.g. the yosys observation pass or the SVA
@@ -79,7 +79,7 @@ Coq: `bug_unreadable_counterexample_is_refusal`, `missing_trace_is_unaudited`,
 
 **B3. A liveness row that the translator refuses is turned from `unsupported`
 into `unknown` (needs a ruling).**
-`src/prove/SbyEngine.cpp:561`. The row came in as `unsupported` (the
+`src/artifacts/SbyEngine.cpp:561`. The row came in as `unsupported` (the
 non-co-safety refusal). It is offered to the native helper. The helper
 refuses the shape (`refused-by-translator`). The tally files it as "refused
 as liveness", which `SbyEngine.h:146-150` says is "kept apart from
@@ -95,8 +95,8 @@ Coq: `bug_refused_liveness_becomes_unknown`.
 
 **B4. The two copies of `classify` give different words for the same engine
 answer.**
-`Verdict::Unsupported` becomes `unknown` in `src/prove/ProductProof.cpp:544-548`
-(the final else). It becomes `unsupported` in `src/prove/Redemption.cpp:637-638`.
+`Verdict::Unsupported` becomes `unknown` in `src/artifacts/ProductProof.cpp:544-548`
+(the final else). It becomes `unsupported` in `src/artifacts/Redemption.cpp:637-638`.
 Neither looks at why the answer was Unsupported. MonitorProof returns it for
 liveness (`MonitorProof.cpp:461-467`) and also for a binding failure: "this
 design has no `x'" or a type mismatch (`:497-515`). So Redemption labels a
@@ -111,7 +111,7 @@ agree: `classify_copies_agree_elsewhere`.
 
 **B5. A row whose attempt errored is escalated after all, when the BMC scout
 then timed out.**
-`src/prove/SbyEngine.cpp:129-131` says an errored row "is likewise left
+`src/artifacts/SbyEngine.cpp:129-131` says an errored row "is likewise left
 alone". But `escalationReason` searches the whole detail for the substring
 `timeout` (`:151`). After an errored first attempt, `ProductProof.cpp:599-600`
 appends `; BMC scout also failed: timeout`. That makes the row a candidate.

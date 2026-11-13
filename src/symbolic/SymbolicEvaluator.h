@@ -18,7 +18,7 @@
 class transition_systemt;
 
 namespace veval {
-namespace transport {
+namespace lowering {
 struct InstanceEdge;
 }
 namespace symbolic {
@@ -131,7 +131,7 @@ struct StandaloneConstraint {
 
 // Symbolically evaluate one candidate from an instantiated module. `edge'
 // carries the elaborated local equations, not source text or a second parser.
-Record evaluateEdge(const transition_systemt&, const transport::InstanceEdge&,
+Record evaluateEdge(const transition_systemt&, const lowering::InstanceEdge&,
                     const Request&, const Options&);
 
 // Symbolically evaluate one direct top-level decoder cone. It uses the same

@@ -2,12 +2,12 @@
 
 ## Repair status (2026-10-26)
 
-- Bug 1 **fixed** (`src/check/Guarantee.cpp`): a binding onto an internal object
+- Bug 1 **fixed** (`src/workflow/ProvenAssumptions.cpp`): a binding onto an internal object
   read as `u_dut.<name>` is refused unless its declared range is zero-based
   descending (`binding-range-not-zero-based`). The reproducer now gives
   `p_z_low refuted` with reuse on (`reuse: refused=1`). The same wrong bit also
   sat in the transported property itself; see `../Transport/FINDINGS.md` B5.
-- Bug 2 **fixed** (`src/check/Guarantee.cpp`): `true`/`false` are renamed when
+- Bug 2 **fixed** (`src/workflow/ProvenAssumptions.cpp`): `true`/`false` are renamed when
   the edge has a port of that name and kept as literals otherwise. The
   reproducer now gives `p_y_needs_true refuted`.
 
@@ -28,7 +28,7 @@ Both are soundness bugs: with `--reuse on` (the default) `veval check` reports `
 for a false property; the same design with `--reuse off` gives `refuted`. Both were
 confirmed end to end with `build/veval`; the inputs are in `repro/`.
 
-1. **A lifted guarantee is renamed onto the wrong bit** — `src/check/Guarantee.cpp:97`,
+1. **A lifted guarantee is renamed onto the wrong bit** — `src/workflow/ProvenAssumptions.cpp:97`,
    `:107`, `:160`. The type check ignores a vector's range offset and direction, so
    `[7:0]` and `[8:1]` count as the same type. When the parent side is an internal wire
    the child port is renamed to `u_dut.<wire>`, which keeps the wire's declared range,
@@ -40,7 +40,7 @@ confirmed end to end with `build/veval`; the inputs are in `repro/`.
    bit — and `p_z_low` is reported verified.
    Coq: `internal_wire_wrong_bit`, `offset_binding_usable`.
    Fix: compare ranges (offset and direction), or rewrite indices through the binding.
-2. **A port named `true`/`false` is not renamed** — `src/check/Guarantee.cpp:25-29`,
+2. **A port named `true`/`false` is not renamed** — `src/workflow/ProvenAssumptions.cpp:25-29`,
    `:150`. These words are not reserved in SystemVerilog or in hw-cbmc's scanner, so a
    port can be named `true`, and the rename copies it unchanged — it then means the
    parent's own `true` signal.

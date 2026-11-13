@@ -1,11 +1,11 @@
 // Coral's expanded vsmul_e8 reference exposed recursion over the whole
 // consequent in the point-window regex. Test the wrapper, not a regex copy.
-#include "../src/runtime/SbyEncoding.h"
+#include "../src/verification/SbyHarness.h"
 #include <iostream>
 #include <stdexcept>
 #include <unistd.h>
 
-using namespace veval::runtime;
+using namespace veval::verification;
 static void require(bool yes, const char *message) {
     if (!yes) throw std::runtime_error(message);
 }

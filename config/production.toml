@@ -1,7 +1,7 @@
 # The production settings for a ConsFlow campaign.
 #
 # Pass it with `veval transport --config config/production.toml'. The file
-# WINS over the command line -- see src/Config.h -- so a driver script that
+# WINS over the command line -- see src/GenerationConfig.h -- so a driver script that
 # still carries an old flag cannot quietly retune a run this file configures.
 # The run writes the merged values, per field and with the provenance of
 # each, to `<log>/effective_config.json'.

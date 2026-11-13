@@ -1,6 +1,6 @@
 // Safety-monitor semantics on unchanged sourced property corpora. Inputs are
 // constrained to explicit traces; no RTL or property statement is invented.
-#include "sva/BuechiMonitor.h"
+#include "sva/PropertyMonitor.h"
 #include "sva/SafetyMonitor.h"
 #include "frontend/ElaboratedDesign.h"
 #include <ebmc/transition_system.h>

@@ -20,7 +20,7 @@ and no campaign proof rests on an over-constrained `disable iff` assumption.
 - Every verdict was produced by SymbiYosys on a wrapper written by
   `scripts/sby_engine.py`. That script has two encoders. The legacy encoder
   handles the abort exactly. The fallback encoder `consflow_sva_monitor`
-  (src/frontend/SvaMonitor.cpp) is the one with the B1 pattern.
+  (src/frontend/CompileSvaMonitor.cpp) is the one with the B1 pattern.
 - Only 98 distinct `disable iff` targets went through the Spot fallback:
   Tiny 5, Coral 4 and PLENA_full 89. Every one was an **assert**. No
   assumption ever went through it.
@@ -46,7 +46,7 @@ and no campaign proof rests on an over-constrained `disable iff` assumption.
   - The B1 line in SvaMonitor.cpp (`states <= (abort) ? init : next`) is
     present at each commit.
 - B1 at fb65694, confirmed in git:
-  - `git show fb65694:src/frontend/SvaMonitor.cpp` (compile()):
+  - `git show fb65694:src/frontend/CompileSvaMonitor.cpp` (compile()):
     `always @(posedge clk) states <= (C) ? init : next;` and
     `ok = (C) || !(next[error states])`.
   - `git show fb65694:src/automaton/BuechiMonitor.cpp` lines 413-425:

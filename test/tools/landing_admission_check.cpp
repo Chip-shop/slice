@@ -1,12 +1,12 @@
 // Contract tests use unchanged, sourced RTL/property corpora. Controlled
 // metadata edits below test admission of a received record, not hardware.
-#include "sva/BuechiMonitor.h"
+#include "sva/PropertyMonitor.h"
 #include "frontend/ElaboratedDesign.h"
-#include "qualify/Json.h"
-#include "transport/ConnectionMap.h"
-#include "transport/Landing.h"
-#include "transport/ModuleSpec.h"
-#include "transport/PropertyTransport.h"
+#include "result_validation/Json.h"
+#include "lowering/ConnectionMap.h"
+#include "lowering/LandingEligibility.h"
+#include "lowering/GeneratedSpecs.h"
+#include "lowering/PropertyLowering.h"
 #include <cerrno>
 #include <fcntl.h>
 #include <fstream>
@@ -16,8 +16,8 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-using namespace veval::transport;
-using namespace veval::qualify;
+using namespace veval::lowering;
+using namespace veval::result_validation;
 
 static unsigned checks = 0;
 static void check(bool condition, const std::string& message) {
@@ -29,7 +29,7 @@ static std::string read(const fs::path& path) {
     if (!in) throw std::runtime_error("cannot read " + path.string());
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
-static std::vector<Transport> landings(const fs::path& file, const std::string& top) {
+static std::vector<PropertyLanding> landings(const fs::path& file, const std::string& top) {
     veval::frontend::ElaborateOptions options;
     options.files = {file.string()};
     options.top = top;
@@ -37,10 +37,10 @@ static std::vector<Transport> landings(const fs::path& file, const std::string& 
     auto design = veval::frontend::ElaboratedDesign::elaborate(options);
     auto monitors = veval::sva::monitors(design.transitionSystem(), design.messageHandler());
     check(!monitors.monitors.empty(), "no monitors: check Spot's ltl2tgba dependency");
-    return transportAll(monitors, connectionMap(design.transitionSystem()),
+    return lowerProperties(monitors, connectionMap(design.transitionSystem()),
                         signalAliases(design.transitionSystem()));
 }
-static const Transport& find(const std::vector<Transport>& rows, const std::string& property,
+static const PropertyLanding& find(const std::vector<PropertyLanding>& rows, const std::string& property,
                              const std::string& instance) {
     for (const auto& row : rows)
         if (row.property == property && row.instance == instance) return row;
@@ -51,7 +51,7 @@ static void admissionTests(const fs::path& corpus) {
     singlePathPlacement = false;
     const auto rows = landings(corpus / "roundtrip_gate_unit.sv", "top");
     const auto& narrowed = find(rows, "top.p_observed", "top.u_port");
-    check(narrowed.result == TransportResult::Full && narrowed.certified && !narrowed.roundTrips,
+    check(narrowed.result == LoweringCoverage::Full && narrowed.certified && !narrowed.roundTrips,
           "the narrowing reproducer must reach the failed round-trip gate");
     for (auto use : {LandingUse::Exact, LandingUse::Obligation,
                      LandingUse::Assumption, LandingUse::SelfAssumption}) {
@@ -93,7 +93,7 @@ static void admissionTests(const fs::path& corpus) {
 
     const auto weakRows = landings(corpus / "partial_reach_unit.sv", "partial_reach_unit");
     const auto& weaker = find(weakRows, "partial_reach_unit.a_high_bits", "partial_reach_unit.u_lane");
-    check(weaker.result == TransportResult::Partial && usableAsAssumption(weaker) &&
+    check(weaker.result == LoweringCoverage::Partial && usableAsAssumption(weaker) &&
               !admitLanding(weaker, LandingUse::Exact),
           "a certified weaker constraint remains usable without becoming a proof obligation");
 
@@ -108,20 +108,20 @@ static void admissionTests(const fs::path& corpus) {
     auto wholeReader = producer;
     wholeReader.instance = "top.reader";
     wholeReader.isAssumptionHere = true;
-    std::vector<Transport> siblings{producer, wholeReader, partialReader};
+    std::vector<PropertyLanding> siblings{producer, wholeReader, partialReader};
     std::vector<StoppedAbove> stopped;
     placeSinglePath(siblings, &stopped);
     check(stopped.size() == 3 && !siblings[2].placed &&
-              siblings[2].result == TransportResult::Partial &&
+              siblings[2].result == LoweringCoverage::Partial &&
               siblings[2].stopReason == "shared-by-siblings" &&
               siblings[2].stoppedAt.empty() && !usableAsAssumption(siblings[2]),
           "a partial reader cannot survive beside two complete sibling arrivals");
-    std::vector<Transport> soleProducer{producer, partialReader};
+    std::vector<PropertyLanding> soleProducer{producer, partialReader};
     placeSinglePath(soleProducer);
     check(soleProducer[0].placed && !soleProducer[1].placed &&
               soleProducer[1].stopReason == "off-path",
           "a partial reader cannot choose or branch the sole complete producer path");
-    std::vector<Transport> loneReader{partialReader};
+    std::vector<PropertyLanding> loneReader{partialReader};
     placeSinglePath(loneReader);
     check(!loneReader[0].placed && loneReader[0].stopReason == "not-established-here",
           "a partial reader alone still cannot establish the source property");
@@ -129,7 +129,7 @@ static void admissionTests(const fs::path& corpus) {
     partialProducer.isAssumptionHere = false;
     auto reset = partialReader;
     reset.isResetContract = true;
-    std::vector<Transport> exempt{weaker, reset, partialProducer};
+    std::vector<PropertyLanding> exempt{weaker, reset, partialProducer};
     placeSinglePath(exempt);
     check(exempt[0].placed && usableAsAssumption(exempt[0]) && exempt[1].placed && exempt[2].placed,
           "authored assumptions, reset contracts and other partial records retain their roles");

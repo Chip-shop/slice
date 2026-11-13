@@ -1,4 +1,4 @@
-(* Model of the scheduling and adoption decisions in src/check/Workflow.cpp.
+(* Model of the scheduling and adoption decisions in src/workflow/VerificationWorkflow.cpp.
 
    Abstractions: SQLite rows are records of the columns the decisions read;
    Result/2 JSON is reduced to (bound job, outcome, verdict, cancelled,
@@ -20,7 +20,7 @@ Inductive pstatus :=
 Definition is_completed (o : outcome) : bool :=
   match o with OCompleted => true | _ => false end.
 
-(* models src/check/Workflow.cpp:40-48 (resultStatus) *)
+(* models src/workflow/VerificationWorkflow.cpp:40-48 (resultStatus) *)
 Definition result_status (has_guarantee : bool) (o : outcome) (v : verdict) (reused : bool) : pstatus :=
   if has_guarantee && is_completed o && (match v with VRefuted => true | _ => false end)
   then RefutedUnderGuarantee
@@ -58,7 +58,7 @@ Record row := {
 
 Inductive action := AContinue | ASkipDecided | ARun.
 
-(* models src/check/Workflow.cpp:318-322 *)
+(* models src/workflow/VerificationWorkflow.cpp:318-322 *)
 Definition step_action (m : mode) (r : row) (decided : bool) : action :=
   if r_has_result r || r_adapter_failed r then AContinue
   else if negb (mode_eqb m Compare && r_paired r) && decided then ASkipDecided
@@ -87,7 +87,7 @@ Proof.
   destruct (r_has_result r || r_adapter_failed r); discriminate.
 Qed.
 
-(* models src/check/Workflow.cpp:305-307 (when to build or reload a pair) *)
+(* models src/workflow/VerificationWorkflow.cpp:305-307 (when to build or reload a pair) *)
 Definition prepare_guard (m : mode) (r : row) (scheduled decided : bool) : bool :=
   negb (mode_eqb m Off) && negb (r_guarded r) && negb scheduled &&
   ((mode_eqb m Compare && r_paired r) ||
@@ -106,7 +106,7 @@ Qed.
 
 (* Each Job is prepared at most once per invocation, however often it is
    re-queued: the `scheduled' set (Workflow.cpp:300, :305, :308). *)
-(* models src/check/Workflow.cpp:300-308 (the scheduled set guarding reuse.prepare) *)
+(* models src/workflow/VerificationWorkflow.cpp:300-308 (the scheduled set guarding reuse.prepare) *)
 Fixpoint walk (want : nat -> bool) (q sched : list nat) : list nat :=
   match q with
   | [] => []
@@ -141,7 +141,7 @@ Qed.
 (* Plain Job status after its guarded partner, on mode                 *)
 (* (Workflow.cpp:347-352; SPEC-veval-check-reuse §2 table).            *)
 
-(* models src/check/Workflow.cpp:347-352 *)
+(* models src/workflow/VerificationWorkflow.cpp:347-352 *)
 Definition plain_after_guarded (decided : bool) (guarded_verdict : option verdict) : pstatus :=
   if decided then SkippedDecided
   else match guarded_verdict with Some VProved => Deferred | _ => Pending end.
@@ -173,7 +173,7 @@ Section Adopt.
 
   Inductive sel := NoSel | Pick (r : R) | Err.
 
-  (* models src/check/Workflow.cpp:258-263 for one Job id *)
+  (* models src/workflow/VerificationWorkflow.cpp:258-263 for one Job id *)
   Definition adopt_step (s : sel) (r : R) : sel :=
     match s with
     | Err => Err
@@ -269,7 +269,7 @@ Section Adopt.
   Qed.
 End Adopt.
 
-(* models src/check/Workflow.cpp:267-271: may the saved result_path of a
+(* models src/workflow/VerificationWorkflow.cpp:267-271: may the saved result_path of a
    problem be replaced by [new]? *)
 Definition replace_allowed (saved : option nat) (saved_completed : bool) (new : nat) : bool :=
   match saved with
@@ -286,7 +286,7 @@ Proof. intros s n H. simpl. apply Nat.eqb_neq in H. rewrite H. reflexivity. Qed.
 
 Record prow := { p_result : option nat; p_status : pstatus }.
 
-(* models src/check/Workflow.cpp:226-229 *)
+(* models src/workflow/VerificationWorkflow.cpp:226-229 *)
 Definition reset_cancelled (cancelled : nat -> bool) (r : prow) : prow :=
   match p_result r with
   | Some x => if cancelled x then {| p_result := None; p_status := Pending |} else r
@@ -306,7 +306,7 @@ Qed.
 
 Record irow := { i_id : nat; i_guarded : bool; i_has_result : bool }.
 
-(* models src/check/Workflow.cpp:365-380 *)
+(* models src/workflow/VerificationWorkflow.cpp:365-380 *)
 Definition replay_jobs (rows : list irow) : list irow :=
   filter (fun r => negb (i_guarded r) && i_has_result r) rows.
 
@@ -337,7 +337,7 @@ Qed.
 (* Cached qualification (Workflow.cpp:282-286).                         *)
 
 (* The cache key is the sorted result-path list only. *)
-(* models src/check/Workflow.cpp:284 *)
+(* models src/workflow/VerificationWorkflow.cpp:284 *)
 Definition use_cached (paths saved : list nat) (have_ref : bool) : bool :=
   have_ref && (Nat.eqb (length paths) (length saved) &&
                forallb (fun p => Nat.eqb (fst p) (snd p)) (combine paths saved)).
@@ -359,7 +359,7 @@ Qed.
 
 Inductive lword := LVerified | LRefuted | LRefutedBelow | LConflict | LUnknown.
 
-(* models src/check/Workflow.cpp:49-56 (sourceDecided), statuses abstracted *)
+(* models src/workflow/VerificationWorkflow.cpp:49-56 (sourceDecided), statuses abstracted *)
 Definition source_decided (arms : list lword) : bool :=
   existsb (fun w => match w with LVerified | LRefuted => true | _ => false end) arms.
 

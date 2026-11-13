@@ -2,7 +2,7 @@
 // The control also covers the 48/56-bit zero extensions in Coral MAC specs.
 // These are expression tests, not additional benchmark requirements.
 #include "frontend/ElaboratedDesign.h"
-#include "frontend/TypedPrint.h"
+#include "frontend/ExpressionPrinter.h"
 #include <ebmc/transition_system.h>
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>

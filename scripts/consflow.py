@@ -157,38 +157,6 @@ def git(*args):
 # ---------------------------------------------------------------------------
 # the tool invocation shared by `run' and `baseline'
 # ---------------------------------------------------------------------------
-def benchmark_inputs(args):
-    """(spec, top, includes, prelude, netlist) for --bench, from config.mk;
-    builds the tool, the netlist and the prelude when missing, through the
-    repository's own recipes."""
-    bench = args.bench
-    bdir = ROOT / "benchmark" / bench
-    cfg_path = bdir / "config.mk"
-    if not cfg_path.is_file():
-        sys.exit(f"consflow: no benchmark/{bench}/config.mk")
-    cfg = parse_config_mk(cfg_path)
-    spec = getattr(args, "spec", None) or cfg.get("SPEC", "")
-    top = getattr(args, "top", None) or cfg.get("TOP", "")
-    includes = shlex.split(cfg.get("INCLUDES", ""))
-    defines = shlex.split(cfg.get("DEFINES", ""))
-    prelude = cfg.get("PRELUDE", "")
-    if not spec or not top:
-        sys.exit(f"consflow: benchmark/{bench}/config.mk does not set SPEC and TOP")
-    if not VEVAL.is_file():
-        print("consflow: build/veval missing; running `make build'", flush=True)
-        subprocess.run(["make", "build"], cwd=ROOT, check=True)
-    netlist = bdir / "netlist" / "design.v"
-    if not netlist.is_file():
-        print(f"consflow: {rel(netlist)} missing; running benchmark/{bench}/rtl/netlist.sh", flush=True)
-        subprocess.run([str(bdir / "rtl" / "netlist.sh")], cwd=ROOT, check=True)
-        if not netlist.is_file():
-            sys.exit(f"consflow: netlist.sh did not produce {rel(netlist)}")
-    if prelude and not (ROOT / prelude).is_file():
-        # The prelude is made by the benchmark's own rule in config.mk (PLENA
-        # copies tl_pkg.svh beside the netlist); let make apply that rule.
-        print(f"consflow: {prelude} missing; running `make BENCH={bench} {prelude}'", flush=True)
-        subprocess.run(["make", f"BENCH={bench}", prelude], cwd=ROOT, check=True)
-    return spec, top, includes, defines, prelude, netlist
 
 
 def budgets_of(args):
@@ -204,53 +172,6 @@ def budgets_of(args):
     return timeout_s, memory_gib, cores
 
 
-def invoke_tool(args, stage, cmd, log_dir, out_dir, extra_record):
-    """Write command.txt (command, revision, budgets), run the
-    tool with its console saved beside the ledger, append the outcome."""
-    timeout_s, memory_gib, cores = budgets_of(args)
-    log_dir.mkdir(parents=True, exist_ok=True)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    started = datetime.datetime.now().isoformat(timespec="seconds")
-    record = [
-        f"# consflow {stage} -- written before the tool started ({started})",
-        f"stage: {stage}",
-        f"bench: {args.bench}",
-        f"run_id: {args.run_id}",
-        f"cwd: {ROOT}",
-        f"command: {shlex.join(cmd)}",
-        f"git_head: {git('rev-parse', 'HEAD')}",
-        f"git_dirty: {'yes' if git('status', '--porcelain').strip() else 'no'}",
-        f"prove_timeout_s: {timeout_s}",
-        f"prove_memory_gib: {memory_gib}",
-        f"cores: {cores}",
-        f"budget_enforcement: {os.environ.get('CONSFLOW_BUDGET_ENFORCEMENT', 'tool-cap-only')}",
-        "scheduler: serial (requested cores are recorded but not exploited)",
-        f"escalate: {'sby' if '--escalate' in cmd else 'none'}",
-        f"validate_premises: {'yes' if '--validate-premises' in cmd else 'no'}",
-        f"symeval: {'yes' if '--symeval' in cmd else 'no'}",
-        *extra_record,
-        f"started: {started}",
-    ]
-    (log_dir / "command.txt").write_text("\n".join(record) + "\n")
-    print(f"consflow {stage}: log -> {rel(log_dir)}\nconsflow {stage}: out -> {rel(out_dir)}\n"
-          f"consflow {stage}: {shlex.join(cmd)}", flush=True)
-    if args.dry_run:
-        return 0
-    t0 = time.time()
-    console = log_dir / "console.txt"
-    with open(console, "w") as con:
-        proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        for line in proc.stdout:
-            con.write(line)
-            if not args.quiet:
-                sys.stdout.write(line)
-        proc.wait()
-    wall = time.time() - t0
-    with open(log_dir / "command.txt", "a") as f:
-        f.write(f"finished: {datetime.datetime.now().isoformat(timespec='seconds')}\n"
-                f"exit_code: {proc.returncode}\nwall_s: {wall:.1f}\nconsole: {rel(console)}\n")
-    print(f"consflow {stage}: tool exit {proc.returncode} after {wall:.0f} s", flush=True)
-    return proc.returncode
 
 
 # ---------------------------------------------------------------------------

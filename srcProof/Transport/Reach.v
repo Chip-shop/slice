@@ -1,4 +1,4 @@
-(* Model of src/transport/Reach.cpp `reach' (lines 30-131).
+(* Model of src/lowering/SignalReachability.cpp `reach' (lines 30-131).
 
    Abstractions:
    - names (irep_idt) are nat; `canonical' (Reach.cpp:35-38) is an input
@@ -39,14 +39,14 @@ Definition emplace (k v : nat) (m : list (nat * nat)) : list (nat * nat) :=
 
 Record st := St { frontier : list nat; origin : list (nat * nat) }.
 
-(* models src/transport/Reach.cpp:57-73 *)
+(* models src/lowering/SignalReachability.cpp:57-73 *)
 Definition initState (canon : nat -> nat) (boundary : list nat) : st :=
   fold_left (fun s b => St (canon b :: frontier s) (emplace (canon b) b (origin s)))
             boundary (St [] []).
 
 (* One binding of the inner loop, Reach.cpp:100-117.  Returns the new state
    and the boundary name it brought, if any. *)
-(* models src/transport/Reach.cpp:101-116 *)
+(* models src/lowering/SignalReachability.cpp:101-116 *)
 Definition stepBind (canon : nat -> nat) (s : st) (b : bind) : st * option nat :=
   match bkind b, bsyms b with
   | Whole, [sym] =>
@@ -71,7 +71,7 @@ Fixpoint stepBinds canon (s : st) (bs : list bind) : st * list nat :=
       (s2, match o with Some x => x :: os | None => os end)
   end.
 
-(* models src/transport/Reach.cpp:94-128: the instance and the (set of)
+(* models src/lowering/SignalReachability.cpp:94-128: the instance and the (set of)
    boundary names arriving there, for every edge where that set is
    non-empty. *)
 Fixpoint walk canon (s : st) (es : list edge) : list (nat * list nat) :=

@@ -1,6 +1,6 @@
-(* Model of the per-property status decision in src/check/Report.cpp
+(* Model of the per-property status decision in src/workflow/CheckReport.cpp
    (publishReport) and of how it uses mergeReplayState from
-   src/qualify/ReplayRules.cpp.  mergeReplayState itself is formalised in
+   src/result_validation/ReplayRules.cpp.  mergeReplayState itself is formalised in
    Qualify/; here it is copied verbatim (as a function on an enumeration of
    the status words) so that this file is self-contained, and only its use by
    check/ is reasoned about.
@@ -13,7 +13,7 @@ From Stdlib Require Import List Bool Arith Lia Permutation.
 Import ListNotations.
 
 (* The status vocabulary.  Ledger statuses come from
-   src/qualify/Ledger.cpp:95-100 (unknown, conflict, verified, refuted,
+   src/result_validation/ResultLedger.cpp:95-100 (unknown, conflict, verified, refuted,
    refuted-below); replay effects from ReplayRules.cpp:55-61 (verified,
    refuted, refuted-below) folded with mergeReplayState in Replay.cpp:271
    (which can add conflict); check/ adds assume-only and not-generated
@@ -33,7 +33,7 @@ Definition word_eqb (a b : word) : bool :=
 Lemma word_eqb_eq : forall a b, word_eqb a b = true <-> a = b.
 Proof. destruct a, b; simpl; split; congruence. Qed.
 
-(* models src/qualify/ReplayRules.cpp:62 (mergeReplayState), copied as given *)
+(* models src/result_validation/ReplayRules.cpp:62 (mergeReplayState), copied as given *)
 Definition merge (a b : word) : word :=
   if word_eqb a WConflict || word_eqb b WConflict
      || (word_eqb a WVerified && word_eqb b WRefuted)
@@ -56,7 +56,7 @@ Record evidence := {
   ev_effect : word             (* replay["source_states"][entry]["status"], WEmpty if absent *)
 }.
 
-(* models src/check/Report.cpp:67 *)
+(* models src/workflow/CheckReport.cpp:67 *)
 Definition base_status (e : evidence) : word :=
   match ev_kind e with
   | KAssume => WAssumeOnly
@@ -66,7 +66,7 @@ Definition base_status (e : evidence) : word :=
       else match ev_ledger e with Some w => w | None => WUnknown end
   end.
 
-(* models src/check/Report.cpp:67-69 *)
+(* models src/workflow/CheckReport.cpp:67-69 *)
 Definition report_status (e : evidence) : word :=
   let s := base_status e in
   match ev_kind e with
@@ -194,7 +194,7 @@ Proof. vm_compute. discriminate. Qed.
 
 (* Each row's status is a function of that property's own evidence only:
    the report is a map over the inventory (Report.cpp:64). *)
-(* models src/check/Report.cpp:64 *)
+(* models src/workflow/CheckReport.cpp:64 *)
 Definition report_rows (es : list evidence) : list word := map report_status es.
 
 Theorem report_row_local :
@@ -206,7 +206,7 @@ Proof.
   rewrite length_map, Nat.sub_diag. reflexivity.
 Qed.
 
-(* models src/check/Report.cpp:114 (counts[status] += 1) *)
+(* models src/workflow/CheckReport.cpp:114 (counts[status] += 1) *)
 Definition count_word (w : word) (rows : list word) : nat :=
   length (filter (word_eqb w) rows).
 
@@ -235,7 +235,7 @@ Qed.
 Definition decided (w : word) : bool :=
   word_eqb w WVerified || word_eqb w WRefuted || word_eqb w WConflict.
 
-(* models src/check/Report.cpp:100-101 *)
+(* models src/workflow/CheckReport.cpp:100-101 *)
 Definition next_first {D} (prior current : option D) : option D :=
   match prior with Some d => Some d | None => current end.
 
@@ -283,7 +283,7 @@ Proof. reflexivity. Qed.
 Record rung := { r_eligible : bool; r_instance : nat; r_id : nat }.
 Record chain := { c_entry : nat; c_effect : word; c_ladder : list rung }.
 
-(* models src/check/Report.cpp:32-38: the guard [chosen.is_null()] is
+(* models src/workflow/CheckReport.cpp:32-38: the guard [chosen.is_null()] is
    evaluated once, before the loops, so every matching rung overwrites the
    previous choice. *)
 Definition rung_matches (status : word) (dut : nat) (r : rung) : bool :=

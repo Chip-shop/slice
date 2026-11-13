@@ -15,12 +15,12 @@ Hazard（今天没出错，只是因为调用方碰巧满足某个没人检查�
 
 | 目录 | 对应代码 | 文件 | 定理数 |
 |---|---|---|---|
-| `Qualify/` | `src/qualify/`：证明依赖图、premise tier、replay 规则、ledger 状态 | 5 | 69 |
-| `Check/` | `src/check/`：`veval check` 的 guarantee 复用、reuse、report、journal | 5 | 84 |
-| `Transport/` | `src/transport/`：PackedBits、signal alias、Reach、4 跳时序搜索、去重、landing | 9 | 163 |
-| `Verdict/` | `src/prove/`、`src/runtime/Sby*`：引擎状态 → verdict 词，汇总计数 | 7 | 104 |
-| `Runtime/` | `src/runtime/`：并行准入、重试/续跑、job_id、预算解析 | 4 | 62 |
-| `Automaton/` | `src/automaton/`、`src/yosys/LiveToSafety.cpp`：safety monitor、`disable iff`、liveness→safety | 4 | 51 |
+| `Qualify/` | `src/result_validation/`：证明依赖图、premise tier、replay 规则、ledger 状态 | 5 | 69 |
+| `Check/` | `src/workflow/`：`veval check` 的 guarantee 复用、reuse、report、journal | 5 | 84 |
+| `Transport/` | `src/lowering/`：PackedBits、signal alias、Reach、4 跳时序搜索、去重、landing | 9 | 163 |
+| `Verdict/` | `src/artifacts/`、`src/verification/Sby*`：引擎状态 → verdict 词，汇总计数 | 7 | 104 |
+| `Runtime/` | `src/verification/`：并行准入、重试/续跑、job_id、预算解析 | 4 | 62 |
+| `Automaton/` | `src/automaton/`、`src/yosys/LivenessToSafetyPass.cpp`：safety monitor、`disable iff`、liveness→safety | 4 | 51 |
 
 ## 修复状态（2026-10-26）
 
@@ -28,7 +28,7 @@ Hazard（今天没出错，只是因为调用方碰巧满足某个没人检查�
 
 - `veval check` 的两个 soundness bug（guarantee 错位、`true` 端口）：已修复，复现用例见 `Check/repro/`。
 - 修复中新发现两个打印 bug，同样会印出“指向别的位”的属性：
-  - 内部信号带非零起点或升序范围时，`u_dut.w[2]` 被印成 `u_dut.w[2 - 1]`（`src/transport/ModuleSpec.cpp`）；
+  - 内部信号带非零起点或升序范围时，`u_dut.w[2]` 被印成 `u_dut.w[2 - 1]`（`src/lowering/GeneratedSpecs.cpp`）；
   - 打印器漏掉右侧同级运算的括号，`7 - (1 - 1)` 印成 `7 - 1 - 1`（vendored `expr2verilog.cpp`，记为本地 patch `0033`）。
   两个都已修复，复现用例和反例对照见 `Transport/repro/`。
 - Transport 4 个、Verdict 4 个（B1/B2/B4/B5）、Runtime 5 个 bug：已修复。并行准入的新规则已在 Coq 里证明安全（`Runtime/Pool.v` 的 `admit_fixed_sound`）。
@@ -133,20 +133,20 @@ Hazard（今天没出错，只是因为调用方碰巧满足某个没人检查�
 
 **会给出错误结论的（soundness）**
 
-1. **guarantee 被改写到错误的位上**：`src/check/Guarantee.cpp:97,107,160`。
+1. **guarantee 被改写到错误的位上**：`src/workflow/ProvenAssumptions.cpp:97,107,160`。
    类型检查只看位宽，不看下标起点和方向，`[7:0]` 和 `[8:1]` 被当成同一类型。
    子模块输出接到父模块内部的 `wire [8:1]` 时，`y[1]` 被改写成 `wint[1]`（实际应为 `wint[2]`）。
    结果：开着 reuse（默认就是开的）时，一条**错误**的属性被报成 `verified`；关掉 reuse 则是 `refuted`。
    已用 `build/veval` 端到端复现，输入见 `Check/repro/wrong-bit/`。
-2. **名叫 `true`/`false` 的端口没有被改写**：`src/check/Guarantee.cpp:25-29,150`。
+2. **名叫 `true`/`false` 的端口没有被改写**：`src/workflow/ProvenAssumptions.cpp:25-29,150`。
    这两个词在 SystemVerilog 和 hw-cbmc 里都不是保留字，可以当端口名用。现在它们被原样保留，
    改写后指向了父模块自己的同名信号。同样是**错误**属性被报 `verified`，已复现，见 `Check/repro/true-port/`。
 3. **`disable iff` 的 reset 只检查到 Spot 发现失败的那个周期**：`src/automaton/BuechiMonitor.cpp:427-440`
-   （`src/frontend/SvaMonitor.cpp:234,237` 也是同样的写法）。Spot 化简后的自动机可能比 SVA attempt
+   （`src/frontend/CompileSvaMonitor.cpp:234,237` 也是同样的写法）。Spot 化简后的自动机可能比 SVA attempt
    结束得更早就报失败。例如 `disable iff (rst) a |=> 1'b0`：a=1 且下一拍 rst=1 时，SVA 中该 attempt
    被 reset 取消，但 monitor 在第 0 拍就报错。对 assert，这是假反例；对 assume，这会把环境约束得过紧，
    于是一个证明可能依赖了 SVA 原本允许的行为被排除（`Automaton/FINDINGS.md` B1，用 Spot 2.15.1 的真实自动机）。
-4. **escalation 自己的 liveness lasso 检查永远不会执行**：`src/prove/SbyEngine.cpp:514` 先于 `:523` 判断，
+4. **escalation 自己的 liveness lasso 检查永远不会执行**：`src/artifacts/SbyEngine.cpp:514` 先于 `:523` 判断，
    `:493-494` 的条件成了死代码。现在随工具发布的 `consflow_sby` 自己做了这项检查，所以只有换用别的 adapter
    时才会触发（`Verdict/FINDINGS.md` B1）。
 

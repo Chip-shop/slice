@@ -1,6 +1,6 @@
 #!/bin/bash
 # Reproduces: an assumption whose negated automaton is not co-safety is
-# spliced as `invar: !error' (src/prove/MonitorProof.cpp, assumption loop)
+# spliced as `invar: !error' (src/artifacts/MonitorProof.cpp, assumption loop)
 # although its error line is `false'; the liveness half is dropped silently
 # while the report lists the assumption as in force.
 # Expected: never_c not refuted (the finite counterexample c=1 at cycle 0

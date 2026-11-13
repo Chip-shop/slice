@@ -1,7 +1,7 @@
 (* The legacy SBY encoder's point window `always [k:k]'.
 
-   Covers src/runtime/SbyEncoding.cpp:177-185 (delayChain) and
-   src/runtime/SbyEncoding.cpp:186-223 (Encoder::encode), as used by
+   Covers src/verification/SbyHarness.cpp:177-185 (delayChain) and
+   src/verification/SbyHarness.cpp:186-223 (Encoder::encode), as used by
    buildWrapper (SbyEncoding.cpp:270), for the two shapes the encoder accepts
    with a window:
 

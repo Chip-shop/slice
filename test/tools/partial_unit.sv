@@ -44,7 +44,7 @@
 //   p_exp        two runs, so no property is printed; the comment names
 //                them.
 //
-// Checked by src/prove/test_monitor_proof.cpp, testRebasePrintsTheRightBits.
+// Checked by src/artifacts/test_monitor_proof.cpp, testRebasePrintsTheRightBits.
 
 // One lane of the bundle.
 module lane(input clk, input [7:0] elem, output logic o);

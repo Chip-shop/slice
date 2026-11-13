@@ -1,12 +1,12 @@
 (* The response-liveness monitor and the liveness-to-safety reduction.
 
-   Part 1 models src/frontend/SvaMonitor.cpp:163-186: the one-bit `pending'
+   Part 1 models src/frontend/CompileSvaMonitor.cpp:163-186: the one-bit `pending'
    register for `[disable iff (C)] trig |-> s_eventually resp' (and the
    `s_eventually resp' / `!trig || s_eventually resp' shapes), with
    ok = !pending, emitted as `assert (s_eventually ok)' (mode live,
-   SvaMonitor.cpp:245; src/runtime/SbyEncoding.cpp:270).
+   SvaMonitor.cpp:245; src/verification/SbyHarness.cpp:270).
 
-   Part 2 models src/yosys/LiveToSafety.cpp:59-94: one $live cell
+   Part 2 models src/yosys/LivenessToSafetyPass.cpp:59-94: one $live cell
    (ok = A || !EN), a snapshot of the full synchronous state plus an
    explicit initial-phase bit, a free `save' input, the `armed'/`saved'
    registers, and the assertion !loop.

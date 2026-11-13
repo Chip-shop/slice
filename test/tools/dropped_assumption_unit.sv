@@ -1,5 +1,5 @@
-// Known answers for the DROPPED-PREMISE GUARD (src/prove/MonitorProof.cpp,
-// src/sva/BuechiMonitor.cpp::engineDropsAsAssumption).
+// Known answers for dropped-premise handling (historical embedded checker;
+// src/sva/PropertyMonitor.cpp::engineDropsAsAssumption).
 //
 // WHAT THIS CORPUS IS ABOUT. An engine that quietly declines a premise can
 // still answer, and the answer is only half safe. A proof that lost a premise
@@ -24,7 +24,7 @@
 // with an obligation of the same size. A warning on the second, or a guard
 // firing on it, is a false positive with a name.
 //
-// FOUR KNOWN ANSWERS, checked by src/prove/test_monitor_proof.cpp.
+// FOUR KNOWN ANSWERS, checked by src/artifacts/test_monitor_proof.cpp.
 //
 //   1. THE ENGINE DROPS THE SHAPE. Hand `dropped_assumption_unit' to the
 //      vendored ebmc AS SVA -- which is what the generated product's own

@@ -1,6 +1,6 @@
-(* Model of the persistence of reuse decisions in src/check/Reuse.cpp
+(* Model of the persistence of reuse decisions in src/workflow/ModelReuse.cpp
    (importDecision, prepare, finish) and of result adoption identity in
-   src/check/Workflow.cpp:230-264.
+   src/workflow/VerificationWorkflow.cpp:230-264.
 
    Abstractions: SQLite tables are association lists; a decision is a record
    of the fields compared; sha256 is modelled as an injective function, so
@@ -55,7 +55,7 @@ Fixpoint find (k : nat) (s : store) : option decision :=
 Inductive res (A : Type) := Ok (a : A) | Fail.
 Arguments Ok {A}. Arguments Fail {A}.
 
-(* models src/check/Reuse.cpp:30-75 (importDecision), with the frozen
+(* models src/workflow/ModelReuse.cpp:30-75 (importDecision), with the frozen
    database binding check of :39-49 abstracted as [bound_ok]. *)
 Definition import (bound_ok : bool) (s : store) (d : decision) : res store :=
   match find (d_plain d) s with
@@ -85,7 +85,7 @@ Proof.
     assert (dec_eqb d d = true) as -> by (apply dec_eqb_eq; reflexivity). reflexivity.
 Qed.
 
-(* models src/check/Reuse.cpp:233-237 (prepare): a saved decision is used as
+(* models src/workflow/ModelReuse.cpp:233-237 (prepare): a saved decision is used as
    is; only an absent one is computed from the CURRENT ledger. *)
 Definition prepare {L} (freeze : L -> nat -> decision) (s : store) (ledger : L) (plain : nat)
   : res (store * decision) :=
@@ -114,7 +114,7 @@ Proof.
     rewrite Nat.eqb_refl. reflexivity.
 Qed.
 
-(* models src/check/Reuse.cpp:164 and :174-177: the variant directory is a
+(* models src/workflow/ModelReuse.cpp:164 and :174-177: the variant directory is a
    function of the decision; with a saved `job-registered' stage, finish()
    returns the saved selection without regenerating anything. *)
 Definition variant_id (d : decision) : option (nat * list nat) :=
@@ -130,7 +130,7 @@ Qed.
 
 Inductive stage := NoGuarantees | RecordWritten | VariantWritten | JobRegistered.
 
-(* models src/check/Reuse.cpp:172-232 as a stage transition *)
+(* models src/workflow/ModelReuse.cpp:172-232 as a stage transition *)
 Definition finish_stage (st : stage) (generated_ok : bool) : res stage :=
   match st with
   | NoGuarantees => Ok NoGuarantees
@@ -147,7 +147,7 @@ Proof. reflexivity. Qed.
 Record job := { j_id : nat; j_target : nat }.
 Record result := { res_job : option nat; res_target : nat; res_completed : bool; res_cancelled : bool }.
 
-(* models src/check/Workflow.cpp:233-257: None = not imported (unbound or
+(* models src/workflow/VerificationWorkflow.cpp:233-257: None = not imported (unbound or
    cancelled receipt kept as diagnosis), Some (Ok j) = imported for Job j,
    Some Fail = the run stops. *)
 Definition accept_result (jobs : list job) (r : result) : option (res job) :=
@@ -191,7 +191,7 @@ Proof.
   intros jobs [j1 t1 c1 x1] [j2 t2 c2 x2]; simpl; intros -> -> -> ->. reflexivity.
 Qed.
 
-(* models src/check/Reuse.cpp:210-215: the guarded Job selected from the
+(* models src/workflow/ModelReuse.cpp:210-215: the guarded Job selected from the
    variant's index must be unique for the entry and differ from the plain
    Job. *)
 Definition select_guarded (entry plain : nat) (rows : list (nat * nat)) : res nat :=

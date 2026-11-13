@@ -1,4 +1,4 @@
-(* Model of the repaired src/transport/Reach.cpp `reach' (2026-10-26): the
+(* Model of the repaired src/lowering/SignalReachability.cpp `reach' (2026-10-26): the
    walk over whole bindings runs to a fixed point with a work list, and each
    signal keeps EVERY boundary name of its alias class.  Reach.v models the
    code before the repair (one pass in depth order, one name per class) and
@@ -86,7 +86,7 @@ Section Walk.
   Variable boundary : list nat.
   Variable uses : list use.
 
-  (* models src/transport/Reach.cpp:116-123 (one use of a popped parent) *)
+  (* models src/lowering/SignalReachability.cpp:116-123 (one use of a popped parent) *)
   Definition stepUse (names : list nat) (s : st) (u : use) : st :=
     let p := u_port u in
     let isnew := negb (mem p (fr s)) in
@@ -97,21 +97,21 @@ Section Walk.
 
   Definition usesOf (x : nat) : list use := filter (fun u => Nat.eqb (u_par u) x) uses.
 
-  (* models src/transport/Reach.cpp:111-124 (one pop of the deque) *)
+  (* models src/lowering/SignalReachability.cpp:111-124 (one pop of the deque) *)
   Definition pop (s : st) : st :=
     match work s with
     | [] => s
     | x :: rest => fold_left (stepUse (org s x)) (usesOf x) (St (fr s) (org s) (arr s) rest)
     end.
 
-  (* models src/transport/Reach.cpp:111 (while (!work.empty())), with fuel *)
+  (* models src/lowering/SignalReachability.cpp:111 (while (!work.empty())), with fuel *)
   Fixpoint run (fuel : nat) (s : st) : st :=
     match fuel with
     | 0 => s
     | S n => match work s with [] => s | _ => run n (pop s) end
     end.
 
-  (* models src/transport/Reach.cpp:57-73 and :110 *)
+  (* models src/lowering/SignalReachability.cpp:57-73 and :110 *)
   Definition initFold : st :=
     fold_left (fun s b =>
                  let c := canon b in

@@ -14,17 +14,17 @@ Definition GiB : Z := 1073741824.
 (* ------------------------------------------------------------------ *)
 (* Memory GiB -> bytes.                                                  *)
 
-(* models src/runtime/Adapter.cpp:135 (also ProcessMain.cpp:43) *)
+(* models src/verification/RunJob.cpp:135 (also ProcessMain.cpp:43) *)
 Definition bytes_of_gib (num den : Z) : Z := num * GiB / den.
 
-(* models the limits.memory_bytes.applied text, src/runtime/Adapter.cpp:194 *)
+(* models the limits.memory_bytes.applied text, src/verification/RunJob.cpp:194 *)
 Inductive applied := AppliedRlimit | NoLimitRequested | NoStageStarted.
 Definition applied_text (stage_started : bool) (bytes : Z) : applied :=
   if negb stage_started then NoStageStarted
   else if bytes =? 0 then NoLimitRequested else AppliedRlimit.
 
 (* models the schema/CLI check: memory_gb finite and positive
-   (src/runtime/Jobs.cpp:14, Schema.inc engine.memory_gb "positive") and
+   (src/verification/GenerateJobs.cpp:14, Schema.inc engine.memory_gb "positive") and
    below 1048576 (Adapter.cpp:135) *)
 Definition memory_valid (num den : Z) : bool := (0 <? num) && (0 <? den) && (num <? 1048576 * den).
 
@@ -44,11 +44,11 @@ Proof. intros g H. unfold bytes_of_gib, GiB. rewrite Z.div_1_r. lia. Qed.
 (* ------------------------------------------------------------------ *)
 (* Budget option parsing.                                                *)
 
-(* models src/runtime/Jobs.cpp:12-15 and Pool.cpp:23-26 (whole string must
+(* models src/verification/GenerateJobs.cpp:12-15 and Pool.cpp:23-26 (whole string must
    be consumed; Pool additionally allows zero for the reserve) *)
 Definition strict_ok (v : Z) (whole : bool) : bool := whole && (0 <? v).
 
-(* models src/runtime/Batch.cpp:114: the consumed length is not checked *)
+(* models src/verification/RunBatch.cpp:114: the consumed length is not checked *)
 Definition batch_ok (v : Z) (whole : bool) : bool := 0 <? v.
 
 (* HAZARD: `consflow_batch prepare --timeout 1h` parses as 1 (stod stops at
@@ -64,7 +64,7 @@ Proof. intros v w H. unfold strict_ok in H. apply andb_prop in H as [_ H]. exact
 (* ------------------------------------------------------------------ *)
 (* Ladder depth range.                                                   *)
 
-(* models src/runtime/Jobs.cpp:41 and the schema rung "depth" (int,
+(* models src/verification/GenerateJobs.cpp:41 and the schema rung "depth" (int,
    positive): no upper bound *)
 Definition depth_valid (d : Z) : bool := 0 <? d.
 
@@ -78,7 +78,7 @@ Proof. split; [reflexivity|lia]. Qed.
 (* ------------------------------------------------------------------ *)
 (* Outer process flags and receipt status.                               *)
 
-(* The ways execute() can end, src/runtime/Process.cpp:34-148.
+(* The ways execute() can end, src/verification/ProcessRunner.cpp:34-148.
    k is cancelled() where the flags are assigned. *)
 Inductive ending :=
   | PreLaunchExpired (k : bool)   (* Process.cpp:42-43 *)
@@ -102,7 +102,7 @@ Proof. intros []; try destruct k; reflexivity. Qed.
 
 Inductive pstatus := PSuccess | PTimeout | PCancelled | PFailed.
 
-(* models src/runtime/ProcessMain.cpp:45-46 *)
+(* models src/verification/ProcessCommand.cpp:45-46 *)
 Definition receipt_status (exit_zero clean stopped timed : bool) : pstatus :=
   if exit_zero && clean && negb stopped && negb timed then PSuccess
   else if timed then PTimeout else if stopped then PCancelled else PFailed.
@@ -124,7 +124,7 @@ Proof. reflexivity. Qed.
 (* ------------------------------------------------------------------ *)
 (* consflow_constants enum literal bits.                                 *)
 
-(* models src/runtime/Constants.cpp:81 *)
+(* models src/verification/DesignConstants.cpp:81 *)
 Definition literal_bits (w n : Z) : Z := if n <? 0 then n + 2^w else n.
 
 Theorem literal_bits_twos_complement : forall w n,
@@ -144,7 +144,7 @@ Qed.
 (* ------------------------------------------------------------------ *)
 (* The repairs (2026-10-26).                                            *)
 
-(* models src/runtime/Adapter.cpp and ProcessMain.cpp after the repair:
+(* models src/verification/RunJob.cpp and ProcessMain.cpp after the repair:
    a positive request that rounds to zero bytes is refused. *)
 Definition memory_valid_fixed (num den : Z) : bool :=
   memory_valid num den && (0 <? bytes_of_gib num den).
@@ -169,7 +169,7 @@ Proof.
   repeat (apply andb_true_intro; split); apply Z.ltb_lt; lia.
 Qed.
 
-(* models src/runtime/Batch.cpp after the repair: the whole string must be
+(* models src/verification/RunBatch.cpp after the repair: the whole string must be
    consumed, as in consflow_jobs. *)
 Definition batch_ok_fixed (v : Z) (whole : bool) : bool := strict_ok v whole.
 

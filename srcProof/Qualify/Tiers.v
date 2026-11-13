@@ -1,6 +1,6 @@
 (* Premise tiers of a local proof and how they combine.
 
-   models src/qualify/Qualification.cpp:22-31 (usable, worst)
+   models src/result_validation/ValidateResults.cpp:22-31 (usable, worst)
 
    Abstraction: tiers are strings in C++. The four known spellings become
    constructors; every other spelling becomes [TOther], so the model can say

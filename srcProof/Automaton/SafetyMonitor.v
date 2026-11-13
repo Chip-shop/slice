@@ -6,7 +6,7 @@
      line, the relational transition constraint),
    - src/automaton/SafetyMonitor.cpp:56-121 (determinizeSafety: keep a
      deterministic range encoding, otherwise the subset bitmap),
-   - src/frontend/SvaMonitor.cpp:200-237 (the native helper's own subset
+   - src/frontend/CompileSvaMonitor.cpp:200-237 (the native helper's own subset
      bitmap, same construction written out as Verilog).
 
    Abstractions:
@@ -34,7 +34,7 @@ Import ListNotations.
 (* ------------------------------------------------------------------ *)
 (* Labels, edges, automata                                              *)
 
-(* models src/frontend/SvaMonitor.cpp:132 (condition) and
+(* models src/frontend/CompileSvaMonitor.cpp:132 (condition) and
    third_party/hw-cbmc/src/temporal-logic/ltl_to_buechi.cpp:49
    (hoa_label_to_expr): t, f, atom, !, &, |. *)
 Inductive label : Type :=

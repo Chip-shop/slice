@@ -1,7 +1,7 @@
 // Bug (product text): a VARIABLE index into an internal unpacked array declared
 // descending ([3:0]) or with an offset ([4:7]) is printed in zero-based form
 // (`u_dut.md[2'b00 + 2'b00 - 2'b01 - i]', `u_dut.mo[3'b100 + 3'(i) - 3'b100]')
-// and read in declared coordinates. src/frontend/TypedPrint.cpp
+// and read in declared coordinates. src/frontend/ExpressionPrinter.cpp
 // staticArrayElement re-forms the declared index for CONSTANT indices only.
 // Shape: register-file read `rf[raddr]' as in test/corpora/array-observation/array-design.sv.
 module kid(input clk, input [7:0] a, input [1:0] i, output z);

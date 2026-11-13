@@ -1,5 +1,5 @@
 #include "RunMetadata.h"
-#include "runtime/Support.h"
+#include "verification/RunnerSupport.h"
 #include "util/JsonEscape.h"
 #include "util/AtomicOutput.h"
 #include <util/json.h>
@@ -46,7 +46,7 @@ std::string readText(const std::filesystem::path& path) {
 
 std::string sha256(const std::string& path) {
     if (path.empty()) return {};
-    return veval::runtime::fileDigest(path);
+    return veval::verification::fileDigest(path);
 }
 
 std::string utcTimestamp() {
@@ -67,7 +67,7 @@ std::string utcTimestamp() {
 // So the tool -- the only party that saw both -- writes the merged values,
 // and says for each one where it came from. `scripts/consflow.py' folds this
 // into `command.txt'.
-void writeEffectiveConfig(const Invocation& invocation) {
+void writeEffectiveConfig(const CommandLineOptions& invocation) {
     if (invocation.logDir.empty()) return;
 
     // Provenance, from the command line as it was given: a flag mentioned
@@ -195,7 +195,7 @@ void writeEffectiveConfig(const Invocation& invocation) {
 }
 
 void writeUnifiedResultMetadata(
-    const Invocation& invocation, const std::string& boundaryFile,
+    const CommandLineOptions& invocation, const std::string& boundaryFile,
     const std::map<std::string, std::size_t>& counts) {
     const auto root = std::filesystem::path(invocation.outPath);
     const auto bench = root.filename().string();

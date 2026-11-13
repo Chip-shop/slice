@@ -14,17 +14,17 @@ Open Scope Z_scope.
 
 Definition GiB : Z := 1073741824.
 
-(* models src/runtime/Pool.h:7-15: the fields of a constructed Pool.
+(* models src/verification/ResourcePool.h:7-15: the fields of a constructed Pool.
    limit is the smallest memory.max on the cgroup ancestor chain
-   (src/runtime/Pool.cpp:39-45); the filesystem walk is abstracted away. *)
+   (src/verification/ResourcePool.cpp:39-45); the filesystem walk is abstracted away. *)
 Record Pool := mkPool { workers : Z; estimate : Z; reserve : Z; limit : Z }.
 
-(* models the two readings taken by src/runtime/Pool.cpp:54-56:
+(* models the two readings taken by src/verification/ResourcePool.cpp:54-56:
    used = memory.current of the limiting group, available = MemAvailable*1024.
    A missing MemAvailable line leaves available = 0 (Pool.cpp:55). *)
 Record Reading := mkReading { used : Z; available : Z }.
 
-(* models src/runtime/Pool.cpp:51-62 *)
+(* models src/verification/ResourcePool.cpp:51-62 *)
 Definition admit (p : Pool) (r : Reading) (active : Z) : bool :=
   if active >=? workers p then false
   else if workers p =? 1 then true
@@ -33,7 +33,7 @@ Definition admit (p : Pool) (r : Reading) (active : Z) : bool :=
     let needed := charge - used r + estimate p in
     (charge + estimate p <=? limit p) && (needed <=? available r - reserve p).
 
-(* models the parallel-case check of src/runtime/Pool.cpp:46 *)
+(* models the parallel-case check of src/verification/ResourcePool.cpp:46 *)
 Definition pool_accepts (lim maximum est : Z) : bool :=
   (0 <? lim) && (lim <=? maximum) && (est <=? lim).
 
@@ -48,7 +48,7 @@ Proof.
   rewrite Z.geb_leb in E. apply Z.leb_gt in E. exact E.
 Qed.
 
-(* models src/runtime/Batch.cpp:157-205: one loop iteration admits at most
+(* models src/verification/RunBatch.cpp:157-205: one loop iteration admits at most
    one worker (only when admit says so) and then reaps [f] finished workers
    (clamped to what is active). *)
 Definition step (p : Pool) (r : Reading) (want : bool) (f : Z) (active : Z) : Z :=
@@ -87,7 +87,7 @@ Theorem admit_serial_ignores_memory : forall p r r' n,
   workers p = 1 -> admit p r n = admit p r' n.
 Proof. intros. rewrite !admit_serial by assumption. reflexivity. Qed.
 
-(* models src/runtime/Pool.cpp:31: the serial constructor returns before
+(* models src/verification/ResourcePool.cpp:31: the serial constructor returns before
    parsing --pool-memory-gb, --admission-gb or --reserve-gb and before reading
    any cgroup file, so estimate, reserve and limit keep their defaults (0). *)
 Definition serial_pool : Pool := mkPool 1 0 0 0.
@@ -133,7 +133,7 @@ Qed.
 
 (* Each active worker i has allocated a_i bytes; base is everything else in
    the cgroup (the coordinator itself, orphans).  The comment at
-   src/runtime/Pool.cpp:57-58 says admission accounts for workers that have
+   src/verification/ResourcePool.cpp:57-58 says admission accounts for workers that have
    not yet allocated their expected memory.  The demand still to come from
    worker i is max(0, estimate - a_i). *)
 Fixpoint sum (l : list Z) : Z := match l with [] => 0 | x :: t => x + sum t end.
@@ -269,7 +269,7 @@ Qed.
 (* ------------------------------------------------------------------ *)
 (* The repaired admission (2026-10-26).                                 *)
 
-(* models src/runtime/Pool.cpp (Pool::admit after the repair): each running
+(* models src/verification/ResourcePool.cpp (Pool::admit after the repair): each running
    worker's process tree is measured ([residents], read from /proc); the
    charge is what the group uses now plus what each worker may still claim
    before it reaches the estimate. *)

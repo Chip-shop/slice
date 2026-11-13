@@ -75,7 +75,7 @@
 //                          must still read as safety.
 //
 // WHAT THE FIX IS. The abort is taken back off the vendored fold and
-// re-applied at the automaton (src/sva/BuechiMonitor.cpp): the error
+// re-applied at the automaton (src/sva/PropertyMonitor.cpp): the error
 // line gets `&& !C', and the transition relation becomes
 // `C ? (the next state is an initial state) : trans' -- so a cycle at which C
 // holds does not merely excuse the check, it KILLS the attempt in flight.

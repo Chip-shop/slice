@@ -6,7 +6,7 @@ many of them reached something whole, how many part-arrived, how deep the
 deepest whole landing went, and how many needed a checked symbolic-evaluation
 edge to get there.  This prints exactly that, plus the per-entry rows behind
 it, and computes nothing the file does not already say -- the identity is
-checked where reach.json is WRITTEN (src/transport/ReachReport.cpp), and this
+checked where reach.json is WRITTEN (src/lowering/ReachabilityReport.cpp), and this
 re-checks it rather than assuming it.
 
     python3 scripts/reach_table.py log/<bench>/reach.json

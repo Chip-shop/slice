@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SBY wrapper guesses the reset port by NAME (src/runtime/SbyEncoding.cpp:229-238)
+# SBY wrapper guesses the reset port by NAME (src/verification/SbyHarness.cpp:229-238)
 # instead of using the reset contract's predicate. rst_unit.sv states the
 # contract on active-high `rst'; the module also has an active-low `rst_n',
 # which comes first in the guess list, so the wrapper assumes `!rst_n' at

@@ -17,7 +17,7 @@
 - Bug 5 **fixed** (`Adapter.cpp`, `ProcessMain.cpp`): a positive memory request
   that rounds to zero bytes is refused.
 
-Scope: `src/runtime/{Pool,Batch,Jobs,Adapter (end-of-attempt classification),Process,ProcessMain,Contract,Constants,Support}.cpp`.
+Scope: `src/verification/{Pool,Batch,Jobs,Adapter (end-of-attempt classification),Process,ProcessMain,Contract,Constants,Support}.cpp`.
 Models: `Pool.v`, `Retry.v`, `Identity.v`, `Budget.v`.
 
 Modelled loosely: bytes are `Z` (double is exact below 2^53; fractional GiB not covered);

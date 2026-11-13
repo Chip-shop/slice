@@ -2,10 +2,10 @@
    adapter's answer becomes a verdict word, how the outcomes are tallied, and
    the per-engine split printed at the end.
 
-   models src/prove/SbyEngine.cpp:132-153 (escalationReason),
-          src/prove/SbyEngine.cpp:263-601 (the per-row loop of escalate),
-          src/prove/SbyEngine.cpp:606-650 (writeEngineSplit),
-          src/prove/SbyEngine.cpp:181-196 (tallyOutcome, recordAdapterFailure).
+   models src/artifacts/SbyEngine.cpp:132-153 (escalationReason),
+          src/artifacts/SbyEngine.cpp:263-601 (the per-row loop of escalate),
+          src/artifacts/SbyEngine.cpp:606-650 (writeEngineSplit),
+          src/artifacts/SbyEngine.cpp:181-196 (tallyOutcome, recordAdapterFailure).
 
    Abstractions:
    - The adapter's stdout fields (SbyAdapterProcess.cpp:631-654) become an
@@ -63,7 +63,7 @@ Definition aword_of_token (t : token) : aword :=
   end.
 
 (* ------------------------------------------------------------------ *)
-(* The mapping: models src/prove/SbyEngine.cpp:487-574.  Returns the
+(* The mapping: models src/artifacts/SbyEngine.cpp:487-574.  Returns the
    tally and, for a decision, the new status word.  A [None] status means
    the row keeps its status, except that a liveness candidate becomes
    unknown (the `if (livenessCandidate)' lines). *)
@@ -119,7 +119,7 @@ Definition live_candidate (st : word) (live_prefix : bool) : bool :=
 
 Definition keep (lc : bool) (st : word) : word := if lc then WUnknown else st.
 
-(* models src/prove/SbyEngine.cpp:263-601 for one row: returns the tally
+(* models src/artifacts/SbyEngine.cpp:263-601 for one row: returns the tally
    (None = not considered) and the row's new status. *)
 Definition escalate_row (st : word) (live_prefix : bool) (r : reason) (e : env)
   : option outcome * word :=
@@ -318,7 +318,7 @@ Proof.
 Qed.
 
 (* ------------------------------------------------------------------ *)
-(* writeEngineSplit, models src/prove/SbyEngine.cpp:606-650.           *)
+(* writeEngineSplit, models src/artifacts/SbyEngine.cpp:606-650.           *)
 (* A row is (escalated?, status); escalated <-> line.engine non-empty.  *)
 
 Definition split_row := (bool * word)%type.
@@ -423,7 +423,7 @@ Proof. split; reflexivity. Qed.
 (* ------------------------------------------------------------------ *)
 (* The repaired code (2026-10-26).                                      *)
 
-(* models src/prove/SbyEngine.cpp:514 after the repair:
+(* models src/artifacts/SbyEngine.cpp:514 after the repair:
    `verdict == "refuted" && !untrustedRefutation'. *)
 Definition map_answer_fixed (safety : bool) (a : answer) : outcome * option word :=
   match an_verdict a with
@@ -509,7 +509,7 @@ Theorem liveness_row_without_lasso_withheld :
   escalate_row_fixed WUnsupported true RNone liveness_row_env = (Some OWithheld, WUnknown).
 Proof. reflexivity. Qed.
 
-(* models src/prove/SbyEngine.cpp:148 after the repair: a detail that
+(* models src/artifacts/SbyEngine.cpp:148 after the repair: a detail that
    starts with "error:" is never an escalation candidate. *)
 Definition reason_of_fixed (first : fate) (scout : option fate) : reason :=
   match first with FError => RNone | _ => reason_of first scout end.

@@ -2,10 +2,10 @@
    logs become a verdict, and how a module-context (cut) round's verdict is
    accepted.
 
-   models src/fast_refute/TaskBackend.cpp:23-59 (stockOutcome),
-          src/fast_refute/TaskContext.cpp:89-140 (runConsflowContext round),
-          src/fast_refute/TaskContext.cpp:194-213 (runSmtContext round),
-          src/fast_refute/SbyConfig.cpp:49-50 (mode is bmc or prove).
+   models src/bmc/TaskBackend.cpp:23-59 (stockOutcome),
+          src/bmc/TaskContext.cpp:89-140 (runConsflowContext round),
+          src/bmc/TaskContext.cpp:194-213 (runSmtContext round),
+          src/bmc/SbyConfig.cpp:49-50 (mode is bmc or prove).
 
    Abstractions: the SBY status receipt's first token becomes [status]
    (the process/receipt code mismatch and a missing receipt are folded into
@@ -158,7 +158,7 @@ Proof. intros; unfold stock; destruct (negb r); reflexivity. Qed.
 
 Inductive ocheck := CRefuted | CBoundedClean | CUnknown | CUnavailable.  (* TaskBackend.h:15 *)
 
-(* models src/fast_refute/TaskContext.cpp:89-138 for one round.
+(* models src/bmc/TaskContext.cpp:89-138 for one round.
    [scope_empty] = the round runs on the whole design, uncut (:53-55). *)
 Definition rtlil_round (scope_empty : bool) (v : word) (c : ocheck) : word :=
   match v with
@@ -183,7 +183,7 @@ Theorem whole_design_keeps_refuted_on_disagreement :
   rtlil_round true WRefuted CBoundedClean = WRefuted.
 Proof. reflexivity. Qed.
 
-(* models src/fast_refute/TaskContext.cpp:194-213 (smtbmc shim context):
+(* models src/bmc/TaskContext.cpp:194-213 (smtbmc shim context):
    a refutation is always confirmed, whatever the scope. *)
 Definition smt_round (v : word) (c : ocheck) : word :=
   match v with

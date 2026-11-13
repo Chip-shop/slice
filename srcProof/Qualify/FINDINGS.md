@@ -9,7 +9,7 @@
   the change makes it fail closed if a new tier is ever added in one place only.
 - Hazards 2-5 unchanged (safe for every current caller; see below).
 
-Models `src/qualify/ProofGraph.cpp`, `ReplayRules.cpp`, `Ledger.cpp` and the
+Models `src/result_validation/ProofDependencies.cpp`, `ReplayRules.cpp`, `Ledger.cpp` and the
 tier/owner logic of `Qualification.cpp`. All files build with no
 `Admitted`/`Axiom`; `Print Assumptions` on the main theorems reports
 "Closed under the global context".
@@ -82,7 +82,7 @@ meet the properties their comments and rule 7 claim.
    same lines (`OwnerChoice.proved_attempt_hides_refutation`). This is fine
    when the proof used more premises than the counterexample (a guarded proof
    beside a plain counterexample). It goes against the "a refutation wins"
-   rule in `src/transport/Discharge.h:52-56` if two attempts with the same
+   rule in `src/lowering/AssumptionDependencies.h:52-56` if two attempts with the same
    premises disagree. Worth an explicit check that disagreeing attempts
    have different premise sets.
 5. **"no-landing-at" is not final** — `Replay.cpp:445-458` records the stop

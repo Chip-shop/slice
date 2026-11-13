@@ -1,8 +1,8 @@
 (* Cancellation, retry and resume in the native runtime.
 
-   The adapter (src/runtime/Adapter.cpp) classifies an attempt into
+   The adapter (src/verification/RunJob.cpp) classifies an attempt into
    outcome / verdict / reason.code; the batch coordinator
-   (src/runtime/Batch.cpp) turns a published Result into a queue status, and
+   (src/verification/RunBatch.cpp) turns a published Result into a queue status, and
    a later `consflow_batch run` re-queues pending, running and cancelled rows.
    The native batch has no explicit retry flag: a cancelled row is retried by
    the next `run` (scripts/experiments/README-artifact.md:131-132, "Resume
@@ -18,7 +18,7 @@ Import ListNotations.
 Inductive outcome := Completed | Error | Unsupported | NotRun.
 Inductive verdict := Proved | Refuted | BoundedClean | Unknown | NoVerdict.
 
-(* reason.code values written by src/runtime/Adapter.cpp:130-176.
+(* reason.code values written by src/verification/RunJob.cpp:130-176.
    CNone is a null code (a completed answer). *)
 Inductive code :=
   | CNone | CContract | CIdentity | CProduct | CProgram | CBackend
@@ -27,7 +27,7 @@ Inductive code :=
 Definition is_error (o : outcome) : bool := match o with Error => true | _ => false end.
 Definition is_completed (o : outcome) : bool := match o with Completed => true | _ => false end.
 
-(* How the try block of src/runtime/Adapter.cpp:131-164 was left.
+(* How the try block of src/verification/RunJob.cpp:131-164 was left.
    - Finished o v: normal completion with the backend's decision
      (Adapter.cpp:158-161; the deadline downgrade of :160 is folded into v);
    - ThrewUnsupported: catch at :162;
@@ -48,7 +48,7 @@ Definition phase_word (c : code) : bool :=
   | _ => false
   end.
 
-(* models src/runtime/Adapter.cpp:159-164 *)
+(* models src/verification/RunJob.cpp:159-164 *)
 Definition after_try (e : body_exit) (launched : bool) : outcome * verdict * code :=
   match e with
   | Finished o v => (o, v, if is_completed o then CNone else CBackend)
@@ -60,7 +60,7 @@ Definition after_try (e : body_exit) (launched : bool) : outcome * verdict * cod
   | ThrewOther phase => (Error, NoVerdict, phase)
   end.
 
-(* models src/runtime/Adapter.cpp:165-168 (cancellation override, skipped for
+(* models src/verification/RunJob.cpp:165-168 (cancellation override, skipped for
    an error outcome) and :176 (incomplete stage cleanup turns anything into an
    error with code cleanup-failed).  k is cancelled() at :165. *)
 Definition finalize (ovc : outcome * verdict * code) (k launched clean : bool)
@@ -79,7 +79,7 @@ Definition attempt (e : body_exit) (k launched clean : bool) := finalize (after_
 Definition code_of (x : outcome * verdict * code) : code := let '(_, _, c) := x in c.
 Definition verdict_of (x : outcome * verdict * code) : verdict := let '(_, v, _) := x in v.
 
-(* The cancellation flag is only ever set (src/qualify/Json.cpp:19-25), so a
+(* The cancellation flag is only ever set (src/result_validation/Json.cpp:19-25), so a
    flag seen at the Expired catch is still seen at :165.  An ordinary
    exception leaves a phase word as code. *)
 Definition consistent (e : body_exit) (k : bool) : Prop :=
@@ -89,17 +89,17 @@ Definition consistent (e : body_exit) (k : bool) : Prop :=
   | _ => True
   end.
 
-(* models the prefix test rfind("cancelled",0)==0 at src/runtime/Batch.cpp:148
+(* models the prefix test rfind("cancelled",0)==0 at src/verification/RunBatch.cpp:148
    and :170; among the adapter's codes exactly these two start with "cancelled". *)
 Definition cancelled_code (c : code) : bool :=
   match c with CCancelled | CCancelledBeforeLaunch => true | _ => false end.
 
 Inductive status := Pending | Running | SCancelled | Complete | Failed | Ineligible.
 
-(* models src/runtime/Batch.cpp:148-151 *)
+(* models src/verification/RunBatch.cpp:148-151 *)
 Definition adopt_status (c : code) : status := if cancelled_code c then SCancelled else Complete.
 
-(* models the queue selection of src/runtime/Batch.cpp:143 *)
+(* models the queue selection of src/verification/RunBatch.cpp:143 *)
 Definition queued (s : status) : bool :=
   match s with Pending | Running | SCancelled => true | _ => false end.
 
@@ -154,7 +154,7 @@ Qed.
 (* BUG: an externally cancelled, cleanly reaped attempt can be recorded as a
    final error and is then never retried.  SIGINT/SIGTERM while the adapter
    hashes the product makes fileDigest throw std::runtime_error("cancelled
-   while hashing ...") (src/runtime/Support.cpp:52), not Expired.  The generic
+   while hashing ...") (src/verification/RunnerSupport.cpp:52), not Expired.  The generic
    catch (Adapter.cpp:164) records outcome error with the pending phase word
    product-mismatch (:143), and the override at :165 skips error outcomes.
    No stage started, so cleanup is trivially complete.  The batch adopts it
@@ -245,7 +245,7 @@ Qed.
 
 Inductive exit_obs := Published (c : code) | NoResult.
 
-(* models src/runtime/Batch.cpp:187-204.  The coordinator never inspects
+(* models src/verification/RunBatch.cpp:187-204.  The coordinator never inspects
    whether the adapter reaped its solver session in the NoResult case; the
    parameter [cleanup_confirmed] is deliberately unused. *)
 Definition exit_status (coordinator_cancelled : bool) (x : exit_obs)
@@ -257,7 +257,7 @@ Definition exit_status (coordinator_cancelled : bool) (x : exit_obs)
 
 (* HAZARD: after Ctrl-C, an adapter that died without a Result (for example
    SIGKILLed by the OOM killer while its setsid'ed solver session survives,
-   src/runtime/Process.cpp:61) is marked cancelled and re-queued, though no
+   src/verification/ProcessRunner.cpp:61) is marked cancelled and re-queued, though no
    cleanup was confirmed.  The comment at Batch.cpp:194-196 relies on the
    adapter having cleaned up, which is true only when it exited normally. *)
 Theorem no_result_cancel_ignores_cleanup :
@@ -275,7 +275,7 @@ Definition terminal_for (id : nat) (r : result) : bool :=
 
 Inductive action := Adopt (r : result) | Launch | Fail.
 
-(* models src/runtime/Batch.cpp:167-172: scan the Job's attempt directory
+(* models src/verification/RunBatch.cpp:167-172: scan the Job's attempt directory
    before launching; two terminal Results are an error. *)
 Definition scan (id : nat) (dir : list result) : action :=
   match filter (terminal_for id) dir with
@@ -347,7 +347,7 @@ Proof.
   rewrite Nat.eqb_refl, H1, H2. reflexivity.
 Qed.
 
-(* models src/runtime/Batch.cpp:118-121: re-preparing never changes the Job
+(* models src/verification/RunBatch.cpp:118-121: re-preparing never changes the Job
    identity recorded for an existing (arm, entry, instance) row. *)
 Definition prepare_row (prior : option nat) (fresh : nat) : option nat :=
   match prior with

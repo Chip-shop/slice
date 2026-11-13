@@ -16,7 +16,7 @@
 Two further bugs were found while repairing Check bug 1:
 
 - **B5. A transported property over an internal vector with a non-zero or
-  ascending range names the wrong bit** — `src/transport/ModuleSpec.cpp`
+  ascending range names the wrong bit** — `src/lowering/GeneratedSpecs.cpp`
   (`bare`). The printer numbers selects from bit 0 (right for product ports,
   which are declared `[W-1:0]`), but an internal object is read as
   `u_dut.<name>` with its DECLARED range. `u_dut.wint[2]` over `wire [8:1]` was

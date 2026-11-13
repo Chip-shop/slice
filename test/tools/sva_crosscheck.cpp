@@ -1,9 +1,9 @@
 // Crosscheck unchanged, hand-annotated SVA corpora through two independent
 // encodings. Bounds are measurements of each encoding, not assertion ticks.
-#include "qualify/Json.h"
-#include "runtime/Process.h"
+#include "result_validation/Json.h"
+#include "verification/ProcessRunner.h"
 #include "frontend/ElaboratedDesign.h"
-#include "sva/BuechiMonitor.h"
+#include "sva/PropertyMonitor.h"
 #include <trans-word-level/next_symbol.h>
 #include <util/arith_tools.h>
 #include <util/replace_expr.h>
@@ -24,7 +24,7 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-using namespace veval::qualify;
+using namespace veval::result_validation;
 namespace {
 using States = std::map<std::string, std::string>;
 struct Expected {
@@ -65,7 +65,7 @@ int run(std::vector<std::string> args, const fs::path& output) {
         for (const auto& arg : args) append(command, str(arg));
         return command;
     }());
-    const auto result = veval::runtime::execute(args, output.string() + ".stdout",
+    const auto result = veval::verification::execute(args, output.string() + ".stdout",
         fs::current_path(), monotonic() + 30, 0, 2, false, output.string() + ".stderr");
     need(result.cleanupComplete && !result.stopped && !result.timedOut,
          "command cleanup or deadline failure: " + output.string());
@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
         std::ofstream identities(out / "identities.stdout");
         for (const auto &path : {fs::path(argv[1]), fs::path(argv[2]),
                  fs::path(argv[3]) / "implication.sv", fs::path(argv[3]) / "sequence_ops.sv"})
-            identities << veval::runtime::fileDigest(path) << "  " << path.string() << '\n';
+            identities << veval::verification::fileDigest(path) << "  " << path.string() << '\n';
         identities.close();
         need(bool(identities), "cannot record input identities");
         auto report = object({{"schema", str("consflow-sva-crosscheck/1")},

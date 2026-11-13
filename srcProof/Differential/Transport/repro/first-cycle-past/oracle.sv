@@ -1,5 +1,5 @@
 // Whole-design oracle, read by yosys-slang (independent of hw-cbmc).
-// Bug (src/runtime/SbyEncoding.cpp:207): a plain property that uses $past is
+// Bug (src/verification/SbyHarness.cpp:207): a plain property that uses $past is
 // encoded with guard `veval_started', so it is not checked in the first cycle.
 // A concurrent assertion is evaluated at every clock tick, the first included.
 module kid(input clk, input [7:0] d, output logic [7:0] q);

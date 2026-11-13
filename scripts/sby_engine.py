@@ -69,7 +69,7 @@ import time
 from pathlib import Path
 
 # The shared cancellation protocol. `scripts' is sys.path[0] whether this file
-# is run by the adapter, by src/prove/SbyEngine.cpp or by hand, so the import
+# is run by the adapter, by the external native SBY runner or by hand, so the import
 # is the same in all three cases. Nothing else in this file changes for a
 # caller that does not ask to be supervised.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1028,7 +1028,7 @@ def expose_observations(product, request, cell_dir, labels=None):
 #
 # Read from the request rather than fixed here (SPEC-engine-adapter S2), and
 # defaulted to the published value so a caller that does not set it -- every
-# existing one, including src/prove/SbyEngine.cpp -- gets the run it got
+# existing one, including the external native SBY runner -- gets the run it got
 # before, byte for byte.
 DEFAULT_ENGINES = "smtbmc boolector"
 
@@ -1147,7 +1147,7 @@ def engine_detail(output: str, mode: str, depth: int,
     # arrives, which overwrites the `successful' set below -- so the closing
     # of the induction and the completion of the basecase each get a key of
     # their own that nothing later overwrites. The old keys keep their old
-    # values, because src/prove/SbyEngine.cpp reads them.
+    # values, because the external native SBY runner reads them.
     detail["induction_closed"] = "Temporal induction successful" in output
     detail["basecase_completed"] = bool(
         re.search(r"returned pass for basecase", output) or
@@ -2204,7 +2204,7 @@ def cell(args) -> int:
 # known answers for the translator
 # ---------------------------------------------------------------------------
 
-# Carried over verbatim from scripts/sby_escalate.py: these are the shapes the
+# Inherited from the retired SBY escalation prototype: these are the shapes the
 # products actually print, read off coral-npu's own product files.
 SELF_TESTS = [
     # (product body, ports, expected guard, expected expression)

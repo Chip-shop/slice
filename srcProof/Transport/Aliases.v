@@ -1,4 +1,4 @@
-(* Model of src/transport/ConnectionMap.cpp `signalAliases' (lines 335-517).
+(* Model of src/lowering/ConnectionMap.cpp `signalAliases' (lines 335-517).
 
    Abstractions:
    - irep_idt names are natural numbers, and the order used to pick the
@@ -25,7 +25,7 @@ Record uf := UF { p : nat -> nat; dom : nat -> bool }.
 Definition upd {A} (f : nat -> A) (k : nat) (v : A) : nat -> A :=
   fun y => if Nat.eqb y k then v else f y.
 
-(* models src/transport/ConnectionMap.cpp:342-349 (the value it returns) *)
+(* models src/lowering/ConnectionMap.cpp:342-349 (the value it returns) *)
 Fixpoint find_f (s : uf) (fuel : nat) (x : nat) : nat :=
   match fuel with
   | O => x
@@ -139,7 +139,7 @@ Proof.
     + apply Hdom; auto.
 Qed.
 
-(* models src/transport/ConnectionMap.cpp:342-349 with its side effect: the
+(* models src/lowering/ConnectionMap.cpp:342-349 with its side effect: the
    whole path from x is compressed, deepest node first. *)
 Fixpoint compress_f (s : uf) (fuel : nat) (x : nat) : uf :=
   match fuel with
@@ -176,7 +176,7 @@ Proof. intros. apply compress_f_spec; auto. Qed.
 
 (* ---- join ---------------------------------------------------------------- *)
 
-(* models src/transport/ConnectionMap.cpp:351-358.  `auto ra = find(a),
+(* models src/lowering/ConnectionMap.cpp:351-358.  `auto ra = find(a),
    rb = find(b)' evaluates left to right (one declaration, two declarators),
    compressing a's path then b's. *)
 Definition join (s : uf) (ab : nat * nat) : uf :=
@@ -274,12 +274,12 @@ Qed.
 
 Definition init : uf := UF (fun x => x) (fun _ => false).
 
-(* models src/transport/ConnectionMap.cpp:471-512: every accepted equality
+(* models src/lowering/ConnectionMap.cpp:471-512: every accepted equality
    from invar(), then every accepted symbol-table definition, joined in
    order.  `pairs' is that sequence. *)
 Definition run (pairs : list (nat * nat)) : uf := fold_left join pairs init.
 
-(* models src/transport/ConnectionMap.cpp:514-516: result[k] = find(k) for
+(* models src/lowering/ConnectionMap.cpp:514-516: result[k] = find(k) for
    every key k of `parent'.  The `find' there compresses paths, which
    compress_preserves shows does not change any value, so each entry is the
    pure `find' on the final state. *)
@@ -592,7 +592,7 @@ Local Open Scope Z_scope.
 
 (* Parts are (index, width), most significant first, all slices of one
    signal.  Widths are nat (verilog_bits is a size).  The check: *)
-(* models src/transport/ConnectionMap.cpp:450-458 *)
+(* models src/lowering/ConnectionMap.cpp:450-458 *)
 Fixpoint tiles (expected : Z) (parts : list (Z * nat)) : option Z :=
   match parts with
   | [] => Some expected
@@ -600,7 +600,7 @@ Fixpoint tiles (expected : Z) (parts : list (Z * nat)) : option Z :=
       if Z.eqb (i + Z.of_nat w - 1) expected then tiles (i - 1) rest else None
   end.
 
-(* models src/transport/ConnectionMap.cpp:396-397, 439, 450-459 *)
+(* models src/lowering/ConnectionMap.cpp:396-397, 439, 450-459 *)
 Definition tileCheck (whole : nat) (parts : list (Z * nat)) : bool :=
   match parts with
   | [] => false

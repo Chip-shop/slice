@@ -1,9 +1,9 @@
 (* consflow_engine: the campaign adapter's decision for one Job.
 
-   models src/runtime/Adapter.cpp:24-43 (toolsFor ladder checks),
-          src/runtime/Adapter.cpp:44-56 (sbyDecision),
-          src/runtime/Adapter.cpp:96-113 (EBMC status per rung),
-          src/runtime/Adapter.cpp:160-176 (deadline, cancel, cleanup).
+   models src/verification/RunJob.cpp:24-43 (toolsFor ladder checks),
+          src/verification/RunJob.cpp:44-56 (sbyDecision),
+          src/verification/RunJob.cpp:96-113 (EBMC status per rung),
+          src/verification/RunJob.cpp:160-176 (deadline, cancel, cleanup).
 
    Abstractions:
    - Decision.outcome/verdict strings become [outcome] and [option word]
@@ -23,7 +23,7 @@ Inductive outcome := OCompleted | OUnsupported | OError | ONotRun.
 
 Record decision_t := { d_outcome : outcome; d_verdict : option word }.
 
-(* models src/runtime/Adapter.cpp:44-56 *)
+(* models src/verification/RunJob.cpp:44-56 *)
 Definition sby_decision (t : token) (stages_empty : bool) : decision_t :=
   match t with
   | TProvedByInduction => {| d_outcome := OCompleted; d_verdict := Some WProved |}
@@ -35,7 +35,7 @@ Definition sby_decision (t : token) (stages_empty : bool) : decision_t :=
          else {| d_outcome := OCompleted; d_verdict := Some WUnknown |}
   end.
 
-(* models src/runtime/Adapter.cpp:160 (deadline demotion), :165-168 (cancel)
+(* models src/verification/RunJob.cpp:160 (deadline demotion), :165-168 (cancel)
    and :176 (cleanup).  Applied in that order. *)
 Definition finalize (after_deadline cancelled clean : bool) (d : decision_t) : decision_t :=
   let d1 := if after_deadline then
@@ -119,7 +119,7 @@ Proof. reflexivity. Qed.
 
 Inductive emethod := MKInduction | MBdd | MAig | MBmcMethod | MOtherMethod.
 
-(* models src/runtime/Adapter.cpp:35-37: the ladder mode must be bmc for
+(* models src/verification/RunJob.cpp:35-37: the ladder mode must be bmc for
    methods bmc/aig and prove for k-induction/bdd. *)
 Definition ebmc_ladder_ok (m : emethod) (md : mode) : bool :=
   match m, md with
@@ -135,7 +135,7 @@ Inductive estatus :=
 | EAssumed | EFailure | EUnsupported | EDisabled | EOtherStatus.
 
 (* One rung: Some decision stops the ladder; None continues.
-   models src/runtime/Adapter.cpp:99-111. [all_assumed] is the premise
+   models src/verification/RunJob.cpp:99-111. [all_assumed] is the premise
    check at :105. Note: the rung's mode is NOT an input. *)
 Definition ebmc_rung (s : estatus) (all_assumed : bool) : option decision_t :=
   match s with

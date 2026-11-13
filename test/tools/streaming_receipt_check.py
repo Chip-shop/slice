@@ -10,7 +10,6 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import audit_campaign_completion as audit
-import finalize_campaign_report as report
 import consflow
 
 
@@ -25,7 +24,7 @@ def main():
         ledger = base / 'redemption.jsonl'
         row = dict(instance='top', property='p', status='proved', timeout_s=1, cap_gb=1)
         encoded = json.dumps(row)
-        consumers = [lambda: audit.jsonl_count(ledger), lambda: report.rows(ledger),
+        consumers = [lambda: audit.jsonl_count(ledger),
                      lambda: consflow.load_baseline_log(base, 'top', {})]
         for consume in consumers:
             ledger.write_text(encoded + '\n')
@@ -92,7 +91,7 @@ def main():
         require(failed == ['N6:coral-npu:complete-ledger'], 'unrelated audit checks were lost or failed')
         require('uncommitted' in result['errors'][failed[0]], 'audit discarded the ledger error')
         require('redemption.jsonl' in result['errors'][failed[0]], 'audit discarded the ledger path')
-    print('three actual JSONL consumers: committed row and 15 tail refusals; full audit preserves unrelated checks: PASS')
+    print('two retained JSONL consumers: committed row and 10 tail refusals; full audit preserves unrelated checks: PASS')
 
 
 if __name__ == '__main__':

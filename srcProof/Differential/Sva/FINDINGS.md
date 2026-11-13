@@ -35,10 +35,10 @@ Scope: the paths that turn a written SVA property into what a solver checks.
 
   P1  veval automaton/evaluate/prove/transport:
       src/automaton/BuechiMonitor.cpp + SafetyMonitor.cpp, spliced by
-      src/prove/MonitorProof.cpp
-  P2  consflow_sva_monitor (src/frontend/SvaMonitor.cpp), the native SBY
+      src/artifacts/MonitorProof.cpp
+  P2  consflow_sva_monitor (src/frontend/CompileSvaMonitor.cpp), the native SBY
       compiler, with consflow_live2safety for response liveness
-  P3  the legacy SBY encoder src/runtime/SbyEncoding.cpp Encoder::encode,
+  P3  the legacy SBY encoder src/verification/SbyHarness.cpp Encoder::encode,
       which consflow_sby tries FIRST and falls back from to P2
 
 P1 and P2 share the vendored SVA -> Spot translation
@@ -146,7 +146,7 @@ Harness: harness/ (see README.txt).
 
 ### S4. Legacy SBY encoder: `always [k:k]' windows are checked from cycle 1 for every k (false counterexample for k >= 2, missed one for k = 0)
 
-- Code: src/runtime/SbyEncoding.cpp
+- Code: src/verification/SbyHarness.cpp
   - :209-220: the guard is veval_started, which skips cycle 0 only.
   - :177-185: delayChain registers start at 0.
   - The `delay' that encode() returns (:220) is never read by buildWrapper
@@ -192,7 +192,7 @@ Harness: harness/ (see README.txt).
 
 ### S6. Liveness assumptions are spliced with their liveness half dropped, but reported "in force": spurious refutation
 
-- Code: src/prove/MonitorProof.cpp:589-627. Assumptions are added as
+- Code: src/artifacts/MonitorProof.cpp:589-627. Assumptions are added as
   `invar: !error' with no isSafetyOnly() test. The test at :461 and
   Evaluation.cpp:81 covers only the asserted monitor.
 - For `s_eventually a' the error line is `false', so nothing is assumed, yet

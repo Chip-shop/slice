@@ -1,5 +1,5 @@
 (* Model of the row deduplication at the end of
-   src/transport/PropertyTransport.cpp `transportAll' (lines 2530-2618):
+   src/lowering/PropertyLowering.cpp `transportAll' (lines 2530-2618):
    "One row per (property, instance) ... The shallowest route is kept".
 
    Abstractions:
@@ -24,7 +24,7 @@ Record row := Row { key : nat; rdepth : nat; blocked : bool; verdict : nat }.
 
 Definition mem (x : nat) (l : list nat) : bool := existsb (Nat.eqb x) l.
 
-(* models src/transport/PropertyTransport.cpp:2533-2548 *)
+(* models src/lowering/PropertyLowering.cpp:2533-2548 *)
 Definition dropBlockedArrived (rows : list row) : list row :=
   let arrived := map key (filter (fun r => negb (blocked r)) rows) in
   filter (fun r => negb (blocked r && mem (key r) arrived)) rows.
@@ -42,7 +42,7 @@ Fixpoint insert (x : row) (l : list row) : list row :=
 (* models std::stable_sort at PropertyTransport.cpp:2573 *)
 Definition isort (l : list row) : list row := fold_left (fun acc x => insert x acc) l [].
 
-(* models src/transport/PropertyTransport.cpp:2581-2600 (keep the first row
+(* models src/lowering/PropertyLowering.cpp:2581-2600 (keep the first row
    seen for each key) *)
 Fixpoint keepFirst (seen : list nat) (l : list row) : list row :=
   match l with

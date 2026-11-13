@@ -1,4 +1,4 @@
-(* Model of the binding side of src/transport/ConnectionMap.cpp:
+(* Model of the binding side of src/lowering/ConnectionMap.cpp:
    `classify' (lines 96-114), the per-equality `record'/`owner' logic of
    `connectionMap' (lines 266-305), and how PropertyTransport.cpp `invert'
    (lines 1150-1250) consumes the four kinds.
@@ -39,7 +39,7 @@ Definition width (e : expr) : nat :=
   | ESym _ w | EConst w | ECast w _ | ESel w _ | EOther w _ => w
   end.
 
-(* models src/transport/ConnectionMap.h:40-45 *)
+(* models src/lowering/ConnectionMap.h:40-45 *)
 Inductive kind := Whole | Partial | Constant | Computed.
 
 Definition kind_eqb (a b : kind) : bool :=
@@ -48,7 +48,7 @@ Definition kind_eqb (a b : kind) : bool :=
   | _, _ => false
   end.
 
-(* models src/transport/ConnectionMap.cpp:96-114 *)
+(* models src/lowering/ConnectionMap.cpp:96-114 *)
 Fixpoint classify (e : expr) : kind :=
   match e with
   | ESym _ _ => Whole
@@ -113,7 +113,7 @@ Record binding := Binding {
 (* The two maps `invert' fills that a substitution is later built from:
    inverse.whole (PropertyTransport.cpp:1167-1179) and inverse.slices
    (PropertyTransport.cpp:1181-1206).  Keys before canonicalisation. *)
-(* models src/transport/PropertyTransport.cpp:1163-1206 *)
+(* models src/lowering/PropertyLowering.cpp:1163-1206 *)
 Definition invertKeys (b : binding) : list name :=
   match bkind b with
   | Whole => match bparentSyms b with [s] => [s] | _ => [] end
@@ -134,7 +134,7 @@ Qed.
 
 (* ---- which equalities become bindings of which edge ---------------------- *)
 
-(* models src/transport/ConnectionMap.cpp:266-278 *)
+(* models src/lowering/ConnectionMap.cpp:266-278 *)
 Definition owner (edges : list (list nat)) (side : expr) : option (list nat) :=
   match side with
   | ESym n _ =>
@@ -146,7 +146,7 @@ Definition owner (edges : list (list nat)) (side : expr) : option (list nat) :=
 Record recorded := Recorded { rinstance : list nat; rport : expr; rparent : expr;
                               risOutput : bool; rkind : kind }.
 
-(* models src/transport/ConnectionMap.cpp:286-304 *)
+(* models src/lowering/ConnectionMap.cpp:286-304 *)
 Definition record (edges : list (list nat)) (isHandle : name -> bool)
            (port parentSide : expr) (isOutput : bool) : list recorded :=
   match owner edges port, port with
@@ -205,7 +205,7 @@ Proof. reflexivity. Qed.
 
 (* ---- the repaired record (2026-10-26) ----------------------------------- *)
 
-(* models src/transport/ConnectionMap.cpp:286-322 after the repair: an
+(* models src/lowering/ConnectionMap.cpp:286-322 after the repair: an
    output port that arrives as `net == (T_net) port', with T_net and the
    port's type bit vectors of the same width, is recorded as
    `port <- (T_port) net'.  The model's ECast carries only a width, so

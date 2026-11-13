@@ -35,7 +35,7 @@ job_cpu_list() {
 build_affinity_exec() {
   local repo=$1 destination=$2
   mkdir -p -- "$(dirname -- "$destination")"
-  "${CXX:-c++}" -O2 -s -Wl,--as-needed "$repo/src/experiment/AffinityExec.cpp" -o "$destination"
+  "${CXX:-c++}" -O2 -s -Wl,--as-needed "$repo/src/experiments/CpuAffinityExec.cpp" -o "$destination"
 }
 
 # A user slice contains all job containers. Each container has its own,

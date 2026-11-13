@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# legacyRoot (src/qualify/Legacy.cpp) reads every un-indexed name as ONE bit
+# legacyRoot (src/result_validation/LegacySourceMatch.cpp) reads every un-indexed name as ONE bit
 # (:102) and turns `~' on a one-bit operand into `not' (:77). With an 8-bit
 # `x', it accepts a root target `~x |-> y' as checking the source
 # `!x |-> y', and `x |-> y' as checking `x[0] |-> y'. In both pairs a

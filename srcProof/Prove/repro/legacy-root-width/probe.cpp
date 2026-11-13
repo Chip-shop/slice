@@ -1,6 +1,6 @@
 // Probe: does legacyRoot accept a root target whose sentence differs in
 // meaning from the source sentence for a multi-bit signal?
-#include "qualify/Source.h"
+#include "result_validation/SourceCorrespondence.h"
 #include <fstream>
 #include <iostream>
 using namespace veval::qualify;

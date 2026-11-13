@@ -187,7 +187,7 @@ CORPORA = [
     # a signal with no relation to the instance also satisfies -- so the
     # DIRECTION (reached, round-tripped, and printed at the bits hand-computed
     # in the corpus header) is pinned in test/tools/concat_m1_check.py and in
-    # src/transport/test_property_transport.cpp instead. What this table adds
+    # test/lowering/test_property_transport.cpp instead. What this table adds
     # is the thing it is for: that no refusal code comes back.
     ("test/tools/concat_cmd_unit.sv", "concat_cmd_unit", {
         # The child, where the concatenation is.

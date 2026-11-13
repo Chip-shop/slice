@@ -1,4 +1,4 @@
-(* Model of src/transport/Landing.cpp `refusal' (lines 49-79).
+(* Model of src/lowering/LandingEligibility.cpp `refusal' (lines 49-79).
 
    Abstractions: the Transport row is cut down to the eight fields the
    function reads; TransportResult is Full / Partial / Blocked; the
@@ -17,7 +17,7 @@ Record row := Row {
   isResetContract : bool; isAssumption : bool; isAssumptionHere : bool;
   mentionsInput : bool }.
 
-(* models src/transport/Landing.cpp:49-54 *)
+(* models src/lowering/LandingEligibility.cpp:49-54 *)
 Definition translationRefusal (r : row) : refusalR :=
   match res r with
   | Blocked => RBlocked
@@ -27,7 +27,7 @@ Definition translationRefusal (r : row) : refusalR :=
 
 Definition isFull (r : row) : bool := match res r with Full => true | _ => false end.
 
-(* models src/transport/Landing.cpp:56-79; None = the throw at :78 *)
+(* models src/lowering/LandingEligibility.cpp:56-79; None = the throw at :78 *)
 Definition refusal (r : row) (u : use) : option refusalR :=
   if negb (placed r) then Some Unplaced else
   match translationRefusal r with

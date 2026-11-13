@@ -1,5 +1,5 @@
 #include "frontend/ElaboratedDesign.h"
-#include "sva/Sampling.h"
+#include "sva/ClockSampling.h"
 #include <ebmc/transition_system.h>
 #include <util/std_expr.h>
 #include <util/arith_tools.h>

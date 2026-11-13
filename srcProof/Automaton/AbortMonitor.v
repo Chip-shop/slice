@@ -3,7 +3,7 @@
    models src/automaton/BuechiMonitor.cpp:427-440:
        error := error && !C
        trans := C ? (next state is an initial state) : trans
-   and the identical native-helper encoding src/frontend/SvaMonitor.cpp:234-237:
+   and the identical native-helper encoding src/frontend/CompileSvaMonitor.cpp:234-237:
        states <= C ? <initial literal> : next;   ok = C || !(OR next[err])
 
    The abort condition C is a non-temporal boolean over design signals

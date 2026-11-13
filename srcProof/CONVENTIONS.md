@@ -9,12 +9,12 @@ places where it does not (bugs) or does more work than needed (optimizations).
 
 | directory | models |
 |---|---|
-| `Qualify/` | `src/qualify/` proof graph, tiers, replay rules, ledger status |
-| `Verdict/` | engine status → verdict words (`src/prove/`, `src/runtime/Sby*`) |
-| `Check/` | `src/check/` (`veval check`: guarantees, reuse, report) |
-| `Transport/` | `src/transport/` packed bits, aliases, reach, landing |
-| `Runtime/` | `src/runtime/` pool admission, jobs, retry, batch |
-| `Automaton/` | `src/automaton/`, `src/yosys/LiveToSafety.cpp` |
+| `Qualify/` | `src/result_validation/` proof graph, tiers, replay rules, ledger status |
+| `Verdict/` | engine status → verdict words (`src/artifacts/`, `src/verification/Sby*`) |
+| `Check/` | `src/workflow/` (`veval check`: guarantees, reuse, report) |
+| `Transport/` | `src/lowering/` packed bits, aliases, reach, landing |
+| `Runtime/` | `src/verification/` pool admission, jobs, retry, batch |
+| `Automaton/` | `src/automaton/`, `src/yosys/LivenessToSafetyPass.cpp` |
 | `Differential/` | differential checks against an independent oracle (no Coq): `Transport/` (rewriting and printing), `Sva/` (SVA to monitor) |
 | `Symbolic/`, `Prove/`, `Cli/` | review findings with reproducers (no Coq): symbolic evaluator and Yosys passes; premises and products; command line and runtime plumbing |
 

@@ -1,4 +1,4 @@
-(* Model of src/transport/PropertyTransport.cpp `sequentialReach'
+(* Model of src/lowering/PropertyLowering.cpp `sequentialReach'
    (lines 2139-2221): the bounded forward search behind REGISTERED(k) and
    CROSS-CLOCK, bounded by `sequentialHops' = maxSequentialHops = 4
    (PropertyTransport.h:823, PropertyTransport.cpp:59).
@@ -41,7 +41,7 @@ Fixpoint lookup (k : nat) (m : list (nat * nat)) : option nat :=
 
 Definition set (k v : nat) (m : list (nat * nat)) : list (nat * nat) := (k, v) :: m.
 
-(* models src/transport/PropertyTransport.cpp:2180-2195 (the `step' lambda) *)
+(* models src/lowering/PropertyLowering.cpp:2180-2195 (the `step' lambda) *)
 Definition step (s : st) (from : node) (to : nat) (delayed : bool) : st :=
   let ac := after from || delayed in
   if isVisited (to, ac) (visited s) then s
@@ -56,12 +56,12 @@ Definition step (s : st) (from : node) (to : nat) (delayed : bool) : st :=
                        else s1
          end.
 
-(* models src/transport/PropertyTransport.cpp:2197-2203 (one frontier node) *)
+(* models src/lowering/PropertyLowering.cpp:2197-2203 (one frontier node) *)
 Definition expand (comb delayed : nat -> list nat) (s : st) (from : node) : st :=
   let s1 := fold_left (fun s to => step s from to false) (comb (nname from)) s in
   fold_left (fun s to => step s from to true) (delayed (nname from)) s1.
 
-(* models src/transport/PropertyTransport.cpp:2177-2206 (the hop loop) *)
+(* models src/lowering/PropertyLowering.cpp:2177-2206 (the hop loop) *)
 Fixpoint hops (comb delayed : nat -> list nat) (fuel : nat)
          (frontier : list node) (vis : list (nat * bool)) (rec : list (nat * nat))
   : list (nat * nat) :=
@@ -76,7 +76,7 @@ Fixpoint hops (comb delayed : nat -> list nat) (fuel : nat)
       end
   end.
 
-(* models src/transport/PropertyTransport.cpp:2168-2175 (seeding) *)
+(* models src/lowering/PropertyLowering.cpp:2168-2175 (seeding) *)
 Definition seedAll (seeds : list nat) : list node * list (nat * bool) :=
   fold_left (fun '(fr, vis) n =>
                if isVisited (n, false) vis then (fr, vis)
@@ -86,7 +86,7 @@ Definition seedAll (seeds : list nat) : list node * list (nat * bool) :=
 Definition sequentialReach comb delayed (bound : nat) (seeds : list nat) : list (nat * nat) :=
   let (fr, vis) := seedAll seeds in hops comb delayed bound fr vis [].
 
-(* models src/transport/PropertyTransport.h:823 *)
+(* models src/lowering/PropertyLowering.h:823 *)
 Definition maxSequentialHops : nat := 4.
 
 (* ---- what the header claims ------------------------------------------- *)

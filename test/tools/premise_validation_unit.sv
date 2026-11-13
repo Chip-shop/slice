@@ -36,7 +36,7 @@
 // be produced by the transport machinery itself (a binding that inverts or
 // otherwise computes is Blocked, so no copy exists to be wrong). It is built
 // at the validation layer's input format instead, in
-// src/prove/test_premise_validation.cpp, which hand-mutates one of THIS
+// src/artifacts/test_premise_validation.cpp, which hand-mutates one of THIS
 // file's landings and expects the loud refutation.
 
 module pv_inner(input logic clk, input logic [3:0] i, output logic [3:0] q);

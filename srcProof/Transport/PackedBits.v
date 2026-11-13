@@ -1,4 +1,4 @@
-(* Model of src/transport/PackedBits.h `packedSlices'.
+(* Model of src/lowering/PackedBits.h `packedSlices'.
 
    Abstractions (all stated where used):
    - a port (symbol_exprt) is a natural number; `==' on symbol_exprt is
@@ -15,17 +15,17 @@ Import ListNotations.
 Open Scope Z_scope.
 Open Scope bool_scope.
 
-(* models src/transport/PackedBits.h:12 (SelectedBit) *)
+(* models src/lowering/PackedBits.h:12 (SelectedBit) *)
 Record sbit := SBit { sport : nat; spos : Z }.
 
-(* models src/transport/PackedBits.h:21 (Run) *)
+(* models src/lowering/PackedBits.h:21 (Run) *)
 Record run := Run { rport : nat; rlow : Z; rwidth : nat }.
 
 (* One iteration of the loop at PackedBits.h:23-28.  The C++ `runs' vector
    is kept here REVERSED: the head of `acc' is runs.back().  The output loop
    (PackedBits.h:30) walks runs from rbegin to rend, which is exactly the
    order of this reversed list, so no reversal is needed afterwards. *)
-(* models src/transport/PackedBits.h:24-27 *)
+(* models src/lowering/PackedBits.h:24-27 *)
 Definition step (acc : list run) (b : sbit) : list run :=
   match acc with
   | r :: rest =>
@@ -35,7 +35,7 @@ Definition step (acc : list run) (b : sbit) : list run :=
   | [] => [Run (sport b) (spos b) 1]
   end.
 
-(* models src/transport/PackedBits.h:19-37: the pieces, MSB first. *)
+(* models src/lowering/PackedBits.h:19-37: the pieces, MSB first. *)
 Definition packedSlices (selected : list sbit) : list run :=
   fold_left step selected [].
 

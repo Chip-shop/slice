@@ -33,7 +33,7 @@
 //   fed the direction-derived one only refuted (rst still free)
 //   fed both                          proved
 //
-// Checked by src/prove/test_monitor_proof.cpp, testProveFeedsBothAssumeSources.
+// Checked by src/artifacts/test_monitor_proof.cpp, testProveFeedsBothAssumeSources.
 
 // The leaf. Its ports are exactly the signals the two constraints mention,
 // which is what makes it the module the constraints are FOR.

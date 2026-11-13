@@ -1,5 +1,5 @@
 (* Model of the repaired `sequentialReach' in
-   src/transport/PropertyTransport.cpp (2026-10-26, lines 2159-2216): the
+   src/lowering/PropertyLowering.cpp (2026-10-26, lines 2159-2216): the
    first-arrival `visited' set is replaced by `fewest', the fewest stages
    seen per (name, afterClock); an arrival is pruned only when an earlier
    one had no more stages.  Sequential.v models the code before the repair
@@ -50,7 +50,7 @@ Record st := St {
   log : list (nat * node)         (* ghost *)
 }.
 
-(* models src/transport/PropertyTransport.cpp:2201-2205 *)
+(* models src/lowering/PropertyLowering.cpp:2201-2205 *)
 Definition recordMin (to stg : nat) (rec : list (nat * nat)) : list (nat * nat) :=
   match lookup to rec with
   | None => (to, stg) :: rec
@@ -59,7 +59,7 @@ Definition recordMin (to stg : nat) (rec : list (nat * nat)) : list (nat * nat) 
 
 Definition dstep (d : bool) : nat := if d then 1 else 0.
 
-(* models src/transport/PropertyTransport.cpp:2187-2206 (the `step' lambda) *)
+(* models src/lowering/PropertyLowering.cpp:2187-2206 (the `step' lambda) *)
 Definition step (h : nat) (s : st) (from : node) (to : nat) (d : bool) : st :=
   let ac := after from || d in
   let stg := stages from + dstep d in
@@ -76,12 +76,12 @@ Section Search.
 
   Definition edges (d : bool) (n : nat) : list nat := if d then delayed n else comb n.
 
-  (* models src/transport/PropertyTransport.cpp:2208-2214 (one frontier node) *)
+  (* models src/lowering/PropertyLowering.cpp:2208-2214 (one frontier node) *)
   Definition expand (h : nat) (s : st) (from : node) : st :=
     let s1 := fold_left (fun s to => step h s from to false) (comb (nname from)) s in
     fold_left (fun s to => step h s from to true) (delayed (nname from)) s1.
 
-  (* models src/transport/PropertyTransport.cpp:2183-2216 (the hop loop);
+  (* models src/lowering/PropertyLowering.cpp:2183-2216 (the hop loop);
      `next s' is the current frontier, h the hops done so far. *)
   Fixpoint hops (fuel h : nat) (s : st) : st * nat :=
     match fuel with
@@ -93,7 +93,7 @@ Section Search.
         end
     end.
 
-  (* models src/transport/PropertyTransport.cpp:2175-2181 (seeding) *)
+  (* models src/lowering/PropertyLowering.cpp:2175-2181 (seeding) *)
   Definition seed (s : st) (n : nat) : st :=
     match lookupF (n, false) (fewest s) with
     | Some _ => s

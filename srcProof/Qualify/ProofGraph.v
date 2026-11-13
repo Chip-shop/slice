@@ -2,7 +2,7 @@
    may rest on other proofs (owner proofs of its transported assumes, the
    child proof behind a lifted guarantee).
 
-   models src/qualify/ProofGraph.cpp:84-151 (resolve)
+   models src/result_validation/ProofDependencies.cpp:84-151 (resolve)
 
    Abstraction.
    - Nodes are 0..n-1.  The C++ builds `ids` from proof identities and

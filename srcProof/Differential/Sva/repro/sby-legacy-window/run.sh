@@ -1,5 +1,5 @@
 #!/bin/bash
-# Reproduces: the legacy SBY encoder (src/runtime/SbyEncoding.cpp encode())
+# Reproduces: the legacy SBY encoder (src/verification/SbyHarness.cpp encode())
 # checks an `always [k:k] P' window from cycle 1 for every k: the guard is
 # the one-cycle `veval_started' and the delay registers start at 0, so for
 # k >= 2 cycles 1..k-1 are checked against attempts that do not exist.

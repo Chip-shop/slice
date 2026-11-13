@@ -530,7 +530,7 @@ def unabort(body):
     the attempt's FIRST cycle only and is strictly stronger than the sentence
     the author wrote. The printer now keeps the abort where SVA puts it, at
     the head of the property, and the automaton applies it at every cycle of
-    the window (src/sva/BuechiMonitor.cpp).
+    the window (src/sva/PropertyMonitor.cpp).
 
     That changes the product's BYTES for every guarded entry, and the pre-2d
     baseline holds the old bytes. What section C asks is whether the

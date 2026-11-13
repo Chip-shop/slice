@@ -1,6 +1,6 @@
 // Real verdict writer/reader interfaces; pure text cases, no hardware run.
-#include "../src/prove/VerdictRecord.h"
-#include "../src/transport/ModuleSpec.h"
+#include "../src/artifacts/SavedVerdicts.h"
+#include "../src/lowering/GeneratedSpecs.h"
 #include <iostream>
 #include <fstream>
 #include <filesystem>
@@ -17,7 +17,7 @@ int main() {
     special += '\x01';
     special += "\b\f\"\\";
     special += u8"中文 🙂";
-    veval::transport::ProofLine line;
+    veval::lowering::ProofLine line;
     line.status = "refuted";
     line.detail = special;
     line.content = special; line.environment = special; line.trace = special;
@@ -27,16 +27,16 @@ int main() {
     line.seconds = .125; line.peakRssKb = 17;
     line.assumptionsInForce = {special, "", "plain"};
     line.assumptionsDropped = {special};
-    veval::prove::VerdictMap original;
-    original[veval::transport::proofKey("unit", "p")] = line;
+    veval::artifacts::VerdictMap original;
+    original[veval::lowering::proofKey("unit", "p")] = line;
     std::stringstream wire;
-    veval::prove::writeVerdicts(original, wire);
-    auto reread = veval::prove::readVerdicts(wire);
+    veval::artifacts::writeVerdicts(original, wire);
+    auto reread = veval::artifacts::readVerdicts(wire);
     need(reread.size() == 1, "roundtrip row lost");
     const auto& row = reread.begin()->second;
     need(row.detail == special, "detail control/Unicode roundtrip corrupted");
     std::stringstream rewritten;
-    veval::prove::writeVerdicts(reread, rewritten);
+    veval::artifacts::writeVerdicts(reread, rewritten);
     need(rewritten.str() == wire.str(), "scalar/array/cost roundtrip bytes changed");
     // Every string slot, including arbitrary metadata status, and both arrays.
     // The map key uses one literal tab delimiter, so instance tabs are rejected.
@@ -51,17 +51,17 @@ int main() {
     line.assumptionsInForce = {all, "", all}; line.assumptionsDropped = {all};
     line.peakRssKb = std::numeric_limits<long>::max();
     original.clear();
-    original[veval::transport::proofKey(u8"unit\r\x01中文🙂", all)] = line;
+    original[veval::lowering::proofKey(u8"unit\r\x01中文🙂", all)] = line;
     std::stringstream every;
-    veval::prove::writeVerdicts(original, every);
-    auto again = veval::prove::readVerdicts(every);
+    veval::artifacts::writeVerdicts(original, every);
+    auto again = veval::artifacts::readVerdicts(every);
     std::stringstream equal;
-    veval::prove::writeVerdicts(again, equal);
+    veval::artifacts::writeVerdicts(again, equal);
     need(equal.str() == every.str(), "all scalar/array string or max RSS roundtrip changed");
 
     auto read = [](const std::string& text) {
         std::istringstream input(text);
-        return veval::prove::readVerdicts(input);
+        return veval::artifacts::readVerdicts(input);
     };
     auto legacy = read(R"({"verdicts":[{"instance":"unit","property":"p","status":"proved"}]})");
     const auto& defaults = legacy.begin()->second;
@@ -118,7 +118,7 @@ int main() {
         { std::ofstream output(pattern, std::ios::binary); output << bad; }
         std::ifstream input(pattern, std::ios::binary);
         bool pathReported = false;
-        try { (void)veval::prove::readVerdicts(input, pattern); }
+        try { (void)veval::artifacts::readVerdicts(input, pattern); }
         catch (const std::exception& error) {
             pathReported = std::string(error.what()).find(pattern) != std::string::npos;
         }
@@ -129,14 +129,14 @@ int main() {
       output << "{\"verdicts\":[{\"instance\":\"unit\",\"property\":\"p\",\"status\":\"proved\",\"detail\":\"raw\tcontrol\"}]}"; }
     std::ifstream rawTab(pattern, std::ios::binary);
     bool rawRejected = false;
-    try { (void)veval::prove::readVerdicts(rawTab, pattern); }
+    try { (void)veval::artifacts::readVerdicts(rawTab, pattern); }
     catch (const std::exception& error) {
         rawRejected = std::string(error.what()).find(pattern) != std::string::npos;
     }
     need(rawRejected, "legacy raw-tab ledger accepted or error omitted path");
     std::istringstream failedInput("{}"); failedInput.setstate(std::ios::badbit);
     bool readFailurePath = false;
-    try { (void)veval::prove::readVerdicts(failedInput, pattern); }
+    try { (void)veval::artifacts::readVerdicts(failedInput, pattern); }
     catch (const std::exception& error) {
         readFailurePath = std::string(error.what()).find(pattern) != std::string::npos;
     }

@@ -7,10 +7,10 @@
 
 namespace veval::cli {
 
-veval::transport::EnvironmentProfile environmentProfile(
-    const Invocation& invocation) {
-    using Mode = veval::transport::EnvironmentProfileMode;
-    veval::transport::EnvironmentProfile profile;
+veval::lowering::EnvironmentProfile environmentProfile(
+    const CommandLineOptions& invocation) {
+    using Mode = veval::lowering::EnvironmentProfileMode;
+    veval::lowering::EnvironmentProfile profile;
     if (invocation.environmentProfile == "full") {
         profile.mode = Mode::Full;
     } else if (invocation.environmentProfile == "isolation") {

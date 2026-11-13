@@ -80,7 +80,7 @@ BUG
 
 1. [check] Select on an element of an internal unpacked array whose element
    vector has an offset or ascending range names the wrong bit. Sibling of
-   Transport B5. src/transport/ModuleSpec.cpp:209-229 (`bare`) inserts the
+   Transport B5. src/lowering/GeneratedSpecs.cpp:209-229 (`bare`) inserts the
    zero-based size cast only when the select's source is a symbol; here it is
    `index(m, k)`, which is_verilog_select_target (expr2verilog.cpp:1141-1146)
    accepts, so the zero-based index is printed on a declared-range object:
@@ -120,7 +120,7 @@ BUG
    names parameterised modules apart); SV-source `check` runs are.
 
 5. [check] A property that uses $past is not checked in the first cycle.
-   src/runtime/SbyEncoding.cpp:207: `result.guard = usedPast ?
+   src/verification/SbyHarness.cpp:207: `result.guard = usedPast ?
    "veval_started" : "1'b1"`. A concurrent assertion is evaluated at every
    tick, the first included. n_c0: q == 0 || $past(d) != $past(d) with an
    unreset q (false in cycle 0) VERIFIED; the same property without $past is
@@ -134,7 +134,7 @@ BUG
    RvvFrontEnd.sv `inst_q[i].bits[7:5]`. repro/struct-field-range/
 
 7. [product] Variable index into an internal unpacked array declared
-   descending or with an offset. src/frontend/TypedPrint.cpp:15-36
+   descending or with an offset. src/frontend/ExpressionPrinter.cpp:15-36
    (staticArrayElement) re-forms the declared index for constant indices
    only; a variable index is printed in its lowered zero-based form:
    `u_dut.md[2'b00 + 2'b00 - 2'b01 - i]` for md[i] over md[3:0] (declared

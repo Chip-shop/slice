@@ -1,6 +1,6 @@
 (* Which attempt stands for an owner when a transported assume is checked.
 
-   models src/qualify/Qualification.cpp:135-144 (owner) and its use in
+   models src/result_validation/ValidateResults.cpp:135-144 (owner) and its use in
    tier(), Qualification.cpp:326-337.
 
    Abstraction: an attempt is its verdict and whether the proof graph later
@@ -61,7 +61,7 @@ Qed.
 (* A refuted attempt at the owner is ignored whenever any attempt there says
    proved, so the consumer's premise counts as unconditional.  This differs
    from the discharge rule "a refutation wins over any proof"
-   (src/transport/Discharge.h:52-56), which is stated per instance across
+   (src/lowering/AssumptionDependencies.h:52-56), which is stated per instance across
    copies, not per attempt.  It is harmless when the proved attempt ran
    under more premises than the refuted one (a guarded proof beside a plain
    counterexample); it matters if two attempts with the same premises

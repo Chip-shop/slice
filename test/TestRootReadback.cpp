@@ -1,11 +1,11 @@
 // Explicit saved-input acceptance, not a default benchmark campaign.
 // Shapes are the real tiny-tpu source/product: pointer bounds, writeback
 // disjointness and stalled pointer stability. Mutations are negative controls.
-#include "qualify/Database.h"
-#include "qualify/Source.h"
+#include "result_validation/LoweringDatabase.h"
+#include "result_validation/SourceCorrespondence.h"
 #include <fstream>
 #include <iostream>
-using namespace veval::qualify;
+using namespace veval::result_validation;
 static size_t checks = 0;
 static void check(bool ok, const std::string &why) {
     if (!ok) throw std::runtime_error(why);

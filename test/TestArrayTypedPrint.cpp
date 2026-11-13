@@ -1,6 +1,6 @@
 // Typed source/product roundtrip for the sourced PLENA array observation corpus.
 #include "frontend/ElaboratedDesign.h"
-#include "frontend/TypedPrint.h"
+#include "frontend/ExpressionPrinter.h"
 #include <ebmc/ebmc_properties.h>
 #include <temporal-logic/normalize_property.h>
 #include <ebmc/transition_system.h>

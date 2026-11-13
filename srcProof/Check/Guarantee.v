@@ -1,5 +1,5 @@
-(* Model of building a lifted guarantee in src/check/Guarantee.cpp and of the
-   candidate filter in src/check/Reuse.cpp (freezeDecision, circularGuarantee).
+(* Model of building a lifted guarantee in src/workflow/ProvenAssumptions.cpp and of the
+   candidate filter in src/workflow/ModelReuse.cpp (freezeDecision, circularGuarantee).
 
    Abstractions:
    - renameGuarantee's character scanner (Guarantee.cpp:129-164) is modelled
@@ -28,7 +28,7 @@ Inductive tok :=
 | TMember                      (* '.' or '::' *)
 | TOther (s : string).         (* any other character, copied verbatim *)
 
-(* models src/check/Guarantee.cpp:25-29 *)
+(* models src/workflow/ProvenAssumptions.cpp:25-29 *)
 Definition keywords : list string :=
   ["always"; "s_always"; "eventually"; "s_eventually"; "nexttime"; "s_nexttime"; "implies";
    "iff"; "and"; "or"; "not"; "until"; "until_with"; "s_until"; "s_until_with"; "throughout";
@@ -46,7 +46,7 @@ Fixpoint lookup (s : string) (bs : list (string * binding)) : option binding :=
   | (k, b) :: r => if String.eqb k s then Some b else lookup s r
   end.
 
-(* models src/check/Guarantee.cpp:129-164 (renameGuarantee), on tokens.
+(* models src/workflow/ProvenAssumptions.cpp:129-164 (renameGuarantee), on tokens.
    None = the C++ throws (names-internal-signal / binding-not-a-rename). *)
 Definition rename_tok (bs : list (string * binding)) (t : tok) : option tok :=
   match t with
@@ -163,7 +163,7 @@ Qed.
 
 Record vtype := { v_width : nat; v_signed : bool; v_offset : nat; v_increasing : bool }.
 
-(* models src/check/Guarantee.cpp:97 (b.port.type() == b.parentExpr.type()):
+(* models src/workflow/ProvenAssumptions.cpp:97 (b.port.type() == b.parentExpr.type()):
    irept::operator== ignores '#offset' and '#increasing'. *)
 Definition code_type_eq (a b : vtype) : bool :=
   Nat.eqb (v_width a) (v_width b) && Bool.eqb (v_signed a) (v_signed b).
@@ -217,7 +217,7 @@ Theorem internal_wire_reversed_range :
   position (normalised child_y) 0 = Some 0 /\ position p 0 = Some 7.
 Proof. vm_compute. auto. Qed.
 
-(* models src/check/Guarantee.cpp:97-116 (usable flag of one binding) *)
+(* models src/workflow/ProvenAssumptions.cpp:97-116 (usable flag of one binding) *)
 Record bind_in := {
   bi_whole : bool;            (* b.kind == BindingKind::Whole *)
   bi_symbol : bool;           (* b.parentExpr.id() == ID_symbol *)
@@ -261,7 +261,7 @@ Section Circular.
   Variable nodes : nat -> option pnode.
   Variable entry : nat.
 
-  (* models src/check/Reuse.cpp:19-26: FIFO work list with a visited set.
+  (* models src/workflow/ModelReuse.cpp:19-26: FIFO work list with a visited set.
      Fuel is a modelling device; None (fuel exhausted) has no C++ analogue. *)
   Fixpoint bfs (fuel : nat) (queue visited : list nat) : option bool :=
     match fuel with
@@ -522,7 +522,7 @@ Qed.
 (* OPTIMIZATION: the one-hop check runs twice on every candidate
    (Reuse.cpp:119 and Guarantee.cpp:172).  The first one alone already
    rejects every result that carries a lifted guarantee, so the second is
-   dead in its only src/ caller (test/check/Reuse.cpp:154 calls
+   dead in its only src/ caller (test/workflow/Reuse.cpp:154 calls
    buildGuarantee directly to exercise it). *)
 Lemma second_one_hop_check_redundant : forall p inst children c,
   candidate p inst children c =
@@ -558,7 +558,7 @@ Proof. eexists. split; reflexivity. Qed.
 (* ================================================================== *)
 (* 5. The repaired code (2026-10-26).                                   *)
 
-(* models src/check/Guarantee.cpp:25-29 after the repair: `true' and
+(* models src/workflow/ProvenAssumptions.cpp:25-29 after the repair: `true' and
    `false' left the keyword list. *)
 Definition keywords_fixed : list string :=
   ["always"; "s_always"; "eventually"; "s_eventually"; "nexttime"; "s_nexttime"; "implies";
@@ -568,10 +568,10 @@ Definition keywords_fixed : list string :=
 
 Definition is_keyword_fixed (s : string) : bool := existsb (String.eqb s) keywords_fixed.
 
-(* models src/check/Guarantee.cpp:31 (booleanWord) *)
+(* models src/workflow/ProvenAssumptions.cpp:31 (booleanWord) *)
 Definition boolean_word (s : string) : bool := String.eqb s "true" || String.eqb s "false".
 
-(* models src/check/Guarantee.cpp:162: a boolean word is kept only when the
+(* models src/workflow/ProvenAssumptions.cpp:162: a boolean word is kept only when the
    edge has no binding of that name (edge["bindings"][name].is_null(); every
    declared port has an entry, usable or not). *)
 Definition rename_tok_fixed (bs : list (string * binding)) (t : tok) : option tok :=
@@ -631,11 +631,11 @@ Theorem true_literal_kept :
   = Some [TIdent "y"; TOther "|->"; TIdent "true"].
 Proof. reflexivity. Qed.
 
-(* models src/check/Guarantee.cpp:35 (zeroBased): #offset empty or 0 and
+(* models src/workflow/ProvenAssumptions.cpp:35 (zeroBased): #offset empty or 0 and
    not #increasing. *)
 Definition zero_based (t : vtype) : bool := Nat.eqb (v_offset t) 0 && negb (v_increasing t).
 
-(* models src/check/Guarantee.cpp:97-119 after the repair.  public = the
+(* models src/workflow/ProvenAssumptions.cpp:97-119 after the repair.  public = the
    parent signal is exposed by the parent wrapper (Guarantee.cpp:111-115);
    otherwise it is read as u_dut.<name> and must be zero based (:117-119). *)
 Definition usable_fixed (b : bind_in) (public : bool) : bool :=

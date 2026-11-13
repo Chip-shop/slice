@@ -6,21 +6,21 @@
   through only casts that keep every bit (same width, i.e. a change of signedness), via
   the new `sameBits()`. `8'(4'(x))` is refused instead of read as `x`. The reproducer
   now gives `status=partial, obligation=unchecked` (oracles: ebmc REFUTED, yosys FAIL).
-- B2 **fixed** (`src/frontend/FreeDontCare.cpp`): every don't-care BIT of a sized literal
+- B2 **fixed** (`src/frontend/UndrivenSignals.cpp`): every don't-care BIT of a sized literal
   becomes a free wire and every defined bit keeps its value (`8'h0x`, `4'b1x0x`, signed
   `N'sbx`, z digits, x-extension of an x leftmost digit). An unsized don't-care (`'x`)
   is refused with an error and no output file, never left to be read as 0. The
   reproducer's freed model is now REFUTED, the same as the hand-split one. The unit
   test `test_free_dont_care` was updated: it used to require that a mixed literal
   survive verbatim.
-- B3 **fixed** (`src/transport/ConnectionMap.cpp`): the elaboration comparison now
+- B3 **fixed** (`src/lowering/ConnectionMap.cpp`): the elaboration comparison now
   includes each parameter's VALUE, so a dropped `parameter real` is caught. The landing
   is reported as not attempted (see `../Cli/FINDINGS.md` B4), in both reproducer cases.
 
 
 Scope:
 - src/symbolic/SymbolicEvaluator.cpp
-- src/symbolic/FieldLowering.cpp (obligation construction only)
+- src/symbolic/BitFieldLowering.cpp (obligation construction only)
 - src/yosys/{ModuleContext,Observation,Relations}.cpp
 - LiveToSafety.cpp, hazards H1/H2 only
 - src/frontend/{FreeDontCare,InstanceHarness,ElaboratedDesign,TypedPrint}.cpp

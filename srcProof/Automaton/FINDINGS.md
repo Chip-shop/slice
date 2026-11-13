@@ -21,7 +21,7 @@ Hazards (2026-10-27): H1 **fixed** (`LiveToSafety.cpp` refuses `$check` cells). 
 
 ### B1. `disable iff` abort: the monitor checks C only up to the cycle where Spot detects the failure, which can come before the attempt's window ends
 
-- Code: src/automaton/BuechiMonitor.cpp:427-440 (`error && !C`; `trans := C ? next-is-initial : trans`). The same encoding appears in src/frontend/SvaMonitor.cpp:234,237.
+- Code: src/automaton/BuechiMonitor.cpp:427-440 (`error && !C`; `trans := C ? next-is-initial : trans`). The same encoding appears in src/frontend/CompileSvaMonitor.cpp:234,237.
 - What the code claims: BuechiMonitor.cpp:382-385, where the error line is "the last cycle of the window"; 398-400, where an error at F means some attempt [t0,F] fails with C false throughout; and 405-410, "Sound on both kinds of entry". The same file at 181-182 reads `disable iff` as "kill the attempt if C holds at ANY cycle it occupies".
 - What is proved (`abort_error_iff`, `lastStart_clean`): the error fires at F exactly when C(F) is false and the plain monitor, restarted after the last C, fails at F. So the window checked for C ends where the automaton detects the failure. Spot's minimised automata detect a failure as early as possible. That can be before the SVA attempt's window ends, either when the remaining requirements contradict each other or when overlapping attempts conflict.
 - Concrete inputs. The automata are copied verbatim from Spot 2.15.1 (`ltl2tgba --sba --complete`); the HOA text is in AbortMonitor.v.
@@ -31,7 +31,7 @@ Hazards (2026-10-27): H1 **fixed** (`LiveToSafety.cpp` refuses `$check` cells). 
 
 ## Hazard
 
-- H1. LiveToSafety.cpp:39 refuses $assert and $fair but not $check. Yosys counts $check as a known cell, so a $check cell with the live, fair or assert flavor would pass through without any error. This is correct today only because the caller runs `chformal -lower` first (src/runtime/Sby.cpp:215).
+- H1. LiveToSafety.cpp:39 refuses $assert and $fair but not $check. Yosys counts $check as a known cell, so a $check cell with the live, fair or assert flavor would pass through without any error. This is correct today only because the caller runs `chformal -lower` first (src/verification/SbyRunner.cpp:215).
 - H2. LiveToSafety.cpp:45-46 accepts global-clock $ff cells without a domain check. The snapshot compare is correct only if every FF steps once per cycle of `clk`. That holds because the SBY config written at Sby.cpp:216 sets no `multiclock`.
 - H3. LiveToSafety.cpp:80-81 reads $live(A,EN) as GF(A || !EN). This matches the only producer, SvaMonitor.cpp:245 (guard 1'b1, giving EN=1). An encoder that emits another guard in future would get a different reading.
 - H4. The kept range encoding (SafetyMonitor.cpp:79) is a relational trans. It never blocks the system only because ltl_to_buechi.cpp:149 passes --complete (`complete_run_exists`).

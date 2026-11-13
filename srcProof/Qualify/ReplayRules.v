@@ -1,7 +1,7 @@
 (* Replay: where a local counterexample stops on its way to the root, what
    that means for the source property, and how several chains combine.
 
-   models src/qualify/ReplayRules.cpp:41-71 (replayStop, replayEffect,
+   models src/result_validation/ReplayRules.cpp:41-71 (replayStop, replayEffect,
    mergeReplayState) and the call sites Replay.cpp:271,513-561,
    Refresh.cpp:84-90, check/Report.cpp:68-69.
 

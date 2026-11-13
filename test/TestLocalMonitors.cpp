@@ -1,5 +1,5 @@
-#include "sva/BuechiMonitor.h"
-#include "sva/LocalMonitor.h"
+#include "sva/PropertyMonitor.h"
+#include "sva/LocalVariableMonitor.h"
 #include "frontend/ElaboratedDesign.h"
 #include <ebmc/transition_system.h>
 #include <trans-word-level/next_symbol.h>

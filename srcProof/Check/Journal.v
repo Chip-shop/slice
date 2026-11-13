@@ -1,5 +1,5 @@
-(* Model of the resume time accounting in src/check/Journal.cpp and of the
-   task-input acceptance decisions in src/check/Input.cpp.
+(* Model of the resume time accounting in src/workflow/RunJournal.cpp and of the
+   task-input acceptance decisions in src/workflow/SbyInput.cpp.
 
    Abstractions: clock readings and budgets are integers (only their order
    and differences matter); a missing JSON number is None; numeric(null) is
@@ -24,7 +24,7 @@ Record manifest := {
 
 Definition numeric (x : option Z) : Z := match x with Some v => v | None => 0 end.
 
-(* models src/check/Journal.cpp:32-53 *)
+(* models src/workflow/RunJournal.cpp:32-53 *)
 Definition resumed_prior (m : manifest) (start wall : Z) : Z :=
   m_active m +
   if negb (m_running m) then 0
@@ -72,7 +72,7 @@ Example negative_budget_refunds :
                    m_ckpt_wall := None; m_budget := Some (-5); m_active := 100 |} 500 900 < 100.
 Proof. vm_compute. reflexivity. Qed.
 
-(* models src/check/Journal.cpp:66: elapsed is monotone within an invocation *)
+(* models src/workflow/RunJournal.cpp:66: elapsed is monotone within an invocation *)
 Definition elapsed (prior epoch now : Z) : Z := prior + now - epoch.
 
 Theorem elapsed_monotone : forall p e t1 t2, t1 <= t2 -> elapsed p e t1 <= elapsed p e t2.
@@ -98,7 +98,7 @@ Inductive accepted := Accept (mode : string) (depth : Z) (m : method) | Reject.
 (* strtoul wraps a leading '-' modulo 2^64 (C11 7.22.1.4) *)
 Definition stoul (z : Z) : Z := if Z.ltb z 0 then (z + Z.pow 2 64)%Z else z.
 
-(* models src/check/Input.cpp:190-201 (engine row) *)
+(* models src/workflow/SbyInput.cpp:190-201 (engine row) *)
 Definition pick_engine (mode : string) (d : Z) (engines : list (list string)) : accepted :=
   match engines with
   | [[e; a]] =>
@@ -109,7 +109,7 @@ Definition pick_engine (mode : string) (d : Z) (engines : list (list string)) : 
   | _ => Reject
   end.
 
-(* models src/check/Input.cpp:178-189 (mode, depth) followed by the engine *)
+(* models src/workflow/SbyInput.cpp:178-189 (mode, depth) followed by the engine *)
 Definition depth_of (t : task) : option Z :=
   match t_depth t with
   | None => Some 20%Z                                   (* Support.h:33 *)

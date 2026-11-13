@@ -1,12 +1,12 @@
 (* The by-verdict summary (Result/<bench>/by-verdict/INDEX.md).
 
-   models src/prove/ResultWriter.cpp:20-22 (kVerdicts),
-          src/prove/ResultWriter.cpp:297-363 (writeByVerdict counts),
-          src/prove/ResultWriter.cpp:268-275 (the total row).
+   models src/artifacts/VerdictReport.cpp:20-22 (kVerdicts),
+          src/artifacts/VerdictReport.cpp:297-363 (writeByVerdict counts),
+          src/artifacts/VerdictReport.cpp:268-275 (the total row).
 
    Abstraction: a ledger row is reduced to its status word ([word] of
    Words.v, with WOther for any string outside the known spellings; the
-   status is read unvalidated at src/prove/ProductProof.cpp:818). *)
+   status is read unvalidated at src/artifacts/ProductProof.cpp:818). *)
 
 From Stdlib Require Import List Bool Arith Lia Permutation.
 Import ListNotations.

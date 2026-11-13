@@ -2,28 +2,28 @@
 
 ## Repair status (2026-10-27)
 
-- B1 **fixed** (`src/prove/Environment.cpp`, `src/runtime/SbyEncoding.cpp`): the
+- B1 **fixed** (`src/artifacts/LocalEnvironment.cpp`, `src/verification/SbyHarness.cpp`): the
   product's reset premise line now carries the contract's predicate in the module's
   own port names (`... from `X' (predicate: rst)`), and the SBY wrapper assumes exactly
   that predicate (every name must be a port). For an older product without a
   predicate the name guess remains, but only when exactly one reset-like port exists;
   with two it refuses (`unsupported`, i.e. undecided at the job level).
-- B2 **fixed** (`src/qualify/Qualification.cpp`): each Result's Job design inputs must
+- B2 **fixed** (`src/result_validation/ValidateResults.cpp`): each Result's Job design inputs must
   be among the input identities the lowering's transport run recorded
   (`effective_config.json` beside the database); a Result solved on another version is
   refused. Logs without those identities are not checked. On the campaign data the
   sampled Jobs' design inputs all appear in their lowering (read-only check), so a
   recount is unaffected. Reproducer: A-mixed now `unknown`, B-mixed `refuted-below`.
-- B3 **fixed** (`src/prove/ProductProof.cpp`, `src/prove/Redemption.cpp`,
-  `src/cli/TransportCommand.cpp`): each child is compared against its instance with
+- B3 **fixed** (`src/artifacts/ProductProof.cpp`, `src/artifacts/Redemption.cpp`,
+  `src/cli/LoweringCommand.cpp`): each child is compared against its instance with
   `elaborationMismatch` (which now also compares parameter values) before anything is
   decided; a mismatch is `unknown` with the reason "not attempted: ...". Premise
   validation (advisory only) does not have the check yet.
-- B4 **fixed** (`src/cli/TransportCommand.cpp`, `src/cli/RunMetadata.cpp`): stored
+- B4 **fixed** (`src/cli/LoweringCommand.cpp`, `src/cli/RunMetadata.cpp`): stored
   verdicts are replayed only when the design inputs (sorted sha256 of every design
   file and include-root file, plus top and defines, kept in `verdicts.json.design`)
   are unchanged; otherwise they are retired with a message.
-- B5 **fixed** (`src/prove/CompletionCone.cpp`, `src/evaluate/Evaluation.cpp`): the
+- B5 **fixed** (`src/artifacts/CompletionCone.cpp`, `src/evaluate/Evaluation.cpp`): the
   completion cone also starts from the assumptions and derived premises fed with the
   property.
 
@@ -37,11 +37,11 @@ Prove / Qualify environment assembly -- findings (2026-10-27)
 Scope: how the proof environment (premises, reset, clock) and the checked
 product are assembled, and whether a solver can be made to prove something on
 unjustified assumptions or answer a different question than asked.
-Code read: src/qualify/{Qualification,ProofGraph,Product,Field,ArrayObservation,
-RootReadback,Source,Legacy,Ledger}.cpp, src/check/{Guarantee,Reuse,Workflow,
-Journal,Input,Source}.cpp, src/runtime/{Adapter,Sby,SbyEncoding}.cpp,
-src/yosys/Relations.cpp, EBMC engines in third_party/hw-cbmc/src/ebmc, and
-src/prove/{PremiseValidation,Environment,CompletionCone,MonitorProof,
+Code read: src/result_validation/{Qualification,ProofGraph,Product,Field,ArrayObservation,
+RootReadback,Source,Legacy,Ledger}.cpp, src/workflow/{Guarantee,Reuse,Workflow,
+Journal,Input,Source}.cpp, src/verification/{Adapter,Sby,SbyEncoding}.cpp,
+src/yosys/RelationsPass.cpp, EBMC engines in third_party/hw-cbmc/src/ebmc, and
+src/artifacts/{PremiseValidation,Environment,CompletionCone,MonitorProof,
 ProductProof,SbyAdapterProcess}.cpp (the last group by a second pass).
 No Coq model was added. Every Bug is backed by a run of the real binaries
 (build/veval, build/consflow_qualify, oss-cad-suite SBY) or by a probe linked
@@ -54,7 +54,7 @@ BUGS
 
 B1. The SBY wrapper guesses the reset premise from port NAMES -- false
     `verified` (SOUNDNESS)
-    src/runtime/SbyEncoding.cpp:229-238; the same table is in the frozen
+    src/verification/SbyHarness.cpp:229-238; the same table is in the frozen
     campaign adapter, scripts/sby_escalate.py:98-105.
     The product carries the reset contract only as the comment
     `// premise: reset asserted at the initial instant, from `<entry>''.

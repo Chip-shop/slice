@@ -14,8 +14,8 @@ below. Each module can then be checked alone, on a much smaller model.
    its signals can be restated. The assumptions that reach the module move
    with it.
 3. **Check.** The module-level checks run with SymbiYosys. A proof at a module
-   proves the original property. A counterexample at a module is checked again
-   at the parent.
+   can support the original property after its correspondence and environment
+   have been checked. A counterexample at a module is checked at its ancestors.
 
 The former embedded EBMC commands (`prove`, `evaluate`, `transport --prove`,
 `--validate-premises`, `--redeem`, and `check --inprocess-prove`) have been
@@ -33,15 +33,30 @@ linked into `veval`.
 
 | Path | Content |
 |---|---|
-| `src/` | the tool (C++) |
+| [`src/`](src/README.md) | C++ tool; the linked guide explains every source file |
 | `src/sva/` | shared SVA conversion, monitors, local variables and sampling checks |
 | `third_party/` | bundled hw-cbmc (EBMC/CBMC) and SymbiYosys, with our patches; part of the build |
 | `benchmark/` | designs and specifications: Coral NPU, PLENA, NVDLA, tiny-tpu |
 | `benchmark/plena-scaling/` | PLENA scaling experiment (sizes 8 to 512) and its results |
 | `test/` | unit and regression tests |
-| `scripts/`, `artifact/` | experiment scripts |
+| `scripts/`, `artifact/` | current automation and retained experiment/report readers |
+| [`tools/`](tools/README.md) | standalone developer probes (`make devcheck`) |
 | `srcProof/` | Coq models of the method |
 | `docs/` | archived documentation |
+
+## Reading the code
+
+Use [the source guide](src/README.md) for a file-by-file map. The main areas are
+`frontend` (RTL), `sva` (assertion compilation), `lowering` (property propagation),
+`workflow` (`lower`/`check` orchestration), `verification` (external checking),
+and `result_validation` (source-level interpretation of local results).
+`bmc` is the optional incremental SMT backend. Tests and developer probes live
+outside `src/`.
+
+The retired embedded-solver implementation and dated N6–N9 campaign launchers
+were removed on branch `clean`. Git history retains them. Existing frozen data
+and the supported result formats remain readable; the historical `consflow_*`
+helper names are retained as executable interfaces.
 
 ## Build
 
@@ -69,8 +84,8 @@ On macOS, install the build tools and Spot with Homebrew:
 ```sh
 brew install cmake bison flex openssl@3 spot yosys sby z3
 make build
-build/veval lower test/check/sby.sby --out /tmp/veval-lowered
-build/veval check test/check/sby.sby --lowering /tmp/veval-lowered \
+build/veval lower test/workflow/sby.sby --out /tmp/veval-lowered
+build/veval check test/workflow/sby.sby --lowering /tmp/veval-lowered \
   --out /tmp/veval-check --strategy top --property p_clear_zeroes
 build/veval sigma --top computed_unit test/tools/computed_unit.sv
 build/veval transport test/tools/computed_unit.sv --top computed_unit \
@@ -183,7 +198,7 @@ properties, written at the top module.
 **One command.** Lower the properties and check them:
 
 ```sh
-build/veval check test/check/discharge.sby prove --out experiment/my-check
+build/veval check test/workflow/discharge.sby prove --out experiment/my-check
 ```
 
 Each property is checked at the deepest module that lowering reaches, and the

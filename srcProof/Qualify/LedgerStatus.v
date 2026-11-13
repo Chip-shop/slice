@@ -1,6 +1,6 @@
 (* The per-source status written into the ledger.
 
-   models src/qualify/Ledger.cpp:65-96 (the loop over one source entry's
+   models src/result_validation/ResultLedger.cpp:65-96 (the loop over one source entry's
    landings and the status cascade).
 
    Abstraction: a landing is reduced to the three facts the cascade reads:

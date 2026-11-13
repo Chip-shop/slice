@@ -1,7 +1,7 @@
 (* The native SBY cell: how one stage's SBY status becomes an adapter token,
    and how a ladder of stages becomes the cell's single token.
 
-   models src/runtime/Sby.cpp:151-267 (auditPremises, runSby).
+   models src/verification/SbyRunner.cpp:151-267 (auditPremises, runSby).
 
    Abstractions (all stated where used):
    - SBY's status file (work/status, first token) becomes [sby_status];
@@ -81,7 +81,7 @@ Inductive audit :=
 
 Definition basecase_traces (ts : list trace) := filter (fun t => negb (tr_induct t)) ts.
 
-(* models src/runtime/Sby.cpp:151-183 *)
+(* models src/verification/SbyRunner.cpp:151-183 *)
 Definition audit_premises (s : stage) : audit :=
   match st_basecase s with
   | PPass | POtherTok => ANotBasecaseFailure          (* :156 base!="" && !="FAIL" *)
@@ -101,7 +101,7 @@ Inductive step := Stop (t : token) | Continue.
 Definition effective_status (s : stage) : sby_status :=
   if st_timed_out s then STimeout else st_status_file s.      (* :221 *)
 
-(* One rung, models src/runtime/Sby.cpp:205-262.  [live] is
+(* One rung, models src/verification/SbyRunner.cpp:205-262.  [live] is
    !items(wrapper["liveness"]).empty() (:204). *)
 Definition run_stage (eng : engines) (live : bool) (s : stage) : step :=
   if st_expired s then Stop TAdapterTimeout else
