@@ -81,8 +81,7 @@ file(GLOB EBMC_OBJECTS ${EBMC_SRC}/ebmc/*.o ${EBMC_SRC}/ebmc/cegar/*.o)
 list(REMOVE_ITEM EBMC_OBJECTS ${EBMC_SRC}/ebmc/main.o)
 
 # The archives are mutually recursive, so they need a link group.
-target_link_libraries(ebmc_engine INTERFACE
-    -Wl,--start-group
+set(EBMC_ARCHIVES
     ${EBMC_OBJECTS}
     ${EBMC_SRC}/temporal-logic/temporal-logic.a
     ${EBMC_SRC}/trans-netlist/trans-netlist.a
@@ -100,8 +99,18 @@ target_link_libraries(ebmc_engine INTERFACE
     ${CBMC_SRC}/goto-programs/xml_expr.o
     ${CBMC_SRC}/json/json.a
     ${CBMC_SRC}/util/util.a
-    ${CBMC_SRC}/big-int/big-int.a
-    -Wl,--end-group)
+    ${CBMC_SRC}/big-int/big-int.a)
+if(APPLE)
+    foreach(archive IN LISTS EBMC_ARCHIVES)
+        if(archive MATCHES "\\.a$")
+            target_link_libraries(ebmc_engine INTERFACE "-Wl,-force_load,${archive}")
+        else()
+            target_link_libraries(ebmc_engine INTERFACE "${archive}")
+        endif()
+    endforeach()
+else()
+    target_link_libraries(ebmc_engine INTERFACE -Wl,--start-group ${EBMC_ARCHIVES} -Wl,--end-group)
+endif()
 
 # --- one library per role ---------------------------------------------------
 add_library(veval_frontend STATIC
@@ -212,6 +221,9 @@ target_link_libraries(consflow_table PRIVATE veval_runtime)
 target_compile_definitions(consflow_engine PRIVATE VEVAL_RUNTIME_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_executable(consflow_replay ${VEVAL_SRC}/qualify/Replay.cpp)
 target_link_libraries(consflow_replay PRIVATE veval_qualification)
+if(APPLE)
+    target_link_libraries(consflow_replay PRIVATE veval_runtime)
+endif()
 add_executable(consflow_root_readback ${VEVAL_SRC}/qualify/RootReadback.cpp)
 target_link_libraries(consflow_root_readback PRIVATE veval_qualification veval_transport)
 add_dependencies(consflow_qualify consflow_root_readback)
@@ -238,7 +250,7 @@ add_library(veval_cli STATIC
     ${VEVAL_SRC}/cli/TransportOutput.cpp
     ${VEVAL_SRC}/cli/VerificationCommands.cpp)
 target_link_libraries(veval_cli PUBLIC
-    veval_transport veval_automaton veval_prove veval_evaluate veval_qualification)
+    veval_transport veval_automaton veval_prove veval_evaluate veval_qualification veval_runtime)
 add_executable(veval ${VEVAL_SRC}/main.cpp)
 add_dependencies(veval consflow_jobs consflow_engine consflow_sby consflow_constants consflow_process)
 add_dependencies(veval consflow_experiment_store)
@@ -493,7 +505,7 @@ add_test(NAME sequence_boundary COMMAND test_sequence_boundary
     ${HW_CBMC}/regression/verilog/SVA/pending_within1.sv)
 
 add_executable(consflow_sva_crosscheck test/tools/sva_crosscheck.cpp)
-target_link_libraries(consflow_sva_crosscheck PRIVATE veval_json)
+target_link_libraries(consflow_sva_crosscheck PRIVATE veval_runtime)
 add_test(NAME sva_crosscheck COMMAND consflow_sva_crosscheck
     $<TARGET_FILE:veval> ${EBMC_SRC}/ebmc/ebmc
     ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sva_crosscheck
@@ -576,8 +588,15 @@ add_test(NAME typed_constants COMMAND test_typed_constants
 set_tests_properties(typed_constants PROPERTIES TIMEOUT 30)
 add_executable(consflow_live_trace ${VEVAL_SRC}/qualify/LiveTrace.cpp)
 add_dependencies(veval consflow_live_trace)
+if(APPLE)
+    find_program(VEVAL_YOSYS_CONFIG yosys-config)
+    if(VEVAL_YOSYS_CONFIG)
+        execute_process(COMMAND ${VEVAL_YOSYS_CONFIG} --datdir
+            OUTPUT_VARIABLE VEVAL_YOSYS_DATDIR OUTPUT_STRIP_TRAILING_WHITESPACE)
+    endif()
+endif()
 find_path(VEVAL_YOSYS_INCLUDE kernel/yosys.h
-    HINTS "$ENV{HOME}/.local/oss-cad-suite/share/yosys/include")
+    HINTS "${VEVAL_YOSYS_DATDIR}/include" "$ENV{HOME}/.local/oss-cad-suite/share/yosys/include")
 if(VEVAL_YOSYS_INCLUDE)
     add_library(consflow_observation MODULE ${VEVAL_SRC}/yosys/Observation.cpp)
     target_include_directories(consflow_observation PRIVATE ${VEVAL_YOSYS_INCLUDE})
@@ -604,6 +623,25 @@ if(VEVAL_YOSYS_INCLUDE)
     target_compile_definitions(consflow_relations PRIVATE _YOSYS_)
     set_target_properties(consflow_relations PROPERTIES PREFIX "")
     add_dependencies(veval consflow_relations)
+    # The C++20 requirement arrived before the Twine API. Check the selected
+    # headers so older Linux Yosys installations can still build with C++17.
+    set(VEVAL_YOSYS_REQUIRES_CXX20 "")
+    if(EXISTS "${VEVAL_YOSYS_INCLUDE}/kernel/yosys_common.h")
+        file(STRINGS "${VEVAL_YOSYS_INCLUDE}/kernel/yosys_common.h" VEVAL_YOSYS_REQUIRES_CXX20
+            REGEX "C[+][+]20 or later compatible compiler is required")
+    endif()
+    foreach(plugin consflow_observation consflow_live2safety consflow_context consflow_environment consflow_relations)
+        if(VEVAL_YOSYS_REQUIRES_CXX20 OR EXISTS "${VEVAL_YOSYS_INCLUDE}/kernel/twine.h")
+            set_target_properties(${plugin} PROPERTIES CXX_STANDARD 20)
+        endif()
+        if(EXISTS "${VEVAL_YOSYS_INCLUDE}/kernel/twine.h")
+            target_compile_definitions(${plugin} PRIVATE VEVAL_YOSYS_TWINE)
+        endif()
+        if(APPLE)
+            set_target_properties(${plugin} PROPERTIES SUFFIX ".so")
+            target_link_options(${plugin} PRIVATE -undefined dynamic_lookup)
+        endif()
+    endforeach()
 endif()
 find_program(YOSYS_IDENTIFIER_TEST_YOSYS yosys
     HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
@@ -615,10 +653,14 @@ if(YOSYS_IDENTIFIER_TEST_YOSYS)
             ${CMAKE_CURRENT_BINARY_DIR}/test-output/module-context)
     endif()
     if(TARGET consflow_observation)
+        if(APPLE)
+            set(VEVAL_OBSERVATION_TEST_NATIVE --native)
+        endif()
         veval_add_python_test(observation_runtime
             ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/observation_runtime_check.py
             --build ${CMAKE_CURRENT_BINARY_DIR}
-            --out ${CMAKE_CURRENT_BINARY_DIR}/test-output/observation-runtime)
+            --out ${CMAKE_CURRENT_BINARY_DIR}/test-output/observation-runtime
+            ${VEVAL_OBSERVATION_TEST_NATIVE})
         set_tests_properties(observation_runtime PROPERTIES TIMEOUT 600)
     endif()
     veval_add_python_test(native_sva_vectors
@@ -667,4 +709,65 @@ else()
                  native_backend coral_word_scc)
         veval_add_missing_test(${name} "yosys")
     endforeach()
+endif()
+
+# These tests exercise Linux-only syscalls or GNU ld wrappers. The core tests
+# remain available on macOS; skipped coverage must not be mistaken for parity.
+if(APPLE)
+    foreach(target test_process_group test_process_session
+                   test_atomic_output_batch
+                   test_fast_refute_cli)
+        set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    endforeach()
+    set_tests_properties(process_group process_session
+        atomic_output_batch PROPERTIES DISABLED TRUE)
+endif()
+if(APPLE AND Python3_Interpreter_FOUND)
+    add_test(NAME macos_native COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/macos_native_check.py
+        $<TARGET_FILE:veval> ${CMAKE_CURRENT_SOURCE_DIR})
+    set_tests_properties(macos_native PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    add_test(NAME macos_native_process COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_process_check.py
+        --build ${CMAKE_CURRENT_BINARY_DIR}
+        --out ${CMAKE_CURRENT_SOURCE_DIR}/experiment/macos-process-tests)
+    set_tests_properties(macos_native_process PROPERTIES TIMEOUT 60)
+    if(TARGET consflow_relations)
+        add_test(NAME macos_native_batch COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/macos_native_batch_check.py
+            ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
+        set_tests_properties(macos_native_batch PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    endif()
+endif()
+if(APPLE AND Python3_Interpreter_FOUND)
+    add_test(NAME macos_yosys_integration COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/macos_yosys_integration.py
+        $<TARGET_FILE:veval> $<TARGET_FILE:consflow_sva_monitor> ${CMAKE_CURRENT_SOURCE_DIR})
+    set_tests_properties(macos_yosys_integration PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    if(TARGET consflow_relations)
+        add_test(NAME macos_sby_toolchain COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/macos_sby_toolchain.py
+            $<TARGET_FILE:veval> $<TARGET_FILE:consflow_sby>)
+        set_tests_properties(macos_sby_toolchain PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    endif()
+endif()
+add_executable(test_current_executable test/TestExecutable.cpp)
+target_include_directories(test_current_executable PRIVATE ${VEVAL_SRC})
+add_test(NAME current_executable COMMAND test_current_executable $<TARGET_FILE:test_current_executable>)
+if(APPLE)
+    add_executable(test_macos_check_support test/check/TestMacSupport.cpp)
+    target_link_libraries(test_macos_check_support PRIVATE veval_check_driver)
+    add_test(NAME macos_check_support COMMAND test_macos_check_support)
+endif()
+if(APPLE)
+    add_executable(test_macos_process_session test/TestMacProcessSession.cpp)
+    target_include_directories(test_macos_process_session PRIVATE ${VEVAL_SRC})
+    add_test(NAME macos_process_session COMMAND test_macos_process_session)
+    set_tests_properties(macos_process_session PROPERTIES TIMEOUT 15)
+endif()
+if(APPLE)
+    add_executable(test_macos_solver_session test/TestMacSolverSession.cpp)
+    target_link_libraries(test_macos_solver_session PRIVATE fast_refute_core veval_runtime veval_prove)
+    add_test(NAME macos_solver_session COMMAND test_macos_solver_session)
+    set_tests_properties(macos_solver_session PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
 endif()

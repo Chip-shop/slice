@@ -10,13 +10,14 @@
 #include <set>
 
 USING_YOSYS_NAMESPACE
+#include "Compat.h"
 PRIVATE_NAMESPACE_BEGIN
 using Json = json11::Json;
 
 void need(bool ok, const std::string &why) {
     if (!ok) throw std::runtime_error(why);
 }
-std::string name(IdString id) { return RTLIL::unescape_id(id); }
+std::string name(IdString id) { return veval_yosys::unescaped(id); }
 std::string text(const Json &j) {
     return j.is_string() ? j.string_value() : j.dump();
 }
@@ -42,12 +43,12 @@ struct Location {
 void resolve(Design *design, Module *module, const std::string &path,
              std::vector<Edge> chain, std::vector<Location> &found) {
     need(chain.size() < 256, "recursive/deep observation hierarchy");
-    auto id = RTLIL::escape_id(path);
+    auto id = veval_yosys::identifier(path);
     auto memory = module->memories.find(id);
     if (auto wire = module->wire(id)) found.push_back({module, wire, nullptr, chain});
     if (memory != module->memories.end()) found.push_back({module, nullptr, memory->second, chain});
     for (size_t pos = path.find('.'); pos != std::string::npos; pos = path.find('.', pos + 1)) {
-        auto cell = module->cell(RTLIL::escape_id(path.substr(0, pos)));
+        auto cell = module->cell(veval_yosys::identifier(path.substr(0, pos)));
         if (!cell) continue;
         auto child = design->module(cell->type);
         if (!child) continue;
@@ -114,6 +115,7 @@ struct Observation : public Pass {
     Observation() : Pass("consflow_observe", "route selected read-only observations without netlist snapshots") {}
     void help() override { log("    consflow_observe REQUEST.json BINDINGS.json\n"); }
     void execute(std::vector<std::string> args, Design *design) override {
+        veval_yosys::Scope scope(design);
         if (args.size() != 3) log_cmd_error("Expected a small request and binding output path.\n");
         try {
             // Custom passes receive quoted filename tokens verbatim. Decode
@@ -131,7 +133,7 @@ struct Observation : public Pass {
             auto request = Json::parse(source, error);
             need(error.empty(), "invalid observation request: " + error);
             auto rootName = text(request["module"]), instance = text(request["instance"]);
-            auto root = design->module(RTLIL::escape_id(rootName));
+            auto root = design->module(veval_yosys::identifier(rootName));
             need(root != nullptr, "observation root module is absent");
             const auto &observations = request["observations"].array_items();
             std::set<size_t> selected;
@@ -223,12 +225,12 @@ struct Observation : public Pass {
                          driven(edge.parent, edge.cell->getPort(wire->name)), "nested input has disconnected/unknown parent connection: " + relative);
                 }
                 for (const auto &parameter : item["parameters"].object_items()) {
-                    auto it = root->parameter_default_values.find(RTLIL::escape_id(parameter.first));
+                    auto it = root->parameter_default_values.find(veval_yosys::identifier(parameter.first));
                     need(it != root->parameter_default_values.end() && sameParameter(it->second, text(parameter.second)),
                          "boundary parameter differs or is absent: " + parameter.first);
                 }
                 auto outputName = "veval_observe_h" + std::to_string(mapping.size());
-                auto outputId = RTLIL::escape_id(outputName);
+                auto outputId = veval_yosys::identifier(outputName);
                 auto output = [&](Module *module) {
                     need(!module->count_id(outputId), "observation output name collision: " + outputName);
                     auto added = module->addWire(outputId, wire->width);

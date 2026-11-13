@@ -60,7 +60,13 @@ void writerLimit() {
     // writer wrongly emits an oversized frame and the parent catches it.
     for(const auto extra : {0u,1u,8u}) {
         work.detail.assign(cap-frame().size()+extra,'L');
+#ifdef __APPLE__
+        char temporary[] = "/tmp/veval-isolate-receipt-XXXXXX";
+        const int fd = mkstemp(temporary);
+        if (fd >= 0) unlink(temporary);
+#else
         const int fd=memfd_create("isolate-receipt-limit",MFD_CLOEXEC);
+#endif
         need(fd>=0,"create receipt boundary file");
         const auto status=veval::evaluate::detail::writeResult(fd,work);
         struct stat st{};const int inspected=fstat(fd,&st);close(fd);
@@ -173,6 +179,7 @@ int main() {
         bad(frame(0,0,0,0,std::numeric_limits<double>::quiet_NaN()));bad(frame(0,0,0,0,0,2));
         bad(frame(),3); // complete proved bytes cannot override child failure
         bad("partial header");
+#ifndef __APPLE__
         r=isolate([](){
             rlimit cap{};need(getrlimit(RLIMIT_AS,&cap)==0&&cap.rlim_cur==96u*1024u*1024u&&cap.rlim_max==cap.rlim_cur,"RLIMIT_AS not applied");
             void* p=mmap(nullptr,128u*1024u*1024u,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
@@ -188,6 +195,11 @@ int main() {
              r.detail.find("out of memory")!=std::string::npos,"inherited mappings escaped the memory budget");
         r=isolate([](){return proved("must not run");},1,LONG_MAX);
         need(r.verdict==Verdict::Error&&r.detail.find("RLIMIT_AS")!=std::string::npos,"invalid memory cap ignored");
+#else
+        r=isolate([](){return proved("must not run");},1,1);
+        need(r.verdict==Verdict::Error && r.detail.find("memory limits are not supported")!=std::string::npos,
+             "unsupported memory cap was ignored");
+#endif
         r=isolate([](){return proved();},-1);
         need(r.verdict==Verdict::Error&&!r.timedOut&&
              r.detail.find("finite and nonnegative")!=std::string::npos,

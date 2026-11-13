@@ -1,3 +1,4 @@
+#include "util/Executable.h"
 #include "Lowering.h"
 #include "Workflow.h"
 #include "runtime/Support.h"
@@ -121,6 +122,9 @@ fs::path ensureLowering(Process &caller,const Input &input,const J &inventory,co
         "--log",(p.out/"log").string(),"--store",sourceDb.string(),"--engine","sby","--method","smtbmc",
         "--solver","boolector","--no-memory-limit","--ladder","[[\"prove_d5\",\"prove\",5,null],[\"prove_d10\",\"prove\",10,null],[\"prove_d20\",\"prove\",20,null]]",
         "--whole-design",root,"--whole-design-policy","keep","--binary",binary.string()};
+#ifdef __APPLE__
+    command.push_back("--inherit-process-session");
+#endif
     for(const auto &path:strings(shared["design"]))command.insert(command.end(),{"--design",path});
     completed(p.run("jobs",command));
     J timings=list();
@@ -155,7 +159,11 @@ fs::path ensureLowering(Process &caller,const Input &input,const J &inventory,co
     fs::remove_all(p.out);
     writeText(bundle/"README.txt","Immutable lowering: inputs/ + lowering.sqlite + manifest.json.\n"
         "Run consflow_check --bundle DIR --out RUN --select deepest|top|all-depth --property LABEL\n"
+#ifdef __APPLE__
+        "  --method kind|pdr --timeout SECONDS --memory 0 --workers N [--keep-work]\n"
+#else
         "  --method kind|pdr --timeout SECONDS --memory GiB --workers N [--keep-work]\n"
+#endif
         "Jobs, local specifications and generation records are rows in SQLite.\n"
         "Only active checks materialize their inputs and .sby files. Results are local engine verdicts;\n"
         "a local counterexample is not automatically a source counterexample.\n");
@@ -209,11 +217,15 @@ int lowerMain(int argc,char **argv) {
     try {
         if(argc==3 && std::string(argv[2])=="--help") {
             std::cout<<"veval lower DESIGN.sby [TASK] --out BUNDLE [--placement single-path|split]\n"
-                "Generate all properties once; no solver is run. Existing identical bundles are reused.\n";return 0;
+                "Generate all properties once; no solver is run. Existing identical bundles are reused.\n";
+#ifdef __APPLE__
+            std::cout << "macOS supervises one session per stage and applies no aggregate memory cap.\n";
+#endif
+            return 0;
         }
         require(argc>=3,"usage: veval lower DESIGN.sby [TASK] --out BUNDLE");
         veval::fast_refute::task::installCancellationHandlers();
-        const auto binary=fs::canonical("/proc/self/exe");environment(binary);
+        const auto binary=veval::util::currentExecutable();environment(binary);
         fs::path out;std::string task,placement;
         for(int i=3;i<argc;++i){const std::string a=argv[i];
             if(a=="--out"||a=="--placement"){require(i+1<argc,"missing option value");const std::string v=argv[++i];if(a=="--out")out=fs::absolute(v);else placement=v;}

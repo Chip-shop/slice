@@ -31,6 +31,13 @@ int main(int argc, char** argv) {
         if (std::strcmp(argv[1], "__check-command") == 0) return veval::check::superviseCommand(argc, argv);
         auto invocation = parseArgs(argc, argv);
         applyConfig(invocation);
+#ifdef __APPLE__
+        if (((invocation.prove || invocation.validatePremises) && invocation.proveMemoryGb != 0) ||
+            invocation.redeemSharedMemoryGb != 0 ||
+            (!invocation.escalate.empty() && invocation.escalateMemoryGb != 0) ||
+            (invocation.command == "evaluate" && invocation.memoryLimitGb != 0))
+            throw std::runtime_error("memory-limited proofs are not yet supported on macOS; explicitly use --prove-memory 0, --escalate-memory 0 or --memory 0");
+#endif
         validateInvocation(invocation);
         applyRuntimePolicy(invocation);
 

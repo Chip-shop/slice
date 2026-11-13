@@ -1,3 +1,4 @@
+#include "util/Executable.h"
 #include "TaskContext.h"
 #include "Context.h"
 #include "TaskIO.h"
@@ -156,7 +157,7 @@ Outcome runSmtContext(const Task& task, const Config& cfg, const TaskRun& run) {
     std::string verdict, reason, status;
     int exitCode = 0;
     auto scope = contextPath(task.context);
-    const auto self = fs::canonical("/proc/self/exe").string();
+    const auto self = veval::util::currentExecutable().string();
     // SBY executes its executable override as shell text. Quote only
     // this required boundary; every outer subprocess still uses argv.
     const auto realSmtbmc = env("SMTBMC", "yosys-smtbmc");

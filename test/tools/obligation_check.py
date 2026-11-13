@@ -133,6 +133,11 @@ def run(files, top, extra=(), outDir=None, logDir=None, environment=None):
         cmd += ["--out", outDir]
     if logDir:
         cmd += ["--log", logDir]
+    if sys.platform == "darwin":
+        if "--prove" in extra:
+            cmd += ["--prove-memory", "0"]
+        if "--escalate" in extra:
+            cmd += ["--escalate-memory", "0"]
     cmd += list(extra)
     where = dict(os.environ)
     where.update(environment or {})

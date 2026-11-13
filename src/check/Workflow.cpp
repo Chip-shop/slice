@@ -207,7 +207,9 @@ int workflow(Process &p, Journal &journal) {
             // these two records. Seal products now, metadata when Jobs finish.
             auto immutable = filesUnder(p.out / "transport");
             immutable.erase(std::remove_if(immutable.begin(),immutable.end(),[&](const fs::path &file){
-                return file==log/"consflow.sqlite" || file==log/"transport.json";
+                return file == log / "consflow.sqlite" || file == log / "consflow.sqlite-wal" ||
+                    file == log / "consflow.sqlite-shm" || file == log / "consflow.sqlite-journal" ||
+                    file == log / "transport.json";
             }),immutable.end());
             journal.finish("transport", immutable);
         }
@@ -223,6 +225,9 @@ int workflow(Process &p, Journal &journal) {
                 "--method", input.method, "--solver", input.solver.empty() ? "none" : input.solver,
                 "--no-memory-limit", "--ladder", canonical(ladderJson(input)),
                 "--whole-design", whole, "--whole-design-policy", "keep", "--binary", binary.string()};
+#ifdef __APPLE__
+            command.push_back("--inherit-process-session");
+#endif
             for (const auto &path : strings(inventory["design"])) command.insert(command.end(), {"--design", path});
             completed(p.run("jobs", command));
             {
@@ -251,10 +256,18 @@ int workflow(Process &p, Journal &journal) {
         db = std::make_unique<Database>(databasePath); checkSnapshot(*db, log / "consflow.sqlite"); db->checkSchema();
         snapshotReady = true;
         db->exec("UPDATE check_runs SET status='interrupted',reason='recovered by a later invocation' WHERE status='running'");
+#ifdef __APPLE__
+        const auto revision = p.run("tool-revision", {"git", "-C", p.root.string(), "rev-parse", "HEAD"});
+        completed(revision);
+        const auto toolCommit = trim(readText(fs::path(text(revision["directory"])) / "stdout.log"));
+#else
+        const auto toolCommit = trim(veval::fast_refute::task::query(
+            {"git", "-C", p.root.string(), "rev-parse", "HEAD"}, p.out / "integrity/git.log", 0, true));
+#endif
         db->exec("INSERT INTO check_runs(started_utc,command,inputs_sha256,tool_commit,status,effective_config) VALUES(?,?,?,?,?,?)",
             {std::prev(items(journal.value["epochs"]).end())->operator[]("started_utc"), str(canonical(config)),
              str(hashFile(p.out / "task/input-identities.json", p.out / "integrity")),
-             str(trim(veval::fast_refute::task::query({"git", "-C", p.root.string(), "rev-parse", "HEAD"}, p.out / "integrity/git.log", 0, true))), str("running"),
+             str(toolCommit), str("running"),
              str(canonical(effective))});
         runId = db->rows("SELECT last_insert_rowid() AS id").front()["id"];
         index = jsonFile(jobs / "index.json");
@@ -432,8 +445,12 @@ int workflow(Process &p, Journal &journal) {
             db->exec("UPDATE problems SET status='running' WHERE job_id=?", {str(id)});
             journal.flush();
             std::cout << "check " << text(row["source_entry"]) << " at " << text(row["instance"]) << std::endl;
-            auto receipt = p.run("attempt", {nativeHelper(binary, "consflow_engine", "CONSFLOW_ENGINE"),
-                "run", "--job", (jobs / text(row["file"])).string(), "--out", (p.out / "attempts").string()});
+            std::vector<std::string> attempt{nativeHelper(binary, "consflow_engine", "CONSFLOW_ENGINE"),
+                "run", "--job", (jobs / text(row["file"])).string(), "--out", (p.out / "attempts").string()};
+#ifdef __APPLE__
+            attempt.push_back("--inherit-process-session");
+#endif
+            auto receipt = p.run("attempt", attempt);
             db->exec("UPDATE problems SET command_ref=? WHERE job_id=?", {str((fs::path(text(receipt["directory"])) / "command.json").string()), str(id)});
             journal.finish("command-" + fs::path(text(receipt["directory"])).filename().string(),
                            filesUnder(text(receipt["directory"])));

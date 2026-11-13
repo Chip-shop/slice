@@ -6,6 +6,7 @@
 #include "../transport/ModuleSpec.h"
 #include "../transport/PackedBits.h"
 
+#include <cstdint>
 #include <ebmc/transition_system.h>
 #include <verilog/verilog_preprocessor.h>
 #include <util/message.h>

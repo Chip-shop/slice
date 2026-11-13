@@ -32,9 +32,78 @@ below. Each module can then be checked alone, on a much smaller model.
 
 ## Build
 
-**Linux only.** The tool uses Linux system calls to run and supervise the
-checkers, so it does not compile on macOS or Windows; use a Linux machine, a
-virtual machine or a Linux container there.
+Native builds are supported on Linux and macOS. `make build` builds the
+bundled hw-cbmc before configuring and building veval; no separate hw-cbmc
+installation is required. Install the platform prerequisites below first.
+
+On macOS, the native build supports `lower`, `check`, `consflow_check`,
+`consflow_process`, `consflow_batch`, property transport,
+in-process proving, and SBY escalation. Stages launched by `check` and
+`lower` run in private sessions and clean up their session members, including
+children that change process group. A child that deliberately starts a new
+session is outside this cleanup boundary. macOS does not enforce aggregate
+process-tree memory limits. Use `--memory 0` for `consflow_check` and
+`consflow_batch prepare`. On Mac, batch concurrency is set by `--workers`.
+The diagnostic experiment workflow (`prepare`, `run`, `qualify`, `replay`,
+and `tables`) uses `scripts/experiments/evaluate.sh` with `--memory 0`
+on macOS. It also needs Python 3, jq, and the SQLite CLI. Linux retains its
+systemd/cgroup supervision and resource limits. Aggregate memory admission,
+the HWMCC container runner, and the standalone `veval-fast-refute` task
+workflow require Linux.
+For premise validation, redemption, and antecedent coverage, pass
+`--prove-memory 0`.
+
+On macOS, install the build tools and Spot with Homebrew:
+
+```sh
+brew install cmake bison flex openssl@3 spot yosys sby z3
+make build
+build/veval lower test/check/sby.sby --out /tmp/veval-lowered
+build/veval check test/check/sby.sby --lowering /tmp/veval-lowered \
+  --out /tmp/veval-check --strategy top --property p_clear_zeroes
+build/veval sigma --top computed_unit test/tools/computed_unit.sv
+build/veval transport test/tools/computed_unit.sv --top computed_unit \
+  --placement split --out /tmp/veval-products --log /tmp/veval-log
+# The macOS proof path has no memory cap; request that explicitly:
+build/veval transport test/tools/prove_verdicts_unit.sv --top prove_verdicts_unit \
+  --placement split --prove --prove-memory 0 --out /tmp/veval-proofs --log /tmp/veval-proof-log
+# With matching Yosys, SBY, and Z3 on PATH, an external fallback is available:
+build/veval transport test/tools/prove_verdicts_unit.sv --top prove_verdicts_unit \
+  --placement split --prove --prove-memory 0 --escalate sby --escalate-memory 0 \
+  --out /tmp/veval-sby-proofs --log /tmp/veval-sby-log
+```
+
+The `.sby` path and output directories can contain spaces and Unicode. For
+an RTL file whose path contains spaces, put the full path in an environment
+variable and refer to that variable under a whitespace-free staging name.
+SBY expands the variable after splitting the `[files]` entry.
+
+```sh
+export RTL_SOURCE="$PWD/RTL sources/design file.sv"
+```
+
+```ini
+[files]
+design.sv ${RTL_SOURCE}
+```
+
+Use `design.sv` in the `[script]` section. A completed lowering bundle can
+be moved as a directory and opened with `consflow_check --bundle`.
+
+Run `ctest --test-dir build --output-on-failure` after building. CTest
+includes macOS session and Yosys integration checks on macOS, and systemd
+and cgroup checks on Linux. Spot is needed for property-to-automaton
+conversion, including the transport example.
+The macOS SBY fallback uses Z3; Linux retains its Boolector default.
+Field equivalence checks (`--symeval`) require `cvc5` on PATH. Several
+regression suites also use `boolector`, `iverilog` and `vvp` from OSS CAD Suite.
+When using its solvers alongside Homebrew Yosys, keep Homebrew Yosys first
+on PATH so the loaded plugins match the runtime.
+The Yosys plugins are built against the development headers selected by
+`yosys-config`; use the matching Yosys executable at runtime. The macOS tests
+cover Homebrew Yosys 0.71 and OSS CAD Suite Yosys 0.67. The legacy Python
+SBY adapter uses GNU time (`brew install gnu-time`). On macOS, use the
+native SBY adapter for inherited-session cleanup.
 
 Install these first; the repository does not contain them:
 

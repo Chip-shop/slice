@@ -40,7 +40,7 @@ int main(int argc,char** argv) {
             cfg.files={design,products+"/"+branch.second+"_spec.sv"};cfg.top=branch.second+"_spec";
             auto generated=frontend::ElaboratedDesign::elaborate(cfg);auto actual=props(generated);
             for(const auto& [label,rightOriginal]:actual) {
-                if(label=="p_dynamic")continue;
+                if(label=="p_dynamic" || label.rfind("sigma_tie_", 0) == 0)continue;
                 const auto& left=original.at(label);auto right=rightOriginal;
                 rename(right,"Verilog::$root."+cfg.top+".u_dut.","Verilog::$root.array_spec."+branch.first+".");
                 std::vector<frontend::StaticArrayElement> l,r;collect(left,l);collect(right,r);

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -29,7 +30,7 @@ def main():
             [str(VEVAL), "transport", "test/tools/prove_verdicts_unit.sv",
              "--top", "prove_verdicts_unit", "--out", str(scratch / "out"),
              "--log", str(log), "--prove", "--prove-timeout", "10",
-             "--prove-memory", "2"],
+             "--prove-memory", "0" if sys.platform == "darwin" else "2"],
             cwd=ROOT, capture_output=True, text=True,
         )
         check(done.returncode == 0, done.stdout + done.stderr)

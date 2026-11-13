@@ -6,6 +6,8 @@ out=$2
 yosys=$3
 mkdir -p "$out"
 corpus="$repo/test/corpora/array-observation"
+rtlil_options=
+if "$yosys" -Q -T -p 'help write_rtlil' | grep -q -- '-readable'; then rtlil_options=-readable; fi
 "$repo/build/veval" transport "$corpus/array-spec.sv" "$corpus/array-design.sv" --top array_spec --config "$corpus/unit.toml" --out "$out/products" --log "$out/log" > "$out/transport.stdout"
 "$repo/build/test_array_typed_print" "$corpus" "$out/products" > "$out/typed-roundtrip.stdout"
 for module in array_desc array_asc array_desc_offset array_asc_offset; do
@@ -24,7 +26,7 @@ read_verilog -sv $corpus/array-design.sv
 hierarchy -check -top $module
 proc
 write_json $lane/before.json
-write_rtlil $lane/before.il
+write_rtlil $rtlil_options $lane/before.il
 YS
   "$yosys" -Q -T -s "$lane/read.ys" > "$lane/read.stdout"
   "$repo/build/consflow_array_observation" --action plan --input "$lane/request.json" --before "$lane/before.json" --out-dir "$lane/plan"
@@ -32,7 +34,7 @@ YS
 read_rtlil $lane/before.il
 script $lane/plan/memory-map.ys
 write_json $lane/mapped.json
-write_rtlil $lane/mapped.il
+write_rtlil $rtlil_options $lane/mapped.il
 YS
   "$yosys" -Q -T -s "$lane/map.ys" > "$lane/map.stdout"
   "$repo/build/consflow_array_observation" --action bind --input "$lane/request.json" --before "$lane/mapped.json" --rtlil "$lane/mapped.il" --out-dir "$lane/bind"

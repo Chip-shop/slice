@@ -256,6 +256,7 @@ struct Job {
 
 // MemAvailable, in gigabytes; 0 when the platform does not say, which makes
 // the shared-context cap fall back to the deep-context budget.
+#ifndef __APPLE__
 double availableMemoryGb() {
     std::ifstream meminfo("/proc/meminfo");
     std::string key;
@@ -266,6 +267,7 @@ double availableMemoryGb() {
     }
     return 0;
 }
+#endif
 
 // One result line per obligation crosses the group-process pipe as text;
 // tabs and newlines are the separators, so they are the escapes.
@@ -727,10 +729,15 @@ PremiseValidationReport validatePremises(
             : 0;
 
     double sharedCapGb = options.sharedMemoryGb;
+#ifdef __APPLE__
+    if (sharedCapGb != 0 || options.memoryGb != 0)
+        throw std::runtime_error("proof context memory limits are unavailable on macOS");
+#else
     if (sharedCapGb <= 0) {
         sharedCapGb = std::min(190.0, availableMemoryGb() - 30.0);
         if (sharedCapGb < options.memoryGb) sharedCapGb = options.memoryGb;
     }
+#endif
     const long sharedCapKb = util::groupMemoryKb(sharedCapGb);
 
     const bool unboundedEngine = options.prove.engine == "k-induction" ||
@@ -993,11 +1000,13 @@ PremiseValidationReport validatePremises(
         }
 
         progress.flush();
-        auto pid = ::fork();
+        auto pid = util::forkProofContext();
         const int forkError = errno;
 
         if (pid == 0) {
+#ifndef __APPLE__
             if (::setpgid(0, 0) < 0) ::_exit(126);
+#endif
             // The group process. RLIMIT_AS at the shared cap: one context's
             // elaboration must not take the machine down with it. Grand-
             // children lower the limit to the deep budget for themselves.
@@ -1110,7 +1119,7 @@ PremiseValidationReport validatePremises(
         bool killedGroup = false;
         std::string cleanupFailure;
         if (pid > 0) {
-            const auto waited = util::waitForProcessGroup(
+            const auto waited = util::waitForProofContext(
                 pid, std::chrono::steady_clock::now() +
                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                         std::chrono::duration<double>(groupBudget)),
@@ -1118,6 +1127,9 @@ PremiseValidationReport validatePremises(
             status = waited.status;
             killedGroup = waited.timedOut;
             cleanupFailure = waited.error;
+#ifdef __APPLE__
+            if (!cleanupFailure.empty()) throw std::runtime_error(cleanupFailure);
+#endif
         }
 
         GroupReceiptReader receipts({group.members.begin(), group.members.end()});

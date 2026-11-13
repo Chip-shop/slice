@@ -15,13 +15,14 @@
 #include <vector>
 
 USING_YOSYS_NAMESPACE
+#include "Compat.h"
 PRIVATE_NAMESPACE_BEGIN
 using Json = json11::Json;
 
 void need(bool ok, const std::string &why) {
     if (!ok) throw std::runtime_error(why);
 }
-std::string name(IdString id) { return RTLIL::unescape_id(id); }
+std::string name(IdString id) { return veval_yosys::unescaped(id); }
 
 // Both the unified $check cell and the classic formal cells.
 std::string flavor(Cell *cell) {
@@ -113,6 +114,7 @@ struct ModuleContext : public Pass {
         log("from the top are deleted. The report lists every decision.\n\n");
     }
     void execute(std::vector<std::string> args, Design *design) override {
+        veval_yosys::Scope scope(design);
         std::string keep, report;
         size_t argidx;
         for (argidx = 1; argidx < args.size(); argidx++) {
@@ -136,7 +138,7 @@ struct ModuleContext : public Pass {
                 auto component = remaining.substr(0, slash);
                 remaining = slash == std::string::npos ? "" : remaining.substr(slash + 1);
                 need(!component.empty(), "empty component in -keep path: " + keep);
-                Cell *cell = module->cell(RTLIL::escape_id(component));
+                Cell *cell = module->cell(veval_yosys::identifier(component));
                 need(cell != nullptr, "no cell `" + component + "' in module " + name(module->name));
                 Module *child = design->module(cell->type);
                 need(child != nullptr, "cell `" + component + "' is not an instance of a module in this design");

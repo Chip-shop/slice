@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """PLENA FP12: keep a conditional's width inside concatenation after re-reading."""
+import sys
 import argparse,json,os,re,shutil,subprocess,tempfile
 from pathlib import Path
+JOB_MEMORY = ["--no-memory-limit"] if sys.platform == "darwin" else ["--memory", "4"]
+
 ROOT=Path(__file__).resolve().parents[2]
 def main():
  ap=argparse.ArgumentParser();ap.add_argument('--build',required=True);ap.add_argument('--out',required=True);args=ap.parse_args()
@@ -27,7 +30,7 @@ def main():
   (p/'spec.sv').write_text('module sample('+ports+');mid u_dut(.*);\n'+fn+'p: assert property (@(posedge clk) value==reference(signbit,select_zero,exponent,fraction));endmodule\n')
   run([build/'veval','transport',p/'spec.sv',p/'rtl.sv','--top','sample','--out',p/'products','--log',p/'log'],p,'transport')
   product=(p/'products/leaf_spec.sv').read_text()
-  run([build/'consflow_jobs','--out',p/'products','--log',p/'log','--jobs',p/'jobs','--design',p/'rtl.sv','--timeout','30','--memory','4'],p,'jobs')
+  run([build/'consflow_jobs','--out',p/'products','--log',p/'log','--jobs',p/'jobs','--design',p/'rtl.sv','--timeout','30',*JOB_MEMORY],p,'jobs')
   row=next(x for x in json.loads((p/'jobs/index.json').read_text())['jobs'] if x['instance']=='sample.u_dut.u_leaf')
   result=run([build/'consflow_engine','run','--job',p/'jobs'/row['file'],'--out',p/'solve','--keep-work'],p,'solve')
   rp=Path(result.stdout.strip().splitlines()[-1].split(' ',1)[1]);r=json.loads(rp.read_text())

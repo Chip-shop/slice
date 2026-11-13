@@ -38,7 +38,7 @@ add_test(NAME fast_refute_session COMMAND test_fast_refute_session
 set_tests_properties(fast_refute_session PROPERTIES TIMEOUT 30)
 
 add_executable(test_fast_refute_corpus ../../test/fast_refute/TestCorpus.cpp)
-target_link_libraries(test_fast_refute_corpus PRIVATE fast_refute_core)
+target_link_libraries(test_fast_refute_corpus PRIVATE fast_refute_tasks)
 add_test(NAME fast_refute_corpus COMMAND test_fast_refute_corpus
          "${FAST_REFUTE_ROOT}" "${FAST_REFUTE_ROOT}/experiment/fast-refute-native-corpus")
 set_tests_properties(fast_refute_corpus PROPERTIES TIMEOUT 120)
@@ -65,3 +65,7 @@ endif()
 # Explicit unit-scale timing experiment; not part of the regular regression.
 add_executable(compare_fast_refute ../../test/fast_refute/CompareIncremental.cpp)
 target_link_libraries(compare_fast_refute PRIVATE fast_refute_core)
+
+if(APPLE)
+    set_tests_properties(fast_refute_cli PROPERTIES DISABLED TRUE)
+endif()

@@ -1,3 +1,4 @@
+#include "util/Executable.h"
 #include "TaskBackend.h"
 #include "TaskIO.h"
 #include "TaskProcess.h"
@@ -86,7 +87,7 @@ const char* toString(OriginalCheck result) {
 
 OriginalCheck confirmOriginal(const TaskRun& run, const std::string& stage,
     const fs::path& model, const fs::path& result, unsigned depth, bool required) {
-    const auto code = run.stage(stage, {fs::canonical("/proc/self/exe").string(), model.string(),
+    const auto code = run.stage(stage, {veval::util::currentExecutable().string(), model.string(),
         "--seed", ".", "--strategy", "direct", "--depth", std::to_string(depth), "--solver", "z3",
         "--output", result.string()}, true);
     if (required)
@@ -112,7 +113,7 @@ Outcome runNative(const Config& cfg, const TaskRun& run, std::vector<std::string
     // Reuse SBY's staged directory from a safe relative path. Absolute
     // workdirs containing spaces break upstream shell command assembly.
     need(run.stage("model", sbyArgs({"sby"}), true, out) == 0, "SBY model preparation failed; see model.log");
-    args.insert(args.begin(), {fs::canonical("/proc/self/exe").string(), (out / "sby/model/design_smt2_nomem.smt2").string()});
+    args.insert(args.begin(), {veval::util::currentExecutable().string(), (out / "sby/model/design_smt2_nomem.smt2").string()});
     const auto code = run.stage("search", args, true);
     need(code == 0, "Native checker failed; see native-result.json and search.log");
     verdict = trim(jq(".verdict", out / "native-result.json", out / "verdict.log"));

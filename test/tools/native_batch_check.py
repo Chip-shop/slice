@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -48,7 +49,7 @@ def main():
     spec.write_text('// Source: test/tools/discharge_unit.sv; wrapper unchanged but for one marked negative.\n'+wrapper)
     invoke('prepare', '--spec', spec,
            '--top', 'discharge_unit', '--design', design,
-           '--timeout', '20', '--memory', '4')
+           '--timeout', '20', '--memory', '0' if sys.platform == 'darwin' else '4')
     db = sqlite3.connect(run/'verification/results.sqlite')
     def rows(query):
         return db.execute(query).fetchall()

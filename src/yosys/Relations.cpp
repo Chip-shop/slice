@@ -8,6 +8,7 @@
 #include <map>
 
 USING_YOSYS_NAMESPACE
+#include "Compat.h"
 PRIVATE_NAMESPACE_BEGIN
 using Json = json11::Json;
 void need(bool ok, const std::string &why) { if (!ok) throw std::runtime_error(why); }
@@ -21,6 +22,7 @@ void need(bool ok, const std::string &why) { if (!ok) throw std::runtime_error(w
 struct SafeProc : Pass {
     SafeProc() : Pass("consflow_proc", "preserve complete mux functions during process lowering") {}
     void execute(std::vector<std::string> args, Design *design) override {
+        veval_yosys::Scope scope(design);
         extra_args(args,1,design);
         dict<RTLIL::Process*,pool<SigBit>> combinational;
         for(auto module:design->selected_modules()) {
@@ -104,10 +106,11 @@ struct SafeProc : Pass {
 struct Relations : Pass {
     Relations() : Pass("consflow_relations", "encode checked same-frame mux relations") {}
     void execute(std::vector<std::string> args, Design *design) override {
+        veval_yosys::Scope scope(design);
         log_header(design, "ConsFlow same-frame mux relations.\n");
         if (args.size() != 2) log_cmd_error("usage: consflow_relations AUDIT.json\n");
         try {
-            const auto marker = RTLIL::escape_id("veval_relation_component");
+            const auto marker = veval_yosys::identifier("veval_relation_component");
             for (auto module : design->modules()) for (auto cell : module->cells())
                 need(!cell->attributes.count(marker), "pre-existing relation membership attribute");
             Pass::call(design, "scc -select");
@@ -166,18 +169,18 @@ struct Relations : Pass {
                 auto module=edits[i].module;auto cell=edits[i].cell;
                 const auto prefix="veval_relation_"+std::to_string(i);
                 for (const auto &suffix:{"_rhs","_valid","_choice","_equality","_constraint"})
-                    need(module->count_id(RTLIL::escape_id(prefix+suffix)) == 0, "relation helper name collision");
+                    need(module->count_id(veval_yosys::identifier(prefix+suffix)) == 0, "relation helper name collision");
                 const auto original=cell->getPort(ID::Y);const auto width=GetSize(original);
-                auto rhs=module->addWire(RTLIL::escape_id(prefix+"_rhs"),width);
-                auto valid=module->addWire(RTLIL::escape_id(prefix+"_valid"));
+                auto rhs=module->addWire(veval_yosys::identifier(prefix+"_rhs"),width);
+                auto valid=module->addWire(veval_yosys::identifier(prefix+"_valid"));
                 cell->setPort(ID::Y,rhs);
-                auto choice=module->addCell(RTLIL::escape_id(prefix+"_choice"),ID($anyseq));
+                auto choice=module->addCell(veval_yosys::identifier(prefix+"_choice"),ID($anyseq));
                 choice->setParam(ID::WIDTH,width);choice->setPort(ID::Y,original);
-                auto equality=module->addEq(RTLIL::escape_id(prefix+"_equality"),original,rhs,valid);
-                auto constraint=module->addAssume(RTLIL::escape_id(prefix+"_constraint"),valid,State::S1);
-                const auto gadget=RTLIL::escape_id("veval_encoding_gadget"),relation=RTLIL::escape_id("veval_internal_design_relation");
+                auto equality=module->addEq(veval_yosys::identifier(prefix+"_equality"),original,rhs,valid);
+                auto constraint=module->addAssume(veval_yosys::identifier(prefix+"_constraint"),valid,State::S1);
+                const auto gadget=veval_yosys::identifier("veval_encoding_gadget"),relation=veval_yosys::identifier("veval_internal_design_relation");
                 for(auto c:{choice,equality,constraint}) {c->attributes[gadget]=Const(1,32);c->attributes[relation]=Const(1,32);}
-                for(auto w:{rhs,valid}) {w->attributes[gadget]=Const(1,32);w->attributes[relation]=Const(1,32);generated.emplace_back(RTLIL::unescape_id(w->name));}
+                for(auto w:{rhs,valid}) {w->attributes[gadget]=Const(1,32);w->attributes[relation]=Const(1,32);generated.emplace_back(veval_yosys::unescaped(w->name));}
             }
             Pass::call(design,"check"); Pass::call(design,"scc -expect 0");
             Json audit=Json::object{{"status",edits.empty()?"no-cycles":"checked"},

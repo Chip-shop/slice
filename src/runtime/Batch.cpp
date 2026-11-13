@@ -3,7 +3,10 @@
 #include "Contract.h"
 #include "Process.h"
 #include "Pool.h"
+#ifdef __linux__
 #include <sys/prctl.h>
+#endif
+#include <csignal>
 #include "qualify/Database.h"
 #include <algorithm>
 #include <cmath>
@@ -20,6 +23,11 @@
 namespace veval::runtime {
 static void need(bool b,const std::string &s){if(!b)throw std::runtime_error(s);}
 static double number(const J &j){return j.is_number()?std::stod(j.value):0;}
+#ifdef __APPLE__
+static pid_t batchOwner = 0;
+static bool batchOwnerExited() { return ::getppid() != batchOwner; }
+#endif
+
 static J fingerprint(Database &db) {
     std::set<fs::path> paths;
     const auto build=helper("consflow_engine").parent_path();
@@ -131,8 +139,16 @@ static void prepare(Database &db,const Arguments &a,const fs::path &out) {
         }
         for(const auto &[option,field]:std::vector<std::pair<std::string,std::string>>{{"--timeout","timeout_s"},{"--memory","memory_gb"}})if(a.has(option)) {
             size_t used=0;const auto value=a.get(option);const auto n=std::stod(value,&used);
-            need(used==value.size()&&std::isfinite(n)&&n>0,"positive finite resource limit required: "+option+" "+value);
-            put(job.make_object()["engine"],field,real(n));
+#ifdef __APPLE__
+            if (option == "--memory") {
+                need(used == value.size() && n == 0, "process-tree memory limits are unavailable on macOS; use --memory 0");
+                put(job.make_object()["engine"], field, J());
+            } else
+#endif
+            {
+                need(used==value.size()&&std::isfinite(n)&&n>0,"positive finite resource limit required: "+option+" "+value);
+                put(job.make_object()["engine"],field,real(n));
+            }
             // The override replaces a default the generator noted; drop that
             // note, or every Result would still claim the default applied.
             J kept=list();const auto prefix="engine."+field+"=";
@@ -162,6 +178,12 @@ static int run(const Arguments &a) {
     need(saved.empty()||saved==runtime,"runtime files changed; start a separate measurement directory");db.meta("runtime.files",runtime);
     const auto arm=a.get("--arm","local");
     Pool pool(a);
+#ifdef __APPLE__
+    for (const auto &row : db.rows("SELECT job_path FROM runtime_queue WHERE arm=? AND status IN ('pending','running','cancelled')", {str(arm)}))
+        need(parse(read(text(row["job_path"])))["engine"]["memory_gb"].is_null(),
+             "macOS batch Jobs need no memory limit; prepare with --memory 0");
+#endif
+
     db.exec("CREATE TABLE IF NOT EXISTS runtime_epochs(id INTEGER PRIMARY KEY,arm TEXT,started REAL,finished REAL,workers INTEGER,pool_bytes INTEGER,peak_bytes INTEGER,status TEXT)");
     db.exec("INSERT INTO runtime_epochs(arm,started,workers,pool_bytes,status) VALUES(?,?,?,?, 'running')",{str(arm),num(monotonic()),num(pool.workers),pool.limit?num(pool.limit):J()});
     const auto epoch=db.rows("SELECT last_insert_rowid() AS id").front()["id"];
@@ -185,6 +207,7 @@ static int run(const Arguments &a) {
     // setsid outlives an adapter that died, and a cancelled Job is re-queued
     // only once nothing of its old attempt still runs. As subreaper the batch
     // inherits such orphans and kills their whole process group.
+#ifdef __linux__
     ::prctl(PR_SET_CHILD_SUBREAPER,1);
     auto reapOrphans=[&] {
         const auto self=std::to_string(::getpid());
@@ -200,8 +223,11 @@ static int run(const Arguments &a) {
             int status=0;::waitpid(pid,&status,0);
         }
     };
+#endif
     while(next<queue.size()||!active.empty()) {
+#ifdef __linux__
         reapOrphans();
+#endif
         const bool paused=fs::exists(out/"PAUSE");
         if(cancelled())for(auto &[pid,w]:active)if(!w.cancelled){::kill(pid,SIGTERM);w.cancelled=true;}
         bool admit=false;
@@ -211,6 +237,27 @@ static int run(const Arguments &a) {
             const auto row=queue[next++];const auto id=text(row["job_id"]);
             const auto directory=out/"attempts"/arm/id.substr(0,24);fs::create_directories(directory);
             try {
+#ifdef __APPLE__
+                // A resumed batch must wait for a previous watchdog to
+                // finish cleanup before adopting its Result or retrying.
+                const int supervision = ::open((directory/"supervision.lock").c_str(),
+                    O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+                need(supervision >= 0, "cannot open worker supervision lock");
+                struct SupervisionLock {
+                    int fd;
+                    ~SupervisionLock() { ::close(fd); }
+                } supervisionLock{supervision};
+                if (::flock(supervision, LOCK_EX | LOCK_NB) != 0) {
+                    need(errno == EWOULDBLOCK || errno == EAGAIN, "cannot lock worker supervision");
+                    queue.push_back(row);
+                    continue;
+                }
+#endif
+#ifdef __APPLE__
+                const auto priorReceipt = directory / "supervision.json";
+                need(!fs::exists(priorReceipt) || parse(read(priorReceipt))["cleanup_confirmed"].is_true(),
+                     "previous worker cleanup could not be confirmed");
+#endif
                 fs::path savedResult;
                 if(fs::exists(directory/"attempts"))for(const auto &e:fs::directory_iterator(directory/"attempts")) {
                     if(!fs::exists(e.path()/"result.json"))continue;const auto r=parse(read(e.path()/"result.json"));
@@ -227,14 +274,31 @@ static int run(const Arguments &a) {
                 }
                 db.exec("UPDATE runtime_queue SET status='running' WHERE arm=? AND job_id=?",{str(arm),str(id)});
                 std::cout<<arm<<' '<<text(row["entry"])<<" @ "<<text(row["instance"])<<std::endl;
-                const auto owner=::getpid(),pid=::fork();need(pid>=0,"fork failed");
+                const auto owner = ::getpid();
+                const auto pid = ::fork();
+                need(pid >= 0, "fork failed");
                 if(pid==0) {
+#ifdef __APPLE__
+                    ::close(lock); // The watchdog owns only its Job lock.
+                    batchOwner = owner;
+                    const auto receipt = directory / "supervision.json";
+                    try {
+                        save(receipt, object({{"cleanup_confirmed", boolean(false)}}));
+                        const auto result = execute({binary.string(), "run", "--job", text(row["job_path"]),
+                            "--out", directory.string(), "--inherit-process-session"},
+                            directory/"launch.log", out, std::numeric_limits<double>::infinity(),
+                            0, 5, false, {}, batchOwnerExited);
+                        save(receipt, object({{"cleanup_confirmed", boolean(result.cleanupComplete)}}));
+                        ::_exit(result.cleanupComplete ? 0 : 2);
+                    } catch (...) { ::_exit(2); }
+#else
                     // If the coordinator is killed, request normal adapter
                     // cancellation so it can reclaim its owned solver session.
                     ::prctl(PR_SET_PDEATHSIG,SIGTERM);if(::getppid()!=owner)::_exit(125);
                     ::signal(SIGINT,SIG_DFL);::signal(SIGTERM,SIG_DFL);
                     int fd=::open((directory/"launch.log").c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);if(fd<0||::dup2(fd,1)<0||::dup2(fd,2)<0)::_exit(126);::close(fd);
                     ::execl(binary.c_str(),binary.c_str(),"run","--job",text(row["job_path"]).c_str(),"--out",directory.c_str(),nullptr);::_exit(127);
+#endif
                 }
                 active.emplace(pid,Worker{row,directory});
             }catch(const std::exception &e){failure(row,e.what());}
@@ -243,7 +307,12 @@ static int run(const Arguments &a) {
             int status=0;const auto w=::waitpid(i->first,&status,WNOHANG);
             if(w==0||(w<0&&errno==EINTR)){++i;continue;}
             try {
-                need(w==i->first,"wait failed");auto tokens=words(read(i->second.directory/"launch.log"));
+                need(w==i->first,"wait failed");
+#ifdef __APPLE__
+                need(WIFEXITED(status) && WEXITSTATUS(status) == 0, "adapter cleanup could not be confirmed");
+#endif
+                const auto log = i->second.directory/"launch.log";
+                const auto tokens = fs::exists(log) ? words(read(log)) : std::vector<std::string>{};
                 if(i->second.cancelled &&
                    (tokens.empty() || !fs::is_regular_file(tokens.back()))) {
                     // Cancellation can precede exec or interrupt the shared
@@ -269,6 +338,12 @@ static int run(const Arguments &a) {
 int main(int argc,char **argv) {
     using namespace veval::runtime;
     try {installCancellationHandlers();Arguments a(argc,argv,{"--help"},{"--out","--jobs","--database","--select","--arm","--isolation-jobs","--timeout","--memory","--workers","--pool-memory-gb","--admission-gb","--reserve-gb"});
-        if(a.has("--help")){std::cout<<"consflow_batch prepare --out DIR --jobs DIR --database LOWERING.sqlite [--select deepest|root|all-depth|all] [--arm NAME] [--isolation-jobs DIR] [--timeout S --memory GiB]\n  deepest: one deepest below-top landing per source (ties: first instance path); all-depth: every below-top landing; root: the design-under-study root; all: every landing\nconsflow_batch run|report --out DIR [--arm NAME] [--workers N --pool-memory-gb N --admission-gb N --reserve-gb N]\nTouch DIR/PAUSE to stop admission after the current attempt. Remove it to resume.\n";return 0;}return run(a);
+        if(a.has("--help")){std::cout<<"consflow_batch prepare --out DIR --jobs DIR --database LOWERING.sqlite [--select deepest|root|all-depth|all] [--arm NAME] [--isolation-jobs DIR] [--timeout S --memory GiB]\n  deepest: one deepest below-top landing per source (ties: first instance path); all-depth: every below-top landing; root: the design-under-study root; all: every landing\nconsflow_batch run|report --out DIR [--arm NAME] [--workers N --pool-memory-gb N --admission-gb N --reserve-gb N]\nTouch DIR/PAUSE to stop admission after the current attempt. Remove it to resume.\n";
+#ifdef __APPLE__
+            std::cout << "macOS supervises one session per Job. Prepare with --memory 0 and use --workers to limit concurrency.\n";
+#endif
+            return 0;
+        }
+        return run(a);
     }catch(const std::exception &e){std::cerr<<"consflow_batch: "<<e.what()<<'\n';return 2;}
 }

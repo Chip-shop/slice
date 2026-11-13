@@ -1,3 +1,4 @@
+#include <fcntl.h>
 // Focused lifecycle regression for the production runAdapter translation unit.
 // The test links veval_prove and supplies only narrow AdapterOps hooks for
 // deterministic syscall failures and a short cleanup window; no solver runs.
@@ -217,6 +218,10 @@ bool check(bool ok, const char* label) {
 }
 
 bool processStillExecuting(pid_t pid) {
+#ifdef __APPLE__
+    // getsid returns ESRCH for exited/zombie processes on Darwin.
+    return pid > 0 && ::getsid(pid) >= 0;
+#else
     std::ifstream stat("/proc/" + std::to_string(pid) + "/stat");
     if (!stat) return false;
     std::string content;
@@ -226,6 +231,7 @@ bool processStillExecuting(pid_t pid) {
     const auto close = content.rfind(')');
     return close != std::string::npos && close + 2 < content.size() &&
            content[close + 2] != 'Z';
+#endif
 }
 
 }  // namespace

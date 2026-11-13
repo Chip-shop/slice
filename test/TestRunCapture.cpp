@@ -1,6 +1,7 @@
 #include <util/run.h>
 
-#include <dirent.h>
+#include <cerrno>
+#include <fcntl.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -13,12 +14,13 @@
 
 static unsigned descriptors()
 {
-    auto *directory = opendir("/proc/self/fd");
-    if (!directory) throw std::runtime_error("cannot inspect descriptors");
     unsigned count = 0;
-    while (auto *entry = readdir(directory))
-        if (entry->d_name[0] != '.') ++count;
-    closedir(directory);
+    // The test sets RLIMIT_NOFILE to 64, so probing these descriptors is
+    // sufficient and does not depend on procfs.
+    for (int fd = 0; fd < 64; ++fd) {
+        if (fcntl(fd, F_GETFD) != -1) ++count;
+        else if (errno != EBADF) throw std::runtime_error("cannot inspect descriptors");
+    }
     return count;
 }
 
@@ -58,7 +60,7 @@ int main(int argc, char **argv)
             std::ostringstream output;
             // Failure after the pipe and stdin redirection were opened.
             if (run(argv[0], {argv[0], "--child"}, "/dev/null", output,
-                    "/proc/self/consflow-missing-directory/stderr") == 0)
+                    "/dev/null/consflow-missing-directory/stderr") == 0)
                 throw std::runtime_error("failed redirection accepted");
             if (descriptors() != before)
                 throw std::runtime_error("failed redirection leaked descriptors");

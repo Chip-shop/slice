@@ -15,7 +15,7 @@ void stop(int value) { stopSignal = value; }
 }
 int cancellationSignal() { return stopSignal; }
 void installCancellationHandlers() {
-    struct sigaction action{}; action.sa_handler = stop; ::sigemptyset(&action.sa_mask);
+    struct sigaction action{}; action.sa_handler = stop; sigemptyset(&action.sa_mask);
     for (int signal : {SIGINT, SIGTERM, SIGHUP})
         need(::sigaction(signal, &action, nullptr) == 0, "Cannot install task cancellation handler");
 }
@@ -35,10 +35,17 @@ int command(const std::vector<std::string>& arguments, const fs::path& log,
     if (!util::moveAboveStandardDescriptors(fd, descriptorError, "task log")) {
         ::close(fd); throw std::runtime_error(descriptorError);
     }
+#ifdef __APPLE__
+    const auto child = util::forkProofContext();
+#else
     const auto child = ::fork();
+#endif
     if (child == 0) {
         if (!directory.empty() && ::chdir(directory.c_str())) ::_exit(127);
-        if (::setpgid(0, 0) || ::dup2(fd, STDOUT_FILENO) < 0 || ::dup2(fd, STDERR_FILENO) < 0) ::_exit(127);
+#ifndef __APPLE__
+        if (::setpgid(0, 0)) ::_exit(127);
+#endif
+        if (::dup2(fd, STDOUT_FILENO) < 0 || ::dup2(fd, STDERR_FILENO) < 0) ::_exit(127);
         if (fd > STDERR_FILENO) ::close(fd);
         ::execvp(argv[0], argv.data()); ::_exit(127);
     }
@@ -63,7 +70,7 @@ int command(const std::vector<std::string>& arguments, const fs::path& log,
     // their finite defaults; check delegates budgeting to its whole task.
     const auto deadline = seconds == 0 ? Clock::time_point::max() :
         Clock::now() + std::chrono::milliseconds(static_cast<long long>(seconds * 1000));
-    const auto status = util::waitForProcessGroup(child, deadline,
+    const auto status = util::waitForProofContext(child, deadline,
         std::chrono::milliseconds(25), forward);
     forward();
     need(status.error.empty(), status.error);

@@ -274,6 +274,9 @@ veval::prove::SbyOptions sbyOptions(const Invocation& invocation) {
     options.systemVerilog = invocation.options.systemVerilog;
     options.wallLimitSeconds = invocation.escalateTimeoutSeconds;
     options.memoryGb = invocation.escalateMemoryGb;
+#ifdef __APPLE__
+    options.solver = "z3";
+#endif
     options.ossCadBin = invocation.escalateOssCad;
     options.stages = parseLadder(invocation.escalateLadder);
     return options;

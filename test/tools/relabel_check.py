@@ -104,9 +104,10 @@ def check(ok, what):
 
 def run(spec, top, work):
     out, log = os.path.join(work, "out"), os.path.join(work, "log")
+    memory = ["--prove-memory", "0"] if sys.platform == "darwin" else []
     done = subprocess.run(
         [VEVAL, "transport", "--placement", "split", spec, "--top", top, "--prove", "--out", out,
-         "--log", log],
+         "--log", log, *memory],
         capture_output=True, text=True, timeout=1800, cwd=ROOT)
     if done.returncode != 0:
         raise SystemExit("veval exited %d on %s:\n%s"

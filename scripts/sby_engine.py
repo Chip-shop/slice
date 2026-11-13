@@ -123,6 +123,15 @@ class Unsupported(Exception):
 # ---------------------------------------------------------------------------
 
 
+def gnu_time_executable() -> str:
+    if sys.platform != "darwin":
+        return "/usr/bin/time"
+    executable = shutil.which("gtime")
+    if not executable:
+        raise Unsupported("GNU time is required on macOS (brew install gnu-time)")
+    return executable
+
+
 def now_iso() -> str:
     return dt.datetime.now(dt.timezone.utc).astimezone().isoformat(timespec="seconds")
 
@@ -922,7 +931,7 @@ def route_observations(product, request, cell_dir, module, observations, labels=
     if cap is not None and cap <= 0:
         raise Interrupted("observation compilation")
     time_path = cell_dir / "observation.time"
-    preprocess = dict(command=["/usr/bin/time", "-v", "-o", str(time_path), executable, "-Q", "-T", "-s", str(script)],
+    preprocess = dict(command=[gnu_time_executable(), "-v", "-o", str(time_path), executable, "-Q", "-T", "-s", str(script)],
         remaining_at_start_s=remaining, wall_limit_s=cap,
         address_space_bytes=request.get("address_space_bytes", 0), time_file=str(time_path))
     atomic_json(cell_dir / "observation-preprocess.json", preprocess)
@@ -1040,7 +1049,7 @@ def write_sby(cell_dir: Path, module: str, read_design: str, stage,
     # existing same-frame relation checker, under this task's original budget.
     # The helper dispatches an empty script for an acyclic graph; full snapshots
     # and strict readback are needed only when there are actual cycle cells.
-    if not re.fullmatch(r"/[A-Za-z0-9_./+\-]+", sys.executable):
+    if not re.fullmatch(r"/[A-Za-z0-9_./+@\-]+", sys.executable):
         raise Unsupported("unsupported interpreter path for Yosys relation handoff")
     relation_script = (
         "select -assert-none a:veval_relation_component\n"
@@ -1401,7 +1410,7 @@ def run_stage(cell_dir: Path, module: str, read_design: str, stage, request: dic
     env = os.environ.copy()
     oss_bin = request.get("oss_cad_bin") or str(DEFAULT_OSS_CAD_BIN)
     env["PATH"] = "%s:%s" % (oss_bin, env["PATH"])
-    cmd = ["/usr/bin/time", "-v", "-o", str(time_path), "sby", "-f", "-d", str(work), str(config)]
+    cmd = [gnu_time_executable(), "-v", "-o", str(time_path), "sby", "-f", "-d", str(work), str(config)]
     started = now_iso()
     t0 = time.monotonic()
     external_timeout = False
@@ -1815,7 +1824,7 @@ def source_constants(product, request, cell_dir, label):
     atomic_json(input_path, {'names': names, 'job': request.get('job')})
     helper = Path(__file__).with_name('source_constants.py')
     time_path = cell_dir / 'source-constants.time'
-    command = ['/usr/bin/time', '-v', '-o', str(time_path), sys.executable, str(helper),
+    command = [gnu_time_executable(), '-v', '-o', str(time_path), sys.executable, str(helper),
                '--request', str(input_path), '--out', str(output_path)]
     started = time.monotonic()
     supervised = bool(request.get('supervised'))
@@ -1892,6 +1901,9 @@ def cell(args) -> int:
                 "manual run use: setsid python3 scripts/sby_engine.py cell "
                 "--request %s\n" % args.request)
             return 2
+    if sys.platform == "darwin" and process_session_owned(request):
+        sys.stderr.write("Inherited-session cleanup on macOS requires the native consflow_sby adapter.\n")
+        return 2
     # ABSOLUTE BEFORE ANYTHING ELSE IS DERIVED FROM IT.
     #
     # run_stage launches sby with `cwd=cell_dir', and every path it hands the

@@ -95,6 +95,12 @@ OSS_CAD_BIN = os.environ.get(
     "OSS_CAD_BIN", os.path.join(os.path.expanduser("~"), ".local/oss-cad-suite/bin")
 )
 
+MACOS = sys.platform == "darwin"
+SBY_SOLVER = "z3" if MACOS else "boolector"
+SBY_ENGINE = "sby-smtbmc-" + SBY_SOLVER
+PROOF_BUDGET = ["--prove-memory", "0"] if MACOS else []
+ESCALATION_BUDGET = ["--escalate-memory", "0"] if MACOS else []
+
 CORPUS = os.path.join(ROOT, "test/tools/sby_unit.sv")
 DESIGN = os.path.join(ROOT, "test/tools/sby_unit_design.v")
 TOP = "sby_unit"
@@ -130,6 +136,10 @@ def run(extra=(), outDir=None, logDir=None, expect=0):
         cmd += ["--out", outDir]
     if logDir:
         cmd += ["--log", logDir]
+    if "--prove" in extra:
+        cmd += PROOF_BUDGET
+    if "--escalate" in extra:
+        cmd += ESCALATION_BUDGET
     cmd += list(extra)
     done = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, cwd=ROOT)
     if expect is not None and done.returncode != expect:
@@ -300,7 +310,7 @@ def escalation(out, log):
     row = rows[(PE, "sby_unit.p_clear_zeroes")]
     check(row["status"] == "proved",
           "p_clear_zeroes @ u_pe: escalated PROVED")
-    check(row.get("engine") == "sby-smtbmc-boolector",
+    check(row.get("engine") == SBY_ENGINE,
           "and the record names the engine that answered")
     check(row.get("escalated_from") == "unknown",
           "and says what that answer replaced")
@@ -311,7 +321,7 @@ def escalation(out, log):
           "cheapest first -- %s" % row["detail"][:80])
     check("timeout" in row["detail"] and "escalated from unknown" in row["detail"],
           "and carries the unknown it replaced, valve and all")
-    check(proofs.get("p_clear_zeroes", "").startswith("proved (sby-smtbmc-boolector"),
+    check(proofs.get("p_clear_zeroes", "").startswith("proved (" + SBY_ENGINE),
           "the PRODUCT's proof: line names the engine too -- a reader of the "
           "file is never left to guess")
 
@@ -319,7 +329,7 @@ def escalation(out, log):
     row = rows[(PE, "sby_unit.p_stream_sets")]
     check(row["status"] == "refuted",
           "p_stream_sets @ u_pe: escalated REFUTED")
-    check(row.get("engine") == "sby-smtbmc-boolector" and
+    check(row.get("engine") == SBY_ENGINE and
           row.get("escalated_from") == "unknown",
           "and is engine-tagged the same way a proof is")
     check("premise audit: all-premises-hold" in row["detail"],
@@ -327,7 +337,7 @@ def escalation(out, log):
           "word was written")
     check(row["trace"].endswith(".vcd") and os.path.exists(row["trace"]),
           "and points at a counterexample that is actually on disk")
-    check(proofs.get("p_stream_sets", "").startswith("refuted -- sby-smtbmc-boolector"),
+    check(proofs.get("p_stream_sets", "").startswith("refuted -- " + SBY_ENGINE),
           "and the product's proof: line says so")
 
     # The wrapper the cell was built from: the premise set, in the file.
@@ -365,7 +375,7 @@ def escalation(out, log):
     # -- Native sequence delay, proved by induction --------------------------
     row = rows[(PE, "sby_unit.p_hold_two")]
     check(row["status"] == "proved" and
-          row.get("engine") == "sby-smtbmc-boolector" and
+          row.get("engine") == SBY_ENGINE and
           row.get("escalated_from") == "unknown",
           "p_hold_two @ u_pe: native ##1/sequence monitoring is escalated and proved")
     check("temporal induction" in row["detail"] and "k=3" in row["detail"],
@@ -375,7 +385,7 @@ def escalation(out, log):
     # -- Response liveness, both independent audits ---------------------------
     row = rows[(PE, "sby_unit.p_stream_eventually")]
     check(row["status"] == "refuted" and
-          row.get("engine") == "sby-smtbmc-boolector" and
+          row.get("engine") == SBY_ENGINE and
           row.get("escalated_from") == "unsupported",
           "p_stream_eventually @ u_pe: explicit escalation offers this exact "
           "upstream liveness refusal and the native response reduction refutes it")
@@ -403,7 +413,7 @@ def escalation(out, log):
     # including the response-liveness lasso. The downstream consumer therefore
     # sees exactly the same result words as it does for in-process decisions.
     row = rows[(DUT, "sby_unit.p_clear_zeroes")]
-    check(row["status"] == "proved" and row.get("engine") == "sby-smtbmc-boolector",
+    check(row["status"] == "proved" and row.get("engine") == SBY_ENGINE,
           "p_clear_zeroes @ u_dut -- the WHOLE DESIGN -- is escalated and "
           "PROVED by stock sby, while our own engine proved the same property "
           "one level down: that pair is the comparison")
@@ -429,13 +439,13 @@ def escalation(out, log):
 
     row = rows[(DUT, "sby_unit.p_hold_two")]
     check(row["status"] == "proved" and
-          row.get("engine") == "sby-smtbmc-boolector" and
+          row.get("engine") == SBY_ENGINE and
           "k=3" in row["detail"],
           "p_hold_two @ u_dut is likewise proved by native sequence monitoring")
 
     row = rows[(DUT, "sby_unit.p_stream_eventually")]
     check(row["status"] == "refuted" and
-          row.get("engine") == "sby-smtbmc-boolector" and
+          row.get("engine") == SBY_ENGINE and
           row.get("escalated_from") == "unknown" and
           "native lasso audit: checked" in row["detail"] and
           "premise audit: all-premises-hold" in row["detail"],
@@ -468,7 +478,7 @@ def escalation(out, log):
     split = re.search(r"^engine split: (.*)$", done.stderr, re.M)
     check(bool(split), "the run prints a per-engine split")
     check(bool(split) and "decided in-process" in split.group(1) and
-          "sby-smtbmc-boolector" in split.group(1),
+          SBY_ENGINE in split.group(1),
           "with both engines named and counted apart -- never one merged "
           "number: %s" % (split.group(1)[:90] if split else ""))
     summary = re.search(r"^sby escalation: (.*)$", done.stderr, re.M)
@@ -514,7 +524,7 @@ def escalation(out, log):
         run(outDir=again, logDir=log)
         replayed = verdicts(log)
         row = replayed[(PE, "sby_unit.p_clear_zeroes")]
-        check(row["status"] == "proved" and row.get("engine") == "sby-smtbmc-boolector",
+        check(row["status"] == "proved" and row.get("engine") == SBY_ENGINE,
               "a regeneration with no --prove and no --escalate replays the "
               "escalated verdict, engine and all")
         rebuilt = open(os.path.join(again, "sby_acc_pe_spec.sv")).read()
@@ -716,7 +726,8 @@ def relative_adapter():
             "defines": [],
             "systemverilog": True,
             "wall_limit_s": 600,
-            "address_space_bytes": 32 * 1024 ** 3,
+            "address_space_bytes": 0 if MACOS else 32 * 1024 ** 3,
+            "engines": "smtbmc " + SBY_SOLVER,
             "oss_cad_bin": OSS_CAD_BIN,
             "stages": [["prove_d5", "prove", 5]],
         }
@@ -774,7 +785,7 @@ def paths():
         cmd = [VEVAL, "transport", "--placement", "split", PATHS_CORPUS, PATHS_DESIGN,
                "--top", "sby_paths_unit", "--out", "relout", "--log", "rellog",
                "--prove", "--prove-timeout", "0.000000001", "--scout-bound", "0",
-               "--escalate", "sby"]
+               "--escalate", "sby", *PROOF_BUDGET, *ESCALATION_BUDGET]
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=3600,
                               cwd=where)
         check(done.returncode == 0,
@@ -822,10 +833,10 @@ def paths():
 
         # -- the answers, which are what tells the two instances apart -------
         a = rows[(PE_A, "sby_paths_unit.p_clear_zeroes_a")]
-        check(a["status"] == "proved" and a.get("engine") == "sby-smtbmc-boolector",
+        check(a["status"] == "proved" and a.get("engine") == SBY_ENGINE,
               "p_clear_zeroes_a @ u_pe_a: escalated PROVED")
         b = rows[(PE_B, "sby_paths_unit.p_stream_sets_b")]
-        check(b["status"] == "refuted" and b.get("engine") == "sby-smtbmc-boolector",
+        check(b["status"] == "refuted" and b.get("engine") == SBY_ENGINE,
               "p_stream_sets_b @ u_pe_b: escalated REFUTED -- the OPPOSITE "
               "answer, from the other instance of the same module")
         check("premise audit: all-premises-hold" in b["detail"],

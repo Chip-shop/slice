@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
         check(run.budget() == 30, "later phases cannot extend the task deadline");
         TaskRun expired(out, Clock::now() - std::chrono::seconds(2), 1);
         refused([&] { expired.limitBudget(60); }, "exhausted during setup");
-        check(run.stage("process", {"/bin/true"}) == 0 && fs::exists(out / "progress.json"),
+        check(run.stage("process", {"true"}) == 0 && fs::exists(out / "progress.json"),
               "stage execution publishes progress through the production process boundary");
         std::cout << checks << " task contract checks passed; evidence " << out << '\n';
         return 0;

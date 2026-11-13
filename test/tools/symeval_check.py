@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import tempfile
 
@@ -19,6 +20,8 @@ FROZEN = ("coral-npu", "PLENA_full", "tiny-tpu")
 
 
 def run(args, cwd=ROOT, env=None):
+    if sys.platform == "darwin" and "--prove" in args:
+        args = [*args, "--prove-memory", "0"]
     return subprocess.run(
         [str(arg) for arg in args],
         cwd=cwd,
@@ -196,7 +199,16 @@ def main():
 
         no_cvc_log = work / "no-cvc-log"
         no_cvc_env = dict(os.environ)
-        no_cvc_env["PATH"] = "/home/magna/.local/bin:/usr/bin:/bin"
+        no_cvc_bin = work / "no-cvc-bin"
+        no_cvc_bin.mkdir()
+        spot = shutil.which("ltl2tgba")
+        check(spot is not None, "ltl2tgba must be available for the cvc5 absence case")
+        (no_cvc_bin / "ltl2tgba").symlink_to(Path(spot).resolve())
+        # Keep the regular utility paths on systems that do not install cvc5
+        # there. Spot remains reachable even when installed by Homebrew.
+        utility_paths = [path for path in ("/usr/bin", "/bin")
+                         if shutil.which("cvc5", path=path) is None]
+        no_cvc_env["PATH"] = os.pathsep.join([str(no_cvc_bin), *utility_paths])
         run([VEVAL, "transport", "--placement", "split", UNIT, "--top", "symeval_unit", "--json",
              "--log", no_cvc_log, "--symeval", "--symeval-cone-cap", "1"],
             env=no_cvc_env)

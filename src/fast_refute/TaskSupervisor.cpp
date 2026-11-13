@@ -1,3 +1,4 @@
+#include "util/Executable.h"
 #include "TaskRun.h"
 #include "TaskIO.h"
 #include "TaskProcess.h"
@@ -52,7 +53,7 @@ int supervise(const Task& task, const fs::path& out) {
                 key != "PATH" && key != "VEVAL_TASK_UNIT" && key != "PYTHONDONTWRITEBYTECODE")
                 args.push_back("--setenv=" + key);
         }
-        args.insert(args.end(), {fs::canonical("/proc/self/exe").string(), "__task-worker", out.string()});
+        args.insert(args.end(), {veval::util::currentExecutable().string(), "__task-worker", out.string()});
         // Remember the unit even on launcher timeout, so exception cleanup can
         // stop a job that systemd accepted before its client failed.
         launched = true;

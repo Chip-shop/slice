@@ -37,7 +37,7 @@ for name, src,rtl,top,cfg,labels in cases:
     cmd(name+'-transport',[native/'veval','transport',corpus/src,corpus/rtl,'--top',top,'--out',lane/'products','--log',lane/'log']+(['--config',corpus/cfg] if cfg else []))
     generator=[native/'consflow_jobs'] if args.native else [sys.executable,'-B',root/'scripts/consflow_jobs.py']
     adapter=[native/'consflow_engine'] if args.native else [sys.executable,'-B',root/'scripts/engine_adapter.py']
-    cmd(name+'-jobs',generator+['--out',lane/'products','--log',lane/'log','--design',corpus/rtl,'--jobs',lane/'jobs','--engine','sby','--method','smtbmc','--solver','boolector','--timeout','60','--memory','2','--ladder','[["prove_d5","prove",5,null]]'])
+    cmd(name+'-jobs',generator+['--out',lane/'products','--log',lane/'log','--design',corpus/rtl,'--jobs',lane/'jobs','--engine','sby','--method','smtbmc','--solver','boolector','--timeout','60',*(['--no-memory-limit'] if sys.platform == 'darwin' else ['--memory','2']),'--ladder','[["prove_d5","prove",5,null]]'])
     index=json.loads((lane/'jobs/index.json').read_text())
     for label,expected in labels:
         rows=[r for r in index['jobs'] if r['label']==label and r['instance']!=top]
@@ -73,9 +73,9 @@ for name, src,rtl,top,cfg,labels in cases:
         write_design = 'write_rtlil ' if binding['design'].endswith('.il') else 'write_verilog -noattr '
         assert binding['schema']=='consflow-observation-binding/1'
         if args.native:
-            assert result['limits']['memory_bytes']['requested']==2*1024**3
+            assert result['limits']['memory_bytes']['requested']==(None if sys.platform == 'darwin' else 2*1024**3)
         else:
-            assert binding['preprocess']['address_space_bytes']==2*1024**3
+            assert binding['preprocess']['address_space_bytes']==(0 if sys.platform == 'darwin' else 2*1024**3)
         assert 'json_bit_bijections_by_module' not in binding
         if name != 'array':
             # Explicit developer-only independent construction and full readback.
@@ -89,7 +89,7 @@ for name, src,rtl,top,cfg,labels in cases:
                 write_design+'"'+binding['design']+'"',
                 'write_json '+str(checkdir/'after.json'))
             script.write_text(development_script)
-            cmd(name+'-'+label+'-development',[Path.home()/'.local/oss-cad-suite/bin/yosys','-Q','-T','-s',script])
+            cmd(name+'-'+label+'-development',['yosys','-Q','-T','-s',script])
             sys.path.insert(0,str(root/'scripts'))
             from observation_binding import instrument, verify_readback
             before=json.loads((checkdir/'before.json').read_text())

@@ -28,7 +28,7 @@ inline bool ensureWaitableChildren(std::string& error) {
     if (current.sa_handler == SIG_IGN || (current.sa_flags & SA_NOCLDWAIT)) {
         struct sigaction normal {};
         normal.sa_handler = SIG_DFL;
-        ::sigemptyset(&normal.sa_mask);
+        sigemptyset(&normal.sa_mask);
         if (::sigaction(SIGCHLD, &normal, nullptr) != 0) {
             error = std::string("sigaction(SIGCHLD, SIG_DFL): ") +
                     std::strerror(errno);

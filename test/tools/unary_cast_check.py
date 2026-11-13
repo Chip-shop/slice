@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Regression for PLENA FP12 exponent arithmetic: -(32'(signed_value))."""
+import sys
 import argparse
 import json
 import os
@@ -8,6 +9,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+
+JOB_MEMORY = ["--no-memory-limit"] if sys.platform == "darwin" else ["--memory", "4"]
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -62,7 +65,7 @@ def main():
         assert re.search(r"-\(32'\(", product), product
         count += 1
         run([build/'consflow_jobs','--out',folder/'products','--log',folder/'log',
-             '--jobs',folder/'jobs','--design',folder/'rtl.sv','--timeout','30','--memory','4'],folder,'jobs')
+             '--jobs',folder/'jobs','--design',folder/'rtl.sv','--timeout','30',*JOB_MEMORY],folder,'jobs')
         rows=json.loads((folder/'jobs/index.json').read_text())['jobs']
         row=next(r for r in rows if r['instance']=='sample.u_dut.u_leaf')
         p=run([build/'consflow_engine','run','--job',folder/'jobs'/row['file'],

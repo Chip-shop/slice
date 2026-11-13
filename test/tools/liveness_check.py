@@ -82,6 +82,8 @@ def check(ok, what):
 
 
 def run(args, timeout=1800):
+    if sys.platform == "darwin" and "--prove" in args:
+        args = [*args, "--prove-memory", "0"]
     done = subprocess.run([VEVAL] + args, capture_output=True, text=True,
                           timeout=timeout)
     if done.returncode != 0:

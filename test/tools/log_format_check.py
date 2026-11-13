@@ -29,7 +29,7 @@ def normalize(value, prefix):
 
 
 def database(prefix):
-    with sqlite3.connect((prefix/'log/consflow.sqlite').as_uri() + '?mode=ro', uri=True) as db:
+    with sqlite3.connect((prefix/'log/consflow.sqlite').as_uri() + '?mode=ro&immutable=1', uri=True) as db:
         tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
         result = {}
         for table in tables:

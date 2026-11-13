@@ -229,13 +229,19 @@ def sources(design):
             for name in PRELUDE.get(design, []) + [design]]
 
 
+def proof_memory_flags(args):
+    if sys.platform == "darwin" and "--prove" in args and "--prove-memory" not in args:
+        return ["--prove-memory", "0"]
+    return []
+
+
 def run(design, top, outDir=None, logDir=None, extra=()):
     argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split"] + sources(design) + ["--top", top]
     if outDir:
         argv += ["--out", outDir]
     if logDir:
         argv += ["--log", logDir]
-    argv += list(extra)
+    argv += [*proof_memory_flags(extra), *extra]
     done = subprocess.run(argv, capture_output=True, text=True, timeout=1800)
     if done.returncode != 0:
         print(done.stderr[-2000:], file=sys.stderr)
@@ -1128,79 +1134,86 @@ def proving():
                   "and `--scout-bound 0' means exactly that: no second "
                   "attempt is mentioned on any line")
 
-            # The address-space cap, on blackbox_unit rather than on the
-            # three-level corpus. FIX-6 is why: the cap may only be blamed
-            # when the failure SAYS allocation, and under 5 MB the three-level
-            # corpus's child now dies with something that does not -- so it
-            # demonstrates the other half of FIX-6 (below) and this corpus
-            # demonstrates the valve.
-            # The words that make a death an ALLOCATION failure. Read by both
-            # halves of FIX-6 below, so it is defined once, here.
-            allocation = ("bad_alloc", "allocate memory", "out of memory",
-                          "died on signal 9")
-            run("blackbox_unit.sv", "blackbox_unit", outDir=valve,
-                extra=["--prove", "--prove-memory", "0.005",
-                       "--scout-bound", "0"])
-            capped = [line
-                      for name in sorted(os.listdir(valve))
-                      if name.endswith("_spec.sv")
-                      for line in proofLines(open(os.path.join(valve,
-                                                               name)).read())
-                      if line.startswith("unknown (memory cap 0.005")]
-            check(len(capped) == 1,
-                  "the address-space cap fires and the attempt says `unknown "
-                  f"(memory cap NG)' (found {len(capped)})")
-            # BELT AND BRACES on the FIX-6 rule below. That rule is `all(...)'
-            # over the lines a corpus blamed on the cap, and `all' of an empty
-            # list is true -- so a change that stopped blaming ANYTHING on the
-            # cap would pass it in silence. This corpus is the one that is
-            # known to produce a blamed line, so it is where the list is
-            # asserted non-empty and the rule is checked against it.
-            check(len(capped) >= 1 and
-                  all(any(word in line for word in allocation)
-                      for line in capped),
-                  "and that blamed line does SAY allocation, so the FIX-6 "
-                  f"rule below is checked against a non-empty list -- {capped}")
-            run(CORPUS, TOP, outDir=valve,
-                extra=["--prove", "--prove-memory", "0.005",
-                       "--scout-bound", "0"])
-            lines = proofLines(open(os.path.join(valve,
-                                                 "acc_pe_spec.sv")).read())
-            # FIX-6 ITSELF, rather than a count of which attempt died how.
-            # A 5 MB address-space cap is far below what the process has
-            # already mapped, so EVERY allocation in the child fails and
-            # which one fails first is decided by heap layout -- the length
-            # of argv is enough to move it, and adding one object file to
-            # the binary moved it in PLAN-3a. Counting `both attempts died
-            # this way' pinned that layout; what FIX-6 says is a rule about
-            # each line, so each line is what is checked. Whether THIS corpus
-            # blames anything on the cap depends on that heap layout, which is
-            # why the non-emptiness is asserted on blackbox_unit above rather
-            # than here.
-            blamed = [line for line in lines
-                      if line.startswith("unknown (memory cap")]
-            other = [line for line in lines
-                     if line.startswith("unknown (error: ")]
-            check(all(any(word in line for word in allocation)
-                      for line in blamed),
-                  "a death under the cap is blamed on the cap only when it "
-                  f"SAYS allocation (FIX-6) -- {blamed}")
-            # The mirror of the same rule. NOT asserted non-empty, and the
-            # reason is measured rather than assumed: under this cap every
-            # attempt on this corpus now dies saying `std::bad_alloc' (checked
-            # at 0.004, 0.005, 0.006, 0.008 and 0.01 GB -- the whole range
-            # between "no failure" and "elaboration cannot start"), so a
-            # non-allocation death here is not a known answer at all. It was
-            # one line at HEAD and it moved when this file's binary grew,
-            # which is precisely the heap-layout lottery the paragraph above
-            # describes; pinning it would pin the layout. The half of FIX-6
-            # that must never go vacuous is the other one -- do not blame the
-            # cap without evidence -- and that is asserted non-empty on
-            # blackbox_unit above.
-            check(not any(any(word in line for word in allocation)
-                          for line in other),
-                  "and a death that does not say allocation is never written "
-                  f"`unknown (memory cap ...)' (FIX-6) -- {other}")
+            if sys.platform == "darwin":
+                refused = subprocess.run([VEVAL, "transport", *sources(CORPUS), "--top", TOP,
+                                          "--prove", "--prove-memory", "0.005"],
+                                         capture_output=True, text=True, timeout=30)
+                check(refused.returncode == 1 and "memory-limited proofs" in refused.stderr,
+                      "macOS refuses an unsupported nonzero memory limit")
+            else:
+                # The address-space cap, on blackbox_unit rather than on the
+                # three-level corpus. FIX-6 is why: the cap may only be blamed
+                # when the failure SAYS allocation, and under 5 MB the three-level
+                # corpus's child now dies with something that does not -- so it
+                # demonstrates the other half of FIX-6 (below) and this corpus
+                # demonstrates the valve.
+                # The words that make a death an ALLOCATION failure. Read by both
+                # halves of FIX-6 below, so it is defined once, here.
+                allocation = ("bad_alloc", "allocate memory", "out of memory",
+                              "died on signal 9")
+                run("blackbox_unit.sv", "blackbox_unit", outDir=valve,
+                    extra=["--prove", "--prove-memory", "0.005",
+                           "--scout-bound", "0"])
+                capped = [line
+                          for name in sorted(os.listdir(valve))
+                          if name.endswith("_spec.sv")
+                          for line in proofLines(open(os.path.join(valve,
+                                                                   name)).read())
+                          if line.startswith("unknown (memory cap 0.005")]
+                check(len(capped) == 1,
+                      "the address-space cap fires and the attempt says `unknown "
+                      f"(memory cap NG)' (found {len(capped)})")
+                # BELT AND BRACES on the FIX-6 rule below. That rule is `all(...)'
+                # over the lines a corpus blamed on the cap, and `all' of an empty
+                # list is true -- so a change that stopped blaming ANYTHING on the
+                # cap would pass it in silence. This corpus is the one that is
+                # known to produce a blamed line, so it is where the list is
+                # asserted non-empty and the rule is checked against it.
+                check(len(capped) >= 1 and
+                      all(any(word in line for word in allocation)
+                          for line in capped),
+                      "and that blamed line does SAY allocation, so the FIX-6 "
+                      f"rule below is checked against a non-empty list -- {capped}")
+                run(CORPUS, TOP, outDir=valve,
+                    extra=["--prove", "--prove-memory", "0.005",
+                           "--scout-bound", "0"])
+                lines = proofLines(open(os.path.join(valve,
+                                                     "acc_pe_spec.sv")).read())
+                # FIX-6 ITSELF, rather than a count of which attempt died how.
+                # A 5 MB address-space cap is far below what the process has
+                # already mapped, so EVERY allocation in the child fails and
+                # which one fails first is decided by heap layout -- the length
+                # of argv is enough to move it, and adding one object file to
+                # the binary moved it in PLAN-3a. Counting `both attempts died
+                # this way' pinned that layout; what FIX-6 says is a rule about
+                # each line, so each line is what is checked. Whether THIS corpus
+                # blames anything on the cap depends on that heap layout, which is
+                # why the non-emptiness is asserted on blackbox_unit above rather
+                # than here.
+                blamed = [line for line in lines
+                          if line.startswith("unknown (memory cap")]
+                other = [line for line in lines
+                         if line.startswith("unknown (error: ")]
+                check(all(any(word in line for word in allocation)
+                          for line in blamed),
+                      "a death under the cap is blamed on the cap only when it "
+                      f"SAYS allocation (FIX-6) -- {blamed}")
+                # The mirror of the same rule. NOT asserted non-empty, and the
+                # reason is measured rather than assumed: under this cap every
+                # attempt on this corpus now dies saying `std::bad_alloc' (checked
+                # at 0.004, 0.005, 0.006, 0.008 and 0.01 GB -- the whole range
+                # between "no failure" and "elaboration cannot start"), so a
+                # non-allocation death here is not a known answer at all. It was
+                # one line at HEAD and it moved when this file's binary grew,
+                # which is precisely the heap-layout lottery the paragraph above
+                # describes; pinning it would pin the layout. The half of FIX-6
+                # that must never go vacuous is the other one -- do not blame the
+                # cap without evidence -- and that is asserted non-empty on
+                # blackbox_unit above.
+                check(not any(any(word in line for word in allocation)
+                              for line in other),
+                      "and a death that does not say allocation is never written "
+                      f"`unknown (memory cap ...)' (FIX-6) -- {other}")
         finally:
             shutil.rmtree(valve, ignore_errors=True)
 
@@ -1261,22 +1274,23 @@ def proving():
             finally:
                 shutil.rmtree(replay, ignore_errors=True)
 
-            # WHEN THE SCOUT LOSES TOO. The first attempt keeps the line --
-            # it is the one the run asked for -- and the scout's fate is
-            # appended, so `attempted twice and beaten twice' cannot be read
-            # as `never attempted'.
-            run("blackbox_unit.sv", "blackbox_unit", outDir=scout,
-                extra=["--prove", "--prove-memory", "0.005"])
-            beaten = [line
-                      for name in sorted(os.listdir(scout))
-                      if name.endswith("_spec.sv")
-                      for line in proofLines(open(os.path.join(scout,
-                                                               name)).read())
-                      if line.startswith("unknown (memory cap 0.005")]
-            check(len(beaten) == 1 and
-                  beaten[0].endswith("; BMC scout also failed: memory cap)"),
-                  "a scout that is beaten by the same valve leaves the first "
-                  f"failure primary and appends its own -- {beaten}")
+            if sys.platform != "darwin":
+                # WHEN THE SCOUT LOSES TOO. The first attempt keeps the line --
+                # it is the one the run asked for -- and the scout's fate is
+                # appended, so `attempted twice and beaten twice' cannot be read
+                # as `never attempted'.
+                run("blackbox_unit.sv", "blackbox_unit", outDir=scout,
+                    extra=["--prove", "--prove-memory", "0.005"])
+                beaten = [line
+                          for name in sorted(os.listdir(scout))
+                          if name.endswith("_spec.sv")
+                          for line in proofLines(open(os.path.join(scout,
+                                                                   name)).read())
+                          if line.startswith("unknown (memory cap 0.005")]
+                check(len(beaten) == 1 and
+                      beaten[0].endswith("; BMC scout also failed: memory cap)"),
+                      "a scout that is beaten by the same valve leaves the first "
+                      f"failure primary and appends its own -- {beaten}")
         finally:
             shutil.rmtree(scout, ignore_errors=True)
             shutil.rmtree(scoutLog, ignore_errors=True)
@@ -1354,7 +1368,7 @@ def retirement():
 
         def regenerate(outDir, extra=()):
             argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", TOP,
-                    "--out", outDir, "--log", log] + list(extra)
+                    "--out", outDir, "--log", log, *proof_memory_flags(extra), *extra]
             done = subprocess.run(argv, capture_output=True, text=True,
                                   timeout=1800)
             if done.returncode != 0:
@@ -1640,7 +1654,7 @@ def environmentRetirement():
 
         def regenerate(outDir, extra=()):
             argv = [VEVAL, "transport", "--tier2-notes", "--placement", "split", source, "--top", "reset_contract_unit",
-                    "--out", outDir, "--log", log] + list(extra)
+                    "--out", outDir, "--log", log, *proof_memory_flags(extra), *extra]
             done = subprocess.run(argv, capture_output=True, text=True,
                                   timeout=1800)
             if done.returncode != 0:
@@ -1920,7 +1934,7 @@ def reservedPrefix():
             done = subprocess.run(
                 [VEVAL, "transport", "--tier2-notes", "--placement", "split",
                  os.path.join(ROOT, "test/tools", "reset_contract_unit.sv"),
-                 "--top", top, "--out", out, "--log", log, "--prove"],
+                 "--top", top, "--out", out, "--log", log, "--prove", *proof_memory_flags(["--prove"])],
                 capture_output=True, text=True, timeout=1800)
             check(done.returncode != 0,
                   f"{top}: the run exits non-zero ({direction}) -- exit "

@@ -57,7 +57,7 @@ static Decision sbyDecision(const J &cell) {
     return d;
 }
 static Decision ebmc(const J &job,const J &tools,const fs::path &product,const fs::path &work,
-                     double deadline,unsigned long long memory,double cleanup,J &record) {
+                     double deadline,unsigned long long memory,double cleanup,J &record,bool inheritSession) {
     Decision d;d.bound=nullBound();const auto &engine=job["engine"];
     if(text(job["setup"]["reset"]["kind"])=="reset-contract")throw Unsupported("EBMC does not implement t0-only reset setup");
     if(read(product).find("// observation:")!=std::string::npos)throw Unsupported("EBMC does not implement internal observation binding");
@@ -80,7 +80,7 @@ static Decision ebmc(const J &job,const J &tools,const fs::path &product,const f
         if(!solver.empty()&&solver!="builtin")command.push_back("--"+solver);
         command.insert(command.end(),{"--json-result",result.string()});
         const auto stageDeadline=std::min(deadline,monotonic()+numeric(at(rung,3),std::numeric_limits<double>::infinity()));
-        const auto done=execute(command,log,work,stageDeadline,memory,cleanup);
+        const auto done=execute(command,log,work,stageDeadline,memory,cleanup,inheritSession);
         J cmd=list();for(const auto &s:command)append(cmd,str(s));
         J stage=object({{"stage",str(name)},{"mode",str(mode)},{"depth",num(depth)},{"wall_s",num(done.elapsed)},{"returncode",num(done.exitCode)},
             {"command",cmd},{"stdout",str(log.string())},{"solving_s",num(done.solving)},{"cleanup_s",num(done.cleanup)},
@@ -174,8 +174,9 @@ static int run(const Arguments &args) {
                 {"defines",defines},{"systemverilog",job["frontend"]["systemverilog"]},{"oss_cad_bin",str(ossBin())},{"address_space_bytes",num(memory)},
                 {"stages",job["engine"]["ladder"]},{"engines",str(engines)},{"cleanup_margin_s",num(cleanup)},{"job",job}});
             if(text(job["engine"]["method"])=="smtbmc-multiclock")put(request,"multiclock",boolean(true));
+            if(args.has("--inherit-process-session"))put(request,"process_supervised",boolean(true));
             save(work/"request.json",request);record=runSby(request,deadline);decision=sbyDecision(record);
-        }else decision=ebmc(job,tools,productPath,work,deadline,memory,cleanup,record);
+        }else decision=ebmc(job,tools,productPath,work,deadline,memory,cleanup,record,args.has("--inherit-process-session"));
         if(monotonic()>=deadline&&(decision.verdict=="proved"||decision.verdict=="refuted"||decision.verdict=="bounded-clean")){decision.verdict="unknown";decision.reason="decision unavailable before attempt deadline";decision.bound=nullBound();}
         if(decision.outcome=="completed")errorCode.clear();
     }catch(const Unsupported &e){decision.outcome="unsupported";decision.verdict.clear();decision.reason=e.what();errorCode="unsupported";}
@@ -243,7 +244,7 @@ static int run(const Arguments &args) {
 int main(int argc,char **argv) {
     using namespace veval::runtime;
     try {
-        installCancellationHandlers();Arguments args(argc,argv,{"--help","--keep-work"},{"--job","--out","--db","--arm","--cleanup-margin"});
+        installCancellationHandlers();Arguments args(argc,argv,{"--help","--keep-work","--inherit-process-session"},{"--job","--out","--db","--arm","--cleanup-margin"});
         if(args.has("--help")){std::cout<<"consflow_engine run --job FILE --out DIR [--db DB --arm local] [--cleanup-margin S] [--keep-work]\n";return 0;}
         if(args.positional!=std::vector<std::string>{"run"})throw std::runtime_error("expected run subcommand");
         return run(args);

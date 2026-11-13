@@ -142,6 +142,7 @@ std::string tracePath(const std::string& directory,
     return (std::filesystem::path(directory) / (name + ".txt")).string();
 }
 
+#ifndef __APPLE__
 double availableMemoryGb() {
     std::ifstream meminfo("/proc/meminfo");
     std::string key;
@@ -152,8 +153,13 @@ double availableMemoryGb() {
     }
     return 0;
 }
+#endif
 
 long selfPeakRssKb() {
+#ifdef __APPLE__
+    struct rusage usage{};
+    return ::getrusage(RUSAGE_SELF, &usage) == 0 ? usage.ru_maxrss / 1024 : 0;
+#else
     // Line by line: /proc/self/status holds non-numeric values ("Name:
     // veval") that would fail a straight `>> key >> kb' loop before it ever
     // reached VmHWM.
@@ -164,6 +170,7 @@ long selfPeakRssKb() {
             return std::atol(line.c_str() + 6);
     }
     return 0;
+#endif
 }
 
 std::string escapeLine(const std::string& text) {
@@ -293,14 +300,22 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
 
     // --- the budgets --------------------------------------------------------
     double sharedCapGb = options.sharedMemoryGb;
+#ifdef __APPLE__
+    if (sharedCapGb != 0)
+        throw std::runtime_error("proof context memory limits are unavailable on macOS");
+#else
     if (sharedCapGb <= 0) {
         sharedCapGb = std::min(200.0, availableMemoryGb() - 30.0);
         if (sharedCapGb < 1) sharedCapGb = 1;
     }
+#endif
     const long sharedCapKb = util::groupMemoryKb(sharedCapGb);
-    progress << "redemption budgets: context cap " << sharedCapGb
-             << "G (RLIMIT_AS, group and every attempt), "
-             << options.base.timeoutSeconds << "s per obligation, BMC scout "
+    progress << "redemption budgets: ";
+    if (sharedCapKb > 0)
+        progress << "context cap " << sharedCapGb << "G (RLIMIT_AS, group and every attempt), ";
+    else
+        progress << "no memory cap, ";
+    progress << options.base.timeoutSeconds << "s per obligation, BMC scout "
              << (options.base.scoutBound == 0
                      ? std::string("off")
                      : "k=" + std::to_string(options.base.scoutBound) + " at " +
@@ -471,11 +486,13 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
         }
 
         progress.flush();
-        auto pid = ::fork();
+        auto pid = util::forkProofContext();
         const int forkError = errno;
 
         if (pid == 0) {
+#ifndef __APPLE__
             if (::setpgid(0, 0) < 0) ::_exit(126);
+#endif
             // The group process: one elaboration, RLIMIT_AS at the context
             // cap. Grandchildren inherit the address space and the limit.
             std::ofstream results(resultsPath);
@@ -821,7 +838,7 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
         };
 
         if (pid > 0) {
-            const auto waited = util::waitForProcessGroup(
+            const auto waited = util::waitForProofContext(
                 pid, startedGroup +
                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                         std::chrono::duration<double>(groupBudget)),
@@ -829,6 +846,9 @@ VerdictMap redeemProducts(const std::vector<transport::Transport>& transports,
             status = waited.status;
             killedGroup = waited.timedOut;
             cleanupFailure = waited.error;
+#ifdef __APPLE__
+            if (!cleanupFailure.empty()) throw std::runtime_error(cleanupFailure);
+#endif
             drainResults(true);
         }
         if (!receipts.receiptFailure.empty() && receipts.receiptFailure.find(resultsPath) == std::string::npos)

@@ -4,6 +4,7 @@
 TEST ONLY. Expected values come from arithmetic/launch semantics, independently
 of the generated monitor. No benchmark requirement is changed by this suite.
 """
+import sys
 import argparse
 import json
 import os
@@ -12,6 +13,8 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+
+JOB_MEMORY = ["--no-memory-limit"] if sys.platform == "darwin" else ["--memory", "4"]
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -202,7 +205,7 @@ def main():
         assert products and any('property __cf_rule_' in p.read_text() for p in products)
         assert any('abort-dropped' in p.read_text() for p in products)
         run([build/'consflow_jobs','--out',path/'products','--log',path/'log','--jobs',path/'jobs',
-             '--design',rtl,'--timeout','20','--memory','4'],path)
+             '--design',rtl,'--timeout','20',*JOB_MEMORY],path)
         jobs=json.loads((path/'jobs/index.json').read_text())['jobs']
         job=next(row for row in jobs if row['instance']=='sample.u_dut.u_leaf' and row['label']=='p')
         p=run([build/'consflow_engine','run','--job',path/'jobs'/job['file'],'--out',path/'solve'],path)
@@ -248,7 +251,7 @@ def main():
                         'p: assert property (@(posedge clk) y==calc(a,b)); endmodule\n')
         run([build/'veval','transport',spec,rtl,'--top','sample','--out',path/'products','--log',path/'log'],path)
         run([build/'consflow_jobs','--out',path/'products','--log',path/'log','--jobs',path/'jobs',
-             '--design',rtl,'--timeout','20','--memory','4'],path)
+             '--design',rtl,'--timeout','20',*JOB_MEMORY],path)
         jobs=json.loads((path/'jobs/index.json').read_text())['jobs']
         job=next(row for row in jobs if row['instance']=='sample.u_dut.u_leaf' and row['label']=='p')
         p=run([build/'consflow_engine','run','--job',path/'jobs'/job['file'],'--out',path/'solve'],path)
@@ -291,7 +294,7 @@ def main():
         products=list((path/'products').glob('*_spec.sv'))
         assert products and any('function automatic' in p.read_text() for p in products)
         run([build/'consflow_jobs','--out',path/'products','--log',path/'log','--jobs',path/'jobs',
-             '--design',rtl,'--timeout','30','--memory','4'],path)
+             '--design',rtl,'--timeout','30',*JOB_MEMORY],path)
         jobs=json.loads((path/'jobs/index.json').read_text())['jobs']
         job=next(row for row in jobs if row['instance']=='sample.u_dut.u_leaf' and row['label']=='p')
         p=run([build/'consflow_engine','run','--job',path/'jobs'/job['file'],'--out',path/'solve'],path)

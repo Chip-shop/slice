@@ -234,6 +234,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                   const SbyOptions& options, VerdictMap& verdicts,
                   std::ostream& progress) {
     SbyStats stats;
+    stats.solver = options.solver;
     if (!options.enabled) return stats;
 
     // WHAT LANDS WHERE, computed ONCE. The loop below needs, per escalated
@@ -423,6 +424,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
                 << (options.systemVerilog ? "true" : "false") << ",\n"
                 << "  \"wall_limit_s\": "
                 << static_cast<long>(options.wallLimitSeconds) << ",\n"
+                << "  \"engines\": " << jsonString("smtbmc " + options.solver) << ",\n"
                 << "  \"process_supervised\": true,\n"
                 << "  \"cleanup_margin_s\": 30,\n"
                 << "  \"address_space_bytes\": "
@@ -531,7 +533,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             // carried onto the line so the claim is readable rather than
             // trusted.
             status = "refuted";
-            mapped = "counterexample, from sby-smtbmc-boolector; " + detail;
+            mapped = "counterexample, from sby-smtbmc-" + options.solver + "; " + detail;
             tally(&SbyStats::Outcomes::refuted);
         } else if (untrustedRefutation) {
             // A refutation this tool will not report. It stays `unknown', and
@@ -602,7 +604,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
         const auto previous = line.status;
         const auto previousDetail = line.detail;
         line.status = status;
-        line.detail = "sby-smtbmc-boolector: " + mapped +
+        line.detail = "sby-smtbmc-" + options.solver + ": " + mapped +
                       "; escalated from " + previous + " (" + previousDetail +
                       ")";
         if (!audit.empty()) line.detail += "; premise audit: " + audit;
@@ -614,7 +616,7 @@ SbyStats escalate(const std::vector<transport::Transport>& transports,
             line.trace = trace;
             line.detail += "; trace: " + trace;
         }
-        line.engine = "sby-smtbmc-boolector";
+        line.engine = "sby-smtbmc-" + options.solver;
         line.escalatedFrom = previous;
 
         progress << line.status << " (" << verdict << ")\n";
@@ -657,7 +659,7 @@ void writeEngineSplit(const VerdictMap& verdicts, const SbyStats& stats,
     // solver -- so a single "N decided" would be a number with no meaning.
     out << "engine split: " << inProcess
         << " decided in-process, " << escalated
-        << " decided by sby-smtbmc-boolector after escalation";
+        << " decided by sby-smtbmc-" << stats.solver << " after escalation";
     if (!byEngineStatus.empty()) {
         out << " --";
         bool first = true;

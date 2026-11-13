@@ -46,7 +46,7 @@ def main():
                 design_files=[v['path'] for v in job['inputs'] if v['role'] in ('design', 'harness')],
                 include_paths=job['frontend']['include_order'], defines=[],
                 systemverilog=job['frontend']['systemverilog'], prepare_only=True,
-                wall_limit_s=30, address_space_bytes=1024**3,
+                wall_limit_s=30, address_space_bytes=0 if sys.platform == "darwin" else 1024**3,
                 oss_cad_bin=str(Path.home() / '.local/oss-cad-suite/bin'),
                 stages=[['prove_d5','prove',5,None]], engines='smtbmc boolector')
             req = cell / 'request.json'

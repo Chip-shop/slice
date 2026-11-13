@@ -2,6 +2,9 @@
 """Real PLENA mux-function regression; assertions checked independently by SAT."""
 import argparse
 import json
+import os
+import shutil
+import sys
 import re
 import subprocess
 from pathlib import Path
@@ -14,9 +17,11 @@ a = p.parse_args()
 build, out = Path(a.build).resolve(), Path(a.out).resolve()
 assert out.is_relative_to(ROOT / 'experiment')
 out.mkdir(parents=True, exist_ok=True)
-yosys = Path.home() / '.local/oss-cad-suite/bin/yosys'
+yosys = Path(os.environ.get('YOSYS') or (shutil.which('yosys') if sys.platform == 'darwin' else None) or Path.home() / '.local/oss-cad-suite/bin/yosys')
 plugin = build / 'consflow_relations.so'
 fixture = ROOT / 'test/corpora/proc-feedback/plena-tl-master.v'
+help_output = subprocess.run([str(yosys), '-Q', '-T', '-p', 'help write_rtlil'], capture_output=True, text=True, check=True).stdout
+rtlil_options = '-readable' if '-readable' in help_output else ''
 
 def run(name, commands, expected=0):
     r = subprocess.run([str(yosys), '-Q', '-T', '-m', str(plugin), '-p', commands],
@@ -26,7 +31,7 @@ def run(name, commands, expected=0):
     return r.stdout
 
 top = 'tl_master$plena.hbm_interface_init.matrix_hbm_controller_init.scale_master'
-run('original', f'read_verilog -sv {fixture}; consflow_proc; write_rtlil {out}/original.il; '
+run('original', f'read_verilog -sv {fixture}; consflow_proc; write_rtlil {rtlil_options} {out}/original.il; '
     f'prep -top {top}; consflow_relations {out}/relations.json; scc -expect 0')
 ir = (out / 'original.il').read_text()
 assert len(re.findall(r'^  cell \$adff ', ir, re.M)) == 7

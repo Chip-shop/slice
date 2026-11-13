@@ -1,6 +1,8 @@
+#include "../util/Platform.h"
 #include "SbyAdapterProcess.h"
 #include "../util/ChildProcess.h"
 #include "../util/ProcessSession.h"
+#include <cstdint>
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -316,19 +318,19 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
     pendingSessions().retry(std::chrono::milliseconds(100));
 
     int pipeFds[2];
-    if (pipe2(pipeFds, O_CLOEXEC) != 0) {
+    if (veval::util::closeOnExecPair(pipeFds, false) != 0) {
         result.failure = "cannot create a close-on-exec pipe to the sby adapter";
         return result;
     }
     int groupFds[2];
-    if (pipe2(groupFds, O_CLOEXEC) != 0) {
+    if (veval::util::closeOnExecPair(groupFds, false) != 0) {
         close(pipeFds[0]);
         close(pipeFds[1]);
         result.failure = "cannot create the sby adapter process-group handshake";
         return result;
     }
     int ackFds[2];
-    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ackFds) != 0) {
+    if (veval::util::closeOnExecPair(ackFds, true) != 0) {
         close(pipeFds[0]);
         close(pipeFds[1]);
         close(groupFds[0]);
@@ -402,6 +404,9 @@ AdapterResult runAdapter(const std::vector<std::string>& argv,
         groupRead.closeNow();
         ackWrite.closeNow();
         const int session = setsid();
+#ifdef __APPLE__
+        if (::signal(SIGCONT, SIG_DFL) == SIG_ERR) _exit(126);
+#endif
         // The adapter owns and cleans descendants by SID, including SBY
         // grandchildren that create their own process groups. Fail closed if
         // this child cannot establish a private session; a private PGID alone

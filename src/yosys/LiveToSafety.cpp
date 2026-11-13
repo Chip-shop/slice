@@ -7,6 +7,7 @@
 #include <fstream>
 #include <algorithm>
 USING_YOSYS_NAMESPACE
+#include "Compat.h"
 PRIVATE_NAMESPACE_BEGIN
 struct LiveToSafety : public Pass {
     LiveToSafety() : Pass("consflow_live2safety", "reduce one response liveness monitor to recurrence safety") {}
@@ -15,11 +16,12 @@ struct LiveToSafety : public Pass {
         log("Requires one flattened module, synchronous state, and one $live cell.\n");
     }
     void execute(std::vector<std::string> args, RTLIL::Design *design) override {
+        veval_yosys::Scope scope(design);
         if (args.size() != 3) log_cmd_error("Expected CLOCK and AUDIT.tsv.\n");
         auto module = design->top_module();
         if (!module || design->modules().size() != 1 || !module->processes.empty() || !module->memories.empty())
             log_cmd_error("Liveness reduction requires a fully flattened, process-free, mapped design.\n");
-        auto clockWire = module->wire(RTLIL::escape_id(args[1]));
+        auto clockWire = module->wire(veval_yosys::identifier(args[1]));
         if (!clockWire || clockWire->width != 1) log_cmd_error("Missing one-bit sampling clock.\n");
         SigMap sigmap(module);
         CellTypes types;
@@ -34,24 +36,24 @@ struct LiveToSafety : public Pass {
         std::vector<std::string> stateCells;
         for (auto cell : cells) {
             if (!types.cell_known(cell->type) || cell->type.in(ID($allconst), ID($allseq), ID($future_ff)))
-                log_cmd_error("Unknown or universally quantified cell in liveness reduction: %s.\n", log_id(cell));
+                log_cmd_error("Unknown or universally quantified cell in liveness reduction: %s.\n", cell->name.str().c_str());
             if (cell->type == ID($live)) { live.push_back(cell); continue; }
             // $check carries the same flavours (live, fair, assert) after an
             // unlowered chformal; refused with the others rather than ignored.
             if (cell->type == ID($fair) || cell->type == ID($assert) || cell->type == ID($check) || cell->type.in(ID($mem), ID($mem_v2), ID($memrd), ID($memwr), ID($meminit)))
-                log_cmd_error("Untranslated fairness/assertion/memory cell %s.\n", log_id(cell));
+                log_cmd_error("Untranslated fairness/assertion/memory cell %s.\n", cell->name.str().c_str());
             SigSpec q;
             if (RTLIL::builtin_ff_cell_types().count(cell->type) || cell->type == ID($anyinit)) {
                 FfData ff(nullptr, cell);
                 if (ff.has_aload || ff.has_arst || ff.has_sr ||
                     (!ff.has_clk && !ff.has_gclk) ||
                     (ff.has_clk && (!ff.pol_clk || sigmap(ff.sig_clk) != clock)))
-                    log_cmd_error("Liveness state is not in the declared posedge sampling domain: %s.\n", log_id(cell));
+                    log_cmd_error("Liveness state is not in the declared posedge sampling domain: %s.\n", cell->name.str().c_str());
                 q = sigmap(ff.sig_q);
             } else if (cell->type == ID($anyconst)) {
                 q = sigmap(cell->getPort(ID::Y));
             } else if (design->module(cell->type) || cell->type.str().compare(0,4,"$mem") == 0) {
-                log_cmd_error("Unflattened or unmapped state %s.\n", log_id(cell));
+                log_cmd_error("Unflattened or unmapped state %s.\n", cell->name.str().c_str());
             }
             if (!q.empty()) {
                 stateCells.push_back(cell->name.str());
@@ -62,9 +64,9 @@ struct LiveToSafety : public Pass {
         // $live(A, EN) is read as GF(A || !EN) below; that is meant for the
         // one producer, which ties EN to 1. Any other enable is refused.
         if (sigmap(live[0]->getPort(ID::EN)) != SigSpec(State::S1))
-            log_cmd_error("Liveness goal %s has a non-constant enable.\n", log_id(live[0]));
+            log_cmd_error("Liveness goal %s has a non-constant enable.\n", live[0]->name.str().c_str());
         auto wire = [&](const char* name, int width = 1) {
-            IdString id = RTLIL::escape_id(name);
+            IdString id = veval_yosys::identifier(name);
             if (module->wire(id)) log_cmd_error("Reserved liveness signal collision: %s.\n", name);
             auto w = module->addWire(id, width);
             w->attributes[ID::keep] = Const(1);

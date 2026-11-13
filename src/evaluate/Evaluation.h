@@ -30,6 +30,7 @@
 #ifndef VEVAL_EVALUATE_EVALUATION_H
 #define VEVAL_EVALUATE_EVALUATION_H
 
+#include <cstdint>
 #include <iosfwd>
 #include <set>
 #include <string>

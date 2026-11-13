@@ -146,7 +146,11 @@ Run runValidation(bool breakInnerCopy, const std::string& traceDir) {
     validation.prove.engine = "k-induction";
     validation.prove.verbosity = 0;
     validation.timeoutSeconds = 60;
+#ifdef __APPLE__
+    validation.memoryGb = 0;
+#else
     validation.memoryGb = 8;
+#endif
     validation.traceDir = traceDir;
     validation.wholeDesignInstance =
         veval::prove::wholeDesignInstance(edges);

@@ -1,6 +1,7 @@
 // Crosscheck unchanged, hand-annotated SVA corpora through two independent
 // encodings. Bounds are measurements of each encoding, not assertion ticks.
 #include "qualify/Json.h"
+#include "runtime/Process.h"
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
@@ -55,28 +56,11 @@ int run(std::vector<std::string> args, const fs::path& output) {
         for (const auto& arg : args) append(command, str(arg));
         return command;
     }());
-    // The outer FM group also caps aggregate resources. This deadline makes
-    // an individual stalled command fail even when run outside CTest.
-    args.insert(args.begin(), {"timeout", "--kill-after=2s", "30s"});
-    const pid_t child = fork();
-    need(child >= 0, "fork failed");
-    if (child == 0) {
-        const int out = open((output.string() + ".stdout").c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
-        const int err = open((output.string() + ".stderr").c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
-        if (out < 0 || err < 0 || dup2(out, STDOUT_FILENO) < 0 || dup2(err, STDERR_FILENO) < 0) _exit(126);
-        close(out);
-        close(err);
-        std::vector<char*> argv;
-        for (auto& arg : args) argv.push_back(arg.data());
-        argv.push_back(nullptr);
-        execvp(argv.front(), argv.data());
-        _exit(127);
-    }
-    int status = 0;
-    pid_t waited;
-    do { waited = waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
-    need(waited == child && WIFEXITED(status), "command did not exit: " + output.string());
-    return WEXITSTATUS(status);
+    const auto result = veval::runtime::execute(args, output.string() + ".stdout",
+        fs::current_path(), monotonic() + 30, 0, 2, false, output.string() + ".stderr");
+    need(result.cleanupComplete && !result.stopped && !result.timedOut,
+         "command cleanup or deadline failure: " + output.string());
+    return result.exitCode;
 }
 
 States ebmcStates(const fs::path& path, unsigned bound) {
@@ -136,10 +120,12 @@ int main(int argc, char** argv) {
             out = pattern;
         }
         fs::create_directories(out / "raw");
-        need(run({"sha256sum", "--", argv[1], argv[2],
-                  (fs::path(argv[3]) / "implication.sv").string(),
-                  (fs::path(argv[3]) / "sequence_ops.sv").string()},
-                 out / "identities") == 0, "cannot record input identities");
+        std::ofstream identities(out / "identities.stdout");
+        for (const auto &path : {fs::path(argv[1]), fs::path(argv[2]),
+                 fs::path(argv[3]) / "implication.sv", fs::path(argv[3]) / "sequence_ops.sv"})
+            identities << veval::runtime::fileDigest(path) << "  " << path.string() << '\n';
+        identities.close();
+        need(bool(identities), "cannot record input identities");
         auto report = object({{"schema", str("consflow-sva-crosscheck/1")},
                               {"bound", num(ceiling)}, {"checks", list()}});
         auto rows = list();

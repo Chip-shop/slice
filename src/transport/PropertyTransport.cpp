@@ -7,6 +7,7 @@
 
 #include "../frontend/ElaboratedDesign.h"
 
+#include <cstdint>
 #include <ebmc/transition_system.h>
 
 #include <util/arith_tools.h>

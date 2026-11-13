@@ -8,7 +8,9 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#ifdef __linux__
 #include <sys/prctl.h>
+#endif
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -55,7 +57,9 @@ int main(int argc, char** argv) {
     try {
         need(argc == 2, "Usage: test_fast_refute_session /path/to/solver_peer");
         const std::string program = argv[1];
+#ifdef __linux__
         need(::prctl(PR_SET_CHILD_SUBREAPER, 1) == 0, "Cannot adopt test descendants");
+#endif
         test("strict SMT syntax and quoted tokens", [] {
             const auto expr = parseOne("(a |(quoted ; name)| \"text ( \"\" quote )\" ; comment\n #b01)");
             need(parseOne(emit(expr)) == expr, "SMT round trip changed an expression");
@@ -176,7 +180,7 @@ int main(int argc, char** argv) {
         });
         test("cancel signal interrupts a real blocked query", [&] {
             struct sigaction action {}, previous {};
-            action.sa_handler = cancel; ::sigemptyset(&action.sa_mask);
+            action.sa_handler = cancel; sigemptyset(&action.sa_mask);
             need(::sigaction(SIGUSR1, &action, &previous) == 0, "Install test signal");
             auto options = peer(program, "stall");
             options.timeout = 2s;
@@ -198,9 +202,14 @@ int main(int argc, char** argv) {
                  "Fault peer did not change groups inside owned session");
             failure(FailureKind::timeout, [&] { (void)solver.checkSat(); });
             cleaned(solver);
+#ifdef __APPLE__
+            // Orphaned processes on Darwin are reaped by launchd.
+            need(::getsid(descendant) < 0 && errno == ESRCH, "Descendant survived cleanup");
+#else
             int status = 0;
             need(::waitpid(descendant, &status, WNOHANG) == descendant && WIFSIGNALED(status),
                  "Descendant survived cleanup");
+#endif
             noChildren();
         });
         for (const auto& item : std::vector<std::pair<std::string, FailureKind>>{
