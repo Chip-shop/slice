@@ -30,10 +30,11 @@ src/transport/test_connection_map
 src/transport/test_property_transport
 src/prove/test_monitor_proof
 
-# downloaded by `make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download`
+# third_party/hw-cbmc/lib/cbmc/minisat-2.2.1/ is tracked (bundled MiniSat, see PROVENANCE.md).
+# Other optional solver downloads stay untracked.
 third_party/hw-cbmc/lib/minisat-2.2.1/
-third_party/hw-cbmc/lib/cbmc/minisat-2.2.1/
 third_party/hw-cbmc/lib/glucose-syrup/
+third_party/hw-cbmc/lib/cbmc/src/minisat2_2.2.1.orig.tar.gz
 
 # Borrowed designs and their derivatives are NOT tracked: they carry no licence
 # that permits redistribution. What IS tracked is everything needed to rebuild

@@ -8,8 +8,8 @@
 # running that make first (see Agent.md): cmake links the prebuilt archives
 # and will not recompile them. Build it once first:
 #
-#   make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download
 #   make -C third_party/hw-cbmc/src -j"$(nproc)"
+# (or `make build` from the repository root, which does both steps).
 #
 # This file then links against the libraries that produced.
 
@@ -37,7 +37,6 @@ if(NOT EXISTS ${EBMC_SRC}/verilog/verilog.a)
         "Run `make build` from the repository root; it builds the bundled copy first.\n"
         "The copy in third_party/hw-cbmc carries local patches, so a separate\n"
         "hw-cbmc or CBMC installation cannot be used instead. By hand:\n"
-        "  make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download\n"
         "  make -C third_party/hw-cbmc/src -j\"$(nproc)\"")
 endif()
 

@@ -32,11 +32,11 @@ below. Each module can then be checked alone, on a much smaller model.
 
 ## Build
 
-Needs a C++17 compiler, CMake 3.16+, SQLite3 and OpenSSL headers, flex, bison,
-GNU make, curl and patch. On Ubuntu:
+Needs a C++17 compiler, CMake 3.16+, SQLite3 and OpenSSL headers, flex, bison
+and GNU make. On Ubuntu:
 
 ```sh
-sudo apt-get install g++ flex bison make curl patch cmake libsqlite3-dev libssl-dev
+sudo apt-get install g++ flex bison make cmake libsqlite3-dev libssl-dev
 ```
 
 Then, from the repository root:
@@ -45,36 +45,24 @@ Then, from the repository root:
 make build
 ```
 
-This one command downloads MiniSat, builds the bundled hw-cbmc and then builds
-`veval`. `BUILD_JOBS=N` sets the number of parallel jobs (default 8).
+This one command builds the bundled hw-cbmc and then `veval`. Everything it
+needs is in the repository; nothing is downloaded. `BUILD_JOBS=N` sets the
+number of parallel jobs (default 8).
 The binaries are `build/veval` and `third_party/hw-cbmc/src/ebmc/ebmc`.
 Running checks also needs the OSS CAD Suite (Yosys, SymbiYosys, solvers).
 
 **Use the bundled hw-cbmc.** `third_party/hw-cbmc/` is a copy of hw-cbmc
-(commit `1a4ffdb`) and CBMC (commit `7483d0d`) with our patches; see
-[`third_party/hw-cbmc/PROVENANCE.md`](third_party/hw-cbmc/PROVENANCE.md).
+(commit `1a4ffdb`), CBMC (commit `7483d0d`) and MiniSat 2.2.1, with our patches;
+see [`third_party/hw-cbmc/PROVENANCE.md`](third_party/hw-cbmc/PROVENANCE.md).
 `veval` links against this copy. Another hw-cbmc or CBMC installation, or a
 newer upstream version, cannot replace it.
 
 `make build` runs these steps, which also work by hand:
 
 ```sh
-make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download
 make -C third_party/hw-cbmc/src -j8
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j8
-```
-
-### If the MiniSat download fails
-
-Download and patch MiniSat by hand, then run `make build` again:
-
-```sh
-cd third_party/hw-cbmc/lib/cbmc/src
-curl -L -O https://ftp.debian.org/debian/pool/main/m/minisat2/minisat2_2.2.1.orig.tar.gz
-tar xfz minisat2_2.2.1.orig.tar.gz
-rm -rf ../minisat-2.2.1 && mv minisat2-2.2.1 ../minisat-2.2.1
-(cd ../minisat-2.2.1 && patch -p1 < ../scripts/minisat-2.2.1-patch)
 ```
 
 ## Run

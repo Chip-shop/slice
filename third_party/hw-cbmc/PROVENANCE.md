@@ -10,6 +10,11 @@ work of this project except the files listed under "Local modifications".
 |---|---|---|
 | hw-cbmc / EBMC | https://github.com/diffblue/hw-cbmc | `1a4ffdbffae877b7a7c1bf908de82ed07eafc858` |
 | CBMC (upstream's `lib/cbmc` submodule) | https://github.com/diffblue/cbmc | `7483d0de40b2f39850f4f5ba5dd9c6e38f959e31` |
+| MiniSat 2.2.1 (at `lib/cbmc/minisat-2.2.1/`) | http://ftp.debian.org/debian/pool/main/m/minisat2/minisat2_2.2.1.orig.tar.gz | release 2.2.1, with CBMC's `lib/cbmc/scripts/minisat-2.2.1-patch` applied |
+
+MiniSat was added on 2026-11-13. It is exactly what CBMC's own `make -C lib/cbmc/src minisat2-download`
+produces; it is kept in the tree so that the build needs no download. MiniSat is under the MIT licence
+(`lib/cbmc/minisat-2.2.1/LICENSE`).
 
 Vendored on 2026-07-27. The CBMC tree is placed at `lib/cbmc/`, which is the
 path upstream's own build system expects (`src/Makefile` sets
