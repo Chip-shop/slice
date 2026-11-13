@@ -155,9 +155,24 @@ endif
 
 BUILD_JOBS ?= 8
 BUILD_DIR ?= build
-build:
-	cmake -S . -B $(BUILD_DIR)
+HW_CBMC_DIR := third_party/hw-cbmc
+MINISAT_DIR := $(HW_CBMC_DIR)/lib/cbmc/minisat-2.2.1
+
+# One command builds everything: the bundled hw-cbmc (EBMC/CBMC with our patches), then veval.
+# The bundled copy is part of this tool; another hw-cbmc installation cannot replace it.
+build: hw-cbmc
+	cmake -S . -B $(BUILD_DIR) -DCMAKE_BUILD_TYPE=Release
 	cmake --build $(BUILD_DIR) -j$(BUILD_JOBS)
+
+.PHONY: hw-cbmc
+hw-cbmc: $(MINISAT_DIR)/LICENSE
+	$(MAKE) -C $(HW_CBMC_DIR)/src -j$(BUILD_JOBS)
+	@test -f $(HW_CBMC_DIR)/src/verilog/verilog.a && test -x $(HW_CBMC_DIR)/src/ebmc/ebmc || \
+	  { echo "The bundled hw-cbmc did not build completely. Look for the first error above." >&2; exit 1; }
+
+$(MINISAT_DIR)/LICENSE:
+	$(MAKE) -C $(HW_CBMC_DIR)/lib/cbmc/src minisat2-download || \
+	  { echo "Could not download MiniSat 2.2.1. See 'If the MiniSat download fails' in README.md." >&2; exit 1; }
 
 ifneq ($(BENCH),)
 include benchmark/$(BENCH)/config.mk

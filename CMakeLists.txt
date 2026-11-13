@@ -33,7 +33,10 @@ set(MINISAT ${HW_CBMC}/lib/cbmc/minisat-2.2.1)
 
 if(NOT EXISTS ${EBMC_SRC}/verilog/verilog.a)
     message(FATAL_ERROR
-        "third_party/hw-cbmc has not been built. Run:\n"
+        "The bundled hw-cbmc is not built: ${EBMC_SRC}/verilog/verilog.a is missing.\n"
+        "Run `make build` from the repository root; it builds the bundled copy first.\n"
+        "The copy in third_party/hw-cbmc carries local patches, so a separate\n"
+        "hw-cbmc or CBMC installation cannot be used instead. By hand:\n"
         "  make -C third_party/hw-cbmc/lib/cbmc/src minisat2-download\n"
         "  make -C third_party/hw-cbmc/src -j\"$(nproc)\"")
 endif()
