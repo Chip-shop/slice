@@ -102,6 +102,7 @@ struct SbyOptions {
     // error at start-up rather than a failure per landing.
     std::string python = "python3";
     std::string adapter;
+    std::string solver = "boolector";
     // Where the cells go: one directory per (instance, property), holding the
     // wrapper, the sby configs, the solver output, the traces and cell.json.
     // Beside the log, because it is evidence for what the record says.
@@ -134,6 +135,7 @@ struct SbyOptions {
 // Every landing considered ends in exactly one of these, and they sum to
 // `considered': no outcome is silently absent from the count.
 struct SbyStats {
+    std::string solver = "boolector";
     // What became of one population of cells. Spelt once and used twice --
     // for every landing the pass considered, and for the whole-design
     // landings alone -- so the two can never fall out of step, which two

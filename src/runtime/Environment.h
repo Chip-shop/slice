@@ -5,5 +5,5 @@ namespace veval::runtime {
 // Publishes advisory metadata; never changes products, Jobs, or verdicts.
 void annotateEnvironment(const fs::path &log, const J &jobs,
                          const J &inputs, const J &includes,
-                         const J &defines, bool systemVerilog);
+                         const J &defines, bool systemVerilog, bool inheritProcessSession);
 }

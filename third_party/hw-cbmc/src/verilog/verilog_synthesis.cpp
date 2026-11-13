@@ -52,7 +52,7 @@ static exprt compact_sva_function(const exprt &root)
   std::map<const void *, std::size_t> uses;
   std::function<void(const exprt &)> count = [&](const exprt &e)
   {
-    if(++uses[&e.get_sub()] != 1)
+    if(++uses[&e.get_sub()] != 1 || e.id() == ID_verilog_past)
       return;
     for(const auto &op : e.operands())
       count(op);
@@ -69,8 +69,12 @@ static exprt compact_sva_function(const exprt &root)
     if(found != mapped.end())
       return found->second;
     auto value = e;
-    for(auto &op : value.operands())
-      op = convert(op);
+    // Sampled operands are evaluated at the assertion clock. Keep their
+    // expressions intact so they can be lifted out of the combinational
+    // helper without referring to its current-cycle local bindings.
+    if(e.id() != ID_verilog_past)
+      for(auto &op : value.operands())
+        op = convert(op);
     if(uses.at(key) > 1 && !e.operands().empty() &&
        (e.type().id() == ID_bool || can_cast_type<bitvector_typet>(e.type())))
     {

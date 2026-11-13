@@ -1,4 +1,5 @@
 #include "RunMetadata.h"
+#include "runtime/Support.h"
 #include "util/JsonEscape.h"
 #include "util/AtomicOutput.h"
 #include <util/json.h>
@@ -45,9 +46,7 @@ std::string readText(const std::filesystem::path& path) {
 
 std::string sha256(const std::string& path) {
     if (path.empty()) return {};
-    const auto output = commandOutput("sha256sum -- " + shellQuote(path));
-    const auto space = output.find(' ');
-    return space == std::string::npos ? output : output.substr(0, space);
+    return veval::runtime::fileDigest(path);
 }
 
 std::string utcTimestamp() {

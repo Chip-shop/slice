@@ -83,6 +83,8 @@ def run(logdir, validate):
     cmd = [VEVAL, "transport", CORPUS, "--top", TOP, "--log", logdir]
     if validate:
         cmd.append("--validate-premises")
+        if sys.platform == "darwin":
+            cmd.extend(["--prove-memory", "0"])
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0:
         print(done.stdout)

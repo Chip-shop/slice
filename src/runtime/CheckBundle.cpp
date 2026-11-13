@@ -1,3 +1,4 @@
+#include "util/Executable.h"
 // A small consumer of reusable lowering products. No frontend, transport,
 // experiment campaign, or source-verdict inference is run here.
 #include "Contract.h"
@@ -9,12 +10,15 @@
 #include "fast_refute/TaskProcess.h"
 #include <algorithm>
 #include <cmath>
+#include <csignal>
 #include <fcntl.h>
 #include <iostream>
 #include <set>
 #include <sstream>
 #include <sys/file.h>
+#ifdef __linux__
 #include <sys/prctl.h>
+#endif
 #include <sys/wait.h>
 #include <poll.h>
 #include <unistd.h>
@@ -72,7 +76,7 @@ static J materialize(Database &bundle,J job,const fs::path &root,const fs::path 
     put(job,"engine",engine);put(job,"job_id",str(identity(job)));validateJob(job);
     return job;
 }
-static void one(const fs::path &root,const fs::path &work,const J &row,const J &engine,uint64_t memory,double timeout) {
+static void one(const fs::path &root,const fs::path &work,const J &row,const J &engine,uint64_t memory,double timeout,pid_t owner) {
     fs::create_directories(work);
     Database bundle(root/"lowering.sqlite",false,true);
     const auto stored=bundle.rows("SELECT body FROM check_templates WHERE job_id=?",{row["template_id"]});
@@ -83,7 +87,15 @@ static void one(const fs::path &root,const fs::path &work,const J &row,const J &
     // The adapter owns the solver deadline, the outer unit allows cleanup.
     // Queue waiting consumes none of this check's budget.
     p.deadline=monotonic()+timeout+5;
-    const auto receipt=p.run("check",{helper("consflow_engine").string(),"run","--job",(work/"job.json").string(),"--out",(work/"engine").string()});
+    std::vector<std::string> command{helper("consflow_engine").string(), "run",
+        "--job", (work/"job.json").string(), "--out", (work/"engine").string()};
+#ifdef __APPLE__
+    p.parentToMonitor = owner;
+    command.push_back("--inherit-process-session");
+#else
+    (void)owner;
+#endif
+    const auto receipt=p.run("check",command);
     J result,raw;
     for(const auto &file:veval::check::filesUnder(work/"engine/attempts"))if(file.filename()=="result.json") {
         need(result.is_null(),"multiple Results for one check");result=parse(read(file));
@@ -123,12 +135,24 @@ static int run(const Arguments &a) {
     const auto selection=a.get("--select","deepest"),method=a.get("--method","kind");
     need(selection=="deepest"||selection=="top"||selection=="all-depth"||selection=="all","invalid selection");
     need(method=="kind"||method=="pdr","method must be kind or pdr");
-    const auto timeout=positive(a.get("--timeout","3600")),gib=positive(a.get("--memory","32")),workersValue=positive(a.get("--workers","1"));
-    need(gib<=1048576&&gib*1073741824.0>=1,"invalid memory limit");
-    need(workersValue<=256&&std::floor(workersValue)==workersValue,"workers must be an integer in [1,256]");
-    const unsigned workers=workersValue;const uint64_t memory=gib*1073741824.0;
+    const auto timeout = positive(a.get("--timeout", "3600"));
+    const auto workersValue = positive(a.get("--workers", "1"));
+    need(workersValue <= 256 && std::floor(workersValue) == workersValue,
+        "workers must be an integer in [1,256]");
+    const unsigned workers = workersValue;
+#ifdef __APPLE__
+    need(!a.has("--memory") || a.get("--memory") == "0", "process-tree memory limits are unavailable on macOS; use --memory 0");
+    const uint64_t memory = 0;
+    const auto configuredSolver = a.get("--solver", "z3");
+#else
+    const auto gib = positive(a.get("--memory", "32"));
+    need(gib <= 1048576 && gib * 1073741824.0 >= 1, "invalid memory limit");
+    const uint64_t memory = gib * 1073741824.0;
+    const auto configuredSolver = a.get("--solver", "boolector");
+#endif
+    const auto memoryRecord = memory ? num(memory) : J();
     const auto engine=object({{"name",str("sby")},{"method",str(method=="pdr"?"abc pdr":"smtbmc")},
-        {"solver",method=="pdr"?J():str(a.get("--solver","boolector"))},{"ladder",ladder(a)},
+        {"solver",method=="pdr"?J():str(configuredSolver)},{"ladder",ladder(a)},
         {"timeout_s",real(timeout)},{"memory_gb",J()}}); // cgroup, not per-process RLIMIT_AS
     auto rows=bundle.rows("SELECT t.job_id AS template_id,t.source_entry,t.instance,t.label,i.depth FROM check_templates t JOIN instances i ON i.instance=t.instance ORDER BY i.depth DESC,t.instance,t.source_entry,t.job_id");
     const auto requested=a.all("--property");std::set<std::string> found,chosen;
@@ -155,7 +179,7 @@ static int run(const Arguments &a) {
     need(lock>=0&&::flock(lock,LOCK_EX|LOCK_NB)==0,"another check owns output directory");
     struct Guard{int fd;~Guard(){::close(fd);}}guard{lock};
     Database db(out/"results.sqlite",!fs::exists(out/"results.sqlite"));
-    const auto self=fs::canonical("/proc/self/exe");
+    const auto self=veval::util::currentExecutable();
     J runtime=object();
     for(const auto &name:{"consflow_engine","consflow_sby","consflow_constants","consflow_sva_monitor","consflow_yosys_identifier",
                          "consflow_relations.so","consflow_observation.so","consflow_live2safety.so","consflow_live_trace"}) {
@@ -167,17 +191,17 @@ static int run(const Arguments &a) {
     const auto oss=std::getenv("OSS_CAD_BIN")?std::getenv("OSS_CAD_BIN"):
         (std::string(std::getenv("HOME")?std::getenv("HOME"):"")+"/.local/oss-cad-suite/bin");
     for(const auto &name:{"sby","yosys","yosys-smtbmc"})put(runtime,name,str(fileDigest(program(name,oss))));
-    const auto solver=method=="pdr"?"yosys-abc":a.get("--solver","boolector")=="yices"?"yices-smt2":a.get("--solver","boolector");
+    const auto solver=method=="pdr"?"yosys-abc":configuredSolver=="yices"?"yices-smt2":configuredSolver;
     put(runtime,solver,str(fileDigest(program(solver,oss))));
     const auto config=canonical(object({{"bundle_key",str(key)},{"selection",str(selection)},{"engine",engine},
-        {"memory_bytes",num(memory)},{"properties",veval::check::stringArray(requested)},
+        {"memory_bytes",memoryRecord},{"properties",veval::check::stringArray(requested)},
         {"consumer_sha256",str(fileDigest(self))},{"runtime",runtime}}));
     need(db.meta("checks.config").empty()||db.meta("checks.config")==config,"check configuration changed; use a new output directory");
     db.meta("checks.config",config);
     db.exec("CREATE TABLE IF NOT EXISTS checks(template_id TEXT PRIMARY KEY,source_entry TEXT,instance TEXT,label TEXT,selection TEXT,method TEXT,status TEXT,outcome TEXT,verdict TEXT,raw_status TEXT,reason TEXT,wall_s REAL,engine_s REAL,peak_bytes INTEGER,timeout_s REAL,memory_bytes INTEGER,bundle_key TEXT,job_id TEXT,evidence TEXT)");
     db.begin();
     for(const auto &row:queue)db.exec("INSERT OR IGNORE INTO checks(template_id,source_entry,instance,label,selection,method,status,timeout_s,memory_bytes,bundle_key) VALUES(?,?,?,?,?,?,'pending',?,?,?)",
-        {row["template_id"],row["source_entry"],row["instance"],row["label"],str(selection),str(method),real(timeout),num(memory),str(key)});
+        {row["template_id"],row["source_entry"],row["instance"],row["label"],str(selection),str(method),real(timeout),memoryRecord,str(key)});
     db.commit();
     queue=db.rows("SELECT * FROM checks WHERE status!='complete' ORDER BY source_entry,instance");
     struct Worker{J row;fs::path work;unsigned slot;};std::map<pid_t,Worker> active;
@@ -192,8 +216,11 @@ static int run(const Arguments &a) {
             std::cout<<selection<<' '<<text(row["source_entry"])<<" @ "<<text(row["instance"])<<std::endl;
             const auto owner=::getpid(),pid=::fork();need(pid>=0,"cannot fork check worker");
             if(pid==0) {
-                ::prctl(PR_SET_PDEATHSIG,SIGTERM);if(::getppid()!=owner)::_exit(125);
-                try {one(root,work,row,engine,memory,timeout);::_exit(0);}
+#ifdef __linux__
+                ::prctl(PR_SET_PDEATHSIG,SIGTERM);
+#endif
+                if (::getppid() != owner) ::_exit(125);
+                try {one(root,work,row,engine,memory,timeout,owner);::_exit(0);}
                 catch(const std::exception &e){write(work/"error.txt",e.what());::_exit(2);}
             }
             db.exec("UPDATE checks SET status='running' WHERE template_id=?",{row["template_id"]});active.emplace(pid,Worker{row,work,slot});
@@ -231,9 +258,13 @@ int main(int argc,char **argv) {
         veval::fast_refute::task::installCancellationHandlers();
         Arguments a(argc,argv,{"--help","--keep-work","--list"},{"--bundle","--out","--select","--property","--method","--solver","--depths","--timeout","--memory","--workers"});
         if(a.has("--help")){std::cout<<"consflow_check --bundle DIR --out RUN [--property LABEL ...] [--select deepest|top|all-depth|all]\n"
-            "  [--method kind|pdr --solver boolector --depths 5,10,20]\n"
-            "  [--timeout 3600 --memory 32 --workers 1] [--keep-work] [--list]\n"
-            "Budgets are per check; memory is GiB for its entire cgroup, without swap.\n"
+            "  [--method kind|pdr --solver SOLVER --depths 5,10,20]\n"
+            "  [--timeout 3600 --memory GiB --workers 1] [--keep-work] [--list]\n"
+#ifdef __APPLE__
+            "macOS defaults to Z3 and accepts only --memory 0 (no aggregate memory cap).\n"
+#else
+            "Linux defaults to Boolector and 32 GiB per check cgroup, without swap.\n"
+#endif
             "Default cleanup leaves SQLite/CSV outcomes. --keep-work keeps SBY files and logs.\n"
             "Local refutations are not source conclusions. Touch RUN/PAUSE to stop admission.\n";return 0;}
         need(a.positional.empty(),"unexpected positional arguments");return run(a);

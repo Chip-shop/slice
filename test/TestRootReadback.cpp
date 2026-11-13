@@ -32,7 +32,11 @@ int main(int argc, char **argv) {
             Product product(argv[3], files);
             const auto target = product.targets[argv[4]];
             check(!target.is_null(), "single-property target present");
+#ifdef __APPLE__
+            SourceReader reader(files, budget, work / "reads", {}, 30, 0);
+#else
             SourceReader reader(files, budget, work / "reads", {}, 30, 4);
+#endif
             SourceView view;
             std::string reason;
             const bool matched = reader.root(job, text(target["source_entry"]), target,

@@ -1,3 +1,4 @@
+#include "util/Executable.h"
 #include "Check.h"
 #include "Workflow.h"
 #include "fast_refute/TaskIO.h"
@@ -36,6 +37,9 @@ static int run(int argc, char **argv) {
                      "  --inprocess-prove    include the legacy pre-proof for comparison\n"
                      "  --property LABEL     check only these source assertions (repeatable); every\n"
                      "                       source assumption and the reset contract are kept\n";
+#ifdef __APPLE__
+        std::cout << "macOS supervises one session per stage and applies no aggregate memory cap.\n";
+#endif
         return 0;
     }
     require(argc >= 3, "usage: veval check DESIGN.sby [TASK] [--out DIR]");
@@ -81,7 +85,7 @@ static int run(int argc, char **argv) {
     // shutdown still has to read receipts and publish the saved partial result.
     veval::fast_refute::task::installCancellationHandlers();
     process.reconcile();
-    const auto binary = fs::canonical("/proc/self/exe");
+    const auto binary = veval::util::currentExecutable();
     // Use one explicit tool search path in both task expansion and the adapter.
     const auto oss = veval::fast_refute::task::env("OSS_CAD_BIN", veval::fast_refute::task::env("HOME") + "/.local/oss-cad-suite/bin");
     ::setenv("OSS_CAD_BIN", oss.c_str(), 1);

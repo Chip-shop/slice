@@ -8,7 +8,9 @@ export CONSFLOW_BUILD_DIR=$build
 export OSS_CAD_BIN=${OSS_CAD_BIN:-$HOME/.local/oss-cad-suite/bin}
 export PATH="$OSS_CAD_BIN:$PATH"
 action=${1:-help}; shift || true
-run= arm=local spec= top= timeout= memory= solver=boolector depth=5
+macos=false; default_solver=boolector
+if [[ $(uname -s) == Darwin ]]; then macos=true; default_solver=z3; fi
+run= arm=local spec= top= timeout= memory= solver=$default_solver depth=5
 placement= mode= ladder= method= symeval= refresh=false
 designs=() includes=() preludes=() pool=() assertions=()
 while (($#)); do
@@ -48,6 +50,8 @@ evaluate.sh prepare --run experiment/NAME --spec FILE --top MODULE --design FILE
   --ladder replaces the single rung; --multiclock selects smtbmc-multiclock.
   --memory cgroup: Jobs carry no per-process memory field; the HWMCC runner's
   per-Job cgroup is their memory limit (required by `matrix').
+  On macOS, use --memory 0 for native diagnostic runs and replay. The default
+  solver is Z3 and the session supervisor enforces the Job deadline.
 
 HWMCC measurement (each Job in its own container: 3600 s, 120,000,000,000 bytes
 for its whole process tree, 16 physical cores; one machine pool):
@@ -82,13 +86,26 @@ protocol_ladder() {
   done
   printf '[%s]' "$out"
 }
-run=$(realpath -m -- "$run")
+if $macos; then
+  run=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$run")
+else
+  run=$(realpath -m -- "$run")
+fi
 case $run in "$root"/experiment/*) ;; *) echo 'Run must be below veval/experiment/' >&2; exit 2;; esac
 mkdir -p -- "$run"
 case $action in
   prepare)
     command -v ltl2tgba >/dev/null || { echo 'prepare requires Spot ltl2tgba on PATH' >&2; exit 2; }
-    exec 9>"$run/prepare.lock"; flock -n 9
+    exec 9>"$run/prepare.lock"
+    if $macos; then
+      # Descriptor 9 remains open in this shell after Python takes the lock.
+      python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)'
+    else
+      flock -n 9
+    fi
+    if $macos && [[ -n $memory && $memory != 0 ]]; then
+      echo 'macOS diagnostic preparation requires --memory 0' >&2; exit 2
+    fi
     if [[ -f $run/protocol.sh ]]; then
       [[ -z $spec && -z $top && -z $timeout && -z $memory && -z $placement && -z $mode && -z $ladder && -z $method && -z $symeval && ${#assertions[@]} == 0 && ${#designs[@]} == 0 && ${#preludes[@]} == 0 && ${#includes[@]} == 0 ]] || { echo "Resume preparation with only --run; use a new directory for changed inputs." >&2; exit 2; }
       source "$run/protocol.sh"; protocol_defaults
@@ -98,9 +115,16 @@ case $action in
     # A single reflink-capable snapshot preserves relative include layout.
     snapshot() {
       local source dest
-      source=$(realpath -- "$1"); dest="$run/inputs$source"
+      if $macos; then
+        source=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve(strict=True))' "$1")
+      else
+        source=$(realpath -- "$1")
+      fi
+      dest="$run/inputs$source"
       mkdir -p -- "$(dirname -- "$dest")"
-      [[ -e $dest ]] || cp -aL --reflink=auto -- "$source" "$dest"
+      if [[ ! -e $dest ]]; then
+        if $macos; then cp -RLp "$source" "$dest"; else cp -aL --reflink=auto -- "$source" "$dest"; fi
+      fi
       printf '%s\n' "$dest"
     }
     spec=$(snapshot "$spec")
@@ -116,21 +140,21 @@ case $action in
     { declare -p spec top timeout memory solver depth placement mode ladder method symeval designs includes preludes assertions; } > "$run/protocol.sh.tmp"
     mv "$run/protocol.sh.tmp" "$run/protocol.sh"
     fi
-    transport_inputs=(); declare -A transport_seen=()
-    for p in "${preludes[@]}" "$spec" "${designs[@]}"; do
-      if [[ ! ${transport_seen[$p]+present} ]]; then
-        transport_seen[$p]=1; transport_inputs+=("$p")
-      fi
+    transport_inputs=()
+    for p in ${preludes[@]+"${preludes[@]}"} "$spec" ${designs[@]+"${designs[@]}"}; do
+      for seen in ${transport_inputs[@]+"${transport_inputs[@]}"}; do [[ $seen != "$p" ]] || continue 2; done
+      transport_inputs+=("$p")
     done
     inc=(); job_inc=(); job_design=()
-    for p in "${includes[@]}"; do inc+=(-I "$p"); job_inc+=(--include "$p"); done
-    for p in "${preludes[@]}" "${designs[@]}"; do job_design+=(--design "$p"); done
+    for p in ${includes[@]+"${includes[@]}"}; do inc+=(-I "$p"); job_inc+=(--include "$p"); done
+    for p in ${preludes[@]+"${preludes[@]}"} ${designs[@]+"${designs[@]}"}; do job_design+=(--design "$p"); done
     ladder_json=$(protocol_ladder)
-    memory_flags=(--memory "$memory"); [[ $memory != cgroup ]] || memory_flags=(--no-memory-limit)
+    memory_flags=(--memory "$memory")
+    if [[ $memory == cgroup ]] || { $macos && [[ $memory == 0 ]]; }; then memory_flags=(--no-memory-limit); fi
     # Clock-event Jobs need clock-event products: sampling on the port the
     # source clock reaches, with the design's ties in the connections.
     transport_flags=(); [[ $method != smtbmc-multiclock ]] || transport_flags=(--multiclock)
-    for label in "${assertions[@]}"; do transport_flags+=(--assertion "$label"); done
+    for label in ${assertions[@]+"${assertions[@]}"}; do transport_flags+=(--assertion "$label"); done
     sides=(ports-only full isolation); [[ $symeval == on ]] || sides=(full isolation)
     for side in "${sides[@]}"; do
       dir="$run/$side"; mkdir -p "$dir"
@@ -142,13 +166,13 @@ case $action in
       if [[ ! -f $dir/generation.completed ]]; then
       # stdout is a complete human-readable transport table, already present
       # in the lowering database. Keep diagnostics without duplicating it.
-      "$build/veval" transport "${transport_inputs[@]}" --top "$top" "${inc[@]}" --placement "$placement" "${transport_flags[@]}" \
+      "$build/veval" transport ${transport_inputs[@]+"${transport_inputs[@]}"} --top "$top" ${inc[@]+"${inc[@]}"} --placement "$placement" ${transport_flags[@]+"${transport_flags[@]}"} \
         --out "$dir/products" --log "$dir/log" --config "$dir/generation.toml" > /dev/null 2> "$dir/generation.log"
       touch "$dir/generation.completed"
       fi
       if [[ ! -f $dir/jobs.completed ]]; then
       "$build/consflow_jobs" --out "$dir/products" --log "$dir/log" --jobs "$dir/jobs" \
-        "${job_design[@]}" "${job_inc[@]}" --engine sby --solver "$solver" --method "$method" \
+        ${job_design[@]+"${job_design[@]}"} ${job_inc[@]+"${job_inc[@]}"} --engine sby --solver "$solver" --method "$method" \
         --ladder "$ladder_json" --timeout "$timeout" "${memory_flags[@]}" --whole-design-policy keep
       touch "$dir/jobs.completed"
       fi
@@ -159,14 +183,18 @@ case $action in
       [[ $arm != direct ]] || select=root
       [[ $arm != ablation ]] || extra=(--isolation-jobs "$run/isolation/jobs")
       "$build/consflow_batch" prepare --out "$run/verification" --jobs "$run/full/jobs" \
-        --database "$run/full/log/consflow.sqlite" --arm "$arm" --select "$select" "${extra[@]}"
+        --database "$run/full/log/consflow.sqlite" --arm "$arm" --select "$select" ${extra[@]+"${extra[@]}"}
     done
     touch "$run/prepared"
     ;;
   run)
     [[ -f $run/prepared ]] || { echo 'prepare did not complete' >&2; exit 2; }
-    echo 'Diagnostic run: Job deadline and per-process address-space limit only; HWMCC measurements use image/matrix/measure.' >&2
-    exec "$build/consflow_batch" run --out "$run/verification" --arm "$arm" "${pool[@]}"
+    if $macos; then
+      echo 'Diagnostic run: Job deadline with macOS session supervision.' >&2
+    else
+      echo 'Diagnostic run: Job deadline and per-process address-space limit only; HWMCC measurements use image/matrix/measure.' >&2
+    fi
+    exec "$build/consflow_batch" run --out "$run/verification" --arm "$arm" ${pool[@]+"${pool[@]}"}
     ;;
   image) exec bash "$root/scripts/experiments/hwmcc_matrix.sh" image "$run/image" --build "$build";;
   matrix)
@@ -184,13 +212,15 @@ case $action in
         --reserve-gb) settings+=(--reserve-gib "${pool[i+1]}");;
       esac
     done
-    exec bash "$root/scripts/experiments/hwmcc_matrix.sh" run "$run/matrix" "${settings[@]}"
+    exec bash "$root/scripts/experiments/hwmcc_matrix.sh" run "$run/matrix" ${settings[@]+"${settings[@]}"}
     ;;
   qualify)
     [[ $arm == local || $arm == all-depth || $arm == direct ]] || { echo 'qualify expects an arm with source assumptions intact' >&2; exit 2; }
     mkdir -p "$run/qualification/$arm"
     db="$run/qualification/$arm/results.sqlite"
-    [[ -e $db ]] || cp --reflink=auto "$run/full/log/consflow.sqlite" "$db"
+    if [[ ! -e $db ]]; then
+      if $macos; then cp "$run/full/log/consflow.sqlite" "$db"; else cp --reflink=auto "$run/full/log/consflow.sqlite" "$db"; fi
+    fi
     role=workflow; [[ $arm != direct ]] || role=direct
     results=(--attempts "$run/verification/attempts/$arm")
     if [[ -f $run/matrix/results.sqlite ]]; then
@@ -314,7 +344,7 @@ case $action in
   pause)
     if [[ -d $run/matrix ]]; then touch "$run/matrix/PAUSE"; else mkdir -p "$run/verification"; touch "$run/verification/PAUSE"; fi;;
   resume)
-    if [[ -d $run/matrix ]]; then rm -f -- "$run/matrix/PAUSE"; exec bash "$0" measure --run "$run" "${pool[@]}"; fi
-    rm -f -- "$run/verification/PAUSE"; exec "$build/consflow_batch" run --out "$run/verification" --arm "$arm" "${pool[@]}";;
+    if [[ -d $run/matrix ]]; then rm -f -- "$run/matrix/PAUSE"; exec bash "$0" measure --run "$run" ${pool[@]+"${pool[@]}"}; fi
+    rm -f -- "$run/verification/PAUSE"; exec "$build/consflow_batch" run --out "$run/verification" --arm "$arm" ${pool[@]+"${pool[@]}"};;
   *) echo "Unknown action: $action" >&2; exit 2;;
 esac

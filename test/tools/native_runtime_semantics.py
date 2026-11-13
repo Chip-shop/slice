@@ -61,7 +61,13 @@ def main():
     corpus = ROOT / 'test/corpora/evaluation-readiness'
     rtlroot = ROOT/'benchmark/PLENA_full/rtl/src'
     includes = [rtlroot/'include', rtlroot/'src/definitions', rtlroot/'src/memory/HBM/TileLink_Lib']
+    if not all(p.is_dir() for p in includes):
+        # The tracked scaling template also carries the enum and TileLink
+        # declarations used by this fixture. Their values are checked below.
+        template = ROOT/'benchmark/plena-scaling/rtl-template/rtl/src'
+        includes = [template/'definitions', template/'memory/HBM/TileLink_Lib']
     assert all(p.is_dir() for p in includes)
+    memory = ['--no-memory-limit'] if sys.platform == 'darwin' else ['--memory', '4']
     for name in ('valid','false-driver'):
         case=out/('constants-'+name);case.mkdir(exist_ok=True)
         text=(corpus/'unit-constant-design.v').read_text()
@@ -70,7 +76,7 @@ def main():
         run([build/'veval','transport',corpus/'unit_constant_consumption_unit.sv',design,'--top','unit_constant_consumption_unit',
              '--out',case/'products','--log',case/'log',*[arg for p in includes for arg in ['-I',p]]],case)
         run([build/'consflow_jobs','--out',case/'products','--log',case/'log','--jobs',case/'jobs','--design',design,
-             '--timeout','20','--memory','4',*[arg for p in includes for arg in ['--include',p]]],case)
+             '--timeout','20',*memory,*[arg for p in includes for arg in ['--include',p]]],case)
         index=json.loads((case/'jobs/index.json').read_text())
         row=next(r for r in index['jobs'] if r['label']=='p_allowed' and r['instance'].endswith('.u_dut'))
         p=run([build/'consflow_engine','run','--job',case/'jobs'/row['file'],'--out',case/'solve'],case)

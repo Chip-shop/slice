@@ -157,6 +157,10 @@ int main() {
     }
     require(!veval::util::applyGroupMemoryLimit(LONG_MAX).empty(),
             "byte multiplication overflow accepted");
+#ifdef __APPLE__
+    require(!veval::util::applyGroupMemoryLimit(128u * 1024u).empty(),
+            "unsupported macOS address-space limit silently accepted");
+#else
     const pid_t child = ::fork();
     require(child >= 0, "cap test fork failed");
     if (child == 0) {
@@ -171,5 +175,6 @@ int main() {
     int status;
     require(::waitpid(child, &status, 0) == child && WIFEXITED(status) &&
             WEXITSTATUS(status) == 0, "failed cap installation silently accepted");
+#endif
     std::cout << "group receipt completeness/membership/verdict/time; cap overflow/hard-limit failure: PASS\n";
 }

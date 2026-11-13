@@ -1,3 +1,4 @@
+#include "../util/Platform.h"
 #include "Isolate.h"
 #include "IsolateInternal.h"
 #include "../util/ChildProcess.h"
@@ -168,6 +169,14 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
         result.detail = "isolate timeout must be finite and nonnegative";
         return result;
     }
+#ifdef __APPLE__
+    // Darwin cannot enforce RLIMIT_AS (setrlimit returns EINVAL). Do not
+    // start work under an unenforced memory limit or report a solver verdict.
+    if (memoryLimitKb > 0) {
+        result.detail = "memory limits are not supported on macOS";
+        return result;
+    }
+#endif
     std::string childError;
     if (!veval::util::ensureWaitableChildren(childError)) {
         result.detail = "isolate cannot own child wait status: " + childError;
@@ -175,7 +184,7 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
     }
     const auto started = Clock::now();
     int pipes[2];
-    if (::pipe2(pipes, O_CLOEXEC) != 0) { result.detail = std::string("pipe2(O_CLOEXEC): ") + std::strerror(errno); return result; }
+    if (veval::util::closeOnExecPair(pipes, false) != 0) { result.detail = std::string("pipe2(O_CLOEXEC): ") + std::strerror(errno); return result; }
     std::string descriptorError;
     if (!veval::util::moveAboveStandardDescriptors(pipes[0], descriptorError,
                                                    "isolate result pipe") ||
@@ -306,7 +315,12 @@ IsolatedResult isolate(const std::function<Work()>& work, double timeoutSeconds,
         } catch (...) { failure = "cannot buffer isolate answer"; }
     }
     ::close(pipes[0]);
-    result.seconds = since(started); result.peakRssKb = usage.ru_maxrss;
+    result.seconds = since(started);
+#ifdef __APPLE__
+    result.peakRssKb = usage.ru_maxrss / 1024; // Darwin reports bytes, Linux reports KiB.
+#else
+    result.peakRssKb = usage.ru_maxrss;
+#endif
     if (result.timedOut) { result.verdict = prove::Verdict::Timeout; result.detail = "killed after " + std::to_string(timeoutSeconds) + "s"; return result; }
     if (!failure.empty()) { result.detail = failure; return result; }
     if (!exited || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Coral |=> ##1: transport, print, native SVA compile and real SBY checks."""
+import sys
 import argparse
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+
+JOB_MEMORY = ["--no-memory-limit"] if sys.platform == "darwin" else ["--memory", "4"]
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -54,7 +57,7 @@ endmodule
         assert 'always [1:1]' in product and '##' in product, product
         run([build/'consflow_jobs', '--out', folder/'products', '--log', folder/'log',
              '--jobs', folder/'jobs', '--design', folder/'rtl.sv', '--timeout', '30',
-             '--memory', '4'], folder, 'jobs')
+             *JOB_MEMORY], folder, 'jobs')
         row = next(j for j in json.loads((folder/'jobs/index.json').read_text())['jobs']
                    if j['instance'] == 'sample.u_dut.u_leaf')
         result = run([build/'consflow_engine', 'run', '--job', folder/'jobs'/row['file'],

@@ -10,10 +10,11 @@
 #include <set>
 #include <sstream>
 USING_YOSYS_NAMESPACE
+#include "Compat.h"
 PRIVATE_NAMESPACE_BEGIN
 using Json=json11::Json;
 using Bits=std::vector<RTLIL::SigBit>;
-static std::string name(IdString id){return RTLIL::unescape_id(id);}
+static std::string name(IdString id){return veval_yosys::unescaped(id);}
 static bool is(const std::string &s,std::initializer_list<const char*> choices){for(auto x:choices)if(s==x)return true;return false;}
 static bool flipflop(const std::string &t){return is(t,{"$dff","$adff","$sdff","$dffe","$adffe","$sdffe","$sdffce","$aldff","$aldffe","$dffsr","$dffsre","$ff","$_DFF_P_","$_DFF_N_"});}
 struct EnvAudit {
@@ -48,11 +49,11 @@ struct EnvAudit {
     const Bits &port(Context *c,Cell *cell,const char *p){
         auto key=std::make_tuple(c,cell,std::string(p));auto found=portCache.find(key);
         if(found!=portCache.end())return found->second;
-        auto id=RTLIL::escape_id(p);Bits bits;
+        auto id=veval_yosys::identifier(p);Bits bits;
         if(cell->hasPort(id)){auto s=c->aliases(cell->getPort(id));bits.assign(s.begin(),s.end());}
         return portCache.emplace(std::move(key),std::move(bits)).first->second;
     }
-    bool parameter(Cell *c,const char *p){auto it=c->parameters.find(RTLIL::escape_id(p));return it!=c->parameters.end()&&it->second.as_bool();}
+    bool parameter(Cell *c,const char *p){auto it=c->parameters.find(veval_yosys::identifier(p));return it!=c->parameters.end()&&it->second.as_bool();}
     using Deps=std::vector<std::pair<SigBit,bool>>;
     Deps dependencies(Context *c,Cell *cell,int index){
         const auto t=name(cell->type);const auto &a=port(c,cell,"A"),&b=port(c,cell,"B");Deps out;
@@ -73,7 +74,7 @@ struct EnvAudit {
         else if(is(t,{"$dlatch","$adlatch","$dlatchsr"})){at(port(c,cell,"D"),index);all("EN");all("ARST");}
         else if(is(t,{"$memrd","$memrd_v2"})){
             for(auto p:{"ADDR","EN","ARST","SRST"})all(p,!parameter(cell,"CLK_ENABLE"));
-            auto id=RTLIL::escape_id("MEMID");
+            auto id=veval_yosys::identifier("MEMID");
             if(cell->parameters.count(id))for(auto w:c->module->cells())if(is(name(w->type),{"$memwr","$memwr_v2"})&&w->parameters.count(id)&&w->parameters.at(id)==cell->parameters.at(id))
                 for(const auto &p:w->connections())if(name(p.first)!="CLK")push(port(c,w,name(p.first).c_str()),false);
         } else if(is(t,{"$mem","$mem_v2"})){all("RD_ADDR",!parameter(cell,"RD_CLK_ENABLE"));for(auto p:{"WR_DATA","WR_ADDR","WR_EN"})all(p,false);}
@@ -91,7 +92,7 @@ struct EnvAudit {
         auto s=std::regex_replace(sentence,literal," 0 ");std::map<std::string,std::set<int>> result;
         for(std::sregex_iterator it(s.begin(),s.end(),identifier),end;it!=end;++it){auto m=*it;auto pos=m.position();
             if(pos>0&&(std::isalnum(s[pos-1])||s[pos-1]=='_'||s[pos-1]=='$'||s[pos-1]=='.'||s[pos-1]=='\''))continue;
-            auto n=m[1].str();auto w=c->module->wire(RTLIL::escape_id(n));if(!w||!w->port_id)continue;
+            auto n=m[1].str();auto w=c->module->wire(veval_yosys::identifier(n));if(!w||!w->port_id)continue;
             auto &bits=result[n];auto next=pos+m.length();
             if(m[2].matched&&(next>=long(s.size())||s[next]!='[')){
                 auto lo=std::stoi(m[3]),hi=m[4].matched?std::stoi(m[4]):lo;
@@ -144,7 +145,7 @@ struct EnvAudit {
             if(c->children.count(d.cell)){if(self[c]!=d.cell)found["siblings"].insert(relative+name(d.cell->name)+"."+name(d.pin));continue;}
             if(flipflop(name(d.cell->type))||(is(name(d.cell->type),{"$memrd","$memrd_v2"})&&parameter(d.cell,"CLK_ENABLE"))){found["registers"].insert(relative+bitName(c,bit));continue;}
             for(auto dep:dependencies(c,d.cell,d.index))if(dep.second)stack.emplace_back(c,dep.first);else{
-                auto id=RTLIL::escape_id("MEMID");found["registers"].insert(relative+"memory "+(d.cell->parameters.count(id)?d.cell->parameters.at(id).decode_string():name(d.cell->name)));
+                auto id=veval_yosys::identifier("MEMID");found["registers"].insert(relative+"memory "+(d.cell->parameters.count(id)?d.cell->parameters.at(id).decode_string():name(d.cell->name)));
             }
         }return found;
     }
@@ -161,9 +162,9 @@ struct EnvAudit {
         }
         if(!landing||name(landing->module->name)!=q["module"].string_value())throw std::runtime_error("landing module/path absent: "+q["instance"].string_value());
         auto used=reads(landing,q["sentence"].string_value());Found reached;
-        for(const auto &r:used){auto w=landing->module->wire(RTLIL::escape_id(r.first));for(const auto &p:cone(landing,w,r.second))for(auto b:p.second)reached[p.first][b.first]|=b.second;}
+        for(const auto &r:used){auto w=landing->module->wire(veval_yosys::identifier(r.first));for(const auto &p:cone(landing,w,r.second))for(auto b:p.second)reached[p.first][b.first]|=b.second;}
         Json::array ports;bool comb=false;
-        for(const auto &p:reached){if(used.count(p.first))continue;auto w=landing->module->wire(RTLIL::escape_id(p.first));auto sources=drivers(landing,dut,w,p.second);
+        for(const auto &p:reached){if(used.count(p.first))continue;auto w=landing->module->wire(veval_yosys::identifier(p.first));auto sources=drivers(landing,dut,w,p.second);
             if(sources["siblings"].empty()&&sources["registers"].empty())continue;
             bool same=false;for(auto b:p.second)same|=b.second;comb|=same;Json::array siblings,registers;
             for(auto &s:sources["siblings"])siblings.push_back(s);for(auto &s:sources["registers"])registers.push_back(s);
@@ -176,6 +177,7 @@ struct EnvAudit {
 struct Environment : Pass {
     Environment():Pass("consflow_environment","report unread interface dependencies without changing the netlist"){}
     void execute(std::vector<std::string> args,Design *design)override{
+        veval_yosys::Scope scope(design);
         if(args.size()!=3)log_cmd_error("usage: consflow_environment queries.json report.json\n");
         try{
             rewrite_filename(args[1]);rewrite_filename(args[2]);

@@ -8,7 +8,7 @@ test_out=$3
 mkdir -p "$test_out"
 test_out=$(cd "$test_out" && pwd)
 cd "$test_repo"
-ulimit -v 4194304
+if [[ $(uname -s) == Linux ]]; then ulimit -v 4194304; fi
 fragment="$test_repo/test/corpora/coral-word-scc/fragment.v"
 oracle="$test_repo/test/corpora/coral-word-scc/check.sv"
 
@@ -77,7 +77,7 @@ for test_case in good bad; do
     mkdir -p "$case_dir"
     cp "$oracle" "$case_dir/top.v"
     if test "$test_case" = bad; then
-        sed -i '1i`define BAD_ORACLE' "$case_dir/top.v"
+        { printf '%s\n' '`define BAD_ORACLE'; cat "$oracle"; } > "$case_dir/top.v"
     fi
     python3 - "$test_repo" "$case_dir" "$fragment" <<'PY'
 from pathlib import Path
@@ -90,7 +90,14 @@ PY
     expected=PASS
     if test "$test_case" = bad; then expected=FAIL; fi
     rc=0
-    timeout 30 "$test_sby" -f -d "$case_dir/work" "$case_dir/prove_d5.sby" > "$case_dir/sby.log" 2>&1 || rc=$?
+    python3 - "$test_sby" "$case_dir" > "$case_dir/sby.log" 2>&1 <<'PYRUN' || rc=$?
+from pathlib import Path
+import subprocess
+import sys
+sby, case = sys.argv[1], Path(sys.argv[2])
+raise SystemExit(subprocess.run([sby, "-f", "-d", str(case / "work"), str(case / "prove_d5.sby")],
+                                timeout=30).returncode)
+PYRUN
     if test "$expected" = PASS; then test "$rc" -eq 0; else test "$rc" -eq 2; fi
     test "$(cut -d ' ' -f1 "$case_dir/work/status")" = "$expected"
     jq -e '.status=="no-cycles" and .internal_design_relation_count==0' \

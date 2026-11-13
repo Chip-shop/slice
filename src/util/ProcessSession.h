@@ -1,3 +1,6 @@
+#ifdef __APPLE__
+#include "ProcessSessionMac.h"
+#else
 // Linux owned-session cleanup across descendant process-group changes.
 // The caller must keep its setsid() leader unreaped (waitid WNOWAIT) while
 // scanning/signalling. No waiting or fresh cleanup/solver allowance lives here.
@@ -210,3 +213,5 @@ inline bool inspectSession(pid_t ownedSid,std::size_t& active,std::string& error
 }
 } // namespace veval::util
 #endif
+
+#endif // __APPLE__

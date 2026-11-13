@@ -155,6 +155,15 @@ endif
 
 BUILD_JOBS ?= 8
 BUILD_DIR ?= build
+
+# Apple ships an outdated Bison. Prefer Homebrew's keg-only tools on macOS
+# without requiring a permanent change to the user's shell configuration.
+ifeq ($(shell uname -s),Darwin)
+BREW_PREFIX := $(shell command -v brew >/dev/null 2>&1 && brew --prefix)
+ifneq ($(BREW_PREFIX),)
+export PATH := $(BREW_PREFIX)/opt/bison/bin:$(BREW_PREFIX)/opt/flex/bin:$(PATH)
+endif
+endif
 HW_CBMC_DIR := third_party/hw-cbmc
 
 # One command builds everything: the bundled hw-cbmc (EBMC/CBMC with our patches, and MiniSat), then veval.

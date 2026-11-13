@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Public-path regressions for partial input ties and sampled function arguments."""
+import sys
 import argparse
 import json
 import os
@@ -8,6 +9,8 @@ import re
 import sqlite3
 import subprocess
 import tempfile
+
+JOB_MEMORY = ["--no-memory-limit"] if sys.platform == "darwin" else ["--memory", "4"]
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -45,10 +48,12 @@ def main():
     def prepare(folder, prove=False):
         command=[build/'veval','transport',folder/'spec.sv',folder/'rtl.sv',
                  '--top','sample','--out',folder/'products','--log',folder/'log']
-        if prove: command+=['--prove','--prove-timeout','10']
+        if prove:
+            command+=['--prove','--prove-timeout','10']
+            if sys.platform == 'darwin': command+=['--prove-memory','0']
         run(command,folder,'transport')
         run([build/'consflow_jobs','--out',folder/'products','--log',folder/'log',
-             '--jobs',folder/'jobs','--design',folder/'rtl.sv','--timeout','30','--memory','4'],folder,'jobs')
+             '--jobs',folder/'jobs','--design',folder/'rtl.sv','--timeout','30',*JOB_MEMORY],folder,'jobs')
 
     # Fixed answers for typed wiring: split ranges, replication, signed and
     # unsigned extension, and truncation. No arithmetic facts are inferred.

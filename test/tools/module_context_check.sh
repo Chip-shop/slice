@@ -9,6 +9,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 design="$root/test/tools/sby_unit_design.v"
 harness="$root/test/tools/fast_refute_unit.sv"
 mkdir -p "$out"
+rtlil_options=
+if "$yosys" -Q -T -p 'help write_rtlil' | grep -q -- '-readable'; then rtlil_options=-readable; fi
 failures=0
 ok() { echo "  ok   $1"; }
 fail() { echo "  FAIL $1"; failures=$((failures + 1)); }
@@ -16,7 +18,7 @@ check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }
 
 run() { # name keep [extra yosys commands before the pass]
     local name=$1 keep=$2 extra=${3:-}
-    "$yosys" -q -l "$out/$name.log" -p "read_verilog -formal $design; read_verilog -formal -sv $harness; prep -top fast_refute_unit; $extra plugin -i $plugin; consflow_context -keep $keep -report $out/$name.json; write_rtlil $out/$name.il" >/dev/null 2>&1
+    "$yosys" -q -l "$out/$name.log" -p "read_verilog -formal $design; read_verilog -formal -sv $harness; prep -top fast_refute_unit; $extra plugin -i $plugin; consflow_context -keep $keep -report $out/$name.json; write_rtlil $rtlil_options $out/$name.il" >/dev/null 2>&1
 }
 cells() { awk "/^module \\\\$2\$/,/^end\$/" "$out/$1.il" | grep -E '^  cell' | awk '{print $2}' | tr '\n' ' '; }
 
@@ -56,7 +58,7 @@ run e3 dut/u_pe/nope; check "a path through a leaf is refused" "[ \$? -ne 0 ]"
 
 echo "== F. unpacked memory: a kept read port keeps the memory's write and init ports"
 memory="$root/test/tools/memory_context_unit.sv"
-"$yosys" -q -l "$out/f.log" -p "read_verilog -formal -sv $memory $design; prep -top array_desc; memory_unpack; plugin -i $plugin; consflow_context -keep keep_sink -report $out/f.json; write_rtlil $out/f.il" >/dev/null 2>&1
+"$yosys" -q -l "$out/f.log" -p "read_verilog -formal -sv $memory $design; prep -top array_desc; memory_unpack; plugin -i $plugin; consflow_context -keep keep_sink -report $out/f.json; write_rtlil $rtlil_options $out/f.il" >/dev/null 2>&1
 check "pass succeeds" "[ \$? -eq 0 ] && [ -f $out/f.json ]"
 check "no memory write port is cut" "[ \"\$(jq -r '[.modules[]|.cut_cells[]|select(.type|test(\"memwr|meminit\"))]|length' $out/f.json)\" = 0 ]"
 check "the write ports are kept with the read port" "[ \"\$(jq -r '[.modules[]|.kept_cells[]|select(.type==\"\$memwr_v2\")]|length' $out/f.json)\" -ge 1 ]"

@@ -16,7 +16,7 @@ J unavailable(const J &q,const std::string &why){return object({{"property",q["p
     {"environment_missing",J()},{"environment_status",str("unavailable")},{"environment_path_kind",J()},
     {"environment_ports",list()},{"environment_reason",str(why)}});}
 }
-void annotateEnvironment(const fs::path &log,const J &jobs,const J &inputs,const J &includes,const J &defines,bool systemVerilog){
+void annotateEnvironment(const fs::path &log,const J &jobs,const J &inputs,const J &includes,const J &defines,bool systemVerilog,bool inheritProcessSession){
     veval::profile::Phase total("environment.audit");
     const auto database=log/"consflow.sqlite";if(!fs::exists(database))return;
     // Reuse/strategy Jobs can select a subset of the same lowered targets or
@@ -76,7 +76,8 @@ void annotateEnvironment(const fs::path &log,const J &jobs,const J &inputs,const
             std::string oss=std::getenv("OSS_CAD_BIN")?std::getenv("OSS_CAD_BIN"):"";
             if(oss.empty()&&std::getenv("HOME"))oss=std::string(std::getenv("HOME"))+"/.local/oss-cad-suite/bin";
             auto done=veval::profile::timed("environment.yosys",[&]{
-                return execute({program("yosys",oss),"-Q","-T","-s",(dir/"audit.ys").string()},dir/"yosys.log",fs::current_path());
+                return execute({program("yosys",oss),"-Q","-T","-s",(dir/"audit.ys").string()},dir/"yosys.log",fs::current_path(),
+                               std::numeric_limits<double>::infinity(),0,2,inheritProcessSession);
             });
             if(done.exitCode!=0||!done.cleanupComplete)throw std::runtime_error("Yosys environment analysis failed; see "+(dir/"yosys.log").string());
             auto report=parse(read(dir/"report.json"));

@@ -194,7 +194,11 @@ static void cliTests(const fs::path& binary, const fs::path& corpus, const fs::p
               equal(row["round_trip_failed"], num(1)),
           "evaluate preserves the real refutation and withholds the invalid local attempt");
     invoke("transport", {"--out", (out / "products").string(), "--log", (out / "product-log").string(),
-                           "--prove", "--engine", "k-induction", "--bound", "4"}, "product");
+                           "--prove", "--engine", "k-induction", "--bound", "4"
+#ifdef __APPLE__
+                           , "--prove-memory", "0"
+#endif
+                           }, "product");
     const auto verdicts = parse(read(out / "product-log" / "verdicts.json"));
     check(items(verdicts["verdicts"]).empty(), "product proof also attempts no invalid obligation");
 

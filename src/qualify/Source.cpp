@@ -1,3 +1,4 @@
+#include "util/Executable.h"
 #include "Source.h"
 #include "SourcePaths.h"
 #include "Database.h"
@@ -302,7 +303,7 @@ bool SourceReader::root(const J &job, const std::string &entry, const J &target,
                         "trailing expression tokens", "unbalanced expression"})
         if (reason.find(marker) != std::string::npos) expressionFailure = true;
     if (!expressionFailure && !wrapperSampling) return false;
-    const auto helper = fs::canonical("/proc/self/exe").parent_path() / "consflow_root_readback";
+    const auto helper = veval::util::currentExecutable().parent_path() / "consflow_root_readback";
     if (!fs::is_regular_file(helper)) {
         reason += "; typed root reader unavailable";
         return false;

@@ -1,5 +1,6 @@
 #include "SolverSession.h"
 #include "util/ChildProcess.h"
+#include "util/Platform.h"
 #include "util/ProcessSession.h"
 
 #include <algorithm>
@@ -40,8 +41,7 @@ struct Fd {
 
 std::array<Fd, 2> descriptors(bool socket) {
     int raw[2];
-    const int status = socket ? ::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, raw)
-                              : ::pipe2(raw, O_CLOEXEC);
+    const int status = util::closeOnExecPair(raw, socket);
     if (status < 0) fail(FailureKind::startup, "Create solver pipe");
     std::array<Fd, 2> pair{Fd(raw[0]), Fd(raw[1])};
     for (auto& fd : pair) {
@@ -153,11 +153,11 @@ struct SolverSession::Impl {
             ::close(in[1].value); ::close(out[1].value); ::close(err[1].value);
             struct sigaction normal {};
             normal.sa_handler = SIG_DFL;
-            ::sigemptyset(&normal.sa_mask);
-            for (int sig : {SIGINT, SIGTERM, SIGHUP, SIGPIPE})
+            sigemptyset(&normal.sa_mask);
+            for (int sig : {SIGINT, SIGTERM, SIGHUP, SIGPIPE, SIGCONT})
                 if (::sigaction(sig, &normal, nullptr) < 0) childFailure(control[1].value, errno);
             sigset_t empty;
-            ::sigemptyset(&empty);
+            sigemptyset(&empty);
             if (::sigprocmask(SIG_SETMASK, &empty, nullptr) < 0) childFailure(control[1].value, errno);
             int code = 0;
             if (::send(control[1].value, &code, sizeof code, MSG_NOSIGNAL) != sizeof code) ::_exit(126);
@@ -178,7 +178,11 @@ struct SolverSession::Impl {
         if (code) throw SolverFailure(FailureKind::startup, "Solver child setup: " + std::string(std::strerror(code)));
         ownedSession = true;
         std::string error;
-        if (!util::probePidfd(child, child, error)) throw SolverFailure(FailureKind::startup, error);
+        if (!util::probePidfd(child, child, error)) {
+            // The child is held before exec and cannot have descendants.
+            ownedSession = false;
+            throw SolverFailure(FailureKind::startup, error);
+        }
         if (::send(control[0].value, "G", 1, MSG_NOSIGNAL) != 1) fail(FailureKind::startup, "Allow solver exec");
         if (startupWord(control[0].value, code, end))
             throw SolverFailure(FailureKind::startup, "Exec solver '" + options.command.front() + "': " + std::strerror(code));

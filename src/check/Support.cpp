@@ -1,4 +1,7 @@
 #include "Support.h"
+#ifdef __APPLE__
+#include "runtime/Support.h"
+#endif
 #include "fast_refute/TaskIO.h"
 #include "fast_refute/TaskProcess.h"
 #include "util/AtomicOutput.h"
@@ -22,11 +25,16 @@ void writeText(const fs::path &path, const std::string &value) {
 std::string hashFile(const fs::path &path, const fs::path &scratch) {
     if (fs::file_size(path) <= 8 * 1024 * 1024)
         return veval::symbolic::evidenceDigest(readText(path));
+#ifdef __APPLE__
+    (void)scratch;
+    return veval::runtime::fileDigest(path);
+#else
     fs::create_directories(scratch);
     auto result = task::query({"sha256sum", "--", fs::absolute(path).string()}, scratch / "hash.log", 0, true);
     auto digest = result.substr(0, 64);
     require(std::regex_match(digest, std::regex("[a-f0-9]{64}")), "invalid SHA256 receipt: " + path.string());
     return digest;
+#endif
 }
 J fileIdentity(const fs::path &path, const fs::path &scratch) {
     return object({{"path", str(fs::absolute(path).lexically_normal().string())},

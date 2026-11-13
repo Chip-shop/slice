@@ -39,6 +39,8 @@ def main():
     def run(name, value, expected, verdict, fingerprint=True, overrides=None):
         nonlocal count
         value = copy.deepcopy(value)
+        if sys.platform == "darwin":
+            value["engine"]["memory_gb"] = None
         if fingerprint:
             value['job_id'] = contract.job_id(value)
         case = out / name

@@ -10,6 +10,7 @@
 #include <util/symbol_table.h>
 #include <util/namespace.h>
 #include <verilog/expr2verilog.h>
+#include <cstdint>
 #include <functional>
 #include <sstream>
 #include <iomanip>

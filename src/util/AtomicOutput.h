@@ -154,7 +154,11 @@ inline void writeAtomic(const std::string& path,
     }
     if (!output) fail("write output", buffer.error() ? buffer.error() : EIO);
     int synced;
-    if (durability == AtomicOutputSync::PerFile) {
+    if (durability == AtomicOutputSync::PerFile
+#ifdef __APPLE__
+        || durability == AtomicOutputSync::Deferred
+#endif
+    ) {
         do { synced = ::fsync(temporary.fd); } while (synced < 0 && errno == EINTR);
         if (synced < 0) fail("flush output", errno);
     }
@@ -175,12 +179,15 @@ inline void writeAtomic(const std::string& path,
 }
 
 // Finish a batch of Deferred publications and stale-file removals. A directory
-// fsync alone would not flush file contents. syncfs covers both data and names
-// once per filesystem (the product and Tier2 directories normally share one).
+// fsync alone would not flush file contents. Linux syncfs covers data and names
+// once per filesystem. On macOS, Deferred writes fsync each file before rename;
+// every output directory is fsynced here to complete publication.
 // This is not a multi-file transaction: failure or interruption before this
 // call leaves complete, atomically published files with unconfirmed durability.
 inline void syncAtomicOutputDirectories(const std::vector<std::string>& paths) {
+#ifndef __APPLE__
     std::set<dev_t> syncedDevices;
+#endif
     for (const auto& path : paths) {
         struct Directory {
             int fd;
@@ -192,9 +199,17 @@ inline void syncAtomicOutputDirectories(const std::vector<std::string>& paths) {
         if (directory.fd < 0) fail("open batch output directory");
         struct stat status{};
         if (::fstat(directory.fd, &status) < 0) fail("inspect batch output filesystem");
+#ifdef __APPLE__
+        {
+#else
         if (syncedDevices.insert(status.st_dev).second) {
+#endif
             int result;
+#ifdef __APPLE__
+            do { result = ::fsync(directory.fd); } while (result < 0 && errno == EINTR);
+#else
             do { result = ::syncfs(directory.fd); } while (result < 0 && errno == EINTR);
+#endif
             if (result < 0) fail("flush batch output filesystem");
         }
         const int descriptor = directory.fd;

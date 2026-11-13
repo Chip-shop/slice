@@ -204,6 +204,9 @@ J Reuse::finish(const J &decision) {
             "--solver", input.solver.empty() ? "none" : input.solver, "--no-memory-limit", "--instance", text(decision["instance"]),
             "--ladder", canonical(ladderJson(input)), "--binary", binary.string()};
         for (const auto &file : strings(inventory["design"])) command.insert(command.end(), {"--design", file});
+#ifdef __APPLE__
+        command.push_back("--inherit-process-session");
+#endif
         completed(p.run("reuse-jobs", command));
         J selected;
         const auto generated = jsonFile(directory / "jobs/index.json");

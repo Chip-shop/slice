@@ -145,6 +145,14 @@ void receipts(const Cli& cli) {
     for (const std::string budget : {"memory", "timeout"}) {
         auto limited = args;
         limited.insert(limited.end(), {"--" + budget, "0.000001"});
+#ifdef __APPLE__
+        if (budget == "memory") {
+            cli.run(limited, "limited-memory", false, 1);
+            check(read(cli.out / "limited-memory.stderr").find("memory-limited proofs are not yet supported on macOS") != std::string::npos,
+                  "macOS refuses unenforceable memory caps before evaluation");
+            continue;
+        }
+#endif
         const auto result = parse(cli.run(limited, "limited-" + budget));
         const auto& source = property(result, "dropped_assumption_unit.p_lockstep");
         for (const auto* attempt : {&source["monolithic"], &local(source, "dropped_assumption_unit.u_lock")})
@@ -201,6 +209,12 @@ void unsupported(const Cli& cli) {
         auto args = cli.arguments("sby_unit.sv", "sby_unit");
         args.insert(args.begin() + 2, (cli.corpus / "sby_unit_design.v").string());
         args.insert(args.end(), {"--property", "p_stream_eventually", "--placement", "split", "--memory", memory});
+#ifdef __APPLE__
+        if (memory != "0") {
+            cli.run(args, "liveness-" + memory, false, 1);
+            continue;
+        }
+#endif
         const auto result = parse(cli.run(args, "liveness-" + memory));
         const auto& row = property(result, "sby_unit.p_stream_eventually");
         check(text(row["monolithic"]["verdict"]) == "unsupported", "liveness preflight is independent of worker memory");

@@ -1,4 +1,4 @@
-// Each stage runs in an owned cgroup, including descendants with new sessions.
+#include "util/Executable.h"
 #include "Support.h"
 #include "Check.h"
 #include "Journal.h"
@@ -17,6 +17,101 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#ifdef __APPLE__
+#include "runtime/Process.h"
+namespace veval::check {
+namespace {
+// The supervisor keeps running when its caller is killed. On macOS an
+// orphan is reparented, so this comparison cannot accept a recycled PID.
+pid_t stageOwner = 0;
+bool stageCancelled() {
+    return interrupted() || ::getppid() != stageOwner;
+}
+}
+int executeOwned(int, char **) { throw std::runtime_error("Linux stage launcher unavailable on macOS"); }
+int superviseCommand(int, char **) { throw std::runtime_error("nested check supervision unavailable on macOS"); }
+void Process::reconcile() {
+    for (const auto &path : filesUnder(out / "commands")) {
+        if (path.filename() != "command.json") continue;
+        const auto record = jsonFile(path);
+        if (text(record["schema"]) == "veval-check-command/1" && !record["cleanup_confirmed"].is_true())
+            throw std::runtime_error("cannot confirm cleanup of an interrupted macOS stage: " + path.string());
+    }
+}
+J Process::run(const std::string &stage, const std::vector<std::string> &argv, const fs::path &cwd) {
+    require(!argv.empty(), "empty stage command");
+    const auto ownerExited = [&] { return parentToMonitor > 0 && ::getppid() != parentToMonitor; };
+    require(!interrupted() && !ownerExited(), "verification interrupted");
+    require(memoryBytes == 0, "process-tree memory limits are unavailable on macOS");
+    if (deadline <= monotonic()) throw Expired("task wall deadline exhausted");
+    const auto started = monotonic();
+    const auto serial = std::to_string(::getpid()) + "-" + std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto directory = out / "commands" / serial;
+    fs::create_directories(directory);
+    const auto working = cwd.empty() ? root : cwd;
+    const bool limited = std::isfinite(deadline);
+    J record = object({{"schema", str("veval-check-command/1")}, {"stage", str(stage)},
+                       {"argv", stringArray(argv)}, {"directory", str(directory.string())},
+                       {"cwd", str(working.string())}, {"started_monotonic", num(started)},
+                       {"timeout_s", limited ? num(deadline - started) : J()},
+                       {"task_deadline_monotonic", limited ? num(deadline) : J()},
+                       {"timeout_scope", str(limited ? "task" : "none")},
+                       {"memory_max_bytes", J()}, {"supervision_scope", str("session")},
+                       {"status", str("starting")},
+                       {"cleanup_confirmed", boolean(false)}});
+    save(directory / "command.json", record);
+    const auto owner = ::getpid();
+    const auto supervisor = ::fork();
+    if (supervisor == 0) {
+        stageOwner = owner;
+        try {
+            const auto result = runtime::execute(argv, directory / "stdout.log", working,
+                deadline, 0, 5, false, directory / "stderr.log", stageCancelled);
+            put(record, "cleanup_confirmed", boolean(result.cleanupComplete));
+            put(record, "wall_s", num(result.elapsed));
+            put(record, "exit_code", num(result.exitCode));
+            put(record, "memory_peak_bytes", J());
+            put(record, "single_process_peak_kb", num(result.maxRssKb));
+            const char *status = "failed";
+            if (result.cleanupComplete) {
+                if (result.stopped || stageCancelled()) status = "interrupted";
+                else if (result.timedOut) status = "timeout";
+                else if (result.exitCode == 0) status = "completed";
+            }
+            put(record, "status", str(status));
+            if (!result.error.empty()) put(record, "reason", str(result.error));
+            save(directory / "command.json", record);
+            ::_exit(result.cleanupComplete ? 0 : 2);
+        } catch (const std::exception &e) {
+            put(record, "status", str("failed"));
+            put(record, "reason", str(e.what()));
+            try { save(directory / "command.json", record); } catch (...) {}
+            ::_exit(2);
+        }
+    }
+    require(supervisor > 0, "cannot fork stage supervisor");
+    bool forwarded = false;
+    int status = 0;
+    for (;;) {
+        const auto waited = ::waitpid(supervisor, &status, WNOHANG);
+        if (waited == supervisor) break;
+        if (waited < 0 && errno == EINTR) continue;
+        require(waited == 0, "cannot wait for stage supervisor");
+        if ((interrupted() || ownerExited()) && !forwarded) {
+            ::kill(supervisor, SIGTERM);
+            forwarded = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    record = jsonFile(directory / "command.json");
+    require(WIFEXITED(status) && WEXITSTATUS(status) == 0 && record["cleanup_confirmed"].is_true(),
+        "cannot confirm cleanup of " + stage + "; see " + directory.string());
+    return record;
+}
+}
+#else
+// Linux stages own a cgroup, including descendants with new sessions.
 extern char **environ;
 namespace veval::check {
 namespace task = veval::fast_refute::task;
@@ -223,7 +318,7 @@ J Process::run(const std::string &stage, const std::vector<std::string> &argv, c
         const auto ownerBirth = birth(owner); require(!ownerBirth.empty(), "cannot identify stage owner");
         put(record, "owner_pid", str(owner)); put(record, "owner_birth", str(ownerBirth));
         save(directory / "command.json", record);
-        launch.insert(launch.end(), {fs::canonical("/proc/self/exe").string(), "__check-exec", owner, ownerBirth, unit, "--"});
+        launch.insert(launch.end(), {veval::util::currentExecutable().string(), "__check-exec", owner, ownerBirth, unit, "--"});
         launch.insert(launch.end(), argv.begin(), argv.end());
         auto remaining = [&] { return taskLimited ? std::max(.000001, deadline - monotonic()) : 0; };
         require(task::command(launch, directory / "launch.log", remaining(), false, true) == 0,
@@ -263,3 +358,5 @@ J Process::run(const std::string &stage, const std::vector<std::string> &argv, c
     }
 }
 }
+
+#endif

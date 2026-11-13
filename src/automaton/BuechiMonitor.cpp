@@ -6,6 +6,7 @@
 
 #include "../frontend/ElaboratedDesign.h"
 
+#include <cstdint>
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>
 #include <util/format_expr.h>

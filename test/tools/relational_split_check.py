@@ -2,6 +2,9 @@
 """Check PLENA address slices against independent same-frame SAT answers."""
 import argparse
 import json
+import os
+import shutil
+import sys
 from pathlib import Path
 import subprocess
 
@@ -12,7 +15,7 @@ p.add_argument('--out', required=True)
 a = p.parse_args()
 out = Path(a.out).resolve()
 out.mkdir(parents=True, exist_ok=True)
-yosys = Path.home() / '.local/oss-cad-suite/bin/yosys'
+yosys = Path(os.environ.get('YOSYS') or (shutil.which('yosys') if sys.platform == 'darwin' else None) or Path.home() / '.local/oss-cad-suite/bin/yosys')
 plugin = Path(a.build).resolve() / 'consflow_relations.so'
 fixture = ROOT / 'test/corpora/relational-mux/plena-address-feedback.v'
 # Independent answers: WRITE selects _040_; READ with _032_ selects _035_.

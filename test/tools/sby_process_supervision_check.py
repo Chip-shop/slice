@@ -84,23 +84,26 @@ rc, reaped = engine.cancel_stage(proc, {"cleanup_margin_s": 1.0}, True)
 print(json.dumps({"ready": len(ready)==2, "returncode": rc,
                   "record": reaped, "sid": os.getsid(0)}))
 '''
-    real_cancel = subprocess.run(
-        [sys.executable, "-c", real_cancel_script, str(ROOT)],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        timeout=5, start_new_session=True, check=False)
-    try:
-        cancellation = json.loads(real_cancel.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        cancellation = {}
-    cancel_record = cancellation.get("record") or {}
-    expect(real_cancel.returncode == 0 and cancellation.get("ready") and
-           cancellation.get("returncode") is not None and
-           cancel_record.get("status") == "reaped" and
-           cancel_record.get("survivors") == [],
-           "real process_supervised cancellation reaps members across PGIDs and records returncode")
+    # The Python adapter reaper depends on Linux /proc. The native macOS
+    # reaper has its own real cross-group regression (macos_solver_session).
+    if sys.platform.startswith("linux"):
+        real_cancel = subprocess.run(
+            [sys.executable, "-c", real_cancel_script, str(ROOT)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            timeout=5, start_new_session=True, check=False)
+        try:
+            cancellation = json.loads(real_cancel.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            cancellation = {}
+        cancel_record = cancellation.get("record") or {}
+        expect(real_cancel.returncode == 0 and cancellation.get("ready") and
+               cancellation.get("returncode") is not None and
+               cancel_record.get("status") == "reaped" and
+               cancel_record.get("survivors") == [],
+               "real process_supervised cancellation reaps members across PGIDs and records returncode")
 
     # This synthetic failed reaper record isolates the ladder safety decision;
-    # the real process cancellation above separately covers session cleanup.
+    # the platform-specific lifecycle tests separately cover session cleanup.
     record = {"stages": [{"stage": "first", "status": "TIMEOUT"}]}
     stages = [("first", "prove", 3), ("second", "prove", 6),
               ("third", "bmc", 9)]

@@ -23,6 +23,7 @@
 #ifndef VEVAL_EVALUATE_ISOLATE_H
 #define VEVAL_EVALUATE_ISOLATE_H
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>

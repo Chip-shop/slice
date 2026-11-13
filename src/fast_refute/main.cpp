@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
         std::string error;
         if (!veval::util::ensureWaitableChildren(error)) throw std::runtime_error(error);
         struct sigaction action {};
-        action.sa_handler = interrupt; ::sigemptyset(&action.sa_mask);
+        action.sa_handler = interrupt; sigemptyset(&action.sa_mask);
         for (const int signal : {SIGINT, SIGTERM, SIGHUP})
             if (::sigaction(signal, &action, nullptr) < 0) throw std::runtime_error("Cannot install cancellation handler");
         options.cancelled = [] { return interrupted != 0; };

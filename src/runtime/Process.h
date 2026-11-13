@@ -12,7 +12,9 @@ struct Execution {
 };
 Execution execute(const std::vector<std::string> &, const fs::path &log,
                   const fs::path &cwd, double deadline = std::numeric_limits<double>::infinity(),
-                  unsigned long long memoryBytes = 0, double cleanupSeconds = 2);
+                  unsigned long long memoryBytes = 0, double cleanupSeconds = 2,
+                  bool shareSupervisorSession = false,
+                  const fs::path &stderrLog = {}, bool (*externalCancellation)() = nullptr);
 std::string program(const std::string &, const std::string &prefix = "");
 fs::path helper(const std::string &, const std::string &environment = "");
 } // namespace veval::runtime

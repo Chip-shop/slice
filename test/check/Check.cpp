@@ -86,7 +86,7 @@ void helperIdentities(const fs::path &root, const fs::path &build, const J &mani
     check(identities.count(build / "consflow_root_readback"), "typed root readback is absent from resume identity");
     // Audit actual sibling-executable call sites rather than maintaining a
     // second helper-name list in the test.
-    const std::regex sibling(R"re((?:canonical|read_symlink)\("/proc/self/exe"\)\.parent_path\(\)\s*/\s*"([^"]+)")re");
+    const std::regex sibling(R"re(currentExecutable\(\)\.parent_path\(\)\s*/\s*"([^"]+)")re");
     size_t found = 0;
     for (const auto &file : filesUnder(root / "src/qualify")) if (file.extension() == ".cpp") {
         const auto source = readText(file);

@@ -61,6 +61,8 @@ def tier_case(work, top, source, expected_tier, expected_antecedent,
         "--out", result, "--result-layout", "--symeval", "--prove",
         "--prove-timeout", timeout, "--scout-bound", "0",
     ]
+    if sys.platform == "darwin":
+        args.extend(["--prove-memory", "0"])
     if validate:
         args.append("--validate-premises")
     completed = run(args)

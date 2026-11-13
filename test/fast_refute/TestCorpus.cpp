@@ -3,6 +3,7 @@
 // No source RTL or property file is modified by these checks.
 #include "fast_refute/Search.h"
 #include "fast_refute/Context.h"
+#include "fast_refute/TaskProcess.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -29,19 +30,10 @@ void write(const fs::path& path, const std::string& text) {
     std::ofstream file(path); file << text;
     need(bool(file), "Cannot write " + path.string());
 }
-std::string shell(const std::string& text) {
-    std::string result = "'";
-    for (const auto ch : text) result += ch == '\'' ? "'\\''" : std::string(1, ch);
-    return result + '\'';
-}
 void command(const std::vector<std::string>& args, const fs::path& directory,
              const fs::path& log, int expected = 0) {
-    std::string cmd = "cd " + shell(directory.string()) + " && timeout --kill-after=2s 30s";
-    for (const auto& arg : args) cmd += ' ' + shell(arg);
-    cmd += " >" + shell(log.string()) + " 2>&1";
-    const auto status = std::system(cmd.c_str());
-    need(status >= 0 && WIFEXITED(status) && WEXITSTATUS(status) == expected,
-         "Command failed; see " + log.string());
+    const auto status = veval::fast_refute::task::command(args, log, 30, false, false, directory);
+    need(status == expected, "Command failed; see " + log.string());
 }
 std::string between(const std::string& text, const std::string& left, const std::string& right) {
     const auto begin = text.find(left); need(begin != text.npos, "Missing corpus anchor: " + left);

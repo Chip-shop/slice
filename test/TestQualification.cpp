@@ -11,6 +11,12 @@
 #include <unistd.h>
 
 using namespace veval::qualify;
+#ifdef __APPLE__
+static constexpr double testMemoryCap = 0;
+#else
+static constexpr double testMemoryCap = 1;
+#endif
+
 namespace veval::qualify {
 bool validateField(const J &, const fs::path &, Files &, Budget &, J &, std::string &);
 }
@@ -368,7 +374,8 @@ static void inputTests(const fs::path &fixture, const fs::path &work) {
         std::ofstream(expanded) << bytes;
         const auto inlineStream = object({{"expanded_text", str(bytes)}});
         const auto refStream = object({{"expanded_text_ref", str(expanded.string())}});
-        const std::set<std::string> expected{firstInput.string(), secondInput.string()};
+        const std::set<std::string> expected{fs::weakly_canonical(firstInput).string(),
+                                             fs::weakly_canonical(secondInput).string()};
         check(files.openedInputs(inlineStream) == expected && files.openedInputs(refStream) == expected,
               "inline and shared expanded inputs preserve opened-file identities");
         check(files.openedInputs(refStream) == expected, "shared input cache preserves identities");
@@ -536,7 +543,7 @@ static void sourceCacheTests(const fs::path &fixture, const fs::path &work, cons
                               {"include_order", list()},
                               {"systemverilog", boolean(true)}})},
          {"inputs", list({object({{"role", str("product")}, {"path", str(boundary.string())}})})}});
-    SourceReader success(files, budget, work / "successful-read", self, 1, 1);
+    SourceReader success(files, budget, work / "successful-read", self, 1, testMemoryCap);
     check(success.get(job, product).good && success.get(job, product).good,
           "successful source cache");
     check(items(success.reads).size() == 2 && last(success.reads)["cache_hit"].is_true(),
@@ -546,7 +553,7 @@ static void sourceCacheTests(const fs::path &fixture, const fs::path &work, cons
     check(items(bindings).size() == 3 && text(first(bindings)["parent_expr"]).empty(),
           "old sigma computed expression omitted by in-memory source reader");
     Database database(work / "source-fallback.sqlite", true);
-    SourceReader stored(files, budget, work / "stored-read", self, 1, 1);
+    SourceReader stored(files, budget, work / "stored-read", self, 1, testMemoryCap);
     stored.database = &database;
     check(stored.get(job, product).good, "sigma fallback populates database");
     auto rows = database.rows("SELECT ordinal,kind,parent_expr FROM source_bindings ORDER BY ordinal");
@@ -556,13 +563,13 @@ static void sourceCacheTests(const fs::path &fixture, const fs::path &work, cons
           "fallback omits only computed text, preserving ordinals, constants and clocks");
     check(database.clocksEqual("tpu_spec.clk", instance + ".clk"),
           "fallback clock relationship still usable");
-    SourceReader failure(files, budget, work / "failed-read", "/bin/false", 1, 1);
+    SourceReader failure(files, budget, work / "failed-read", fs::exists("/bin/false") ? "/bin/false" : "/usr/bin/false", 1, testMemoryCap);
     check(!failure.get(job, product).good && !failure.get(job, product).good,
           "failed source cache");
     check(items(failure.reads).size() == 2 && last(failure.reads)["cached_failure"].is_true(),
           "one failed invocation");
     setenv("QUALIFICATION_TEST_SLOW", "1", 1);
-    SourceReader timeout(files, budget, work / "timed-read", self, 0.05, 1);
+    SourceReader timeout(files, budget, work / "timed-read", self, 0.05, testMemoryCap);
     check(!timeout.get(job, product).good && !timeout.get(job, product).good,
           "source timeout cached");
     unsetenv("QUALIFICATION_TEST_SLOW");
@@ -609,7 +616,7 @@ static void foldTests(const fs::path &fixture, const fs::path &work, const fs::p
         save(dir / "inputs.json", list({str((dir / "result.json").string())}));
         int code = command({binary.string(), "--log", log.string(), "--inputs",
                             (dir / "inputs.json").string(), "--out", (dir / "lift.json").string(),
-                            "--qualification-budget-s", seconds});
+                            "--qualification-budget-s", seconds, "--memory-gb", std::to_string(testMemoryCap)});
         check(code == 0, name + " emitted a complete or explicitly incomplete ledger");
         auto ledger = files.json(dir / "lift.json");
         check(items(ledger["attempts"]).size() == 1 && items(ledger["proof_nodes"]).size() == 1,

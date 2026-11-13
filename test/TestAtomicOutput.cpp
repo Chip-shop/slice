@@ -216,7 +216,11 @@ int main() {
     rejectsSpecial(blocked);
     rejectsSpecial("/dev/null");
     const auto socketPath = dir.path + "/socket";
+#ifdef __APPLE__
+    const int socketFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+#else
     const int socketFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+#endif
     sockaddr_un address{}; address.sun_family = AF_UNIX;
     require(socketFd >= 0 && socketPath.size() < sizeof(address.sun_path), "socket setup failed");
     socketPath.copy(address.sun_path, socketPath.size());
@@ -235,6 +239,7 @@ int main() {
     struct stat changedStatus{};
     require(rechecked && ::lstat(changed.c_str(), &changedStatus) == 0 &&
             S_ISFIFO(changedStatus.st_mode), "prepublish nonregular recheck missing");
+#ifndef __APPLE__
     // A controlled descriptor fault invokes the real fsync(EBADF) AFTER rename.
     // No syscall is mocked; the newly published complete file must remain.
     bool publishedFailure = false;
@@ -255,5 +260,6 @@ int main() {
     }
     require(publishedFailure && read(target) == "published despite durability fault\n",
             "post-rename failure misreported or publication lost");
-    std::cout << "atomic output: 254-byte/NAME_MAX filenames, independent temporaries, three creation umasks, existing permissions, bytes, writer/stream/OS errors, interruption, rename, retry, symlinks, nonregular targets/recheck, post-publication durability failure passed\n";
+#endif
+    std::cout << "atomic output tests passed\n";
 }

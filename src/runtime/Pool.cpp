@@ -16,7 +16,12 @@ static double positive(const std::string &s,bool zero=false) {
 Pool::Pool(const Arguments &a) {
     const auto requested=positive(a.get("--workers","1"));
     if(requested!=std::floor(requested)||requested>256)throw std::runtime_error("workers must be in [1,256]");
-    workers=requested;if(workers==1)return;
+    workers=requested;
+#ifdef __APPLE__
+    if (a.has("--pool-memory-gb") || a.has("--admission-gb") || a.has("--reserve-gb"))
+        throw std::runtime_error("aggregate memory admission is unavailable on macOS");
+#else
+    if (workers==1) return;
     const auto maximum=positive(a.required("--pool-memory-gb"))*1073741824.0;
     estimate=positive(a.required("--admission-gb"))*1073741824.0;
     reserve=positive(a.get("--reserve-gb","30"),true)*1073741824.0;
@@ -35,10 +40,12 @@ Pool::Pool(const Arguments &a) {
     // An estimate that fills the whole limit admits nobody once anything is
     // charged, and the batch then waited forever with no message.
     if(estimate>=double(limit))throw std::runtime_error("--admission-gb must be below the aggregate memory limit, or no second worker is ever admitted");
+#endif
 }
 void Pool::sample() {
     if(limit)peak=std::max(peak,double(std::stoull(trim(read(group/"memory.current")))));
 }
+#ifndef __APPLE__
 // Resident bytes of each worker's process tree, read from /proc. A solver
 // started under setsid is still a descendant of its adapter.
 static std::vector<double> treeResident(const std::vector<int> &roots) {
@@ -64,9 +71,13 @@ static std::vector<double> treeResident(const std::vector<int> &roots) {
     }
     return result;
 }
+#endif
 bool Pool::admit(const std::vector<int> &running) {
     const auto active=running.size();
     if(active>=workers)return false;
+#ifdef __APPLE__
+    return true;
+#else
     if(workers==1)return true;
     const auto used=std::stoull(trim(read(group/"memory.current")));peak=std::max(peak,double(used));
     std::istringstream in(read("/proc/meminfo"));std::string key,unit;double value=0,available=0;
@@ -82,5 +93,6 @@ bool Pool::admit(const std::vector<int> &running) {
     const auto charge=double(used)+growth;
     const auto needed=charge-used+estimate;
     return charge+estimate<=limit&&available-reserve>=needed;
+#endif
 }
 }

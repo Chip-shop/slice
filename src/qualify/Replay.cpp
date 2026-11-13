@@ -1,5 +1,9 @@
+#include "util/Executable.h"
 #include "Replay.h"
 #include "Database.h"
+#ifdef __APPLE__
+#include "runtime/Process.h"
+#endif
 #include <cerrno>
 #include <chrono>
 #include <cmath>
@@ -72,7 +76,7 @@ int replayMain(int argc, char **argv) {
         need(!options[key].empty(), std::string("required: ") + key);
     const bool nativeSupervisor = !options["--native-supervisor"].empty();
     if(options["--process-helper"].empty())
-        options["--process-helper"]=(fs::canonical("/proc/self/exe").parent_path()/"consflow_process").string();
+        options["--process-helper"]=(veval::util::currentExecutable().parent_path()/"consflow_process").string();
     auto arm = options.count("--arm") ? options["--arm"] : "local";
     bool reuseOnly = options["--reuse-only"] == "true";
     // Ancestor Results an external per-Job runner measured (the HWMCC matrix).
@@ -90,9 +94,14 @@ int replayMain(int argc, char **argv) {
          "initial ledger arm/schema differs");
     double attemptCap = number(manifest["config"]["budgets"]["replay"]["timeout_s"]);
     double memory = number(manifest["config"]["budgets"]["replay"]["memory_gb"]);
+#ifdef __APPLE__
+    const bool validMemory = memory == 0;
+#else
+    const bool validMemory = memory > 0 || (reuseOnly && memory == 0);
+#endif
     need(std::isfinite(attemptCap) && std::isfinite(memory) &&
              (attemptCap > 0 || (reuseOnly && attemptCap == 0)) &&
-             (memory > 0 || (reuseOnly && memory == 0)),
+             validMemory,
          "replay budgets unavailable");
     // Reuse-only replay never starts an ancestor, so the ancestor deadline is
     // only the frozen Job budget it is compared with; measured replay keeps it.
@@ -313,9 +322,21 @@ int replayMain(int argc, char **argv) {
         std::vector<std::string> args;
         if (nativeSupervisor) {
             need(cap == 0, "native reuse-only supervision cannot add an internal deadline");
+#ifdef __APPLE__
+            need(fs::create_directory(directory), "replay command directory already exists");
+            auto result = veval::runtime::execute(command, directory / "stdout.log", fs::current_path(),
+                std::numeric_limits<double>::infinity(), 0, 5, true, directory / "stderr.log", cancelled);
+            const bool success = result.cleanupComplete && result.exitCode == 0 && !result.stopped;
+            auto receipt = object({{"status", str(success ? "success" : "failed")},
+                {"cleanup_confirmed", boolean(result.cleanupComplete)}, {"wall_s", num(result.elapsed)},
+                {"exit_code", num(result.exitCode)}, {"reason", str(result.error)}});
+            save(directory / "command.json", receipt);
+            need(success, "replay qualification failed; see " + directory.string());
+            return receipt;
+#endif
             args = {options["--native-supervisor"], "__check-command", directory.string(), options["--runtime"], "--"};
         } else {
-            need(cap >= 0 && memory > 0, "invalid replay subprocess limits");
+            need(cap >= 0 && validMemory, "invalid replay subprocess limits");
             args = {options["--process-helper"],
                                       "--runtime",
                                       options["--runtime"],
@@ -631,10 +652,13 @@ int replayMain(int argc, char **argv) {
                         {str(session), str(id), str("running"), J(), str(command.string()), J()});
                     std::cout << "  ancestor " << current << " [" << attemptCap << " s, " << memory
                               << " GiB]" << std::endl;
-                    auto receipt = supervise(
-                        {(fs::canonical("/proc/self/exe").parent_path() / "consflow_engine").string(),
-                         "run", "--job", jobPath.string(), "--out", adapter.string()},
-                        command, attemptCap + 30);
+                    std::vector<std::string> adapterArgs{
+                        (veval::util::currentExecutable().parent_path() / "consflow_engine").string(),
+                        "run", "--job", jobPath.string(), "--out", adapter.string()};
+#ifdef __APPLE__
+                    adapterArgs.emplace_back("--inherit-process-session");
+#endif
+                    auto receipt = supervise(adapterArgs, command, attemptCap + 30);
                     Files files;
                     auto output = words(files.read(command / "stdout.log"));
                     need(!output.empty(), "adapter emitted no Result path");

@@ -1,4 +1,8 @@
 #include "Journal.h"
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#include <sys/time.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <ctime>
@@ -18,6 +22,17 @@ static std::string utc() {
     auto now = std::time(nullptr); std::tm t{}; gmtime_r(&now, &t);
     std::ostringstream s; s << std::put_time(&t, "%Y-%m-%dT%H:%M:%SZ"); return s.str();
 }
+static std::string bootIdentity() {
+#ifdef __APPLE__
+    timeval boot{};
+    size_t length = sizeof boot;
+    require(::sysctlbyname("kern.boottime", &boot, &length, nullptr, 0) == 0 && length == sizeof boot,
+            "cannot read macOS boot identity");
+    return std::to_string(boot.tv_sec) + "." + std::to_string(boot.tv_usec);
+#else
+    return trim(readText("/proc/sys/kernel/random/boot_id"));
+#endif
+}
 double wallTime() {
     return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
@@ -34,7 +49,7 @@ Journal::Journal(Process &p, const J &configuration, bool resume, double invocat
         if (text(value["status"]) == "running") {
             // An unclean exit has no trustworthy end-of-invocation timestamp.
             // Conservatively charge the gap; never give spent budget back.
-            const bool sameBoot = text(value["boot_id"]) == trim(readText("/proc/sys/kernel/random/boot_id"));
+            const bool sameBoot = text(value["boot_id"]) == bootIdentity();
             if (sameBoot) {
                 // This invocation already charges startup and verification via
                 // epochStarted. Charge the uncertain gap only up to its start.
@@ -56,10 +71,10 @@ Journal::Journal(Process &p, const J &configuration, bool resume, double invocat
         value = object({{"schema", str("veval-check/1")}, {"configuration", configuration},
             {"started_utc", str(utc())}, {"inputs", list()}, {"stages", object()},
             {"epochs", list()}, {"events", list()}, {"status", str("running")},
-            {"boot_id", str(trim(readText("/proc/sys/kernel/random/boot_id")))},
+            {"boot_id", str(bootIdentity())},
             {"active_s", num(0)}, {"timing_incomplete", boolean(false)}});
     }
-    put(value, "boot_id", str(trim(readText("/proc/sys/kernel/random/boot_id"))));
+    put(value, "boot_id", str(bootIdentity()));
     append(value.make_object()["epochs"], object({{"started_utc", str(utc())}, {"resume", boolean(resume)},
         {"prior_active_s", num(priorActive)}}));
     status("running");

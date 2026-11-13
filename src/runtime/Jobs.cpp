@@ -144,7 +144,7 @@ static int jobs(const Arguments &a) {
     construction.stop();
     if (a.has("--log"))
         annotateEnvironment(absolute(a.get("--log")), everything, sharedInputs,
-                            include, defines, !a.has("--verilog"));
+                            include, defines, !a.has("--verilog"), a.has("--inherit-process-session"));
     const auto root = a.get("--whole-design"), policy = a.get("--whole-design-policy", "drop-when-below");
     if (policy != "keep" && policy != "drop-when-below") throw std::runtime_error("invalid whole-design policy");
     std::set<std::string> below;
@@ -198,7 +198,7 @@ int main(int argc, char **argv) {
     using namespace veval::runtime;
     try {
         installCancellationHandlers();
-        Arguments a(argc, argv, {"--help", "--verilog", "--no-memory-limit"},
+        Arguments a(argc, argv, {"--help", "--verilog", "--no-memory-limit", "--inherit-process-session"},
             {"--out","--log","--design","--harness","--include-file","--jobs","--engine","--solver","--method",
              "--timeout","--memory","--ladder","--include","--define","--binary","--instance","--whole-design-policy","--whole-design","--generation-profile","--store"});
         if (a.has("--help")) {

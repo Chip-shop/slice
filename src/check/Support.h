@@ -1,6 +1,9 @@
 #pragma once
 #include "qualify/Json.h"
 #include <limits>
+#ifdef __APPLE__
+#include <sys/types.h>
+#endif
 
 namespace veval::check {
 using namespace veval::qualify;
@@ -22,8 +25,11 @@ struct Process {
     fs::path root, out;
     double timeOrigin = monotonic();
     double deadline = std::numeric_limits<double>::infinity();
+#ifdef __APPLE__
+    pid_t parentToMonitor = 0;
+#endif
     uint64_t memoryBytes = 0; // Optional per-command process-tree cap; zero inherits.
-    // Every invocation owns a distinct cgroup and append-only receipt.
+    // Every invocation has its own receipt and runs in an owned cgroup or session.
     J run(const std::string &stage, const std::vector<std::string> &argv,
           const fs::path &cwd = {});
     void reconcile();

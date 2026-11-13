@@ -41,7 +41,7 @@ def run(name, product, label, design, expected, mode="prove"):
     product_path.write_text(product)
     request = dict(product=str(product_path), label=label, work_dir=str(directory / "cell"),
                    design_files=[str(p) for p in design], include_paths=[], defines=[],
-                   systemverilog=True, wall_limit_s=20, address_space_bytes=2 * 1024**3,
+                   systemverilog=True, wall_limit_s=20, address_space_bytes=0 if sys.platform == "darwin" else 2 * 1024**3,
                    oss_cad_bin=str(OSS), stages=[[mode, mode, 10]])
     # Native cell requests use the actual design module for observation routing;
     # the wrapper module is a different object. Jobs normally supply this field.
