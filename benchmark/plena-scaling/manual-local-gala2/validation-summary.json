@@ -1,0 +1,13 @@
+{
+  "sizes": [
+    128,
+    256,
+    512
+  ],
+  "one_target_assertion_each": true,
+  "reset_contract_matches_previous_size128_proof": true,
+  "additional_sva_assumes": 0,
+  "all_proved": true,
+  "runtime_revision": "6c6fbfa",
+  "strategy": "manually authored local-module spec; no lowering"
+}

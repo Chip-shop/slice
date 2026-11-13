@@ -1,0 +1,791 @@
+{
+  "engine_s": 39.765087408944964,
+  "job": {
+    "engine": {
+      "ladder": [
+        [
+          "prove_d5",
+          "prove",
+          5,
+          null
+        ],
+        [
+          "prove_d10",
+          "prove",
+          10,
+          null
+        ],
+        [
+          "prove_d20",
+          "prove",
+          20,
+          null
+        ]
+      ],
+      "memory_gb": null,
+      "method": "smtbmc",
+      "name": "sby",
+      "solver": "boolector",
+      "timeout_s": 31536000.0
+    },
+    "frontend": {
+      "defines": {},
+      "include_order": [],
+      "systemverilog": true
+    },
+    "inputs": [
+      {
+        "include_dir_index": null,
+        "path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/lowered/inputs/design-1.sv",
+        "role": "design",
+        "sha256": "fb23b2d27481df9bc03ff6f0533d1a98d9c92c6ae13c03f8df2acca8677c90e5"
+      },
+      {
+        "include_dir_index": null,
+        "path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/product.sv",
+        "role": "product",
+        "sha256": "3377c429f37a9c1e5e8de58518005e3022cb56780118f746709ece316fe22c56"
+      }
+    ],
+    "job_id": "bda2c7bc8fa56ef9d2f52eff5e7569896c0069f4d5747c3f38d420117c85c427",
+    "premises": [
+      {
+        "arrival": null,
+        "clock": null,
+        "clock_edge": null,
+        "discharge_status": "derived-from-design",
+        "evidence_ref": null,
+        "kind": "derived",
+        "label": null,
+        "route": null,
+        "scope": "derived-from-design",
+        "source_entry": null,
+        "text": "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+      }
+    ],
+    "provenance": {
+      "defaults_applied": [],
+      "effective_config": {
+        "path": null,
+        "sha256": null
+      },
+      "generator": "consflow_jobs"
+    },
+    "schema": "consflow-job/2",
+    "setup": {
+      "clock": "clk",
+      "clock_edge": "posedge",
+      "clock_model": "single-declared-clock",
+      "reset": {
+        "initial_state": "reset-asserted-at-0",
+        "kind": "reset-contract",
+        "source_entry": "plena_scaling_spec.reset_contract_power_on",
+        "text": "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+      }
+    },
+    "target": {
+      "instance": "plena_scaling_spec.u_dut.data_flow_init",
+      "label": "m_mm__read_orientation",
+      "module": "data_flow_control$plena.data_flow_init",
+      "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0101 && exe_stage_op[133] == 1'b0 && exe_stage_op[132] == 1'b0) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b0))",
+      "sentence_sha256": "11d5f2af8cad69bfca63e641c2910e5c845a4a03acf231f206a28960dca6b8ad",
+      "source_entry": "plena_scaling_spec.m_mm__read_orientation",
+      "top": "data_flow_control_plena_data_flow_init_spec"
+    }
+  },
+  "job_id": "bda2c7bc8fa56ef9d2f52eff5e7569896c0069f4d5747c3f38d420117c85c427",
+  "outcome": "completed",
+  "peak_bytes": 30549315584,
+  "raw": {
+    "induction_trace_policy": "omit diagnostic dumps; base-case trace and premise audit unchanged",
+    "product": {
+      "instance": "plena_scaling_spec.u_dut.data_flow_init",
+      "module": "data_flow_control_plena_data_flow_init_spec",
+      "path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/product.sv",
+      "premise_lines": [
+        "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+      ],
+      "sha256": "3377c429f37a9c1e5e8de58518005e3022cb56780118f746709ece316fe22c56"
+    },
+    "read_design": "read_verilog -sv -defer \"/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/lowered/inputs/design-1.sv\"\n",
+    "readonly_memory_policy": "map ROMs; keep shared unspecified bits; leave writable memories unchanged",
+    "request": {
+      "address_space_bytes": 0,
+      "cleanup_margin_s": 2,
+      "defines": [],
+      "design_files": [
+        "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/lowered/inputs/design-1.sv"
+      ],
+      "engines": "smtbmc boolector",
+      "include_paths": [],
+      "instance": "plena_scaling_spec.u_dut.data_flow_init",
+      "job": {
+        "engine": {
+          "ladder": [
+            [
+              "prove_d5",
+              "prove",
+              5,
+              null
+            ],
+            [
+              "prove_d10",
+              "prove",
+              10,
+              null
+            ],
+            [
+              "prove_d20",
+              "prove",
+              20,
+              null
+            ]
+          ],
+          "memory_gb": null,
+          "method": "smtbmc",
+          "name": "sby",
+          "solver": "boolector",
+          "timeout_s": 31536000.0
+        },
+        "frontend": {
+          "defines": {},
+          "include_order": [],
+          "systemverilog": true
+        },
+        "inputs": [
+          {
+            "include_dir_index": null,
+            "path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/lowered/inputs/design-1.sv",
+            "role": "design",
+            "sha256": "fb23b2d27481df9bc03ff6f0533d1a98d9c92c6ae13c03f8df2acca8677c90e5"
+          },
+          {
+            "include_dir_index": null,
+            "path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/product.sv",
+            "role": "product",
+            "sha256": "3377c429f37a9c1e5e8de58518005e3022cb56780118f746709ece316fe22c56"
+          }
+        ],
+        "job_id": "bda2c7bc8fa56ef9d2f52eff5e7569896c0069f4d5747c3f38d420117c85c427",
+        "premises": [
+          {
+            "arrival": null,
+            "clock": null,
+            "clock_edge": null,
+            "discharge_status": "derived-from-design",
+            "evidence_ref": null,
+            "kind": "derived",
+            "label": null,
+            "route": null,
+            "scope": "derived-from-design",
+            "source_entry": null,
+            "text": "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+          }
+        ],
+        "provenance": {
+          "defaults_applied": [],
+          "effective_config": {
+            "path": null,
+            "sha256": null
+          },
+          "generator": "consflow_jobs"
+        },
+        "schema": "consflow-job/2",
+        "setup": {
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "clock_model": "single-declared-clock",
+          "reset": {
+            "initial_state": "reset-asserted-at-0",
+            "kind": "reset-contract",
+            "source_entry": "plena_scaling_spec.reset_contract_power_on",
+            "text": "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+          }
+        },
+        "target": {
+          "instance": "plena_scaling_spec.u_dut.data_flow_init",
+          "label": "m_mm__read_orientation",
+          "module": "data_flow_control$plena.data_flow_init",
+          "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0101 && exe_stage_op[133] == 1'b0 && exe_stage_op[132] == 1'b0) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b0))",
+          "sentence_sha256": "11d5f2af8cad69bfca63e641c2910e5c845a4a03acf231f206a28960dca6b8ad",
+          "source_entry": "plena_scaling_spec.m_mm__read_orientation",
+          "top": "data_flow_control_plena_data_flow_init_spec"
+        }
+      },
+      "label": "m_mm__read_orientation",
+      "module": "data_flow_control$plena.data_flow_init",
+      "oss_cad_bin": "/home/leiqi/.local/oss-cad-suite/bin",
+      "product": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/product.sv",
+      "stages": [
+        [
+          "prove_d5",
+          "prove",
+          5,
+          null
+        ],
+        [
+          "prove_d10",
+          "prove",
+          10,
+          null
+        ],
+        [
+          "prove_d20",
+          "prove",
+          20,
+          null
+        ]
+      ],
+      "systemverilog": true,
+      "work_dir": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine"
+    },
+    "sby_detail": "smtbmc boolector complete proof receipt; temporal induction at depth 5, k=3",
+    "sby_verdict": "proved-by-induction",
+    "schema_version": 1,
+    "stages": [
+      {
+        "cleanup_s": 0.01329708844423294,
+        "command": [
+          "/home/leiqi/.local/oss-cad-suite/bin/sby",
+          "--smtbmc",
+          "'/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/smtbmc-output.sh'",
+          "-f",
+          "-d",
+          "prove_d5.work",
+          "prove_d5.sby"
+        ],
+        "config": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/prove_d5.sby",
+        "depth": 5,
+        "engine_detail": {
+          "basecase": "pass",
+          "basecase_completed": true,
+          "depth": 5,
+          "engine": "smtbmc boolector",
+          "induction": "pass",
+          "induction_closed": true,
+          "induction_k": 3,
+          "induction_last_step": 3,
+          "last_checked_step": 4,
+          "mode": "prove"
+        },
+        "engines": "smtbmc boolector",
+        "external_timeout": false,
+        "internal_design_relations": {
+          "generated_wire_names": [
+            "veval_relation_0_rhs",
+            "veval_relation_0_valid",
+            "veval_relation_1_rhs",
+            "veval_relation_1_valid",
+            "veval_relation_2_rhs",
+            "veval_relation_2_valid",
+            "veval_relation_3_rhs",
+            "veval_relation_3_valid",
+            "veval_relation_4_rhs",
+            "veval_relation_4_valid",
+            "veval_relation_5_rhs",
+            "veval_relation_5_valid",
+            "veval_relation_6_rhs",
+            "veval_relation_6_valid",
+            "veval_relation_7_rhs",
+            "veval_relation_7_valid",
+            "veval_relation_8_rhs",
+            "veval_relation_8_valid",
+            "veval_relation_9_rhs",
+            "veval_relation_9_valid",
+            "veval_relation_10_rhs",
+            "veval_relation_10_valid"
+          ],
+          "implementation": "native Yosys objects; original formal cells untouched",
+          "internal_design_relation_count": 11,
+          "no_added_temporal_state_or_init": true,
+          "scc_zero": true,
+          "semantic_boundary": "same-frame prepared two-state netlist relation; no event-driven four-state equivalence",
+          "status": "checked"
+        },
+        "max_rss_kb": 29763620,
+        "mode": "prove",
+        "reaped": {
+          "complete": true,
+          "errors": [],
+          "survivors": []
+        },
+        "remaining_at_start_s": 31535999.795581467,
+        "returncode": 0,
+        "sby_status_raw": "PASS 0 39",
+        "solving_s": 39.48599317111075,
+        "stage": "prove_d5",
+        "status": "PASS",
+        "stdout": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/prove_d5.stdout",
+        "traces": [],
+        "wall_limit_s": 31535999.795581467,
+        "wall_s": 39.49929025955498,
+        "work_dir": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/prove_d5.work"
+      }
+    ],
+    "wrapper": {
+      "asserts": [
+        "m_mm__read_orientation"
+      ],
+      "assume_count": 0,
+      "assumes": [],
+      "derived_premises": [],
+      "dropped_asserts": [],
+      "generated": [
+        "veval_prem_0",
+        "veval_started",
+        "veval_sva_0_next",
+        "veval_sva_0_ok",
+        "veval_sva_0_states"
+      ],
+      "liveness": [],
+      "path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/top.v",
+      "premise_witnesses": [
+        {
+          "index": 0,
+          "label": "reset_contract_power_on"
+        }
+      ],
+      "product_premise_lines": [
+        "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+      ],
+      "reset_contract": {
+        "assume": "veval_started || rst",
+        "predicate": "rst"
+      },
+      "sha256": "0f92607e012d2ad98316e1ed33f03fc09004197ed3fa108808687497329e8148"
+    }
+  },
+  "raw_status": "prove_d5=PASS 0 39",
+  "reason": "smtbmc boolector complete proof receipt; temporal induction at depth 5, k=3",
+  "receipt": {
+    "argv": [
+      "/home/leiqi/Veval-lowering-6c6fbfa/build-optimized/consflow_engine",
+      "run",
+      "--job",
+      "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/job.json",
+      "--out",
+      "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine"
+    ],
+    "cleanup_confirmed": true,
+    "control_group": "/user.slice/user-1038.slice/user@1038.service/plenalocal64local.slice/plenalocal64local-proof.slice/veval-check-3745556-11254975659198991.service",
+    "cwd": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f",
+    "directory": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/supervisor/commands/3745556-11254975659198991",
+    "exit_code": 0,
+    "inherited_memory_limits": {},
+    "memory_max_bytes": 1541723612364,
+    "memory_peak_bytes": "30549315584",
+    "owner_birth": "1125497565",
+    "owner_pid": "3745556",
+    "result": "success",
+    "schema": "veval-check-command/1",
+    "stage": "check",
+    "started_monotonic": 11254975.65919896,
+    "status": "completed",
+    "task_deadline_monotonic": 42790980.65917333,
+    "timeout_s": 31536004.9999744,
+    "timeout_scope": "task",
+    "unit": "veval-check-3745556-11254975659198991.service",
+    "wall_s": 40.0096857752651
+  },
+  "result": {
+    "attempt_dir": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD",
+    "config": {
+      "defaults_applied": [],
+      "effective": {
+        "engines_line": "smtbmc boolector",
+        "ladder": [
+          [
+            "prove_d5",
+            "prove",
+            5,
+            null
+          ],
+          [
+            "prove_d10",
+            "prove",
+            10,
+            null
+          ],
+          [
+            "prove_d20",
+            "prove",
+            20,
+            null
+          ]
+        ],
+        "memory_gb": null,
+        "method": "smtbmc",
+        "name": "sby",
+        "solver": "boolector",
+        "timeout_s": 31536000.0,
+        "tool_paths": {
+          "boolector": "/home/leiqi/.local/oss-cad-suite/bin/boolector",
+          "sby": "/home/leiqi/.local/oss-cad-suite/bin/sby",
+          "yosys": "/home/leiqi/.local/oss-cad-suite/bin/yosys",
+          "yosys-smtbmc": "/home/leiqi/.local/oss-cad-suite/bin/yosys-smtbmc"
+        }
+      },
+      "requested": {
+        "ladder": [
+          [
+            "prove_d5",
+            "prove",
+            5,
+            null
+          ],
+          [
+            "prove_d10",
+            "prove",
+            10,
+            null
+          ],
+          [
+            "prove_d20",
+            "prove",
+            20,
+            null
+          ]
+        ],
+        "memory_gb": null,
+        "method": "smtbmc",
+        "name": "sby",
+        "solver": "boolector",
+        "timeout_s": 31536000.0
+      }
+    },
+    "evidence": {
+      "after_deadline": false,
+      "bound": {
+        "source": null,
+        "unit": null,
+        "value": null
+      },
+      "method_token": "temporal-induction",
+      "raw_detail": "smtbmc boolector complete proof receipt; temporal induction at depth 5, k=3",
+      "raw_status": "proved-by-induction",
+      "status_token": "proved-by-induction"
+    },
+    "identity": {
+      "attempt_id": "native-1794417487831179-FD3DVD",
+      "job_id": "bda2c7bc8fa56ef9d2f52eff5e7569896c0069f4d5747c3f38d420117c85c427",
+      "job_id_short": "bda2c7bc8fa56ef9d2f52eff"
+    },
+    "limits": {
+      "memory_bytes": {
+        "applied": "not-applied: no memory limit requested",
+        "error": null,
+        "requested": null
+      },
+      "wall_s": 31536000.0
+    },
+    "outcome": "completed",
+    "premises": [
+      {
+        "arrival": null,
+        "clock": null,
+        "clock_edge": null,
+        "discharge_status": "derived-from-design",
+        "evidence_ref": null,
+        "kind": "derived",
+        "label": null,
+        "route": null,
+        "scope": "derived-from-design",
+        "source_entry": null,
+        "text": "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+      }
+    ],
+    "product": {
+      "assumes": {},
+      "clock": "clk",
+      "clock_edge": "posedge",
+      "clock_model": "single-declared-clock",
+      "compiled_assumes": [],
+      "derived_premises": [
+        "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+      ],
+      "initial_state": "reset-asserted-at-0",
+      "instance": "plena_scaling_spec.u_dut.data_flow_init",
+      "label": "m_mm__read_orientation",
+      "module": "data_flow_control$plena.data_flow_init",
+      "path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/product.sv",
+      "premises": [],
+      "reset": {
+        "initial_state": "reset-asserted-at-0",
+        "kind": "reset-contract",
+        "source_entry": "plena_scaling_spec.reset_contract_power_on",
+        "text": "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+      },
+      "reset_kind": "reset-contract",
+      "sentence_sha256": "11d5f2af8cad69bfca63e641c2910e5c845a4a03acf231f206a28960dca6b8ad",
+      "sha256": "3377c429f37a9c1e5e8de58518005e3022cb56780118f746709ece316fe22c56",
+      "source_entry": "plena_scaling_spec.m_mm__read_orientation",
+      "targets": {
+        "m_bmm__read_orientation": {
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "clock_model": "single-declared-clock",
+          "label": "m_bmm__read_orientation",
+          "premises": [],
+          "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0101 && exe_stage_op[133] == 1'b0 && exe_stage_op[132] == 1'b1) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b0))",
+          "source_entry": "plena_scaling_spec.m_bmm__read_orientation"
+        },
+        "m_btmm__read_orientation": {
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "clock_model": "single-declared-clock",
+          "label": "m_btmm__read_orientation",
+          "premises": [],
+          "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0101 && exe_stage_op[133] == 1'b1 && exe_stage_op[132] == 1'b1) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b1))",
+          "source_entry": "plena_scaling_spec.m_btmm__read_orientation"
+        },
+        "m_mm__read_orientation": {
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "clock_model": "single-declared-clock",
+          "label": "m_mm__read_orientation",
+          "premises": [],
+          "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0101 && exe_stage_op[133] == 1'b0 && exe_stage_op[132] == 1'b0) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b0))",
+          "source_entry": "plena_scaling_spec.m_mm__read_orientation"
+        },
+        "m_mv__read_orientation": {
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "clock_model": "single-declared-clock",
+          "label": "m_mv__read_orientation",
+          "premises": [],
+          "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0001 && exe_stage_op[133] == 1'b0 && exe_stage_op[132] == 1'b0) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b0))",
+          "source_entry": "plena_scaling_spec.m_mv__read_orientation"
+        },
+        "m_tmm__read_orientation": {
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "clock_model": "single-declared-clock",
+          "label": "m_tmm__read_orientation",
+          "premises": [],
+          "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0101 && exe_stage_op[133] == 1'b1 && exe_stage_op[132] == 1'b0) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b1))",
+          "source_entry": "plena_scaling_spec.m_tmm__read_orientation"
+        },
+        "m_tmv__read_orientation": {
+          "clock": "clk",
+          "clock_edge": "posedge",
+          "clock_model": "single-declared-clock",
+          "label": "m_tmv__read_orientation",
+          "premises": [],
+          "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0001 && exe_stage_op[133] == 1'b1 && exe_stage_op[132] == 1'b0) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b1))",
+          "source_entry": "plena_scaling_spec.m_tmv__read_orientation"
+        }
+      },
+      "top": "data_flow_control_plena_data_flow_init_spec",
+      "verified": true,
+      "verified_premises": [
+        {
+          "arrival": null,
+          "clock": null,
+          "clock_edge": null,
+          "discharge_status": "derived-from-design",
+          "evidence_ref": null,
+          "kind": "derived",
+          "label": null,
+          "route": null,
+          "scope": "derived-from-design",
+          "source_entry": null,
+          "text": "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+        }
+      ],
+      "verified_target": {
+        "clock": "clk",
+        "clock_edge": "posedge",
+        "clock_model": "single-declared-clock",
+        "label": "m_mm__read_orientation",
+        "premises": [],
+        "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0101 && exe_stage_op[133] == 1'b0 && exe_stage_op[132] == 1'b0) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b0))",
+        "source_entry": "plena_scaling_spec.m_mm__read_orientation"
+      }
+    },
+    "raw": {
+      "logs": [
+        "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/prove_d5.stdout"
+      ],
+      "record": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/cell.json"
+    },
+    "reason": {
+      "code": null,
+      "text": "smtbmc boolector complete proof receipt; temporal induction at depth 5, k=3"
+    },
+    "request": {
+      "path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/job.json",
+      "sha256": "f5c21d7f50daa0be9858164678691df9a48d47a4229fa07372d664b0d2b3a212"
+    },
+    "resources": {
+      "peak_memory": {
+        "measure": "max-single-process",
+        "source": "wait4 ru_maxrss",
+        "status": "measured",
+        "time_file": null,
+        "value_kb": 29763620
+      },
+      "tree_rss": {
+        "status": "not-measured"
+      }
+    },
+    "schema": "consflow-result/2",
+    "target": {
+      "instance": "plena_scaling_spec.u_dut.data_flow_init",
+      "label": "m_mm__read_orientation",
+      "module": "data_flow_control$plena.data_flow_init",
+      "sentence": "disable iff (rst) ((exe_stage_op[154:151] == 4'b0101 && exe_stage_op[133] == 1'b0 && exe_stage_op[132] == 1'b0) implies (##32'sb00000000000000000000000000000010 m_sram_req && m_sram_transposed_read == 1'b0))",
+      "sentence_sha256": "11d5f2af8cad69bfca63e641c2910e5c845a4a03acf231f206a28960dca6b8ad",
+      "source_entry": "plena_scaling_spec.m_mm__read_orientation",
+      "top": "data_flow_control_plena_data_flow_init_spec"
+    },
+    "timing": {
+      "budget_s": 31536000.0,
+      "cleanup": {
+        "reaped": [],
+        "s": null,
+        "status": "all-reaped"
+      },
+      "elapsed_s": 39.765087408944964,
+      "finished_utc": "2026-11-11T17:18:47Z",
+      "overrun": {
+        "reason": null,
+        "seconds": null
+      },
+      "phases": {
+        "backend": 39.49929025955498,
+        "preparation_and_audit": 0.2657971493899822
+      },
+      "stages": [
+        {
+          "cleanup_s": 0.01329708844423294,
+          "command": [
+            "/home/leiqi/.local/oss-cad-suite/bin/sby",
+            "--smtbmc",
+            "'/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/smtbmc-output.sh'",
+            "-f",
+            "-d",
+            "prove_d5.work",
+            "prove_d5.sby"
+          ],
+          "config": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/prove_d5.sby",
+          "depth": 5,
+          "engine_detail": {
+            "basecase": "pass",
+            "basecase_completed": true,
+            "depth": 5,
+            "engine": "smtbmc boolector",
+            "induction": "pass",
+            "induction_closed": true,
+            "induction_k": 3,
+            "induction_last_step": 3,
+            "last_checked_step": 4,
+            "mode": "prove"
+          },
+          "engines": "smtbmc boolector",
+          "external_timeout": false,
+          "internal_design_relations": {
+            "generated_wire_names": [
+              "veval_relation_0_rhs",
+              "veval_relation_0_valid",
+              "veval_relation_1_rhs",
+              "veval_relation_1_valid",
+              "veval_relation_2_rhs",
+              "veval_relation_2_valid",
+              "veval_relation_3_rhs",
+              "veval_relation_3_valid",
+              "veval_relation_4_rhs",
+              "veval_relation_4_valid",
+              "veval_relation_5_rhs",
+              "veval_relation_5_valid",
+              "veval_relation_6_rhs",
+              "veval_relation_6_valid",
+              "veval_relation_7_rhs",
+              "veval_relation_7_valid",
+              "veval_relation_8_rhs",
+              "veval_relation_8_valid",
+              "veval_relation_9_rhs",
+              "veval_relation_9_valid",
+              "veval_relation_10_rhs",
+              "veval_relation_10_valid"
+            ],
+            "implementation": "native Yosys objects; original formal cells untouched",
+            "internal_design_relation_count": 11,
+            "no_added_temporal_state_or_init": true,
+            "scc_zero": true,
+            "semantic_boundary": "same-frame prepared two-state netlist relation; no event-driven four-state equivalence",
+            "status": "checked"
+          },
+          "max_rss_kb": 29763620,
+          "mode": "prove",
+          "reaped": {
+            "complete": true,
+            "errors": [],
+            "survivors": []
+          },
+          "remaining_at_start_s": 31535999.795581467,
+          "returncode": 0,
+          "sby_status_raw": "PASS 0 39",
+          "solving_s": 39.48599317111075,
+          "stage": "prove_d5",
+          "status": "PASS",
+          "stdout": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/prove_d5.stdout",
+          "traces": [],
+          "wall_limit_s": 31535999.795581467,
+          "wall_s": 39.49929025955498,
+          "work_dir": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/prove_d5.work"
+        }
+      ],
+      "started_utc": "2026-11-11T17:18:07Z",
+      "t0_monotonic": 11254975.692019852
+    },
+    "toolchain": {
+      "commands": [
+        [
+          "/home/leiqi/.local/oss-cad-suite/bin/sby",
+          "--smtbmc",
+          "'/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/engine/attempts/native-1794417487831179-FD3DVD/engine/smtbmc-output.sh'",
+          "-f",
+          "-d",
+          "prove_d5.work",
+          "prove_d5.sby"
+        ]
+      ],
+      "path_prefix": "/home/leiqi/.local/oss-cad-suite/bin",
+      "paths": {
+        "boolector": "/home/leiqi/.local/oss-cad-suite/bin/boolector",
+        "sby": "/home/leiqi/.local/oss-cad-suite/bin/sby",
+        "yosys": "/home/leiqi/.local/oss-cad-suite/bin/yosys",
+        "yosys-smtbmc": "/home/leiqi/.local/oss-cad-suite/bin/yosys-smtbmc"
+      },
+      "sha256": {},
+      "versions": {}
+    },
+    "trace": {
+      "liftable": null,
+      "normalized": null,
+      "raw": [],
+      "reason": "no counterexample retained",
+      "status": "not-retained"
+    },
+    "verdict": "proved",
+    "verdict_reason": null,
+    "verified_inputs": [
+      {
+        "execution_path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/lowered/inputs/design-1.sv",
+        "original_path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/lowered/inputs/design-1.sv",
+        "role": "design",
+        "sha256": "fb23b2d27481df9bc03ff6f0533d1a98d9c92c6ae13c03f8df2acca8677c90e5",
+        "snapshot_path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/lowered/inputs/design-1.sv"
+      },
+      {
+        "execution_path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/product.sv",
+        "original_path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/product.sv",
+        "role": "product",
+        "sha256": "3377c429f37a9c1e5e8de58518005e3022cb56780118f746709ece316fe22c56",
+        "snapshot_path": "/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/checks/m_mm__read_orientation.deepest.kind-long/work/8735908d952673b7d1a3d83f73c64c03d7366401bc6e71668101daeaa9bde11f/product.sv"
+      }
+    ]
+  },
+  "verdict": "proved",
+  "wall_s": 40.0096857752651
+}

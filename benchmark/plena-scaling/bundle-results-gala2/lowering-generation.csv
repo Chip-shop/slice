@@ -1,0 +1,6 @@
+size,status,generation_wall_s,generation_peak_gib,source_assertions,check_templates,bundle_dir
+8,finished,191.2,11.729,123,234,/tmp/plena-lowering-6c6fbfa-leiqi/work/size8/lowered
+16,finished,313.2,20.879,123,234,/tmp/plena-lowering-6c6fbfa-leiqi/work/size16/lowered
+32,finished,626.5,39.538,123,234,/tmp/plena-lowering-6c6fbfa-leiqi/work/size32/lowered
+64,finished,1336.9,69.147,123,234,/tmp/plena-lowering-6c6fbfa-leiqi/work/size64/lowered
+128,finished,4137.9,174.546,123,234,/tmp/plena-lowering-6c6fbfa-leiqi/work/size128/lowered

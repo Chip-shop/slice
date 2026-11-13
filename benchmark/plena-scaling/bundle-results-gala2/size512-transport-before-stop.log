@@ -1,0 +1,9 @@
+RuntimeMaxUSec=infinity
+Result=oom-kill
+ExecMainStatus=9
+ControlGroup=/user.slice/user-1038.slice/user@1038.service/plenabundle512lowering.slice/veval-check-975813-11276438115787067.service
+MemoryPeak=472388993024
+MemoryMax=infinity
+MemorySwapMax=infinity
+LoadState=loaded
+SubState=failed

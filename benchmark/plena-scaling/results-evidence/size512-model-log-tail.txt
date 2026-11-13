@@ -1,0 +1,25 @@
+<suppressed ~1 debug messages>
+Optimizing module bit_width_aware_left_shift$plena.vector_machine_init.element_unit.parallel_vec_alu[102].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.bit_width_aware_signed_left_shift_inst.bit_width_aware_left_shift_inst.
+<suppressed ~8 debug messages>
+Optimizing module bit_width_aware_left_shift$plena.vector_machine_init.element_unit.parallel_vec_alu[101].vec_alu_inst.scalar_fp_reciprocal_init.fp_cp_reciprocal_inst.fp_reciprocal_inst.shift_inst.
+<suppressed ~1 debug messages>
+Optimizing module bit_width_aware_left_shift$plena.vector_machine_init.element_unit.parallel_vec_alu[101].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.bit_width_aware_signed_left_shift_inst.bit_width_aware_left_shift_inst.
+<suppressed ~8 debug messages>
+Optimizing module bit_width_aware_left_shift$plena.vector_machine_init.element_unit.parallel_vec_alu[100].vec_alu_inst.scalar_fp_reciprocal_init.fp_cp_reciprocal_inst.fp_reciprocal_inst.shift_inst.
+<suppressed ~1 debug messages>
+Optimizing module bit_width_aware_left_shift$plena.vector_machine_init.element_unit.parallel_vec_alu[100].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.bit_width_aware_signed_left_shift_inst.bit_width_aware_left_shift_inst.
+<suppressed ~8 debug messages>
+Optimizing module bit_width_aware_left_shift$plena.vector_machine_init.element_unit.parallel_vec_alu[0].vec_alu_inst.scalar_fp_reciprocal_init.fp_cp_reciprocal_inst.fp_reciprocal_inst.shift_inst.
+<suppressed ~1 debug messages>
+Optimizing module bit_width_aware_left_shift$plena.vector_machine_init.element_unit.parallel_vec_alu[0].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.bit_width_aware_signed_left_shift_inst.bit_width_aware_left_shift_inst.
+<suppressed ~8 debug messages>
+Optimizing module bit_width_aware_left_shift$plena.scalar_machine_init.fp_sfu_init.scalar_fp_reciprocal_init.fp_cp_reciprocal_inst.fp_reciprocal_inst.shift_inst.
+<suppressed ~1 debug messages>
+Optimizing module bit_width_aware_left_shift$plena.scalar_machine_init.fp_sfu_init.scalar_fp_exp_init.fp_cp_exp_inst.fp_exp_inst.bit_width_aware_signed_left_shift_inst.bit_width_aware_left_shift_inst.
+<suppressed ~8 debug messages>
+Optimizing module biaccess_sram$plena.matrix_sram.scale_storage.
+Optimizing module biaccess_sram$plena.matrix_sram.element_storage.
+Optimizing module address_mapper$plena.hbm_interface_init.address_mapper_inst.
+Optimizing module addr_monitor$plena.pipeline_control_init.addr_monitor_inst.
+
+15.3. Executing FLATTEN pass (flatten design).

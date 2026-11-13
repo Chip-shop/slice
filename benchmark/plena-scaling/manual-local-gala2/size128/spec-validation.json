@@ -1,0 +1,40 @@
+{
+  "ports_match_actual_netlist": true,
+  "unconnected_output_ports": [
+    "m_out_ready"
+  ],
+  "assertion_matches_reference": true,
+  "premise": "  // premise: reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)",
+  "reference_instance": "plena_scaling_spec.u_dut.data_flow_init",
+  "reference_setup": {
+    "clock": "clk",
+    "clock_edge": "posedge",
+    "clock_model": "single-declared-clock",
+    "reset": {
+      "initial_state": "reset-asserted-at-0",
+      "kind": "reset-contract",
+      "source_entry": "plena_scaling_spec.reset_contract_power_on",
+      "text": "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+    }
+  },
+  "reference_premises": [
+    {
+      "arrival": null,
+      "clock": null,
+      "clock_edge": null,
+      "discharge_status": "derived-from-design",
+      "evidence_ref": null,
+      "kind": "derived",
+      "label": null,
+      "route": null,
+      "scope": "derived-from-design",
+      "source_entry": null,
+      "text": "reset asserted at the initial instant, from `plena_scaling_spec.reset_contract_power_on' (predicate: rst)"
+    }
+  ],
+  "ports_match_previous_lowered_spec": true,
+  "size": 128,
+  "netlist": "/home/leiqi/Veval/benchmark/plena-scaling/work/size128/netlist/design.v",
+  "product_sha256": "4ea3ddcb8ac7ed07ea5d8439c3f87966bf64fbd8ae5363162e4f8922f3ca4e02",
+  "lowering_run": false
+}

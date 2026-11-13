@@ -1,0 +1,35 @@
+SBY 15:33:13 [prove_d5.work] prep: finished (returncode=0)
+SBY 15:33:13 [prove_d5.work] smt2: starting process "cd prove_d5.work/model; yosys -ql design_smt2.log design_smt2.ys"
+SBY 15:33:32 [prove_d5.work] smt2: finished (returncode=0)
+SBY 15:33:32 [prove_d5.work] engine_0.basecase: starting process "cd prove_d5.work; '/tmp/plena-direct-top-leiqi/size256/engine/smtbmc-output.sh' -s boolector --presat --unroll --noprogress -t 5  --append 0 --dump-vcd engine_0/trace.vcd --dump-yw engine_0/trace.yw --dump-vlogtb engine_0/trace_tb.v --dump-smtc engine_0/trace.smtc model/design_smt2.smt2"
+SBY 15:33:32 [prove_d5.work] engine_0.induction: starting process "cd prove_d5.work; '/tmp/plena-direct-top-leiqi/size256/engine/smtbmc-output.sh' -s boolector --presat --unroll -i --noprogress -t 5  --append 0 --dump-vcd engine_0/trace_induct.vcd --dump-yw engine_0/trace_induct.yw --dump-vlogtb engine_0/trace_induct_tb.v --dump-smtc engine_0/trace_induct.smtc model/design_smt2.smt2"
+SBY 15:33:32 [prove_d5.work] engine_0.basecase: ##   0:00:00  Solver: boolector
+SBY 15:33:32 [prove_d5.work] engine_0.induction: ##   0:00:00  Solver: boolector
+SBY 15:33:59 [prove_d5.work] engine_0.induction: ##   0:00:26  Trying induction in step 5..
+SBY 15:33:59 [prove_d5.work] engine_0.basecase: ##   0:00:27  Checking assumptions in step 0..
+SBY 15:33:59 [prove_d5.work] engine_0.basecase: ##   0:00:27  Checking assertions in step 0..
+SBY 15:34:03 [prove_d5.work] engine_0.induction: ##   0:00:31  Trying induction in step 4..
+SBY 15:34:03 [prove_d5.work] engine_0.basecase: ##   0:00:31  Checking assumptions in step 1..
+SBY 15:34:04 [prove_d5.work] engine_0.basecase: ##   0:00:32  Checking assertions in step 1..
+SBY 15:34:09 [prove_d5.work] engine_0.basecase: ##   0:00:37  Checking assumptions in step 2..
+SBY 15:34:09 [prove_d5.work] engine_0.induction: ##   0:00:37  Trying induction in step 3..
+SBY 15:34:10 [prove_d5.work] engine_0.induction: ##   0:00:38  Temporal induction successful.
+SBY 15:34:11 [prove_d5.work] engine_0.induction: ##   0:00:39  Status: passed
+SBY 15:34:15 [prove_d5.work] engine_0.induction: finished (returncode=0)
+SBY 15:34:15 [prove_d5.work] engine_0.induction: Status returned by engine for induction: pass
+SBY 15:34:20 [prove_d5.work] engine_0.basecase: ##   0:00:48  Checking assertions in step 2..
+SBY 15:34:25 [prove_d5.work] engine_0.basecase: ##   0:00:52  Checking assumptions in step 3..
+SBY 15:35:02 [prove_d5.work] engine_0.basecase: ##   0:01:30  Checking assertions in step 3..
+SBY 15:35:11 [prove_d5.work] engine_0.basecase: ##   0:01:38  Checking assumptions in step 4..
+SBY 15:36:11 [prove_d5.work] engine_0.basecase: ##   0:02:38  waiting for solver (1 minute)
+SBY 15:36:39 [prove_d5.work] engine_0.basecase: ##   0:03:07  Checking assertions in step 4..
+SBY 15:36:41 [prove_d5.work] engine_0.basecase: ##   0:03:09  Status: passed
+SBY 15:36:55 [prove_d5.work] engine_0.basecase: finished (returncode=0)
+SBY 15:36:55 [prove_d5.work] engine_0.basecase: Status returned by engine for basecase: pass
+SBY 15:36:55 [prove_d5.work] summary: Elapsed clock time [H:MM:SS (secs)]: 4:25:19 (15919)
+SBY 15:36:55 [prove_d5.work] summary: Elapsed process time [H:MM:SS (secs)]: 4:26:07 (15967)
+SBY 15:36:55 [prove_d5.work] summary: engine_0 (smtbmc boolector) returned pass for basecase
+SBY 15:36:55 [prove_d5.work] summary: engine_0 (smtbmc boolector) returned pass for induction
+SBY 15:36:55 [prove_d5.work] summary: engine_0 did not produce any traces
+SBY 15:36:55 [prove_d5.work] summary: successful proof by k-induction.
+SBY 15:36:55 [prove_d5.work] DONE (PASS, rc=0)
