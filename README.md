@@ -46,8 +46,9 @@ process-tree memory limits. Use `--memory 0` for `consflow_check` and
 `consflow_batch prepare`. On Mac, batch concurrency is set by `--workers`.
 The diagnostic experiment workflow (`prepare`, `run`, `qualify`, `replay`,
 and `tables`) uses `scripts/experiments/evaluate.sh` with `--memory 0`
-on macOS. It also needs Python 3, jq, and the SQLite CLI. Linux retains its
-systemd/cgroup supervision and resource limits. Aggregate memory admission,
+on macOS. It also needs Python 3, jq, and the SQLite CLI. On Linux, ordinary
+`lower`, `check`, and `consflow_check` use native child-process supervision;
+they do not need systemd, a user D-Bus session, or root. Aggregate memory admission,
 the HWMCC container runner, and the standalone `veval-fast-refute` task
 workflow require Linux.
 For premise validation, redemption, and antecedent coverage, pass
@@ -91,8 +92,9 @@ Use `design.sv` in the `[script]` section. A completed lowering bundle can
 be moved as a directory and opened with `consflow_check --bundle`.
 
 Run `ctest --test-dir build --output-on-failure` after building. CTest
-includes macOS session and Yosys integration checks on macOS, and systemd
-and cgroup checks on Linux. Spot is needed for property-to-automaton
+includes macOS session and Yosys integration checks on macOS, and native
+process-tree checks on Linux. The optional HWMCC container tests still need
+their separate container/cgroup environment. Spot is needed for property-to-automaton
 conversion, including the transport example.
 The macOS SBY fallback uses Z3; Linux retains its Boolector default.
 Field equivalence checks (`--symeval`) require `cvc5` on PATH. Several
@@ -115,7 +117,16 @@ Install these first; the repository does not contain them:
   steps (submodule, MiniSat download, `make`) are not needed: CBMC and MiniSat
   are already in the repository, and `make build` below builds hw-cbmc;
 - for `veval` itself: CMake 3.16+ and the SQLite3 and OpenSSL development
-  headers.
+  headers;
+- for veval's Yosys plugins: the development headers matching the Yosys
+  executable you will run. Put that installation's `yosys-config` on PATH.
+  CMake uses `yosys-config --datdir` on both Linux and macOS. A Yosys binary
+  without its development headers is insufficient; configuration stops
+  with an explanation instead of silently omitting required plugins.
+
+For a custom installation, configure with
+`cmake -S . -B build -DVEVAL_YOSYS_INCLUDE=/path/to/yosys/include` before
+`make build`. The directory must contain `kernel/yosys.h`.
 
 On Ubuntu:
 
@@ -134,6 +145,18 @@ needs is in the repository; nothing is downloaded. `BUILD_JOBS=N` sets the
 number of parallel jobs (default 8).
 The binaries are `build/veval` and `third_party/hw-cbmc/src/ebmc/ebmc`.
 Running checks also needs the OSS CAD Suite (Yosys, SymbiYosys, solvers).
+
+Linux stages inherit the calling shell's environment, resource limits and
+cgroup. The native supervisor reaps descendants even when they create new
+process sessions, and cancels a stage if its caller dies. It uses `/proc`
+and Linux child subreaping; the native solver runtime also uses pidfds.
+`lower` and `check` add no internal memory cap. For `consflow_check`,
+`--memory` is a soft limit on the sampled sum of descendant RSS plus swap,
+checked every 50 ms. Shared pages can be counted more than once and brief
+peaks can be missed. Receipts label this accounting explicitly. For a hard
+kernel memory cap, run inside a resource-limited container or cgroup; the
+native child processes inherit that cap. The optional competition/task
+schedulers retain their separate Linux container/systemd requirements.
 
 **Use the bundled hw-cbmc.** `third_party/hw-cbmc/` is a copy of hw-cbmc
 (commit `1a4ffdb`), CBMC (commit `7483d0d`) and MiniSat 2.2.1, with our patches;

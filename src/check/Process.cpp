@@ -13,6 +13,7 @@
 #include <thread>
 #include <cerrno>
 #include <csignal>
+#include <cstdlib>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -111,127 +112,222 @@ J Process::run(const std::string &stage, const std::vector<std::string> &argv, c
 }
 }
 #else
-// Linux stages own a cgroup, including descendants with new sessions.
-extern char **environ;
+#include "util/ChildProcess.h"
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/prctl.h>
+#include <set>
+
 namespace veval::check {
 namespace task = veval::fast_refute::task;
-static std::string birth(const std::string &pid) {
-    if (!std::regex_match(pid, std::regex("[0-9]+"))) return {};
-    std::ifstream stream("/proc/" + pid + "/stat"); std::string value;
+namespace {
+struct Fd {
+    int value;
+    explicit Fd(int n) : value(n) {}
+    ~Fd() { if (value >= 0) ::close(value); }
+};
+void closeInheritedDescriptors(int stageLock) {
+    // The forked supervisor does not exec: explicitly release the caller's
+    // database descriptors and run lock. Otherwise killing the caller leaves
+    // its run locked until the supervisor finishes cleaning up, blocking resume.
+    DIR *directory = ::opendir("/proc/self/fd");
+    require(directory != nullptr, "cannot inspect inherited stage descriptors");
+    const int listing = ::dirfd(directory);
+    while (const auto *entry = ::readdir(directory)) {
+        char *end = nullptr;
+        const long parsed = std::strtol(entry->d_name, &end, 10);
+        if (end == entry->d_name || *end || parsed < 0) continue;
+        const int fd = static_cast<int>(parsed);
+        if (fd == stageLock || fd == listing) continue;
+        // A caller with closed stdin can have its run lock at descriptor 0.
+        if (fd > STDERR_FILENO || (::fcntl(fd, F_GETFD) & FD_CLOEXEC)) ::close(fd);
+    }
+    ::closedir(directory);
+}
+std::string birth(pid_t pid) {
+    std::ifstream stream("/proc/" + std::to_string(pid) + "/stat"); std::string value;
     if (!std::getline(stream, value)) return {};
     const auto end = value.rfind(')'); if (end == value.npos) return {};
-    auto fields = words(value.substr(end + 1));
-    // An exited owner can remain in /proc until its parent reaps it.
+    const auto fields = words(value.substr(end + 1));
     return fields.size() > 19 && fields[0] != "Z" && fields[0] != "X" && fields[0] != "x" ? fields[19] : "";
 }
-static pid_t requestStop(const std::vector<std::string> &argv) {
-    std::vector<char *> pointers;
-    for (const auto &a : argv) pointers.push_back(const_cast<char *>(a.c_str()));
-    pointers.push_back(nullptr);
-    const pid_t pid = ::fork();
-    if (pid == 0) { ::execvp(pointers[0], pointers.data()); _exit(127); }
-    return pid;
-}
-// The stage's command runs as a child of this process, which stays the
-// unit's main process so that systemd's receipt still describes the command:
-// its exit status is handed on unchanged. Meanwhile the owner (the `veval
-// check` that launched the stage) is checked once a second. If it is gone --
-// killed hard, so it could not stop its stages itself -- the whole unit is
-// stopped the way the owner would have stopped it: SIGTERM to every process
-// in the cgroup, SIGKILL after TimeoutStopSec. Without this a solver whose
-// owner died ran on to its own time limit until the next --resume.
-int executeOwned(int argc, char **argv) {
-    require(argc >= 7 && std::string(argv[5]) == "--", "invalid internal stage invocation");
-    const std::string owner = argv[2], ownerBirth = argv[3], unit = argv[4];
-    // A launcher whose owner died before service activation must not start a
-    // late solver after resume has reconciled the old command receipt.
-    require(!ownerBirth.empty() && birth(owner) == ownerBirth, "stage owner exited before activation");
-    const pid_t child = ::fork();
-    require(child >= 0, "cannot fork owned stage");
-    if (child == 0) {
-        ::execvp(argv[6], argv + 6);
-        std::cerr << "veval: cannot execute owned stage: " << argv[6] << '\n';
-        _exit(127);
-    }
-    auto ownerChecked = monotonic();
-    while (true) {
-        int status = 0;
-        const pid_t waited = ::waitpid(child, &status, WNOHANG);
-        if (waited == child) {
-            if (WIFEXITED(status)) return WEXITSTATUS(status);
-            return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 125;
+std::vector<pid_t> children(pid_t pid) {
+    std::set<pid_t> result;
+    std::error_code error;
+    const auto directory = fs::path("/proc") / std::to_string(pid) / "task";
+    fs::directory_iterator it(directory, error);
+    if (error == std::errc::no_such_file_or_directory || error == std::errc::no_such_process) return {};
+    require(!error, "cannot read owned process threads: " + error.message());
+    for (const auto &thread : it) {
+        std::ifstream stream(thread.path() / "children");
+        if (!stream) {
+            require(!fs::exists(thread.path()), "cannot read owned process children: " + thread.path().string());
+            continue;
         }
-        require(waited == 0 || errno == EINTR, "cannot wait for owned stage");
-        if (monotonic() - ownerChecked >= 1) {
-            ownerChecked = monotonic();
-            if (birth(owner) != ownerBirth) {
-                std::cerr << "veval: stage owner " << owner << " exited; stopping " << unit << std::endl;
-                // Do not wait for D-Bus before the direct cleanup fallback.
-                const auto stopper = requestStop({"systemctl", "--user", "stop", "--no-block", unit});
-                // If the stop job has not reached us, end the command directly.
-                ::kill(child, SIGTERM);
-                const auto grace = monotonic() + 5;
-                bool alive = true;
-                while (monotonic() < grace) {
-                    const auto reaped = ::waitpid(child, &status, WNOHANG);
-                    if (reaped == child || (reaped < 0 && errno == ECHILD)) { alive = false; break; }
-                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                }
-                // A reaped PID may already belong to somebody else.
-                if (alive) {
-                    ::kill(child, SIGKILL);
-                    while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {}
-                }
-                if (stopper > 0) {
-                    while (monotonic() < grace && ::waitpid(stopper, &status, WNOHANG) == 0)
-                        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                    if (::waitpid(stopper, &status, WNOHANG) == 0) {
-                        ::kill(stopper, SIGKILL);
-                        while (::waitpid(stopper, &status, 0) < 0 && errno == EINTR) {}
-                    }
-                }
-                return 143;
+        pid_t child;
+        while (stream >> child) if (child > 0) result.insert(child);
+    }
+    return {result.begin(), result.end()};
+}
+uint64_t residentTree() {
+    // A sampled sum, not cgroup accounting: shared pages may be counted twice.
+    // Include swap so swapping cannot evade the requested working-set limit.
+    auto pending = children(::getpid()); std::set<pid_t> seen; uint64_t bytes = 0;
+    for (size_t i = 0; i < pending.size(); ++i) {
+        const auto pid = pending[i]; if (!seen.insert(pid).second) continue;
+        std::ifstream stream("/proc/" + std::to_string(pid) + "/status");
+        std::string row;
+        while (std::getline(stream, row)) {
+            if (row.rfind("VmRSS:", 0) != 0 && row.rfind("VmSwap:", 0) != 0) continue;
+            std::istringstream fields(row); std::string key; uint64_t kb = 0;
+            if (fields >> key >> kb) bytes += kb * 1024;
+        }
+        const auto nested = children(pid); pending.insert(pending.end(), nested.begin(), nested.end());
+    }
+    return bytes;
+}
+// Only unreaped, direct children are signalled. Their PIDs cannot be reused.
+// Killing their parents reparents even double-forked/new-session descendants
+// to this dedicated subreaper, so a later sweep owns those children as well.
+void signalChildren(int signal) {
+    for (auto pid : children(::getpid())) {
+        siginfo_t info{};
+        if (::waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) < 0) {
+            if (errno == ECHILD || errno == EINTR) continue;
+            throw std::runtime_error("cannot inspect owned child");
+        }
+        if (!info.si_pid && ::kill(pid, signal) < 0 && errno != ESRCH)
+            throw std::runtime_error("cannot signal owned child");
+    }
+}
+struct Children {
+    pid_t command = -1;
+    int exitCode = 125;
+    long maxRssKb = 0;
+    bool commandDone = false;
+    bool reap() {
+        for (;;) {
+            int status = 0; rusage usage{};
+            const auto pid = ::wait4(-1, &status, WNOHANG, &usage);
+            if (pid < 0 && errno == EINTR) continue;
+            if (pid < 0 && errno == ECHILD) return true;
+            require(pid >= 0, "cannot reap owned process tree");
+            if (!pid) return false;
+            maxRssKb = std::max(maxRssKb, usage.ru_maxrss);
+            if (pid == command) {
+                commandDone = true;
+                exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
             }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-}
-static std::vector<std::string> show(const std::string &unit) {
-    return {"systemctl", "--user", "show", unit, "-p", "SubState", "-p", "Result",
-            "-p", "ExecMainStatus", "-p", "MemoryPeak", "-p", "MemoryMax",
-            "-p", "MemorySwapMax", "-p", "RuntimeMaxUSec", "-p", "ControlGroup", "-p", "LoadState"};
-}
-static void stop(const std::string &unit, const fs::path &directory, const std::string &group) {
-    const auto state = task::fields(task::query(show(unit), directory / "before-stop.log"));
-    auto load = state.find("LoadState");
-    if (load == state.end() || load->second != "not-found")
-        require(task::command({"systemctl", "--user", "stop", unit}, directory / "stop.log", 10, false, false) == 0,
-                "cannot stop owned resource unit: " + unit);
-    if (!group.empty()) {
-        const fs::path events = fs::path("/sys/fs/cgroup" + group) / "cgroup.events";
-        require(!fs::exists(events) || readText(events).find("populated 0") != std::string::npos,
-                "resource unit cleanup incomplete: " + unit);
+    bool cleanup() {
+        const auto end = monotonic() + 5;
+        do {
+            if (reap()) return true;
+            signalChildren(SIGKILL);
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        } while (monotonic() < end);
+        return reap();
     }
+};
+int superviseStage(J record, const fs::path &directory, const std::vector<std::string> &argv,
+                   const fs::path &cwd, pid_t owner, const std::string &ownerBirth,
+                   double deadline, uint64_t memoryBytes) {
+    Children tree; bool timeout = false, cancelled = false, memoryExceeded = false, cleaned = false;
+    uint64_t peak = 0; std::string failure;
+    const auto ownerGone = [&] { return ::getppid() != owner || birth(owner) != ownerBirth; };
+    try {
+        task::installCancellationHandlers();
+        require(::setsid() >= 0, "cannot create stage supervisor session");
+        require(::prctl(PR_SET_CHILD_SUBREAPER, 1) == 0, "Linux child subreaping is required (kernel 3.4 or newer)");
+        put(record, "supervisor_pid", num(::getpid()));
+        put(record, "supervisor_birth", str(birth(::getpid())));
+        put(record, "status", str("running"));
+        save(directory / "command.json", record);
+        if (ownerGone() || interrupted()) cancelled = true;
+        else if (monotonic() >= deadline) timeout = true;
+        else {
+            Fd stdoutFd(::open((directory / "stdout.log").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600));
+            Fd stderrFd(::open((directory / "stderr.log").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600));
+            require(stdoutFd.value >= 0 && stderrFd.value >= 0, "cannot open stage output logs");
+            std::string descriptorError;
+            require(util::moveAboveStandardDescriptors(stdoutFd.value, descriptorError, "stage stdout"), descriptorError);
+            require(util::moveAboveStandardDescriptors(stderrFd.value, descriptorError, "stage stderr"), descriptorError);
+            std::vector<char *> arguments;
+            for (const auto &arg : argv) arguments.push_back(const_cast<char *>(arg.c_str()));
+            arguments.push_back(nullptr);
+            tree.command = ::fork(); require(tree.command >= 0, "cannot fork stage command");
+            if (!tree.command) {
+                if (birth(owner) != ownerBirth) ::_exit(143);
+                if (::setsid() < 0 || ::chdir(cwd.c_str()) || ::dup2(stdoutFd.value, 1) < 0 || ::dup2(stderrFd.value, 2) < 0) ::_exit(126);
+                ::close(stdoutFd.value); ::close(stderrFd.value);
+                for (int signal : {SIGINT, SIGTERM, SIGHUP}) ::signal(signal, SIG_DFL);
+                // fork/exec inherits the caller's environment, ulimits and cgroup.
+                // No environment values are copied into command lines or logs.
+                ::execvp(arguments[0], arguments.data());
+                ::perror("veval: cannot execute stage"); ::_exit(127);
+            }
+            put(record, "command_pid", num(tree.command));
+            save(directory / "command.json", record);
+            for (;;) {
+                peak = std::max(peak, residentTree());
+                tree.reap(); if (tree.commandDone) break;
+                cancelled = interrupted() || ownerGone(); timeout = monotonic() >= deadline;
+                memoryExceeded = memoryBytes && peak > memoryBytes;
+                if (cancelled || timeout || memoryExceeded) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            if (!tree.commandDone && !memoryExceeded) {
+                // Let the adapter cancel its solvers before reclaiming the tree.
+                ::kill(tree.command, SIGTERM);
+                const auto grace = monotonic() + 2;
+                while (!tree.commandDone && monotonic() < grace) {
+                    tree.reap(); std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                }
+            }
+        }
+    } catch (const std::exception &e) { failure = e.what(); }
+    try { cleaned = tree.cleanup(); }
+    catch (const std::exception &e) { failure += std::string("; cleanup: ") + e.what(); }
+    const auto result = memoryExceeded ? "memory-limit" : timeout ? "timeout" : cancelled ? "interrupted" :
+        failure.empty() && cleaned && tree.exitCode == 0 ? "success" : "exit-code";
+    put(record, "result", str(result));
+    put(record, "status", str(cancelled ? "interrupted" : timeout ? "timeout" : std::string(result) == "success" ? "completed" : "failed"));
+    put(record, "exit_code", num(tree.exitCode));
+    put(record, "cleanup_confirmed", boolean(cleaned));
+    put(record, "wall_s", num(monotonic() - numeric(record["started_monotonic"])));
+    put(record, "memory_peak_bytes", str(std::to_string(peak)));
+    put(record, "single_process_peak_kb", num(tree.maxRssKb));
+    if (!failure.empty()) put(record, "reason", str(failure));
+    save(directory / "command.json", record);
+    return cleaned ? 0 : 2;
 }
+} // namespace
+int executeOwned(int, char **) { throw std::runtime_error("obsolete systemd stage invocation; start a new native run"); }
 void Process::reconcile() {
-    // Replay's native qualification supervisor owns nested units as well.
     auto paths = filesUnder(out / "commands");
-    const auto nested = filesUnder(out / "replay");
-    paths.insert(paths.end(), nested.begin(), nested.end());
+    const auto nested = filesUnder(out / "replay"); paths.insert(paths.end(), nested.begin(), nested.end());
     for (const auto &path : paths) {
         if (path.filename() != "command.json") continue;
         auto record = jsonFile(path);
-        if (text(record["schema"]) != "veval-check-command/1") continue;
-        if (record["cleanup_confirmed"].is_true()) continue;
-        auto unit = text(record["unit"]);
-        require(std::regex_match(unit, std::regex("veval-check-[0-9-]+\\.service")), "invalid owned unit receipt");
-        const auto props = task::fields(task::query(show(unit), path.parent_path() / "recover.log"));
-        const auto f = props.find("ControlGroup");
-        stop(unit, path.parent_path(), f == props.end() ? "" : f->second);
-        put(record, "status", str("interrupted"));
-        put(record, "cleanup_confirmed", boolean(true));
-        put(record, "timing_incomplete", boolean(true));
-        save(path, record);
+        if (text(record["schema"]) != "veval-check-command/1" || record["cleanup_confirmed"].is_true()) continue;
+        require(text(record["supervision_scope"]) == "process-tree", "unfinished legacy stage; stop its old runtime before starting a new run: " + path.string());
+        Fd lock(::open((path.parent_path() / "process.lock").c_str(), O_RDWR | O_CLOEXEC));
+        require(lock.value >= 0, "missing native supervisor lock: " + path.string());
+        const auto end = monotonic() + 10;
+        while (::flock(lock.value, LOCK_EX | LOCK_NB) != 0) {
+            require(errno == EWOULDBLOCK || errno == EINTR, "cannot inspect native supervisor lock");
+            require(!interrupted() && monotonic() < end, "stage supervisor is still active: " + path.string());
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        record = jsonFile(path);
+        // The supervisor publishes its identity before it can fork a command.
+        if (record["supervisor_pid"].is_null()) {
+            put(record, "status", str("interrupted")); put(record, "cleanup_confirmed", boolean(true));
+            put(record, "timing_incomplete", boolean(true)); save(path, record);
+        }
+        require(record["cleanup_confirmed"].is_true(), "native supervisor exited without confirmed cleanup: " + path.string());
     }
 }
 int superviseCommand(int argc, char **argv) {
@@ -240,10 +336,7 @@ int superviseCommand(int argc, char **argv) {
     Process process; process.out = fs::absolute(argv[2]); process.root = fs::canonical(argv[3]);
     require(!fs::exists(process.out), "native supervision directory already exists");
     fs::create_directories(process.out);
-    std::vector<std::string> command(argv + 5, argv + argc);
-    // The containing check stage owns the global deadline. This nested unit
-    // inherits its slice and lifetime, but adds no compute or memory budget.
-    auto receipt = process.run("replay-qualification", command);
+    auto receipt = process.run("replay-qualification", std::vector<std::string>(argv + 5, argv + argc));
     const bool success = text(receipt["status"]) == "completed";
     if (success) put(receipt, "status", str("success"));
     save(process.out / "command.json", receipt);
@@ -251,112 +344,51 @@ int superviseCommand(int argc, char **argv) {
 }
 J Process::run(const std::string &stage, const std::vector<std::string> &argv, const fs::path &cwd) {
     require(!argv.empty(), "empty stage command");
-    require(!interrupted(), "verification interrupted");
-    const auto seconds = deadline - monotonic();
-    const bool taskLimited = std::isfinite(deadline);
-    if (seconds < .000001) throw Expired("task wall deadline exhausted");
+    const auto ownerGone = [&] { return parentToMonitor > 0 && ::getppid() != parentToMonitor; };
+    require(!interrupted() && !ownerGone(), "verification interrupted");
+    if (deadline <= monotonic()) throw Expired("task wall deadline exhausted");
+    std::string error; require(util::ensureWaitableChildren(error), error);
     const auto started = monotonic();
-    const auto serial = std::to_string(::getpid()) + "-" + std::to_string(
-        std::chrono::steady_clock::now().time_since_epoch().count());
-    auto directory = out / "commands" / serial;
-    fs::create_directories(directory);
-    const auto unit = "veval-check-" + serial + ".service";
-    J record = object({{"schema", str("veval-check-command/1")}, {"stage", str(stage)}, {"unit", str(unit)}, {"argv", stringArray(argv)},
-                       {"directory", str(directory.string())}, {"cwd", str((cwd.empty() ? root : cwd).string())},
-                       {"started_monotonic", num(started)}, {"timeout_s", taskLimited ? num(seconds) : J()},
-                       {"task_deadline_monotonic", taskLimited ? num(deadline) : J()},
-                       {"timeout_scope", str(taskLimited ? "task" : "none")},
-                       {"memory_max_bytes", memoryBytes?num(memoryBytes):J()}, {"status", str("starting")},
-                       {"cleanup_confirmed", boolean(false)}});
+    const auto owner = ::getpid();
+    const auto ownerBirth = birth(owner); require(!ownerBirth.empty(), "cannot identify stage owner");
+    const auto serial = std::to_string(owner) + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto directory = out / "commands" / serial; fs::create_directories(directory);
+    Fd lock(::open((directory / "process.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600));
+    require(lock.value >= 0 && ::flock(lock.value, LOCK_EX | LOCK_NB) == 0, "cannot lock native stage");
+    const auto working = cwd.empty() ? root : cwd;
+    const bool limited = std::isfinite(deadline);
+    J record = object({{"schema", str("veval-check-command/1")}, {"stage", str(stage)}, {"argv", stringArray(argv)},
+        {"directory", str(directory.string())}, {"cwd", str(working.string())}, {"started_monotonic", num(started)},
+        {"owner_pid", str(std::to_string(owner))}, {"owner_birth", str(ownerBirth)},
+        {"supervision_scope", str("process-tree")}, {"memory_accounting", str("sampled-tree-rss-plus-swap")},
+        {"memory_sample_interval_s", num(.05)}, {"memory_limit_mode", str(memoryBytes ? "sampled" : "inherited")},
+        {"memory_max_bytes", memoryBytes ? num(memoryBytes) : J()},
+        {"timeout_s", limited ? num(deadline - started) : J()}, {"task_deadline_monotonic", limited ? num(deadline) : J()},
+        {"timeout_scope", str(limited ? "task" : "none")}, {"status", str("starting")}, {"cleanup_confirmed", boolean(false)}});
     save(directory / "command.json", record);
-    std::string group;
-    try {
-        // Respect externally selected slice limits across sibling stage units.
-        // A service's BindsTo relationship alone does not inherit its memory cap.
-        std::vector<std::string> launch{"systemd-run", "--user", "--slice-inherit", "--unit=" + unit,
-            "--property=Type=exec", "--property=RemainAfterExit=yes",
-            "--property=TimeoutStopSec=5s",
-            "--property=KillMode=control-group", "--property=OOMPolicy=kill", "--property=LimitCORE=0",
-            "--property=WorkingDirectory=" + (cwd.empty() ? root : cwd).string(),
-            "--property=StandardOutput=append:" + (directory / "stdout.log").string(),
-            "--property=StandardError=append:" + (directory / "stderr.log").string()};
-        if (taskLimited) launch.push_back("--property=RuntimeMaxSec=" + std::to_string(seconds) + "s");
-        if(memoryBytes) {
-            launch.push_back("--property=MemoryMax="+std::to_string(memoryBytes));
-            launch.push_back("--property=MemorySwapMax=0");
+    const auto supervisor = ::fork();
+    if (supervisor == 0) {
+        int code = 2;
+        try {
+            closeInheritedDescriptors(lock.value);
+            code = superviseStage(record, directory, argv, working, owner, ownerBirth, deadline, memoryBytes);
         }
-        // Services are forked by the user manager, so shell ulimits would
-        // otherwise be lost. Forward existing caller limits without inventing
-        // a limit or relaxing one imposed by the caller.
-        J inherited = object();
-        for (const auto &limit : {std::make_pair(RLIMIT_AS, "LimitAS"), std::make_pair(RLIMIT_DATA, "LimitDATA")}) {
-            struct rlimit value {};
-            require(::getrlimit(limit.first, &value) == 0, "cannot read caller memory limits");
-            if (value.rlim_cur == RLIM_INFINITY && value.rlim_max == RLIM_INFINITY) continue;
-            auto bound = [](rlim_t n) { return n == RLIM_INFINITY ? std::string("infinity") : std::to_string(n); };
-            const auto setting = bound(value.rlim_cur) + ":" + bound(value.rlim_max);
-            launch.push_back(std::string("--property=") + limit.second + "=" + setting);
-            put(inherited, limit.second, str(setting));
-        }
-        put(record, "inherited_memory_limits", inherited);
-        // A bounded experiment's service owns the lifetime of these child
-        // services even if its driver is killed before it can run cleanup.
-        std::istringstream groups(readText("/proc/self/cgroup")); std::string row;
-        while (std::getline(groups, row)) {
-            auto owner = fs::path(row.substr(row.find_last_of(':') + 1)).filename().string();
-            if (std::regex_match(owner, std::regex("veval-(fr-fm|check)-[0-9-]+\\.service"))) {
-                launch.push_back("--property=BindsTo=" + owner);
-                launch.push_back("--property=After=" + owner);
-                put(record, "lifetime_owner", str(owner));
-            }
-        }
-        for (char **p = environ; *p; ++p) {
-            std::string key(*p); key.resize(key.find('='));
-            if (std::regex_match(key, std::regex("[A-Za-z_][A-Za-z0-9_]*"))) launch.push_back("--setenv=" + key);
-        }
-        const auto owner = std::to_string(::getpid());
-        const auto ownerBirth = birth(owner); require(!ownerBirth.empty(), "cannot identify stage owner");
-        put(record, "owner_pid", str(owner)); put(record, "owner_birth", str(ownerBirth));
-        save(directory / "command.json", record);
-        launch.insert(launch.end(), {veval::util::currentExecutable().string(), "__check-exec", owner, ownerBirth, unit, "--"});
-        launch.insert(launch.end(), argv.begin(), argv.end());
-        auto remaining = [&] { return taskLimited ? std::max(.000001, deadline - monotonic()) : 0; };
-        require(task::command(launch, directory / "launch.log", remaining(), false, true) == 0,
-                "resource unit launch failed: " + directory.string());
-        std::map<std::string, std::string> props;
-        while (true) {
-            props = task::fields(task::query(show(unit), directory / "resources.txt", remaining(), true));
-            if (!props["ControlGroup"].empty()) group = props["ControlGroup"];
-            auto state = props["SubState"];
-            require(!state.empty(), "resource unit disappeared before collection");
-            if (state == "exited" || state == "failed" || state == "dead" || interrupted() || monotonic() >= started + seconds) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        }
-        const bool exited = props["SubState"] == "exited" || props["SubState"] == "failed" || props["SubState"] == "dead";
-        const bool timedOut = props["Result"] == "timeout" || (!exited && monotonic() >= started + seconds);
-        stop(unit, directory, group);
-        put(record, "cleanup_confirmed", boolean(true));
-        put(record, "wall_s", num(monotonic() - started));
-        put(record, "exit_code", num(props["ExecMainStatus"].empty() ? 125 : std::stoi(props["ExecMainStatus"])));
-        put(record, "result", str(props["Result"]));
-        put(record, "memory_peak_bytes", str(props["MemoryPeak"]));
-        put(record, "control_group", str(group));
-        put(record, "status", str(interrupted() ? "interrupted" : timedOut ? "timeout" :
-            props["Result"] == "success" && props["ExecMainStatus"] == "0" ? "completed" : "failed"));
-        save(directory / "command.json", record);
-        return record;
-    } catch (const std::exception &e) {
-        const bool taskExpired = taskLimited && monotonic() >= deadline && !interrupted();
-        put(record, "status", str(interrupted() ? "interrupted" : taskExpired ? "timeout" : "failed"));
-        put(record, "reason", str(e.what()));
-        try { stop(unit, directory, group); put(record, "cleanup_confirmed", boolean(true)); }
-        catch (const std::exception &cleanup) { put(record, "cleanup_error", str(cleanup.what())); }
-        put(record, "wall_s", num(monotonic() - started));
-        save(directory / "command.json", record);
-        if ((taskExpired || interrupted()) && record["cleanup_confirmed"].is_true()) return record;
-        throw;
+        catch (const std::exception &e) { std::cerr << "veval stage supervisor: " << e.what() << '\n'; }
+        ::_exit(code);
     }
+    require(supervisor > 0, "cannot fork stage supervisor");
+    bool forwarded = false; int status = 0;
+    for (;;) {
+        const auto waited = ::waitpid(supervisor, &status, WNOHANG);
+        if (waited == supervisor) break;
+        if (waited < 0 && errno == EINTR) continue;
+        require(waited == 0, "cannot wait for stage supervisor");
+        if ((interrupted() || ownerGone()) && !forwarded) { ::kill(supervisor, SIGTERM); forwarded = true; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    record = jsonFile(directory / "command.json");
+    require(WIFEXITED(status) && WEXITSTATUS(status) == 0 && record["cleanup_confirmed"].is_true(), "cannot confirm cleanup of " + stage + "; see " + directory.string());
+    return record;
 }
-}
-
+} // namespace veval::check
 #endif

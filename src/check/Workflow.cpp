@@ -64,7 +64,11 @@ J toolInputs(Process &p, const fs::path &binary) {
     for (const auto &name : {"veval", "consflow_qualify", "consflow_replay", "consflow_sva_monitor",
                              "consflow_root_readback", "consflow_jobs", "consflow_engine", "consflow_sby",
                              "consflow_constants", "consflow_process", "consflow_yosys_identifier", "consflow_live_trace",
-                             "consflow_relations.so", "consflow_observation.so", "consflow_live2safety.so", "consflow_environment.so"}) files.insert(build / name);
+                             "consflow_relations.so", "consflow_observation.so", "consflow_live2safety.so", "consflow_environment.so"}) {
+        require(fs::is_regular_file(build / name), "incomplete veval build: missing " + (build / name).string() +
+            "; run make build with the development headers for your Yosys installation");
+        files.insert(build / name);
+    }
     for (const auto &name : {"sby", "yosys", "yosys-smtbmc", "python3"}) files.insert(executable(name));
     for (const auto &name : {"CONSFLOW_SVA_MONITOR", "CONSFLOW_YOSYS_IDENTIFIER", "CONSFLOW_OBSERVATION",
                             "CONSFLOW_LIVE2SAFETY", "CONSFLOW_LIVE_TRACE", "CONSFLOW_JOBS", "CONSFLOW_ENGINE"}) {

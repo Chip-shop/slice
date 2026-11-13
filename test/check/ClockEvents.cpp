@@ -49,11 +49,13 @@ int main(int argc, char **argv) {
         auto path = (fs::path(std::getenv("HOME")) / ".local/oss-cad-suite/bin").string() + ":" + std::getenv("PATH");
         ::setenv("PATH", path.c_str(), 1);
         ::setenv("PYTHONDONTWRITEBYTECODE", "1", 1);
-        try { for (const auto &name : {"sby", "yosys", "yosys-smtbmc", "z3", "systemctl", "systemd-run"}) executable(name); }
+#ifdef __APPLE__
+        std::cout << "SKIP: Linux clock-event integration suite; macOS has separate runtime checks\n";
+        return 77;
+#endif
+        try { for (const auto &name : {"sby", "yosys", "yosys-smtbmc", "z3"}) executable(name); }
         catch (const std::exception &e) { std::cout << "SKIP: " << e.what() << '\n'; return 77; }
-        if (task::command({"systemctl", "--user", "show-environment"}, out / "systemd.log", 5) != 0) {
-            std::cout << "SKIP: a user systemd manager is required for owned-stage cleanup\n"; return 77;
-        }
+
         const auto corpus = rootDir / "test/tools/clock_events_unit.sv";
         auto run = [&](std::vector<std::string> args, const std::string &name, int expected = 0) {
             const auto status = task::command(args, out / (name + ".log"), 900, false, false, rootDir / "test/check");

@@ -302,6 +302,13 @@ target_compile_options(veval_check_driver PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(veval PRIVATE veval_check_driver)
 add_executable(consflow_check ${VEVAL_SRC}/runtime/CheckBundle.cpp)
 target_link_libraries(consflow_check PRIVATE veval_check_driver veval_runtime)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(test_native_check_process test/check/NativeProcess.cpp)
+    target_link_libraries(test_native_check_process PRIVATE veval_check_driver)
+    add_test(NAME native_check_process COMMAND test_native_check_process
+        ${CMAKE_BINARY_DIR}/test-output/native-check-process)
+    set_tests_properties(native_check_process PROPERTIES TIMEOUT 30)
+endif()
 add_dependencies(veval consflow_qualify consflow_replay)
 add_executable(test_veval_check test/check/Check.cpp test/check/Reuse.cpp)
 target_link_libraries(test_veval_check PRIVATE veval_check_driver veval_transport)
@@ -321,6 +328,11 @@ add_dependencies(test_veval_check_clock_events veval consflow_root_readback)
 add_test(NAME veval_check_clock_events COMMAND test_veval_check_clock_events "${CMAKE_CURRENT_SOURCE_DIR}"
     "$<TARGET_FILE:veval>" "${CMAKE_CURRENT_SOURCE_DIR}/experiment/veval-check-clock-events-tests")
 set_tests_properties(veval_check_clock_events PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Ordinary verification must work without a login session/user manager.
+    set_tests_properties(veval_check veval_check_strategy veval_check_clock_events
+        PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent-veval-test-bus")
+endif()
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(NOT Python3_Interpreter_FOUND)
     message(STATUS "Python3 not found: native targets remain buildable; Python tests will report the missing dependency")
@@ -346,6 +358,9 @@ endfunction()
 veval_add_python_test(root_sampling ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/root_sampling_check.py
     --build ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(root_sampling PROPERTIES TIMEOUT 120)
+veval_add_python_test(native_sby_cancellation
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_sby_cancel_check.py --build ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(native_sby_cancellation PROPERTIES TIMEOUT 45)
 veval_add_python_test(tier2_notes ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/tier2_notes_check.py
     --build ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(tier2_notes PROPERTIES TIMEOUT 180)
@@ -588,15 +603,26 @@ add_test(NAME typed_constants COMMAND test_typed_constants
 set_tests_properties(typed_constants PROPERTIES TIMEOUT 30)
 add_executable(consflow_live_trace ${VEVAL_SRC}/qualify/LiveTrace.cpp)
 add_dependencies(veval consflow_live_trace)
-if(APPLE)
-    find_program(VEVAL_YOSYS_CONFIG yosys-config)
-    if(VEVAL_YOSYS_CONFIG)
-        execute_process(COMMAND ${VEVAL_YOSYS_CONFIG} --datdir
-            OUTPUT_VARIABLE VEVAL_YOSYS_DATDIR OUTPUT_STRIP_TRAILING_WHITESPACE)
+find_program(VEVAL_YOSYS_CONFIG yosys-config
+    PATHS "$ENV{HOME}/.local/oss-cad-suite/bin")
+if(VEVAL_YOSYS_CONFIG)
+    execute_process(COMMAND "${VEVAL_YOSYS_CONFIG}" --datdir
+        OUTPUT_VARIABLE VEVAL_YOSYS_DATDIR OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE VEVAL_YOSYS_CONFIG_STATUS)
+    if(NOT VEVAL_YOSYS_CONFIG_STATUS EQUAL 0)
+        message(FATAL_ERROR "Cannot query ${VEVAL_YOSYS_CONFIG} --datdir. Use yosys-config from the Yosys installation that will run veval's plugins.")
     endif()
 endif()
 find_path(VEVAL_YOSYS_INCLUDE kernel/yosys.h
     HINTS "${VEVAL_YOSYS_DATDIR}/include" "$ENV{HOME}/.local/oss-cad-suite/share/yosys/include")
+if(NOT VEVAL_YOSYS_INCLUDE OR NOT EXISTS "${VEVAL_YOSYS_INCLUDE}/kernel/yosys.h")
+    message(FATAL_ERROR
+        "Yosys development headers are required to build veval's runtime plugins. "
+        "Install the development headers matching your Yosys executable and put yosys-config on PATH, "
+        "or configure with -DVEVAL_YOSYS_INCLUDE=/path/to/yosys/include. "
+        "A Yosys executable alone is not enough; no complete veval build was produced.")
+endif()
+message(STATUS "Yosys plugin headers: ${VEVAL_YOSYS_INCLUDE}")
 if(VEVAL_YOSYS_INCLUDE)
     add_library(consflow_observation MODULE ${VEVAL_SRC}/yosys/Observation.cpp)
     target_include_directories(consflow_observation PRIVATE ${VEVAL_YOSYS_INCLUDE})

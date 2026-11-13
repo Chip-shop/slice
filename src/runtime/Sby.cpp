@@ -388,8 +388,11 @@ J runSby(J request,double deadline) {
                 if(mode=="bmc"&&!live)return finish("bounded-clean-to-K="+std::to_string(depth),"BMC exhausted the requested bound");
                 return finish("unknown-after-escalation","PASS lacks the complete proof receipt for the requested method");
             }
+            // A cancelled SBY can exit before it writes a status file, leaving
+            // the default ERROR token. This is incomplete work, not a terminal
+            // backend failure; the caller must be able to resume the check.
+            if(done.stopped||cancelled())return finish("unknown-after-escalation","cancelled");
             if(status=="ERROR")return finish("blocked","SBY or Yosys reported an error; see "+log.string());
-            if(done.stopped)return finish("unknown-after-escalation","cancelled");
         }
         return finish("unknown-after-escalation","no complete proof or audited refutation within the requested ladder");
     } catch(const Expired &e){return finish("adapter-timeout",e.what());}

@@ -84,16 +84,14 @@ static void one(const fs::path &root,const fs::path &work,const J &row,const J &
     const auto job=materialize(bundle,parse(text(stored.front()["body"])),root,work,engine);
     save(work/"job.json",job);
     veval::check::Process p;p.root=work;p.out=work/"supervisor";p.memoryBytes=memory;
-    // The adapter owns the solver deadline, the outer unit allows cleanup.
+    // The adapter owns the solver deadline, the outer supervisor allows cleanup.
     // Queue waiting consumes none of this check's budget.
     p.deadline=monotonic()+timeout+5;
     std::vector<std::string> command{helper("consflow_engine").string(), "run",
         "--job", (work/"job.json").string(), "--out", (work/"engine").string()};
-#ifdef __APPLE__
     p.parentToMonitor = owner;
+#ifdef __APPLE__
     command.push_back("--inherit-process-session");
-#else
-    (void)owner;
 #endif
     const auto receipt=p.run("check",command);
     J result,raw;
@@ -114,9 +112,10 @@ static void one(const fs::path &root,const fs::path &work,const J &row,const J &
         }
         if(!stages.empty())token=stages;
     }else {
-        outcome=(status=="timeout"||text(receipt["result"])=="oom-kill")?"completed":"error";
+        const bool memoryLimit = text(receipt["result"]) == "oom-kill" || text(receipt["result"]) == "memory-limit";
+        outcome=(status=="timeout"||memoryLimit)?"completed":"error";
         verdict=outcome=="completed"?"unknown":"";
-        reason=status=="timeout"?"check process-tree deadline":text(receipt["result"])=="oom-kill"?"check process-tree memory limit":"adapter did not publish a Result";
+        reason=status=="timeout"?"check process-tree deadline":memoryLimit?"check process-tree memory limit":"adapter did not publish a Result";
     }
     J peak;const auto peakText=text(receipt["memory_peak_bytes"]);
     if(!peakText.empty()&&peakText.find_first_not_of("0123456789")==std::string::npos)peak=num(std::stoull(peakText));
@@ -153,7 +152,7 @@ static int run(const Arguments &a) {
     const auto memoryRecord = memory ? num(memory) : J();
     const auto engine=object({{"name",str("sby")},{"method",str(method=="pdr"?"abc pdr":"smtbmc")},
         {"solver",method=="pdr"?J():str(configuredSolver)},{"ladder",ladder(a)},
-        {"timeout_s",real(timeout)},{"memory_gb",J()}}); // cgroup, not per-process RLIMIT_AS
+        {"timeout_s",real(timeout)},{"memory_gb",J()}}); // outer tree monitor, not per-process RLIMIT_AS
     auto rows=bundle.rows("SELECT t.job_id AS template_id,t.source_entry,t.instance,t.label,i.depth FROM check_templates t JOIN instances i ON i.instance=t.instance ORDER BY i.depth DESC,t.instance,t.source_entry,t.job_id");
     const auto requested=a.all("--property");std::set<std::string> found,chosen;
     const std::set<std::string> wanted(requested.begin(),requested.end());
@@ -263,7 +262,7 @@ int main(int argc,char **argv) {
 #ifdef __APPLE__
             "macOS defaults to Z3 and accepts only --memory 0 (no aggregate memory cap).\n"
 #else
-            "Linux defaults to Boolector and 32 GiB per check cgroup, without swap.\n"
+            "Linux defaults to Boolector and a sampled 32 GiB tree RSS+swap limit per check.\n"
 #endif
             "Default cleanup leaves SQLite/CSV outcomes. --keep-work keeps SBY files and logs.\n"
             "Local refutations are not source conclusions. Touch RUN/PAUSE to stop admission.\n";return 0;}

@@ -48,7 +48,7 @@ size_t attempts(const fs::path &directory) {
 void cleanupReceipts(const fs::path &directory) {
     for (const auto &path : filesUnder(directory / "commands")) if (path.filename() == "command.json") {
         auto receipt = jsonFile(path);
-        check(receipt["cleanup_confirmed"].is_true(), "owned cgroup cleanup was not confirmed");
+        check(receipt["cleanup_confirmed"].is_true(), "owned process-tree cleanup was not confirmed");
         check(receipt["memory_max_bytes"].is_null(), "check imposed an internal memory limit");
         if (receipt["timeout_s"].is_null()) check(text(receipt["timeout_scope"]) == "none", "unlimited stage has a timeout scope");
         else {
@@ -295,37 +295,33 @@ void orphanControl(const fs::path &root, const fs::path &out, const fs::path &bi
         } catch (...) {}
         _exit(0);
     }
-    std::set<std::string> units; auto deadline = monotonic() + 20;
-    auto state = [&](const std::string &unit) {
-        return task::fields(task::query({"systemctl", "--user", "show", unit, "-p", "SubState", "-p", "LoadState"}, dir / "state.log"));
-    };
+    std::set<fs::path> receipts; auto deadline = monotonic() + 20;
     bool ready = false;
     while (monotonic() < deadline && !ready) {
         for (const auto &path : filesUnder(dir)) if (path.filename() == "command.json") {
             const auto receipt = jsonFile(path);
-            if (truth(receipt["owner_birth"])) units.insert(text(receipt["unit"]));
+            if (!receipt["command_pid"].is_null()) receipts.insert(path);
         }
-        ready = units.size() == (nested ? 2u : 1u);
-        for (const auto &unit : units) ready = ready && state(unit)["SubState"] == "running";
+        ready = receipts.size() == (nested ? 2u : 1u);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-    // Leave the owner as a zombie until the watchdog has stopped the unit.
-    // /proc/<owner>/stat still exists, but the owner cannot manage any work.
+    // Leave the killed owner unreaped: its watchdog must recognize death,
+    // rather than mistake the remaining /proc record for a live owner.
     ::kill(owner, SIGKILL); int status = 0;
     bool stopped = false; deadline = monotonic() + 10;
     while (monotonic() < deadline && !stopped) {
         stopped = true;
-        for (const auto &unit : units) {
-            const auto s = state(unit);
-            const bool gone = s.count("LoadState") && s.at("LoadState") == "not-found";
-            const bool inactive = s.count("SubState") && (s.at("SubState") == "exited" || s.at("SubState") == "failed" || s.at("SubState") == "dead");
-            stopped = stopped && (gone || inactive);
+        for (const auto &path : receipts) {
+            const auto receipt = jsonFile(path);
+            stopped = stopped && receipt["cleanup_confirmed"].is_true();
+            const auto command = static_cast<pid_t>(numeric(receipt["command_pid"]));
+            if (command > 0 && ::kill(command, 0) == 0) stopped = false;
         }
-        if (!stopped) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        if (!stopped) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     ::waitpid(owner, &status, 0);
-    check(ready, "orphan control units did not start");
-    check(stopped, "orphaned stage kept running after its owner was killed; see " + (dir / "state.log").string());
+    check(ready, "orphan control commands did not start");
+    check(stopped, "orphaned stage kept running after its owner was killed: " + dir.string());
     Process recover; recover.root = root; recover.out = dir; recover.reconcile();
     for (const auto &path : filesUnder(dir)) if (path.filename() == "command.json")
         check(jsonFile(path)["cleanup_confirmed"].is_true(), "orphaned stage receipt was not reconciled");
@@ -424,26 +420,24 @@ int main(int argc, char **argv) {
             std::cout << reuseChecks(root, binary, out) << " reuse checks passed; evidence " << out << '\n';
             return 0;
         }
-        try { for (const auto &name : {"sby", "yosys", "yosys-smtbmc", "z3", "systemctl", "systemd-run"}) executable(name); }
+#ifdef __APPLE__
+        // This suite includes Linux /proc and hard-kill recovery controls.
+        // macos_check_support and macos_solver_session cover the Mac runtime.
+        std::cout << "SKIP: Linux process ownership/recovery integration suite\n";
+        return 77;
+#endif
+        try { for (const auto &name : {"sby", "yosys", "yosys-smtbmc", "z3"}) executable(name); }
         catch (const std::exception &e) { std::cout << "SKIP: " << e.what() << '\n'; return 77; }
-        if (task::command({"systemctl", "--user", "show-environment"}, out / "systemd.log", 5) != 0) {
-            std::cout << "SKIP: a user systemd manager is required for owned-stage cleanup\n"; return 77;
-        }
         macroBridgeControl(root, binary, out);
         {
             Process supervision; supervision.root = root; supervision.out = out / "supervision";
             fs::create_directories(supervision.out);
-            auto receipt = supervision.run("unlimited-control", {"/bin/sleep", "0.25"});
+            auto receipt = supervision.run("unlimited-control", {"/bin/cat", "/proc/self/cgroup"});
             check(text(receipt["status"]) == "completed" && receipt["timeout_s"].is_null() && receipt["memory_max_bytes"].is_null(),
                   "unlimited stage acquired a tool budget");
-            const auto properties = task::fields(readText(fs::path(text(receipt["directory"])) / "resources.txt"));
-            check(properties.at("RuntimeMaxUSec") == "infinity" && properties.at("MemoryMax") == "infinity" &&
-                  properties.at("MemorySwapMax") == "infinity", "systemd stage has a private resource limit");
-            const auto group = text(receipt["control_group"]);
-            check(!group.empty(), "stage cgroup identity was not retained for resource auditing");
-            const auto parent = trim(readText("/proc/self/cgroup"));
-            const auto slice = fs::path(parent.substr(parent.find_last_of(':') + 1)).parent_path().string();
-            check(group.rfind(slice + "/", 0) == 0, "stage escaped its caller's externally controlled slice");
+            check(text(receipt["supervision_scope"]) == "process-tree", "stage lacks native tree supervision");
+            check(readText(fs::path(text(receipt["directory"])) / "stdout.log") == readText("/proc/self/cgroup"),
+                  "stage escaped its caller's external cgroup");
             Journal first(supervision, object(), false);
             auto saved = first.value;
             put(saved, "boot_id", str("previous-boot")); put(saved, "total_budget_s", num(240));
