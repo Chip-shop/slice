@@ -1,0 +1,10 @@
+{
+  "wall_s": 6.85,
+  "maxrss_kb": 37888,
+  "sby_verdict": "proved-by-induction",
+  "reference": "/home/leiqi/Veval-results/benchmark/plena-scaling/manual-local-gala2/size256/request.json",
+  "local_spec_sha256": "a269d1c35c0a0eb0df9fd5408d9f5e70aed6ad78abb43565f4bbfca7929a7390",
+  "reference_request_sha256": "9d7d55180068ed67add9344ca0c3d2d86bf84753fbe6a55d9f63a62a2043e6ba",
+  "engine_sha256": "ffca92d898a57df83810f06c4f100afe6a8ef0f18c6d05c5c608389ad7d31433",
+  "subtree_sha256": "2131b066eecda16a1d5a248e1ed8cf9041759f2400ab3163ab07375135592121"
+}

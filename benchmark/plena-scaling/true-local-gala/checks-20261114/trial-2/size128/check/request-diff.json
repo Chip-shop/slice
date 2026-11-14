@@ -1,0 +1,31 @@
+{
+  "reference": "/home/leiqi/Veval-results/benchmark/plena-scaling/manual-local-gala2/size128/request.json",
+  "changed_fields": [
+    "design_files",
+    "work_dir"
+  ],
+  "local_spec_sha256": "4ea3ddcb8ac7ed07ea5d8439c3f87966bf64fbd8ae5363162e4f8922f3ca4e02",
+  "subtree": {
+    "source": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size128/netlist/design.v",
+    "top": "data_flow_control$plena.data_flow_init",
+    "output": "/home/leiqi/plena-experiment/true-local-checks-20261114/runs/trial-2/size128/subtree/design.v",
+    "modules": [
+      "data_flow_control$plena.data_flow_init",
+      "fifo$plena.data_flow_init.m_prefetch_addr_fifo",
+      "simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst"
+    ],
+    "module_count": 3,
+    "module_lines": 5359,
+    "output_lines": 5362,
+    "sha256": "e14efea9bce982376ffdd9b66e58979c925511e2e76999d0781301af237873b1",
+    "source_sha256": "8c11d86e365e153388e3aa71cca5a6a1da0a43cc1a85f1595fa9811a79286308",
+    "source_bytes": 548698780,
+    "source_mtime_ns": 1794659176889470694,
+    "extraction_s": 13.658521471021231,
+    "expected_module_count": 3,
+    "module_count_matches_expected": true,
+    "expected_module_lines": 5359,
+    "line_count_changed": false
+  },
+  "engine_settings_unchanged": true
+}

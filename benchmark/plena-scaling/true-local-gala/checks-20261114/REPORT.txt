@@ -1,0 +1,21 @@
+size | subtree check median (s) | subtree cgroup peak median (GiB) | baseline (s) | baseline peak (GiB)
+--- | --- | --- | --- | ---
+128 | 1.75 | 0.075169 | 3762.4 | 198.245
+256 | 6.85 | 0.078438 | 17329.9 | 384.571
+512 | 48.33 | 0.086662 | 127315.603 | 805.3145904541016
+
+任务：2026-11-14 gala task 3，m_mm__read_orientation，只读 data_flow_control$plena.data_flow_init 子树。
+规模 128、256、512 各三次；8、16、32、64 的原始 solve request 未找回，按任务说明允许的 fallback 暂缺。仅模型生成用 prepare_only request 不作为替代。
+保持上游 run_checks.py 及原 request/local_spec.sv 字节不变，脚本仅更换 design_files 与 work_dir。未改 RTL 或工具，未做 lowering、baseline 或门数统计。
+128、256 的网表用原生成脚本及原 RTL 模板补生成；369 个输入文件与原回执逐一核验。原生成 checkout b19465b，相关输入从 865eb76 起不变。512 复用已保存的原网表。
+check_wall_s 是原脚本 /usr/bin/time 包围 consflow_sby cell 的完整时间，包含读取子树、预处理、SBY 建模及求解，排除提取和 systemd 启动。原脚本未改。
+peak_cgroup_gib 来自每次独立检查 cgroup 的 memory.peak，含检查脚本及全部子进程、该 cgroup 的文件缓存；不含提取和其他实验。ExecStopPost 在主检查退出后保存内核计数。它不是单进程 maxrss，也不是全局 app.slice 峰值。
+extraction_wall_s 和 extraction_maxrss_kib 是在检查 cgroup 外单独 /usr/bin/time 测量上游提取脚本；内部 extraction_s 也单列。每个 trial 都重新提取。提取单进程最大 RSS 单位 KiB。
+solver_log_elapsed_s 取 basecase/induction 日志各自末尾计时的较大值；两者并行，不相加。日志只有整秒精度，0 表示记录不到一整秒，不是实际零耗时。sby_stage_wall_s 是完整 SBY 阶段，不冒充纯求解时间。
+baseline 时间与内存直接取本机既有 baseline-direct-results.csv，无新 baseline 运行。各项中位数独立计算，不一定来自同一个 trial。未清系统缓存；与 RedMulE、DnnWeaver 并行，但子树检查之间串行、nice 10，全部实验共享 1 TB 内核硬上限，swap 0。
+机器：gala2，2×AMD EPYC 9355，64 物理核 / 128 逻辑 CPU，1511.4 GiB RAM。OSS CAD Suite 2025-06-04；Yosys 0.53+81 c21cd300a；原 6c6fbfa consflow_sby 构建，二进制及插件哈希见 manifest.json。
+原始 SMT2 档案保留；此次新模型也保留在服务器，Git 仅提交统计、原始请求差异、规范哈希、日志及资源回执，不提交大网表。
+
+意外现象与处理：内存维持在约 77–89 MiB，但检查时间随规模上涨：128 为 1.75 s，256 为 6.85 s，512 为 48.33 s（均为三次中位数）。512 的 design.log 显示 99% 的 Yosys CPU 时间花在三轮 CHECK，约 47 CPU s，求解器日志不足一整秒。不能把这组结果写成时间完全不随规模变化。原始建模日志含组合逻辑环诊断；最终后端关系回执的 SCC-zero 为 true，九次均 proved-by-induction。没有为压低数字改脚本流程、工具、RTL 或规范。完整诊断见 model-stage-diagnostics.json 和压缩 SBY/Yosys 日志。
+
+执行顺序为 128、512、256，在等待 256 网表生成时先利用已有 512 网表；每次只进行一个子树检查。检查脚本来自 eea278e，字节与上游一致。

@@ -1,0 +1,8 @@
+{
+  "source": "/home/leiqi/plena-experiment/true-local-checks-20261114/runs/trial-1/size128/check/prove_d5.stdout",
+  "source_bytes": 1056017,
+  "source_sha256": "c04c2f9b743be4a02a58109595823f7f7160543269db8497501b23c5fa497ea4",
+  "retained_zstd": "prove_d5.stdout.zst",
+  "compressed_bytes": 11030,
+  "roundtrip_hash_verified": true
+}

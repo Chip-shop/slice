@@ -1,0 +1,62 @@
+{
+  "created_utc": "2026-11-14T12:21:06.295131+00:00",
+  "task_commit": "eea278e9efb75cc2d39820619d4e7b4b6214d610",
+  "task": "2026-11-14 gala task 3: subtree-only checks",
+  "property": "m_mm__read_orientation",
+  "sizes": [
+    128,
+    256,
+    512
+  ],
+  "trials": [
+    1,
+    2,
+    3
+  ],
+  "omitted_sizes": [
+    8,
+    16,
+    32,
+    64
+  ],
+  "omission_reason": "Original solve request/local_spec for sizes8-64 were not found after reboot; remaining regenerated small requests are prepare_only and cannot substitute. README explicitly permits fallback to sizes128/256/512.",
+  "netlist_root": "/var/tmp/plena-recovery-20261112-leiqi/kit/work",
+  "netlist_generation_source": "/home/leiqi/Veval/benchmark/plena-scaling",
+  "generation_checkout_commit": "b19465b",
+  "generation_scripts_and_rtl_unchanged_since": "865eb76",
+  "generation_inputs_verified_count": 369,
+  "reference_requests": "/home/leiqi/Veval-results/benchmark/plena-scaling/manual-local-gala2/size{size}/request.json",
+  "restored_original_specs": [
+    {
+      "size": 128,
+      "path": "/tmp/plena-manual-local-leiqi/size128/local_spec.sv",
+      "sha256": "4ea3ddcb8ac7ed07ea5d8439c3f87966bf64fbd8ae5363162e4f8922f3ca4e02",
+      "restored_exact_archive_bytes": true
+    },
+    {
+      "size": 256,
+      "path": "/tmp/plena-manual-local-leiqi/size256/local_spec.sv",
+      "sha256": "a269d1c35c0a0eb0df9fd5408d9f5e70aed6ad78abb43565f4bbfca7929a7390",
+      "restored_exact_archive_bytes": true
+    },
+    {
+      "size": 512,
+      "path": "/tmp/plena-manual-local-leiqi/size512/local_spec.sv",
+      "sha256": "458d06c2a6a38abde8dc1f5ebd4300db31808de04e8be39d36888f7e5a2dc4d6",
+      "restored_exact_archive_bytes": true
+    }
+  ],
+  "consflow_build": "/home/leiqi/plena-experiment/smt2-small-20261112/local-build-frozen",
+  "runtime_hashes": {
+    "consflow_sby": "ffca92d898a57df83810f06c4f100afe6a8ef0f18c6d05c5c608389ad7d31433",
+    "consflow_sva_monitor": "8c5071a7c8569c197cead5df31263bfb09d8358ee4beea893b0a2922d9528aa3",
+    "consflow_constants": "7e17ff697a85816c1019dd9976d06a06656aebe1d388535dfce093000e0be0ef",
+    "consflow_relations.so": "b4216449bd860165b066b0e2fc86b9b5fcd61654fd92b8c0bb0ed1bb6d717db9"
+  },
+  "shared_memory_cap_bytes": 1000000000000,
+  "check_memory_measurement": "Each unchanged run_checks.py invocation in its own cgroup, pre-extraction measured separately and cached. memory.peak includes idle Python check runner and every check descendant; no other experiments.",
+  "rtl_tool_or_spec_source_modified": false,
+  "baseline_rerun": false,
+  "lowering_run": false,
+  "gate_counting_run": false
+}

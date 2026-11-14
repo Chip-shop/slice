@@ -1,0 +1,14 @@
+[
+  "/usr/bin/time",
+  "-f",
+  "{\"wall_s\":%e,\"maxrss_kb\":%M}",
+  "-o",
+  "/home/leiqi/plena-experiment/true-local-checks-20261114/runs/trial-3/size256/check/resources.json",
+  "nice",
+  "-n",
+  "0",
+  "/home/leiqi/plena-experiment/smt2-small-20261112/local-build-frozen/consflow_sby",
+  "cell",
+  "--request",
+  "/home/leiqi/plena-experiment/true-local-checks-20261114/runs/trial-3/size256/check/request.json"
+]

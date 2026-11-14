@@ -1,0 +1,28 @@
+{
+  "status": "finished",
+  "started_utc": "2026-11-14T12:21:41.676492+00:00",
+  "sizes": {
+    "128": {
+      "status": "ready",
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size128/netlist/design.v",
+      "regenerated": true,
+      "bytes": 548698780,
+      "sha256": "8c11d86e365e153388e3aa71cca5a6a1da0a43cc1a85f1595fa9811a79286308"
+    },
+    "256": {
+      "status": "ready",
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size256/netlist/design.v",
+      "regenerated": true,
+      "bytes": 1127383561,
+      "sha256": "eb3103912fc88cb302368e7ef31fd472b93c94dd27b9f1ee8d21cc211f9524e4"
+    },
+    "512": {
+      "status": "ready",
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size512/netlist/design.v",
+      "regenerated": false,
+      "bytes": 2382027951,
+      "sha256": "1fbbd1e2d7f8a2b587fe59cfd1940f7f6ee195b6bfa9ebb817268957646a2009"
+    }
+  },
+  "finished_utc": "2026-11-14T12:35:54.486189+00:00"
+}

@@ -1,0 +1,12 @@
+[
+  "/usr/bin/time",
+  "-f",
+  "{\"wall_s\":%e,\"maxrss_kb\":%M}",
+  "-o",
+  "/home/leiqi/plena-experiment/true-local-checks-20261114/runs/trial-1/size512/extraction-resources.json",
+  "/usr/bin/python3",
+  "/home/leiqi/plena-experiment/true-local-checks-20261114/scripts/extract_subtree.py",
+  "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size512/netlist/design.v",
+  "data_flow_control$plena.data_flow_init",
+  "/home/leiqi/plena-experiment/true-local-checks-20261114/runs/trial-1/size512/subtree/design.v"
+]

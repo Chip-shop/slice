@@ -1,0 +1,23 @@
+{
+  "action": "Compress only newly regenerated verbose logs after input and proof verification.",
+  "SMT2_models_deleted": false,
+  "netlists_deleted": false,
+  "files": [
+    {
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size128/netlist/run.log",
+      "original_bytes": 68283107,
+      "sha256": "54905dc7b9fe9705f2bd5e0dea30890f307d22402df912074da62ca200ad1c2b",
+      "retained_zstd": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size128/netlist/run.log.zst",
+      "compressed_bytes": 686414,
+      "roundtrip_hash_verified": true
+    },
+    {
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size256/netlist/run.log",
+      "original_bytes": 142414542,
+      "sha256": "345e4171e1ede06db9ce9633fe72490cc02ed8cc93bb952973f68b5621951973",
+      "retained_zstd": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size256/netlist/run.log.zst",
+      "compressed_bytes": 1294319,
+      "roundtrip_hash_verified": true
+    }
+  ]
+}

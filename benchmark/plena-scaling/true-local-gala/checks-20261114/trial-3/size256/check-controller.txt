@@ -1,0 +1,8 @@
+Running as unit: plena-true-local-check-256-trial3-20261114.service; invocation ID: 9713077a09ad4d3a9cd31987105c9c51
+size 256: true-local check complete; results.csv updated
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 6.978s
+CPU time consumed: 7.449s
+Memory peak: 81.5M
+Memory swap peak: 0B
