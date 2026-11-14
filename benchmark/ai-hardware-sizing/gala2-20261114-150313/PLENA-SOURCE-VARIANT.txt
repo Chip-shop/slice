@@ -1,0 +1,3 @@
+PLENA 本次统计来源：Veval frozen scaling RTL: upstream 0cb63778 plus shipped compatibility edits, MLEN=VLEN=64。实际 Veval 来源 commit 为 b19465b65c58129425dbec253608a09c324c54b0，实验包报告的上游快照为 0cb63778，包含仓库原有的兼容处理；测量期间未新改 RTL。每行 source_variant/source_repository/commit 明确来源。原公开版 783ee48 编译失败记录保留。
+采用统一的完整 techmap/AIG 统计流程，保留 generic RAM 实现并单列容量。旧 formal-model 生成里的 RAM blackboxing 不用于本次统计。
+用户指定的主配置为 64×64。8×8 仅作为补充配置保留在 results.csv 和 supplementary-configurations.csv，不作为 sizes.csv 的主结果。

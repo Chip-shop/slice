@@ -1,0 +1,9 @@
+{
+  "status": "failed",
+  "started_utc": "2026-11-14T13:59:42.584177+00:00",
+  "top": "NV_nvdla",
+  "commit": "8e06b1b9d85aab65b40d43d08eec5ea4681ff715",
+  "finished_utc": "2026-11-14T13:59:46.100168+00:00",
+  "wall_s": 3.5160012370033655,
+  "returncode": 1
+}

@@ -1,0 +1,65 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top BatchGemm ",
+   "modules": {
+      "\\BatchGemm": {
+         "num_wires":         4148,
+         "num_wire_bits":     55439,
+         "num_pub_wires":     3398,
+         "num_pub_wire_bits": 39963,
+         "num_ports":         32,
+         "num_port_bits":     3735,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         636,
+         "num_cells_by_type": {
+            "$adff": 3,
+            "$adffe": 93,
+            "$alu": 208,
+            "$and": 34,
+            "$bmux": 1,
+            "$eq": 19,
+            "$logic_not": 4,
+            "$macc_v2": 67,
+            "$mux": 180,
+            "$ne": 11,
+            "$not": 4,
+            "$or": 4,
+            "$reduce_and": 1,
+            "$reduce_bool": 5,
+            "$reduce_or": 2
+         }
+      }
+   },
+      "design": {
+         "num_wires":         4148,
+         "num_wire_bits":     55439,
+         "num_pub_wires":     3398,
+         "num_pub_wire_bits": 39963,
+         "num_ports":         32,
+         "num_port_bits":     3735,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         636,
+         "num_cells_by_type": {
+            "$adff": 3,
+            "$adffe": 93,
+            "$alu": 208,
+            "$and": 34,
+            "$bmux": 1,
+            "$eq": 19,
+            "$logic_not": 4,
+            "$macc_v2": 67,
+            "$mux": 180,
+            "$ne": 11,
+            "$not": 4,
+            "$or": 4,
+            "$reduce_and": 1,
+            "$reduce_bool": 5,
+            "$reduce_or": 2
+         }
+      }
+}
+

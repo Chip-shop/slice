@@ -1,0 +1,17 @@
+read_slang --top plena -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/sources.f --single-unit --allow-use-before-declare --allow-dup-initial-drivers --keep-hierarchy
+hierarchy -check -top plena
+proc
+flatten
+hierarchy -check -top plena
+synth -top plena -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/coarse-stat.json" stat -json -top plena
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top plena
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/stat.json" stat -json -top plena
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/mapped.v"
+check

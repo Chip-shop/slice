@@ -1,0 +1,11 @@
++define+USE_GENERIC
++define+TB_SUPPORT
++define+VLEN_128
++define+ZVE32F_ON
++define+ZVT_ON
++define+ZVTBF16FMM_ON
++define+ZVTI16I32MM_ON
++incdir+/home/leiqi/ai-netlist-sizing-20261113/preparation/coral/verilog
+/home/leiqi/ai-netlist-sizing-20261113/preparation/coral/verilog/VmeCoreMiniAxi.sv
++incdir+/home/leiqi/ai-netlist-sizing-20261113/repos/google-coral__coralnpu/hdl/verilog/rvv/inc
++incdir+/home/leiqi/ai-netlist-sizing-20261113/repos/google-coral__coralnpu/hdl/verilog/rvv/sve/rvv_backend_tb/include

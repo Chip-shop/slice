@@ -1,0 +1,10 @@
+{
+  "status": "finished",
+  "started_utc": "2026-11-13T18:08:28.431276+00:00",
+  "top": "ita",
+  "commit": "ba96519becce195d64e85eb9a5302e8a1d5487e7",
+  "finished_utc": "2026-11-13T18:14:35.951694+00:00",
+  "wall_s": 367.5204638110008,
+  "returncode": 0,
+  "complete_logic_mapping": true
+}

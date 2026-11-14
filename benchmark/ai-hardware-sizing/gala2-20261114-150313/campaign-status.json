@@ -1,0 +1,23 @@
+{
+  "status": "running",
+  "completed": [],
+  "failed": [
+    "plena-public-8-783ee48-r2",
+    "core-et-default-b38a1a3-r2"
+  ],
+  "started_utc": "2026-11-14T10:42:45.277914+00:00",
+  "memory_control": "shared kernel hard cap of 1000000000000 bytes; no lower soft admission/stop threshold",
+  "current_run": "redmule-mm32-babc299-r2",
+  "current_unit": "ai-netlist-redmule-mm32-babc299-r2-20261113.service",
+  "current_job": {
+    "Result": "success",
+    "ExecMainStatus": "0",
+    "MemoryCurrent": "28692119552",
+    "MemoryPeak": "29773230080",
+    "ActiveState": "active",
+    "SubState": "running"
+  },
+  "job_peak_sample_bytes": 29773230080,
+  "experiment_total_bytes": 119975473152,
+  "updated_utc": "2026-11-14T15:03:08.327116+00:00"
+}

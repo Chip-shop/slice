@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-13T18:56:43.815253+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/coarse.v",
+      "bytes": 56350932,
+      "lines": 777244,
+      "sha256": "6a26928f83a9a9d9c703cfbb76812bba9bdedb596ba5e2395138390056309fa7"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/mapped.v",
+      "bytes": 635194663,
+      "lines": 28039543,
+      "sha256": "4b80dc54b43d29e10ef393635e22e75122095c1c81cd5d0da1b59d60369b0c28"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/state.rtlil",
+      "bytes": 89240474,
+      "sha256": "91041b3522985260d8c72f0b1c65de5ae6372fa0e1e28b368baa290572f9c6e1",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/yosys.log",
+      "bytes": 35092375,
+      "sha256": "71367a7f9f45b0a0dc4070ad5beffa5ea496b94c703949111b4cb1c25fb24e22",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/stdout.log",
+      "bytes": 35092375,
+      "sha256": "71367a7f9f45b0a0dc4070ad5beffa5ea496b94c703949111b4cb1c25fb24e22",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/stdout.log.zst"
+    }
+  ]
+}

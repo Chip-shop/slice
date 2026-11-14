@@ -1,0 +1,2 @@
+overrides:
+  hwpe-stream: { git: "https://github.com/pulp-platform/hwpe-stream.git", rev: "389bd7fb1975d2df1546910c5f220c668122e646" }

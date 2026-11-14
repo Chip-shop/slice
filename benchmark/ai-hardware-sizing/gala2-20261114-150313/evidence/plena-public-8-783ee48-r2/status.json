@@ -1,0 +1,18 @@
+{
+  "status": "failed",
+  "started_utc": "2026-11-14T08:58:04.605709+00:00",
+  "top": "plena",
+  "commit": "783ee48ea81607308aba40a7dfe83b52868d1b71",
+  "finished_utc": "2026-11-14T08:58:14.610579+00:00",
+  "wall_s": 0.14208686799975112,
+  "returncode": 1,
+  "systemd": {
+    "Result": "exit-code",
+    "ExecMainStatus": "1",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "3166208",
+    "ActiveState": "failed",
+    "SubState": "failed"
+  },
+  "shared_headroom_guard_stopped_job": false
+}
