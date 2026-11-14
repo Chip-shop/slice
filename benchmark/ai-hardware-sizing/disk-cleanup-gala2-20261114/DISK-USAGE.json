@@ -1,0 +1,94 @@
+{
+  "utc": "2026-11-14T17:49:04.060694+00:00",
+  "status": "complete",
+  "measurement": "Allocated filesystem bytes from GNU du -B1, counting hard links once; symlink targets are counted at their retained home location.",
+  "units": {
+    "GB": 1000000000,
+    "GiB": 1073741824
+  },
+  "account_before_bytes": 60227952640,
+  "account_after_bytes": 10467995648,
+  "released_allocated_bytes": 49759956992,
+  "experiment_source_and_tools_bytes": 6981005312,
+  "other_account_environment_bytes": 3486953472,
+  "owned_temporary_storage_bytes": 36864,
+  "account_usage": {
+    "allocated_bytes": 10467995648,
+    "du_stdout": "10467958784\t/home/leiqi\n4096\t/tmp/codex-daemon-1038\n4096\t/tmp/hsperfdata_leiqi\n4096\t/tmp/plena-manual-local-leiqi\n4096\t/tmp/tmux-1038\n4096\t/var/tmp/plena-recovery-20261112-leiqi\n4096\t/var/tmp/plena-smt2-preprocess-audit-20261113-leiqi\n4096\t/var/tmp/plena-smt2-small-20261112-leiqi\n4096\t/var/tmp/plena-smt2-small-resume-20261113-leiqi\n4096\t/var/tmp/plena-true-local-small-20261114-leiqi\n10467995648\ttotal\n",
+    "du_stderr": "",
+    "paths": [
+      "/home/leiqi",
+      "/tmp/codex-daemon-1038",
+      "/tmp/hsperfdata_leiqi",
+      "/tmp/plena-manual-local-leiqi",
+      "/tmp/tmux-1038",
+      "/var/tmp/plena-recovery-20261112-leiqi",
+      "/var/tmp/plena-smt2-preprocess-audit-20261113-leiqi",
+      "/var/tmp/plena-smt2-small-20261112-leiqi",
+      "/var/tmp/plena-smt2-small-resume-20261113-leiqi",
+      "/var/tmp/plena-true-local-small-20261114-leiqi"
+    ]
+  },
+  "experiment_usage": {
+    "allocated_bytes": 6981005312,
+    "du_stdout": "2231455744\t/home/leiqi/plena-experiment\n206016512\t/home/leiqi/ai-netlist-sizing-20261113\n426909696\t/home/leiqi/Veval\n215277568\t/home/leiqi/Veval-results\n366407680\t/home/leiqi/Veval-opt-gala2\n361156608\t/home/leiqi/Veval-lowering-6c6fbfa\n61751296\t/home/leiqi/Veval-task-bf58e38\n3111264256\t/home/leiqi/.local\n757760\t/home/leiqi/.sbt\n4096\t/home/leiqi/.mill\n4096\t/home/leiqi/.ivy2\n6981005312\ttotal\n",
+    "du_stderr": "",
+    "paths": [
+      "/home/leiqi/plena-experiment",
+      "/home/leiqi/ai-netlist-sizing-20261113",
+      "/home/leiqi/Veval",
+      "/home/leiqi/Veval-results",
+      "/home/leiqi/Veval-opt-gala2",
+      "/home/leiqi/Veval-lowering-6c6fbfa",
+      "/home/leiqi/Veval-task-bf58e38",
+      "/home/leiqi/.local",
+      "/home/leiqi/.sbt",
+      "/home/leiqi/.mill",
+      "/home/leiqi/.ivy2"
+    ]
+  },
+  "temporary_usage": {
+    "allocated_bytes": 36864,
+    "du_stdout": "4096\t/tmp/codex-daemon-1038\n4096\t/tmp/hsperfdata_leiqi\n4096\t/tmp/plena-manual-local-leiqi\n4096\t/tmp/tmux-1038\n4096\t/var/tmp/plena-recovery-20261112-leiqi\n4096\t/var/tmp/plena-smt2-preprocess-audit-20261113-leiqi\n4096\t/var/tmp/plena-smt2-small-20261112-leiqi\n4096\t/var/tmp/plena-smt2-small-resume-20261113-leiqi\n4096\t/var/tmp/plena-true-local-small-20261114-leiqi\n36864\ttotal\n",
+    "du_stderr": "",
+    "paths": [
+      "/tmp/codex-daemon-1038",
+      "/tmp/hsperfdata_leiqi",
+      "/tmp/plena-manual-local-leiqi",
+      "/tmp/tmux-1038",
+      "/var/tmp/plena-recovery-20261112-leiqi",
+      "/var/tmp/plena-smt2-preprocess-audit-20261113-leiqi",
+      "/var/tmp/plena-smt2-small-20261112-leiqi",
+      "/var/tmp/plena-smt2-small-resume-20261113-leiqi",
+      "/var/tmp/plena-true-local-small-20261114-leiqi"
+    ]
+  },
+  "model_preservation_verified": true,
+  "published_results_unchanged": true,
+  "retained_temp_location": "/home/leiqi/plena-experiment/retained-temp-20261114",
+  "source_and_historical_archives": [
+    {
+      "archive": "/home/leiqi/plena-experiment/disk-cleanup-20261114/ai-hardware-source-checkouts.tar.zst",
+      "archive_bytes": 439292689,
+      "archive_sha256": "1db757d819932bb7268b9cfbaf1fa0809b2d3cd1b94a0435f098239fbdf1a847",
+      "uncompressed_tar_sha256": "453dc2151421ad91c782f6fae1855244ded00747e0180e2e8ad624c782441f02",
+      "roundtrip_verified": true
+    },
+    {
+      "archive": "/home/leiqi/plena-experiment/disk-cleanup-20261114/optimization-test-records.tar.zst",
+      "archive_bytes": 15568349,
+      "archive_sha256": "d4636662ce83cc752b07190b98182eb6ac03d07830fe44c4a160c9229df707e1",
+      "uncompressed_tar_sha256": "181f70c819a71700c061f3a1a8ffdeba08aebab0231a4ec1fa39541c4f3a2200",
+      "roundtrip_verified": true
+    },
+    {
+      "archive": "/home/leiqi/plena-experiment/disk-cleanup-20261114/historical-profiling-and-selftest.tar.zst",
+      "archive_bytes": 115111654,
+      "archive_sha256": "f88eeb62117b52f5ebb84f7d260073ce6635f1f304ad64cda2474c26d8aae4de",
+      "uncompressed_tar_sha256": "32f03d46d647938657ddcfd8bdd82b3a7079a85085801e3e49fec292a5bd7f9b",
+      "roundtrip_verified": true
+    }
+  ],
+  "cleanup_scope": "Only this user's experiment/build/download artifacts. Codex, VSCode, SSH configuration and other users' files were retained.",
+  "all_experiment_services_stopped": true
+}

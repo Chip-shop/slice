@@ -1,0 +1,17 @@
+gala2 实验磁盘清理记录
+统计时间：2026-11-14T17:49:04.060694+00:00
+
+账号总占用：60.228 GB -> 10.468 GB。
+本次实际释放：49.760 GB。
+实验数据、源码和已安装工具：6.981 GB。
+其他账号环境（Codex、VSCode、配置等）：3.487 GB。
+/tmp 和 /var/tmp 中本账号占用：36864 bytes，保留运行中会话目录及旧实验位置的链接。
+
+口径：GB=10^9 bytes；统计实际占用块，硬链接只算一次。总占用覆盖 /home/leiqi 和 /tmp、/var/tmp 下 UID 1038 所属顶层项目，不包含其他用户。
+
+已清除：旧优化版本的编译产物、编译对象/静态库、构建和下载缓存、已结束实验的可重建大网表和源码映射。旧测试/分析记录和硬件源码副本存为可校验的压缩包，日志/数据库压缩后经解压 SHA 校验才删除原始副本。
+保留：全部实验 CSV、状态和证据、所有原有 SMT2/其他模型及轨迹、源代码工作树、主工具运行程序。11 个设计的最终硬件数据未改动。未清理 Codex、VSCode、SSH 或其他用户文件。
+模型校验：1478 个原有模型/轨迹路径均可访问且内容 SHA 不变；13 个历史 SMT2 压缩档案另经解压 SHA 对照原 model-sizes.csv 验证。
+临时目录中要保留的数据已迁到 /home/leiqi/plena-experiment/retained-temp-20261114，原路径保留符号链接。
+归档包位于 /home/leiqi/plena-experiment/disk-cleanup-20261114。清理明细见 operations.jsonl，模型校验见 model-preservation-verification.json，逐项大小见 DISK-USAGE.json。
+主工具仍保留：Veval/build-gcc12、Veval-opt-gala2/build、Veval-lowering-6c6fbfa/build-optimized 中的运行程序及插件；OSS CAD Suite、Spot、cvc5 安装保留。临时硬件生成器安装/依赖缓存已删除，需要复跑时按记录的公开版本重新下载。

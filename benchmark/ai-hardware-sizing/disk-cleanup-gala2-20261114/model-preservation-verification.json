@@ -1,0 +1,88 @@
+{
+  "utc": "2026-11-14T17:49:03.652041+00:00",
+  "all_original_paths_retained": true,
+  "all_original_bytes_unchanged": true,
+  "protected_model_and_trace_paths": 1478,
+  "smt2_paths": 1081,
+  "reference_inventory_sha256": "0e1e0198c3ceb178fcc28276b3e8b0a8b85de0b640c23538f04a68fa8204abf6",
+  "model_archives_verified": [
+    {
+      "case": "baseline-128",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-128/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "b44d0c0cb69080ea9a8ba43ee7ac21da788cbd193f55ba476e0903ed9423f1f2",
+      "verified": true
+    },
+    {
+      "case": "baseline-16-model-only",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-16-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "7d098cf2850607016515a5287c740879f4058210e47c4ebfe31d0004b04388b0",
+      "verified": true
+    },
+    {
+      "case": "baseline-256",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-256/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "3a6523f1b04f5e8c12ff665fe75ea254f016555ecf9ef5373111e4fd7fa28fab",
+      "verified": true
+    },
+    {
+      "case": "baseline-32-model-only",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-32-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "9fd08f59ce1b74742c484774a1a59601a81706ab278655d7f6d022eb69b3852d",
+      "verified": true
+    },
+    {
+      "case": "baseline-512-1tb-recovery",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-512-1tb-recovery/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "9f6e734e33bb7a32707270ddccd0f70c28f3e8a0ebc2da2655de8fd7aeb64dc0",
+      "verified": true
+    },
+    {
+      "case": "baseline-64-model-recovery",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-64-model-recovery/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "3861e28158118571b8077e7ca8d8e4c2f502fe928af30d26ee2c41692c89f231",
+      "verified": true
+    },
+    {
+      "case": "baseline-8-model-only",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-8-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "db531dac2ced769f101592c897a84d9df1ff8c31a0a3db70937998e5f75be0a6",
+      "verified": true
+    },
+    {
+      "case": "manual-local-128",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-128/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "caea2fe49d511d4c4b04ac9a954e89cdfde62f6bf1a0663e78f6dbebbac7f722",
+      "verified": true
+    },
+    {
+      "case": "manual-local-16-model-only",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-16-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "190fcef6889f31dc7df8402b3f16e1036bb3af73d7d25f2f2265c1aeb4db2cb4",
+      "verified": true
+    },
+    {
+      "case": "manual-local-256",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-256/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "197c30b368dfe42514ed8a0bebf79fd1d4498b8b8bfe8d5204ba4b8323a2eb3b",
+      "verified": true
+    },
+    {
+      "case": "manual-local-32-model-only",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-32-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "b59277eff875616f0e051e480840976bebbc32e7a77d441207dfe77bf56e2c81",
+      "verified": true
+    },
+    {
+      "case": "manual-local-512",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-512/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "fde0780d9f30f22b3d8b27240c81c6f1dd35d5c23a299b777454978164802a52",
+      "verified": true
+    },
+    {
+      "case": "manual-local-8-model-only",
+      "archive": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-8-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst",
+      "decompressed_sha256": "c50214558a806e8760984eaa72155f29a98b8d6e2f1cc6e2c1d19cb3fe8deb87",
+      "verified": true
+    }
+  ]
+}

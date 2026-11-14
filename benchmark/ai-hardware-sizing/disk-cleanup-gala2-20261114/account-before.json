@@ -1,0 +1,19 @@
+{
+  "utc": "2026-11-14T17:28:11.207222+00:00",
+  "scope": "Entire /home/leiqi plus top-level /tmp and /var/tmp entries owned by UID 1038; hard links counted once by GNU du.",
+  "paths": [
+    "/home/leiqi",
+    "/tmp/codex-daemon-1038",
+    "/tmp/hsperfdata_leiqi",
+    "/tmp/plena-manual-local-leiqi",
+    "/tmp/tmux-1038",
+    "/var/tmp/plena-recovery-20261112-leiqi",
+    "/var/tmp/plena-smt2-preprocess-audit-20261113-leiqi",
+    "/var/tmp/plena-smt2-small-20261112-leiqi",
+    "/var/tmp/plena-smt2-small-resume-20261113-leiqi",
+    "/var/tmp/plena-true-local-small-20261114-leiqi"
+  ],
+  "allocated_bytes": 60227952640,
+  "du_stdout": "37698097152\t/home/leiqi\n4096\t/tmp/codex-daemon-1038\n4096\t/tmp/hsperfdata_leiqi\n28672\t/tmp/plena-manual-local-leiqi\n4096\t/tmp/tmux-1038\n14342328320\t/var/tmp/plena-recovery-20261112-leiqi\n895631360\t/var/tmp/plena-smt2-preprocess-audit-20261113-leiqi\n2289586176\t/var/tmp/plena-smt2-small-20261112-leiqi\n5002227712\t/var/tmp/plena-smt2-small-resume-20261113-leiqi\n40960\t/var/tmp/plena-true-local-small-20261114-leiqi\n60227952640\ttotal\n",
+  "du_stderr": ""
+}
