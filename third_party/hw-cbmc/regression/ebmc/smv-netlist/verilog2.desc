@@ -1,7 +1,0 @@
-CORE
-verilog2.sv
---smv-netlist
-^EXIT=0$
-^SIGNAL=0$
---
---

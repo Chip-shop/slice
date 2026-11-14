@@ -105,7 +105,9 @@ def main():
 
     for item in runtime['refs']:
         copy_file(item['path'])
-    copy_file(ROOT / 'third_party/hw-cbmc/src/ebmc/ebmc')
+    ebmc = manifest['environment'].get('EBMC_BINARY')
+    if ebmc and Path(ebmc).is_file():
+        copy_file(Path(ebmc))
     build = Path(manifest['environment']['CONSFLOW_BUILD_DIR'])
     # Several existing small tests use ROOT/build. Both names resolve inside
     # the image; the launcher must never mount the host's build over them.

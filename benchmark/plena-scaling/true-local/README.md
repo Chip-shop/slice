@@ -84,10 +84,16 @@ result.json 明确区分两条流程，插件 SHA256 也单列。本机在 data_
 
 ## 检查与输出
 
+- 首次使用先构建独立的小工具：`cmake --build build --target veval_extract_subtree -j4`。
+  也可从其他构建目录复制该可执行文件，并设置 `VEVAL_EXTRACT_SUBTREE=/path/to/veval_extract_subtree`。
+  不要求替换原检查引擎或重新编译冻结工具。
 - `extract_subtree.py SOURCE 'data_flow_control$plena.data_flow_init' OUTPUT`：
-  流式索引整份生成网表，再原样复制目标模块及全部传递子模块；不把整芯片文本
-  放进内存。对应 Claude 的提取语法。每个规模记录是否仍为 3 个模块、5359 行。
+  兼容调用入口，提取由 C++ `veval_extract_subtree` 完成。一次分块读取只索引模块位置，
+  然后只分析目标子树的实例、原样复制目标模块及全部传递子模块；不分析其他模块的实例，
+  不把整芯片文本放进内存。输入必须为已预处理、已展开的生成网表。每个规模记录是否仍为 3 个模块、5359 行。
   行数变化和模块数变化都会打印 NOTICE、保存在 JSON/CSV，不静默忽略。
+  同一输出目录已有子树时，沿用原来的 `sweep.subtree` 复用逻辑，不重新扫描；独立重复测量
+  才重新提取。不同规模仍使用各自网表，因为子树中的位宽可能随规模改变。
 - `run_checks.py` 调用 `consflow_sby cell --request request.json`。唯一语义输入
   变化是 `design_files` 换成子树；`work_dir` 仅改为新的输出目录。其他字段、
   同一份原 `local_spec.sv` 和工具环境均不变，保存 request 差异和规范 SHA256。

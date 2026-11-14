@@ -1,8 +1,0 @@
-CORE
-real-index.sv
-
-^file .* line 5: real number index is not allowed$
-^EXIT=2$
-^SIGNAL=0$
---
-^warning: ignoring

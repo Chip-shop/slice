@@ -82,8 +82,10 @@ int prepareSources(int argc, char **argv) {
     const auto request = jsonFile(argv[2]); const fs::path out = argv[3];
     fs::create_directories(out);
     const auto top = text(request["top"]);
+    require(!top.empty(), "a top module is required; specify prep -top TOP in the SBY script");
     J result = object({{"sources", list()}, {"design", list()}, {"properties", list()}, {"modules", list()}});
     std::set<std::string> seen;
+    std::string formalBelowTop;
     size_t serial = 0, topCount = 0;
     // One task is one compilation unit, as it is for Yosys: a `define or
     // `undef in a file stays in effect for every later file of the task,
@@ -128,14 +130,18 @@ int prepareSources(int argc, char **argv) {
         require(!language.parse(parsed, full.string(), messages), "native source parse failed: " + path);
         std::set<std::string> parsedModules;
         for (const auto &item : language.get_parse_tree().items) {
-            require(item.id() == ID_verilog_module, "S1 source bridge supports module declarations only");
+            require(item.id() != ID_verilog_package,
+                    "SystemVerilog packages are not supported by veval lower/check: " +
+                    id2string(item.get(ID_base_name)) + " (" + path + ")");
+            require(item.id() == ID_verilog_module,
+                    "veval lower/check accepts module declarations only: " + path);
             auto name = id2string(to_verilog_module_source(item).base_name());
             require(seen.insert(name).second, "duplicate module: " + name);
             parsedModules.insert(name); append(result.make_object()["modules"], str(name));
             if (name == top) {
                 require(unit["formal"].is_true(), "source boundary properties require read_verilog -formal");
                 ++topCount; inventory(item, top, result.make_object()["properties"]);
-            } else require(!containsFormalStatement(item), "formal statements below the source wrapper are not supported: " + name);
+            } else if (formalBelowTop.empty() && containsFormalStatement(item)) formalBelowTop = name;
         }
         // Token boundaries are used only after parsing, to preserve every byte of
         // every design module. This is not a source-level hierarchy inference.
@@ -178,7 +184,8 @@ int prepareSources(int argc, char **argv) {
         }
         ++serial;
     }
-    require(topCount == 1, "source top must be declared exactly once");
+    require(topCount == 1, "top module '" + top + "' was not found in the input files");
+    require(formalBelowTop.empty(), "formal statements below the source wrapper are not supported: " + formalBelowTop);
     require(!items(result["properties"]).empty(), "source wrapper has no supported properties");
     std::set<std::string> properties;
     for (const auto &p : items(result["properties"]))

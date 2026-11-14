@@ -1,8 +1,0 @@
-CORE
-constants1.smv
-
-^file .* line 3: No support for CONSTANTS declarations .*$
-^EXIT=1$
-^SIGNAL=0$
---
---

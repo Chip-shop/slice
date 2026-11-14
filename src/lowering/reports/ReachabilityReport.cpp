@@ -17,17 +17,14 @@ std::string escape(const std::string& text) {
     return veval::util::jsonEscape(text);
 }
 
-// Did a checked symbolic-evaluation edge have to re-express this entry before
-// ordinary binding transport could carry it? The flow edges are the record of
-// that; a landing with none of them got here by port bindings alone.
+// A symeval hop re-expresses the entry before ordinary binding propagation.
 std::string via(const PropertyLanding& transport) {
     for (const auto& edge : transport.flowEdges)
         if (edge.kind == "symeval") return "symeval";
     return "binding";
 }
 
-// A record where sigma has no entry for ANY signal the entry names. Not a
-// refusal: the entry has nothing to say at this instance.
+// No observation arrived and no stop was recorded. Empty fates are not untouched.
 bool untouched(const PropertyLanding& transport) {
     for (const auto& fate : transport.fates) {
         if (fate.reached) return false;
@@ -36,12 +33,7 @@ bool untouched(const PropertyLanding& transport) {
     return !transport.fates.empty();
 }
 
-// Which of two records about the same (entry, instance) the report keeps.
-//
-// A run with symeval enabled can produce two: the binding attempt and the
-// one a checked symbolic edge re-expressed. They are not competing claims --
-// the second exists BECAUSE the first stopped -- so the report keeps the one
-// that got furthest, and `via' then says which route that was.
+// Prefer the furthest-reaching record for the same authored entry and instance.
 int rank(const PropertyLanding& transport) {
     switch (transport.result) {
         case LoweringCoverage::Full:
@@ -54,23 +46,7 @@ int rank(const PropertyLanding& transport) {
     return 0;
 }
 
-}  // namespace
-
-namespace {
-
-// ONE ROW PER AUTHORED ENTRY, which is not the same as one row per record's
-// `property'.
-//
-// A run with symeval enabled transports DERIVED monitors too -- the decoded
-// re-expression of an authored entry, under a synthetic name like
-// `symeval__p_foo__1'. Those are not entries a specification author wrote,
-// and they are not evaluated at every instance either: they exist only along
-// the edge the symbolic evaluation crossed. Reporting them as entries in
-// their own right would put a row in the file for something nobody stated,
-// with a denominator that is not the design's.
-//
-// So a derived record is attributed to the entry it came from, and shows up
-// there as a landing with `via: symeval'. That is what the column is for.
+// Attribute derived monitors to their original specification entry.
 const std::string& authoredEntry(const PropertyLanding& transport) {
     return transport.evidenceOrigin.empty() ? transport.property
                                             : transport.evidenceOrigin;
@@ -79,9 +55,7 @@ const std::string& authoredEntry(const PropertyLanding& transport) {
 }  // namespace
 
 std::vector<ReachRow> reachReport(const std::vector<PropertyLanding>& transports) {
-    // The denominator, counted once for the run, over the AUTHORED records
-    // only: transport evaluates every authored entry at every instance, so
-    // this is the design's instance count and every row shares it.
+    // Authored entries cover all instances; derived entries need not.
     std::set<std::string> instances;
     for (const auto& transport : transports)
         if (transport.evidenceOrigin.empty())
@@ -92,15 +66,10 @@ std::vector<ReachRow> reachReport(const std::vector<PropertyLanding>& transports
     std::map<std::string, bool> isAssume;
     for (const auto& transport : transports) {
         const auto& entry = authoredEntry(transport);
-        // A derived record about an instance no authored record covers would
-        // break the identity and mean the two sets disagree about what the
-        // design is; there is no such case, and this says so rather than
-        // producing a row that does not add up.
+        // Keep the same instance set for every entry's coverage denominator.
         if (!instances.count(transport.instance)) continue;
         auto& row = best[entry];
-        // The keyword comes from the AUTHORED monitor. A derived monitor
-        // carries whatever the re-expression produced, which is not what the
-        // specification says the entry is.
+        // Authored keywords override the fallback from a derived monitor.
         if (transport.evidenceOrigin.empty())
             isAssume[entry] = transport.isAssumption;
         else
@@ -155,9 +124,7 @@ void writeJson(const std::vector<ReachRow>& report, std::ostream& out) {
     for (std::size_t i = 0; i < report.size(); i++) {
         const auto& row = report[i];
 
-        // THE IDENTITY, CHECKED WHERE IT IS WRITTEN. A report whose buckets
-        // do not add up has dropped a record, and every other form of that
-        // failure is silent -- the number simply gets quoted.
+        // Every design instance must occur in exactly one coverage bucket.
         const auto counted =
             row.full.size() + row.partial.size() + row.blocked.size() +
             row.untouched;

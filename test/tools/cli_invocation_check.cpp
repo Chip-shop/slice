@@ -73,6 +73,14 @@ int main(int argc, char** argv) {
         const auto threaded = parse({"veval", "transport", "--generation-threads", "8"});
         cli::validateInvocation(threaded);
         check(threaded.generationThreads == 8, "explicit dependency worker count survives parsing");
+        check(parse({"veval", "transport", "-j16"}).generationThreads == 16 &&
+                  parse({"veval", "transport", "-j", "16"}).generationThreads == 16,
+              "short worker options accept joined and separate values");
+        for (const auto* invalid : {"-j0", "-j-1", "-j2.5", "-j3x", "-j9999999999999999999999"})
+            refused([&] { parse({"veval", "transport", invalid}); }, "-j");
+        refused([] { parse({"veval", "transport", "-j"}); }, "needs a value");
+        refused([] { cli::validateInvocation(parse({"veval", "sigma", "-j16"})); },
+                "belongs to transport");
         for (const auto* invalid : {"0", "-1", "2.5", "3x"})
             refused([&] { parse({"veval", "transport", "--generation-threads", invalid}); },
                     "--generation-threads");

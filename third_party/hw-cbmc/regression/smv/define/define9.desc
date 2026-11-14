@@ -1,8 +1,0 @@
-CORE
-define9.smv
-
-^file .* line 4: identifier x already used as a parameter$
-^EXIT=2$
-^SIGNAL=0$
---
---

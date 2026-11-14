@@ -1,8 +1,0 @@
-CORE
-compilation_unit_scope_task.sv
-
-^EXIT=0$
-^SIGNAL=0$
---
-^warning: ignoring
---

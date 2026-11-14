@@ -185,7 +185,8 @@ Input prepareTask(Process &process, const fs::path &source, const std::string &s
     for (const auto &row : sections["script"]) {
         auto args = split(row); if (args.empty()) continue;
         if (args[0] == "prep") {
-            require(!prepared && args.size() == 3 && args[1] == "-top", "S1 supports only prep -top TOP");
+            require(!prepared && args.size() == 3 && args[1] == "-top" && !args[2].empty(),
+                    "a top module is required; use exactly one prep -top TOP in the SBY script");
             input.top = args[2]; prepared = true; continue;
         }
         require(!prepared && args[0] == "read_verilog", "unsupported SBY script command: " + row);
@@ -217,7 +218,8 @@ Input prepareTask(Process &process, const fs::path &source, const std::string &s
         for (const auto &path : paths) append(input.units, object({{"path", str(path)},
             {"systemverilog", boolean(sv)}, {"formal", boolean(formal)}, {"include", includes}, {"defines", defines}}));
     }
-    require(prepared && !items(input.units).empty(), "S1 requires source reads followed by prep -top TOP");
+    require(prepared, "a top module is required; add prep -top TOP after read_verilog in the SBY script");
+    require(!items(input.units).empty(), "the SBY script requires source reads before prep -top TOP");
     save(process.out / "task/source-request.json", object({{"top", str(input.top)}, {"units", input.units},
         {"staged_root", str(staged.string())}}));
     save(process.out / "task/input.json", describeInput(input));

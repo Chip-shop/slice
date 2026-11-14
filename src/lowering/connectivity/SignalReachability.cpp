@@ -32,24 +32,13 @@ ReachResult reach(const transition_systemt& system,
         return it == aliases.end() ? name : it->second;
     };
 
-    // The boundary is the module's PORTS, not everything declared inside it.
-    //
-    // This distinction is the whole point and getting it wrong makes the
-    // analysis meaningless: an internal wire of the chip obviously reaches
-    // deep into the chip, and counting those reported 1576 reachable
-    // instances where the honest figure is far smaller. A specification at a
-    // boundary may only name what crosses it.
+    // Internal signals join the boundary only when explicitly requested.
     const auto topPrefix = frontend::displayName(boundary) + '.';
     std::size_t boundaryDepth = 0;
     for (const auto& edge : edges)
         if (edge.instance + '.' == topPrefix) boundaryDepth = edge.depth;
 
-    // Which boundary signal each name in the frontier came from. A port
-    // entered from `plena.rst' is still, as far as a specification author is
-    // concerned, `rst'.
-    // EVERY boundary name, not one: two ports that are the same net (`assign
-    // b = a') are two names a property may be written over, and `from' must
-    // list both or it tells the author that one of them does not travel.
+    // Preserve all boundary names for each alias class, not just one spelling.
     std::map<irep_idt, std::set<std::string>> origin;
 
     std::set<irep_idt> frontier;
@@ -68,17 +57,13 @@ ReachResult reach(const transition_systemt& system,
         auto member = shown.substr(topPrefix.size());
         if (member.find('.') != std::string::npos) continue;
 
-        frontier.insert(canonical(identifier));
-        origin[canonical(identifier)].insert(member);
+        const auto name = canonical(identifier);
+        frontier.insert(name);
+        origin[name].insert(member);
         result.boundarySignals++;
     }
 
-    // Push outwards. An edge is entered when one of the signals we already
-    // hold is bound WHOLE to one of its ports; the port then joins the set,
-    // and the walk continues from there.
-    //
-    // Edges are listed in hierarchy order. The walk below does not depend on
-    // the order; the report does.
+    // Hierarchy order determines report order, not propagation order.
     std::vector<const InstanceEdge*> ordered;
     ordered.reserve(edges.size());
     for (const auto& edge : edges) ordered.push_back(&edge);
@@ -87,15 +72,8 @@ ReachResult reach(const transition_systemt& system,
                   return a->depth < b->depth;
               });
 
-    // Only what lies below the boundary. An instance elsewhere in the design
-    // may well share a signal with it, but it is not something a
-    // specification at this boundary decomposes onto.
-    //
-    // Walked to a FIXED POINT over the whole bindings. One pass in depth
-    // order was not enough: a sibling's output port can feed another
-    // sibling at the same depth, and when the receiver happened to sort
-    // first it was never entered -- which instance names sorted first
-    // decided the answer to "could not possibly go further".
+    // Follow whole bindings below the boundary to a fixed point. Sibling
+    // outputs can feed earlier-sorted siblings, so one depth-ordered pass fails.
     struct Use {
         std::size_t edge;
         irep_idt port;
@@ -173,9 +151,7 @@ void writeText(const ReachResult& result, std::ostream& out) {
     std::map<std::size_t, std::size_t> byDepth;
 
     for (const auto& reached : result.reached) {
-        // The module the designer wrote, not the per-instance copy: a
-        // netlist specialises a module per instantiation, and counting those
-        // would report one module per instance and mean nothing.
+        // Count source modules rather than per-instance specializations.
         auto source = reached.module.substr(0, reached.module.find('$'));
         modules.insert(source);
         byDepth[reached.depth]++;
@@ -188,9 +164,7 @@ void writeText(const ReachResult& result, std::ostream& out) {
         out << "  depth " << entry.first << ": " << entry.second << "\n";
     out << "\n";
 
-    // Sorted by how much of the boundary arrives, because one signal is
-    // rarely enough to carry a property and the head of this list is where a
-    // specification has room to work.
+    // Show the instances reached by the most boundary signals first.
     auto sorted = result.reached;
     std::sort(sorted.begin(), sorted.end(),
               [](const Reached& a, const Reached& b) {

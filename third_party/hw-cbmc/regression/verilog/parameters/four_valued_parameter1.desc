@@ -1,9 +1,0 @@
-KNOWNBUG
-four_valued_parameter1.sv
-
-^EXIT=0$
-^SIGNAL=0$
---
-^warning: ignoring
---
-This does not typecheck

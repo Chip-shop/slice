@@ -1,8 +1,0 @@
-CORE
-implicit2.sv
---warn-implicit-nets
-^EXIT=0$
-^SIGNAL=0$
---
-^warning: ignoring
---

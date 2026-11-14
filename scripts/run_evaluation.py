@@ -245,7 +245,7 @@ def initialize(args):
         tool_path(folder)
     env.update(PATH=os.pathsep.join(dirs + [oss, os.environ.get('PATH', os.defpath)]),
                OSS_CAD_BIN=oss, PYTHON=sys.executable, LC_ALL='C', LANG='C', PYTHONDONTWRITEBYTECODE='1',
-               EBMC_BINARY=str((ROOT / 'third_party/hw-cbmc/src/ebmc/ebmc').resolve()))
+               EBMC_BINARY=os.environ.get('EBMC_BINARY', shutil.which('ebmc') or 'ebmc'))
     env['CONSFLOW_BUILD_DIR'] = str(BUILD)
     env['TMPDIR'] = str(out / 'tmp')
     if os.environ.get('CONSFLOW_RESULT_DB'):

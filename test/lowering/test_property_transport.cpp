@@ -1841,7 +1841,7 @@ void testParallelDependencies() {
     transition_systemt system;
     system.trans_expr.invar() = and_exprt{combinational};
     system.trans_expr.trans() = and_exprt{delayed};
-    const auto before = shared.read().ref_count;
+    const auto before = shared.read().ref_count.load();
     const auto serial = attributionInputs(system, {}, {}, 1);
     for (const auto workers : {2u, 4u, 8u}) {
         const auto parallel = attributionInputs(system, {}, {}, workers);

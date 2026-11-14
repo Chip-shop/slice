@@ -1,8 +1,0 @@
-KNOWNBUG
-upwards_reference2.sv
-
-^EXIT=0$
-^SIGNAL=0$
---
---
-This does not parse.

@@ -1,8 +1,0 @@
-CORE
-frozenvar1.smv
-
-^file .* line 3: No support for FROZENVAR declarations$
-^EXIT=1$
-^SIGNAL=0$
---
---

@@ -1,8 +1,0 @@
-CORE
-two_filesB1.sv
-two_filesA1.sv --top top
-^no properties$
-^EXIT=10$
-^SIGNAL=0$
---
---

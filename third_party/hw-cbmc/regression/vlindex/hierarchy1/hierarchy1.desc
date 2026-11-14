@@ -1,9 +1,0 @@
-CORE
-
---hierarchy
-^top$
-^  sub instance1$
-^    subsub instance3$
-^  sub instance2$
-^EXIT=0$
-^SIGNAL=0$

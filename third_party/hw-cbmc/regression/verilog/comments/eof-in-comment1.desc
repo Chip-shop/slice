@@ -1,7 +1,0 @@
-CORE
-eof-in-comment1.v
-
-^error: no module found$
-^EXIT=1$
-^SIGNAL=0$
---

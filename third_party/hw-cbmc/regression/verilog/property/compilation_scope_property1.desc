@@ -1,9 +1,0 @@
-KNOWNBUG
-compilation_scope_property1.sv
-
-^EXIT=0$
-^SIGNAL=0$
---
-^warning: ignoring
---
-This does not type check.

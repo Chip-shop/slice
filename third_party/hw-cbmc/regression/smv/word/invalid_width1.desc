@@ -1,8 +1,0 @@
-CORE
-invalid_width1.smv
-
-^file .* line 6: expected constant expression$
-^EXIT=2$
-^SIGNAL=0$
---
-^warning: ignoring

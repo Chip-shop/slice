@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Small parser/hierarchy tests; no solver or synthesis job is launched."""
-import json, tempfile, unittest
+import hashlib, json, tempfile, unittest
 from pathlib import Path
 from count_gates import summarize
 from extract_subtree import extract
@@ -53,5 +53,46 @@ class ToolsTest(unittest.TestCase):
             self.assertEqual(r['modules'],['root$special','leaf'])
             self.assertNotIn('unused',(p/'sub.v').read_text())
             self.assertEqual(r['output_lines'],len((p/'sub.v').read_text().splitlines()))
+
+    def test_block_boundaries_comments_and_shared_children(self):
+        # Controlled parser variants of the generated module/instance shape above.
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);src=p/'chip.v'
+            leaf=b'module leaf(a);\r\n input a;\r\nendmodule\r\n'
+            middle=b'module middle(a);\n  leaf u (\n    .a(a)\n  );\nendmodule\n'
+            root=b'module \\root$special (a);\n  middle u_middle (\n    .a(a)\n  );\n  leaf u_leaf (\n    .a(a)\n  );\nendmodule'
+            # A long ignored comment crosses multiple input blocks; the module
+            # header also crosses a block. No final newline is required.
+            prefix=b'/*\nmodule fake(a);\nendmodule\n'+b'x'*(2*1024*1024)+b'\n*/\n'
+            padding=(1024*1024-3-len(prefix)%(1024*1024))%(1024*1024)
+            prefix+=b'//'+b' '*(padding-3)+b'\n'
+            raw=prefix+leaf+middle+root
+            src.write_bytes(raw)
+            r=extract(src,'root$special',p/'sub.v')
+            expected=root+b'\n'+middle+b'\n'+leaf+b'\n'
+            self.assertEqual((p/'sub.v').read_bytes(),expected)
+            self.assertEqual(r['modules'],['root$special','middle','leaf'])
+            self.assertEqual(r['source_sha256'],hashlib.sha256(raw).hexdigest())
+            self.assertEqual(r['sha256'],hashlib.sha256(expected).hexdigest())
+            self.assertEqual(r['output_lines'],len(expected.splitlines()))
+            self.assertEqual(r['source_mtime_ns'],src.stat().st_mtime_ns)
+            self.assertEqual(src.read_bytes(),raw)
+
+    def test_invalid_hierarchy_does_not_publish_output(self):
+        cases={
+            'missing top':'module leaf(a);\nendmodule\n',
+            'duplicate module':'module root(a);\nendmodule\nmodule root(a);\nendmodule\n',
+            'recursive module':'module root(a);\n  root u (\n    .a(a)\n  );\nendmodule\n',
+            'unterminated module':'module root(a);\n',
+            'preprocessed generated netlist':'`ifdef SOMETHING\nmodule root(a);\nendmodule\n`endif\n',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);src=p/'chip.v';out=p/'sub.v'
+            for error,body in cases.items():
+                with self.subTest(error=error):
+                    src.write_text(body)
+                    with self.assertRaisesRegex(ValueError,error):extract(src,'root',out)
+                    self.assertFalse(out.exists())
+            with self.assertRaisesRegex(ValueError,'source and output must differ'):extract(src,'root',src)
 
 if __name__=='__main__':unittest.main()

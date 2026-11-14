@@ -1,8 +1,0 @@
-CORE
-function_with_multiple_statements.sv
-
-^\[.*\] always main\.foo\(\) == 123: PROVED .*$
-^EXIT=0$
-^SIGNAL=0$
---
-^warning: ignoring

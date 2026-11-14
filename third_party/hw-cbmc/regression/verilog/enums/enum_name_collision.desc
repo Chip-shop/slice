@@ -1,8 +1,0 @@
-CORE
-enum_name_collision.sv
-
-^EXIT=2$
-^SIGNAL=0$
---
---
-The name collision should be errored.

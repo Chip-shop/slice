@@ -1,5 +1,0 @@
-MODULE main
-
-VAR e : { a, b, c };
-
-SPEC a

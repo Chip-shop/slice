@@ -1,9 +1,0 @@
-CORE
-name_collision2.smv
-
-^file .* line 8: identifier red already used as variable$
-^EXIT=2$
-^SIGNAL=0$
---
-^warning: ignoring
---

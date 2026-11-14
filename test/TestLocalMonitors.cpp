@@ -49,7 +49,19 @@ int main(int argc,char** argv) {
     auto set=veval::sva::monitors(design.transitionSystem(),design.messageHandler());
     std::map<std::string,Monitor> monitors;
     for (const auto& m:set.monitors) monitors.emplace(m.property.substr(7),m);
-    for (const auto& r:set.unsupported) std::cout<<r.property<<": "<<r.reason<<'\n';
+    bool refusedAssumption = false;
+    for (const auto& r:set.unsupported) {
+        std::cout<<r.property<<": "<<r.reason<<'\n';
+        if (r.property == "locals.assumed") {
+            check(r.isAssumption && !r.isResetContract,
+                  "local-variable refusal retains the source assumption role");
+            refusedAssumption = true;
+        } else {
+            check(!r.isAssumption && !r.isResetContract,
+                  "unsupported assertions retain their source role");
+        }
+    }
+    check(refusedAssumption, "the local-variable assumption must be explicitly refused");
     for (const auto& name:{"fixed_p","past_p","ranged_p","branches_p","held_p","assembled_p","sequence_p","initialized_p"})
         check(monitors.count(name),std::string("missing ")+name);
     check(!monitors.count("alternative_p")&&!monitors.count("assumed")&&

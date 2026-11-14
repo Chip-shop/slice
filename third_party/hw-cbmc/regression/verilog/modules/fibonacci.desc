@@ -1,7 +1,0 @@
-CORE
-fibonacci.sv
-
-^EXIT=0$
-^SIGNAL=0$
---
---

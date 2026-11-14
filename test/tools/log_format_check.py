@@ -45,8 +45,9 @@ def products(prefix):
             for p in (prefix/'products').rglob('*') if p.is_file()}
 
 
-default, compact = out/'default', out/'sqlite'
-for lane, flags in ((default, []), (compact, ['--log-format', 'sqlite'])):
+default, compact, threaded = out/'default', out/'sqlite', out/'threaded'
+for lane, flags in ((default, []), (compact, ['--log-format', 'sqlite']),
+                    (threaded, ['--log-format', 'sqlite', '-j16'])):
     run('transport', root/'test/tools/sby_unit.sv', root/'test/tools/sby_unit_design.v',
         '--top', 'sby_unit', '--out', lane/'products', '--log', lane/'log',
         '--generation-profile', lane/'profile.jsonl', *flags)
@@ -55,6 +56,8 @@ assert all((default/'log'/name).is_file() for name in reports)
 assert not any((compact/'log'/name).exists() for name in reports)
 assert products(default) and products(default) == products(compact)
 assert database(default) == database(compact), 'native records changed when JSON was omitted'
+assert products(compact) == products(threaded), 'worker count changed products'
+assert database(compact) == database(threaded), 'worker count changed database rows'
 phases = {r['phase'] for r in map(json.loads, (compact/'profile.jsonl').read_text().splitlines())}
 assert {'logs.graph-build', 'logs.database', 'generation'} <= phases
 assert not any('logs.' + name.removesuffix('.json') + '-json' in phases for name in reports)

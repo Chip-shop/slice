@@ -1,20 +1,33 @@
 #include "RunPropertyChecks.h"
+#include "SelectDeepestBranches.h"
+#include "AncestorRecheck.h"
 #include "../results/CheckReport.h"
 #include "../../lowering/LoweringStore.h"
 #include "util/process/RunExternalCommand.h"
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <memory>
 #include <set>
+#include <utility>
 
 namespace veval::workflow {
-void completed(const J &receipt) {
+void completed(const J &receipt, bool includeStderr) {
     if (text(receipt["status"]) == "timeout" && text(receipt["timeout_scope"]) == "task")
         throw Expired("task deadline exhausted during " + text(receipt["stage"]));
-    require(text(receipt["status"]) == "completed", text(receipt["stage"]) + " " + text(receipt["status"]) +
-            "; see " + text(receipt["directory"]));
+    if (text(receipt["status"]) == "completed") return;
+    auto message = text(receipt["stage"]) + " " + text(receipt["status"]) +
+                   "; see " + text(receipt["directory"]);
+    if (includeStderr) {
+        std::ifstream log(fs::path(text(receipt["directory"])) / "stderr.log");
+        char buffer[4096];
+        log.read(buffer, sizeof(buffer));
+        const auto detail = trim(std::string(buffer, static_cast<size_t>(log.gcount())));
+        if (!detail.empty()) message += "\n" + detail;
+    }
+    throw std::runtime_error(message);
 }
 namespace {
 fs::path fresh(const fs::path &parent, const std::string &stem) {
@@ -57,20 +70,25 @@ J toolInputs(Process &p, const fs::path &binary) {
     for (const auto &file : files) append(result, fileIdentity(file, p.out / "integrity"));
     return result;
 }
-J selectJobs(J index,const std::vector<std::string> &requested,Database &db) {
-    if(!requested.empty()) {
-        J selected=list();
-        const std::set<std::string> wanted(requested.begin(),requested.end());
-        std::map<std::string,std::string> original;
-        for(const auto &r:db.rows("SELECT DISTINCT derived_entry,source_property FROM symeval_records WHERE derived_entry IS NOT NULL AND derived_entry!=''"))
-            original[text(r["derived_entry"])]=text(r["source_property"]);
-        for(const auto &row:items(index["jobs"])) {
-            auto entry=text(row["source_entry"]);if(original.count(entry))entry=original.at(entry);
-            const auto label=entry.substr(entry.rfind('.')+1);
-            if(wanted.count(label))append(selected,row);
-        }
-        put(index,"jobs",selected);
+std::map<std::string, std::string> originalEntries(Database &db) {
+    std::map<std::string, std::string> original;
+    for (const auto &row : db.rows("SELECT DISTINCT derived_entry,source_property FROM symeval_records "
+                                  "WHERE derived_entry IS NOT NULL AND derived_entry!=''"))
+        original[text(row["derived_entry"])] = text(row["source_property"]);
+    return original;
+}
+J selectJobs(J index, const std::vector<std::string> &requested, Database &db) {
+    if (requested.empty()) return index;
+    J selected = list();
+    const std::set<std::string> wanted(requested.begin(), requested.end());
+    const auto original = originalEntries(db);
+    for (const auto &row : items(index["jobs"])) {
+        auto entry = text(row["source_entry"]);
+        if (auto source = original.find(entry); source != original.end()) entry = source->second;
+        const auto label = entry.substr(entry.rfind('.') + 1);
+        if (wanted.count(label)) append(selected, row);
     }
+    put(index, "jobs", selected);
     return index;
 }
 void checkSnapshot(Database &db, const fs::path &original) {
@@ -87,7 +105,103 @@ void checkSnapshot(Database &db, const fs::path &original) {
         db.exec("DETACH DATABASE check_snapshot");
     } catch (...) { db.exec("DETACH DATABASE check_snapshot"); throw; }
 }
+std::set<std::string> selectChecks(std::vector<J> &queue, Database &db,
+                                  const std::map<std::string, uintmax_t> &productSize,
+                                  const std::string &strategy, const std::string &whole) {
+    std::map<std::string, int> depth;
+    std::map<std::string, std::string> parents;
+    for (const auto &row : db.rows("SELECT instance,depth,parent FROM instances")) {
+        depth[text(row["instance"])] = numeric(row["depth"]);
+        parents[text(row["instance"])] = text(row["parent"]);
+    }
+    auto size = [&](const J &row) { return productSize.at(text(row["job_id"])); };
+    std::stable_sort(queue.begin(), queue.end(), [&](const J &a, const J &b) {
+        const auto da = depth.at(text(a["instance"])), db = depth.at(text(b["instance"]));
+        if (da != db) return da > db;
+        if (size(a) != size(b)) return size(a) < size(b);
+        return text(a["job_id"]) < text(b["job_id"]);
+    });
+    // Select local checks from the hierarchy before looking at results.
+    // auto includes Top-only properties; deepest/all-depth omit Top.
+    std::set<std::string> chosen;
+    const auto original = originalEntries(db);
+    std::map<verification::SourceInstance, J> byLanding;
+    std::set<std::pair<std::string, std::string>> landings;
+    for (const auto &row : queue) {
+        const auto entry = text(row["source_entry"]), instance = text(row["instance"]);
+        if (strategy == "top" && instance != whole) continue;
+        if (strategy != "auto" && strategy != "top" && instance == whole) continue;
+        if (!landings.insert({entry, instance}).second) continue;
+        if (strategy == "top" || strategy == "all-depth") {
+            chosen.insert(text(row["job_id"]));
+            continue;
+        }
+        const auto source = original.find(entry);
+        auto &best = byLanding[{source == original.end() ? entry : source->second, instance}];
+        if (best.is_null() || entry < text(best["source_entry"]))
+            best = row;
+    }
+    std::set<verification::SourceInstance> candidates;
+    for (const auto &[landing, row] : byLanding) candidates.insert(landing);
+    for (const auto &landing : verification::deepestBranchLandings(candidates, parents))
+        chosen.insert(text(byLanding.at(landing)["job_id"]));
+    return chosen;
 }
+void importAttempts(Process &p, Journal &journal, Database &db,
+                    const std::map<std::string, J> &jobById, bool reused,
+                    const std::string &current = "") {
+    std::map<std::string, std::pair<fs::path, J>> selected;
+    for (const auto &path : filesUnder(p.out / "attempts")) {
+        if (path.filename() != "result.json") continue;
+        const auto result = jsonFile(path);
+        const auto id = text(result["identity"]["job_id"]);
+        auto retainReceipt = [&](const std::string &prefix) {
+            const auto stage = prefix + text(result["identity"]["attempt_id"]);
+            if (!journal.done(stage)) journal.finish(stage, filesUnder(path.parent_path()));
+        };
+        if (id.empty() && text(result["outcome"]) != "completed") {
+            // A cancellation may precede even request.json. Retain its receipt
+            // without claiming a result or preventing a retry.
+            require(text(result["schema"]) == "consflow-result/2", "invalid unbound Result schema");
+            const auto requestPath = path.parent_path() / "request.json";
+            if (fs::exists(requestPath))
+                require(jobById.count(text(jsonFile(requestPath)["job_id"])), "unbound attempt has a foreign request");
+            retainReceipt("unbound-");
+            continue;
+        }
+        require(jobById.count(id), "foreign Job result in attempts: " + path.string());
+        if (!current.empty() && id != current) continue;
+        if (retryInterrupted(result)) {
+            retainReceipt("cancelled-");
+            continue;
+        }
+        require(text(result["schema"]) == "consflow-result/2" && equal(result["target"], jobById.at(id)["target"]),
+                "Result target differs from Job");
+        const auto prior = selected.find(id);
+        if (prior != selected.end() && text(prior->second.second["outcome"]) == "completed") {
+            require(text(result["outcome"]) != "completed", "duplicate completed attempts for one Job");
+            continue;
+        }
+        selected[id] = {path, result};
+    }
+    for (const auto &[id, attempt] : selected) {
+        const auto &[path, result] = attempt;
+        const auto saved = db.rows("SELECT result_path FROM problems WHERE job_id=?", {str(id)}).front();
+        const bool same = text(saved["result_path"]) == path.string();
+        if (!saved["result_path"].is_null() && !same)
+            require(text(jsonFile(text(saved["result_path"]))["outcome"]) != "completed", "replacing a completed attempt is forbidden");
+        if (!same) {
+            if (journal.value["toolchain"].is_null()) put(journal.value, "toolchain", result["toolchain"]);
+            journal.finish("result-" + text(result["identity"]["attempt_id"]), filesUnder(path.parent_path()));
+            db.exec("UPDATE problems SET status=?,result_path=?,attempt_id=?,first_result_s=? WHERE job_id=?",
+                {str(resultStatus(result, reused)),
+                 str(path.string()), result["identity"]["attempt_id"],
+                 text(result["outcome"]) == "completed" ? num(journal.elapsed()) : J(), str(id)});
+        } else if (reused) db.exec("UPDATE problems SET status=? WHERE job_id=?", {str(resultStatus(result, true)), str(id)});
+    }
+}
+} // namespace
+
 int workflow(Process &p, Journal &journal) {
     const auto config = journal.value["configuration"];
     const auto binary = fs::path(text(config["binary"]["path"]));
@@ -96,9 +210,7 @@ int workflow(Process &p, Journal &journal) {
     J inventory, index; std::unique_ptr<Database> db; J runId;
     bool snapshotReady = false, reportReady = false;
     auto publish = [&](const std::string &state) {
-        // A deadline or input-read failure must not erase
-        // previously published evidence. It remains a previous snapshot, not
-        // a claim that this invocation validated or recomputed those answers.
+        // Keep earlier answers if this invocation stops before revalidating them.
         if (!reportReady && fs::exists(p.out / "check.json")) {
             auto previous = jsonFile(p.out / "check.json");
             put(previous, "status", str(state)); put(previous, "reason", journal.value["reason"]);
@@ -148,7 +260,7 @@ int workflow(Process &p, Journal &journal) {
         if (!journal.done("source")) {
             retainIncomplete(p.out / "task/prepared", p.out);
             completed(p.run("source-preparation", {binary.string(), "__check-source",
-                (p.out / "task/source-request.json").string(), (p.out / "task/prepared").string()}));
+                (p.out / "task/source-request.json").string(), (p.out / "task/prepared").string()}), true);
             journal.finish("source", filesUnder(p.out / "task/prepared"));
         }
         inventory = jsonFile(p.out / "task/prepared/prepared.json");
@@ -225,18 +337,23 @@ int workflow(Process &p, Journal &journal) {
         db = std::make_unique<Database>(databasePath); checkSnapshot(*db, log / "consflow.sqlite"); db->checkSchema();
         snapshotReady = true;
         db->exec("UPDATE check_runs SET status='interrupted',reason='recovered by a later invocation' WHERE status='running'");
+        J toolCommit;
+        // Installed binaries need no source checkout. Revision is optional metadata.
+        if (fs::exists(p.root / ".git")) {
+            fs::create_directories(p.out / "integrity");
 #ifdef __APPLE__
-        const auto revision = p.run("tool-revision", {"git", "-C", p.root.string(), "rev-parse", "HEAD"});
-        completed(revision);
-        const auto toolCommit = trim(readText(fs::path(text(revision["directory"])) / "stdout.log"));
+            const auto revision = p.run("tool-revision", {"git", "-C", p.root.string(), "rev-parse", "HEAD"});
+            completed(revision);
+            toolCommit = str(trim(readText(fs::path(text(revision["directory"])) / "stdout.log")));
 #else
-        const auto toolCommit = trim(veval::util::command_runner::query(
-            {"git", "-C", p.root.string(), "rev-parse", "HEAD"}, p.out / "integrity/git.log", 0, true));
+            toolCommit = str(trim(veval::util::command_runner::query(
+                {"git", "-C", p.root.string(), "rev-parse", "HEAD"}, p.out / "integrity/git.log", 0, true)));
 #endif
+        }
         db->exec("INSERT INTO check_runs(started_utc,command,inputs_sha256,tool_commit,status,effective_config) VALUES(?,?,?,?,?,?)",
             {std::prev(items(journal.value["epochs"]).end())->operator[]("started_utc"), str(canonical(config)),
              str(hashFile(p.out / "task/input-identities.json", p.out / "integrity")),
-             str(toolCommit), str("running"),
+             toolCommit, str("running"),
              str(canonical(effective))});
         runId = db->rows("SELECT last_insert_rowid() AS id").front()["id"];
         index = jsonFile(jobs / "index.json");
@@ -253,39 +370,28 @@ int workflow(Process &p, Journal &journal) {
                 {str(id), target["source_entry"], target["instance"], target["module"], target["sentence_sha256"],
                  str("module:" + text(target["instance"])), str(canonical(job["engine"])), J(), J(), runId});
         }
-        std::map<std::string, int> depth;
-        for (const auto &r : db->rows("SELECT instance,depth FROM instances")) depth[text(r["instance"])] = numeric(r["depth"]);
-        auto size = [&](const J &row) { return productSize.at(text(row["job_id"])); };
-        std::stable_sort(queue.begin(), queue.end(), [&](const J &a, const J &b) {
-            const auto da = depth.at(text(a["instance"])), db = depth.at(text(b["instance"]));
-            if (da != db) return da > db;
-            if (size(a) != size(b)) return size(a) < size(b);
-            return text(a["job_id"]) < text(b["job_id"]);
-        });
-        // Select local checks from the hierarchy before looking at results.
-        // auto includes Top-only properties; deepest/all-depth omit Top.
-        const auto strategy = text(effective["strategy"]);
-        put(journal.value, "design_under_study", str(whole));
-        std::set<std::string> chosen;
-        std::map<std::string, std::string> original;
-        for (const auto &r : db->rows("SELECT DISTINCT derived_entry,source_property FROM symeval_records WHERE derived_entry IS NOT NULL AND derived_entry!=''"))
-            original[text(r["derived_entry"])] = text(r["source_property"]);
-        std::map<std::string, J> deepest;
-        std::set<std::pair<std::string, std::string>> landings;
-        for (const auto &row : queue) {
-            const auto entry = text(row["source_entry"]), instance = text(row["instance"]);
-            if (strategy != "auto" && ((instance == whole) != (strategy == "top"))) continue;
-            if (!landings.insert({entry, instance}).second) continue;
-            if (strategy == "top" || strategy == "all-depth") { chosen.insert(text(row["job_id"])); continue; }
-            auto &best = deepest[original.count(entry) ? original.at(entry) : entry];
-            const auto current = best.is_null() ? std::string() : text(best["instance"]);
-            if (best.is_null() || depth.at(instance) > depth.at(current) ||
-                (depth.at(instance) == depth.at(current) &&
-                 (instance < current || (instance == current && entry < text(best["source_entry"]))))) best = row;
+        auto chosen = selectChecks(queue, *db, productSize, text(effective["strategy"]), whole);
+        const auto original = originalEntries(*db);
+        auto sourceOf = [&](const J &row) {
+            const auto source = text(row["source_entry"]);
+            const auto mapped = original.find(source);
+            return mapped == original.end() ? source : mapped->second;
+        };
+        std::map<std::string, std::string> parents;
+        std::map<verification::SourceInstance, std::string> ancestorJobs;
+        if (text(effective["strategy"]) == "auto") {
+            for (const auto &row : db->rows("SELECT instance,parent FROM instances"))
+                parents[text(row["instance"])] = text(row["parent"]);
+            for (const auto &row : queue) {
+                const verification::SourceInstance landing{sourceOf(row), text(row["instance"])};
+                const auto prior = ancestorJobs.find(landing);
+                if (prior == ancestorJobs.end() || text(row["source_entry"]) < text(jobById.at(prior->second)["target"]["source_entry"]))
+                    ancestorJobs[landing] = text(row["job_id"]);
+            }
         }
-        for (const auto &choice : deepest) chosen.insert(text(choice.second["job_id"]));
+        put(journal.value, "design_under_study", str(whole));
         for (const auto &row : queue) if (!chosen.count(text(row["job_id"])))
-            db->exec("UPDATE problems SET status='not-selected' WHERE job_id=? AND result_path IS NULL", {row["job_id"]});
+            db->exec("UPDATE problems SET status='not-selected' WHERE job_id=? AND result_path IS NULL AND status!='adapter-failed'", {row["job_id"]});
         journal.flush();
         // Cancellation is incomplete work. Saved unsupported/error outcomes
         // are terminal; resume does not implicitly retry them.
@@ -293,64 +399,28 @@ int workflow(Process &p, Journal &journal) {
             if (retryInterrupted(jsonFile(text(row["result_path"]))))
                 db->exec("UPDATE problems SET status='pending',result_path=NULL,attempt_id=NULL WHERE job_id=?", {row["job_id"]});
         }
-        auto adopt = [&](const fs::path &directory, bool reused, const std::string &current = "") {
-            std::map<std::string, std::pair<fs::path, J>> selected;
-            for (const auto &path : filesUnder(directory)) {
-                if (path.filename() != "result.json") continue;
-                auto result = jsonFile(path); const auto id = text(result["identity"]["job_id"]);
-                if (id.empty() && text(result["outcome"]) != "completed") {
-                    // Cancellation can arrive before the adapter has bound the
-                    // request identity. Keep this receipt, but never import it
-                    // as a problem answer or let it prevent a clean retry.
-                    // An even earlier cancellation can precede request.json.
-                    // Such an unbound receipt has no claim to import; retaining
-                    // it is safe even when its intended Job is unavailable.
-                    require(text(result["schema"]) == "consflow-result/2", "invalid unbound Result schema");
-                    const auto requestPath = path.parent_path() / "request.json";
-                    if (fs::exists(requestPath))
-                        require(jobById.count(text(jsonFile(requestPath)["job_id"])), "unbound attempt has a foreign request");
-                    const auto stage = "unbound-" + text(result["identity"]["attempt_id"]);
-                    if (!journal.done(stage)) journal.finish(stage, filesUnder(path.parent_path()));
-                    continue;
-                }
-                require(jobById.count(id), "foreign Job result in attempts: " + path.string());
-                if (!current.empty() && id != current) continue;
-                if (retryInterrupted(result)) {
-                    const auto stage = "cancelled-" + text(result["identity"]["attempt_id"]);
-                    if (!journal.done(stage)) journal.finish(stage, filesUnder(path.parent_path()));
-                    continue;
-                }
-                require(text(result["schema"]) == "consflow-result/2" && equal(result["target"], jobById.at(id)["target"]), "Result target differs from Job");
-                auto prior = selected.find(id);
-                if (prior != selected.end() && text(prior->second.second["outcome"]) == "completed") {
-                    require(text(result["outcome"]) != "completed", "duplicate completed attempts for one Job");
-                    continue;
-                }
-                selected[id] = {path, result};
-            }
-            for (const auto &choice : selected) {
-                const auto &id = choice.first; const auto &path = choice.second.first; const auto &result = choice.second.second;
-                auto saved = db->rows("SELECT result_path FROM problems WHERE job_id=?", {str(id)}).front();
-                const bool same = text(saved["result_path"]) == path.string();
-                if (!saved["result_path"].is_null() && !same)
-                    require(text(jsonFile(text(saved["result_path"]))["outcome"]) != "completed", "replacing a completed attempt is forbidden");
-                if (!same) {
-                    if (journal.value["toolchain"].is_null()) put(journal.value, "toolchain", result["toolchain"]);
-                    journal.finish("result-" + text(result["identity"]["attempt_id"]), filesUnder(path.parent_path()));
-                    db->exec("UPDATE problems SET status=?,result_path=?,attempt_id=?,first_result_s=? WHERE job_id=?",
-                        {str(resultStatus(result, reused)),
-                         str(path.string()), result["identity"]["attempt_id"],
-                         text(result["outcome"]) == "completed" ? num(journal.elapsed()) : J(), str(id)});
-                } else if (reused) db->exec("UPDATE problems SET status=? WHERE job_id=?", {str(resultStatus(result, true)), str(id)});
-            }
+        importAttempts(p, journal, *db, jobById, true);
+        auto recheck = [&](const J &row) {
+            if (ancestorJobs.empty()) return;
+            const auto saved = db->rows("SELECT result_path FROM problems WHERE job_id=?", {row["job_id"]}).front();
+            if (!truth(saved["result_path"])) return;
+            const auto result = jsonFile(text(saved["result_path"]));
+            const auto next = verification::ancestorRecheck({sourceOf(row), text(row["instance"])},
+                text(result["outcome"]), text(result["verdict"]), ancestorJobs, parents, whole);
+            if (next.empty() || !chosen.insert(next).second) return;
+            db->exec("UPDATE problems SET status='pending' WHERE job_id=? AND status='not-selected'", {str(next)});
+            std::cout << "recheck " << sourceOf(row) << " at " << text(jobById.at(next)["target"]["instance"])
+                      << " after counterexample at " << text(row["instance"]) << std::endl;
         };
-        adopt(p.out / "attempts", true);
         reportReady = true; publish("running");
         for (const auto &row : queue) {
             const auto id = text(row["job_id"]);
             if (!chosen.count(id)) continue;
             const auto saved = db->rows("SELECT * FROM problems WHERE job_id=?", {str(id)}).front();
-            if (!saved["result_path"].is_null() || text(saved["status"]) == "adapter-failed") continue;
+            if (!saved["result_path"].is_null() || text(saved["status"]) == "adapter-failed") {
+                recheck(row);
+                continue;
+            }
             require(!interrupted(), "verification interrupted");
             db->exec("UPDATE problems SET status='running' WHERE job_id=?", {str(id)});
             journal.flush();
@@ -364,7 +434,7 @@ int workflow(Process &p, Journal &journal) {
             db->exec("UPDATE problems SET command_ref=? WHERE job_id=?", {str((fs::path(text(receipt["directory"])) / "command.json").string()), str(id)});
             journal.finish("command-" + fs::path(text(receipt["directory"])).filename().string(),
                            filesUnder(text(receipt["directory"])));
-            adopt(p.out / "attempts", false, id);
+            importAttempts(p, journal, *db, jobById, false, id);
             if (interrupted() || text(receipt["status"]) == "interrupted") {
                 db->exec("UPDATE problems SET status='pending' WHERE job_id=? AND result_path IS NULL", {str(id)});
                 throw std::runtime_error("verification interrupted");
@@ -376,6 +446,7 @@ int workflow(Process &p, Journal &journal) {
             if (db->rows("SELECT result_path FROM problems WHERE job_id=?", {str(id)}).front()["result_path"].is_null()) {
                 db->exec("UPDATE problems SET status='adapter-failed' WHERE job_id=?", {str(id)});
             }
+            recheck(row);
             publish("running");
         }
         journal.verify(journal.value["inputs"]);

@@ -13,3 +13,8 @@ representation and rewrites design observations in
 
 [CompileSvaMonitor.cpp](CompileSvaMonitor.cpp) is the command entry point that
 emits the Verilog monitors used by the external checking backend.
+
+`PropertyMonitor` records unsupported entries with their assertion/assumption
+role at the point of refusal. Abort-guard observations are collected in one
+traversal, in first-occurrence order. Selection keeps the existing order and
+sampling metadata. The accepted temporal shapes and monitor encoding are unchanged.

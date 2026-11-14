@@ -1,9 +1,0 @@
-CORE
-range_type3.smv
---bound 10 --trace
-^EXIT=10$
-^SIGNAL=0$
-^\[spec1\] .* REFUTED$
-^Counterexample:$
---
-^warning: ignoring

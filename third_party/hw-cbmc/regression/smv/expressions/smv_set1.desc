@@ -1,8 +1,0 @@
-CORE
-smv_set1.smv
---bdd
-^\[.*\] x != 3: PROVED$
-^EXIT=0$
-^SIGNAL=0$
---
-^warning: ignoring

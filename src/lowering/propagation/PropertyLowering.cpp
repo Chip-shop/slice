@@ -1,7 +1,9 @@
 #include "util/database/JsonEscape.h"
 #include "PropertyLowering.h"
 #include "util/MeasureGeneration.h"
+#include "util/process/ParallelFor.h"
 #include "lowering/Symbolic/PropertySubstitution.h"
+#include "lowering/environment/CopyPortAssumptions.h"
 
 
 #include "frontend/rtl/ElaboratedDesign.h"
@@ -45,19 +47,8 @@ using symbolic::usesComplement;
 using symbolic::undoHop;
 using symbolic::roundTripsBack;
 
-// The frozen precedence table, highest first (讨论.md three-way merge
-// ruling, v1).
-//
-// The order is endorsed by the formal side and mirrors the order in which
-// formal core v2 presents the judgment's rules, so that a notice saying
-// "stopped at premise X" and the paper's rule named X are the same thing.
-//
-// Two placements are load-bearing rather than aesthetic. ComputedComb is
-// LAST, globally: as a within-stage fallback it masked every later premise,
-// and MultiSignalAggregate could not be reported by any input. And
-// NoSameCycleWitness sits above the slice side-conditions because a timing
-// failure is the more fundamental fact -- which bits carry is moot if they
-// carry a cycle late.
+// Highest-precedence refusal first. Keep ComputedComb last so it cannot
+// mask a more specific failed binding or timing condition.
 const ReasonCode PRECEDENCE[] = {
     ReasonCode::BlackboxInterface,
     ReasonCode::DisableIffIncompatible,
@@ -104,13 +95,7 @@ std::string toString(ReasonCode code) {
     return "?";
 }
 
-// The flat forms, rendered from the three axes.
-//
-// Both are total functions of the axes: given the same measurement they
-// produce the same list, whatever order the code that took the measurement
-// happens to be written in. That is the property the old accumulating design
-// did not have, and it is why the catch-all could mask a premise for every
-// input in existence.
+// Derive diagnostics from recorded binding, timing and role facts.
 std::vector<ReasonCode> SignalFate::reasons() const {
     // A landing has no failed premise. Nothing about the target -- a
     // blackboxed module, a guard that is also read elsewhere -- turns a
@@ -119,14 +104,8 @@ std::vector<ReasonCode> SignalFate::reasons() const {
 
     std::vector<ReasonCode> codes;
 
-    // Both of these are premises about an observation sigma has NO binding
-    // for, and they are scoped to that case on purpose. A blackboxed module's
-    // PORTS are an ordinary landing -- the interface contract survives the
-    // body being abstracted -- so only a read with no binding at all is a
-    // read of its internals. And when the guard's signal does have a binding,
-    // whatever went wrong is that binding's failure and carries that
-    // binding's code; `the guard could not be carried' is the case where
-    // there was nothing to carry it through.
+    // Blackbox internals and missing abort guards are special cases of no binding.
+    // When a binding exists, report its own failure instead.
     if (edge.kind == EdgeFact::Kind::None) {
         if (edge.blackboxTarget)
             codes.push_back(ReasonCode::BlackboxInterface);
@@ -176,13 +155,11 @@ std::vector<std::string> SignalFate::path() const {
             if (edge.complemented) tags.push_back("complement");
             return tags;
         case EdgeFact::Kind::SliceCarried:
-            tags.push_back("partial");
-            tags.push_back("slice-runs");
-            return tags;
         case EdgeFact::Kind::SliceOutside:
             tags.push_back("partial");
             tags.push_back("slice-runs");
-            tags.push_back("read-outside");
+            if (edge.kind == EdgeFact::Kind::SliceOutside)
+                tags.push_back("read-outside");
             return tags;
         case EdgeFact::Kind::SliceRefused:
             // No runs were recorded -- that is what makes it Refused rather
@@ -209,8 +186,8 @@ std::vector<std::string> SignalFate::path() const {
 
 ReasonCode primaryReason(const std::vector<ReasonCode>& reasons) {
     for (auto candidate : PRECEDENCE)
-        for (auto reason : reasons)
-            if (reason == candidate) return candidate;
+        if (std::find(reasons.begin(), reasons.end(), candidate) != reasons.end())
+            return candidate;
     return ReasonCode::ComputedComb;
 }
 
@@ -250,23 +227,8 @@ std::string escape(const std::string& s) {
     return veval::util::jsonEscape(s);
 }
 
-// The inverse of sigma, as far as it exists.
-//
-// Sigma binds a child port to a parent expression. Going down, we want the
-// other direction, and it is only available when the parent expression is a
-// bare signal -- then that signal IS the port, seen from outside. A slice
-// binding is recorded too, because the signal does reach the child, just not
-// whole; the caller downgrades the transport rather than substituting, since
-// substituting `sig` by a port that only carries some of its bits would be
-// wrong.
-// One run of a parent signal that a child port carries:
-// `port[portLo +: width] == sig[sigLo +: width]'. Direction does not matter --
-// it is an equality among the state constraints either way.
-//
-// A binding is a LIST of these, because a port is often a concatenation of
-// pieces of one bundle rather than one contiguous slice of it. On PLENA every
-// partial binding into a datapath module is such a concatenation, so handling
-// only the single-run case carried almost nothing.
+// One invertible run: port[portLo +: width] == signal[sigLo +: width].
+// A concatenation can contribute several runs; rewriting must cover every read.
 struct Slice {
     symbol_exprt port;
     std::vector<Segment> segments;
@@ -279,35 +241,12 @@ struct Slice {
 struct Inverse {
     // parent signal -> the child port that equals it
     std::map<irep_idt, exprt> whole;
-    // parent signal -> the child port that equals its bitwise complement.
-    //
-    // A design often hands a child the complement of a signal rather than
-    // the signal: `assign v = ~empty; u(.valid(v))'. The net `v' is bound
-    // whole, and a property about `empty' reads it through the inverter.
-    // Complement is a bijection on the bits, so `empty == ~valid' is exact
-    // and the property is carried as a statement about `~valid'. Coral's
-    // backend issues to the multiply unit this way, which kept every RVV
-    // multiply result rule stated at the backend from reaching the unit.
+    // Parent signal -> port holding its same-type bitwise complement.
     std::map<irep_idt, exprt> complemented;
     // the ports the child DRIVES, by identifier
     std::set<irep_idt> driven;
-    // The same fact keyed by the PARENT signal's alias class rather than by
-    // the port chosen for it.
-    //
-    // One net can reach a child through more than one port -- an output wired
-    // straight back in, a signal read under two names -- and the alias
-    // machinery collapses those to one canonical key, after which whichever
-    // binding was seen first supplies the port. That is sound for the
-    // substitution, since the ports are the same net, but it decides the
-    // self/contextual classification by accident of iteration order: a
-    // property the author wrote about an OUTPUT can land on the input the
-    // output is wired from and be counted as a statement about the module's
-    // environment.
-    //
-    // That error runs in the direction that flatters the experiment, so the
-    // question is asked of the alias class instead: if any binding in it is
-    // driven by the child, the child drives that net, and a module-only
-    // author could have written about it.
+    // Classify direction over the entire alias class, not the chosen port.
+    // A net wired to both input and output is driven by the child.
     std::set<irep_idt> drivenKeys;
     // parent signal -> the runs of it a child port carries
     std::map<irep_idt, std::vector<Slice>> slices;
@@ -322,12 +261,7 @@ struct Inverse {
     // parent signal -> which side-conditions its refused Partial bindings
     // violate. Populated only for bindings asSlice turned down.
     std::map<irep_idt, std::vector<ReasonCode>> partialShapes;
-    // parent signal -> which MEMBER of a refused concatenation stopped it.
-    //
-    // The codes say what the side-condition was; on a sixteen-member binding
-    // they do not say which member violated it, and re-deriving that from the
-    // printed expression is work the refusal can do once. Populated only for
-    // concatenations of two or more members.
+    // Parent signal -> offending concatenation member, when there are at least two.
     std::map<irep_idt, std::string> partialWitness;
     // Parent signals whose only route into this child is a port tied to a
     // literal. Recorded so the refusal can name CONSTANT rather than fall to
@@ -336,11 +270,8 @@ struct Inverse {
     std::set<irep_idt> constants;
 };
 
-// Nets defined as the bitwise complement of another net, recorded both
-// ways: `a == ~b' gives a -> b and b -> a. Read from the bindings that
-// ConnectionMap already made, where a module's own `assign a = ~b' arrives
-// as a computed binding of that module's instance. Only a complement of a
-// bare signal of the same type counts, so each entry is a bijection.
+// Record a == ~b in both directions. Require a bare signal of the same type
+// so complementing is an exact inverse.
 using Complements = std::map<irep_idt, symbol_exprt>;
 
 Complements collectComplements(const std::vector<InstanceEdge>& edges) {
@@ -359,19 +290,8 @@ Complements collectComplements(const std::vector<InstanceEdge>& edges) {
     return result;
 }
 
-// The runs of one symbol a binding selects.
-//
-// A concatenation lists its operands most significant first, so the last
-// operand sits at the port's bit zero. Anything that is not a select of the
-// same single symbol -- a constant filler, a second signal, arithmetic --
-// makes the binding something other than a view of that signal, and the
-// answer is no runs at all rather than a partial guess.
-// Which admitted-fragment side-conditions does this binding violate?
-//
-// Answered from the binding's shape, exhaustively -- a binding can violate
-// more than one, and an earlier design that returned only the first made one
-// of the codes unreachable by any input. Consulted only when asSlice has
-// already refused; it explains a refusal and never licenses one.
+// List every failed slice-binding side condition. This only explains a refusal;
+// it does not admit a binding or choose just the first failure.
 std::vector<ReasonCode> whySliceRefused(const PortBinding& binding) {
     std::vector<ReasonCode> reasons;
     bool dynamicIndex = false, secondSignal = false, notASelect = false;
@@ -559,18 +479,8 @@ std::string shown(const exprt& expr) {
     return frontend::displayName(out.str());
 }
 
-// Which member of a concatenation stops it from carrying, and why.
-//
-// Milestone 1 carries `port = {s_k, ..., s_0}' when every member is a whole
-// signal. The shapes it cannot carry stay refused, and a refusal that says
-// only "the admitted fragment does not certify this binding" sends the reader
-// to re-derive, from a binding that can be sixteen members long, which member
-// was the problem. The witness names it: its position counted from bit zero,
-// its printed form, the port bits it occupies, and what it is.
-//
-// Empty for anything that is not a concatenation of at least two members --
-// there is no member to name then -- and empty for a concatenation every
-// member of which is whole, which is not a refusal at all.
+// Describe the first unsupported concatenation member, including its port bits.
+// Return empty for non-concatenations or concatenations of whole signals.
 std::string blockingMember(const PortBinding& binding) {
     const exprt* top = &binding.parentExpr;
     while (top->id() == ID_typecast) top = &to_typecast_expr(*top).op();
@@ -636,43 +546,9 @@ std::string blockingMember(const PortBinding& binding) {
     return {};
 }
 
-// Delayed drives: which signals reach a register's input.
-//
-// Sigma is read from invar(), and a register is not there. `always_ff q <= d'
-// appears in trans() as `next(q) == d' and nowhere in invar(), so a property
-// naming d, transported towards a child whose port is bound to q, finds no
-// entry for d at all and gets reported as "does not reach this instance" --
-// which is false. It does reach; it arrives a cycle later.
-//
-// This map exists ONLY to say that in a refusal. It is never consulted while
-// building a substitution, and the function that builds substitutions does
-// not take it as a parameter, so the blindness is structural rather than
-// remembered. A property about this cycle must never be rewritten onto a
-// signal that holds the value one cycle later.
-// Which net drives each instance's clock.
-//
-// CROSS-CLOCK cannot be read from trans(): probed on
-// benchmark/crossclock_unit.sv, the transition relation contains ZERO
-// occurrences of either clock, because hw-cbmc's word-level flow models one
-// global step. The next-state equation of a register on the slow clock and
-// one on the fast clock are indistinguishable there.
-//
-// The information is in invar() instead, as an ordinary port binding: an
-// instance's clock port is bound to whichever net the instantiation passed.
-// So the detector reads sigma rather than the transition relation, and the
-// rule is: a sequential path whose register lives in an instance clocked by
-// one net, feeding an instance clocked by another, crosses domains.
-//
-// A clock port is recognised by name, by a convention of its own: a bare
-// port name of `clock', or any name beginning with `clk'. That is
-// deliberately WIDER than globalClockOrReset below, and the two are not
-// interchangeable -- this one has to admit `clk_fast' and `clk_slow', since
-// a design with two clock domains has two clock ports and neither is a
-// single global net, while globalClockOrReset asks whether a signal is THE
-// global clock or reset and answers from a closed list that includes the
-// reset names this one must not admit. A design naming its clock something
-// else is misclassified, which is a limitation to state rather than a bug to
-// hide.
+// Clock domains come from port bindings: trans() uses one global step.
+// Clock-port names are "clock" or begin with "clk"; unlike globalClockOrReset,
+// this convention includes domain-specific clocks and excludes reset names.
 }  // namespace
 
 std::map<std::string, std::string> clockNets(
@@ -691,14 +567,8 @@ std::map<std::string, std::string> clockNets(
             auto symbols = binding.parentSymbols();
             if (symbols.size() != 1) continue;
 
-            // The ALIAS CLASS of the driving net, not its name.
-            //
-            // One clock has a different name at every level -- `plena_spec.clk'
-            // at the boundary, `plena_spec.u_plena.clk' one level down -- and
-            // comparing the names says every level is a different domain. On
-            // the two-module unit corpus the names happen to coincide, so this
-            // passed there and then labelled all 25 of PLENA's drift refusals
-            // CROSS-CLOCK on a design with one clock.
+            // Use the alias representative so renames across hierarchy levels do not
+            // look like clock-domain crossings. Record only whole-signal clock bindings.
             auto identifier = symbols.front().get_identifier();
             auto alias = aliases.find(identifier);
             clocks[edge.instance] =
@@ -865,25 +735,9 @@ void stableSortTransports(std::vector<PropertyLanding>& rows, std::size_t first,
     }
 }
 
-// Read it out of trans().
-//
-// The shapes were probed before this was written rather than assumed, and one
-// of them was not what was expected (`veval sigma --show-trans' is the window
-// that did it):
-//
-//   one bit      next_symbol("q") <=> d
-//   wide         next_symbol("q") = (en ? d : q)  the enable and the hold
-//                                                 are inside the term
-//
-// The `<=>' in the first is only how `format' prints an ID_equal over
-// booleans -- there is no separate iff id, which is worth writing down
-// because the printed form suggests otherwise and sent this code looking for
-// one that does not exist.
-//
-// Both are recorded, and the guard is deliberately not examined: `q <= en ? d
-// : q' still means d can reach q a cycle later on some path, which is exactly
-// what a refusal needs to say. Recording the hold term as a source too is
-// harmless -- q feeding itself adds a self-edge the visited set absorbs.
+// Boolean and word assignments both use ID_equal; delayed targets use
+// ID_next_symbol. Collect all RHS dependencies, including enables and holds.
+// These are possible paths, not a proof of a fixed-cycle value relation.
 }  // namespace
 
 namespace {
@@ -962,7 +816,7 @@ ForwardDrives parallelForwardDrives(const exprt& relation, bool delayed,
     std::atomic<bool> cancelled{false};
     std::vector<std::future<Partial>> pending;
     pending.reserve(workers);
-    // The IR has non-atomic reference counts and a global string interner.
+    // Keep dependency collection read-only even though IR ownership is atomic.
     // Workers ONLY borrow const nodes and copy existing scalar irep_idt IDs:
     // no expression copies, interning, IR writes or shared profile calls.
     // All futures join before the caller can inspect/mutate/release the IR.
@@ -1049,52 +903,15 @@ DelayedDrives combinationalDrives(const transition_systemt& system) {
 
 namespace {
 
-// Is this instance's module a blackbox -- an interface with no body?
-//
-// Only reads of its INTERNALS fail: a landing on its ports is an ordinary
-// landing and may be certified. The interface contract survives the body
-// being abstracted away.
-// Is this instance's module a blackbox -- an interface with no body?
-//
-// NOT IMPLEMENTED, and this comment records why the obvious implementation
-// is wrong, because I shipped it and it was wrong.
-//
-// The facts, measured. PLENA's netlist has 3941 modules of which 3 have no
-// body: the two scalar SRAMs and the vector SRAM, blackboxed on purpose by
-// scripts/plena_netlist.sh. coral has none, tiny-tpu has none. The blackboxed
-// instance IS in the connection map -- `vector_sram_spec.u_dut.vect_storage',
-// module `prim_generic_ram_2p$plena.vector_sram.vect_storage' -- and ten
-// transports are refused at it. So there are real targets.
-//
-// The attempt was "an instance with bindings and no output among them". It
-// cannot fire: that instance's bindings are 12 in and 2 out, because port
-// DIRECTION comes from the module header, which a blackbox still has. Across
-// all 508 instances of that boundary, zero have inputs only. Replacing a stub
-// that returned false with a heuristic that returns false is not progress,
-// and reporting it as implemented would have been worse than the stub.
-//
-// The criterion that would work is about the BODY, not the interface: a
-// blackboxed module contributes no internal signals at all, so the test is
-// whether the elaborated design holds any symbol strictly under the instance
-// path that is not one of its ports. That needs the symbol set, which this
-// function is not given; wiring it in is the outstanding work.
-//
-// Until then the status is `cannot-fire', and a per-code table must say so
-// rather than print a zero (PD2-20260801-021 §1).
+// Use the whole-design body census. Port bindings remain usable on blackboxes;
+// only unavailable internal observations are refused.
 bool looksBlackboxed(const InstanceEdge& edge,
                      const BlackboxSet& blackboxes) {
     return blackboxes.count(edge.instance) != 0;
 }
 
-// Why asSlice refused a binding the classifier had called Partial.
-//
-// Re-derived from the binding rather than remembered, because asSlice returns
-// only success or failure. That is a small duplication of its shape tests,
-// and the golden corpus (benchmark/reason_unit.sv) keeps the two in step: if
-// they ever disagree, a case there reports the wrong code.
-//
-// Exhaustive, like everything else here: an aggregate that ALSO indexes
-// dynamically records both.
+// Explain a refused partial binding. Record all failed shape conditions,
+// including overlapping cases such as dynamic indices in aggregates.
 void attributeSlice(SignalFate& fate, const irep_idt& key,
                     const Inverse& inverse) {
     // The member that blocked a concatenation, when the binding is one. A
@@ -1142,24 +959,9 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
 
     fate.edge.tiedOff = inverse.constants.count(key) != 0;
 
-    // Timing. The base code is the ABSENCE of same-cycle evidence, not the
-    // presence of a register: a port bound to a register's output is a
-    // legitimate same-cycle landing. What cannot be done is to treat a
-    // register's INPUT as a same-cycle rename of its output.
-    //
-    // The upgrade to REGISTERED(k) needs the sequential path itself as
-    // evidence, so it is searched for rather than guessed -- but the search
-    // itself is not here. It belongs to the SIGNAL, not to this pair, and
-    // doing it here is how the same walk came to be repeated 1,330,443 times
-    // over 123 distinct signals. `reach' is that walk, done once.
-    //
-    // What is left here is the only part that depends on the instance: does
-    // anything the signal reaches, across at least one clock edge, bind into
-    // THIS child?
-    // The fewest clocked stages, not the first match found: a signal that
-    // reaches this child both one stage and three stages away is one stage
-    // away, and reporting three because the map happened to be walked in that
-    // order would be a number nobody could reproduce by reading the RTL.
+    // Find the fewest clocked stages reaching this instance. A register output
+    // can still be a same-cycle binding; only a missing binding needs attribution.
+    // Reuse per-signal reach instead of repeating the walk for each instance.
     irep_idt landed;
     std::size_t landedStages = 0;
     auto consider = [&](const auto& arrival) {
@@ -1506,16 +1308,7 @@ std::vector<std::string> stopReasons(const PropertyLanding& transport) {
     return named;
 }
 
-// Clock and reset arrive at every module and are not what "context" means
-// here. Somebody writing a specification for one module in isolation uses
-// them freely -- they are in its port list and their meaning is not in
-// question -- so a property guarded by reset is still one that could have
-// been written from the module alone.
-//
-// Recognised by name, which is a convention rather than a derivation. A
-// design that calls its reset something else would be misclassified, and the
-// classification is a measurement rather than a check, so that is a
-// limitation to state rather than a bug to fix.
+// Clock/reset-only arrival is not contextual input. This is a naming convention.
 bool globalClockOrReset(const std::string& shown) {
     auto last = shown.rfind('.');
     auto base = last == std::string::npos ? shown : shown.substr(last + 1);
@@ -1524,32 +1317,9 @@ bool globalClockOrReset(const std::string& shown) {
            base == "rst_ni" || base == "resetn" || base == "rstn";
 }
 
-// ---------------------------------------------------------------------------
-// transportDown, as five steps with five signatures. TODO.md 2 and 3.
-//
-// It used to be one function of six parameters that built the index, judged
-// every observation, attributed the refusals, checked the round trip and
-// exported the certificate. Three edits in one day had to be made carefully
-// around the others.
-//
-// The split is not tidying. `attribution' -- the delayed edges read from
-// trans() -- was in scope for the whole of it, and the ONLY thing stopping
-// the substitution from reading it was a convention plus a CI check. Reading
-// it would rewrite a property about THIS cycle onto a signal that holds the
-// value one cycle later: a transported property that is perfectly provable
-// and about the wrong thing, which no count can detect. Adding `--hops'
-// nearly passed it in.
-//
-//   indexEdge       build the per-edge index, once
-//   carry           WHICH OBSERVATIONS CARRY, and the rewriting that carries
-//                   them. Takes no Attribution -- the blindness is a type
-//                   rather than a habit, and a future edit cannot restore it
-//                   by accident
-//   attributeAll    why the rest did not carry. The only step that sees
-//                   Attribution, and it writes no substitution
-//   roundTripsBack  undo it all and compare against what arrived
-//   exportClaims    what this code says it did, for the outside checker
-// ---------------------------------------------------------------------------
+// Lower one edge in stages: index bindings, carry observations, explain refusals,
+// round-trip the rewritten monitor, then record the mapping. Only attribution
+// reads sequential dependencies; carry() has no access to them.
 
 namespace {
 
@@ -1589,13 +1359,8 @@ EdgeIndex indexEdge(const sva::Monitor& monitor,
 
 // ---- 2. the judgment -----------------------------------------------------
 
-// One observation sigma has no usable edge for, held until attribution runs.
-//
-// Both names are kept. `key' is the alias class, which is what sigma and the
-// sequential search are keyed by; `identifier' is the name the PROPERTY used,
-// which is what the abort-atom set is keyed by. Collapsing the two makes a
-// guard whose signal is renamed between levels stop being recognised as a
-// guard.
+// Keep both the alias key (for bindings/reach) and original identifier
+// (for abort-atom membership). They can differ after a scope rename.
 struct Unexplained {
     std::size_t fate;
     irep_idt identifier;
@@ -1621,18 +1386,9 @@ struct Carried {
     bool complemented = false;
 };
 
-// WHICH OBSERVATIONS CARRY, and the rewriting that carries them.
-//
-// THE SIGNATURE IS THE SPECIFICATION. There is no Attribution parameter and
-// there must never be one: everything this function may consult comes from
-// invar() -- the port bindings -- and from the property's own syntax. The
-// transition relation says what a signal becomes A CYCLE LATER, and that is
-// never grounds for rewriting a property about this cycle.
-//
-// Observations sigma has no usable edge for are recorded in `unexplained'
-// with an empty fate, for attributeAll to finish. Splitting it that way is
-// what lets this function be blind: it can say "nothing here", which needs no
-// trans(), without being able to say why, which does.
+// Rewrite only from same-cycle bindings and property syntax. Do not pass
+// Attribution here: sequential dependencies cannot justify substitutions.
+// Leave unmatched observations in unexplained for attributeAll().
 Carried carry(const sva::Monitor& monitor,
               const std::vector<symbol_exprt>& observations,
               const InstanceEdge& edge,
@@ -1669,15 +1425,7 @@ Carried carry(const sva::Monitor& monitor,
                         : RoleFact::Observation;
         fate.edge.blackboxTarget = index.blackbox;
 
-        // Already inside: the child owns the signal outright, so anything
-        // said about it is an property on the child.
-        // A specification written over an architectural
-        // interface -- the decoded instruction bundle a scheduler hands its
-        // execution units, say -- names it by a hierarchical reference, and
-        // such a name is below the instance before transport does anything.
-        // Reporting "does not reach this instance" about a signal that is
-        // already there is absurd, and it is what stopped ISA-level intent
-        // from travelling at all.
+        // A signal already inside this instance needs no inverse binding.
         const auto inside = edge.instance + '.';
         if (fate.parentSignal.compare(0, inside.size(), inside) == 0) {
             // already-local: neither a refusal nor a mapping -- the third
@@ -1724,13 +1472,8 @@ Carried carry(const sva::Monitor& monitor,
             continue;
         }
 
-        // The signal is the complement of a net bound whole to a port, so it
-        // equals the complement of that port. Same type is required where
-        // the map is built, so no cast is needed.
-        //
-        // Only for a signal no binding carries any other way: a signal bound
-        // whole or through runs keeps the route it had, so every landing
-        // made before complements were followed is made exactly as before.
+        // Use complement only when neither a whole binding nor slice runs exist.
+        // The complement map already enforces equal types.
         auto complement = inverse.complemented.find(key);
         if (complement != inverse.complemented.end() &&
             complement->second.type() == symbol.type() &&
@@ -1758,12 +1501,8 @@ Carried carry(const sva::Monitor& monitor,
 
         auto partial = inverse.partial.find(key);
         if (partial != inverse.partial.end()) {
-            // Some of its bits reach the child. Whether the PROPERTY reaches
-            // it is a different question, and an answerable one: if every bit
-            // the property reads lies inside one run the child carries, the
-            // reads can be rewritten onto that port exactly. If any read
-            // falls outside, or the signal is used whole, the property is
-            // about bits the child does not have and must not be carried.
+            // Rebase only reads covered by a carried run; a whole-signal or out-of-range
+            // read cannot be replaced by the child's partial view.
             auto runs = inverse.slices.find(key);
             if (runs != inverse.slices.end()) {
                 for (const auto& run : runs->second) {
@@ -1780,12 +1519,8 @@ Carried carry(const sva::Monitor& monitor,
                                run.segments, run.wholeSignal, &wholeRead) &&
                         rebase(attempt.livenessSignal, identifier, run.port,
                                run.segments, run.wholeSignal, &wholeRead)) {
-                        // The printed form travels the same way, and is
-                        // conjoined SEPARATELY on purpose: a printed tree
-                        // that will not rebase must cost the landing its
-                        // SVA, never the landing itself. Rebased on a copy
-                        // because a failed rebase leaves its argument half
-                        // rewritten.
+                        // Rebase printable SVA independently, on a copy: failure must not corrupt
+                        // the monitor or leave a half-rewritten source expression.
                         bool printed = false;
                         if (attempt.sourceProperty.is_not_nil()) {
                             exprt candidate = attempt.sourceProperty;
@@ -1829,25 +1564,8 @@ Carried carry(const sva::Monitor& monitor,
                 continue;
             }
 
-            // Two different failures share this branch and must not share a
-            // code. The classifier said Partial -- some view of this signal
-            // reaches the child -- and then either
-            //
-            //   runs recorded, reads outside      the binding is clean and
-            //                                     carries specific bits; THIS
-            //                                     property reads others. A
-            //                                     property over the carried
-            //                                     bits would transport across
-            //                                     the same edge.
-            //   no runs recorded                  asSlice refused the binding
-            //                                     itself: it tiles several
-            //                                     signals, pads with a
-            //                                     constant, or indexes
-            //                                     dynamically. No property
-            //                                     transports across it.
-            //
-            // Reporting the second as "reads outside" tells the reader to go
-            // and look at bits that were never carried.
+            // Existing runs with out-of-range reads differ from a binding with no
+            // admitted runs. Report SliceOutside and SliceRefused separately.
             fate.through = BindingKind::Partial;
             const bool anyRunsRecorded =
                 runs != inverse.slices.end() && !runs->second.empty();
@@ -1907,11 +1625,7 @@ Carried carry(const sva::Monitor& monitor,
 
 // ---- 3. attribution ------------------------------------------------------
 
-// Why the observations that did not carry did not carry.
-//
-// The only step that sees Attribution, and it writes nothing that any
-// substitution reads: it fills in `blockedBy', the reason codes and the
-// witness on fates `carry' already decided against.
+// Explain unmatched observations without changing substitutions or coverage.
 void attributeAll(Carried& carried, const InstanceEdge& edge,
                   const std::map<irep_idt, irep_idt>& aliases,
                   const EdgeIndex& index, const Attribution& attribution,
@@ -1936,16 +1650,7 @@ void attributeAll(Carried& carried, const InstanceEdge& edge,
 
 // ---- 5. the export -------------------------------------------------------
 
-// The two ends and the claim, for an outside checker.
-//
-// `source' is the monitor as it ARRIVED -- before the bit-select rebasing,
-// not after -- so a checker that trusts nothing here has to redo the segment
-// arithmetic itself. Handing it the rebased monitor would quietly excuse the
-// rebaser from being checked at all.
-//
-// Deliberately not the basis of any check here either: the checker rebuilds
-// its own map from the raw elaborated equalities and then compares, so a
-// disagreement between the rebuilt map and this one is itself a finding.
+// Retain the original incoming monitor, before rebasing, alongside the mapping.
 void exportClaims(PropertyLanding& transport, const sva::Monitor& source,
                   const std::map<irep_idt, exprt>& substitution,
                   const std::vector<PropertyLanding::ClaimedRebase>& rebased) {
@@ -1964,6 +1669,20 @@ bool roundTripsToTop(const sva::Monitor& original,
         back = undoHop(*back, hop->claimedSubstitution, hop->claimedRebases);
         if (!back) return false;
         complements = complements || usesComplement(hop->claimedSubstitution);
+        if (hop->expandedDefinitions) {
+            auto source = hop->source;
+            if (back->abortDropped && !source.abortDropped) {
+                const auto body = sva::withoutAbort(source);
+                if (!body) return false;
+                source = *body;
+            }
+            const auto expanded = symbolic::substituteAtoms(source, *hop->expandedDefinitions);
+            if (!sameMonitor(expanded, *back, complements)) return false;
+            // Definitions came from unconditional same-cycle RTL equalities.
+            // Restore the source only after checking the complete expression,
+            // rather than guessing an inverse of an arithmetic operation.
+            back = std::move(source);
+        }
     }
     if (back->abortDropped && !original.abortDropped) {
         const auto body = sva::withoutAbort(original);
@@ -1996,6 +1715,30 @@ struct MonitorReadCache {
     }
 };
 
+// Reporting coverage and monitor eligibility are distinct: a partial arrival
+// with an entirely unbound signal cannot produce a monitor.
+static void classifyCoverage(PropertyLanding& landing) {
+    std::size_t arrived = 0;
+    bool unbound = false, substantiveArrival = false;
+    for (const auto& fate : landing.fates) {
+        if (!fate.reached) {
+            unbound |= fate.edge.kind == EdgeFact::Kind::None;
+            continue;
+        }
+        ++arrived;
+        const auto& name = fate.childPort.empty() ? fate.parentSignal : fate.childPort;
+        substantiveArrival |= !globalClockOrReset(name);
+    }
+
+    landing.certified = arrived != 0 && !unbound;
+    if (arrived != 0 && arrived == landing.fates.size())
+        landing.result = LoweringCoverage::Full;
+    else if (landing.certified || substantiveArrival)
+        landing.result = LoweringCoverage::Partial;
+    else
+        landing.result = LoweringCoverage::Blocked;
+}
+
 static PropertyLanding transportDownPrepared(MonitorReadCache& readCache,
                         const std::shared_ptr<const InstanceEdge>& ownedEdge,
                         const std::map<irep_idt, irep_idt>& aliases,
@@ -2013,16 +1756,11 @@ static PropertyLanding transportDownPrepared(MonitorReadCache& readCache,
     transport.module = edge.module;
     transport.edge = ownedEdge;
 
-    // Built here only when a caller did not supply one -- once per call is
-    // linear and honest; once per refused signal is not. lowerProperties always
-    // supplies it, so on a whole chip this branch does not run.
+    // Standalone calls may omit the shared alias index and reach cache.
     AliasClasses local;
     if (classes.empty() && !aliases.empty()) local = aliasClasses(aliases);
     const AliasClasses& classIndex = classes.empty() ? local : classes;
 
-    // Likewise for the reach cache: a caller that supplies one gets the walk
-    // done once per signal for the whole run, and a caller that does not gets
-    // a private one that at least does not repeat within this edge.
     ReachCache privateCache;
     ReachCache& reachCache = cache ? *cache : privateCache;
 
@@ -2054,80 +1792,13 @@ static PropertyLanding transportDownPrepared(MonitorReadCache& readCache,
 
     transport.fates = std::move(carried.fates);
 
-    // `substitution.empty()' no longer implies blocked: a property whose
-    // signals are all already inside the instance needs no substitution and
-    // is nonetheless entirely about that instance.
-    // D6 (SPEC-broadcast): PART ARRIVED IS ITS OWN ANSWER.
-    //
-    // The classification is now a function of the fates and nothing else --
-    // all arrived, none arrived, or some of each -- so the ledger's three
-    // values and the `arrived'/`dropped' lists beside them cannot disagree.
-    //
-    // What this REPLACED, and why it was wrong to report: a record with one
-    // signal carried whole and one signal sigma has no entry for used to be
-    // written `blocked', indistinguishable from a record about an instance
-    // the property has nothing to do with. That is the largest bucket in
-    // every ledger and it was hiding the landings that very nearly worked.
-    //
-    // What it does NOT change is what may be assumed or asserted here: the
-    // new partials grade `refused' (assumeGrade), and Tier-1 has always
-    // required Full. See the grade's own comment for the argument.
-    bool anyReached = false;
-    bool anyDropped = false;
-    // A dropped observation sigma has NO ENTRY for anywhere in this instance,
-    // as opposed to one it carries only part of the bits of. The difference
-    // is the whole of D6: bits of a slice are a weaker statement about this
-    // module, an absent signal is a statement about somewhere else.
-    bool anyUnbound = false;
-    // CLOCK AND RESET ARE NOT AN ARRIVAL. They reach every instance in the
-    // design by construction, so counting them would make `partial' mean
-    // "this property mentions a clock" -- true of nearly every record in
-    // every ledger, and worth nothing.
-    bool anySubstantive = false;
-    for (const auto& fate : transport.fates) {
-        if (!fate.reached) {
-            anyDropped = true;
-            if (fate.edge.kind == EdgeFact::Kind::None) anyUnbound = true;
-            continue;
-        }
-        anyReached = true;
-        if (!globalClockOrReset(fate.childPort.empty() ? fate.parentSignal
-                                                       : fate.childPort))
-            anySubstantive = true;
-    }
-
-    // THE NARROW JUDGMENT, unchanged by D6: every observation carried across
-    // a binding sigma admits. It is what the substituted monitor, the round
-    // trip, the claims and every consumer of them stand on, and widening the
-    // REPORT must not widen any of that. Before D6 this was `result !=
-    // Blocked'; it now has a name of its own because `result' no longer
-    // means it.
-    const bool carriedWhole = anyReached && !anyUnbound;
-
-    // D6 (SPEC-broadcast): PART ARRIVED IS ITS OWN ANSWER.
-    //
-    // What this replaced, and why it was wrong to report: a record with one
-    // signal carried whole and one signal sigma has no entry for was written
-    // `blocked', indistinguishable from a record about an instance the
-    // property has nothing to do with. That is the largest bucket in every
-    // ledger and it was hiding the landings that very nearly worked.
-    //
-    // `full' is exactly what it was -- nothing dropped -- so Tier-1, which
-    // stands on it, does not move.
-    if (anyReached && !anyDropped)
-        transport.result = LoweringCoverage::Full;
-    else if (carriedWhole || anySubstantive)
-        transport.result = LoweringCoverage::Partial;
-    else
-        transport.result = LoweringCoverage::Blocked;
-
-    transport.certified = carriedWhole;
-    transport.isAssumptionHere = carriedWhole && !carried.mentionsDriven &&
+    classifyCoverage(transport);
+    transport.isAssumptionHere = transport.certified && !carried.mentionsDriven &&
         !transport.abortDropped && !monitor.hasLocalVariables;
     transport.mentionsInput = carried.mentionsArriving;
     transport.rebasePrintable = carried.rebasePrintable;
 
-    if (carriedWhole) {
+    if (transport.certified) {
         transport.monitor =
             symbolic::substituteAtoms(carried.rewritten, carried.substitution);
         if (carried.complemented) simplifyComplements(transport.monitor);
@@ -2218,12 +1889,7 @@ void warnAuthoredAssumesOverDriven(
             << "warning:   is granted instead -- at that driver, and "
                "everywhere else it\n"
             << "warning:   lands.\n"
-            // INFORMATION, NOT A DEFECT (ruling, Leiqi, 2026-08-06). The
-            // tool takes the specification as its author wrote it: this is
-            // not an error, nothing is flipped, and no run behaves
-            // differently for having been told. It is said because an
-            // assumption nobody was asked to discharge is otherwise
-            // invisible to a reader of a proof table.
+            // Authored assumptions are trusted; this warning does not change their role.
             << "warning:   NOTHING CHANGED, HERE OR ANYWHERE. The tool takes "
                "the boundary\n"
             << "warning:   specification as written; this is information "
@@ -2286,27 +1952,14 @@ SequentialReach sequentialReach(const irep_idt& key,
         irep_idt lastRegister;
     };
 
-    // Fewest stages seen per (name, afterClock). A first-arrival `visited'
-    // set made the search breadth-first by HOPS only, so a later arrival
-    // that crosses fewer clock edges was dropped before it could be
-    // compared, and the stage count, route and lastRegister (which decides
-    // CROSS-CLOCK) came from the shortest path rather than the fewest
-    // stages promised in PropertyTransport.h. An arrival is pruned only by
-    // one with no more hops (an earlier hop) and no more stages.
-    // This is lookup-only state: traversal and witness order come from the
-    // frontier and sorted graph edges, never from iteration over this table.
-    // Keep the two clock states separate and avoid a tree search for every
-    // edge in a dense dependency graph. try_emplace also avoids constructing
-    // a temporary node for the overwhelmingly common repeated arrival.
+    // Prune only when an earlier arrival used no more hops and no more stages.
+    // Keep pre-clock and post-clock states distinct. This table is lookup-only;
+    // witness order comes from the frontier and sorted edges.
     std::unordered_map<irep_idt, std::size_t, irep_id_hash> fewest[2];
     std::vector<Node> frontier;
 
-    // Start from the whole alias class, not just its representative. The
-    // representative is whichever name the union-find happened to keep, and
-    // it is frequently a port -- `u_whole.a' rather than `wide'. The drive
-    // maps are keyed by the names the elaboration actually uses, so searching
-    // from the representative alone can find nothing at all, and finding
-    // nothing is indistinguishable from "there is no sequential path".
+    // Start from every alias: drive maps use elaborated names, which may differ
+    // from the representative chosen by union-find.
     auto seed = [&](const irep_idt& name) {
         if (fewest[0].try_emplace(name, 0).second)
             frontier.push_back({name, false, 0, {name}, irep_idt{}});
@@ -2416,24 +2069,9 @@ BlackboxSet blackboxInstances(const transition_systemt& system,
         }
     }
 
-    // A constraint relating two names strictly under the SAME instance is
-    // that instance's own doing, and is a body. Read from BOTH invar() and
-    // trans(): a module whose entire body is `always_ff q <= d' over its own
-    // ports leaves nothing in the invariant at all -- `hs_stage' in
-    // test/tools/class_handshake.sv is exactly that, and it was reported as a
-    // blackbox until trans() was added here.
-    //
-    // This clause is what a symbol census alone misses, and the case was
-    // measured rather than imagined: `module passthru(...); assign
-    // a_rdata_o = a_wdata_i; endmodule' leaves NO symbol behind -- both names
-    // are ports -- and instantiates nothing, so the first two clauses call it
-    // a blackbox. It is not; it has a body, and the body is right there in
-    // invar() as `u_pt.a_rdata_o = u_pt.a_wdata_i'.
-    //
-    // The parent's own bindings do not trip it, which is the whole reason it
-    // works: `u_bb.a_wdata_i = top.wdata' has one name under the instance and
-    // one outside, so their deepest common scope is the parent, not the
-    // instance.
+    // Local invar()/trans() constraints count as a body even when a module has
+    // only port symbols. A parent-to-child binding does not: one endpoint lies
+    // outside the child. This covers both direct port assignments and registers.
     std::function<void(const exprt&)> walk = [&](const exprt& expr) {
         if (expr.id() == ID_and) {
             for (const auto& op : expr.operands()) walk(op);
@@ -2514,13 +2152,8 @@ AliasClasses aliasClasses(const std::map<irep_idt, irep_idt>& aliases) {
 
 bool singlePathPlacement = true;
 
-// The paper's placement rule, applied to the finished rows (see the header).
-// Per property, the chain starts at the top and descends while exactly one
-// child holds a Full landing that is not an assumption by direction. Every
-// other Full landing and every Partial reader stay in the rows -- the reach report
-// still says the property can be represented there -- but is marked
-// unplaced, with the instance the property stays at and the reason the chain
-// ended there, and is recorded in `stopped'.
+// Follow one full, non-reader child per level. Keep off-path reach records,
+// but mark them unplaced and report where the chain stopped.
 void placeSinglePath(std::vector<PropertyLanding>& rows, std::vector<StoppedAbove>* stopped) {
     std::map<std::string, std::vector<std::size_t>> byProperty;
     for (std::size_t i = 0; i < rows.size(); ++i) {
@@ -2574,7 +2207,8 @@ std::vector<PropertyLanding> lowerProperties(
     const std::vector<InstanceEdge>& edges,
     const std::map<irep_idt, irep_idt>& aliases,
     const Attribution& attribution, const BlackboxSet& blackboxes,
-    std::vector<StoppedAbove>* stopped) {
+    std::vector<StoppedAbove>* stopped, std::size_t threads,
+    const symbolic::CombinationalDefinitions* definitions) {
     profile::Phase callPhase("transport.call");
     profile::count("transport.monitors", set.monitors.size());
     profile::count("transport.edges", edges.size());
@@ -2584,205 +2218,272 @@ std::vector<PropertyLanding> lowerProperties(
     // Complement definitions across the whole design, read once.
     const auto complements = collectComplements(edges);
 
-    // The actual edges, aliases and blackbox policy are immutable throughout
-    // this call. Keep only their edge-only index, by actual vector position.
-    // Per-monitor abort atoms, rewriting and attribution remain independent.
-    // Fixed-size storage keeps every prepared reference stable; lazy creation
-    // avoids preparing an edge the original traversal never asks about.
+    const auto workers = util::workerCount(set.monitors.size(), threads);
+    profile::count("transport.workers", workers);
+    const bool measuring = profile::enabled();
+    std::vector<profile::Metrics> workerMetrics(workers);
     std::vector<std::optional<PreparedEdge>> prepared(edges.size());
     std::vector<std::shared_ptr<const InstanceEdge>> sharedEdges(edges.size());
-
-    // One cache for the whole run. The walk depends on the signal and the
-    // design, never on which instance is being asked about: on the frozen
-    // drift run that is 123 distinct signals against 1,330,443 refused
-    // triples, so per-pair searching repeats the same work a million times
-    // over. This is the same lesson as the three inverted indices above,
-    // arriving from a fourth direction.
-    ReachCache reachCache;
-    std::vector<PropertyLanding> result;
-    // Every source is tried at every edge on its first frontier. Reserve
-    // those retained rows once, instead of copying the accumulated records
-    // during geometric growth. Extra temporary routes can still grow it.
-    if (!edges.empty() && set.monitors.size() <= result.max_size() / edges.size())
-        result.reserve(set.monitors.size() * edges.size());
-    std::size_t rowsBeforeDedup = 0, collapsed = 0, disagreed = 0;
-    profile::Clock::duration dedupElapsed{};
-    std::map<std::pair<std::string, std::string>, std::vector<std::string>> disagreements;
-
-    auto deduplicate = [&](std::size_t first) {
-        const auto began = profile::Clock::now();
-        rowsBeforeDedup += result.size() - first;
-        // Only the completed property's suffix is touched. Earlier rows are
-        // still the final records of their properties, not temporary routes.
-        std::set<std::string> arrived;
-        for (auto it = result.begin() + first; it != result.end(); ++it)
-            if (it->result != LoweringCoverage::Blocked)
-                arrived.insert(it->property + '\0' + it->instance);
-        result.erase(
-            std::remove_if(result.begin() + first, result.end(),
-                           [&](const PropertyLanding& transport) {
-                               return transport.result == LoweringCoverage::Blocked &&
-                                      arrived.count(transport.property + '\0' + transport.instance) != 0;
-                           }),
-            result.end());
-
-        // Preserve the old stable order: the shallowest route wins, and
-        // equal-depth ties retain their traversal order.
-        stableSortTransports(result, first,
-                         [](const PropertyLanding& a, const PropertyLanding& b) {
-                             if (a.property != b.property) return a.property < b.property;
-                             if (a.instance != b.instance) return a.instance < b.instance;
-                             return a.routeDepth < b.routeDepth;
-                         });
-        std::map<std::string, LoweringCoverage> verdict;
-        result.erase(
-            std::remove_if(result.begin() + first, result.end(),
-                           [&](const PropertyLanding& transport) {
-                               auto key = transport.property + '\0' + transport.instance;
-                               auto known = verdict.find(key);
-                               if (known == verdict.end()) {
-                                   verdict.emplace(key, transport.result);
-                                   return false;
-                               }
-                               collapsed++;
-                               if (known->second != transport.result) {
-                                   disagreed++;
-                                   std::ostringstream message;
-                                   message << "two routes disagree: " << transport.property
-                                           << " at " << transport.instance << " is "
-                                           << toString(known->second) << " and "
-                                           << toString(transport.result) << "\n";
-                                   disagreements[{transport.property, transport.instance}].push_back(message.str());
-                               }
-                               return true;
-                           }),
-            result.end());
-        dedupElapsed += profile::Clock::now() - began;
-    };
-
-    for (const auto& monitor : set.monitors) {
-        profile::Phase sourcePhase("transport.source", monitor.property);
-        const auto first = result.size();
-        // The first frontier visits every edge. A refused row never enters
-        // the frontier, so its slot can be replaced if a later route lands.
-        // Keep that one slot instead of retaining every refused attempt until
-        // deduplication. The shallow first refusal is the original tie winner.
-        std::vector<std::size_t> rowAt(edges.size(), result.max_size());
-        std::vector<std::size_t> refused(edges.size(), 0);
-        std::size_t attempts = 0;
-        // What has arrived somewhere and can be pushed further. Each entry is
-        // a monitor named in some instance's scope, plus that instance.
-        struct Arrival {
-            sva::Monitor monitor;
-            std::string instance;  // empty at the top
-            std::size_t depth = 0;
-            // The rows this arrival came through, top first, as indices into
-            // `result': the round trip of anything pushed from here undoes
-            // every one of them.
-            std::vector<std::size_t> route;
-        };
-
-        std::vector<Arrival> frontier{{monitor, std::string{}, 0, {}}};
-        std::set<std::string> visited;
-
-        while (!frontier.empty()) {
-            profile::count("transport.frontier-pops");
-            auto here = std::move(frontier.back());
-            frontier.pop_back();
-            MonitorReadCache readCache(here.monitor);
-
-            for (const auto& edge : edges) {
-                // Only edges below where we are. At the top that is all of
-                // them; deeper, an edge elsewhere in the hierarchy cannot be
-                // reached from here and trying it would report a blocked
-                // transport that was never on the table.
-                if (!here.instance.empty()) {
-                    const auto prefix = here.instance + '.';
-                    if (edge.instance.compare(0, prefix.size(), prefix) != 0)
-                        continue;
-                }
-
-                if (visited.count(edge.instance)) continue;
-
-                profile::count("transport.down-calls");
-                const auto position = static_cast<std::size_t>(&edge - edges.data());
-                if (!sharedEdges[position])
-                    sharedEdges[position] = std::make_shared<const InstanceEdge>(edge);
-                if (!prepared[position])
-                    prepared[position].emplace(
-                        prepareEdge(edge, aliases, blackboxes, complements));
-                auto transport =
-                    transportDownPrepared(readCache, sharedEdges[position], aliases, attribution,
-                                          classes, &reachCache, *prepared[position]);
-                ++attempts;
-
-                // How deep in the HIERARCHY, not how many search steps: with
-                // aliases followed, a property about a chip output can reach
-                // a grandchild in one step, and "one step" is not the number
-                // a reader wants.
-                transport.depth = edge.depth;
-                transport.routeDepth = here.depth;
-
-                // Below the first edge the round trip is checked against the
-                // original, through every edge of the route, not against the
-                // parent's version alone.
-                if (transport.certified && !here.route.empty()) {
-                    std::vector<const PropertyLanding*> hops{&transport};
-                    for (auto it = here.route.rbegin(); it != here.route.rend(); ++it)
-                        hops.push_back(&result[*it]);
-                    transport.roundTrips = roundTripsToTop(monitor, hops);
-                }
-
-                if (transport.result != LoweringCoverage::Blocked) {
-                    visited.insert(edge.instance);
-                    // Partial transports are not pushed further: the monitor
-                    // is already about only some of the bits, and taking a
-                    // slice of a slice compounds an approximation this code
-                    // does not track.
-                    if (transport.result == LoweringCoverage::Full) {
-                        auto route = here.route;
-                        route.push_back(rowAt[position] == result.max_size()
-                                            ? result.size() : rowAt[position]);
-                        frontier.push_back(
-                            {transport.monitor, edge.instance, transport.depth, std::move(route)});
-                    }
-                } else {
-                    ++refused[position];
-                }
-
-                if (rowAt[position] == result.max_size()) {
-                    rowAt[position] = result.size();
-                    result.push_back(std::move(transport));
-                } else if (transport.result != LoweringCoverage::Blocked) {
-                    result[rowAt[position]] = std::move(transport);
-                }
-                sourcePhase.progress();
-            }
-        }
-        // Every route index belongs to this frontier. None is live now.
-        // Preserve the old raw attempt and duplicate diagnostics. Refusals
-        // removed in favor of an arrival were not counted as duplicates.
-        rowsBeforeDedup += attempts - (result.size() - first);
-        for (std::size_t i = 0; i < rowAt.size(); ++i)
-            if (refused[i] > 1 &&
-                result[rowAt[i]].result == LoweringCoverage::Blocked)
-                collapsed += refused[i] - 1;
-        deduplicate(first);
+    if (!set.monitors.empty()) {
+        profile::Phase indexing("transport.edge-index");
+        std::vector<profile::Metrics> metrics(util::workerCount(edges.size(), threads));
+        util::parallelFor(edges.size(), threads, [&](std::size_t i, std::size_t worker) {
+            profile::CollectWorkerMetrics capture(measuring ? &metrics[worker] : nullptr);
+            sharedEdges[i] = std::make_shared<const InstanceEdge>(edges[i]);
+            prepared[i].emplace(prepareEdge(edges[i], aliases, blackboxes, complements));
+        });
+        profile::merge(metrics);
     }
 
-    profile::Measure dedupTimer("transport.dedup");
-    // Keep the original call-level counters and one aggregate dedup timer.
+    struct LoweredSource {
+        std::vector<PropertyLanding> rows;
+        std::size_t before = 0, collapsed = 0, disagreed = 0;
+        profile::Clock::duration dedupElapsed{};
+        std::map<std::pair<std::string, std::string>, std::vector<std::string>> disagreements;
+    };
+    // Each worker keeps its own reach cache across properties. The design,
+    // edge indexes and source monitors are immutable throughout the pool.
+    std::vector<ReachCache> caches(workers);
+    std::vector<LoweredSource> sources(set.monitors.size());
+    auto lowerOne = [&](std::size_t source, std::size_t worker) {
+        profile::CollectWorkerMetrics capture(measuring ? &workerMetrics[worker] : nullptr);
+        profile::Measure sourceWork("transport.source-work");
+        auto& reachCache = caches[worker];
+        std::vector<PropertyLanding> result;
+        // Every source is tried at every edge on its first frontier. Reserve
+        // those retained rows once, instead of copying the accumulated records
+        // during geometric growth. Extra temporary routes can still grow it.
+        result.reserve(edges.size());
+        std::size_t rowsBeforeDedup = 0, collapsed = 0, disagreed = 0;
+        profile::Clock::duration dedupElapsed{};
+        std::map<std::pair<std::string, std::string>, std::vector<std::string>> disagreements;
+
+        auto deduplicate = [&](std::size_t first) {
+            const auto began = profile::Clock::now();
+            rowsBeforeDedup += result.size() - first;
+            // Only the completed property's suffix is touched. Earlier rows are
+            // still the final records of their properties, not temporary routes.
+            std::set<std::string> arrived;
+            for (auto it = result.begin() + first; it != result.end(); ++it)
+                if (it->result != LoweringCoverage::Blocked)
+                    arrived.insert(it->property + '\0' + it->instance);
+            result.erase(
+                std::remove_if(result.begin() + first, result.end(),
+                               [&](const PropertyLanding& transport) {
+                                   return transport.result == LoweringCoverage::Blocked &&
+                                          arrived.count(transport.property + '\0' + transport.instance) != 0;
+                               }),
+                result.end());
+
+            // Preserve the old stable order: the shallowest route wins, and
+            // equal-depth ties retain their traversal order.
+            stableSortTransports(result, first,
+                             [](const PropertyLanding& a, const PropertyLanding& b) {
+                                 if (a.property != b.property) return a.property < b.property;
+                                 if (a.instance != b.instance) return a.instance < b.instance;
+                                 return a.routeDepth < b.routeDepth;
+                             });
+            std::map<std::string, LoweringCoverage> verdict;
+            result.erase(
+                std::remove_if(result.begin() + first, result.end(),
+                               [&](const PropertyLanding& transport) {
+                                   auto key = transport.property + '\0' + transport.instance;
+                                   auto known = verdict.find(key);
+                                   if (known == verdict.end()) {
+                                       verdict.emplace(key, transport.result);
+                                       return false;
+                                   }
+                                   collapsed++;
+                                   if (known->second != transport.result) {
+                                       disagreed++;
+                                       std::ostringstream message;
+                                       message << "two routes disagree: " << transport.property
+                                               << " at " << transport.instance << " is "
+                                               << toString(known->second) << " and "
+                                               << toString(transport.result) << "\n";
+                                       disagreements[{transport.property, transport.instance}].push_back(message.str());
+                                   }
+                                   return true;
+                               }),
+                result.end());
+            dedupElapsed += profile::Clock::now() - began;
+        };
+
+        {
+            const auto& monitor = set.monitors[source];
+            profile::Phase sourcePhase("transport.source", monitor.property);
+            const auto first = result.size();
+            // The first frontier visits every edge. A refused row never enters
+            // the frontier, so its slot can be replaced if a later route lands.
+            // Keep that one slot instead of retaining every refused attempt until
+            // deduplication. The shallow first refusal is the original tie winner.
+            std::vector<std::size_t> rowAt(edges.size(), result.max_size());
+            std::vector<std::size_t> refused(edges.size(), 0);
+            std::size_t attempts = 0;
+            // What has arrived somewhere and can be pushed further. Each entry is
+            // a monitor named in some instance's scope, plus that instance.
+            struct Arrival {
+                sva::Monitor monitor;
+                std::string instance;  // empty at the top
+                std::size_t depth = 0;
+                // The rows this arrival came through, top first, as indices into
+                // `result': the round trip of anything pushed from here undoes
+                // every one of them.
+                std::vector<std::size_t> route;
+            };
+
+            std::vector<Arrival> frontier{{monitor, std::string{}, 0, {}}};
+            std::set<std::string> visited;
+
+            while (!frontier.empty()) {
+                profile::count("transport.frontier-pops");
+                auto here = std::move(frontier.back());
+                frontier.pop_back();
+                MonitorReadCache readCache(here.monitor);
+
+                for (const auto& edge : edges) {
+                    // Only edges below where we are. At the top that is all of
+                    // them; deeper, an edge elsewhere in the hierarchy cannot be
+                    // reached from here and trying it would report a blocked
+                    // transport that was never on the table.
+                    if (!here.instance.empty()) {
+                        const auto prefix = here.instance + '.';
+                        if (edge.instance.compare(0, prefix.size(), prefix) != 0)
+                            continue;
+                    }
+
+                    if (visited.count(edge.instance)) continue;
+
+                    profile::count("transport.down-calls");
+                    const auto position = static_cast<std::size_t>(&edge - edges.data());
+                    auto transport =
+                        transportDownPrepared(readCache, sharedEdges[position], aliases, attribution,
+                                              classes, &reachCache, *prepared[position]);
+                    if (definitions && transport.result != LoweringCoverage::Full) {
+                        const auto& inverse = prepared[position]->inverse;
+                        const auto& direct = prepared[position]->direct;
+                        auto available = [&](const symbol_exprt& symbol) {
+                            const auto id = symbol.get_identifier();
+                            const auto alias = aliases.find(id);
+                            const auto key = alias == aliases.end() ? id : alias->second;
+                            const auto shown = display(id), prefix = edge.instance + '.';
+                            return shown.compare(0, prefix.size(), prefix) == 0 ||
+                                direct.whole.count(id) || direct.slices.count(id) ||
+                                inverse.whole.count(key) || inverse.slices.count(key);
+                        };
+                        auto expanded = definitions->expand(readCache.observations, edge.instance, available);
+                        if (!expanded.empty()) {
+                            auto rewritten = symbolic::substituteAtoms(here.monitor, expanded);
+                            MonitorReadCache expandedReads(rewritten);
+                            auto candidate = transportDownPrepared(expandedReads, sharedEdges[position], aliases,
+                                attribution, classes, &reachCache, *prepared[position]);
+                            if (candidate.result == LoweringCoverage::Full && candidate.roundTrips) {
+                                candidate.source = here.monitor;
+                                candidate.expandedDefinitions =
+                                    std::make_shared<const std::map<irep_idt, exprt>>(std::move(expanded));
+                                for (const auto& [id, value] : *candidate.expandedDefinitions) {
+                                    std::ostringstream equation;
+                                    equation << display(id) << " = " << format(value);
+                                    candidate.flowEdges.push_back({"combinational-definition", equation.str(), edge.parentInstance});
+                                }
+                                candidate.evidenceOrigin = monitor.property;
+                                candidate.roundTrips = roundTripsToTop(here.monitor, {&candidate});
+                                candidate.roundTripsOneHop = candidate.roundTrips;
+                                if (candidate.roundTrips) transport = std::move(candidate);
+                            }
+                        }
+                    }
+                    ++attempts;
+
+                    // How deep in the HIERARCHY, not how many search steps: with
+                    // aliases followed, a property about a chip output can reach
+                    // a grandchild in one step, and "one step" is not the number
+                    // a reader wants.
+                    transport.depth = edge.depth;
+                    transport.routeDepth = here.depth;
+
+                    // Below the first edge the round trip is checked against the
+                    // original, through every edge of the route, not against the
+                    // parent's version alone.
+                    if (transport.certified && !here.route.empty()) {
+                        std::vector<const PropertyLanding*> hops{&transport};
+                        for (auto it = here.route.rbegin(); it != here.route.rend(); ++it)
+                            hops.push_back(&result[*it]);
+                        transport.roundTrips = roundTripsToTop(monitor, hops);
+                        const auto& previous = result[here.route.back()];
+                        if (!previous.flowEdges.empty()) {
+                            transport.flowEdges.insert(transport.flowEdges.begin(),
+                                previous.flowEdges.begin(), previous.flowEdges.end());
+                            transport.evidenceOrigin = monitor.property;
+                        }
+                    }
+
+                    if (transport.result != LoweringCoverage::Blocked) {
+                        visited.insert(edge.instance);
+                        // Partial transports are not pushed further: the monitor
+                        // is already about only some of the bits, and taking a
+                        // slice of a slice compounds an approximation this code
+                        // does not track.
+                        if (transport.result == LoweringCoverage::Full) {
+                            auto route = here.route;
+                            route.push_back(rowAt[position] == result.max_size()
+                                                ? result.size() : rowAt[position]);
+                            frontier.push_back(
+                                {transport.monitor, edge.instance, transport.depth, std::move(route)});
+                        }
+                    } else {
+                        ++refused[position];
+                    }
+
+                    if (rowAt[position] == result.max_size()) {
+                        rowAt[position] = result.size();
+                        result.push_back(std::move(transport));
+                    } else if (transport.result != LoweringCoverage::Blocked) {
+                        result[rowAt[position]] = std::move(transport);
+                    }
+                    sourcePhase.progress();
+                }
+            }
+            // Every route index belongs to this frontier. None is live now.
+            // Preserve the old raw attempt and duplicate diagnostics. Refusals
+            // removed in favor of an arrival were not counted as duplicates.
+            rowsBeforeDedup += attempts - (result.size() - first);
+            for (std::size_t i = 0; i < rowAt.size(); ++i)
+                if (refused[i] > 1 &&
+                    result[rowAt[i]].result == LoweringCoverage::Blocked)
+                    collapsed += refused[i] - 1;
+            deduplicate(first);
+        }
+
+        sources[source] = {std::move(result), rowsBeforeDedup, collapsed, disagreed,
+                           dedupElapsed, std::move(disagreements)};
+    };
+    util::parallelFor(set.monitors.size(), threads, lowerOne);
+    profile::merge(workerMetrics);
+
+    std::vector<PropertyLanding> result;
+    std::size_t count = 0, rowsBeforeDedup = 0, collapsed = 0, disagreed = 0;
+    profile::Clock::duration dedupElapsed{};
+    for (const auto& source : sources) count += source.rows.size();
+    result.reserve(count);
+    for (auto& source : sources) {
+        rowsBeforeDedup += source.before;
+        collapsed += source.collapsed;
+        disagreed += source.disagreed;
+        dedupElapsed += source.dedupElapsed;
+        for (const auto& [key, messages] : source.disagreements)
+            for (const auto& message : messages) std::cerr << message;
+        std::move(source.rows.begin(), source.rows.end(), std::back_inserter(result));
+        std::vector<PropertyLanding>().swap(source.rows);
+    }
     if (profile::enabled()) {
         try { callPhase.measured["transport.dedup"] += profile::seconds(dedupElapsed); }
         catch (...) { callPhase.sink->fail("diagnostic measurement allocation failed"); }
     }
     profile::count("transport.rows-before-dedup", rowsBeforeDedup);
-    for (const auto& [key, messages] : disagreements)
-        for (const auto& message : messages) std::cerr << message;
     if (collapsed)
         std::cerr << collapsed << " duplicate (property, instance) row(s) "
-                  << "collapsed, " << disagreed << " with disagreeing verdicts"
-                  << "\n";
+                  << "collapsed, " << disagreed << " with disagreeing verdicts\n";
 
     stableSortTransports(result, 0,
                      [](const PropertyLanding& a, const PropertyLanding& b) {
@@ -2798,6 +2499,7 @@ std::vector<PropertyLanding> lowerProperties(
 
 void writeText(const std::vector<PropertyLanding>& transports, std::ostream& out) {
     std::size_t full = 0, partial = 0, blocked = 0, abortDropped = 0;
+    std::size_t roundTripped = 0, constraints = 0, resetContracts = 0;
 
     for (const auto& transport : transports) {
         out << transport.property << "  ->  " << transport.instance << " : "
@@ -2818,14 +2520,10 @@ void writeText(const std::vector<PropertyLanding>& transports, std::ostream& out
                 out << "  ->  " << fate.childPort;
             else
                 out << "  --  ";
-                // The primary code leads, so a human scanning the log sees
-                // the same label the manifest will carry; the prose and the
-                // witness follow it.
-                if (!codes.empty())
-                    out << "[" << toString(primaryReason(codes))
-                        << "] ";
-                out << fate.blockedBy;
-                if (!fate.witness.empty()) out << " -- " << fate.witness;
+            if (!codes.empty())
+                out << "[" << toString(primaryReason(codes)) << "] ";
+            out << fate.blockedBy;
+            if (!fate.witness.empty()) out << " -- " << fate.witness;
             out << '\n';
         }
 
@@ -2833,12 +2531,11 @@ void writeText(const std::vector<PropertyLanding>& transports, std::ostream& out
             out << "    ROUND TRIP FAILED -- substituting sigma back does not "
                    "recover the property\n";
 
-        if (transport.result != LoweringCoverage::Blocked)
-            out << "    error  " << [&] {
-                std::ostringstream s;
-                s << format(transport.monitor.errorSignal);
-                return frontend::displayName(s.str());
-            }() << '\n';
+        if (transport.result != LoweringCoverage::Blocked) {
+            std::ostringstream signal;
+            signal << format(transport.monitor.errorSignal);
+            out << "    error  " << frontend::displayName(signal.str()) << '\n';
+        }
 
         out << '\n';
 
@@ -2853,16 +2550,13 @@ void writeText(const std::vector<PropertyLanding>& transports, std::ostream& out
                 blocked++;
                 break;
         }
-    }
-
-    std::size_t roundTripped = 0;
-    for (const auto& transport : transports)
         if (transport.result != LoweringCoverage::Blocked && transport.roundTrips)
-            roundTripped++;
-
-    std::size_t constraints = 0;
-    for (const auto& transport : transports)
-        if (transport.isAssumptionHere) constraints++;
+            ++roundTripped;
+        if (transport.isAssumptionHere) {
+            ++constraints;
+            if (transport.isResetContract) ++resetContracts;
+        }
+    }
 
     out << full << " full, " << partial << " partial, " << blocked
         << " blocked; " << roundTripped << " of " << (full + partial)
@@ -2870,17 +2564,6 @@ void writeText(const std::vector<PropertyLanding>& transports, std::ostream& out
     if (abortDropped)
         out << abortDropped << " abort-dropped assertion landing(s): stronger body; "
                "target implies source; counterexamples require replay\n";
-    // How many of those assumption landings are RESET CONTRACTS -- said only
-    // when there are any, so a corpus without one prints the line it always
-    // printed. The mechanical tally above counts every landing that arrives
-    // through inputs, and a reset contract does; but a reader adding this
-    // line up against a chip table would be adding an environment fact to a
-    // count of intent, so the line says how many to take out.
-    std::size_t resetContracts = 0;
-    for (const auto& transport : transports)
-        if (transport.isResetContract && transport.isAssumptionHere)
-            resetContracts++;
-
     out << (full + partial - constraints) << " assertion(s) and "
         << constraints << " assumption(s)";
     if (resetContracts != 0)
@@ -2950,11 +2633,7 @@ void writeJson(const std::vector<PropertyLanding>& transports, std::ostream& out
         if (!transport.placed)
             out << ", \"placed\": false, \"stopped_at\": \"" << escape(transport.stoppedAt)
                 << "\", \"stop_reason\": \"" << escape(transport.stopReason) << "\"";
-        // D6's two lists. Written on every record, including `full' (empty
-        // `dropped') and `blocked' (empty `arrived'), so that a reader can
-        // check `result' against them rather than take it, and so that a
-        // consumer never has to ask whether an absent key means empty or
-        // means an older run.
+        // Always emit both observation lists, including empty ones.
         const auto arrived = transport.arrived();
         out << ", \"arrived\": [";
         for (std::size_t a = 0; a < arrived.size(); a++)
@@ -2979,6 +2658,16 @@ void writeJson(const std::vector<PropertyLanding>& transports, std::ostream& out
         if (transport.isAssumption)
             out << ", \"assume_grade\": \""
                 << toString(assumeGrade(transport)) << "\"";
+        const auto copies = copyPortAssumptions(transport);
+        if (!copies.empty()) {
+            out << ", \"assumption_copies\": [";
+            for (std::size_t c = 0; c < copies.size(); ++c)
+                out << (c ? ", " : "") << "{\"from\": \""
+                    << escape(display(copies[c].from.get_identifier()))
+                    << "\", \"to\": \"" << escape(display(copies[c].to.get_identifier()))
+                    << "\", \"round_trip\": true}";
+            out << "]";
+        }
         out << ", \"signals\": [";
         for (std::size_t f = 0; f < transport.fates.size(); f++) {
             const auto& fate = transport.fates[f];

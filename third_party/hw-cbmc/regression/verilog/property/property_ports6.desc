@@ -1,8 +1,0 @@
-CORE
-property_ports6.sv
-
-^\[main\.assert\.1\] always main\.x_is\(main\.values_to_try\): REFUTED
-^EXIT=10$
-^SIGNAL=0$
---
-^warning: ignoring

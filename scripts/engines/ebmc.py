@@ -1,10 +1,7 @@
 """The ebmc backend: a Job, handed to the ebmc binary -- S7, option (b).
 
-INDEPENDENT BINARY, NOT A WRAPPER AROUND veval.  `third_party/hw-cbmc/src/
-ebmc/ebmc' is in the tree and built; the adapter runs it as a subprocess the
-way it runs sby.  Wrapping `veval transport --prove' would have made the
-second backend a second view of the first, and "the tool does not carry an
-engine" would not be true of it (plan S7, Astra R3).
+Independent external binary, selected with EBMC_BINARY or PATH.
+It is not built or distributed as part of veval.
 
 WHAT ebmc GIVES THAT THE VCD ROUTE DOES NOT.  `--json-result' returns one
 record per property with a status, the method that proved it (`proof_via'),
@@ -41,13 +38,8 @@ from . import config
 from .attempt import cleanup_confirmed
 from .raw import RawOutcome, best_peak, limits_record, peak_from_time_file
 
-# The vendored binary. `EBMC_BINARY' overrides it so that a check can point
-# at a labelled protocol shim -- one that writes broken JSON, or none -- and
-# exercise this backend's handling of a misbehaving engine without waiting
-# for the real one to misbehave.
-BINARY = os.environ.get("EBMC_BINARY") or os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "third_party", "hw-cbmc", "src", "ebmc", "ebmc")
+# Optional external engine; SBY does not require it.
+BINARY = os.environ.get("EBMC_BINARY") or "ebmc"
 
 # Verified against this binary's own `--help' and by running each one on a
 # real property (report §1.9). `mathsat' and `cvc4' are in the help text;

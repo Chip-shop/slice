@@ -42,20 +42,10 @@ ifneq ($(BREW_PREFIX),)
 export PATH := $(BREW_PREFIX)/opt/bison/bin:$(BREW_PREFIX)/opt/flex/bin:$(PATH)
 endif
 endif
-HW_CBMC_DIR := third_party/hw-cbmc
-
-# One command builds everything: the bundled hw-cbmc (EBMC/CBMC with our patches, and MiniSat), then veval.
-# Everything is in the repository; nothing is downloaded.
-# The bundled copy is part of this tool; another hw-cbmc installation cannot replace it.
-build: hw-cbmc
+# The imported frontend is built by CMake together with Veval.
+build:
 	cmake -S . -B $(BUILD_DIR) -DCMAKE_BUILD_TYPE=Release
 	cmake --build $(BUILD_DIR) -j$(BUILD_JOBS)
-
-.PHONY: hw-cbmc
-hw-cbmc:
-	$(MAKE) -C $(HW_CBMC_DIR)/src -j$(BUILD_JOBS)
-	@test -f $(HW_CBMC_DIR)/src/verilog/verilog.a && test -x $(HW_CBMC_DIR)/src/ebmc/ebmc || \
-	  { echo "The bundled hw-cbmc did not build completely. Look for the first error above." >&2; exit 1; }
 
 ifneq ($(BENCH),)
 include benchmark/$(BENCH)/config.mk

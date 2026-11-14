@@ -31,7 +31,10 @@ static int run(int argc, char **argv) {
                      "  --placement single-path|split  module landing policy (default: single-path)\n"
                      "  Strategy and placement can also be set in [options] as\n"
                      "  veval_strategy and veval_placement; a command-line value wins.\n"
-                     "  auto selects the deepest available landing, including Top-only cases.\n"
+                     "  auto/deepest check the deepest landing on every generated branch.\n"
+                     "  auto also includes Top-only cases; deepest excludes Top.\n"
+                     "  After a counterexample, auto rechecks ancestors below Top, stopping\n"
+                     "  at a proof or an inconclusive check. Use top for the starting DUT.\n"
                      "  Results describe the checked module; no source-level lifting is performed.\n"
                      "  --property LABEL     check only these source assertions (repeatable); every\n"
                      "                       source assumption and the reset contract are kept\n";

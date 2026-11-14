@@ -1,4 +1,0 @@
-MODULE main
-
--- no latches in this design
-SPEC AG 1

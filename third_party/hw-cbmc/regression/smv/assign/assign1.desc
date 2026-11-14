@@ -1,8 +1,0 @@
-CORE
-assign1.smv
-
-^file .* line 8: variable `x' is already assigned$
-^EXIT=2$
-^SIGNAL=0$
---
---

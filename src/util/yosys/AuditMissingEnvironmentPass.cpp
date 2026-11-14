@@ -21,27 +21,44 @@ struct EnvAudit {
     struct Driver {Wire *port=nullptr;Cell *cell=nullptr;IdString pin;int index=0;};
     struct Context {
         Module *module;Context *parent;Cell *instance;std::string path;
-        SigMap aliases;std::map<SigBit,Driver> drivers;std::map<Cell*,Context*> children;
-        Context(Module *m,Context *p,Cell *i,std::string path):module(m),parent(p),instance(i),path(path),aliases(m){}
+        std::map<Cell*,Context*> children;
+        Context(Module *m,Context *p,Cell *i,std::string path):module(m),parent(p),instance(i),path(path){}
+    };
+    struct ModuleData {
+        SigMap aliases;std::map<SigBit,Driver> drivers;
+        ModuleData(Module *m,CellTypes &types):aliases(m){
+            if(!m->processes.empty())throw std::runtime_error("environment audit needs process lowering for "+name(m->name));
+            for(auto wire:m->wires())if(wire->port_input)for(int i=0;i<wire->width;++i)
+                drivers[aliases(SigBit(wire,i))]={wire,nullptr,{},i};
+            std::map<std::string,Cell*> ordered;for(auto cell:m->cells())ordered[name(cell->name)]=cell;
+            for(auto item:ordered){auto cell=item.second;
+                for(const auto &pin:cell->connections())if(types.cell_output(cell->type,pin.first)){
+                    auto sig=aliases(pin.second);for(int i=0;i<GetSize(sig);++i)if(sig[i].wire)drivers[sig[i]]={nullptr,cell,pin.first,i};
+                }
+            }
+        }
     };
     using Found=std::map<std::string,std::map<int,bool>>; // bit -> some combinational path
     using Location=std::pair<Context*,SigBit>;
     Design *design;CellTypes types;std::vector<std::unique_ptr<Context>> contexts;
+    std::map<Module*,std::unique_ptr<ModuleData>> modules;
     std::map<std::string,Context*> paths;std::map<std::string,Found> cones;
     std::set<std::string> unknown;
     std::map<Context*,std::map<SigBit,std::string>> bitNames;
     std::map<std::tuple<Context*,Cell*,std::string>,Bits> portCache;
     EnvAudit(Design *d):design(d){types.setup(d);add(d->top_module(),nullptr,nullptr,"");}
+    ModuleData &data(Context *c){
+        auto &entry=modules[c->module];
+        if(!entry)entry=std::make_unique<ModuleData>(c->module,types);
+        return *entry;
+    }
+    SigMap &aliases(Context *c){return data(c).aliases;}
     Context *add(Module *m,Context *parent,Cell *inst,const std::string &path){
         if(!m)throw std::runtime_error("environment audit needs a top module");
         for(auto p=parent;p;p=p->parent)if(p->module==m)throw std::runtime_error("recursive module hierarchy");
         auto own=std::make_unique<Context>(m,parent,inst,path);auto c=own.get();contexts.push_back(std::move(own));paths[path]=c;
-        for(auto wire:m->wires())if(wire->port_input)for(int i=0;i<wire->width;++i)c->drivers[c->aliases(SigBit(wire,i))]={wire,nullptr,{},i};
         std::map<std::string,Cell*> ordered;for(auto cell:m->cells())ordered[name(cell->name)]=cell;
         for(auto item:ordered){auto cell=item.second;
-            for(const auto &pin:cell->connections())if(types.cell_output(cell->type,pin.first)){
-                auto sig=c->aliases(pin.second);for(int i=0;i<GetSize(sig);++i)if(sig[i].wire)c->drivers[sig[i]]={nullptr,cell,pin.first,i};
-            }
             if(auto child=design->module(cell->type))c->children[cell]=add(child,c,cell,path.empty()?item.first:path+"."+item.first);
         }
         return c;
@@ -50,7 +67,7 @@ struct EnvAudit {
         auto key=std::make_tuple(c,cell,std::string(p));auto found=portCache.find(key);
         if(found!=portCache.end())return found->second;
         auto id=veval_yosys::identifier(p);Bits bits;
-        if(cell->hasPort(id)){auto s=c->aliases(cell->getPort(id));bits.assign(s.begin(),s.end());}
+        if(cell->hasPort(id)){auto s=aliases(c)(cell->getPort(id));bits.assign(s.begin(),s.end());}
         return portCache.emplace(std::move(key),std::move(bits)).first->second;
     }
     bool parameter(Cell *c,const char *p){auto it=c->parameters.find(veval_yosys::identifier(p));return it!=c->parameters.end()&&it->second.as_bool();}
@@ -104,17 +121,18 @@ struct EnvAudit {
         std::string key=landing->path+"/"+name(wire->name);for(auto i:indices)key+=","+std::to_string(i);
         auto saved=cones.find(key);if(saved!=cones.end())return saved->second;
         Found found;std::map<Location,bool> seen;std::vector<std::tuple<Context*,SigBit,bool>> stack;
-        for(auto i:indices)stack.emplace_back(landing,landing->aliases(SigBit(wire,i)),true);
+        for(auto i:indices)stack.emplace_back(landing,aliases(landing)(SigBit(wire,i)),true);
         while(!stack.empty()){
             auto [c,bit,comb]=stack.back();stack.pop_back();if(!bit.wire)continue;
             auto old=seen.find({c,bit});if(old!=seen.end()&&(old->second||!comb))continue;seen[{c,bit}]=comb;
-            auto di=c->drivers.find(bit);if(di==c->drivers.end())continue;auto d=di->second;
+            const auto &drivers=data(c).drivers;
+            auto di=drivers.find(bit);if(di==drivers.end())continue;auto d=di->second;
             if(d.port){
                 if(c==landing)found[name(d.port->name)][d.index]|=comb;
                 else {const auto &sig=port(c->parent,c->instance,name(d.port->name).c_str());if(d.index<int(sig.size()))stack.emplace_back(c->parent,sig[d.index],comb);}
             }else if(c->children.count(d.cell)){
                 auto child=c->children.at(d.cell);auto w=child->module->wire(d.pin);
-                if(w&&d.index<w->width)stack.emplace_back(child,child->aliases(SigBit(w,d.index)),comb);
+                if(w&&d.index<w->width)stack.emplace_back(child,aliases(child)(SigBit(w,d.index)),comb);
             }else for(auto dep:dependencies(c,d.cell,d.index))stack.emplace_back(c,dep.first,comb&&dep.second);
         }return cones.emplace(key,std::move(found)).first->second;
     }
@@ -123,7 +141,7 @@ struct EnvAudit {
         if(cached==bitNames.end()){
             std::map<SigBit,std::string> names;
             std::map<std::string,Wire*> wires;for(auto w:c->module->wires())wires[name(w->name)]=w;
-            for(auto it:wires)for(auto b:c->aliases(it.second))if(b.wire){
+            for(auto it:wires)for(auto b:aliases(c)(it.second))if(b.wire){
                 auto old=names.find(b);const bool visible=!it.first.empty()&&it.first[0]!='$';
                 if(old==names.end()||(!old->second.empty()&&old->second[0]=='$'&&visible))names[b]=it.first;
             }
@@ -139,7 +157,8 @@ struct EnvAudit {
         for(auto b:bits)if(b.first<int(sig.size()))stack.emplace_back(landing->parent,sig[b.first]);
         while(!stack.empty()){
             auto [c,bit]=stack.back();stack.pop_back();if(!bit.wire||!seen.insert({c,bit}).second)continue;
-            auto it=c->drivers.find(bit);if(it==c->drivers.end())continue;auto d=it->second;
+            const auto &drivers=data(c).drivers;
+            auto it=drivers.find(bit);if(it==drivers.end())continue;auto d=it->second;
             if(d.port){if(c!=dut&&c->parent){const auto &s=port(c->parent,c->instance,name(d.port->name).c_str());if(d.index<int(s.size()))stack.emplace_back(c->parent,s[d.index]);}continue;}
             auto relative=c->path.substr(dut->path.size());if(!relative.empty()&&relative[0]=='.')relative.erase(0,1);if(!relative.empty())relative+='.';
             if(c->children.count(d.cell)){if(self[c]!=d.cell)found["siblings"].insert(relative+name(d.cell->name)+"."+name(d.pin));continue;}
@@ -149,8 +168,8 @@ struct EnvAudit {
             }
         }return found;
     }
-    Json query(const Json &q){
-        Context *landing=nullptr,*dut=contexts.front().get();
+    Context *locate(const Json &q,Context *&dut){
+        Context *landing=nullptr;dut=contexts.front().get();
         if(q["path"].is_string()){
             auto f=paths.find(q["path"].string_value());if(f!=paths.end())landing=f->second;
         }else { // Standalone audit of frozen Jobs against a complete chip netlist.
@@ -161,6 +180,28 @@ struct EnvAudit {
             }
         }
         if(!landing||name(landing->module->name)!=q["module"].string_value())throw std::runtime_error("landing module/path absent: "+q["instance"].string_value());
+        return landing;
+    }
+    pool<Module*> requiredModules(const Json::array &queries){
+        pool<Module*> needed,expanded;
+        for(const auto &q:queries){
+            Context *dut;auto landing=locate(q,dut);
+            if(!landing->parent)continue;
+            for(auto p=landing->parent;p;p=p->parent)needed.insert(p->module);
+            std::vector<Context*> stack{landing};
+            while(!stack.empty()){
+                auto c=stack.back();stack.pop_back();
+                needed.insert(c->module);
+                if(!expanded.insert(c->module).second)continue;
+                for(auto child:c->children)stack.push_back(child.second);
+            }
+        }
+        return needed;
+    }
+    Json query(const Json &q){
+        Context *dut;auto landing=locate(q,dut);
+        if(!landing->parent)return Json::object{{"property",q["property"]},{"instance",q["instance"]},{"environment_missing",false},
+            {"environment_status","checked"},{"environment_path_kind",""},{"environment_ports",Json::array{}}};
         auto used=reads(landing,q["sentence"].string_value());Found reached;
         for(const auto &r:used){auto w=landing->module->wire(veval_yosys::identifier(r.first));for(const auto &p:cone(landing,w,r.second))for(auto b:p.second)reached[p.first][b.first]|=b.second;}
         Json::array ports;bool comb=false;
@@ -174,15 +215,36 @@ struct EnvAudit {
             {"environment_status","checked"},{"environment_path_kind",ports.empty()?"":comb?"comb":"reg"},{"environment_ports",ports}};
     }
 };
+Json readQueries(std::string path){
+    rewrite_filename(path);
+    std::ifstream in(path);if(!in)throw std::runtime_error("cannot open environment queries");
+    std::string text((std::istreambuf_iterator<char>(in)),{}),error;
+    auto request=Json::parse(text,error);if(!error.empty())throw std::runtime_error(error);
+    return request;
+}
+struct PrepareEnvironment : Pass {
+    PrepareEnvironment():Pass("consflow_environment_prepare","lower processes only in the queried environment hierarchy"){}
+    void execute(std::vector<std::string> args,Design *design)override{
+        veval_yosys::Scope scope(design);
+        if(args.size()!=2)log_cmd_error("usage: consflow_environment_prepare queries.json\n");
+        try{
+            const auto request=readQueries(args[1]);
+            EnvAudit audit(design);
+            const auto needed=audit.requiredModules(request["queries"].array_items());
+            RTLIL::Selection selection(false);
+            for(auto module:needed)selection.select(module);
+            log("ConsFlow environment: process lowering for %zu of %zu modules.\n",needed.size(),design->modules().size());
+            if(!needed.empty())Pass::call_on_selection(design,selection,"consflow_proc");
+        }catch(const std::exception &e){log_cmd_error("%s\n",e.what());}
+    }
+} prepareEnvironment;
 struct Environment : Pass {
     Environment():Pass("consflow_environment","report unread interface dependencies without changing the netlist"){}
     void execute(std::vector<std::string> args,Design *design)override{
         veval_yosys::Scope scope(design);
         if(args.size()!=3)log_cmd_error("usage: consflow_environment queries.json report.json\n");
         try{
-            rewrite_filename(args[1]);rewrite_filename(args[2]);
-            std::ifstream in(args[1]);if(!in)throw std::runtime_error("cannot open environment queries");std::string text((std::istreambuf_iterator<char>(in)),{}),error;
-            auto request=Json::parse(text,error);if(!error.empty())throw std::runtime_error(error);
+            const auto request=readQueries(args[1]);rewrite_filename(args[2]);
             EnvAudit audit(design);Json::array rows;
             for(const auto &q:request["queries"].array_items())rows.push_back(audit.query(q));
             Json::array unknown;for(auto &t:audit.unknown)unknown.push_back(t);

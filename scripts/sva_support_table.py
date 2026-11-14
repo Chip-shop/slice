@@ -41,7 +41,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 VEVAL = os.path.join(ROOT, "build", "veval")
-EBMC = os.path.join(ROOT, "third_party", "hw-cbmc", "src", "ebmc", "ebmc")
+EBMC = (os.environ.get("EBMC_BINARY") or shutil.which("ebmc") or "ebmc")
 FAMILIES = os.path.join(ROOT, "test", "tools", "sva")
 XFER = os.path.join(FAMILIES, "xfer")
 CROSSCHECK = os.path.join(ROOT, "test", "tools", "sva_crosscheck")

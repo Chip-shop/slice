@@ -37,7 +37,10 @@ for name in veval consflow_jobs consflow_engine consflow_sby consflow_constants 
   consflow_sva_monitor \
   consflow_yosys_identifier consflow_array_observation consflow_live_trace consflow_experiment_store \
   consflow_observation.so consflow_relations.so consflow_live2safety.so; do copy_file "$build/$name"; done
-copy_file "$root/third_party/hw-cbmc/src/ebmc/ebmc"
+# EBMC is an optional external engine; SBY-only images do not need it.
+ebmc=${EBMC_BINARY:-$(command -v ebmc || true)}
+if [[ -n $ebmc ]]; then copy_file "$ebmc" /usr/local/bin/ebmc; fi
+for p in LICENSE src/frontend/hw_cbmc/LICENSE src/util/cbmc/LICENSE; do copy_file "$root/$p"; done
 for name in bash env dirname realpath readlink date mkdir cat cp mv rm head tail sha256sum sleep chmod touch \
   true false getconf which find sort sed grep awk ls id git time ldd jq flock tee od tr; do copy_file "$(type -P "$name")" "/usr/bin/$name"; done
 ln -s bash "$fs/usr/bin/sh"
@@ -81,7 +84,7 @@ FROM scratch
 COPY --chown=$uid:$gid rootfs/ /
 ENV HOME="$HOME" USER="runtime" LC_ALL="C" LANG="C" TMPDIR="/tmp"
 ENV PATH="$oss:/usr/local/bin:/usr/bin:/bin" OSS_CAD_BIN="$oss" CONSFLOW_BUILD_DIR="$build"
-ENV EBMC_BINARY="$root/third_party/hw-cbmc/src/ebmc/ebmc" PYTHONDONTWRITEBYTECODE="1"
+ENV PYTHONDONTWRITEBYTECODE="1"
 LABEL io.consflow.root="$root" io.consflow.build="$build" io.consflow.runtime="native-1"
 WORKDIR $root
 USER $uid:$gid

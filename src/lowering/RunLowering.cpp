@@ -103,7 +103,9 @@ int runLowering(const CommandLineOptions& invocation) {
         throw std::runtime_error("--result-layout needs --out Result/<bench>");
 
     auto design = generation::timed("frontend.elaborate", [&] {
-        return veval::frontend::ElaboratedDesign::elaborate(invocation.options);
+        auto options = invocation.options;
+        options.threads = invocation.generationThreads.value_or(1);
+        return veval::frontend::ElaboratedDesign::elaborate(options);
     });
     auto set = generation::timed("frontend.monitors", [&] {
         return veval::sva::selectAssertions(veval::sva::filter(
@@ -111,8 +113,7 @@ int runLowering(const CommandLineOptions& invocation) {
             invocation.propertyFilters), invocation.assertionLabels);
     });
     reportRefusals(set);
-    // Ruling 8: before a single edge is walked, so a mislabelled entry costs
-    // one elaboration and never reaches a product, a log or an engine.
+    // Reject reserved labels before lowering or writing products.
     if (reportReservedLabels(set) != 0) return 2;
     auto edges = generation::timed("design.connection-map", [&] {
         return veval::lowering::connectionMap(design.transitionSystem());
@@ -120,37 +121,28 @@ int runLowering(const CommandLineOptions& invocation) {
     auto aliases = generation::timed("design.aliases", [&] {
         return veval::lowering::signalAliases(design.transitionSystem());
     });
-    // Attribution only: see DelayedDrives. `--blind' withholds it, which is
-    // how the CI check that transport cannot see it is written -- the two
-    // runs must produce identical landings.
+    auto definitions = generation::timed("design.combinational-definitions", [&] {
+        return veval::lowering::symbolic::CombinationalDefinitions(design.transitionSystem(), aliases);
+    });
+    // Attribution explains failures but must not change the lowering result.
     auto attribution = generation::timed("design.attribution", [&] {
         return invocation.blind ? veval::lowering::Attribution{}
             : veval::lowering::attributionInputs(design.transitionSystem(), edges, aliases,
                                                   invocation.generationThreads.value_or(1));
     });
-    // Which instances have no body, computed once. Read from the symbol
-    // table, not from trans(), so it is a sigma-side fact and `--blind' does
-    // not withhold it.
+    // Blackbox detection is independent of the optional attribution pass.
     auto blackboxes = generation::timed("design.blackboxes", [&] {
         return veval::lowering::blackboxInstances(design.transitionSystem(), edges);
     });
     std::vector<veval::lowering::StoppedAbove> stoppedAbove;
     auto transports = generation::timed("transport.initial", [&] {
         return veval::lowering::lowerProperties(set, edges, aliases, attribution, blackboxes,
-                                              &stoppedAbove);
+                                              &stoppedAbove, invocation.generationThreads.value_or(1), &definitions);
     });
     generation::Phase preparation("products.prepare");
-    // THE GUARD, at transport time and before anything is written: an
-    // authored `assume' over a net the design itself drives. It changes
-    // nothing -- the landing stays an assumption everywhere -- and it is said
-    // out loud here, and recorded in the manifest below, because an
-    // assumption nobody can be asked to discharge is exactly what a reader of
-    // a proof table cannot see.
+    // Disclose authored assumptions over driven nets without changing them.
     auto authoredOverDriven =
         veval::lowering::authoredAssumesOverDriven(transports);
-    // Whether this run writes a manifest at all: without one there is no file
-    // for the block to point at, and a pointer to a file nobody wrote is
-    // worse than no pointer.
     const bool manifestWritten = !invocation.logDir.empty() ||
                                  invocation.json ||
                                  !invocation.jsonOut.empty();
@@ -163,15 +155,11 @@ int runLowering(const CommandLineOptions& invocation) {
     else
         veval::lowering::writeText(transports, std::cout);
 
-    // THE ENVIRONMENT, computed ONCE for the run and read by three places:
-    // the prover (what an attempt may stand on), the verdict record (what it
-    // stood on, so a change retires the answer) and the product (what a
-    // reader is told it stood on). One computation, so the three can never
-    // describe different environments.
-    namespacet environmentNs(design.transitionSystem().symbol_table);
+    // Share the same environment between products and saved-result matching.
+    namespacet ns(design.transitionSystem().symbol_table);
     auto environment = generation::timed("environment", [&] {
         return veval::environment::environment(
-            transports, edges, design.transitionSystem(), environmentNs);
+            transports, edges, design.transitionSystem(), ns);
     });
 
     std::map<std::string, std::string> environmentFingerprint;
@@ -193,22 +181,15 @@ int runLowering(const CommandLineOptions& invocation) {
         }
         environmentFingerprint[instance] = veval::lowering::fingerprintOf(digest);
         for (const auto& premise : own.premises)
-            // The tie-offs are already written out as statements of the
-            // module; listing them again as prose would be the same fact
-            // twice in one file.
+            // Tie-offs already appear as statements in the product.
             if (premise.source != veval::environment::Premise::Source::TieOff)
                 environmentShown[instance].push_back(premise.shown);
     }
 
-    // THE VERDICTS. Loaded before the product is written and merged into it,
-    // so that regenerating a product does not silently downgrade every
-    // `proof:' line back to unknown: the tool's product must stay rebuildable
-    // in one command, and a rebuild that loses what an engine established is
-    // not a rebuild.
+    // Preserve saved annotations only when the elaborated design still matches.
     veval::environment::VerdictMap verdicts;
-    std::string verdictsPath;
     if (!invocation.logDir.empty()) {
-        verdictsPath = (std::filesystem::path(invocation.logDir) / "verdicts.json").string();
+        const auto verdictsPath = (std::filesystem::path(invocation.logDir) / "verdicts.json").string();
         std::ifstream previous(verdictsPath);
         if (previous) {
             verdicts = veval::environment::readVerdicts(previous, verdictsPath);
@@ -221,22 +202,11 @@ int runLowering(const CommandLineOptions& invocation) {
     }
     auto productOptions = makeProductOptions(invocation, set,
         environmentFingerprint, environmentShown, profile);
-    productOptions.proofs = verdicts;
 
-    // THE DISCHARGE REPORT: which instance owes each assumption this run
-    // grants, and what became of it. Computed once, from the verdicts as they
-    // now stand -- this run's, or the ones a regeneration read back -- and
-    // read by three places, exactly as the environment above is: the
-    // product's `proof:' line on every assumed entry, the run's own summary,
-    // and log/<bench>/discharge.json. One computation, so the three can never
-    // pair the same property differently.
-    namespacet dischargeNs(design.transitionSystem().symbol_table);
+    // Products and reports share the same assumption classifications.
     auto discharge = veval::lowering::buildAssumptionDependencies(
-        transports, verdicts, environmentFingerprint, dischargeNs);
-    // WHAT EACH DECIDED VERDICT STOOD ON, written into the record beside it.
-    // Additive: only the landings this run has a tier for are touched, so an
-    // entry from an earlier run with a different property filter keeps the
-    // word that run wrote rather than being blanked by this one.
+        transports, verdicts, environmentFingerprint, ns);
+    // Leave annotations outside this run's property filter untouched.
     for (const auto& [key, tier] : discharge.premiseTier) {
         auto found = verdicts.find(key);
         if (found != verdicts.end()) found->second.premiseTier = tier;
@@ -246,22 +216,14 @@ int runLowering(const CommandLineOptions& invocation) {
                                 !invocation.logDir.empty());
 
     preparation.stop();
-    productOptions.proofs = verdicts;
+    productOptions.proofs = std::move(verdicts);
     productOptions.discharge = &discharge;
-    namespacet outputNs(design.transitionSystem().symbol_table);
     writeTransportProducts(
-        invocation, transports, aliases, outputNs, std::move(productOptions));
+        invocation, transports, aliases, ns, std::move(productOptions));
     writeTransportLogs(invocation,
         {transports, edges, set, authoredOverDriven, stoppedAbove, discharge});
 
-    // Both forms from one elaboration.
-    //
-    // The two are for different readers -- text for a person, JSON for the
-    // manifest -- and running the tool twice to get them would double the
-    // chip boundary's seven minutes and, worse, leave two runs that could in
-    // principle disagree. The manifest's whole claim is that every candidate
-    // pair is accounted for exactly once; it should not be reading a
-    // different execution from the one a human checked.
+    // Text and JSON use the same lowering records.
     if (!invocation.jsonOut.empty()) {
         veval::util::writeAtomic(invocation.jsonOut, [&](std::ostream& file) {
             veval::lowering::writeJson(transports, file, set.unsupported,

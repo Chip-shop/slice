@@ -1,6 +1,0 @@
-CORE
-past1.sv
---bdd
-^EXIT=0$
-^SIGNAL=0$
---

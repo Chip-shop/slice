@@ -91,7 +91,7 @@ Hazard（今天没出错，只是因为调用方碰巧满足某个没人检查�
 - packed 数组上 `always_comb` 与连续赋值混用（Transport 13）：改为 elaboration 报错，普通向量同样会错，一并拒绝；
 - `sby_check.py` 的 4 项失败：native adapter 补回了旧 adapter 写的证明方法、深度和 k，测试 162/162 通过。
 
-**修 vendored hw-cbmc 的部分**：记为本地 patch `0034`，见 `third_party/hw-cbmc/PROVENANCE.md`。
+**修 vendored hw-cbmc 的部分**：记为本地 patch `0034`，历史记录现位于 `src/frontend/hw_cbmc/PATCH-HISTORY.md`。
 
 **新增的 Coq 证明**：
 - `Transport/ReachFixed.v`：修复后的 Reach 一定会结束；报告的实例和 `from` 名单正好是能到达的集合，与顺序无关。

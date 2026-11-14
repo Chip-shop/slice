@@ -54,10 +54,7 @@ std::vector<DesignGraph::Hop> routeOf(const PropertyLanding& transport) {
     DesignGraph::Hop hop;
     hop.edge = transport.instance;
     hop.kind = "binding";
-    // How many levels of hierarchy this ONE hop crossed. PropertyLanding composes
-    // sigma down the whole path in a single step, so the depth of the
-    // instance is the span, and a span above one says the hop is a
-    // composition rather than a single port map.
+    // Bindings are composed from the boundary, so one hop can span many levels.
     hop.span = transport.depth;
     hop.composite = transport.depth > 1;
     hop.relation = relation;
@@ -83,17 +80,15 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
         wire.child = edge.instance;
 
         std::set<std::string> ports;
+        const auto prefix = edge.instance + ".";
         for (const auto& binding : edge.bindings) {
             const auto name = display(binding.port.get_identifier());
-            const auto prefix = edge.instance + ".";
             if (!binding.isOutput &&
                 name.compare(0, prefix.size(), prefix) == 0 &&
                 name.find('.', prefix.size()) == std::string::npos)
                 for (const auto& fact : constantBindingParts(binding))
                     node.fixedBindings.push_back(fact.relation());
-            // A port bound in both directions -- an inout, or the same net
-            // read back -- is ONE port. Counting the bindings instead would
-            // make a design's port count depend on how its nets are read.
+            // A bidirectional binding still counts as one port.
             if (!ports.insert(name).second) continue;
             wire.portsBound++;
             wire.bitsBound += widthOf(binding.port.type());
@@ -106,43 +101,20 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
         graph.edges.push_back(std::move(wire));
     }
 
-    // The assumes that landed at each instance, for the premise lists. An
-    // assume the tool would not grant is not a premise of anything, so the
-    // gate here is the same one usableAsAssumption applies -- a list that
-    // named refused landings would say a proof stood on something it did
-    // not.
     std::map<std::string, std::vector<DesignGraph::Premise>> premises;
     for (const auto& transport : transports) {
-        if (!usableAsAssumption(transport)) continue;
-        premises[transport.instance].push_back(
-            {transport.property, toString(transport.result),
-             transport.isAssumption ? toString(assumeGrade(transport))
-                                    : std::string()});
-    }
-    for (auto& [instance, list] : premises) {
-        std::sort(list.begin(), list.end(),
-                  [](const DesignGraph::Premise& a,
-                     const DesignGraph::Premise& b) {
-                      return a.assume < b.assume;
-                  });
-        list.erase(std::unique(list.begin(), list.end(),
-                               [](const DesignGraph::Premise& a,
-                                  const DesignGraph::Premise& b) {
-                                   return a.assume == b.assume;
-                               }),
-                   list.end());
-    }
+        if (usableAsAssumption(transport))
+            premises[transport.instance].push_back(
+                {transport.property, toString(transport.result),
+                 transport.isAssumption ? toString(assumeGrade(transport))
+                                        : std::string()});
 
-    for (const auto& transport : transports) {
-        // UNTOUCHED RECORDS ARE NOT IN THE GRAPH, and their count is, so
-        // nothing is dropped silently. A record where sigma has no entry for
-        // any signal the entry names has no route, no stop worth a code and
-        // no premises: it is the entry having nothing to say at that
-        // instance, which `reach.json' counts. On coral that is 279,803 of
-        // 426,735 records, all of them identical.
-        bool anyCoded = false;
-        for (const auto& fate : transport.fates)
-            if (fate.reached || !fate.reasons().empty()) anyCoded = true;
+        // Count untouched records without emitting empty routes.
+        const bool anyCoded = std::any_of(
+            transport.fates.begin(), transport.fates.end(),
+            [](const SignalFate& fate) {
+                return fate.reached || !fate.reasons().empty();
+            });
         if (!anyCoded) {
             graph.untouchedRecords++;
             continue;
@@ -156,23 +128,23 @@ DesignGraph designGraph(const std::vector<InstanceEdge>& edges,
         record.result = toString(transport.result);
         record.stopReason = stopReason(transport);
 
-        // THE ROUTE, as the tool actually recorded it rather than as a
-        // hierarchy walk would reconstruct it.
-        //
-        // A checked symbolic-evaluation hop is a recorded fact with an id in
-        // `symeval.json'; a binding hop is not recorded per hierarchy level,
-        // because transport carries a monitor across a COMPOSED edge in one
-        // step -- which is why a record at depth 5 can have route_depth 0.
-        // So the route is: the symeval hops in order, then the binding hop
-        // that landed it, and the hierarchy path is read from `nodes[]'.
-        // Inventing intermediate hops here would put edges in the file that
-        // nothing measured.
+        // Use the recorded route, not an inferred path through hierarchy nodes.
         record.route = routeOf(transport);
-
-        // A landing that did not arrive stands on nothing, so it gets no
-        // premise list. The assumes are still at that instance and every
-        // landing that DID arrive there names them.
         graph.records.push_back(std::move(record));
+    }
+
+    for (auto& [instance, list] : premises) {
+        std::sort(list.begin(), list.end(),
+                  [](const DesignGraph::Premise& a,
+                     const DesignGraph::Premise& b) {
+                      return a.assume < b.assume;
+                  });
+        list.erase(std::unique(list.begin(), list.end(),
+                               [](const DesignGraph::Premise& a,
+                                  const DesignGraph::Premise& b) {
+                                   return a.assume == b.assume;
+                               }),
+                   list.end());
     }
 
     for (auto& node : graph.nodes) {

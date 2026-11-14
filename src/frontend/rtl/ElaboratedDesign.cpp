@@ -5,11 +5,11 @@
 #include <util/message.h>
 #include <util/ui_message.h>
 
-#include <ebmc/build_transition_system.h>
 #include <ebmc/ebmc_error.h>
 #include <ebmc/transition_system.h>
 #include <langapi/mode.h>
 #include <verilog/verilog_language.h>
+#include <verilog/verilog_ebmc_language.h>
 #include <verilog/verilog_preprocessor.h>
 
 #include <sstream>
@@ -118,7 +118,7 @@ ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
 
     const char* spec =
         "(top):(module):I:D:(systemverilog)(reset):(ignore-initial)"
-        "(initial-zero)(veval-release-source-trees)";
+        "(initial-zero)(veval-release-source-trees)(veval-generation-threads):";
     if (impl->cmdline.parse(static_cast<int>(impl->argv.size()),
                             impl->argv.data(), spec))
         throw std::runtime_error("elaborate: could not set up the frontend");
@@ -126,6 +126,7 @@ ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
     // forest. Release that forest after typechecking, before synthesis adds
     // the transition relation. The ordinary EBMC diagnostic path retains it.
     impl->cmdline.set("veval-release-source-trees");
+    impl->cmdline.set("veval-generation-threads", std::to_string(options.threads));
 
     impl->messageHandler =
         std::make_unique<ui_message_handlert>(impl->cmdline, "veval");
@@ -138,7 +139,7 @@ ElaboratedDesign ElaboratedDesign::elaborate(const ElaborateOptions& options) {
     // catch(std::exception) does not see it and the process terminates.
     // Translate them all so callers see one exception type.
     try {
-        ebmc_languagest languages(impl->cmdline, *impl->messageHandler);
+        verilog_ebmc_languaget languages(impl->cmdline, *impl->messageHandler);
         impl->transitionSystem = languages.transition_system();
     } catch (const ebmc_errort& error) {
         std::ostringstream what;

@@ -1,8 +1,0 @@
-CORE
-define6.smv
-
-^file .* line 6: variable `x' already defined.*$
-^EXIT=2$
-^SIGNAL=0$
---
---

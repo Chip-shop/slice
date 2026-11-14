@@ -1,6 +1,0 @@
-MODULE main
-
-VAR x : boolean;
-
--- should pass
-LTLSPEC (TRUE U x) -> F x

@@ -33,10 +33,11 @@ SbyProduct::SbyProduct(const fs::path &p) : path(p) {
     for (const auto& [name,definition]:util::generatedFunctions(content))
         functions.emplace(name,definition.text);
     const auto definitions = util::generatedProperties(content);
-    const std::regex moduleRe(R"((?:^|\n)module\s+([A-Za-z_]\w*)\s*\()"),
+    static const std::regex moduleRe(R"((?:^|\n)module\s+([A-Za-z_]\w*)\s*\()"),
         instanceRe(R"((?:^|\n)// instance:\s*(\S+))"),
         propertyRe(R"((\w+):\s*(assert|assume)\s+property\s*\()"),
-        portRe(R"(^(input|output|inout)\s+(?:logic|wire|reg)?\s*(?:signed\s+)?(?:\[(\d+):(\d+)\])?\s*(\w+)$)");
+        portRe(R"(^(input|output|inout)\s+(?:logic|wire|reg)?\s*(?:signed\s+)?(?:\[(\d+):(\d+)\])?\s*(\w+)$)"),
+        signedRe(R"(\bsigned\b)");
     if (std::regex_search(content,m,instanceRe)) instance = m[1];
     if (!std::regex_search(content,m,moduleRe)) throw Unsupported("no product module header");
     module = m[1]; const size_t begin = m.position() + m.length() - 1, end = balancedEnd(content,begin);
@@ -47,10 +48,10 @@ SbyProduct::SbyProduct(const fs::path &p) : path(p) {
         if (std::regex_match(line,m,portRe)) {
             const auto width = m[2].matched ? std::abs(std::stoi(m[2])-std::stoi(m[3]))+1 : 1;
             ports[m[4]] = width;
-            if (std::regex_search(line,std::regex(R"(\bsigned\b)"))) signedPorts.insert(m[4]);
+            if (std::regex_search(line,signedRe)) signedPorts.insert(m[4]);
         }
     }
-    const std::regex tieRe(R"(^\s*wire\s+(?:signed\s+)?(?:\[(\d+):(\d+)\]\s*)?(\w+)\s*=\s*([^;]+);)");
+    static const std::regex tieRe(R"(^\s*wire\s+(?:signed\s+)?(?:\[(\d+):(\d+)\]\s*)?(\w+)\s*=\s*([^;]+);)");
     {
         std::istringstream body(content.substr(end)); std::string line;
         while (std::getline(body,line) && line.find(" u_dut(") == line.npos)
@@ -64,7 +65,7 @@ SbyProduct::SbyProduct(const fs::path &p) : path(p) {
         if (first == std::string::npos) first = match.position();
         auto body = spaces(content.substr(open+1,close-open-1));
         std::string declarations;
-        const std::regex reference(R"(^(@\s*\(\s*posedge\s+\w+\))\s*(__cf_rule_\w+)$)");
+        static const std::regex reference(R"(^(@\s*\(\s*posedge\s+\w+\))\s*(__cf_rule_\w+)$)");
         std::smatch named;
         if (std::regex_match(body,named,reference)) {
             const auto definition = definitions.find(named[2]);
@@ -92,12 +93,8 @@ SbyProduct::SbyProduct(const fs::path &p) : path(p) {
     prelude = stripTrailingComments(util::withoutGeneratedFunctions(
         util::withoutGeneratedProperties(content.substr(0,first))));
 }
-// Same result as std::regex_replace(text, std::regex(R"((\n\s*//[^\n]*)+\s*$)"), "\n"),
-// computed by one backward pass over the lines. libstdc++ evaluates that
-// pattern by recursion, and a prelude with many comment lines overflowed the
-// stack (PLENA 964 run, 268 crashes). The regex match starts at a newline, so
-// the first line is always kept; the removed tail holds only blank lines and
-// lines whose first non-blank characters are `//', and at least one of those.
+// Scan backward instead of using a recursive regex on potentially large tails.
+// Preserve the first line and blank-only tails; remove tails containing comments.
 std::string stripTrailingComments(const std::string &text) {
     const auto space = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
     size_t cut = std::string::npos, end = text.size();
@@ -173,9 +170,7 @@ static std::vector<Term> flatten(std::string s) {
         for(const auto &part:split(s,ts,"or")) {auto child=flatten(part);out.insert(out.end(),child.begin(),child.end());}
         return out;
     }
-    // Match only the window prefix. Capturing its unbounded Boolean body
-    // with `.*' makes libstdc++ recurse once per character; Coral's expanded
-    // vsmul_e8 reference overflows the stack before native SVA fallback.
+    // Match the prefix only: a regex over a large consequent can exhaust the stack.
     std::smatch m; static const std::regex window(R"(^always\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*)");
     if(std::regex_search(s,m,window)) {
         auto lo=std::stoul(m[1]),hi=std::stoul(m[2]);
@@ -188,16 +183,20 @@ static std::vector<Term> flatten(std::string s) {
     return {{false,0,s}};
 }
 static void declared(const std::string &expr, const std::set<std::string> &names) {
-    auto s=std::regex_replace(expr,std::regex(R"(\d*'[sS]?[bodhBODH][0-9a-fA-FxXzZ?_]+)")," ");
-    if(std::regex_search(s,std::regex(R"([A-Za-z_][A-Za-z_0-9$]*(?:\s*\[[^\]]*\])*\s*\.\s*[A-Za-z_])")))
+    static const std::regex literal(R"(\d*'[sS]?[bodhBODH][0-9a-fA-FxXzZ?_]+)"),
+        hierarchical(R"([A-Za-z_][A-Za-z_0-9$]*(?:\s*\[[^\]]*\])*\s*\.\s*[A-Za-z_])"),
+        integer(R"(\b\d[\d_]*\b)"),
+        qualified(R"([A-Za-z_][A-Za-z_0-9$]*\s*::\s*[A-Za-z_][A-Za-z_0-9$]*)"),
+        signCast(R"(\b(signed|unsigned)\s*'\s*\()"),
+        signFunction(R"(\$(signed|unsigned)\s*\()"),
+        name(R"([A-Za-z_][A-Za-z_0-9$]*)");
+    auto s=std::regex_replace(expr,literal," ");
+    if(std::regex_search(s,hierarchical))
         throw Unsupported("hierarchical name needs observation binding");
-    s=std::regex_replace(s,std::regex(R"(\b\d[\d_]*\b)")," ");
-    s=std::regex_replace(s,std::regex(R"([A-Za-z_][A-Za-z_0-9$]*\s*::\s*[A-Za-z_][A-Za-z_0-9$]*)")," ");
-    s=std::regex_replace(s,std::regex(R"(\b(signed|unsigned)\s*'\s*\()"),"(");
-    // The product printer writes `$unsigned(...)' for a select of a signed value;
-    // the system function is not a signal name.
-    s=std::regex_replace(s,std::regex(R"(\$(signed|unsigned)\s*\()"),"(");
-    static const std::regex name(R"([A-Za-z_][A-Za-z_0-9$]*)");
+    s=std::regex_replace(s,integer," ");
+    s=std::regex_replace(s,qualified," ");
+    s=std::regex_replace(s,signCast,"(");
+    s=std::regex_replace(s,signFunction,"(");
     for(std::sregex_iterator i(s.begin(),s.end(),name),e;i!=e;++i)
         if(!names.count(i->str())) throw Unsupported("undeclared name: "+i->str());
 }
@@ -207,7 +206,7 @@ struct Encoder {
     std::string clock="clk";
     Encoding all;
     std::map<std::pair<std::string,unsigned>,std::string> past;
-    unsigned delays=0; bool usedPast=false;
+    unsigned delays=0;
     unsigned width(const std::string &s) {
         std::smatch m;
         if(multiclock && s.size()>2 && s.front()=='{' && s.back()=='}') {
@@ -222,15 +221,17 @@ struct Encoder {
             if(!total)throw Unsupported("empty history concatenation");
             return total;
         }
-        if(std::regex_match(s,m,std::regex(R"(^(\w+)\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]$)")) && product.ports.count(m[1]))
+        static const std::regex slice(R"(^(\w+)\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]$)"),
+            bit(R"(^(\w+)\s*\[\s*\d+\s*\]$)");
+        if(std::regex_match(s,m,slice) && product.ports.count(m[1]))
             return std::abs(std::stoi(m[2])-std::stoi(m[3]))+1;
-        if(std::regex_match(s,m,std::regex(R"(^(\w+)\s*\[\s*\d+\s*\]$)")) && product.ports.count(m[1])) return 1;
+        if(std::regex_match(s,m,bit) && product.ports.count(m[1])) return 1;
         auto found=product.ports.find(s);if(found!=product.ports.end()) return found->second;
         found=product.tiedWires.find(s);if(found!=product.tiedWires.end()) return found->second;
         throw Unsupported("cannot size $past argument "+s);
     }
     std::string pastReg(const std::string &s,unsigned k) {
-        usedPast=true; auto key=std::make_pair(s,k); auto found=past.find(key);
+        auto key=std::make_pair(s,k); auto found=past.find(key);
         if(found!=past.end()) return found->second;
         if(k==0 || k>1024) throw Unsupported("history depth outside legacy encoding");
         auto w=width(s); std::string range=product.signedPorts.count(s)?"signed ":"";
@@ -246,7 +247,7 @@ struct Encoder {
     }
     std::string history(std::string s) {
         if(multiclock) {
-            std::smatch stable;const std::regex stableRe(R"(\$stable\s*\()");
+            std::smatch stable;static const std::regex stableRe(R"(\$stable\s*\()");
             while(std::regex_search(s,stable,stableRe)) {
                 const size_t open=stable.position()+stable.length()-1,close=balancedEnd(s,open);
                 auto arg=trim(s.substr(open+1,close-open-1));auto old=pastReg(arg,1);
@@ -263,7 +264,12 @@ struct Encoder {
                 else if(arg[i]==',' && !depth) {if(comma!=arg.npos) throw Unsupported("$past has more than two arguments");comma=i;}
             }
             unsigned k=1;
-            if(comma!=arg.npos) {auto value=trim(arg.substr(comma+1));if(!std::regex_match(value,std::regex("[0-9]+")))throw Unsupported("nonconstant $past depth");k=std::stoul(value);}
+            if(comma!=arg.npos) {
+                static const std::regex depthRe("[0-9]+");
+                const auto value=trim(arg.substr(comma+1));
+                if(!std::regex_match(value,depthRe))throw Unsupported("nonconstant $past depth");
+                k=std::stoul(value);
+            }
             auto target=trim(arg.substr(0,comma)),replacement=pastReg(target,k);
             s=s.substr(0,m.position())+replacement+s.substr(close+1);
         }
@@ -279,16 +285,17 @@ struct Encoder {
         return names;
     }
     Encoding encode(std::string body) {
-        usedPast=false;
         if(samplingClock(product,body)!=clock)throw Unsupported("mixed property sampling clocks");
         auto rest=trim(body.substr(body.find(')')+1));std::string abort;bool hasAbort=false;std::smatch m;
-        if(std::regex_search(rest,m,std::regex(R"(^disable\s+iff\s*\()"))) {
+        static const std::regex disable(R"(^disable\s+iff\s*\()"),
+            nestedDisable(R"(\bdisable\b)"), leadingAlways(R"(^always\b(?!\s*\[))");
+        if(std::regex_search(rest,m,disable)) {
             auto close=balancedEnd(rest,m.length()-1);hasAbort=true;
             abort=history(booleanTerm(rest.substr(m.length(),close-m.length())));rest=trim(rest.substr(close+1));
-            if(std::regex_search(rest,std::regex(R"(\bdisable\b)"))) throw Unsupported("nested disable iff");
+            if(std::regex_search(rest,nestedDisable)) throw Unsupported("nested disable iff");
         }
         rest=stripParens(rest);
-        if(std::regex_search(rest,std::regex(R"(^always\b(?!\s*\[))"))) rest=trim(rest.substr(6));
+        if(std::regex_search(rest,leadingAlways)) rest=trim(rest.substr(6));
         auto terms=flatten(rest);Encoding result;
         // The original weak-until shape is handled by the native typed compiler.
         std::vector<std::string> plain,nexted;std::set<unsigned> depths;
@@ -299,9 +306,7 @@ struct Encoder {
         if(depths.size()>1) throw Unsupported("disjuncts at differing depths");
         if(nexted.empty()) {
             if(hasAbort) plain.insert(plain.begin(),abort);
-            // Checked from the first tick,  included: its registers start at
-            // 0, the convention the native compiler and EBMC use. Skipping cycle
-            // 0 whenever  appeared missed counterexamples there.
+            // History registers start at zero; check the first sample too.
             result.expr=parenthesized(plain);result.guard="1'b1";
         } else {
             unsigned k=*depths.begin();auto next=parenthesized(nexted);result.expr=next;
@@ -314,30 +319,58 @@ struct Encoder {
                 std::vector<std::string> parts{abort};auto delays=delayChain("("+abort+")",k);
                 parts.insert(parts.end(),delays.begin(),delays.end());parts.push_back(result.expr);
                 if(multiclock && k) {
-                    // disable iff is asynchronous. Remember an abort between
-                    // two samples; sampling reset only at clock edges misses
-                    // pulses that legitimately cancel an outstanding window.
+                    // Latch asynchronous abort pulses between sampled clock edges.
                     auto name="veval_abort_"+std::to_string(++this->delays),event=name+"_event";
                     all.generated.insert(name);all.generated.insert(event);
                     all.declarations.push_back("  wire "+event+" = "+abort+";");
                     all.declarations.push_back("  reg "+name+"; initial "+name+" = 1'b0;");
                     all.declarations.push_back("  always @(posedge "+clock+" or posedge "+event+") if ("+event+") "+name+" <= 1'b1; else "+name+" <= 1'b0;");
                     parts.push_back(name);
-                    // k intervals belong to a k-edge obligation. An abort
-                    // before its starting sample must not cancel a new one.
+                    // Only the k intervals following the starting sample may cancel it.
                     if(k>1){auto intervals=delayChain(name,k-1);parts.insert(parts.end(),intervals.begin(),intervals.end());}
                 }
                 result.expr=parenthesized(parts);
             }
-            // The window is open from cycle k on: a guard that waited one cycle
-            // checked `always [2:2] b' at cycle 1 (a false counterexample) and
-            // `always [0:0] b' never at cycle 0.
+            // A delay-k window starts being checked at sample k.
             result.guard=k==0?"1'b1":k==1?"veval_started":delayChain("1'b1",k).back();result.delay=k;
         }
         return result;
     }
+    void checkNames(const Encoding &code, std::set<std::string> names) const {
+        names.insert(all.generated.begin(), all.generated.end());
+        declared(code.expr, names);
+    }
+    Encoding encodeBlock(const J &block, const std::set<std::string> &names,
+                         const NativeEncoder &native) {
+        const auto body = text(block["body"]);
+        const auto saved = all;
+        const auto savedPast = past;
+        const auto savedDelays = delays;
+        try {
+            if (truth(block["local_declarations"]))
+                throw Unsupported("local variables require the native data-register monitor");
+            auto code = encode(body);
+            // A misparsed keyword must trigger native fallback, not drop the assertion.
+            checkNames(code, names);
+            return code;
+        } catch (const Unsupported &error) {
+            if (!native) throw;
+            static const std::regex disable(R"(\bdisable\s+iff\b)");
+            if (multiclock && std::regex_search(body, disable))
+                throw Unsupported("multiclock asynchronous disable iff requires the checked point-window encoding: " +
+                                  std::string(error.what()));
+            all = saved;
+            past = savedPast;
+            delays = savedDelays;
+        }
+        auto code = native(text(block["label"]), body, all.generated.size());
+        all.declarations.insert(all.declarations.end(), code.declarations.begin(), code.declarations.end());
+        all.generated.insert(code.generated.begin(), code.generated.end());
+        checkNames(code, names);
+        return code;
+    }
 };
-J buildWrapper(const SbyProduct &p,const std::set<std::string> &targets,const NativeEncoder &native,bool multiclock) {
+static std::string selectedClock(const SbyProduct &p, const std::set<std::string> &targets, bool multiclock) {
     std::string clock;
     for(const auto &block:items(p.blocks)) {
         if(text(block["kind"])=="assert"&&!targets.count(text(block["label"])))continue;
@@ -346,54 +379,64 @@ J buildWrapper(const SbyProduct &p,const std::set<std::string> &targets,const Na
         clock=sampled;
     }
     if(clock.empty())throw Unsupported("no sampled property selected");
-    // With every clock event kept, the product must sample on the port the
-    // source clock reaches by whole bindings, with the design's ties in its
-    // own connections; a name-inferred or virtual clock is a different event.
+    // Clock-event models require the original event's whole-port binding.
     if(multiclock) {
         if(p.sampling.is_null())throw Unsupported("multiclock needs a clock-event product (veval transport --multiclock)");
         if(text(p.sampling["schema"])!="veval-sampling/1"||text(p.sampling["basis"])!="whole-binding"||text(p.sampling["port"])!=clock)
             throw Unsupported("multiclock: sampling port `"+clock+"' is not connected to the source clock `"+text(p.sampling["source"])+
                               "' by whole bindings ("+text(p.sampling["basis"])+")");
     }
-    Encoder enc{p,multiclock,clock};std::vector<std::string> statements;J reset,derived=list(),kept=list(),dropped=list(),live=list();
-    std::vector<std::pair<std::string,std::string>> witnesses;
+    return clock;
+}
+static J resetContract(const SbyProduct &p) {
     bool needsReset=false;std::string resetPredicate;
+    static const std::regex predicate(R"(\(predicate: (.*)\)$)"),
+        name(R"((^|[^\w'$])([A-Za-z_]\w*))"), simplePredicate(R"(!?[A-Za-z_]\w*)");
     for(const auto &s:items(p.premises)) if(text(s).find("reset asserted at the initial instant")!=std::string::npos) {
         needsReset=true;std::smatch m;auto line=text(s);
-        if(std::regex_search(line,m,std::regex(R"(\(predicate: (.*)\)$)")))resetPredicate=m[1];
+        if(std::regex_search(line,m,predicate))resetPredicate=m[1];
     }
-    if(needsReset && !resetPredicate.empty()) {
-        // The contract as written, in the module's port names: nothing guessed.
-        const std::regex name(R"((^|[^\w'$])([A-Za-z_]\w*))");
+    if(!needsReset) return J();
+    if(!resetPredicate.empty()) {
         for(std::sregex_iterator it(resetPredicate.begin(),resetPredicate.end(),name),end;it!=end;++it)
             if(!p.ports.count((*it)[2].str()))throw Unsupported("reset predicate names a non-port: "+resetPredicate);
-        // A bare port or its negation needs no brackets, which keeps the text
-        // the legacy encoder wrote whenever its guess was right.
-        const bool simple=std::regex_match(resetPredicate,std::regex(R"(!?[A-Za-z_]\w*)"));
+        const bool simple=std::regex_match(resetPredicate,simplePredicate);
         auto assumption="veval_started || "+(simple?resetPredicate:"("+resetPredicate+")");
-        reset=object({{"predicate",str(resetPredicate)},{"assume",str(assumption)}});
-        witnesses.emplace_back("reset_contract_power_on",assumption);
-    } else if(needsReset) {
-        // An older product states no predicate: the port is guessed from its
-        // name, and only when exactly one reset-like port exists -- with two
-        // (`rst' and `rst_n') the guess assumed the wrong one.
-        std::size_t candidates=0;
-        for(const auto &name:{"rstn","rst_n","resetn","reset_n","rst","reset"}){auto port=p.ports.find(name);if(port!=p.ports.end()&&port->second==1)candidates++;}
-        if(candidates>1)throw Unsupported("reset premise without a predicate and more than one reset-like port");
-        for(const auto &name:{"rstn","rst_n","resetn","reset_n","rst","reset"}) {
-            auto port=p.ports.find(name);if(port==p.ports.end()||port->second!=1)continue;
-            bool low=std::string(name)!="rst"&&std::string(name)!="reset";
-            auto assumption="veval_started || "+std::string(low?"!":"")+name;
-            reset=object({{"port",str(name)},{"polarity",str(low?"active-low":"active-high")},{"assume",str(assumption)}});
-            witnesses.emplace_back("reset_contract_power_on",assumption);break;
-        }
-        if(reset.is_null()) throw Unsupported("reset premise stated but no reset port found");
+        return object({{"predicate",str(resetPredicate)},{"assume",str(assumption)}});
     }
+
+    // Legacy products without a predicate require exactly one reset-like port.
+    std::string resetPort;
+    unsigned candidates=0;
+    for(const auto &name:{"rstn","rst_n","resetn","reset_n","rst","reset"}) {
+        const auto port=p.ports.find(name);
+        if(port==p.ports.end()||port->second!=1)continue;
+        resetPort=name;
+        ++candidates;
+    }
+    if(candidates>1)throw Unsupported("reset premise without a predicate and more than one reset-like port");
+    if(!candidates)throw Unsupported("reset premise stated but no reset port found");
+    const bool low=resetPort!="rst"&&resetPort!="reset";
+    const auto assumption="veval_started || "+std::string(low?"!":"")+resetPort;
+    return object({{"port",str(resetPort)},{"polarity",str(low?"active-low":"active-high")},{"assume",str(assumption)}});
+}
+J buildWrapper(const SbyProduct &p,const std::set<std::string> &targets,const NativeEncoder &native,bool multiclock) {
+    const auto clock=selectedClock(p,targets,multiclock);
+    Encoder enc{p,multiclock,clock};
+    std::vector<std::string> statements;
+    const auto reset=resetContract(p);
+    const bool needsReset=!reset.is_null();
+    J derived=list(),kept=list(),dropped=list(),live=list();
+    std::vector<std::pair<std::string,std::string>> witnesses;
+    if(needsReset) witnesses.emplace_back("reset_contract_power_on",text(reset["assume"]));
+
+    static const std::regex premiseRe(
+        R"(^(\w+)(\[(\d+):(\d+)\])?\s*(==|<=|>=|<|>)\s*(\S+)\s*\(the (?:design's own tie-off|parent drives it through a clamp)\)$)");
     size_t index=0;
     for(const auto &premise:items(p.premises)) {
         auto line=text(premise),label="derived_premise_"+std::to_string(index++);std::smatch m;
         if(line.find("reset asserted at the initial instant")!=line.npos)continue;
-        if(!std::regex_match(line,m,std::regex(R"(^(\w+)(\[(\d+):(\d+)\])?\s*(==|<=|>=|<|>)\s*(\S+)\s*\(the (?:design's own tie-off|parent drives it through a clamp)\)$)"))||!p.ports.count(m[1]))
+        if(!std::regex_match(line,m,premiseRe)||!p.ports.count(m[1]))
             throw Unsupported("derived premise is outside checked shape: "+line);
         if(m[2].matched && (std::stoull(m[3]) < std::stoull(m[4]) ||
             std::stoull(m[3]) >= p.ports.at(m[1])))
@@ -404,44 +447,27 @@ J buildWrapper(const SbyProduct &p,const std::set<std::string> &targets,const Na
     }
     std::set<std::string> names{"veval_started"};for(const auto &port:p.ports)names.insert(port.first);
     for(const auto &wire:p.tiedWires)names.insert(wire.first);
+    std::set<std::string> sampledAssumptions;
     for(const auto &block:items(p.blocks)) {
-        auto label=text(block["label"]),kind=text(block["kind"]),body=text(block["body"]);
+        auto label=text(block["label"]),kind=text(block["kind"]);
         if(kind=="assert"&&!targets.count(label))continue;
         Encoding code;
         try {
-            auto saved=enc.all;auto savedPast=enc.past;auto savedDelays=enc.delays;auto savedUsed=enc.usedPast;
-            try {
-                if (truth(block["local_declarations"]))
-                    throw Unsupported("local variables require the native data-register monitor");
-                code=enc.encode(body);
-                // The name check belongs to this encoder's attempt: a shape it
-                // misparses (`s_always [1:1] b', `accept_on(...)') leaves a
-                // keyword as a name, and must fall back to the native compiler
-                // rather than drop the target.
-                auto mine=names;mine.insert(enc.all.generated.begin(),enc.all.generated.end());declared(code.expr,mine);
-            } catch(const Unsupported &error) {
-                if(!native)throw;
-                if(multiclock && std::regex_search(body,std::regex(R"(\bdisable\s+iff\b)")))
-                    throw Unsupported("multiclock asynchronous disable iff requires the checked point-window encoding: "+std::string(error.what()));
-                enc.all=saved;enc.past=savedPast;enc.delays=savedDelays;enc.usedPast=savedUsed;
-                code=native(label,body,enc.all.generated.size());
-                enc.all.declarations.insert(enc.all.declarations.end(),code.declarations.begin(),code.declarations.end());
-                enc.all.generated.insert(code.generated.begin(),code.generated.end());
-            }
-            auto available=names;available.insert(enc.all.generated.begin(),enc.all.generated.end());declared(code.expr,available);
+            code=enc.encodeBlock(block,names,native);
             if(code.mode=="live") {if(kind=="assume")throw Unsupported("unbounded environmental fairness requires a fairness-aware reduction");append(live,str(label));}
         } catch(const Unsupported &e) {
             if(kind=="assume")throw Unsupported("assume "+label+" not encodable: "+e.what());
             append(dropped,object({{"label",str(label)},{"reason",str(e.what())}}));continue;
         }
         if(multiclock && code.mode=="live")throw Unsupported("multiclock liveness reduction is not implemented");
-        // In the single-step model each timeframe is one sample. With
-        // clk2fflogic it is a clock event: assertions and source assumptions
-        // must be sampled there, rather than constrained on both phases.
+        // Clock-event models check only the sampled edge, not both phases.
         const std::string event=multiclock?"@(posedge "+clock+")":"@*";
         statements.push_back("  // "+label+" ("+kind+")\n  always "+event+" if ("+code.guard+") "+kind+" ("+(code.mode=="live"?"s_eventually ":"")+code.expr+");");
         append(kept,object({{"label",str(label)},{"kind",str(kind)},{"delay",num(code.delay)}}));
-        if(kind=="assume")witnesses.emplace_back(label,"!("+code.guard+") || ("+code.expr+")");
+        if(kind=="assume") {
+            witnesses.emplace_back(label,"!("+code.guard+") || ("+code.expr+")");
+            sampledAssumptions.insert(label);
+        }
     }
     std::vector<std::string> lines{p.prelude,""};
     while(!lines[0].empty() && std::isspace(static_cast<unsigned char>(lines[0].back())))lines[0].pop_back();
@@ -457,7 +483,7 @@ J buildWrapper(const SbyProduct &p,const std::set<std::string> &targets,const Na
     J witnessRows=list(),asserts=list(),assumes=list(),generated=list();
     for(size_t i=0;i<witnesses.size();++i){
         auto name="veval_prem_"+std::to_string(i);
-        const bool sampled=multiclock && std::any_of(items(kept).begin(),items(kept).end(),[&](const J &entry){return text(entry["kind"])=="assume" && text(entry["label"])==witnesses[i].first;});
+        const bool sampled=multiclock && sampledAssumptions.count(witnesses[i].first);
         if(sampled) {
             // Initial 1 denotes no sample yet. The registered witness records
             // precisely the value checked by the edge-triggered assumption.

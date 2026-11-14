@@ -3,6 +3,8 @@
 #include "../../src/util/task/RunProgressLog.h"
 #include "../../src/util/process/RunExternalCommand.h"
 #include <iostream>
+#include <map>
+#include <tuple>
 #include <unistd.h>
 using namespace veval::workflow;
 namespace task = veval::util::command_runner;
@@ -83,6 +85,111 @@ int main(int argc, char **argv) {
         // Both module verdicts are kept; no source promotion or conflict fold.
         check(text(property(local, "p_holds_while_stalled")["status"]) == "checked" &&
               text(property(top, "p_holds_while_stalled")["status"]) == "checked", "progress state became a logical claim");
+
+        // Wrap the same attributed handshake twice, so the parent proof is
+        // below Top and there is another ancestor where auto must stop.
+        auto nested = readText(root / "test/tools/handshake_valid_unit.sv");
+        const auto dut = nested.find("handshake_ff u_dut(");
+        check(dut != std::string::npos, "handshake fixture changed");
+        nested.replace(dut, std::string("handshake_ff").size(), "outer_context");
+        for (const auto &[module, child, instance] : std::vector<std::tuple<std::string, std::string, std::string>>{
+                {"outer_context", "middle_context", "u_mid"}, {"middle_context", "handshake_ff", "u_parent"}})
+            nested += "\nmodule " + module + "(input clk,rst_n,invalid,outready,c, output outvalid,inready);\n" +
+                child + " " + instance + "(clk,rst_n,invalid,outready,c,outvalid,inready);\nendmodule\n";
+        writeText(out / "nested.sv", nested);
+        auto taskText = readText(handshake);
+        const std::string fixture = "../tools/handshake_valid_unit.sv";
+        taskText.replace(taskText.find(fixture), fixture.size(), (out / "nested.sv").string());
+        writeText(out / "nested.sby", taskText);
+        const std::vector<std::string> automatic{"--placement", "split", "--strategy", "auto",
+            "--property", "p_holds_while_stalled"};
+        auto climbed = run(out / "nested.sby", "ancestor", automatic);
+        localOnly(climbed);
+        auto moduleResults = [&](const J &report) {
+            std::map<std::string, std::string> results;
+            const auto checked = property(report, "p_holds_while_stalled");
+            for (const auto &attempt : items(checked["attempts"])) {
+                check(text(attempt["outcome"]) == "completed", "ancestor check did not complete");
+                results[text(attempt["instance"])] = text(attempt["verdict"]);
+            }
+            return results;
+        };
+        const std::string middle = "handshake_valid_unit.u_dut.u_mid", parent = middle + ".u_parent", leaf = parent + ".valid_reg";
+        check(moduleResults(climbed) == std::map<std::string, std::string>{{leaf, "refuted"}, {parent, "proved"}},
+              "auto must independently recheck the parent and stop after its proof");
+        check(attempts(out / "ancestor") == 2, "auto did not run exactly two independent solver attempts");
+        auto automaticResume = automatic; automaticResume.push_back("--resume");
+        auto climbedAgain = run(out / "nested.sby", "ancestor", automaticResume);
+        localOnly(climbedAgain);
+        check(moduleResults(climbedAgain) == moduleResults(climbed) && attempts(out / "ancestor") == 2,
+              "resume repeated an ancestor check or lost its result");
+
+        // A bounded pass is not a proof or a CE and cannot start an ascent.
+        auto boundedTask = taskText;
+        boundedTask.replace(boundedTask.find("mode prove"), 10, "mode bmc");
+        boundedTask.replace(boundedTask.find("depth 5"), 7, "depth 1");
+        writeText(out / "bounded.sby", boundedTask);
+        auto bounded = run(out / "bounded.sby", "ancestor-bounded", automatic);
+        localOnly(bounded);
+        check(moduleResults(bounded) == std::map<std::string, std::string>{{leaf, "bounded-clean"}},
+              "bounded-clean started an ancestor check");
+        auto shallowTask = taskText;
+        shallowTask.replace(shallowTask.find("depth 5"), 7, "depth 1");
+        writeText(out / "shallow.sby", shallowTask);
+        auto unknown = run(out / "shallow.sby", "ancestor-unknown", automatic);
+        localOnly(unknown);
+        check(moduleResults(unknown) == std::map<std::string, std::string>{{leaf, "unknown"}},
+              "an unclosed induction attempt started an ancestor check");
+
+        // Controlled negative: require the held valid bit to fall instead.
+        // Every below-Top ancestor refutes; no root check is implicit.
+        auto bad = nested;
+        const std::string consequent = "!invalid) |=> outvalid";
+        check(bad.find(consequent) != std::string::npos, "negative fixture target missing");
+        bad.replace(bad.find(consequent), consequent.size(), "!invalid) |=> !outvalid");
+        writeText(out / "negative.sv", bad);
+        auto badTask = taskText;
+        badTask.replace(badTask.find((out / "nested.sv").string()), (out / "nested.sv").string().size(),
+                        (out / "negative.sv").string());
+        writeText(out / "negative.sby", badTask);
+        auto refuted = run(out / "negative.sby", "ancestor-refuted", automatic);
+        localOnly(refuted);
+        check(moduleResults(refuted) == std::map<std::string, std::string>{
+                  {leaf, "refuted"}, {parent, "refuted"}, {middle, "refuted"}},
+              "auto did not retain each below-Top counterexample");
+        auto explicitTop = run(out / "negative.sby", "ancestor-top", {"--strategy", "top", "--property", "p_holds_while_stalled"});
+        localOnly(explicitTop);
+        check(moduleResults(explicitTop) == std::map<std::string, std::string>{{"handshake_valid_unit.u_dut", "refuted"}},
+              "explicit Top check did not run independently");
+
+        // One proved sibling must not suppress the other's parent recheck.
+        auto branches = readText(root / "test/tools/handshake_pair_unit.sv");
+        const auto pairDut = branches.find("reduction_ctrl u_dut(");
+        check(pairDut != std::string::npos, "pair fixture changed");
+        branches.replace(pairDut, std::string("reduction_ctrl").size(), "outer_reduction");
+        const std::string oldPath = "u_dut.alu_", newPath = "u_dut.u_inner.alu_";
+        size_t offset = 0;
+        while ((offset = branches.find(oldPath, offset)) != std::string::npos) {
+            branches.replace(offset, oldPath.size(), newPath); offset += newPath.size();
+        }
+        branches += "\nmodule outer_reduction(input clk,rst_n,trap_flush_rvv,alu_t0_valid,alu_t2_ready,"
+            "output alu_t0_ready,alu_t2_valid); reduction_ctrl u_inner(clk,rst_n,trap_flush_rvv,"
+            "alu_t0_valid,alu_t2_ready,alu_t0_ready,alu_t2_valid); endmodule\n";
+        writeText(out / "branches.sv", branches);
+        writeText(out / "branches.sby", "[options]\nmode prove\ndepth 5\ntimeout 120\n"
+            "[engines]\nsmtbmc z3\n[script]\nread_verilog -formal -sv branches.sv\n"
+            "prep -top handshake_pair_unit\n[files]\nbranches.sv " + (out / "branches.sv").string() + "\n");
+        auto siblings = run(out / "branches.sby", "ancestor-branches", {"--placement", "split", "--strategy", "auto", "--property", "p_link_held"});
+        localOnly(siblings);
+        const auto siblingProperty = property(siblings, "p_link_held");
+        std::map<std::string, std::string> siblingResults;
+        for (const auto &attempt : items(siblingProperty["attempts"]))
+            siblingResults[text(attempt["instance"])] = text(attempt["verdict"]);
+        const std::string shared = "handshake_pair_unit.u_dut.u_inner";
+        check(siblingResults == std::map<std::string, std::string>{{shared, "proved"},
+                  {shared + ".rdt_alu_ctrl_t0_reg", "proved"}, {shared + ".rdt_alu_ctrl_t1_reg", "refuted"}},
+              "a sibling proof suppressed or replaced the other branch's ancestor check");
+        check(attempts(out / "ancestor-branches") == 3, "shared ancestor was checked twice");
         const auto sby = root / "test/workflow/sby.sby";
         auto selected = run(sby, "selected", {"--strategy", "top", "--property", "p_clear_zeroes"});
         localOnly(selected);

@@ -1,8 +1,0 @@
-CORE
-EX_input1.smv
---bdd
-^\[spec1\] EX some_var = TRUE: PROVED$
-^EXIT=0$
-^SIGNAL=0$
---
-^warning: ignoring

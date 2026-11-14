@@ -1,6 +1,0 @@
-CORE
-generate-reg1.v
---module main
-^EXIT=0$
-^SIGNAL=0$
---

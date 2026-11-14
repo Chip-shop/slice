@@ -20,6 +20,8 @@ while [ "$#" -gt 0 ]; do
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+ebmc=${EBMC_BINARY:-${EBMC:-$(command -v ebmc || true)}}
+[ -n "$ebmc" ] || { echo "Install an external EBMC and set EBMC_BINARY for this differential test" >&2; exit 2; }
 exec "$build/consflow_sva_crosscheck" "${VEVAL:-$build/veval}" \
-    "${EBMC:-$root/third_party/hw-cbmc/src/ebmc/ebmc}" \
+    "$ebmc" \
     "$root/test/tools/sva_crosscheck" "$out" "$bound"

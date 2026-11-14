@@ -7,6 +7,17 @@ namespace veval {
 namespace lowering {
 namespace symbolic {
 
+namespace {
+exprt nextFrame(const exprt& expression) {
+    if (expression.id() == ID_symbol)
+        return next_symbol_exprt{to_symbol_expr(expression)};
+    exprt result = expression;
+    for (std::size_t i = 0; i < expression.operands().size(); ++i)
+        result.operands()[i] = nextFrame(expression.operands()[i]);
+    return result;
+}
+}
+
 sva::Monitor substituteAtoms(const sva::Monitor& monitor,
                         const std::map<irep_idt, exprt>& substitution) {
     replace_mapt replaceMap;
@@ -19,21 +30,7 @@ sva::Monitor substituteAtoms(const sva::Monitor& monitor,
         replaceMap.insert({current, replacement});
 
         next_symbol_exprt next{entry.first, replacement.type()};
-        exprt nextReplacement = replacement;
-        if (replacement.id() == ID_symbol)
-            nextReplacement = next_symbol_exprt{
-                to_symbol_expr(replacement).get_identifier(),
-                replacement.type()};
-        // A signal carried as the complement of a port: its next-state form
-        // is the complement of the port's next-state form.
-        else if ((replacement.id() == ID_bitnot ||
-                  replacement.id() == ID_not) &&
-                 to_unary_expr(replacement).op().id() == ID_symbol) {
-            const auto& port = to_symbol_expr(to_unary_expr(replacement).op());
-            to_unary_expr(nextReplacement).op() =
-                next_symbol_exprt{port.get_identifier(), port.type()};
-        }
-        replaceMap.insert({next, nextReplacement});
+        replaceMap.insert({next, nextFrame(replacement)});
     }
 
     sva::Monitor result = monitor;
@@ -60,7 +57,8 @@ void simplifyComplements(sva::Monitor& monitor) {
 // Complements are simplified only for a route that carried a signal as a
 // complement, so every other comparison is the one it always was.
 void normalizeForComparison(sva::Monitor& monitor, bool complements) {
-    for (exprt* part : {&monitor.errorSignal, &monitor.trans, &monitor.init}) {
+    for (exprt* part : {&monitor.errorSignal, &monitor.trans, &monitor.init,
+                        &monitor.livenessSignal}) {
         if (complements) simplifyComplements(*part);
         normalizeContiguousReads(*part);
         dropWidthPreservingCasts(*part);
@@ -72,7 +70,8 @@ bool sameMonitor(const sva::Monitor& a, const sva::Monitor& b,
     auto x = a, y = b;
     normalizeForComparison(x, complements);
     normalizeForComparison(y, complements);
-    return x.errorSignal == y.errorSignal && x.trans == y.trans && x.init == y.init;
+    return x.errorSignal == y.errorSignal && x.trans == y.trans && x.init == y.init &&
+        x.livenessSignal == y.livenessSignal;
 }
 
 // Did this edge carry some signal as the complement of a port?

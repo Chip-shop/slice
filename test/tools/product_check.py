@@ -232,9 +232,9 @@ def vocabulary():
 
 ENTRY = re.compile(r"^\s*(\w+):\s*(assert|assume)\s+property", re.M)
 
-# The vendored prover, read as a DOWNSTREAM CONSUMER rather than as a library.
-# `veval automaton' and ebmc share this frontend, but they are not the same
-# check: automaton is handed the design too, ebmc is handed the .sv alone --
+# The imported parser, read as a downstream consumer rather than as a library.
+# `veval inspect-sva' and the parser share a frontend, but are distinct checks:
+# inspect-sva receives the design too; this parser receives the .sv alone --
 # which is what "hand this file to a prover" actually means, and is how the
 # `!!rstn' that made three coral products unreadable was found. Parse only:
 # --show-modules stops after the parse trees, so this costs milliseconds and
@@ -245,7 +245,7 @@ ENTRY = re.compile(r"^\s*(\w+):\s*(assert|assume)\s+property", re.M)
 # worst of both -- the suite still printed a green total, one check per
 # product smaller, and the run that most needs the check (a fresh tree where
 # nobody has built ebmc) is exactly the run that silently stopped making it.
-EBMC = os.path.join(ROOT, "third_party/hw-cbmc/src/ebmc/ebmc")
+PARSER = os.path.join(os.environ.get("CONSFLOW_BUILD_DIR", os.path.join(ROOT, "build")), "test_parse_verilog")
 
 # Two shapes the grammar has no production for, checked over every product of
 # every corpus rather than only where a corpus happens to produce one. Both
@@ -457,11 +457,11 @@ def compiles():
                       f"{sorted(named) if named else 'none'}, block "
                       f"{'present' if BLOCK.search(body) else 'absent'}")
                 seen = subprocess.run(
-                    [EBMC] + needs + [path, "--show-modules"],
+                    [PARSER] + needs + [path, "--show-modules"],
                     capture_output=True, text=True, timeout=120)
                 quiet = seen.returncode == 0 and not seen.stderr.strip()
                 check(quiet,
-                      f"{top}/{name}: the vendored ebmc parses it"
+                      f"{top}/{name}: the standalone frontend parser accepts it"
                       + (" with the "
                          f"{len(needs)} prerequisite(s) its header declares"
                          if needs else " on its own")
@@ -1356,26 +1356,26 @@ def prerequisiteBlock():
               "and does NOT list the run's other input, which declares "
               "neither")
 
-        def ebmc(argv):
-            done = subprocess.run([EBMC] + argv, capture_output=True,
+        def parse_product(argv):
+            done = subprocess.run([PARSER] + argv, capture_output=True,
                                   text=True, timeout=300)
             return done.returncode, done.stdout, done.stderr
 
         # 1. THE DECLARED ORDER PARSES. Section B makes this check too; it is
         #    repeated here because the four negatives below mean nothing
         #    without it.
-        code, _, why = ebmc(needs + [product, "--show-modules"])
+        code, _, why = parse_product(needs + [product, "--show-modules"])
         check(code == 0 and not why.strip(),
               f"the declared order parses -- exit {code} {why.strip()[:60]}")
 
         # 2. THE FILE ALONE DOES NOT. The block is not decoration.
-        code, _, why = ebmc([product, "--show-modules"])
+        code, _, why = parse_product([product, "--show-modules"])
         check(code != 0 and "syntax error" in why,
               "and the file alone is a syntax error, which is why the block "
               f"exists -- {why.strip().splitlines()[:1]}")
 
         # 3. THE ORDER IS LOAD-BEARING. Same files, product first.
-        code, _, why = ebmc([product] + needs + ["--show-modules"])
+        code, _, why = parse_product([product] + needs + ["--show-modules"])
         check(code != 0 and "syntax error" in why,
               "and the same files with the product FIRST are a syntax error, "
               "so `read these first' is the instruction it says it is")
@@ -1383,7 +1383,7 @@ def prerequisiteBlock():
         # 4. THE `$unit' HALF IS LOAD-BEARING TOO, and it is invisible to a
         #    parse: a qualified name in the compilation unit parses and then
         #    fails to typecheck. Withheld, the failure names the scope.
-        code, _, why = ebmc([pkg,
+        code, _, why = parse_product([pkg,
                              os.path.join(ROOT,
                                           "test/tools/package_ref_unit.sv"),
                              product, "--top", "tl_ref_master_spec",
@@ -1396,7 +1396,7 @@ def prerequisiteBlock():
         #    with their qualified names intact, which is the sentence the
         #    boundary wrote and the reason none of this was solved by printing
         #    numbers.
-        code, said, why = ebmc(needs +
+        code, said, why = parse_product(needs +
                                [os.path.join(ROOT,
                                              "test/tools/package_ref_unit.sv"),
                                 product, "--top", "tl_ref_master_spec",
@@ -1752,15 +1752,8 @@ def d5Product():
 def main():
     if not os.path.exists(VEVAL):
         raise SystemExit(f"{VEVAL} not found; cmake --build build first")
-    # Section B needs the vendored prover, and a check that quietly does not
-    # run is a check that passes. Refuse the whole suite instead, naming the
-    # binary and how to get it: a smaller N with the same `all as expected'
-    # line is indistinguishable from a green run.
-    if not os.path.exists(EBMC):
-        raise SystemExit(
-            f"{EBMC} not found -- section B parses every product with the "
-            "vendored prover and will not be skipped; build it with "
-            "`make -C third_party/hw-cbmc/src -j\"$(nproc)\"'")
+    if not os.path.exists(PARSER):
+        raise SystemExit(f"{PARSER} not found; make build first (product parsing is required)")
     record = "--record-pre2d" in sys.argv
     if record:
         equivalence(record=True)

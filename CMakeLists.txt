@@ -1,18 +1,3 @@
-# The veval build.
-#
-# Build src/ and the separate tools/evaluation helpers. third_party/hw-cbmc keeps its own upstream make
-# build, on purpose: not one upstream build file is modified, so the tree
-# builds the way its own project says it does. Its SOURCES are locally
-# patched -- every patch enumerated, with a standalone diff, in
-# third_party/hw-cbmc/PROVENANCE.md -- which is why editing them means
-# running that make first (see Agent.md): cmake links the prebuilt archives
-# and will not recompile them. Build it once first:
-#
-#   make -C third_party/hw-cbmc/src -j"$(nproc)"
-# (or `make build` from the repository root, which does both steps).
-#
-# This file then links against the libraries that produced.
-
 cmake_minimum_required(VERSION 3.16)
 project(veval CXX)
 find_package(SQLite3 REQUIRED)
@@ -25,109 +10,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 set(VEVAL_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-set(HW_CBMC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/hw-cbmc CACHE PATH
-    "Built hw-cbmc dependency tree (may be shared read-only by worktrees)")
-set(HW_CBMC_SRC ${HW_CBMC}/src)
-set(CBMC_SRC ${HW_CBMC}/lib/cbmc/src)
-set(MINISAT ${HW_CBMC}/lib/cbmc/minisat-2.2.1)
-
-if(NOT EXISTS ${HW_CBMC_SRC}/verilog/verilog.a)
-    message(FATAL_ERROR
-        "The bundled hw-cbmc is not built: ${HW_CBMC_SRC}/verilog/verilog.a is missing.\n"
-        "Run `make build` from the repository root; it builds the bundled copy first.\n"
-        "The copy in third_party/hw-cbmc carries local patches, so a separate\n"
-        "hw-cbmc or CBMC installation cannot be used instead. By hand:\n"
-        "  make -C third_party/hw-cbmc/src -j\"$(nproc)\"")
-endif()
-
-# The archives are prebuilt by hw-cbmc's own make and linked here as files;
-# nothing below recompiles them. A patched source newer than its archive
-# would therefore be linked stale, which once hid a printer patch for twelve
-# days. Refuse to configure until the vendored tree has been rebuilt.
-foreach(_dir verilog temporal-logic trans-netlist trans-word-level aiger btor smvlang vhdl)
-    file(GLOB _vendored_sources ${HW_CBMC_SRC}/${_dir}/*.cpp ${HW_CBMC_SRC}/${_dir}/*.h
-         ${HW_CBMC_SRC}/${_dir}/*.y ${HW_CBMC_SRC}/${_dir}/*.l)
-    foreach(_src ${_vendored_sources})
-        if(${_src} IS_NEWER_THAN ${HW_CBMC_SRC}/${_dir}/${_dir}.a)
-            message(FATAL_ERROR
-                "${_src} is newer than ${HW_CBMC_SRC}/${_dir}/${_dir}.a: the vendored "
-                "hw-cbmc tree must be rebuilt first:\n"
-                "  make -C third_party/hw-cbmc/src -j\"$(nproc)\"")
-        endif()
-    endforeach()
-endforeach()
-unset(_vendored_sources)
-
-# The patched synthesis implementation lives beside Veval's frontend, while
-# the vendor archive compiles it through three forwarding files. Include it
-# in the same stale-archive check; relocating it must not hide changed code.
-set(VEVAL_HW_CBMC_SYNTHESIS_SOURCES
-    ${VEVAL_SRC}/frontend/rtl/HwCbmcVerilogSynthesis.cpp
-    ${VEVAL_SRC}/frontend/rtl/HwCbmcVerilogSynthesis.h
-    ${VEVAL_SRC}/frontend/rtl/HwCbmcVerilogSynthesisClass.h)
-foreach(_src IN LISTS VEVAL_HW_CBMC_SYNTHESIS_SOURCES)
-    if(NOT EXISTS "${_src}" OR "${_src}" IS_NEWER_THAN "${HW_CBMC_SRC}/verilog/verilog.a")
-        message(FATAL_ERROR
-            "Rebuild the bundled frontend with `make build`: ${_src} is missing or newer than verilog.a")
-    endif()
-endforeach()
-
-# --- the vendored frontend, as one usage requirement --------------------------
-# LOCAL_IREP_IDS is load-bearing: hw-cbmc adds its own irep ids to CBMC's
-# table through it, and a translation unit compiled without it will disagree
-# with the libraries about what ID_verilog_module_instance is.
-add_library(hw_cbmc_frontend INTERFACE)
-target_include_directories(hw_cbmc_frontend INTERFACE
-    ${HW_CBMC_SRC} ${CBMC_SRC} ${MINISAT})
-target_compile_definitions(hw_cbmc_frontend INTERFACE
-    HAVE_MINISAT2 "LOCAL_IREP_IDS=<hw_cbmc_irep_ids.h>")
-
-# Only parser/elaboration/property metadata. In particular, do not link
-# property_checker, BMC, k-induction, BDD, IC3 or the EBMC solver factory.
-set(HW_CBMC_FRONTEND_OBJECTS
-    ${HW_CBMC_SRC}/ebmc/build_transition_system.o
-    ${HW_CBMC_SRC}/ebmc/ebmc_language.o
-    ${HW_CBMC_SRC}/ebmc/ebmc_languages.o
-    ${HW_CBMC_SRC}/ebmc/transition_system.o
-    ${HW_CBMC_SRC}/ebmc/transition_property.o
-    ${HW_CBMC_SRC}/ebmc/ebmc_properties.o
-    ${HW_CBMC_SRC}/ebmc/show_modules.o
-    ${HW_CBMC_SRC}/ebmc/instrument_past.o)
-foreach(_object IN LISTS HW_CBMC_FRONTEND_OBJECTS)
-    string(REGEX REPLACE "\\.o$" ".cpp" _source "${_object}")
-    if(NOT EXISTS "${_object}" OR "${_source}" IS_NEWER_THAN "${_object}")
-        message(FATAL_ERROR "Rebuild the bundled hw-cbmc frontend first: ${_object} is missing or stale")
-    endif()
-endforeach()
-
-# The archives are mutually recursive, so they need a link group.
-set(HW_CBMC_FRONTEND_LIBRARIES
-    ${HW_CBMC_FRONTEND_OBJECTS}
-    ${HW_CBMC_SRC}/temporal-logic/temporal-logic.a
-    ${HW_CBMC_SRC}/trans-netlist/trans-netlist.a
-    ${HW_CBMC_SRC}/trans-word-level/trans-word-level.a
-    ${HW_CBMC_SRC}/aiger/aiger.a
-    ${HW_CBMC_SRC}/btor/btor.a
-    ${HW_CBMC_SRC}/smvlang/smvlang.a
-    ${HW_CBMC_SRC}/verilog/verilog.a
-    ${HW_CBMC_SRC}/vhdl/vhdl.a
-    ${CBMC_SRC}/solvers/solvers.a
-    ${CBMC_SRC}/langapi/langapi.a
-    ${CBMC_SRC}/goto-programs/xml_expr.o
-    ${CBMC_SRC}/json/json.a
-    ${CBMC_SRC}/util/util.a
-    ${CBMC_SRC}/big-int/big-int.a)
-if(APPLE)
-    foreach(archive IN LISTS HW_CBMC_FRONTEND_LIBRARIES)
-        if(archive MATCHES "\\.a$")
-            target_link_libraries(hw_cbmc_frontend INTERFACE "-Wl,-force_load,${archive}")
-        else()
-            target_link_libraries(hw_cbmc_frontend INTERFACE "${archive}")
-        endif()
-    endforeach()
-else()
-    target_link_libraries(hw_cbmc_frontend INTERFACE -Wl,--start-group ${HW_CBMC_FRONTEND_LIBRARIES} -Wl,--end-group)
-endif()
+add_subdirectory(src/frontend/hw_cbmc)
+target_link_libraries(hw_cbmc_frontend PUBLIC Threads::Threads)
 
 # --- one library per role ---------------------------------------------------
 add_library(veval_frontend STATIC
@@ -146,9 +30,11 @@ target_link_libraries(veval_sva PUBLIC veval_frontend)
 add_library(veval_lowering STATIC
     ${VEVAL_SRC}/lowering/Symbolic/BitRewriting.cpp
     ${VEVAL_SRC}/lowering/Symbolic/PropertySubstitution.cpp
+    ${VEVAL_SRC}/lowering/Symbolic/CombinationalDefinitions.cpp
     ${VEVAL_SRC}/lowering/Symbolic/SignalAliases.cpp
     ${VEVAL_SRC}/lowering/connectivity/ConnectionMap.cpp
     ${VEVAL_SRC}/lowering/environment/AssumptionDependencies.cpp
+    ${VEVAL_SRC}/lowering/environment/CopyPortAssumptions.cpp
     ${VEVAL_SRC}/lowering/output/WriteLocalSpecs.cpp
     ${VEVAL_SRC}/lowering/propagation/LandingEligibility.cpp
     ${VEVAL_SRC}/lowering/propagation/PropertyLowering.cpp
@@ -185,11 +71,15 @@ add_library(veval_check_inputs STATIC
 target_link_libraries(veval_check_inputs PUBLIC hw_cbmc_frontend veval_json ${SQLite3_LIBRARIES})
 target_include_directories(veval_check_inputs PUBLIC ${SQLite3_INCLUDE_DIRS} ${VEVAL_SRC})
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+add_executable(veval_extract_subtree ${VEVAL_SRC}/util/verilog/ExtractModuleSubtree.cpp)
+target_include_directories(veval_extract_subtree PRIVATE ${VEVAL_SRC})
+target_link_libraries(veval_extract_subtree PRIVATE OpenSSL::Crypto)
 add_library(veval_verification STATIC ${VEVAL_SRC}/util/task/CommandArgumentsAndFiles.cpp
     ${VEVAL_SRC}/util/process/RunWithResourceLimits.cpp ${VEVAL_SRC}/util/sby/SbyHarness.cpp
     ${VEVAL_SRC}/util/sby/SbyRunner.cpp ${VEVAL_SRC}/check/prepare/JobSchema.cpp)
 target_link_libraries(veval_verification PUBLIC veval_check_inputs OpenSSL::Crypto)
-add_executable(consflow_jobs ${VEVAL_SRC}/check/prepare/GenerateJobs.cpp ${VEVAL_SRC}/check/prepare/AuditJobEnvironment.cpp)
+add_executable(consflow_jobs ${VEVAL_SRC}/check/prepare/GenerateJobs.cpp
+    ${VEVAL_SRC}/check/prepare/AuditJobEnvironment.cpp ${VEVAL_SRC}/check/prepare/ProjectEnvironment.cpp)
 target_link_libraries(consflow_jobs PRIVATE veval_verification)
 add_executable(consflow_sby ${VEVAL_SRC}/util/sby/SbyCommand.cpp)
 target_link_libraries(consflow_sby PRIVATE veval_verification)
@@ -236,6 +126,10 @@ endif()
 
 # --- tests ------------------------------------------------------------------
 enable_testing()
+add_executable(database_bulk_check test/tools/database_bulk_check.cpp)
+target_link_libraries(database_bulk_check PRIVATE veval_check_inputs Threads::Threads)
+add_test(NAME database_bulk COMMAND database_bulk_check "${CMAKE_SOURCE_DIR}/experiment/database-bulk/check")
+set_tests_properties(database_bulk PROPERTIES TIMEOUT 30)
 add_executable(cli_invocation_check test/tools/cli_invocation_check.cpp)
 target_link_libraries(cli_invocation_check PRIVATE veval_cli)
 add_test(NAME cli_invocation COMMAND cli_invocation_check
@@ -266,9 +160,12 @@ add_dependencies(test_veval_check veval)
 add_test(NAME veval_check COMMAND test_veval_check "${CMAKE_CURRENT_SOURCE_DIR}"
     "$<TARGET_FILE:veval>" "${CMAKE_CURRENT_SOURCE_DIR}/experiment/veval-check-tests")
 set_tests_properties(veval_check PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+add_executable(test_deepest_branches test/workflow/SelectDeepestBranches.cpp)
+add_test(NAME deepest_branches COMMAND test_deepest_branches)
+set_tests_properties(deepest_branches PROPERTIES TIMEOUT 10)
 add_executable(test_veval_check_strategy test/workflow/Strategy.cpp)
 target_link_libraries(test_veval_check_strategy PRIVATE veval_workflow)
-add_dependencies(test_veval_check_strategy veval)
+add_dependencies(test_veval_check_strategy veval consflow_batch)
 add_test(NAME veval_check_strategy COMMAND test_veval_check_strategy "${CMAKE_CURRENT_SOURCE_DIR}"
     "$<TARGET_FILE:veval>" "${CMAKE_CURRENT_SOURCE_DIR}/experiment/veval-check-strategy-tests")
 set_tests_properties(veval_check_strategy PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
@@ -315,6 +212,9 @@ veval_add_python_test(jobs_store ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/jobs_sto
     $<TARGET_FILE:veval> $<TARGET_FILE:consflow_jobs> ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment/jobs-store-tests)
 set_tests_properties(jobs_store PROPERTIES TIMEOUT 180)
+veval_add_python_test(job_schema ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/native_job_schema_check.py
+    $<TARGET_FILE:consflow_engine> ${CMAKE_CURRENT_SOURCE_DIR}/experiment/job-schema-tests)
+set_tests_properties(job_schema PROPERTIES TIMEOUT 60)
 veval_add_python_test(transport_log_format ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/log_format_check.py
     $<TARGET_FILE:veval> ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment/log-format-tests)
@@ -323,6 +223,13 @@ veval_add_python_test(lowering_bundle ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/bun
     $<TARGET_FILE:veval> $<TARGET_FILE:consflow_check> ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment/bundle-tests)
 set_tests_properties(lowering_bundle PROPERTIES TIMEOUT 600)
+veval_add_python_test(source_input ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/source_input_check.py
+    $<TARGET_FILE:veval> ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/experiment/source-input-tests)
+set_tests_properties(source_input PROPERTIES TIMEOUT 120)
+veval_add_python_test(subtree_extract ${CMAKE_CURRENT_SOURCE_DIR}/benchmark/plena-scaling/true-local/test_tools.py)
+set_tests_properties(subtree_extract PROPERTIES TIMEOUT 60
+    ENVIRONMENT "VEVAL_EXTRACT_SUBTREE=$<TARGET_FILE:veval_extract_subtree>")
 veval_add_python_test(sby_process_supervision
     ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sby_process_supervision_check.py)
 veval_add_python_test(streaming_receipt
@@ -343,8 +250,7 @@ veval_add_python_test(json_escape_roundtrip
     ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/json_escape_check.py $<TARGET_FILE:test_json_escape>)
 
 add_executable(test_run_capture test/TestRunCapture.cpp)
-target_include_directories(test_run_capture PRIVATE ${CBMC_SRC})
-target_link_libraries(test_run_capture PRIVATE ${CBMC_SRC}/util/util.a ${CBMC_SRC}/big-int/big-int.a)
+target_link_libraries(test_run_capture PRIVATE hw_cbmc_frontend)
 add_test(NAME run_capture COMMAND test_run_capture)
 
 add_executable(test_process_group test/TestProcessGroup.cpp)
@@ -389,6 +295,42 @@ add_executable(test_property_transport
 target_link_libraries(test_property_transport PRIVATE veval_lowering)
 # Needs Spot's ltl2tgba on PATH to build a monitor at all.
 add_test(NAME property_transport COMMAND test_property_transport)
+add_executable(parallel_ir_check test/tools/parallel_ir_check.cpp)
+target_link_libraries(parallel_ir_check PRIVATE veval_frontend Threads::Threads)
+add_test(NAME parallel_ir COMMAND parallel_ir_check)
+set_tests_properties(parallel_ir PROPERTIES TIMEOUT 60)
+add_test(NAME parallel_lowering COMMAND python3 "${CMAKE_SOURCE_DIR}/test/tools/parallel_lowering_check.py")
+set_tests_properties(parallel_lowering PROPERTIES TIMEOUT 180)
+add_executable(parallel_elaboration_check test/frontend/ParallelElaboration.cpp)
+target_link_libraries(parallel_elaboration_check PRIVATE veval_frontend)
+add_executable(direct_parsing_check test/frontend/DirectParsing.cpp)
+target_link_libraries(direct_parsing_check PRIVATE veval_frontend)
+add_test(NAME frontend_direct_parsing COMMAND direct_parsing_check "${CMAKE_SOURCE_DIR}/experiment")
+add_executable(literal_ranges_check test/frontend/LiteralRanges.cpp)
+target_link_libraries(literal_ranges_check PRIVATE veval_frontend)
+add_test(NAME frontend_literal_ranges COMMAND literal_ranges_check)
+add_test(NAME parallel_elaboration_hierarchy COMMAND parallel_elaboration_check
+    handshake_pair_unit "${CMAKE_SOURCE_DIR}/test/tools/handshake_pair_unit.sv")
+add_test(NAME parallel_elaboration_functions COMMAND parallel_elaboration_check
+    functions "${CMAKE_SOURCE_DIR}/test/corpora/sva-language/functions.sv")
+add_test(NAME parallel_elaboration_parameters COMMAND parallel_elaboration_check
+    parameter_field_case "${CMAKE_SOURCE_DIR}/test/corpora/generation-field/parameter_field_case.sv")
+add_test(NAME parallel_elaboration_arrays COMMAND parallel_elaboration_check
+    array_spec "${CMAKE_SOURCE_DIR}/test/corpora/array-observation/array-spec.sv"
+    "${CMAKE_SOURCE_DIR}/test/corpora/array-observation/array-design.sv")
+add_test(NAME parallel_elaboration_writes COMMAND parallel_elaboration_check
+    parallel_writes "${CMAKE_SOURCE_DIR}/test/frontend/parallel_writes.sv")
+
+add_executable(test_assumption_dependencies test/lowering/test_assumption_dependencies.cpp)
+target_link_libraries(test_assumption_dependencies PRIVATE veval_lowering)
+add_test(NAME assumption_dependencies COMMAND test_assumption_dependencies)
+add_executable(combinational_definitions_check test/lowering/CombinationalDefinitions.cpp)
+target_link_libraries(combinational_definitions_check PRIVATE veval_lowering)
+add_test(NAME combinational_definitions COMMAND combinational_definitions_check "${CMAKE_SOURCE_DIR}/experiment")
+set_tests_properties(combinational_definitions PROPERTIES TIMEOUT 90)
+add_test(NAME combinational_definition_runtime COMMAND python3
+    "${CMAKE_SOURCE_DIR}/test/tools/combinational_definition_check.py")
+set_tests_properties(combinational_definition_runtime PROPERTIES TIMEOUT 600)
 
 add_executable(landing_admission_check test/tools/landing_admission_check.cpp)
 target_link_libraries(landing_admission_check PRIVATE veval_lowering veval_json)
@@ -405,18 +347,36 @@ target_include_directories(test_free_dont_care PRIVATE ${VEVAL_SRC})
 add_test(NAME free_dont_care COMMAND test_free_dont_care)
 
 add_executable(test_sequence_boundary test/TestSequenceBoundary.cpp)
-target_link_libraries(test_sequence_boundary PRIVATE veval_frontend)
+add_library(hw_cbmc_test_sequences STATIC EXCLUDE_FROM_ALL
+    test/support/hw_cbmc_sequences/trans-word-level/sequence.cpp
+    test/support/hw_cbmc_sequences/trans-word-level/instantiate_word_level.cpp)
+target_include_directories(hw_cbmc_test_sequences PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/test/support/hw_cbmc_sequences)
+target_link_libraries(hw_cbmc_test_sequences PUBLIC hw_cbmc_frontend)
+target_link_libraries(test_sequence_boundary PRIVATE veval_frontend hw_cbmc_test_sequences)
 add_test(NAME sequence_boundary COMMAND test_sequence_boundary
     ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sva_crosscheck/sequence_ops.sv
-    ${HW_CBMC}/regression/verilog/SVA/pending_within1.sv)
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/corpora/sva-language/pending_within1.sv)
+
+add_subdirectory(test/support/cbmc_solver)
+add_executable(test_parse_verilog test/frontend/ParseVerilog.cpp)
+target_link_libraries(test_parse_verilog PRIVATE hw_cbmc_frontend)
 
 add_executable(consflow_sva_crosscheck test/tools/sva_crosscheck.cpp)
-target_link_libraries(consflow_sva_crosscheck PRIVATE veval_verification veval_sva)
-add_test(NAME sva_crosscheck COMMAND consflow_sva_crosscheck
-    $<TARGET_FILE:veval> ${HW_CBMC_SRC}/ebmc/ebmc
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sva_crosscheck
-    ${CMAKE_CURRENT_BINARY_DIR}/test-output/sva-crosscheck 6)
-set_tests_properties(sva_crosscheck PROPERTIES TIMEOUT 180)
+target_link_libraries(consflow_sva_crosscheck PRIVATE veval_verification veval_sva cbmc_test_solver)
+set(VEVAL_REFERENCE_EBMC "" CACHE FILEPATH "Optional external EBMC for differential SVA tests")
+if(VEVAL_REFERENCE_EBMC)
+    add_test(NAME sva_crosscheck COMMAND consflow_sva_crosscheck
+        $<TARGET_FILE:veval> ${VEVAL_REFERENCE_EBMC}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sva_crosscheck
+        ${CMAKE_CURRENT_BINARY_DIR}/test-output/sva-crosscheck 6)
+    set_tests_properties(sva_crosscheck PROPERTIES TIMEOUT 180)
+    add_test(NAME external_ebmc_runtime COMMAND bash
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/external_ebmc_check.sh
+        ${CMAKE_CURRENT_BINARY_DIR} ${VEVAL_REFERENCE_EBMC})
+    set_tests_properties(external_ebmc_runtime PROPERTIES TIMEOUT 180)
+else()
+    message(STATUS "External EBMC tests disabled; set VEVAL_REFERENCE_EBMC to enable")
+endif()
 
 add_executable(test_result_writer ${CMAKE_CURRENT_SOURCE_DIR}/test/artifacts/test_result_writer.cpp)
 target_link_libraries(test_result_writer PRIVATE veval_environment veval_lowering)
@@ -438,11 +398,11 @@ add_dependencies(veval consflow_sva_monitor)
 
 add_executable(test_safety_monitors test/TestSafetyMonitors.cpp)
 add_executable(test_local_monitors test/TestLocalMonitors.cpp)
-target_link_libraries(test_local_monitors PRIVATE veval_sva)
+target_link_libraries(test_local_monitors PRIVATE veval_sva cbmc_test_solver)
 add_test(NAME local_monitors COMMAND test_local_monitors ${CMAKE_CURRENT_SOURCE_DIR}/test/corpora/sva-language)
 set_tests_properties(local_monitors PROPERTIES TIMEOUT 120)
 add_executable(test_local_repetitions test/TestLocalRepetitions.cpp)
-target_link_libraries(test_local_repetitions PRIVATE veval_sva)
+target_link_libraries(test_local_repetitions PRIVATE veval_sva cbmc_test_solver)
 add_test(NAME local_repetitions COMMAND test_local_repetitions ${CMAKE_CURRENT_BINARY_DIR}/test-output/local-repetitions)
 set_tests_properties(local_repetitions PROPERTIES TIMEOUT 240)
 veval_add_python_test(sva_language ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sva_language_check.py
@@ -466,7 +426,7 @@ set_tests_properties(environment_mark PROPERTIES TIMEOUT 180)
 veval_add_python_test(abort_fixed_delay ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/abort_fixed_delay_check.py
     --build ${CMAKE_CURRENT_BINARY_DIR} --out ${CMAKE_CURRENT_SOURCE_DIR}/experiment/abort-fixed-delay-test)
 set_tests_properties(abort_fixed_delay PROPERTIES TIMEOUT 300)
-target_link_libraries(test_safety_monitors PRIVATE veval_sva)
+target_link_libraries(test_safety_monitors PRIVATE veval_sva cbmc_test_solver)
 add_dependencies(test_safety_monitors consflow_sva_monitor)
 add_test(NAME safety_monitors COMMAND test_safety_monitors
     ${CMAKE_CURRENT_SOURCE_DIR}/test/tools $<TARGET_FILE:consflow_sva_monitor>

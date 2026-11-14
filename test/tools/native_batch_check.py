@@ -56,7 +56,7 @@ def main():
     inventory = rows('SELECT arm,entry,instance,job_id FROM runtime_queue ORDER BY arm,entry,instance')
     assert inventory and {r[0] for r in inventory} == {'local','ablation','all-depth','direct'}
     # Deepest and All depth stay below the design-under-study root, All depth
-    # keeps every (source, instance), Deepest one deepest landing per source.
+    # keeps every (source, instance), Deepest the last landing on each branch.
     top = 'discharge_unit.u_dut'
     landings = lambda name: {(e, i) for a, e, i, _ in inventory if a == name}
     assert all(i != top for e, i in landings('local') | landings('all-depth')), inventory
@@ -65,9 +65,10 @@ def main():
     # Split placement exposes the existing binding-only CE at u_drv.
     # This tests the batch runner without the archived mapping-inference extension.
     source = lambda e: e
-    assert len({source(e) for e, _ in landings('local')}) == len(landings('local')), inventory
-    for e, i in landings('local'):
-        assert all(i.count('.') >= j.count('.') for f, j in landings('all-depth') if source(f) == source(e)), (e, i)
+    all_landings = landings('all-depth')
+    expected_local = {(e, i) for e, i in all_landings
+                      if not any(f == e and j.startswith(i + '.') for f, j in all_landings)}
+    assert landings('local') == expected_local, inventory
     protocol = (run/'protocol.sh').read_text()
     assert 'placement="split"' in protocol and 'method="smtbmc"' in protocol, protocol
     invoke('prepare')

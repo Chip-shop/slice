@@ -128,13 +128,7 @@ std::vector<ConstantBinding> constantBindingParts(const PortBinding& binding) {
 
 namespace {
 
-// Enough of a type to notice a parameter change, and no more.
-//
-// Names alone are not enough. A generate loop unrolled a different number of
-// times changes the names, which is how PLENA's reduction unit gave itself
-// away -- but a plain width parameter does not: a five-stage shift register
-// and a three-stage one both have exactly one signal called `stages'. The
-// width is the difference and it has to be compared.
+// Include packed widths and array dimensions when comparing elaborations.
 std::string typeDigest(const typet& type) {
     std::ostringstream out;
     out << type.id();
@@ -167,22 +161,10 @@ std::string toString(BindingKind kind) {
 
 namespace {
 
-// Is `identifier` a name inside `instance`, and not inside a deeper instance
-// below it? Elaboration flattens the hierarchy into one namespace, so this
-// prefix test is what "belongs to this instance" means.
-bool isDirectMember(const irep_idt& identifier, const irep_idt& instance) {
-    const auto& id = id2string(identifier);
-    auto prefix = id2string(instance) + ".";
-    if (id.compare(0, prefix.size(), prefix) != 0) return false;
-    return id.find('.', prefix.size()) == std::string::npos;
-}
-
 void collectSymbols(const exprt& expr, const irep_idt& instance,
                     std::vector<symbol_exprt>& dest) {
-    // Keep the original occurrence order and multiplicity: callers use both.
-    // Only memoize subtrees that contribute nothing after filtering names
-    // owned by this instance. Shared internal update chains can otherwise
-    // expand exponentially even though the returned vector is empty.
+    // Preserve order and multiplicity. Memoize only empty shared subtrees to
+    // avoid expanding internal update chains that contribute no parent names.
     const auto prefix = id2string(instance) + ".";
     std::unordered_set<const void*> empty;
     struct Frame {
@@ -221,8 +203,7 @@ BindingKind classify(const exprt& expr) {
     if (expr.is_constant()) return BindingKind::Constant;
     if (expr.id() == ID_typecast) return classify(to_typecast_expr(expr).op());
 
-    // A selection of whole signals, or a concatenation of such selections, is
-    // a partial view: it transports, but only over the bits it names.
+    // Selections and aggregates carry only the bits they name.
     if (expr.id() == ID_extractbit || expr.id() == ID_extractbits ||
         expr.id() == ID_index || expr.id() == ID_member ||
         expr.id() == ID_concatenation || expr.id() == ID_array ||
@@ -295,26 +276,21 @@ std::vector<InstanceEdge> connectionMap(
     const transition_systemt& transitionSystem) {
     const auto& symbolTable = transitionSystem.symbol_table;
     const irep_idt top = transitionSystem.main_symbol->name;
+    const auto symbolNames = symbolTable.sorted_symbol_names();
 
-    // Instances directly below the top module. Synthesis has flattened the
-    // hierarchy, so an instance is a symbol whose type says it is one.
-    std::vector<irep_idt> instanceIds;
+    // Elaboration puts descendant instance symbols in the top module's table.
     std::vector<InstanceEdge> result;
     std::map<std::string, std::string> enclosingScopes;
 
-    for (const auto& identifier : symbolTable.sorted_symbol_names()) {
+    for (const auto& identifier : symbolNames) {
         const auto& symbol = symbolTable.lookup_ref(identifier);
         if (symbol.type.id() != ID_verilog_module_instance) continue;
         if (symbol.module != top) continue;
 
-        // Instantiation makes a per-instance copy of the module, named
-        // `<instance>$module`. Report the module the designer wrote.
+        // Report the original module behind the `<instance>$module` copy.
         auto instanceModule = symbol.value.get(ID_module);
 
-        // `$root` holds an instance of the top module itself. That is the
-        // hierarchy's root, not an edge, and it is the one instance whose
-        // module was not copied per-instance: every real instantiation
-        // elaborates a copy named `<instance>$module`.
+        // The design top itself has no per-instance copy and is not an edge.
         const std::string copySuffix = "$module";
         const auto& instanceModuleId = id2string(instanceModule);
         if (instanceModuleId.size() < copySuffix.size() ||
@@ -331,9 +307,8 @@ std::vector<InstanceEdge> connectionMap(
         InstanceEdge edge;
         edge.instance = frontend::displayName(id2string(identifier));
         edge.module = frontend::displayName(id2string(moduleName));
-        // base_name retains the complete local identifier, including any
-        // escaped dots. Strip it as a unit before looking for an enclosing
-        // module; generate scopes themselves are not module instances.
+        // Strip the complete base_name, including escaped dots. Generate
+        // scopes are not module instances.
         const auto suffix = "." + id2string(symbol.base_name);
         if (edge.instance.size() > suffix.size() &&
             edge.instance.compare(edge.instance.size() - suffix.size(), suffix.size(), suffix) == 0)
@@ -344,7 +319,6 @@ std::vector<InstanceEdge> connectionMap(
                 edge.ports.insert(name.substr(name.rfind('.') + 1));
             }
 
-        instanceIds.push_back(identifier);
         result.push_back(std::move(edge));
     }
 
@@ -365,17 +339,14 @@ std::vector<InstanceEdge> connectionMap(
         if (!parent.empty()) result[index].depth = result[instances.at(parent)].depth + 1;
     }
 
-    // The parameters each instance was elaborated with. One pass over the
-    // symbol table rather than one per instance.
+    // Index parameters once, then find each instance's direct members by prefix.
     {
         std::vector<std::string> names;
         names.reserve(symbolTable.symbols.size());
-        for (const auto& identifier : symbolTable.sorted_symbol_names()) {
+        for (const auto& identifier : symbolNames) {
             const auto& symbol = symbolTable.lookup_ref(identifier);
             if (symbol.type.id() == ID_verilog_module_instance) continue;
-            // Overridable parameters only: a localparam (marked file-local by
-            // the vendored elaborator, as enum names are) may not appear in a
-            // #(...) override, and the product restates the instance with one.
+            // Localparams and enum names cannot appear in a #(...) override.
             if (!symbol.is_macro || symbol.is_file_local) continue;
             if (!numeric_cast<mp_integer>(symbol.value).has_value()) continue;
             names.push_back(frontend::displayName(id2string(identifier)));
@@ -403,21 +374,9 @@ std::vector<InstanceEdge> connectionMap(
         }
     }
 
-    // Each port binding is an equality among the state constraints: synthesis
-    // emits `port := value` for an input and `value := port` for an output,
-    // and both land there. One side names something inside the instance; the
-    // other side is the parent's expression.
-    //
-    // ONE pass over the invariant, with each equality routed to the instance
-    // that owns it. Walking the whole invariant once per instance is the
-    // obvious way to write this and is quadratic: PLENA has 12,000 instances
-    // and an invariant to match, and that version did not finish on a design
-    // the engine itself synthesises in fifty seconds.
+    // Route invariant equalities to their owning instances in one pass.
+    // Inputs are `port == value`; outputs are `value == port`.
     {
-        std::map<std::string, std::size_t> byInstance;
-        for (std::size_t i = 0; i < result.size(); i++)
-            byInstance.emplace(result[i].instance, i);
-
         forEachConjunct(
             transitionSystem.trans_expr.invar(),
             [&](const exprt& conjunct) {
@@ -425,23 +384,7 @@ std::vector<InstanceEdge> connectionMap(
 
                 const auto& equality = to_equal_expr(conjunct);
 
-                // Which side names something inside an instance? Try each;
-                // the owner is the instance whose name is the longest prefix
-                // of it, and the symbol must be a DIRECT member -- a
-                // grandchild's port is not a port of this edge.
-                // A port is a DIRECT member of its instance, so the owner is
-                // the name with its last component removed -- one exact
-                // lookup.
-                //
-                // Not a search for the nearest key below the symbol: a
-                // sibling instance can sort between an instance and its own
-                // member. `top.u.regfile.' lies between `top.u.' and
-                // `top.u.rst', so the nearest key below `top.u.rst' is the
-                // regfile, which is not a prefix of it, and the binding is
-                // silently dropped. That cost the whole PLENA transport --
-                // 181286 blocked edges and not one arrival, with every
-                // diagnostic saying, truthfully, "does not reach this
-                // instance".
+                // Exact owner lookup: a neighbouring sorted key may be a sibling.
                 auto owner = [&](const exprt& side) -> std::size_t {
                     if (side.id() != ID_symbol) return result.size();
 
@@ -451,26 +394,16 @@ std::vector<InstanceEdge> connectionMap(
                     auto dot = shown.rfind('.');
                     if (dot == std::string::npos) return result.size();
 
-                    auto found = byInstance.find(shown.substr(0, dot));
-                    return found == byInstance.end() ? result.size()
+                    auto found = instances.find(shown.substr(0, dot));
+                    return found == instances.end() ? result.size()
                                                      : found->second;
                 };
 
-                // BOTH sides are considered, and an equality can contribute
-                // to two edges. `child.d == parent_of_child.a' is a binding of
-                // the child (its port, driven from outside) and a binding of
-                // whatever instance owns the other side. Taking only the
-                // first match loses the second, which is exactly the edge a
-                // property needs to travel a second level down.
+                // Both sides can contribute bindings to different edges.
                 auto record = [&](exprt port, exprt parentSide,
                                   bool isOutput) {
-                    // An output port whose type differs from its net arrives
-                    // as `net == (T_net) port'. When the cast only changes
-                    // signedness at the same width it is a bijection on the
-                    // bits, so the port is `(T_port) net' -- the same shape
-                    // an input binding already has. Without this the binding
-                    // was dropped on both sides and transport reported "does
-                    // not reach this instance" for a port bound to its net.
+                    // A same-width signedness cast is bitwise reversible:
+                    // `net == (T_net) port` becomes `port == (T_port) net`.
                     if (port.id() == ID_typecast &&
                         to_typecast_expr(port).op().id() == ID_symbol) {
                         const auto& inner = to_typecast_expr(port).op();
@@ -510,9 +443,7 @@ std::vector<InstanceEdge> connectionMap(
 
 namespace {
 
-// Every signal at or below `prefix', named relative to it, with a digest of
-// its type. "Below" and not "directly under": a standalone elaboration of a
-// module produces the whole subtree, so that is what has to be compared.
+// Relative names and type digests for the entire subtree, not just its ports.
 std::set<std::string> signalsUnder(const transition_systemt& system,
                                    const std::string& prefix) {
     std::set<std::string> result;
@@ -524,9 +455,7 @@ std::set<std::string> signalsUnder(const transition_systemt& system,
         auto shown = frontend::displayName(id2string(identifier));
         if (shown.compare(0, prefix.size(), prefix) != 0) continue;
         auto entry = shown.substr(prefix.size()) + '\t' + typeDigest(symbol.type);
-        // A parameter's VALUE too: the harness passes only integer
-        // parameters, and a dropped `parameter real' that changes only a
-        // constant leaves every name and type as it was.
+        // Parameter values may differ without changing any signal names or types.
         if (symbol.is_macro) entry += '\t' + asString(symbol.value);
         result.insert(entry);
     }
@@ -546,9 +475,7 @@ std::string elaborationMismatch(const transition_systemt& parent,
 
     if (instantiated == standalone) return {};
 
-    // Name one signal from each side. The counts alone would say "different"
-    // without saying how, and the usual cause -- a generate loop unrolled a
-    // different number of times -- is obvious from a single name.
+    // Report a concrete difference from each side, as well as the counts.
     std::string message = "elaborated on its own, `" + edge.module +
                           "' is not the module `" + edge.instance +
                           "' is: it has " + std::to_string(standalone.size()) +
@@ -601,8 +528,7 @@ void writeJson(const std::vector<InstanceEdge>& edges, std::ostream& out) {
                 << "\", \"direction\": \"" << (binding.isOutput ? "out" : "in")
                 << "\", \"kind\": \"" << toString(binding.kind)
                 << "\", \"parent_expr\": \""
-                // Match the native database writer, including SourceReader's
-                // sigma fallback. Do not format a computed term just to drop it.
+                // Computed expressions stay empty, as in the database writer.
                 << (binding.kind == BindingKind::Computed ? std::string{} :
                     escape(asString(binding.parentExpr)))
                 << "\", \"parent_symbols\": [";

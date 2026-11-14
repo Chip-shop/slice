@@ -1,7 +1,0 @@
-CORE
-module_instance_identifier1.v
---show-symbol-table
-module: Verilog::\$root\.main\.m8\$module$
-^EXIT=0$
-^SIGNAL=0$
---

@@ -1,8 +1,0 @@
-CORE
-bitvec1-slice1.btor2
---bound 0
-^\[bad5\] : PROVED up to bound 0$
-^EXIT=0$
-^SIGNAL=0$
---
---

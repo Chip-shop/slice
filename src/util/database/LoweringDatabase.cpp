@@ -120,7 +120,7 @@ Database::~Database() {
     if (db)
         sqlite3_close(db);
 }
-sqlite3_stmt *Database::prepare(const std::string &sql, const std::vector<J> &args) {
+sqlite3_stmt *Database::statement(const std::string &sql) {
     if (budget)
         budget->check();
     auto &s = statements[sql];
@@ -128,6 +128,10 @@ sqlite3_stmt *Database::prepare(const std::string &sql, const std::vector<J> &ar
         throw std::runtime_error("SQLite prepare: " + std::string(sqlite3_errmsg(db)));
     sqlite3_reset(s);
     sqlite3_clear_bindings(s);
+    return s;
+}
+sqlite3_stmt *Database::prepare(const std::string &sql, const std::vector<J> &args) {
+    auto s = statement(sql);
     if (sqlite3_bind_parameter_count(s) != int(args.size()))
         throw std::runtime_error("SQLite argument count mismatch");
     for (size_t i = 0; i < args.size(); ++i) {
@@ -148,6 +152,32 @@ sqlite3_stmt *Database::prepare(const std::string &sql, const std::vector<J> &ar
             throw std::runtime_error("SQLite bind failed");
     }
     return s;
+}
+int Database::execValues(const std::string &sql, std::initializer_list<SqlValue> args) {
+    auto s = statement(sql);
+    struct Reset {
+        sqlite3_stmt *s;
+        ~Reset() { sqlite3_reset(s); sqlite3_clear_bindings(s); }
+    } reset{s};
+    if (sqlite3_bind_parameter_count(s) != int(args.size()))
+        throw std::runtime_error("SQLite argument count mismatch");
+    int i = 0;
+    for (const auto &value : args) {
+        int rc = SQLITE_OK;
+        ++i;
+        switch (value.kind) {
+        case SqlValue::Kind::Null: rc = sqlite3_bind_null(s, i); break;
+        case SqlValue::Kind::Integer: rc = sqlite3_bind_int64(s, i, value.integer); break;
+        case SqlValue::Kind::Text:
+            rc = sqlite3_bind_text64(s, i, value.text.empty() ? "" : value.text.data(), value.text.size(), SQLITE_STATIC, SQLITE_UTF8);
+            break;
+        }
+        if (rc != SQLITE_OK) throw std::runtime_error("SQLite bind failed");
+    }
+    const int rc = sqlite3_step(s);
+    if (rc == SQLITE_INTERRUPT) throw Expired("lowering database deadline exhausted");
+    if (rc != SQLITE_DONE) throw std::runtime_error("SQLite: " + std::string(sqlite3_errmsg(db)));
+    return sqlite3_changes(db);
 }
 void Database::exec(const std::string &sql, const std::vector<J> &args) {
     auto s = prepare(sql, args);
@@ -202,6 +232,22 @@ std::string Database::meta(const std::string &k) {
 }
 void Database::begin() {
     exec("BEGIN IMMEDIATE");
+}
+std::vector<std::string> Database::deferIndexes() {
+    if (sqlite3_get_autocommit(db))
+        throw std::runtime_error("deferring indexes requires a transaction");
+    const auto indexes = rows(
+        "SELECT m.name,m.sql FROM sqlite_master m JOIN pragma_index_list(m.tbl_name) i ON i.name=m.name "
+        "WHERE m.type='index' AND m.sql IS NOT NULL AND i.\"unique\"=0 ORDER BY m.rowid");
+    std::vector<std::string> definitions;
+    for (const auto &index : indexes) {
+        std::string name = "\"";
+        for (const char c : text(index["name"])) { if (c == '"') name += '"'; name += c; }
+        name += '"';
+        definitions.push_back(text(index["sql"]));
+        exec("DROP INDEX " + name);
+    }
+    return definitions;
 }
 void Database::commit() {
     exec("COMMIT");

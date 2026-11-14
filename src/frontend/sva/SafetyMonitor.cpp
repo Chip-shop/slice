@@ -5,11 +5,6 @@
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/mathematical_types.h>
-#include <util/namespace.h>
-#include <util/replace_expr.h>
-#include <util/symbol_table.h>
-#include <solvers/flattening/bv_pointers.h>
-#include <solvers/sat/satcheck.h>
 
 #include <stdexcept>
 #include <vector>
@@ -42,33 +37,15 @@ void requireNoState(const exprt& expression, const irep_idt& identifier) {
 }
 }
 
-void determinizeSafety(buechi_transt& nfa, message_handlert& handler) {
+void determinizeSafety(buechi_transt& nfa, message_handlert&) {
     if (!nfa.liveness_signal.is_false()) return;
     if (nfa.state_symbol.type().id() != ID_range) unexpected();
     const auto& range = to_integer_range_type(nfa.state_symbol.type());
     if (range.from() != 0 || range.to() < 0) unexpected();
     const auto identifier = nfa.state_symbol.get_identifier();
     const next_symbol_exprt oldNext{identifier, nfa.state_symbol.type()};
-
-    // Preserve compact deterministic encodings (and their induction strength).
-    // One miter asks for two different successors of the SAME state/input;
-    // it is linear in the edge expression, not a quadratic pairwise scan.
-    if (alternatives(nfa.init).size() == 1) {
-        symbol_tablet symbols;
-        namespacet ns{symbols};
-        satcheckt sat{handler};
-        bv_pointerst solver{ns, sat, handler};
-        const symbol_exprt left{"veval::det_left", oldNext.type()};
-        const symbol_exprt right{"veval::det_right", oldNext.type()};
-        auto first = nfa.trans, second = nfa.trans;
-        replace_expr(replace_mapt{{oldNext, left}}, first);
-        replace_expr(replace_mapt{{oldNext, right}}, second);
-        solver.set_to_true(and_exprt{first, second, notequal_exprt{left, right}});
-        const auto result = solver();
-        if (result == decision_proceduret::resultt::D_UNSATISFIABLE) return;
-        if (result != decision_proceduret::resultt::D_SATISFIABLE)
-            throw std::runtime_error("failed to determine safety monitor determinism");
-    }
+    // Spot reports determinism in the HOA header; no SAT query is needed.
+    if (nfa.deterministic && alternatives(nfa.init).size() == 1) return;
     // Only subset encoding needs one bit per NFA state. A deterministic
     // monitor retains its compact range encoding regardless of this limit.
     if (range.to() >= 4096)

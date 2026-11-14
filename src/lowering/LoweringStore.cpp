@@ -7,6 +7,7 @@
 #include "util/process/RunExternalCommand.h"
 #include <fcntl.h>
 #include <cerrno>
+#include <charconv>
 #include <poll.h>
 #include <sys/file.h>
 #include <unistd.h>
@@ -70,7 +71,8 @@ std::string loweringKey(const Input &input,const J &inventory,const J &effective
         {"placement",effective["placement"]}})));
 }
 fs::path ensureLowering(Process &caller,const Input &input,const J &inventory,const J &effective,
-                        const fs::path &binary,const fs::path &requested) {
+                        const fs::path &binary,const fs::path &requested,
+                        std::size_t generationThreads) {
     const auto bundle=fs::absolute(requested).lexically_normal();
     fs::create_directories(bundle);
     const auto key=loweringKey(input,inventory,effective);
@@ -111,6 +113,7 @@ fs::path ensureLowering(Process &caller,const Input &input,const J &inventory,co
         "--log",(p.out/"log").string(),"--log-format","sqlite",
         "--placement",text(effective["placement"])});
     if(input.multiclock)command.push_back("--multiclock");
+    if(generationThreads != 1)command.insert(command.end(),{"-j",std::to_string(generationThreads)});
     std::cout<<"lowering: generate all source properties -> "<<bundle<<std::endl;
     completed(p.run("transport",command));
     const auto sourceDb=p.out/"log/consflow.sqlite";
@@ -124,6 +127,7 @@ fs::path ensureLowering(Process &caller,const Input &input,const J &inventory,co
 #ifdef __APPLE__
     command.push_back("--inherit-process-session");
 #endif
+    if(generationThreads != 1)command.insert(command.end(),{"--generation-threads",std::to_string(generationThreads)});
     for(const auto &path:strings(shared["design"]))command.insert(command.end(),{"--design",path});
     completed(p.run("jobs",command));
     J timings=list();
@@ -152,6 +156,7 @@ fs::path ensureLowering(Process &caller,const Input &input,const J &inventory,co
     const auto manifest=object({{"schema",str("consflow-lowering/1")},{"key",str(key)},
         {"inputs",identities},{"generator",object({{"path",str(binary.string())},{"sha256",str(veval::verification::fileDigest(binary))}})},
         {"generation_tools",generationTools(binary)},
+        {"generation_threads",num(generationThreads)},
         {"root",str(root)},{"top",str(input.top)},{"placement",effective["placement"]},
         {"wall_s",num(monotonic()-started)},{"stages",timings}});
     save(bundle/"manifest.json",manifest);
@@ -215,8 +220,11 @@ void restoreLowering(const fs::path &bundle,const fs::path &transport,const J &i
 int lowerMain(int argc,char **argv) {
     try {
         if(argc==3 && std::string(argv[2])=="--help") {
-            std::cout<<"veval lower DESIGN.sby [TASK] --out BUNDLE [--placement single-path|split]\n"
-                "Generate all properties once; no solver is run. Existing identical bundles are reused.\n";
+            std::cout<<"veval lower DESIGN.sby [TASK] --out BUNDLE [-j N] [--placement single-path|split]\n"
+                "Generate all properties once; no solver is run. Existing identical bundles are reused.\n"
+                "-j N or -jN sets the worker limit for module synthesis, property lowering and output preparation (default 1).\n"
+                "--generation-threads N is an alias for -j N.\n"
+                "The SBY script must specify an existing module with prep -top TOP. Packages are not supported.\n";
 #ifdef __APPLE__
             std::cout << "macOS supervises one session per stage and applies no aggregate memory cap.\n";
 #endif
@@ -226,18 +234,28 @@ int lowerMain(int argc,char **argv) {
         veval::util::command_runner::installCancellationHandlers();
         const auto binary=veval::util::currentExecutable();environment(binary);
         fs::path out;std::string task,placement;
+        std::size_t generationThreads=1;
         for(int i=3;i<argc;++i){const std::string a=argv[i];
             if(a=="--out"||a=="--placement"){require(i+1<argc,"missing option value");const std::string v=argv[++i];if(a=="--out")out=fs::absolute(v);else placement=v;}
+            else if(a=="--generation-threads"||a.rfind("-j",0)==0){
+                std::string value;
+                if(a=="-j"||a=="--generation-threads"){
+                    require(i+1<argc,a+" needs a value");value=argv[++i];
+                }else value=a.substr(2);
+                const auto parsed=std::from_chars(value.data(),value.data()+value.size(),generationThreads);
+                require(parsed.ec==std::errc{} && parsed.ptr==value.data()+value.size() && generationThreads>0,
+                        a+" needs a positive whole number");
+            }
             else {require(task.empty() && a[0]!='-',"unexpected argument: "+a);task=a;}}
         require(!out.empty(),"--out is required");
         require(placement.empty()||placement=="single-path"||placement=="split","invalid placement");
         Process p;p.root=fs::path(VEVAL_WORKFLOW_ROOT);p.out=out.parent_path()/(".lower-prepare-"+std::to_string(::getpid()));
         fs::create_directories(p.out);
         const auto input=prepareTask(p,fs::canonical(argv[2]),task);
-        completed(p.run("source-preparation",{binary.string(),"__check-source",(p.out/"task/source-request.json").string(),(p.out/"task/prepared").string()}));
+        completed(p.run("source-preparation",{binary.string(),"__check-source",(p.out/"task/source-request.json").string(),(p.out/"task/prepared").string()}), true);
         const auto inventory=jsonFile(p.out/"task/prepared/prepared.json");
         const auto effective=effectiveConfiguration(input,object({{"placement",str(placement)}}));
-        ensureLowering(p,input,inventory,effective,binary,out);
+        ensureLowering(p,input,inventory,effective,binary,out,generationThreads);
         fs::remove_all(p.out);return 0;
     }catch(const std::exception &e){std::cerr<<"veval lower: "<<e.what()<<'\n';return interrupted()?130:2;}
 }

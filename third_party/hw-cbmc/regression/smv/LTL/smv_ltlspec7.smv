@@ -1,6 +1,0 @@
-MODULE main
-
-VAR x : boolean;
-
--- error, next(...) is not allowed
-LTLSPEC G next(x)

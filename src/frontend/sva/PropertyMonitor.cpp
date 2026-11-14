@@ -1,5 +1,5 @@
-#include "util/database/JsonEscape.h"
 #include "PropertyMonitor.h"
+#include "util/database/JsonEscape.h"
 #include "LocalVariableMonitor.h"
 #include "ClockSampling.h"
 #include "SafetyMonitor.h"
@@ -106,30 +106,14 @@ std::vector<symbol_exprt> Monitor::atomSymbols() const {
     return result;
 }
 
-// Does this property depend on X or Z?
-//
-// It must be refused, and refusing it is not a limitation -- it is the
-// difference between a sound tool and one that quietly answers a different
-// question. `===' and `==?' are lowered to ordinary equality before a monitor
-// is built: by the time `normalized_expr' is available, `a === b' and
-// `a == b' are the same expression. An author who wrote `===' was
-// distinguishing X from 0 and 1; we cannot, so a monitor built from it says
-// something the author did not.
-//
-// The distinction survives in `original_expr' as ID_verilog_case_equality and
-// ID_verilog_wildcard_equality, which is where this looks. `$isunknown' does
-// not get this far -- it aborts inside the frontend during elaboration -- and
-// is handled by patch 0024 rather than here.
+// Reject four-state-sensitive operations before building a two-state monitor.
+// The frontend preserves their original operator in a marker after normalization.
 std::string xzConstruct(const exprt& expr) {
-    // The mark, not the id: by this point `a === b' IS `a = b' and the two
-    // are indistinguishable by shape. Patch 0024 attaches the operator that
-    // was written as a comment on the lowered expression, which survives
-    // copying into original_expr and normalized_expr.
+    // Normalization can erase the original operator ID; check the marker first.
     auto marked = expr.get(ID_C_verilog_xz_sensitive);
     if (!marked.empty()) return id2string(marked);
 
-    // Belt and braces: if a path ever reaches here before lowering, the
-    // original ids are still meaningful.
+    // Also recognize expressions that have not been normalized yet.
     if (expr.id() == ID_verilog_case_equality) return "===";
     if (expr.id() == ID_verilog_case_inequality) return "!==";
     if (expr.id() == ID_verilog_wildcard_equality) return "==?";
@@ -144,30 +128,22 @@ std::string xzConstruct(const exprt& expr) {
 
 namespace {
 
-// The symbols under every `disable iff' in a property, at any depth.
-//
-// Walked over the original expression: normalisation turns the abort into
-// ordinary boolean structure, after which no amount of looking recovers
-// which signals were the guard.
+// Collect guard symbols before normalization removes the disable-iff nodes.
 void collectAbortAtoms(const exprt& expr, std::vector<symbol_exprt>& into) {
-    if (expr.id() == ID_sva_disable_iff ||
-        expr.id() == ID_sva_sequence_disable_iff) {
-        // Binary, condition first -- sva_abort_exprt(id, condition, property).
-        if (!expr.operands().empty()) {
-            std::function<void(const exprt&)> gather = [&](const exprt& e) {
-                if (e.id() == ID_symbol) {
-                    auto symbol = to_symbol_expr(e);
-                    for (const auto& seen : into)
-                        if (seen.get_identifier() == symbol.get_identifier())
-                            return;
-                    into.push_back(symbol);
-                }
-                for (const auto& op : e.operands()) gather(op);
-            };
-            gather(expr.operands()[0]);
+    std::set<irep_idt> seen;
+    for (const auto& symbol : into) seen.insert(symbol.get_identifier());
+    std::function<void(const exprt&, bool)> visit = [&](const exprt& node, bool inGuard) {
+        if (inGuard && node.id() == ID_symbol) {
+            const auto& symbol = to_symbol_expr(node);
+            if (seen.insert(symbol.get_identifier()).second) into.push_back(symbol);
         }
-    }
-    for (const auto& op : expr.operands()) collectAbortAtoms(op, into);
+        const bool abort = node.id() == ID_sva_disable_iff ||
+                           node.id() == ID_sva_sequence_disable_iff;
+        // Operand 0 is the guard. Preserve first-occurrence order across guards.
+        for (std::size_t i = 0; i < node.operands().size(); ++i)
+            visit(node.operands()[i], inGuard || (abort && i == 0));
+    };
+    visit(expr, false);
 }
 
 // Is there an abort anywhere under here?
@@ -180,49 +156,10 @@ bool hasDisableIff(const exprt& expr) {
     return false;
 }
 
-// THE ABORT, TAKEN BACK OFF THE VENDORED NORMALISATION.
-//
-// `disable iff (C) BODY' must kill an evaluation attempt if C holds at ANY
-// cycle the attempt occupies (1800-2017 16.12.1). The vendored normaliser
-// does not do that: rewrite_disable_iff (third_party/hw-cbmc/src/
-// temporal-logic/normalize_property.cpp:112-146) turns the node into
-// `C ∨ BODY', which -- under the implicit `always' that is wrapped round it
-// afterwards -- reads C at the attempt's FIRST cycle and at no other. The
-// compiled sentence is `G(C(t) ∨ BODY(t))', so an attempt that opened while C
-// was false is still required to complete even if C arrives in the middle of
-// its window.
-//
-// DIRECTION OF THE ERROR, which is why the fix matters on both kinds of
-// entry. `Φ_sva' demands BODY only for windows C never touches; `Φ_rewrite'
-// demands it for every window whose first cycle is C-free. The second set of
-// obligations strictly contains the first, so
-//
-//     Φ_rewrite  ⇒  Φ_sva     (the rewrite is STRONGER: under-disabling)
-//
-// On an ASSERT that makes proofs safe and REFUTATIONS suspect: the
-// counterexample may violate only an obligation the rewrite invented. On an
-// ASSUME it is the other way round -- the environment is over-constrained, so
-// refutations carry and PROOFS may rest on traces the real assumption admits.
-// One correction repairs both, because it weakens both by the same disjunct.
-//
-// So the abort is taken back off the normalised form and re-applied where it
-// belongs, at the automaton (see monitors() below). This function does the
-// first half: it hands back C and the property WITHOUT the abort, ready to be
-// normalised on its own.
-//
-// THE SHAPE IT ACCEPTS, and nothing else. SVA hangs `disable iff' off the
-// head of a property_spec and nowhere else (1800-2017 A.2.10), and the
-// implicit `always' of a concurrent assertion is wrapped round the result
-// afterwards (verilog_synthesis.cpp:2551-2566), so what arrives here is
-// exactly
-//
-//     [sva_assume] sva_always( sva_disable_iff(C, BODY) )
-//
-// Anything else -- an abort nested under a temporal operator, two aborts, an
-// abort whose condition is itself temporal -- is REFUSED as unsupported
-// rather than approximated. A shape this function has not been taught is a
-// shape whose per-attempt window it cannot compute, and the only encoding it
-// could fall back on is the stronger one this whole comment is about.
+// Split [assume] always(disable iff(C) BODY) before normalizing the body.
+// The vendored C-or-BODY rewrite checks C only at the first cycle; SVA aborts
+// an attempt whenever C holds during its window. Reapply C to the monitor
+// transition and error predicates instead. Nested or temporal guards are refused.
 enum class AbortShape { None, Split, Refused };
 
 AbortShape splitAbort(const exprt& original, exprt& condition,
@@ -280,10 +217,6 @@ AbortShape splitAbort(const exprt& original, exprt& condition,
     return AbortShape::Split;
 }
 
-}  // namespace
-
-namespace {
-
 exprt peelSequenceProperty(exprt e) {
     while ((e.id() == ID_sva_sequence_property || e.id() == ID_sva_implicit_weak ||
             e.id() == ID_sva_implicit_strong || e.id() == ID_sva_weak ||
@@ -313,8 +246,8 @@ bool statePredicate(const exprt& e) {
     return statePredicateExpression(e).has_value();
 }
 
-// Is the Boolean skeleton of `b' satisfiable, reading every non-Boolean
-// subexpression as an independent proposition -- the view Spot has of it?
+// Require a state predicate whose Boolean skeleton is satisfiable, treating
+// non-Boolean subexpressions as independent propositions, as Spot does.
 bool propositionallySatisfiable(const exprt& expression) {
     const auto predicate = statePredicateExpression(expression);
     if (!predicate) return false;
@@ -369,12 +302,8 @@ bool abortWindowExact(const exprt& property) {
     const auto body = peelSequenceProperty(property);
     // A state predicate: every attempt is one cycle long.
     if (statePredicate(body)) return true;
-    // The product printer receives the normalized form of a |=> b:
-    // (!a) or (always [1:1] b), or [k:k] for a fixed k-cycle delay.
-    // Recognize the same point-window contract
-    // when it comes back through the native SVA compiler. Keep the original
-    // state-predicate/satisfiability conditions; arbitrary disjunctions and
-    // intervals with multiple required cycles do not gain an exemption.
+    // Recognize the printed equivalent of a fixed-delay implication:
+    // (!a) or (always [k:k] b). Multiple required cycles remain unsupported.
     if ((body.id() == ID_or || body.id() == ID_sva_or) && body.operands().size() == 2) {
         for (unsigned i = 0; i < 2; ++i) {
             const auto antecedent = peelSequenceProperty(body.operands()[i]);
@@ -386,10 +315,8 @@ bool abortWindowExact(const exprt& property) {
             const auto from = numeric_cast<mp_integer>(delayed.operands()[0]);
             const auto to = numeric_cast<mp_integer>(delayed.operands()[1]);
             auto required = peelSequenceProperty(delayed.operands()[2]);
-            // `a |=> ##k b' is printed as (!a) or (always [1:1] ##k b).
-            // A chain of fixed delays with no intervening requirement still
-            // asks for one Boolean predicate at one instant. Do not accept
-            // sequence prefixes, alternative delays, or multiple obligations.
+            // For a |=> ##k b, the delay can follow always [1:1]. Strip only
+            // fixed delays with no intervening requirement.
             while (required.id() == ID_sva_cycle_delay && required.operands().size() == 4 &&
                    required.operands()[0].is_nil()) {
                 const auto lo = numeric_cast<mp_integer>(required.operands()[1]);
@@ -398,7 +325,7 @@ bool abortWindowExact(const exprt& property) {
                 if (!lo || !hi || *lo < 0 || *lo != *hi) break;
                 required = peelSequenceProperty(required.operands()[3]);
             }
-            if (from && to && *from >= 0 && *from == *to && statePredicate(required) &&
+            if (from && to && *from >= 0 && *from == *to &&
                 propositionallySatisfiable(required)) return true;
         }
     }
@@ -410,35 +337,29 @@ bool abortWindowExact(const exprt& property) {
     // The printer spells normalized `a |-> ##k b' as `a implies (##k b)'.
     // Property implication has the same trigger only for a state antecedent.
     if (booleanImplication && !statePredicate(body.operands()[0])) return false;
-    // One requirement, the same satisfiable b, at one delay or anywhere in a
-    // bounded range: b true everywhere meets every open attempt at once, so
-    // the automaton can only report an attempt whose own window has ended
-    // with b unmet. Anything richer -- two requirements, a constant-false b
-    // -- can be reported early (srcProof/Automaton B1).
+    // A shared satisfiable consequent can satisfy all open attempts together.
+    // Multiple requirements or an impossible consequent may report failure early.
     const auto consequent = peelSequenceProperty(body.operands()[1]);
     if (statePredicate(consequent)) return propositionallySatisfiable(consequent);
-    // `p until q' / `p s_until q' with Boolean p and q: every open attempt
-    // carries the same obligation, so q true everywhere meets them all at once,
-    // and one fails only on the cycle p falls before q -- its own window end.
+    // With Boolean p and q, failure occurs only when p drops before q.
     if ((consequent.id() == ID_sva_until || consequent.id() == ID_sva_s_until) &&
         consequent.operands().size() == 2) {
         const auto p = peelSequenceProperty(consequent.operands()[0]);
         const auto q = peelSequenceProperty(consequent.operands()[1]);
         return statePredicate(p) && statePredicate(q) && propositionallySatisfiable(or_exprt{p, q});
     }
-    // Response liveness `seq |-> s_eventually b': no finite prefix fails it,
-    // so nothing can be reported early; the abort is applied to the pending
-    // obligation (LiveToSafety, proved exact in srcProof/Automaton).
+    // Response liveness has no finite failure; abort resets the pending obligation.
+    // The backend retains the liveness acceptance condition.
     if (consequent.id() == ID_sva_s_eventually && consequent.operands().size() == 1) {
         const auto eventual = peelSequenceProperty(consequent.operands()[0]);
-        return statePredicate(eventual) && propositionallySatisfiable(eventual);
+        return propositionallySatisfiable(eventual);
     }
     if (consequent.id() != ID_sva_cycle_delay || consequent.operands().size() != 4 ||
         consequent.operands()[0].is_not_nil() ||
         consequent.operands()[2].id() == ID_infinity)
         return false;
     const auto required = peelSequenceProperty(consequent.operands()[3]);
-    return statePredicate(required) && propositionallySatisfiable(required);
+    return propositionallySatisfiable(required);
 }
 
 bool resetContractLabel(const std::string& name) {
@@ -449,19 +370,11 @@ bool resetContractLabel(const std::string& name) {
 }
 
 bool engineDropsAsAssumption(const exprt& normalized) {
-    // A nil expression is not a sentence the engine could keep, but it is not
-    // one it could drop either -- nothing is printed for it. Saying "dropped"
-    // here would put a warning on every landing whose property text this tool
-    // never built, which is the opposite of loud.
+    // No printable sentence means no external-engine warning.
     if (normalized.is_nil()) return false;
 
-    // k_inductiont::supported(), transcribed: it accepts `sva_always', `AG'
-    // and `G' alike. The BDD engine's test (bdd_engine.cpp:813-818) is
-    // NARROWER -- `sva_always' only -- so an `AG'- or `G'-shaped assumption
-    // that BDD would decline passes this predicate and gets no warning. That
-    // gap is not reachable through the SVA frontend the product is written
-    // from, which spells every assumption `sva_always', but it is a gap and
-    // this says so rather than claiming the predicate covers both engines.
+    // Match external k-induction's always/AG/G state-predicate check.
+    // BDD admits fewer shapes; this predicate is not a general engine capability test.
     if (normalized.id() != ID_sva_always && normalized.id() != ID_AG &&
         normalized.id() != ID_G)
         return true;
@@ -494,55 +407,48 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
     for (const auto& property : properties.properties) {
         const auto name =
             frontend::displayName(id2string(property.identifier));
+        const bool isAssumption = property.is_assumption();
+        const bool isResetContract = resetContractLabel(name);
+        auto reject = [&](std::string reason) {
+            result.unsupported.push_back({name, std::move(reason), isAssumption, isResetContract});
+        };
 
         if (!is_LTL(property.normalized_expr) &&
             !is_SVA(property.normalized_expr)) {
-            result.unsupported.push_back({name, "not LTL or SVA"});
+            reject("not LTL or SVA");
             continue;
         }
 
         auto xz = xzConstruct(property.original_expr);
         if (xz.empty()) xz = xzConstruct(property.normalized_expr);
         if (!xz.empty()) {
-            result.unsupported.push_back(
-                {name, std::string("XZ-CONSTRUCT: uses `") + xz +
-                       "', whose meaning depends on X and Z. Lowering makes "
-                       "it ordinary equality, so a monitor built from it "
-                       "would check a different property than the one "
-                       "written"});
+            reject(std::string("XZ-CONSTRUCT: uses `") + xz +
+                   "', whose meaning depends on X and Z. Lowering makes "
+                   "it ordinary equality, so a monitor built from it "
+                   "would check a different property than the one written");
             continue;
         }
 
-        // Constructs whose meaning the vendored lowering loses, refused by
-        // name rather than checked as something else:
-        //  - accept_on/reject_on (and the sync forms) are rewritten to
-        //    `c or P' / `!c and P', which read the condition at the
-        //    attempt's FIRST cycle only (the defect splitAbort fixes for
-        //    `disable iff');
-        //  - a gated or explicitly clocked ////
-        //     loses its gate or clock in synthesis.
-        // A cover asks whether S CAN happen. Compiled as `always not S' it
-        // came back `refuted' when reached and was counted with refutations,
-        // an answer to a different question (rule 7).
+        // Cover reachability is not an assertion violation. Other unsupported
+        // constructs are rejected before their temporal meaning can be lost.
         if (property.original_expr.id() == ID_sva_cover) {
-            result.unsupported.push_back(
-                {name, "a cover statement is not an obligation; reaching it is not a "
-                       "refutation, and this tool decides obligations only"});
+            reject("a cover statement is not an obligation; reaching it is not a "
+                   "refutation, and this tool decides obligations only");
             continue;
         }
         if (auto lost = lostConstruct(property.original_expr); !lost.empty()) {
-            result.unsupported.push_back({name, lost});
+            reject(std::move(lost));
             continue;
         }
-        // The clocking event, read back from the source (see Sampling.h).
+        // Validate the original clock event before compiling a monitor.
         if (auto why = sampling.refusal(property.identifier, property.original_expr); !why.empty()) {
-            result.unsupported.push_back({name, why});
+            reject(std::move(why));
             continue;
         }
 
         if (hasLocalVariables(property.original_expr)) {
             try {
-                if (property.is_assumption() || resetContractLabel(name))
+                if (isAssumption || isResetContract)
                     throw std::runtime_error("SVA-LOCALS: assumptions with local variables are unsupported");
                 auto monitor = localViolationMonitor(property.original_expr, name).monitor;
                 monitor.sourceExpr = asString(monitor.sourceProperty);
@@ -550,18 +456,12 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
                     result.samplingClocks[name] = net;
                 result.monitors.push_back(std::move(monitor));
             } catch (const std::exception& error) {
-                result.unsupported.push_back({name, error.what()});
+                reject(error.what());
             }
             continue;
         }
 
-        // THE ABORT, SEPARATED FROM THE BODY. `normalized_expr' has already
-        // had `disable iff' folded into a plain disjunct by the vendored
-        // normaliser, and that fold is wrong (see splitAbort). So when the
-        // ORIGINAL expression still carries the abort, the body is
-        // re-normalised on its own and the condition is applied to the
-        // automaton below. When it does not, nothing here changes: the
-        // vendored form is used exactly as before.
+        // Normalize an aborted body separately; the original guard is applied below.
         exprt abortCondition = nil_exprt{};
         exprt carried = property.normalized_expr;
         {
@@ -570,28 +470,26 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             auto shape = splitAbort(property.original_expr, abortCondition,
                                     bodyProperty, refusal);
             if (shape == AbortShape::Refused) {
-                result.unsupported.push_back({name, refusal});
+                reject(std::move(refusal));
                 continue;
             }
             if (shape == AbortShape::Split) {
-                const exprt& written = bodyProperty.id() == ID_sva_always && bodyProperty.operands().size() == 1
-                    ? bodyProperty.operands()[0] : bodyProperty;
+                const exprt& written =
+                    bodyProperty.id() == ID_sva_always && bodyProperty.operands().size() == 1
+                        ? bodyProperty.operands()[0] : bodyProperty;
                 if (!abortWindowExact(written)) {
-                    result.unsupported.push_back(
-                        {name, "DISABLE-IFF-WINDOW: the monitor may report this body's failure "
-                               "before the attempt's window ends, so the abort condition would "
-                               "be checked over too short a window (a false counterexample on "
-                               "an assert, a stronger environment on an assume). Refused until "
-                               "the encoding is ruled on"});
+                    reject("DISABLE-IFF-WINDOW: the monitor may report this body's failure "
+                           "before the attempt's window ends, so the abort condition would "
+                           "be checked over too short a window (a false counterexample on "
+                           "an assert, a stronger environment on an assume). Refused until "
+                           "the encoding is ruled on");
                     continue;
                 }
                 try {
                     carried = normalize_property(bodyProperty);
                 } catch (const std::exception& error) {
-                    result.unsupported.push_back(
-                        {name, std::string("the body under `disable iff' does "
-                                           "not normalise: ") +
-                                   error.what()});
+                    reject(std::string("the body under `disable iff' does "
+                                       "not normalise: ") + error.what());
                     continue;
                 }
             }
@@ -607,51 +505,8 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             // run instead of allowing the solver to choose a harmless run.
             determinizeSafety(buechi, messageHandler);
 
-            // THE ABORT, RE-APPLIED WHERE IT BELONGS. Two lines, and each
-            // says one half of what `disable iff' means for an attempt:
-            //
-            //   errorSignal &&= !C   an attempt may not FAIL on a cycle at
-            //                        which C holds -- this is the last cycle
-            //                        of the window, the one ltl_to_buechi's
-            //                        error line reports.
-            //   trans := C ? (the automaton's next state is an initial
-            //                 state) : trans
-            //                        an attempt in flight is KILLED, not
-            //                        merely excused: at a cycle where C holds
-            //                        the monitor restarts from `always's own
-            //                        beginning, so no run can carry progress
-            //                        made before C across it. This is the
-            //                        half the vendored rewrite has no way to
-            //                        express, and it is what makes the
-            //                        condition read at EVERY cycle of the
-            //                        window rather than only the first.
-            //
-            // Together: the error line is reachable at cycle F exactly when
-            // some attempt [t0, F] violates the body with C false throughout
-            // [t0, F] -- which is the SVA sentence. Being in an initial state
-            // is never a loss (the initial state of a `not always ...'
-            // automaton carries no obligation), so an attempt that legitimately
-            // STARTS after C is unaffected.
-            //
-            // Sound on both kinds of entry, for the same reason: the reset
-            // removes runs, an assertion is `error is unreachable' and an
-            // assumption constrains its monitor's error to false, so fewer
-            // runs weaken both alike --
-            // which is the direction splitAbort's comment says the correction
-            // has to go.
-            //
-            // LIVENESS. The equivalence above is stated for finite windows,
-            // i.e. for a safety body. The SBY monitor compiler accepts only
-            // its supported safety shapes; it does not treat a pending
-            // liveness obligation as a finite safety proof. The split keeps
-            // the acceptance
-            // classification: `C or BODY' and `BODY' have the same acceptance
-            // class, since a state predicate disjoined onto a formula cannot
-            // add or remove an eventuality. The abort
-            // is still applied there -- an aborted attempt discharges a
-            // pending eventuality, which is what the reset does -- so what
-            // the product PRINTS for such an entry is the property that was
-            // written rather than the stronger rewrite.
+            // Abort masks failure and resets monitor progress at every guarded cycle.
+            // Attempts started after the abort remain independent of earlier obligations.
             if (abortCondition.is_not_nil()) {
                 exprt nextInitial = buechi.init;
                 replace_mapt toNext;
@@ -669,15 +524,11 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
 
             Monitor monitor;
             monitor.property = name;
-            monitor.isAssumption = property.is_assumption();
-            monitor.isResetContract = resetContractLabel(name);
+            monitor.isAssumption = isAssumption;
+            monitor.isResetContract = isResetContract;
             if (auto net = sampling.clock(property.identifier, property.original_expr); !net.empty())
                 result.samplingClocks[name] = net;
-            // WHAT THE PRODUCT PRINTS keeps the abort as the author wrote it.
-            // The automaton is what is transported and proved; this is what is
-            // WRITTEN OUT, and it must be the same sentence -- a product that
-            // printed `always (C or BODY)' would hand a reader, and the sby
-            // exporter, the stronger property this fix exists to stop using.
+            // Preserve disable iff in generated SVA; C-or-BODY would be stronger.
             monitor.sourceProperty =
                 abortCondition.is_nil()
                     ? carried
@@ -693,30 +544,18 @@ MonitorSet monitors(const transition_systemt& transitionSystem,
             collectAbortAtoms(property.original_expr, monitor.abortAtoms);
             result.monitors.push_back(std::move(monitor));
         } catch (const ltl_to_buechi_unsupportedt& error) {
-            result.unsupported.push_back(
-                {name, error.expr.id_string() + " does not convert"});
+            reject(error.expr.id_string() + " does not convert");
         } catch (const ebmc_errort& error) {
-            // Most often a missing ltl2tgba. Report it against the property
-            // rather than aborting the run: a design will usually have some
-            // properties that convert and some that do not, and the caller
-            // wants both lists.
-            result.unsupported.push_back({name, error.what()});
+            // Record conversion failures per property, including a missing Spot executable.
+            reject(error.what());
         } catch (const std::exception& error) {
-            result.unsupported.push_back({name, error.what()});
+            reject(error.what());
         } catch (const std::string& error) {
-            result.unsupported.push_back({name, error});
+            reject(error);
         } catch (const char* error) {
-            result.unsupported.push_back({name, error});
+            reject(error);
         }
     }
-    std::map<std::string, bool> assumption;
-    for (const auto& property : properties.properties)
-        assumption[frontend::displayName(id2string(property.identifier))] = property.is_assumption();
-    for (auto& refused : result.unsupported) {
-        refused.isAssumption = assumption[refused.property];
-        refused.isResetContract = resetContractLabel(refused.property);
-    }
-
     return result;
 }
 
@@ -820,24 +659,20 @@ std::optional<Monitor> antecedentCoverMonitor(const Monitor& monitor,
 MonitorSet filter(MonitorSet set, const std::vector<std::string>& patterns) {
     if (patterns.empty()) return set;
 
-    auto matches = [&](const std::string& name) {
-        for (const auto& pattern : patterns)
-            if (name.find(pattern) != std::string::npos) return true;
-        return false;
+    auto rejected = [&](const auto& entry) {
+        return std::none_of(patterns.begin(), patterns.end(), [&](const auto& pattern) {
+            return entry.property.find(pattern) != std::string::npos;
+        });
     };
 
-    MonitorSet kept;
-    kept.samplingClocks = std::move(set.samplingClocks);
-    for (auto& monitor : set.monitors)
-        if (matches(monitor.property)) kept.monitors.push_back(std::move(monitor));
-    for (auto& unsupported : set.unsupported)
-        if (matches(unsupported.property))
-            kept.unsupported.push_back(std::move(unsupported));
-    // A filter that matches nothing is almost always a misspelling; an empty
-    // run that exits 0 reads as a clean result.
-    if (kept.monitors.empty() && kept.unsupported.empty())
+    set.monitors.erase(std::remove_if(set.monitors.begin(), set.monitors.end(), rejected),
+                       set.monitors.end());
+    set.unsupported.erase(std::remove_if(set.unsupported.begin(), set.unsupported.end(), rejected),
+                          set.unsupported.end());
+    // An unmatched explicit filter is an error, not a successful empty run.
+    if (set.monitors.empty() && set.unsupported.empty())
         throw std::runtime_error("--property matched no property");
-    return kept;
+    return set;
 }
 
 MonitorSet selectAssertions(MonitorSet set, const std::vector<std::string>& labels) {
@@ -845,23 +680,27 @@ MonitorSet selectAssertions(MonitorSet set, const std::vector<std::string>& labe
     const std::set<std::string> wanted(labels.begin(), labels.end());
     std::set<std::string> found;
     auto label = [](const std::string& name) { return name.substr(name.rfind('.') + 1); };
-    MonitorSet kept;
-    kept.samplingClocks = std::move(set.samplingClocks);
-    for (auto& monitor : set.monitors) {
+    auto rejectMonitor = [&](const Monitor& monitor) {
         const bool assertion = !monitor.isAssumption && !monitor.isResetContract;
-        if (assertion && !wanted.count(label(monitor.property))) continue;
+        if (assertion && !wanted.count(label(monitor.property))) return true;
         if (assertion) found.insert(label(monitor.property));
-        kept.monitors.push_back(std::move(monitor));
-    }
+        return false;
+    };
+    set.monitors.erase(std::remove_if(set.monitors.begin(), set.monitors.end(), rejectMonitor),
+                       set.monitors.end());
     // An unsupported entry is reported only when it is one of the selection.
-    for (auto& unsupported : set.unsupported)
-        if (wanted.count(label(unsupported.property))) {
-            found.insert(label(unsupported.property));
-            kept.unsupported.push_back(std::move(unsupported));
-        }
+    auto rejectUnsupported = [&](const UnsupportedProperty& unsupported) {
+        const auto name = label(unsupported.property);
+        if (!wanted.count(name)) return true;
+        found.insert(name);
+        return false;
+    };
+    set.unsupported.erase(
+        std::remove_if(set.unsupported.begin(), set.unsupported.end(), rejectUnsupported),
+        set.unsupported.end());
     for (const auto& name : wanted)
         if (!found.count(name)) throw std::runtime_error("--assertion " + name + " names no source assertion");
-    return kept;
+    return set;
 }
 
 void writeText(const MonitorSet& set, std::ostream& out) {

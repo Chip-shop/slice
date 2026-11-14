@@ -77,24 +77,44 @@ int main(int argc, char **argv) {
             return expected == 0 ? jsonFile(out / name / "check.json") : J();
         };
 
-        // auto selects one deepest available landing without inferring a source result.
+        // auto checks every deepest branch without inferring a source result.
         auto report = run(corpus, "auto", "auto");
         check(text(report["configuration"]["strategy"]) == "auto" && report["configuration"]["reuse"].is_null() &&
               text(report["configuration"]["sources"]["placement"]) == "sby", "auto defaults or origins changed");
         auto landings = problems(out / "auto");
         check(text(source(report, "p_stage0_reset")["status"]) == "checked", "stage0 local result missing");
         check(selected(landings, "p_stage0_reset") == std::set<std::string>{reg}, "auto did not select deepest");
+        check(selected(landings, "p_link_held") == std::set<std::string>{t0, t1}, "auto missed a sibling branch");
 
-        // Deepest: one below-top landing per source, never the root; equal
-        // depths resolve by instance path, so t0 is taken before t1.
+        // Deepest checks each branch, never the root. A proof in t0 must
+        // not hide the local counterexample in the sibling t1.
         report = run(corpus, "deepest", "deepest");
         check(report["configuration"]["reuse"].is_null() && text(report["configuration"]["sources"]["strategy"]) == "sby",
               "deepest must run without proof reuse");
         landings = problems(out / "deepest");
-        check(selected(landings, "p_link_held") == std::set<std::string>{t0}, "deepest tie is not the first instance path");
+        check(selected(landings, "p_link_held") == std::set<std::string>{t0, t1}, "deepest missed a sibling branch");
         check(selected(landings, "p_stage0_reset") == std::set<std::string>{reg}, "deepest did not take the deepest landing");
         check(report["reuse"].is_null(), "an experiment strategy built guarded Jobs");
+        const auto deepestLink = source(report, "p_link_held");
+        std::map<std::string, std::string> branchVerdicts;
+        for (const auto &attempt : items(deepestLink["attempts"]))
+            branchVerdicts[text(attempt["instance"])] = text(attempt["verdict"]);
+        check(branchVerdicts == std::map<std::string, std::string>{{t0, "proved"}, {t1, "refuted"}},
+              "a proved branch suppressed or replaced the other branch result");
+        check(deepestLink["source_status"].is_null() && text(deepestLink["status"]) == "checked",
+              "branch results became a source-level verdict");
         const auto deepestSet = std::make_pair(selected(landings, "p_link_held"), selected(landings, "p_stage0_reset"));
+
+        // The batch entry point must prepare the same branch coverage.
+        check(task::command({(binary.parent_path() / "consflow_batch").string(), "prepare",
+              "--out", (out / "batch").string(), "--jobs", (out / "deepest/jobs").string(),
+              "--database", (out / "deepest/check.sqlite").string(), "--select", "deepest"},
+              out / "batch.log", 30, false, false, rootDir) == 0, "batch preparation failed");
+        Database batch(out / "batch/results.sqlite", false, true);
+        std::set<std::string> batchBranches;
+        for (const auto &row : batch.rows("SELECT instance FROM runtime_queue WHERE entry=?", {str(pair + "p_link_held")}))
+            batchBranches.insert(text(row["instance"]));
+        check(batchBranches == std::set<std::string>{t0, t1}, "batch dropped a sibling branch");
 
         // All depth: every below-top landing, both same-depth stages, no Top;
         // a decided source does not skip the remaining landings.

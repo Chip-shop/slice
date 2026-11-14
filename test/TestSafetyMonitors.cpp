@@ -11,6 +11,7 @@
 #include <util/replace_expr.h>
 #include <util/namespace.h>
 #include <util/mathematical_types.h>
+#include <verilog/sva_expr.h>
 #include <solvers/flattening/bv_pointers.h>
 #include <solvers/sat/satcheck.h>
 #include <filesystem>
@@ -46,6 +47,57 @@ Monitor monitor(ElaboratedDesign& source, const std::string& name) {
     for (auto& candidate : set.monitors)
         if (candidate.property == name) return candidate;
     throw std::runtime_error("missing monitor " + name + "; check Spot and the source property");
+}
+
+void metadataAndSelection() {
+    // Controlled syntax trees test guard discovery, not admission or RTL behavior.
+    const symbol_exprt a{"a", bool_typet{}}, b{"b", bool_typet{}}, c{"c", bool_typet{}};
+    const symbol_exprt body{"body_only", bool_typet{}};
+    exprt sequenceAbort{ID_sva_sequence_disable_iff, bool_typet{}};
+    sequenceAbort.operands() = {and_exprt{c, a}, body};
+    Monitor guarded;
+    guarded.sourceProperty = and_exprt{
+        sva_disable_iff_exprt{or_exprt{exprt::operandst{b, a, b}}, body}, sequenceAbort};
+    guarded.refreshAbortAtoms();
+    check(guarded.abortAtoms == std::vector<symbol_exprt>{b, a, c},
+          "guard observations are unique in first-occurrence order and exclude body-only signals");
+    guarded.sourceProperty = body;
+    guarded.refreshAbortAtoms();
+    check(guarded.abortAtoms.empty(), "rewriting away a guard clears its old observations");
+
+    // Controlled inventories cover filtering without depending on conversion order.
+    veval::sva::MonitorSet input;
+    for (const auto* name : {"m.p0", "m.assumed", "m.reset_contract", "m.p1"}) {
+        Monitor entry;
+        entry.property = name;
+        input.monitors.push_back(std::move(entry));
+    }
+    input.monitors[1].isAssumption = true;
+    input.monitors[2].isResetContract = true;
+    input.unsupported = {{"m.p_bad", "controlled unsupported assertion"},
+                         {"m.a_bad", "controlled unsupported assumption", true}};
+    input.samplingClocks = {{"m.p0", "clk0"}, {"m.p1", "clk1"}};
+    const auto filtered = veval::sva::filter(input, {"p0", "p_bad"});
+    check(filtered.monitors.size() == 1 && filtered.monitors[0].property == "m.p0" &&
+              filtered.unsupported.size() == 1 && filtered.unsupported[0].property == "m.p_bad",
+          "substring filters retain converted and unsupported entries in source order");
+    const auto selected = veval::sva::selectAssertions(input, {"p1", "p_bad"});
+    check(selected.monitors.size() == 3 && selected.monitors[0].isAssumption &&
+              selected.monitors[1].isResetContract && selected.monitors[2].property == "m.p1" &&
+              selected.unsupported.size() == 1 && selected.unsupported[0].property == "m.p_bad",
+          "assertion selection preserves the converted environment and explicitly selected refusals");
+    check(filtered.samplingClocks == input.samplingClocks &&
+              selected.samplingClocks == input.samplingClocks,
+          "selection preserves sampling metadata");
+    check(veval::sva::filter(input, {}).monitors.size() == input.monitors.size() &&
+              veval::sva::selectAssertions(input, {}).unsupported.size() == input.unsupported.size(),
+          "empty selections keep the inventory");
+    bool unmatchedFilter = false, unmatchedAssertion = false;
+    try { veval::sva::filter(input, {"absent"}); }
+    catch (const std::runtime_error&) { unmatchedFilter = true; }
+    try { veval::sva::selectAssertions(input, {"absent"}); }
+    catch (const std::runtime_error&) { unmatchedAssertion = true; }
+    check(unmatchedFilter && unmatchedAssertion, "unmatched explicit selections remain errors");
 }
 
 // Query the monitor alone on explicit input traces, independent of the
@@ -155,7 +207,7 @@ void subsetLimit(const fs::path& corpus, const fs::path& out) {
         const symbol_exprt wide{old.get_identifier(), integer_range_typet{0, 4096}};
         nfa.state_symbol = wide;
         // Equality constants have the old range type; widen them along with
-        // the state symbol so the SAT miter compares well-typed expressions.
+        // the state symbol so the widened transition remains well typed.
         auto widen = [&](auto&& self, exprt& expression) -> void {
             if (expression.type() == old.type()) expression.type() = wide.type();
             for (auto& operand : expression.operands()) self(self, operand);
@@ -246,7 +298,8 @@ endmodule
             !trace[0]["rst"] && !trace[1]["rst"] && !trace[2]["rst"];
         for (const auto& m:set.monitors) {
             check(permits(m,trace,true,source.messageHandler())==failed,"delay-two failure matches oracle");
-            check(permits(m,trace,false,source.messageHandler())==!failed,"delay-two cannot evade oracle");
+            check(permits(m,trace,false,source.messageHandler())==!failed,
+                  "delay-two cannot evade oracle: " + m.property + " trace=" + std::to_string(bits));
         }
         const bool bodyFailed = trace[0]["a"] && !trace[2]["b"];
         check(permits(*body,trace,true,source.messageHandler())==bodyFailed,
@@ -407,6 +460,7 @@ endmodule
 int main(int argc, char** argv) {
     try {
         check(argc == 4, "usage: test_safety_monitors CORPUS SVA_HELPER EXPERIMENT_DIR");
+        metadataAndSelection();
         const auto out = fs::path(argv[3]) / ("safety-monitors-" + std::to_string(getpid()));
         check(fs::create_directory(out), "fresh output directory required");
         rangedAlways(fs::absolute(argv[1]), fs::absolute(argv[2]), out);

@@ -23,8 +23,8 @@ removed. Use `veval lower` to generate reusable products, then `veval check`
 or `consflow_check` to check them with SBY. Removed commands fail with a
 migration message; they never silently become generation-only runs.
 
-The bundled hw-cbmc frontend is still required for RTL elaboration and SVA
-expressions. Shared SVA conversion lives in `src/frontend/sva/`; it is used by both
+The required hw-cbmc frontend and CBMC expression libraries live under
+`src/frontend/hw_cbmc` and `src/util/cbmc`, with their original licences. Shared SVA conversion lives in `src/frontend/sva/`; it is used by both
 lowering and SBY. The separate EBMC executable adapter remains available for
 external-engine jobs and regression comparisons; no EBMC model checker is
 linked into `veval`.
@@ -35,7 +35,8 @@ linked into `veval`.
 |---|---|
 | [`src/`](src/README.md) | C++ tool; the linked guide explains every source file |
 | `src/frontend/sva/` | shared SVA conversion, monitors, local variables and sampling checks |
-| `third_party/` | bundled hw-cbmc (EBMC/CBMC) and SymbiYosys, with our patches; part of the build |
+| `src/frontend/hw_cbmc/`, `src/util/cbmc/` | imported Verilog frontend and expression libraries; no embedded model checker |
+| `third_party/sby/` | retained SymbiYosys source |
 | `benchmark/` | designs and specifications: Coral NPU, PLENA, NVDLA, tiny-tpu |
 | `benchmark/plena-scaling/` | PLENA scaling experiment (sizes 8 to 512) and its results |
 | `test/` | unit and regression tests |
@@ -58,8 +59,31 @@ helpers have been removed; historical campaigns need their frozen tool builds.
 
 ## Build
 
+### Docker (Linux x86-64)
+
+The image builds the bundled frontend and veval from source. It includes
+OSS CAD Suite **2025-06-04** (Yosys **0.53+81**, commit `c21cd300a`) and
+Spot **2.15.1**. Yosys and the headers used to compile veval's plugins come
+from the same installation. No host Yosys, Spot, or hw-cbmc installation is
+needed.
+
+```sh
+docker build -t veval:clean .
+docker run --rm veval:clean bash /opt/veval/smoke.sh
+docker run --rm -it -v "$PWD:/work" -w /work veval:clean bash
+```
+
+Inside the image, `veval`, `consflow_check`, `yosys`, `sby`, and `ltl2tgba`
+are on PATH. The smoke test lowers a small example and checks one property;
+it does not run the benchmark suite. The final image contains the tools and
+this example, without the repository's experiment data or host build files.
+The image runs as UID 1000; a mounted output directory must be writable by
+that user, or pass `--user "$(id -u):$(id -g)"` to `docker run`.
+
+### Native build
+
 Native builds are supported on Linux and macOS. `make build` builds the
-bundled hw-cbmc before configuring and building veval; no separate hw-cbmc
+imported frontend and veval together through CMake; no separate hw-cbmc
 installation is required. Install the platform prerequisites below first.
 
 On macOS, the native build supports `lower`, `check`, `consflow_check`,
@@ -120,22 +144,37 @@ cover Homebrew Yosys 0.71 and OSS CAD Suite Yosys 0.67. The legacy Python
 SBY adapter uses GNU time (`brew install gnu-time`). On macOS, use the
 native SBY adapter for inherited-session cleanup.
 
+For the tested Linux setup, use [OSS CAD Suite 2025-06-04](https://github.com/YosysHQ/oss-cad-suite-build/releases/tag/2025-06-04):
+Yosys 0.53+81, commit `c21cd300a`. Put its `bin` directory on PATH **before
+building**, and keep it there when running. This pins the tested toolchain;
+it is not a claim that every other Yosys version is unsupported. Changing
+Yosys requires rebuilding the plugins against that installation's headers.
+The Docker image builds on Ubuntu 22.04: its glibc matches the suite's
+bundled glibc 2.35. Plugins built on a newer distribution may require libc
+symbols absent from the suite; use the image or a native Yosys installation
+whose libraries match your compiler environment.
+
+```sh
+export OSS_CAD_BIN=/path/to/oss-cad-suite/bin
+export PATH="$OSS_CAD_BIN:$PATH"
+yosys -V
+yosys-config --datdir
+```
+
 Install these first; the repository does not contain them:
 
-- for the bundled hw-cbmc: a C++17 compiler, GNU make, flex and bison 3.0 or
-  newer (Apple's bison 2.3 is too old; Homebrew's works). These are the
-  prerequisites of hw-cbmc itself: step 1 of
-  [`third_party/hw-cbmc/COMPILING.md`](third_party/hw-cbmc/COMPILING.md) gives
-  the package names for Debian/Ubuntu, Fedora and Amazon Linux. Its other
-  steps (submodule, MiniSat download, `make`) are not needed: CBMC and MiniSat
-  are already in the repository, and `make build` below builds hw-cbmc;
+- for the imported frontend: a C++17 compiler, GNU make, flex and Bison 3.0+
+  (use Homebrew Bison instead of Apple's older system version);
 - for `veval` itself: CMake 3.16+ and the SQLite3 and OpenSSL development
   headers;
 - for veval's Yosys plugins: the development headers matching the Yosys
   executable you will run. Put that installation's `yosys-config` on PATH.
   CMake uses `yosys-config --datdir` on both Linux and macOS. A Yosys binary
   without its development headers is insufficient; configuration stops
-  with an explanation instead of silently omitting required plugins.
+  with an explanation instead of silently omitting required plugins;
+- for lowering and checking: Spot's `ltl2tgba` on PATH (the Docker image
+  uses 2.15.1), plus Yosys and SymbiYosys. Checks also need the selected
+  solver; the pinned OSS CAD Suite supplies these tools together.
 
 For a custom installation, configure with
 `cmake -S . -B build -DVEVAL_YOSYS_INCLUDE=/path/to/yosys/include` before
@@ -153,11 +192,11 @@ Then, from the repository root:
 make build
 ```
 
-This one command builds the bundled hw-cbmc and then `veval`. Everything it
-needs is in the repository; nothing is downloaded. `BUILD_JOBS=N` sets the
+This one command builds the imported sources, `veval`, helpers and tests.
+Build sources are in the repository; runtime dependencies are installed separately. `BUILD_JOBS=N` sets the
 number of parallel jobs (default 8).
-The binaries are `build/veval` and `third_party/hw-cbmc/src/ebmc/ebmc`.
-Running checks also needs the OSS CAD Suite (Yosys, SymbiYosys, solvers).
+The tool is `build/veval`; its helpers and plugins are also in `build/`.
+The runtime dependencies above must remain on PATH after building.
 
 Linux stages inherit the calling shell's environment, resource limits and
 cgroup. The native supervisor reaps descendants even when they create new
@@ -171,24 +210,28 @@ kernel memory cap, run inside a resource-limited container or cgroup; the
 native child processes inherit that cap. The optional competition/task
 schedulers retain their separate Linux container/systemd requirements.
 
-**Use the bundled hw-cbmc.** `third_party/hw-cbmc/` is a copy of hw-cbmc
-(commit `1a4ffdb`), CBMC (commit `7483d0d`) and MiniSat 2.2.1, with our patches;
-see [`third_party/hw-cbmc/PROVENANCE.md`](third_party/hw-cbmc/PROVENANCE.md).
-`veval` links against this copy. Another hw-cbmc or CBMC installation, or a
-newer upstream version, cannot replace it.
-
-`make build` runs these steps, which also work by hand:
+The imported source subset keeps the existing frontend patches. CMake compiles it
+directly, so changes no longer require a separate upstream Make build. The old
+`third_party/hw-cbmc` tree and embedded EBMC executable are removed.
 
 ```sh
-make -C third_party/hw-cbmc/src -j8
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j8
 ```
 
+SAT is not used by lowering or monitor construction. A separate reference
+encoder in `test/support/cbmc_solver` is linked only into SVA semantic tests.
+The optional external-EBMC comparison can be enabled with
+`-DVEVAL_REFERENCE_EBMC=/path/to/ebmc`; CMake reports when it is not configured.
+Normal `lower` and SBY `check` do not require EBMC. The optional EBMC Job
+adapter uses `EBMC_BINARY` or `ebmc` on PATH.
+
 ## Run
 
 The input is an ordinary SymbiYosys task file (`.sby`): the design files and the
-properties, written at the top module.
+properties, written at the top module. Its script must name that module with
+`prep -top TOP`. The `lower` and `check` inputs support module declarations;
+SystemVerilog packages are rejected.
 
 **One command.** Lower the properties and check them:
 
@@ -233,8 +276,8 @@ Suite).
 ## Licence
 
 Original work is under the BSD 3-clause licence ([`LICENSE`](LICENSE)).
-`third_party/hw-cbmc` (EBMC/CBMC, BSD 3-clause) and `third_party/sby`
-(SymbiYosys, ISC) keep their own licences.
+Imported hw-cbmc (BSD-3-Clause), CBMC (BSD-4-Clause), test-only MiniSat
+(MIT), and `third_party/sby` (ISC) retain their own licences.
 
 ## Third-party source licences
 
@@ -244,8 +287,8 @@ Its author notices and complete BSD-3-Clause licence are retained alongside it.
 The remaining hw-cbmc frontend uses the same licence. The pinned CBMC dependency
 has a separate four-clause BSD licence, including its advertising acknowledgement.
 See [source provenance](src/frontend/rtl/HwCbmcProvenance.md) and the original
-[hw-cbmc](third_party/hw-cbmc/LICENSE) and
-[CBMC](third_party/hw-cbmc/lib/cbmc/LICENSE) licence texts.
+[hw-cbmc](src/frontend/hw_cbmc/LICENSE) and
+[CBMC](src/util/cbmc/LICENSE) licence texts.
 
 This product includes software developed by Daniel Kroening,
 Edmund Clarke,

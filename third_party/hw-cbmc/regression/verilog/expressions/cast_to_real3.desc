@@ -1,8 +1,0 @@
-CORE broken-smt-backend
-cast_to_real3.sv
-
-^EXIT=0$
-^SIGNAL=0$
---
-^warning: ignoring
---

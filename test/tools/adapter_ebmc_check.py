@@ -2,7 +2,7 @@
 """Known answers for THE EBMC BACKEND -- SPEC-engine-adapter S7, spec A2.
 
 The second backend, and an INDEPENDENT BINARY rather than a second view of
-the first: third_party/hw-cbmc/src/ebmc/ebmc, run as a subprocess the way sby
+the first: an external EBMC_BINARY, run as a subprocess the way sby
 is (plan S7 option (b), Astra R3).  Wrapping `veval transport --prove' would
 have made "the tool does not carry an engine" untrue of this backend.
 
@@ -39,6 +39,7 @@ USAGE
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -47,7 +48,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 VEVAL = os.environ.get("VEVAL", os.path.join(ROOT, "build", "veval"))
 OSS = os.environ.get("OSS_CAD_BIN",
                      os.path.expanduser("~/.local/oss-cad-suite/bin"))
-EBMC = os.path.join(ROOT, "third_party", "hw-cbmc", "src", "ebmc", "ebmc")
+EBMC = (os.environ.get("EBMC_BINARY") or shutil.which("ebmc") or "ebmc")
 GENERATOR = os.path.join(ROOT, "scripts", "consflow_jobs.py")
 ADAPTER = os.path.join(ROOT, "scripts", "engine_adapter.py")
 
@@ -135,7 +136,7 @@ def main():
         raise SystemExit(
             "no ebmc at %s -- this suite drives the REAL second backend and "
             "will not report a pass for one nobody ran (spec A2). Build it "
-            "with `make -C third_party/hw-cbmc/src -j\"$(nproc)\"'" % EBMC)
+            "with an external EBMC installation and EBMC_BINARY" % EBMC)
 
     with tempfile.TemporaryDirectory() as work:
         jobs, _ = jobs_for(work, "dis", ["test/tools/discharge_unit.sv"],

@@ -43,7 +43,7 @@
 // rdt_alu_ctrl_t0_reg and at its valid_reg (depths 1, 2, 3); the second
 // stage only reads that valid, so it is merely assumed there. cdffr's
 // synchronous reset arm clears q at the next edge: PROVED at every landing.
-// Deepest-first order decides the source at valid_reg before t0_reg runs.
+// Deepest selects valid_reg for this branch; All depth also checks t0_reg.
 module cdffr(input logic clk, input logic rst_n,
              input logic c, input logic e, input logic d,
              output logic q);

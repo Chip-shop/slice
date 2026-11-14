@@ -1,7 +1,0 @@
-CORE
-smv_ltlspec6.smv
-
-^EXIT=0$
-^SIGNAL=0$
---
-^warning: ignoring

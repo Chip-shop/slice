@@ -1,8 +1,0 @@
-CORE
-set_of_word1.smv
-
-^file .* line 4: sets of word-typed elements are not allowed$
-^EXIT=2$
-^SIGNAL=0$
---
-^warning: ignoring

@@ -1,8 +1,0 @@
-CORE
-error1.v
---module main
-^EXIT=10$
-^SIGNAL=0$
---
-^warning: ignoring
---

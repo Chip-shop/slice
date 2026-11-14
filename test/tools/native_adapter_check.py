@@ -19,6 +19,7 @@ def main():
     p.add_argument('--jobs-work', required=True)
     p.add_argument('--out', required=True)
     p.add_argument('--build', default=str(ROOT / 'build'))
+    p.add_argument('--engine', choices=['sby', 'ebmc'], default='sby')
     args = p.parse_args()
     out, build = Path(args.out).resolve(), Path(args.build).resolve()
     assert out.is_relative_to(ROOT / 'experiment')
@@ -62,6 +63,24 @@ def main():
         count += 1
         return result
 
+    if args.engine == 'ebmc':
+        eg = job('discharge_unit','ebmc','p_done_needs_gnt','u_rcv')
+        run('ebmc-proof',eg,'completed','proved')
+        eb = copy.deepcopy(eg)
+        eb['engine'].update(method='bmc',ladder=[['bmc','bmc',5,None]])
+        run('ebmc-bounded',eb,'completed','bounded-clean')
+        temporal = job('discharge_unit','ebmc','p_gnt_holds','u_dut')
+        run('ebmc-temporal-refusal',temporal,'unsupported',None)
+        temporal['engine'].update(method='bmc',ladder=[['bmc','bmc',5,None]])
+        run('ebmc-refutation',temporal,'completed','refuted')
+        reset = run('ebmc-reset-refusal',job('handshake_valid_unit','ebmc','p_holds_while_stalled','valid_reg'),'unsupported',None)
+        assert not reset['timing']['stages'], reset
+        assert reset['limits']['memory_bytes']['applied'].startswith('not-applied:'), reset
+        with sqlite3.connect(db) as sql:
+            assert sql.execute('SELECT count(*) FROM attempts').fetchone()[0] == count
+        print('%d external EBMC adapter cases passed' % count)
+        return
+
     good = job('sby_unit','sby','p_clear_zeroes','u_dut')
     run('sby-proof',good,'completed','proved')
     leaf = job('handshake_valid_unit','sby','p_holds_while_stalled','valid_reg')
@@ -69,18 +88,6 @@ def main():
     bc = copy.deepcopy(good)
     bc['engine']['ladder'] = [['bmc','bmc',5,None]]
     run('sby-bounded',bc,'completed','bounded-clean')
-    eg = job('discharge_unit','ebmc','p_done_needs_gnt','u_rcv')
-    run('ebmc-proof',eg,'completed','proved')
-    eb = copy.deepcopy(eg)
-    eb['engine'].update(method='bmc',ladder=[['bmc','bmc',5,None]])
-    run('ebmc-bounded',eb,'completed','bounded-clean')
-    temporal = job('discharge_unit','ebmc','p_gnt_holds','u_dut')
-    run('ebmc-temporal-refusal',temporal,'unsupported',None)
-    temporal['engine'].update(method='bmc',ladder=[['bmc','bmc',5,None]])
-    run('ebmc-refutation',temporal,'completed','refuted')
-    reset = run('ebmc-reset-refusal',job('handshake_valid_unit','ebmc','p_holds_while_stalled','valid_reg'),'unsupported',None)
-    assert not reset['timing']['stages'], reset
-    assert reset['limits']['memory_bytes']['applied'].startswith('not-applied:'), reset
     early = copy.deepcopy(good)
     early['engine']['timeout_s'] = 0.000001
     run('expired-before-launch',early,'not-run',None)

@@ -147,8 +147,10 @@ CommandLineOptions parseArgs(int argc, const char* const* argv) {
             invocation.unifiedResultLayout = true;
         } else if (arg == "--generation-profile") {
             invocation.generationProfile = next();
-        } else if (arg == "--generation-threads") {
+        } else if (arg == "--generation-threads" || arg == "-j") {
             invocation.generationThreads = count(arg, next(), 1);
+        } else if (arg.rfind("-j", 0) == 0 && arg.size() > 2) {
+            invocation.generationThreads = count("-j", arg.substr(2), 1);
         } else if (arg == "--infer-mappings" || arg == "--symeval") {
             invocation.symEval = true;
         } else if (arg == "--no-infer-mappings" || arg == "--no-symeval") {

@@ -1,9 +1,0 @@
-CORE
-class_in_package1.sv
---show-symbol-table
-^  Verilog::package::p$
-^  Verilog::p::pc$
-^  Verilog::p::pc::x$
-^EXIT=0$
-^SIGNAL=0$
---

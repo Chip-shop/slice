@@ -39,25 +39,14 @@ std::string lastComponent(const std::string& name) {
     return dot == std::string::npos ? name : name.substr(dot + 1);
 }
 
-// A premise as the fingerprint sees it. Never read by a person, so it keeps
-// the full hierarchical naming and whatever spelling format() uses -- what it
-// has to be is the SAME string for the same premise on the next run.
+// Keep full names and a stable rendering in environment fingerprints.
 std::string asString(const exprt& expr) {
     std::ostringstream out;
     out << format(expr);
     return out.str();
 }
 
-// --- the reset contract (W1) ------------------------------------------------
-
-// Is this expression a state predicate -- something with a truth value at one
-// instant, with nothing temporal in it?
-//
-// The gate on a reset contract's body. A cycle-0 premise is a constraint on
-// ONE state, so a body carrying `until' or a delay has no meaning as one, and
-// silently taking its top-level operand would feed the engine a sentence
-// nobody wrote. Such an entry is refused (and said aloud) rather than
-// guessed at.
+// Initial-state constraints cannot contain temporal operators.
 bool statePredicate(const exprt& expr) {
     if (expr.id() == ID_next_symbol) return false;
     if (is_temporal_operator(expr)) return false;
@@ -68,14 +57,7 @@ bool statePredicate(const exprt& expr) {
 
 }  // namespace
 
-// The state predicate inside a reset-contract entry's body, or nothing.
-//
-// The entry is written `assume property (@(posedge clk) <predicate>)', which
-// the frontend normalises to `sva_always(<predicate>)'. The `always' is an
-// artefact of the only SVA spelling available -- there is none for "at time
-// zero" -- and the kind is what carries the meaning. So the always is peeled
-// off and its operand is the premise. Exported (declared in Environment.h)
-// so the premise-validation pass reads the entry with the same eyes.
+// Reset-contract labels give the otherwise always-qualified body cycle-0 meaning.
 std::optional<exprt> resetContractStatePredicate(const exprt& body) {
     exprt inner = body;
     if (inner.id() == ID_sva_always || inner.id() == ID_G ||
@@ -89,13 +71,7 @@ std::optional<exprt> resetContractStatePredicate(const exprt& body) {
 
 namespace {
 
-// --- structural clamps (W2b) ------------------------------------------------
-
-// Every `symbol == expression' of the parent's invariant, as a lookup.
-//
-// Built ONCE for the whole run and keyed by the symbol, because the shape
-// this replaces -- rescanning the invariant per port -- is the quadratic
-// habit that has cost this project four runs (Agent.md rule 9).
+// Index invariant definitions once instead of scanning them for each input.
 using Definitions = std::map<irep_idt, exprt>;
 
 Definitions definitions(const transition_systemt& system) {
@@ -109,26 +85,18 @@ Definitions definitions(const transition_systemt& system) {
         if (expr.id() != ID_equal || expr.operands().size() != 2) return;
         const auto& lhs = to_binary_expr(expr).op0();
         const auto& rhs = to_binary_expr(expr).op1();
-        // The written direction only, and only where one side is a plain
-        // symbol: `assign w = e' is emitted as `w == e', and reading it
-        // backwards would make every constant a definition of everything.
-        if (lhs.id() == ID_symbol && rhs.id() != ID_symbol)
+        // Prefer a symbol on the left; pure aliases retain their written direction.
+        if (lhs.id() == ID_symbol)
             defined.emplace(to_symbol_expr(lhs).get_identifier(), rhs);
-        else if (rhs.id() == ID_symbol && lhs.id() != ID_symbol)
+        else if (rhs.id() == ID_symbol)
             defined.emplace(to_symbol_expr(rhs).get_identifier(), lhs);
-        else if (lhs.id() == ID_symbol && rhs.id() == ID_symbol)
-            // A pure rename. Recorded in the written direction so an alias
-            // chain (`queue_capacity_internal = _11_ = _09_') can be walked;
-            // emplace keeps the first, so a symbol never gets two.
-            defined.emplace(to_symbol_expr(lhs).get_identifier(), rhs);
     };
 
     walk(system.trans_expr.invar());
     return defined;
 }
 
-// Follow renames until something that is not a bare symbol, or the budget
-// runs out. The budget is what makes a combinational loop terminate.
+// Follow aliases with a fixed budget to terminate on combinational loops.
 exprt resolved(const exprt& expr, const Definitions& defined, int budget) {
     exprt current = expr;
     while (budget-- > 0 && current.id() == ID_symbol) {
@@ -139,29 +107,20 @@ exprt resolved(const exprt& expr, const Definitions& defined, int budget) {
     return current;
 }
 
-// The value under a widening. Yosys writes the comparison of a 4-bit signal
-// against 8 as `{28'h0, x} > 32'd8', and the clamp is only recognisable once
-// both sides are talking about `x'. Only ZERO-widening is peeled: a
-// sign-extension changes which values the comparison is about.
+// Strip zero extensions only; sign extension can change comparison semantics.
 exprt widened(const exprt& expr) {
     exprt current = expr;
     for (int guard = 0; guard < 8; guard++) {
         if (current.id() == ID_typecast && current.operands().size() == 1) {
             const auto& inner = to_unary_expr(current).op();
-            // Widening an UNSIGNED value keeps its value, and Verilog's own
-            // integer promotion is where this comes from: `remaining_count >
-            // 4'd8' is elaborated as a comparison in 32-bit signed, so the
-            // signal under the comparison and the signal in the else arm are
-            // the same net with a cast in between. Narrowing, and anything
-            // starting from a signed value, may change the value and stops
-            // here.
+            // Only unsigned values can be widened without changing their value.
             if (inner.type().id() != ID_unsignedbv) return current;
             const auto from = to_unsignedbv_type(inner.type()).get_width();
             if (current.type().id() == ID_unsignedbv) {
                 if (to_unsignedbv_type(current.type()).get_width() < from)
                     return current;
             } else if (current.type().id() == ID_signedbv) {
-                // Strictly wider, or the sign bit is one of the value's own.
+                // A signed destination needs an extra bit to preserve the unsigned range.
                 if (to_signedbv_type(current.type()).get_width() <= from)
                     return current;
             } else {
@@ -182,16 +141,8 @@ exprt widened(const exprt& expr) {
     return current;
 }
 
-// One signal, under whatever wideners and RENAMES stand between the
-// expression and it.
-//
-// The renames are why this exists. `assign w = v' puts both names in the
-// invariant, and the two ends of a clamp reach the net by different routes:
-// the else arm is followed through the parent's own port to the wrapper's
-// `remaining_count', the comparison's operand is not followed at all. Two
-// names for one net compared as strings is a clamp not recognised, which is
-// how this read on the first measurement. Only symbol-to-symbol definitions
-// are followed -- a rename is an identity, and anything else is logic.
+// Follow aliases and zero extensions, stopping at the last signal name.
+// Do not expand logic: both sides of a clamp must resolve to the same signal.
 exprt canonicalSignal(const exprt& expr, const Definitions& defined) {
     exprt current = widened(expr);
     for (int guard = 0; guard < 16; guard++) {
@@ -213,35 +164,10 @@ bool sameSignal(const exprt& a, const exprt& b, const Definitions& defined) {
            to_symbol_expr(right).get_identifier();
 }
 
-// The upper bound a min-clamp puts on its result, or nothing.
-//
-// FOUR SHAPES and no more, all of them the same clamp written differently:
-//
-//     x >  K ? K : x        x <  K ? x : K
-//     x >= K ? K : x        x <= K ? x : K
-//
-// with the comparison's operands in either order. In every one of them the
-// result is at most K by inspection of the expression alone: the true arm IS
-// K, and the false arm is the very value the comparison just bounded. That is
-// the whole soundness argument, and it is why the two sides must be the same
-// signal and the two constants the same number -- a clamp whose arms disagree
-// would need a reachability argument, and this file does not make those.
-//
-// THE TWO ARMS ARE READ AT DIFFERENT DEPTHS, and that is deliberate. The
-// constant arm is followed through renames until something that is not a
-// name, because a constant can sit behind one (`assign _12_ = 4'h8'). The
-// SIGNAL arm is not: it is handed to canonicalSignal exactly as the ternary
-// wrote it, and canonicalSignal stops at the LAST NAME on the chain, which is
-// the same place it stops for the comparison's operand. Resolving the signal
-// arm first is what broke this on the real netlist -- coral's compared signal
-// is a sibling instance's output port and is a bit-select inside that
-// instance, so the arm resolved all the way to `extractbits(backend._059_, 0)'
-// while the comparison's operand stopped at the name `remaining_count_cq2rvs',
-// and one net read at two depths is not equal to itself
-// (test/tools/derived_premise_netlist_unit.sv is that shape, and fails
-// without this). Comparing at the same depth is not a weakening: an arm that
-// is not the compared net still canonicalises to something else and is still
-// refused.
+// Recognize x > K ? K : x and x < K ? x : K, including >=, <= and
+// reversed comparisons. The constant arm must equal K and the other arm
+// must name the compared signal. Resolve constants, but leave signal arms
+// to canonicalSignal so comparisons stop at the same alias depth.
 std::optional<mp_integer> clampBound(const exprt& driver,
                                      const Definitions& defined) {
     const auto expr = resolved(driver, defined, 8);
@@ -256,7 +182,7 @@ std::optional<mp_integer> clampBound(const exprt& driver,
     exprt signalSide = condition.operands()[0];
     exprt boundSide = condition.operands()[1];
 
-    // `K < x' is `x > K' read from the other end.
+    // `K < x` is equivalent to `x > K`.
     if (numeric_cast<mp_integer>(widened(signalSide)).has_value()) {
         std::swap(signalSide, boundSide);
         if (relation == ID_lt) relation = ID_gt;
@@ -268,7 +194,6 @@ std::optional<mp_integer> clampBound(const exprt& driver,
     const auto bound = numeric_cast<mp_integer>(widened(boundSide));
     if (!bound.has_value()) return std::nullopt;
 
-    // Which arm has to be the constant, and which the compared signal.
     const exprt* constantArm = nullptr;
     const exprt* signalArm = nullptr;
     if (relation == ID_gt || relation == ID_ge) {
@@ -289,14 +214,11 @@ std::optional<mp_integer> clampBound(const exprt& driver,
     return *bound;
 }
 
-// --- assembling ------------------------------------------------------------
-
 std::string bareName(const symbol_exprt& symbol) {
     return lastComponent(display(symbol.get_identifier()));
 }
 
-// An expression in the names the child module itself uses, for a premise line
-// a reader (or the SBY wrapper) must be able to state inside that module.
+// Render premises in the child module's names.
 std::string localText(exprt expr, const namespacet& ns) {
     std::function<void(exprt&)> rename = [&](exprt& e) {
         if (e.id() == ID_symbol) {
@@ -307,8 +229,7 @@ std::string localText(exprt expr, const namespacet& ns) {
         for (auto& operand : e.operands()) rename(operand);
     };
     rename(expr);
-    // With its casts: the printer drops an implicit one, and the SBY wrapper
-    // assumes this text as written.
+    // Preserve casts because the wrapper compiles this text as an assumption.
     return expr2verilog(frontend::prepareTypedPrint(expr), ns);
 }
 
@@ -319,25 +240,16 @@ std::map<std::string, InstanceEnvironment> environment(
     const std::vector<lowering::InstanceEdge>& edges,
     const transition_systemt& system, const namespacet& ns) {
     std::map<std::string, InstanceEnvironment> byInstance;
-    // Sorted so the digest does not depend on the order edges and transports
-    // happen to be produced in; a fingerprint that moves on its own would
-    // retire every verdict on every run.
+    // Sorted, deduplicated digest lines make saved-result matching order independent.
     std::map<std::string, std::set<std::string>> digestLines;
+    auto addPremise = [&](const std::string& instance, Premise premise) {
+        premise.digestLine = (premise.when == Premise::When::Initial ? "initial: " : "always: ") +
+                             asString(premise.constraint);
+        digestLines[instance].insert(premise.digestLine);
+        byInstance[instance].premises.push_back(std::move(premise));
+    };
 
-    // A RESET CONTRACT THAT LANDED AND FED NOTHING, said aloud.
-    //
-    // Every `continue' in the loop below is a landing that produced no
-    // premise, and each of them used to be silent. That is the wrong kind of
-    // quiet: the entry was written to decide something, the properties it was
-    // meant to decide come back refuted, and nothing anywhere connects the
-    // two. Dropping the premise stays the sound direction -- one premise
-    // fewer never makes a proof succeed -- so nothing here changes what the
-    // run does.
-    //
-    // Aggregated by (label, reason) rather than printed per landing: a chip
-    // boundary's contract lands on every instance the reset reaches (coral:
-    // 1085), and a diagnostic that can print a thousand lines is a
-    // diagnostic that gets filtered out of the log.
+    // Aggregate rejected reset contracts by label and reason; show at most three sites.
     struct Dropped {
         std::size_t landings = 0;
         std::vector<std::string> examples;
@@ -351,16 +263,11 @@ std::map<std::string, InstanceEnvironment> environment(
         if (record.examples.size() < 3) record.examples.push_back(instance);
     };
 
-    // W1: the reset contract, wherever it landed.
     for (const auto& row : transports) {
         if (!row.isResetContract) continue;
-        // Not a landing at all: the property never reached this instance, so
-        // there is nothing here to have swallowed. Warning per blocked row
-        // would say `no premise' about every module a reset does not reach.
+        // Do not warn for instances the reset never reached.
         if (row.result == lowering::LoweringCoverage::Blocked || !row.placed) continue;
-        // The same gate every assumption passes: a landing whose round trip
-        // failed would constrain the child with a sentence nobody wrote, and
-        // a wrong assumption is the one error that makes proofs succeed.
+        // A failed round trip must never introduce an assumption.
         if (!row.roundTrips) {
             drop(row.property,
                  "its round trip failed here, so the sentence that would be "
@@ -368,11 +275,7 @@ std::map<std::string, InstanceEnvironment> environment(
                  row.instance);
             continue;
         }
-        // And the direction gate the assumption channel applies: every signal
-        // it names arrives through an input of this instance, so the module
-        // cannot violate it. A "reset contract" over something the child
-        // drives would be a constraint on the child's own output, which is
-        // not an environment fact whatever it is labelled.
+        // An environment reset must arrive through inputs, not constrain driven outputs.
         if (!row.isAssumptionHere) {
             drop(row.property,
                  row.isAssumption
@@ -385,15 +288,7 @@ std::map<std::string, InstanceEnvironment> environment(
             continue;
         }
 
-        // A `disable iff' entry lands here too, and lands in the branch
-        // below. That is deliberate: since 2026-08-11 `sourceProperty' keeps
-        // the abort at the head of the property instead of folding it into a
-        // disjunct, so a reset contract written `disable iff (C) <reset is
-        // asserted>' is no longer a state predicate and is DROPPED, by name,
-        // with its reason. It should be: a sentence that aborts on a
-        // condition is not a statement about the initial instant, and the old
-        // fold quietly turned it into one. No spec in the corpus writes such
-        // a contract -- all four are bare booleans -- so nothing moves today.
+        // Temporal bodies, including disable iff, are not initial-state predicates.
         auto predicate = resetContractStatePredicate(row.monitor.sourceProperty);
         if (!predicate.has_value()) {
             drop(row.property,
@@ -407,15 +302,10 @@ std::map<std::string, InstanceEnvironment> environment(
         premise.when = Premise::When::Initial;
         premise.source = Premise::Source::ResetContract;
         premise.constraint = *predicate;
-        // The predicate itself, in the module's own port names: the SBY
-        // wrapper used to guess the reset port and its polarity from names
-        // (`rstn', `rst', ...), and with two reset-like ports it assumed
-        // the wrong one.
+        // Use the predicate's actual signal and polarity, not a guessed reset port.
         premise.shown = "reset asserted at the initial instant, from `" +
                         row.property + "' (predicate: " + localText(*predicate, ns) + ")";
-        premise.digestLine = "initial: " + asString(*predicate);
-        byInstance[row.instance].premises.push_back(std::move(premise));
-        digestLines[row.instance].insert("initial: " + asString(*predicate));
+        addPremise(row.instance, std::move(premise));
     }
 
     for (const auto& [what, record] : dropped) {
@@ -433,8 +323,7 @@ std::map<std::string, InstanceEnvironment> environment(
     const auto defined = definitions(system);
 
     for (const auto& edge : edges) {
-        // W2a: what the design itself ties off. Read from the one function
-        // the product's own tie-off lines are read from.
+        // Constant connections use the same extraction as generated tie-off statements.
         for (const auto& binding :
              veval::lowering::constantInputBindings(edge, ns)) {
             if (binding.subject().type() != binding.value.type()) continue;
@@ -445,12 +334,10 @@ std::map<std::string, InstanceEnvironment> environment(
             premise.shown = binding.localName() + " == " +
                             expr2verilog(binding.value, ns) +
                             " (the design's own tie-off)";
-            premise.digestLine = "always: " + asString(premise.constraint);
-            digestLines[edge.instance].insert(premise.digestLine);
-            byInstance[edge.instance].premises.push_back(std::move(premise));
+            addPremise(edge.instance, std::move(premise));
         }
 
-        // W2b: what the parent's own driving expression clamps.
+        // Recognize bounds imposed by the parent's combinational driver.
         std::set<irep_idt> seen;
         const auto prefix = edge.instance + '.';
         for (const auto& binding : edge.bindings) {
@@ -466,8 +353,7 @@ std::map<std::string, InstanceEnvironment> environment(
 
             const symbolt* symbol = nullptr;
             if (ns.lookup(id, symbol) || !symbol->is_input) continue;
-            // Unsigned only. `<=' on a signed type is a different question
-            // and a one-sided bound would say nothing about it.
+            // Signed ports need a different bound interpretation.
             if (binding.port.type().id() != ID_unsignedbv) continue;
 
             auto bound = clampBound(binding.parentExpr, defined);
@@ -475,9 +361,7 @@ std::map<std::string, InstanceEnvironment> environment(
 
             const auto width =
                 to_unsignedbv_type(binding.port.type()).get_width();
-            // A bound the port's own width already implies is the field-width
-            // tautology the R3 audit deleted from the corpus; it is not
-            // written here either.
+            // Omit bounds already implied by the port width.
             mp_integer widest = 1;
             for (std::size_t bit = 0; bit < width; bit++) widest *= 2;
             widest -= 1;
@@ -492,18 +376,12 @@ std::map<std::string, InstanceEnvironment> environment(
             premise.shown = bareName(binding.port) + " <= " +
                             expr2verilog(limit, ns) +
                             " (the parent drives it through a clamp)";
-            premise.digestLine = "always: " + asString(premise.constraint);
-            digestLines[edge.instance].insert(premise.digestLine);
-            byInstance[edge.instance].premises.push_back(std::move(premise));
+            addPremise(edge.instance, std::move(premise));
         }
     }
 
-    // THE ASSUMPTIONS GO INTO THE DIGEST TOO, though they are not premises in
-    // this sense -- they are spliced in as monitors, not as expressions. They
-    // are as much of what an attempt stood on as any clamp is, and leaving
-    // them out is the gap this closes: adding or editing an assumption used
-    // to leave every verdict at the instance in place, answering a question
-    // that had changed.
+    // Transported assumptions also affect saved-result validity, even though
+    // they are compiled as monitors rather than environment predicates.
     for (const auto& row : transports) {
         if (!veval::lowering::usableAsAssumption(row)) continue;
         digestLines[row.instance].insert(

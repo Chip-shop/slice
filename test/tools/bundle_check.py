@@ -251,4 +251,16 @@ if is_macos:
 run(checker,'--bundle',bundle,'--out','bad','--property','does_not_exist',good=False)
 run(checker,'--bundle',bundle,'--out','no-landing','--select','deepest','--property','p_clear_zeroes',good=False)
 assert before == {str(p.relative_to(bundle)): digest(p) for p in bundle.rglob('*') if p.is_file()}
-print('PASS: once-only generation, relocation, kind/PDR answers, cleanup, pause/resume, standalone SBY and one-shot local checking')
+# The saved-bundle selector must check both sibling branches too.
+branch_bundle=w/'branch-lowered'
+run(veval,'lower',root/'test/workflow/handshake_pair.sby','deepest','--out',branch_bundle)
+branches=run(checker,'--bundle',branch_bundle,'--select','deepest','--property','p_link_held',
+             '--memory',memory,'--list').stdout.splitlines()
+base='handshake_pair_unit.u_dut.rdt_alu_ctrl_t'
+assert {line.split('\t')[1] for line in branches} == {base+'0_reg',base+'1_reg'},branches
+run(checker,'--bundle',branch_bundle,'--out','branches','--select','deepest','--property','p_link_held',
+    '--method','kind','--solver','z3','--depths','5','--timeout','30','--memory',memory)
+with sqlite3.connect(w/'branches/results.sqlite') as db:
+    assert db.execute('SELECT instance,verdict FROM checks ORDER BY instance').fetchall() == [
+        (base+'0_reg','proved'),(base+'1_reg','refuted')]
+print('PASS: once-only generation, relocation, kind/PDR answers, cleanup, pause/resume, standalone SBY and all deepest branches')

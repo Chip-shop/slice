@@ -1,21 +1,5 @@
-// Reach: which modules could a specification at this boundary ever touch?
-//
-// An upper bound, computed from the design alone and before any property is
-// written. A property can only be carried into a child when the signals it
-// names arrive there whole, so the set of instances reachable from a
-// boundary's own signals by whole bindings and renames bounds what ANY
-// specification stated at that boundary can reach. Nothing below that set is
-// worth writing a property for; everything inside it is fair game.
-//
-// This exists because the alternative is to write forty properties and then
-// discover they all stop two levels down. It also answers, without any
-// specification at all, the question a reader will ask first: how much of a
-// design is addressable from its top, and how much needs a second boundary?
-//
-// The bound is not tight. Reaching an instance means SOME signal of the
-// boundary arrives there, not that any particular property will -- a
-// property naming two signals travels only as far as both do. Treat it as
-// "could not possibly go further", not as a promise.
+// Signal reachability through whole bindings and aliases, without a property.
+// A reached signal alone does not establish that a full property can be lowered.
 
 #ifndef VEVAL_LOWERING_REACH_H
 #define VEVAL_LOWERING_REACH_H
@@ -31,10 +15,7 @@ namespace veval {
 namespace lowering {
 
 struct Reached {
-    // Boundary signals that arrive here, named as the BOUNDARY names them.
-    // This is the list a specification author needs: a property built only
-    // out of these travels this far, and one that mentions anything else
-    // does not.
+    // Arriving signals, named in the original boundary's scope.
     std::vector<std::string> from;
 
     // Instance path, e.g. `plena.instr_mem_inst.tl_master_inst'.
@@ -43,9 +24,7 @@ struct Reached {
     std::string module;
     // How deep below the boundary, 1 being a direct child.
     std::size_t depth = 1;
-    // How many of the boundary's own signals arrive here whole. A single
-    // signal is enough to be listed, and is rarely enough to carry a
-    // property, so this is the column to sort by.
+    // Number of distinct boundary signals arriving whole.
     std::size_t signals = 0;
 };
 
@@ -55,25 +34,8 @@ struct ReachResult {
     std::vector<Reached> reached;
 };
 
-// Walk out from the signals of `boundary', a hierarchical instance path.
-//
-// The top module is the usual boundary, and it has to be named rather than
-// inferred: the design root is `$root' and the top sits one level below it.
-// Any other instance works too, and that is the point -- a design has several
-// architectural boundaries, and asking what each could reach costs one walk
-// rather than one elaboration.
-// `internal' widens the boundary from the module's ports to every signal
-// declared in it.
-//
-// Not a convenience. A chip's ports are its pins, and the decoded
-// instruction bundle a scheduler hands to its execution units is not a pin --
-// it is one of the most important interfaces the design has, and an
-// architect writes intent about it as readily as about the bus. Restricting
-// a specification to pins says most of the design is unreachable; allowing
-// the architectural interfaces inside a module says something quite
-// different. Both are worth reporting, and which one a paper should claim is
-// a question about what a specification is allowed to name, not about what
-// transport can do.
+// Start from the ports of the named instance. `internal' also includes its
+// directly declared signals. Only descendants of this boundary are reported.
 ReachResult reach(const transition_systemt&, const std::string& boundary,
                   const std::vector<InstanceEdge>&,
                   const std::map<irep_idt, irep_idt>& aliases,

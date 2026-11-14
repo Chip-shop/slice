@@ -24,10 +24,7 @@ static std::string shellQuote(const std::string &s) {
     return out+"'";
 }
 static fs::path inductionOutputFilter(const fs::path &dir,const std::string &smtbmc) {
-    // SBY requests diagnostic traces even for failed induction steps. Those
-    // are not reachable counterexamples and are never consumed by our audit.
-    // Preserve all solver options and every base-case trace; remove only the
-    // four output requests when invoking smtbmc's induction process.
+    // Suppress induction diagnostic dumps, keeping solver options and base-case traces.
     const auto path=dir/"smtbmc-output.sh";
     std::string pythonEnvironment;
     for (const auto name : {"PYTHONHOME", "PYTHONEXECUTABLE"}) {
@@ -42,9 +39,7 @@ static fs::path inductionOutputFilter(const fs::path &dir,const std::string &smt
         "    case $1 in\n"
         "      --dump-vcd|--dump-yw|--dump-vlogtb|--dump-smtc) shift 2; continue;;\n"
         "    esac\n  fi\n  args+=(\"$1\"); shift\ndone\n"
-        // An induction failure is not a reachable assertion violation. Newer
-        // SBY versions otherwise treat its assertion diagnostics as a missing
-        // counterexample when diagnostic trace dumping is suppressed.
+        // Prevent SBY from treating an induction diagnostic as a missing base-case trace.
         "if $induction; then\n"
         "  "+shellQuote(smtbmc)+" \"${args[@]}\" | sed 's/^\\(## [0-9: ]*\\)Assert failed in /\\1Induction diagnostic: Assert failed in /'\n"
         "else\n  exec "+shellQuote(smtbmc)+" \"${args[@]}\"\nfi\n");
@@ -52,6 +47,18 @@ static fs::path inductionOutputFilter(const fs::path &dir,const std::string &smt
     return path;
 }
 static J reference(const fs::path &p) {return object({{"path",str(absolute(p.string()))},{"sha256",str(fileDigest(p))}});}
+template <typename Visitor>
+static void readFields(const fs::path &path, const Visitor &visit, const char *malformed = nullptr) {
+    std::istringstream input(read(path));
+    for (std::string line; std::getline(input, line);) {
+        const auto tab = line.find('\t');
+        if (tab == line.npos) {
+            if (malformed) throw Unsupported(malformed);
+            continue;
+        }
+        visit(line.substr(0, tab), line.substr(tab + 1));
+    }
+}
 static std::string readDesign(const J &request,bool defer=false) {
     std::string flags=truth(request["systemverilog"])?" -sv":"";
     if(defer)flags+=" -defer";
@@ -61,14 +68,17 @@ static std::string readDesign(const J &request,bool defer=false) {
     return out;
 }
 static fs::path plugin(const std::string &name,const std::string &env) {
-    // A missing plugin is a broken installation, not a property no encoding
-    // carries: it is an error (undecided), never the `unsupported' non-verdict.
-    if(auto p=std::getenv(env.c_str())) {if(fs::is_regular_file(p))return fs::absolute(p);throw std::runtime_error("plugin unavailable: "+std::string(p));}
-    auto build=std::getenv("CONSFLOW_BUILD_DIR");
-    auto path=(build?fs::path(build):veval::util::currentExecutable().parent_path())/name;
-    if(!fs::is_regular_file(path))throw std::runtime_error("plugin unavailable: "+path.string());return path;
+    // A missing plugin is an installation error, not an unsupported property.
+    if (const auto override = std::getenv(env.c_str())) {
+        if (fs::is_regular_file(override)) return fs::absolute(override);
+        throw std::runtime_error("plugin unavailable: " + std::string(override));
+    }
+    const auto build = std::getenv("CONSFLOW_BUILD_DIR");
+    const auto path = (build ? fs::path(build) : veval::util::currentExecutable().parent_path()) / name;
+    if (!fs::is_regular_file(path)) throw std::runtime_error("plugin unavailable: " + path.string());
+    return path;
 }
-// Exit status a helper uses for running out of memory (SvaMonitor.cpp).
+// CompileSvaMonitor reports allocation failure with this exit status.
 constexpr int kHelperOutOfMemory=4;
 static std::string helperDiagnostic(const fs::path &log) {
     // Helper scratch is discarded after publication. Retain a bounded error
@@ -109,7 +119,9 @@ static Encoding nativeEncode(const SbyProduct &p,const std::string &label,const 
         if(!first)source+=",\n";first=false;
         std::string range=width>1?"["+std::to_string(width-1)+":0]":"";
         std::smatch m;
-        if(std::regex_search(p.prelude,m,std::regex("(?:^|\\n)\\s*(?:wire|input|output|inout)\\s+(?:(?:logic|wire|reg)\\s+)?(?:signed\\s+)?(\\[[^\\]]+\\])?\\s*"+name+"\\s*[,;]"))&&m[1].matched)range=m[1];
+        const std::regex declaration("(?:^|\\n)\\s*(?:wire|input|output|inout)\\s*"
+            "(?:(?:logic|wire|reg)\\s+)?(?:signed\\s+)?(\\[[^\\]]+\\])?\\s*" + name + "\\s*[,;]");
+        if (std::regex_search(p.prelude, m, declaration) && m[1].matched) range = m[1];
         source+="input "+std::string(p.signedPorts.count(name)?"signed ":"")+range+" "+name;
     }
     std::string declarations;
@@ -128,18 +140,33 @@ static Encoding nativeEncode(const SbyProduct &p,const std::string &label,const 
     source+="endmodule\n";
     write(dir/"input.sv",source);
     auto log=dir/"compiler.log";
-    auto done=execute({helper("consflow_sva_monitor","CONSFLOW_SVA_MONITOR").string(),(dir/"input.sv").string(),"--top","consflow_sva_input","--clock",clock,"--prefix","veval_sva_"+std::to_string(count),"--out",dir.string()},log,dir,deadline,memory,2,shared);
+    auto done = execute({helper("consflow_sva_monitor", "CONSFLOW_SVA_MONITOR").string(),
+                         (dir / "input.sv").string(), "--top", "consflow_sva_input", "--clock", clock,
+                         "--prefix", "veval_sva_" + std::to_string(count), "--out", dir.string()},
+                        log, dir, deadline, memory, 2, shared);
     checked(done,log,"native SVA compilation of "+label);
-    Encoding code;code.declarations.push_back(read(dir/"monitor.v"));std::istringstream lines(read(dir/"monitor.tsv"));
-    for(std::string line;std::getline(lines,line);){auto at=line.find('\t');if(at==line.npos)throw Unsupported("bad native SVA receipt");auto key=line.substr(0,at),value=line.substr(at+1);
-        if(key=="generated")code.generated.insert(value);else if(key=="guard")code.guard=value;else if(key=="expr")code.expr=value;else if(key=="delay")code.delay=std::stoul(value);else if(key=="mode")code.mode=value;
-    }
+    Encoding code;
+    code.declarations.push_back(read(dir / "monitor.v"));
+    readFields(dir / "monitor.tsv", [&](const auto &key, const auto &value) {
+        if (key == "generated") code.generated.insert(value);
+        else if (key == "guard") code.guard = value;
+        else if (key == "expr") code.expr = value;
+        else if (key == "delay") code.delay = std::stoul(value);
+        else if (key == "mode") code.mode = value;
+    }, "bad native SVA receipt");
     if(code.guard.empty()||code.expr.empty())throw Unsupported("incomplete native SVA receipt");
     return code;
 }
 static bool nameBoundary(char c){return !std::isalnum(static_cast<unsigned char>(c))&&c!='_'&&c!='$'&&c!='.';}
 static void replaceReference(std::string &body,const std::string &ref,const std::string &alias) {
-    size_t pos=0;while((pos=body.find(ref,pos))!=body.npos){auto end=pos+ref.size();if((!pos||nameBoundary(body[pos-1]))&&(end==body.size()||nameBoundary(body[end]))){body.replace(pos,ref.size(),alias);pos+=alias.size();}else pos=end;}
+    size_t pos = 0;
+    while ((pos = body.find(ref, pos)) != body.npos) {
+        const auto end = pos + ref.size();
+        if ((!pos || nameBoundary(body[pos - 1])) && (end == body.size() || nameBoundary(body[end]))) {
+            body.replace(pos, ref.size(), alias);
+            pos += alias.size();
+        } else pos = end;
+    }
 }
 static J constants(SbyProduct &p,const J &request,const fs::path &dir,double deadline,unsigned long long memory,bool shared) {
     std::set<std::string> names;static const std::regex reference(R"(\$unit::[A-Za-z_][A-Za-z_0-9]*)");
@@ -152,13 +179,17 @@ static J constants(SbyProduct &p,const J &request,const fs::path &dir,double dea
     J wanted=list();for(const auto &name:names)append(wanted,str(name));
     const auto input=dir/"constants-request.json",output=dir/"constants.json",log=dir/"constants.log";
     save(input,object({{"job",request["job"]},{"names",wanted}}));
-    checked(execute({helper("consflow_constants","CONSFLOW_CONSTANTS").string(),"--request",input.string(),"--out",output.string()},log,dir,deadline,memory,2,shared),log,"compilation-unit constants");
+    checked(execute({helper("consflow_constants", "CONSFLOW_CONSTANTS").string(),
+                     "--request", input.string(), "--out", output.string()},
+                    log, dir, deadline, memory, 2, shared), log, "compilation-unit constants");
     J audit=parse(read(output));if(text(audit["status"])!="checked")throw Unsupported("constant context not resolved");
     J bodies=list();
     for(auto &block:p.blocks.make_array())if(text(block["kind"])=="assume"||block["label"]==request["label"]) {
         auto body=text(block["body"]),original=body;
         for(const auto &b:items(audit["bindings"]))replaceReference(body,text(b["name"]),"("+text(b["literal"])+")");
-        put(block,"body",str(body));append(bodies,object({{"kind",block["kind"]},{"label",block["label"]},{"original_body",str(original)},{"translated_body",str(body)}}));
+        put(block, "body", str(body));
+        append(bodies, object({{"kind", block["kind"]}, {"label", block["label"]},
+                              {"original_body", str(original)}, {"translated_body", str(body)}}));
     }
     put(audit,"bodies",bodies);return audit;
 }
@@ -166,20 +197,24 @@ static J observations(SbyProduct &p,J &request,const fs::path &dir,double deadli
     if(items(p.observations).empty())return {};
     auto module=text(request["module"]);
     auto identifierLog=dir/"identifier.log";
-    checked(execute({helper("consflow_yosys_identifier","CONSFLOW_YOSYS_IDENTIFIER").string(),"module",module},identifierLog,dir,deadline,memory,2,shared),identifierLog,"Yosys identifier");
+    checked(execute({helper("consflow_yosys_identifier", "CONSFLOW_YOSYS_IDENTIFIER").string(), "module", module},
+                    identifierLog, dir, deadline, memory, 2, shared), identifierLog, "Yosys identifier");
     module=trim(read(identifierLog));
     J bodies=list();for(const auto &b:items(p.blocks))if(text(b["kind"])=="assume"||b["label"]==request["label"])append(bodies,b);
     auto selection=dir/"observation-request.json",bindings=dir/"observation-bindings.json",design=dir/"observation-design.il";
     save(selection,object({{"module",str(module)},{"instance",str(p.instance)},{"observations",p.observations},{"bodies",bodies}}));
     auto script=dir/"observation.ys",log=dir/"observation.stdout";
     write(script,readDesign(request,true)+"hierarchy -check -top "+module+
-          "\nplugin -i "+quote(plugin("consflow_relations.so","CONSFLOW_RELATIONS").string())+"\nconsflow_proc\nplugin -i "+quote(plugin("consflow_observation.so","CONSFLOW_OBSERVATION").string())+
+          "\nplugin -i "+quote(plugin("consflow_relations.so","CONSFLOW_RELATIONS").string())+
+          "\nconsflow_proc\nplugin -i "+quote(plugin("consflow_observation.so","CONSFLOW_OBSERVATION").string())+
           "\nconsflow_observe "+quote(selection.string())+" "+quote(bindings.string())+"\nwrite_rtlil "+quote(design.string())+"\n");
     const auto done=execute({program("yosys",text(request["oss_cad_bin"])),"-Q","-T","-s",script.string()},log,dir,deadline,memory,2,shared);
     checked(done,log,"observation compilation");checkpoint(deadline);
     J routing=parse(read(bindings));std::vector<std::string> declarations,connections;size_t index=0;
     for(auto &item:routing.make_object()["mapping"].make_array()) {
-        const auto &actual=item["actual"];const auto width=static_cast<int>(numeric(actual["width"])),lo=static_cast<int>(numeric(actual["offset"])),hi=lo+width-1;
+        const auto &actual = item["actual"];
+        const auto width = static_cast<int>(numeric(actual["width"]));
+        const auto lo = static_cast<int>(numeric(actual["offset"])), hi = lo + width - 1;
         if(width<=0)throw Unsupported("invalid observation width");
         auto alias="veval_observe_"+std::to_string(index++);
         if(p.ports.count(alias)||std::regex_search(p.prelude,std::regex("\\b"+alias+"\\b")))throw Unsupported("observation alias collision");
@@ -211,191 +246,337 @@ static J observations(SbyProduct &p,J &request,const fs::path &dir,double deadli
     fs::remove(bindings);return routing;
 }
 static J detail(const std::string &output,const std::string &mode,unsigned depth,const std::string &engines) {
+    static const std::regex basecasePass("returned pass for basecase|Status returned by engine for basecase: pass");
+    static const std::vector<std::pair<std::string, std::regex>> phases{
+        {"basecase", std::regex("engine_0 \\(([^)]*)\\) returned (\\S+) for basecase")},
+        {"induction", std::regex("engine_0 \\(([^)]*)\\) returned (\\S+) for induction")}};
     J d=object({{"mode",str(mode)},{"depth",num(depth)},{"engine",str(engines)},
                {"induction_closed",boolean(output.find("Temporal induction successful")!=output.npos)},
-               {"basecase_completed",boolean(std::regex_search(output,std::regex("returned pass for basecase|Status returned by engine for basecase: pass")))}});
-    for(const auto &phase:{"basecase","induction"}) {
+               {"basecase_completed",boolean(std::regex_search(output,basecasePass))}});
+    for(const auto &[phase, pattern] : phases) {
         std::smatch m;
-        if(std::regex_search(output,m,std::regex(std::string("engine_0 \\(([^)]*)\\) returned (\\S+) for ")+phase))) {put(d,phase,str(m[2]));put(d,"engine",str(m[1]));}
+        if(std::regex_search(output,m,pattern)) {put(d,phase,str(m[2]));put(d,"engine",str(m[1]));}
     }
     if(truth(d["induction_closed"])) {
-        std::regex re("Trying induction in step ([0-9]+)");unsigned best=depth,last=depth;bool found=false;
+        static const std::regex re("Trying induction in step ([0-9]+)");unsigned best=depth,last=depth;bool found=false;
         for(std::sregex_iterator i(output.begin(),output.end(),re),e;i!=e;++i){last=std::stoul((*i)[1]);best=std::min(best,last);found=true;}
         if(found){put(d,"induction_k",num(best));put(d,"induction_last_step",num(last));}
     }
-    const std::vector<std::pair<std::string,std::string>> patterns={{"reached_bound","Reached bound ([0-9]+)"},{"last_checked_step","Checking assertions in step ([0-9]+)"}};
-    for(const auto &[key,pattern]:patterns){std::regex re(pattern);for(std::sregex_iterator i(output.begin(),output.end(),re),e;i!=e;++i)put(d,key,num(std::stoul((*i)[1])));}
+    static const std::vector<std::pair<std::string, std::regex>> patterns{
+        {"reached_bound", std::regex("Reached bound ([0-9]+)")},
+        {"last_checked_step", std::regex("Checking assertions in step ([0-9]+)")}};
+    for(const auto &[key,pattern]:patterns)
+        for(std::sregex_iterator i(output.begin(),output.end(),pattern),e;i!=e;++i)
+            put(d,key,num(std::stoul((*i)[1])));
     return d;
 }
-static J auditPremises(const J &stage,const J &witnesses,double deadline) {
-    J traced=list(),skipped=list(),violations=list();
-    for(const auto &p:items(stage["traces"]))append(fs::path(text(p)).filename().string().find("induct")==std::string::npos?traced:skipped,p);
-    J audit=object({{"outcome",str("all-premises-hold")},{"checked",num(0)},{"violations",violations},{"traces_audited",traced},{"traces_skipped",skipped}});
-    auto base=text(stage["engine_detail"]["basecase"]);
-    if(!base.empty()&&base!="FAIL"){put(audit,"outcome",str("not-a-basecase-failure"));return audit;}
-    if(items(traced).empty()){put(audit,"outcome",str("no-trace"));return audit;}
-    size_t checkedCount=0;
-    for(const auto &path:items(traced)) {
-        // SBY reported a failure and its trace cannot be read: the evidence
-        // is missing, which is an error, not a refusal to encode.
-        std::ifstream in(text(path));if(!in)throw std::runtime_error("trace unreadable: "+text(path));
-        std::map<std::string,std::string> ids,values;std::set<std::string> declared;bool frame=false;size_t step=0;
-        auto checkFrame=[&] {
-            if(!frame)return;
-            for(const auto &w:items(witnesses)) {
-                auto name="veval_prem_"+text(w["index"]);
-                if(!declared.count(name)){put(audit,"outcome",str("witnesses-absent-from-trace"));continue;}
-                if(values[name]!="1")append(violations,object({{"trace",path},{"premise",w["label"]},{"frame",num(step)},{"value",str(values[name])}}));
+static J auditPremises(const J &stage, const J &witnesses, double deadline) {
+    J traced = list(), skipped = list(), violations = list();
+    for (const auto &path : items(stage["traces"])) {
+        const bool induction = fs::path(text(path)).filename().string().find("induct") != std::string::npos;
+        append(induction ? skipped : traced, path);
+    }
+    J audit = object({{"outcome", str("all-premises-hold")}, {"checked", num(0)},
+        {"violations", violations}, {"traces_audited", traced}, {"traces_skipped", skipped}});
+    const auto base = text(stage["engine_detail"]["basecase"]);
+    if (!base.empty() && base != "FAIL") {
+        put(audit, "outcome", str("not-a-basecase-failure"));
+        return audit;
+    }
+    if (items(traced).empty()) {
+        put(audit, "outcome", str("no-trace"));
+        return audit;
+    }
+    std::vector<std::pair<std::string, J>> witnessSignals;
+    for (const auto &witness : items(witnesses))
+        witnessSignals.emplace_back("veval_prem_" + text(witness["index"]), witness["label"]);
+    size_t checkedCount = 0;
+    for (const auto &path : items(traced)) {
+        // A missing reported trace is an error, not an unsupported encoding.
+        std::ifstream in(text(path));
+        if (!in) throw std::runtime_error("trace unreadable: " + text(path));
+        std::map<std::string, std::string> ids, values;
+        std::set<std::string> declared;
+        bool frame = false;
+        size_t step = 0;
+        auto checkFrame = [&] {
+            if (!frame) return;
+            for (const auto &[name, label] : witnessSignals) {
+                if (!declared.count(name)) {
+                    put(audit, "outcome", str("witnesses-absent-from-trace"));
+                    continue;
+                }
+                if (values[name] != "1")
+                    append(violations, object({{"trace", path}, {"premise", label},
+                        {"frame", num(step)}, {"value", str(values[name])}}));
             }
             ++step;
         };
-        for(std::string line;std::getline(in,line);) {
-            checkpoint(deadline);line=trim(line);if(line.empty())continue;
-            if(line.rfind("$var",0)==0){auto parts=words(line);if(parts.size()>=6&&(parts[1]=="wire"||parts[1]=="reg")&&parts[2]=="1"&&parts[4].rfind("veval_prem_",0)==0){ids[parts[3]]=parts[4];declared.insert(parts[4]);values[parts[4]]="x";}}
-            else if(line[0]=='#'){checkFrame();frame=true;}
-            else if(frame&&(line[0]=='b'||line[0]=='B')){auto parts=words(line);if(parts.size()==2&&ids.count(parts[1])){auto value=parts[0].substr(1);auto at=value.find_first_not_of('0');values[ids[parts[1]]]=at==value.npos?"0":value.substr(at);}}
-            else if(frame&&std::string("01xz").find(line[0])!=std::string::npos&&ids.count(line.substr(1)))values[ids[line.substr(1)]]=line.substr(0,1);
+        for (std::string line; std::getline(in, line);) {
+            checkpoint(deadline);
+            line = trim(line);
+            if (line.empty()) continue;
+            if (line.rfind("$var", 0) == 0) {
+                const auto parts = words(line);
+                if (parts.size() >= 6 && (parts[1] == "wire" || parts[1] == "reg") &&
+                    parts[2] == "1" && parts[4].rfind("veval_prem_", 0) == 0) {
+                    ids[parts[3]] = parts[4];
+                    declared.insert(parts[4]);
+                    values[parts[4]] = "x";
+                }
+            } else if (line[0] == '#') {
+                checkFrame();
+                frame = true;
+            } else if (frame && (line[0] == 'b' || line[0] == 'B')) {
+                const auto parts = words(line);
+                if (parts.size() == 2 && ids.count(parts[1])) {
+                    const auto value = parts[0].substr(1);
+                    const auto at = value.find_first_not_of('0');
+                    values[ids[parts[1]]] = at == value.npos ? "0" : value.substr(at);
+                }
+            } else if (frame && std::string("01xz").find(line[0]) != std::string::npos &&
+                       ids.count(line.substr(1))) {
+                values[ids[line.substr(1)]] = line.substr(0, 1);
+            }
         }
-        checkFrame();checkedCount+=declared.size();
-        if(!frame&&!items(witnesses).empty())put(audit,"outcome",str("no-trace"));
+        checkFrame();
+        checkedCount += declared.size();
+        if (!frame && !items(witnesses).empty()) put(audit, "outcome", str("no-trace"));
     }
-    if(!items(violations).empty())put(audit,"outcome",str("premise-false-on-trace"));
-    put(audit,"checked",num(checkedCount));put(audit,"violations",violations);return audit;
+    if (!items(violations).empty()) put(audit, "outcome", str("premise-false-on-trace"));
+    put(audit, "checked", num(checkedCount));
+    put(audit, "violations", violations);
+    return audit;
 }
-J runSby(J request,double deadline) {
-    const fs::path dir=absolute(text(request["work_dir"]));fs::create_directories(dir);
-    J record=object({{"schema_version",num(1)},{"request",request},{"stages",list()}});
-    auto finish=[&](const std::string &verdict,const std::string &why){put(record,"sby_verdict",str(verdict));put(record,"sby_detail",str(why));save(dir/"cell.json",record);return record;};
+static J livenessReduction(const fs::path &path) {
+    J reduction = object({{"required", boolean(true)}, {"status", str("missing")}, {"generated", list()}});
+    if (fs::exists(path)) {
+        readFields(path, [&](const auto &key, const auto &value) {
+            if (key == "generated" || key == "state_cell") append(reduction.make_object()[key], str(value));
+            else put(reduction, key, key == "state_bits" ? num(std::stod(value)) : str(value));
+        });
+        put(reduction, "status", str("compiled"));
+        put(reduction, "audit_ref", reference(path));
+    }
+    if (text(reduction["schema"]) != "consflow-live2safety/1" || numeric(reduction["state_bits"]) <= 0)
+        put(reduction, "status", str("invalid"));
+    return reduction;
+}
+static bool auditLiveness(J &stage, const std::string &module, const fs::path &dir,
+                          double deadline, unsigned long long memory, bool shared) {
+    const auto &reduction = stage["liveness_reduction"];
+    if (text(reduction["status"]) != "compiled") return false;
+    for (const auto &trace : items(stage["traces"])) {
+        if (fs::path(text(trace)).filename().string().find("induct") != std::string::npos) continue;
+        const auto log = dir / "live-trace.log";
+        const auto done = execute({helper("consflow_live_trace", "CONSFLOW_LIVE_TRACE").string(),
+                                   text(trace), module, text(reduction["audit_ref"]["path"])},
+                                  log, dir, deadline, memory, 2, shared);
+        if (done.exitCode != 0 || !done.cleanupComplete || done.timedOut || done.stopped) continue;
+        J lasso = object();
+        readFields(log, [&](const auto &key, const auto &value) {
+            const bool numericField = key == "loop_start" || key == "loop_end" || key == "state_bits";
+            put(lasso, key, numericField ? num(std::stod(value)) : str(value));
+        });
+        put(lasso, "trace", trace);
+        put(lasso, "audit_ref", reduction["audit_ref"]);
+        put(stage, "liveness_trace", lasso);
+        if (text(lasso["status"]) == "checked" && text(lasso["kind"]) == "lasso" &&
+            numeric(lasso["loop_start"]) >= 0 && numeric(lasso["loop_end"]) > numeric(lasso["loop_start"]) &&
+            equal(lasso["state_bits"], reduction["state_bits"])) return true;
+    }
+    return false;
+}
+J runSby(J request, double deadline) {
+    const fs::path dir = absolute(text(request["work_dir"]));
+    fs::create_directories(dir);
+    J record = object({{"schema_version", num(1)}, {"request", request}, {"stages", list()}});
+    auto finish = [&](const std::string &verdict, const std::string &why) {
+        put(record, "sby_verdict", str(verdict));
+        put(record, "sby_detail", str(why));
+        save(dir / "cell.json", record);
+        return record;
+    };
     try {
-        checkpoint(deadline);SbyProduct p(text(request["product"]));
-        put(record,"product",object({{"path",str(p.path.string())},{"sha256",str(fileDigest(p.path))},{"module",str(p.module)},{"instance",str(p.instance)},{"premise_lines",p.premises}}));
-        const auto memory=static_cast<unsigned long long>(numeric(request["address_space_bytes"]));
+        checkpoint(deadline);
+        SbyProduct p(text(request["product"]));
+        put(record, "product", object({{"path", str(p.path.string())},
+            {"sha256", str(fileDigest(p.path))}, {"module", str(p.module)},
+            {"instance", str(p.instance)}, {"premise_lines", p.premises}}));
+        const auto memory = static_cast<unsigned long long>(numeric(request["address_space_bytes"]));
 #ifdef __APPLE__
         const bool shared = truth(request["process_supervised"]);
         if (shared) {
             if (::getsid(0) != ::getpid())
                 throw std::runtime_error("supervised SBY adapter must be a session leader on macOS");
-            std::size_t otherMembers = 0; std::string sessionError;
+            std::size_t otherMembers = 0;
+            std::string sessionError;
             if (!veval::util::inspectSessionExcept(::getpid(), ::getpid(), otherMembers, sessionError) || otherMembers)
                 throw std::runtime_error("supervised SBY adapter session is not exclusively owned: " + sessionError);
         }
 #else
         const bool shared = false;
 #endif
-        auto constantContext=constants(p,request,dir,deadline,memory,shared);if(!constantContext.is_null())put(record,"source_constants",constantContext);
-        auto observed=observations(p,request,dir,deadline,memory,shared);if(!observed.is_null())put(record,"observations",observed);
-        const bool multiclock=truth(request["multiclock"]);
-        auto wrapper=buildWrapper(p,{text(request["label"])},[&](const auto &label,const auto &body,size_t count){return nativeEncode(p,label,body,count,dir/"sva"/label,deadline,memory,shared);},multiclock);
-        if(items(wrapper["asserts"]).size()!=1||text(*items(wrapper["asserts"]).begin())!=text(request["label"]))return finish("refused-by-translator","target not encodable: "+canonical(wrapper["dropped_asserts"]));
-        write(dir/"top.v",text(wrapper["text"]));J evidence=object();
-        for(const auto &[key,value]:members(wrapper))if(key!="text"&&key!="reset")put(evidence,key,value);
-        put(evidence,"path",str((dir/"top.v").string()));put(evidence,"sha256",str(fileDigest(dir/"top.v")));
-        put(evidence,"assume_count",num(items(wrapper["assumes"]).size()));put(evidence,"reset_contract",wrapper["reset"]);put(evidence,"product_premise_lines",p.premises);put(record,"wrapper",evidence);
-        if(truth(request["prepare_only"]))return finish("prepared","wrapper written; no engine was run");
-        const auto oss=text(request["oss_cad_bin"]),engines=text(request["engines"],"smtbmc boolector");
-        auto path=oss+":"+(std::getenv("PATH")?std::getenv("PATH"):"");if(!oss.empty())::setenv("PATH",path.c_str(),1);
-        auto sby=program("sby",oss);auto design=readDesign(request,true);
-        if(!observed.is_null()) {
-            // Package declarations live in the frontend, outside RTLIL.
-            // Keep them while discarding only the deferred module bodies.
+        const auto constantContext = constants(p, request, dir, deadline, memory, shared);
+        if (!constantContext.is_null()) put(record, "source_constants", constantContext);
+        const auto observed = observations(p, request, dir, deadline, memory, shared);
+        if (!observed.is_null()) put(record, "observations", observed);
+        const bool multiclock = truth(request["multiclock"]);
+        const auto wrapper = buildWrapper(p, {text(request["label"])},
+            [&](const auto &label, const auto &body, size_t count) {
+                return nativeEncode(p, label, body, count, dir / "sva" / label, deadline, memory, shared);
+            }, multiclock);
+        if (items(wrapper["asserts"]).size() != 1 ||
+            text(*items(wrapper["asserts"]).begin()) != text(request["label"]))
+            return finish("refused-by-translator", "target not encodable: " + canonical(wrapper["dropped_asserts"]));
+
+        write(dir / "top.v", text(wrapper["text"]));
+        J evidence = object();
+        for (const auto &[key, value] : members(wrapper))
+            if (key != "text" && key != "reset") put(evidence, key, value);
+        put(evidence, "path", str((dir / "top.v").string()));
+        put(evidence, "sha256", str(fileDigest(dir / "top.v")));
+        put(evidence, "assume_count", num(items(wrapper["assumes"]).size()));
+        put(evidence, "reset_contract", wrapper["reset"]);
+        put(evidence, "product_premise_lines", p.premises);
+        put(record, "wrapper", evidence);
+        if (truth(request["prepare_only"])) return finish("prepared", "wrapper written; no engine was run");
+
+        const auto oss = text(request["oss_cad_bin"]);
+        const auto engines = text(request["engines"], "smtbmc boolector");
+        const auto path = oss + ":" + (std::getenv("PATH") ? std::getenv("PATH") : "");
+        if (!oss.empty()) ::setenv("PATH", path.c_str(), 1);
+        const auto sby = program("sby", oss);
+        auto design = readDesign(request, true);
+        if (!observed.is_null()) {
+            // RTLIL omits packages. Retain those declarations, but discard the deferred modules.
             static const std::regex qualified(R"([A-Za-z_][A-Za-z_0-9]*::[A-Za-z_])");
-            design=std::regex_search(text(wrapper["text"]),qualified)?design+"delete\n":"";
-            design+="read_rtlil "+quote(text(observed["design"]))+"\n";
+            design = std::regex_search(text(wrapper["text"]), qualified) ? design + "delete\n" : "";
+            design += "read_rtlil " + quote(text(observed["design"])) + "\n";
         }
-        put(record,"read_design",str(design));
+        put(record, "read_design", str(design));
         fs::path smtbmcFilter;
-        if(engines.rfind("smtbmc ",0)==0) {
-            smtbmcFilter=inductionOutputFilter(dir,program("yosys-smtbmc",oss));
-            put(record,"induction_trace_policy",str("omit diagnostic dumps; base-case trace and premise audit unchanged"));
+        if (engines.rfind("smtbmc ", 0) == 0) {
+            smtbmcFilter = inductionOutputFilter(dir, program("yosys-smtbmc", oss));
+            put(record, "induction_trace_policy",
+                str("omit diagnostic dumps; base-case trace and premise audit unchanged"));
         }
-        bool live=!items(wrapper["liveness"]).empty();
-        for(const auto &rung:items(request["stages"])) {
-            checkpoint(deadline);if(items(rung).size()!=3&&items(rung).size()!=4)throw Unsupported("stage needs three or four fields");
-            auto i=items(rung).begin();auto name=text(*i++),mode=text(*i++);unsigned depth=static_cast<unsigned>(numeric(*i++));
-            double cap=i==items(rung).end()?numeric(request["wall_limit_s"],std::numeric_limits<double>::infinity()):numeric(*i,std::numeric_limits<double>::infinity());
-            if(!std::regex_match(name,std::regex("[A-Za-z0-9_-]+")))throw Unsupported("invalid stage name");
-            double stageDeadline=std::min(deadline,monotonic()+cap);auto remaining=stageDeadline-monotonic();
-            std::string timeout=std::isfinite(remaining)?"timeout "+std::to_string(static_cast<unsigned long long>(std::ceil(remaining)))+"\n":"";
-            auto config=dir/(name+".sby"),work=dir/(name+".work"),log=dir/(name+".stdout");
-            auto relation=plugin("consflow_relations.so","CONSFLOW_RELATIONS");
-            std::string process="plugin -i "+quote(relation.string())+"\nhierarchy -check -top "+p.module+"\nconsflow_proc\n";
-            // Read-only initialized memories otherwise remain unconstrained
-            // state in the inductive step. Expose their constant logic while
-            // preserving shared unspecified bits; writable memories stay as-is.
-            std::string passes="consflow_relations veval_relation-audit.json\nmemory_map -rom-only -keepdc\nopt_clean\n";
-            put(record,"readonly_memory_policy",str("map ROMs; keep shared unspecified bits; leave writable memories unchanged"));
-            if(live)passes+="plugin -i "+quote(plugin("consflow_live2safety.so","CONSFLOW_LIVE2SAFETY").string())+"\nchformal -lower\nasync2sync\ndffunmap\nmemory_map\nconsflow_live2safety clk veval_live-audit.tsv\n";
-            // [files] names top.v relative to this .sby, which sits beside it: an
-            // absolute path with a space in it is split by SBY into two fields.
-            write(config,"[options]\nmode "+mode+"\ndepth "+std::to_string(depth)+"\n"+(multiclock?"multiclock on\n":"")+timeout+"\n[engines]\n"+engines+"\n\n[script]\n"+design+"read_verilog -sv -formal -noautowire top.v\n"+process+"prep -top "+p.module+" -flatten\n"+passes+"\n[files]\ntop.v\n");
-            // Relative to dir, where SBY runs: SBY cds into its work directory
-            // unquoted, so an absolute path with a space in it broke every stage.
-            // SBY distributions can prepend their own bin directory to PATH.
-            // Pin the same Yosys used by observation compilation so its plugins
-            // are not silently loaded into a different, ABI-incompatible Yosys.
-            std::vector<std::string> command{sby, "--yosys", shellQuote(program("yosys",oss))};
-            if(!smtbmcFilter.empty())command.insert(command.end(),{"--smtbmc",shellQuote(smtbmcFilter.string())});
-            command.insert(command.end(),{"-f","-d",work.filename().string(),config.filename().string()});
-            J cmd=list();for(const auto &arg:command)append(cmd,str(arg));
-            const auto done=execute(command,log,dir,stageDeadline,memory,numeric(request["cleanup_margin_s"],2),shared);
-            std::string status="ERROR",raw;
-            if(fs::is_regular_file(work/"status")){raw=trim(read(work/"status"));auto tokens=words(raw);if(!tokens.empty())status=tokens[0];}
-            if(done.timedOut)status="TIMEOUT";
-            auto output=read(log);J traces=list();std::vector<fs::path> ordered;
-            if(fs::is_directory(work))for(const auto &e:fs::recursive_directory_iterator(work))if(e.is_regular_file()&&e.path().extension()==".vcd")ordered.push_back(e.path());
-            std::sort(ordered.begin(),ordered.end());for(const auto &t:ordered)append(traces,str(t.string()));
-            J stage=object({{"stage",str(name)},{"mode",str(mode)},{"depth",num(depth)},{"status",str(status)},
-                {"sby_status_raw",raw.empty()?J():str(raw)},{"returncode",num(done.exitCode)},{"external_timeout",boolean(done.timedOut)},
-                {"wall_s",num(done.elapsed)},{"solving_s",num(done.solving)},{"cleanup_s",num(done.cleanup)},
-                {"remaining_at_start_s",finiteOrNull(remaining)},{"wall_limit_s",finiteOrNull(remaining)},
-                {"engine_detail",detail(output,mode,depth,engines)},{"engines",str(engines)},
-                {"config",str(config.string())},{"work_dir",str(work.string())},{"stdout",str(log.string())},
-                {"command",cmd},{"traces",traces},{"max_rss_kb",num(done.maxRssKb)},
-                {"reaped",object({{"complete",boolean(done.cleanupComplete)},{"survivors",list()},{"errors",done.error.empty()?list():list({str(done.error)})}})}});
-            auto relationAudit=work/"src/veval_relation-audit.json";
-            if(fs::exists(relationAudit))put(stage,"internal_design_relations",parse(read(relationAudit)));
-            if(live) {
-                auto liveFile=work/"src/veval_live-audit.tsv";J reduction=object({{"required",boolean(true)},{"status",str("missing")},{"generated",list()}});
-                if(fs::exists(liveFile)){std::istringstream in(read(liveFile));for(std::string line;std::getline(in,line);){auto at=line.find('\t');if(at==line.npos)continue;auto key=line.substr(0,at),value=line.substr(at+1);if(key=="generated"||key=="state_cell")append(reduction.make_object()[key],str(value));else put(reduction,key,key=="state_bits"?num(std::stod(value)):str(value));}put(reduction,"status",str("compiled"));put(reduction,"audit_ref",reference(liveFile));}
-                if(text(reduction["schema"])!="consflow-live2safety/1"||numeric(reduction["state_bits"])<=0)put(reduction,"status",str("invalid"));
-                put(stage,"liveness_reduction",reduction);
+        const bool live = !items(wrapper["liveness"]).empty();
+        for (const auto &rung : items(request["stages"])) {
+            checkpoint(deadline);
+            if (items(rung).size() != 3 && items(rung).size() != 4)
+                throw Unsupported("stage needs three or four fields");
+            auto i = items(rung).begin();
+            const auto name = text(*i++), mode = text(*i++);
+            const unsigned depth = static_cast<unsigned>(numeric(*i++));
+            const double cap = i == items(rung).end()
+                ? numeric(request["wall_limit_s"], std::numeric_limits<double>::infinity())
+                : numeric(*i, std::numeric_limits<double>::infinity());
+            static const std::regex stageName("[A-Za-z0-9_-]+");
+            if (!std::regex_match(name, stageName)) throw Unsupported("invalid stage name");
+            const double stageDeadline = std::min(deadline, monotonic() + cap);
+            const auto remaining = stageDeadline - monotonic();
+            const std::string timeout = std::isfinite(remaining)
+                ? "timeout " + std::to_string(static_cast<unsigned long long>(std::ceil(remaining))) + "\n" : "";
+            const auto config = dir / (name + ".sby"), work = dir / (name + ".work");
+            const auto log = dir / (name + ".stdout");
+            const auto relation = plugin("consflow_relations.so", "CONSFLOW_RELATIONS");
+            const std::string process = "plugin -i " + quote(relation.string()) +
+                "\nhierarchy -check -top " + p.module + "\nconsflow_proc\n";
+            // Expose ROM constants to induction, retaining shared unspecified bits and writable RAMs.
+            std::string passes = "consflow_relations veval_relation-audit.json\nmemory_map -rom-only -keepdc\nopt_clean\n";
+            put(record, "readonly_memory_policy",
+                str("map ROMs; keep shared unspecified bits; leave writable memories unchanged"));
+            if (live)
+                passes += "plugin -i " + quote(plugin("consflow_live2safety.so", "CONSFLOW_LIVE2SAFETY").string()) +
+                    "\nchformal -lower\nasync2sync\ndffunmap\nmemory_map\nconsflow_live2safety clk veval_live-audit.tsv\n";
+            // Relative paths avoid SBY splitting an absolute path containing spaces.
+            write(config, "[options]\nmode " + mode + "\ndepth " + std::to_string(depth) + "\n" +
+                (multiclock ? "multiclock on\n" : "") + timeout + "\n[engines]\n" + engines +
+                "\n\n[script]\n" + design + "read_verilog -sv -formal -noautowire top.v\n" + process +
+                "prep -top " + p.module + " -flatten\n" + passes + "\n[files]\ntop.v\n");
+            // Pin the Yosys used for observation routing and its plugin ABI.
+            std::vector<std::string> command{sby, "--yosys", shellQuote(program("yosys", oss))};
+            if (!smtbmcFilter.empty())
+                command.insert(command.end(), {"--smtbmc", shellQuote(smtbmcFilter.string())});
+            command.insert(command.end(), {"-f", "-d", work.filename().string(), config.filename().string()});
+            J cmd = list();
+            for (const auto &arg : command) append(cmd, str(arg));
+            const auto done = execute(command, log, dir, stageDeadline, memory,
+                                      numeric(request["cleanup_margin_s"], 2), shared);
+
+            std::string status = "ERROR", raw;
+            if (fs::is_regular_file(work / "status")) {
+                raw = trim(read(work / "status"));
+                const auto tokens = words(raw);
+                if (!tokens.empty()) status = tokens[0];
             }
-            if(!done.cleanupComplete){append(record.make_object()["stages"],stage);return finish("blocked","process cleanup unconfirmed: "+done.error);}
-            if(status=="FAIL") {
-                auto audit=auditPremises(stage,wrapper["premise_witnesses"],deadline);put(record,"premise_audit",audit);
-                bool liveChecked=!live;
-                if(live&&text(stage["liveness_reduction"]["status"])=="compiled")for(const auto &t:items(traces)) {
-                    if(fs::path(text(t)).filename().string().find("induct")!=std::string::npos)continue;
-                    auto liveLog=dir/"live-trace.log";
-                    auto checkedTrace=execute({helper("consflow_live_trace","CONSFLOW_LIVE_TRACE").string(),text(t),p.module,text(stage["liveness_reduction"]["audit_ref"]["path"])},liveLog,dir,deadline,memory,2,shared);
-                    if(checkedTrace.exitCode==0&&checkedTrace.cleanupComplete&&!checkedTrace.timedOut&&!checkedTrace.stopped){J lasso=object();std::istringstream lines(read(liveLog));for(std::string line;std::getline(lines,line);){auto at=line.find('\t');if(at!=line.npos){auto key=line.substr(0,at),value=line.substr(at+1);put(lasso,key,key=="loop_start"||key=="loop_end"||key=="state_bits"?num(std::stod(value)):str(value));}}put(lasso,"trace",t);put(lasso,"audit_ref",stage["liveness_reduction"]["audit_ref"]);put(stage,"liveness_trace",lasso);liveChecked=text(lasso["status"])=="checked"&&text(lasso["kind"])=="lasso"&&numeric(lasso["loop_start"])>=0&&numeric(lasso["loop_end"])>numeric(lasso["loop_start"])&&equal(lasso["state_bits"],stage["liveness_reduction"]["state_bits"]);if(liveChecked)break;}
+            if (done.timedOut) status = "TIMEOUT";
+            const auto output = read(log);
+            J traces = list();
+            std::vector<fs::path> ordered;
+            if (fs::is_directory(work))
+                for (const auto &entry : fs::recursive_directory_iterator(work))
+                    if (entry.is_regular_file() && entry.path().extension() == ".vcd")
+                        ordered.push_back(entry.path());
+            std::sort(ordered.begin(), ordered.end());
+            for (const auto &trace : ordered) append(traces, str(trace.string()));
+            J stage = object({{"stage", str(name)}, {"mode", str(mode)}, {"depth", num(depth)},
+                {"status", str(status)}, {"sby_status_raw", raw.empty() ? J() : str(raw)},
+                {"returncode", num(done.exitCode)}, {"external_timeout", boolean(done.timedOut)},
+                {"wall_s", num(done.elapsed)}, {"solving_s", num(done.solving)}, {"cleanup_s", num(done.cleanup)},
+                {"remaining_at_start_s", finiteOrNull(remaining)}, {"wall_limit_s", finiteOrNull(remaining)},
+                {"engine_detail", detail(output, mode, depth, engines)}, {"engines", str(engines)},
+                {"config", str(config.string())}, {"work_dir", str(work.string())}, {"stdout", str(log.string())},
+                {"command", cmd}, {"traces", traces}, {"max_rss_kb", num(done.maxRssKb)},
+                {"reaped", object({{"complete", boolean(done.cleanupComplete)}, {"survivors", list()},
+                    {"errors", done.error.empty() ? list() : list({str(done.error)})}})}});
+            const auto relationAudit = work / "src/veval_relation-audit.json";
+            if (fs::exists(relationAudit)) put(stage, "internal_design_relations", parse(read(relationAudit)));
+            if (live) put(stage, "liveness_reduction", livenessReduction(work / "src/veval_live-audit.tsv"));
+            if (!done.cleanupComplete) {
+                append(record.make_object()["stages"], stage);
+                return finish("blocked", "process cleanup unconfirmed: " + done.error);
+            }
+            if (status == "FAIL") {
+                const auto audit = auditPremises(stage, wrapper["premise_witnesses"], deadline);
+                put(record, "premise_audit", audit);
+                const bool liveChecked = !live || auditLiveness(stage, p.module, dir, deadline, memory, shared);
+                append(record.make_object()["stages"], stage);
+                if (text(audit["outcome"]) == "all-premises-hold" && liveChecked)
+                    return finish("refuted", "counterexample honours every compiled premise");
+                return finish("refuted-unaudited", "counterexample confirmation incomplete");
+            }
+            append(record.make_object()["stages"], stage);
+            save(dir / "cell.json", record);
+            if (status == "PASS") {
+                const auto &receipt = stage["engine_detail"];
+                const bool proved = engines == "abc pdr" ||
+                    (truth(receipt["induction_closed"]) && truth(receipt["basecase_completed"]));
+                const bool reductionComplete = !live || text(stage["liveness_reduction"]["status"]) == "compiled";
+                if (mode == "prove" && proved && reductionComplete) {
+                    std::string how = engines + " complete proof receipt; ";
+                    if (engines == "abc pdr")
+                        how += engines + ", unbounded, at depth " + std::to_string(depth);
+                    else
+                        how += "temporal induction at depth " + std::to_string(depth) +
+                            (receipt["induction_k"].is_null() ? std::string() :
+                             ", k=" + std::to_string(static_cast<unsigned long>(numeric(receipt["induction_k"]))));
+                    return finish("proved-by-induction", how);
                 }
-                append(record.make_object()["stages"],stage);
-                if(text(audit["outcome"])=="all-premises-hold"&&liveChecked)return finish("refuted","counterexample honours every compiled premise");
-                return finish("refuted-unaudited","counterexample confirmation incomplete");
+                if (mode == "bmc" && !live)
+                    return finish("bounded-clean-to-K=" + std::to_string(depth), "BMC exhausted the requested bound");
+                return finish("unknown-after-escalation", "PASS lacks the complete proof receipt for the requested method");
             }
-            append(record.make_object()["stages"],stage);save(dir/"cell.json",record);
-            if(status=="PASS") {
-                if(mode=="prove"&&(engines=="abc pdr"||(truth(stage["engine_detail"]["induction_closed"])&&truth(stage["engine_detail"]["basecase_completed"]))) && (!live||text(stage["liveness_reduction"]["status"])=="compiled")){
-                    // Which unbounded method, named, as the legacy adapter wrote it: smtbmc
-                    // closes by temporal induction at a step it prints; abc pdr prints none.
-                    std::string how=engines+" complete proof receipt; ";
-                    const auto &ed=stage["engine_detail"];
-                    if(engines=="abc pdr")how+=engines+", unbounded, at depth "+std::to_string(depth);
-                    else how+="temporal induction at depth "+std::to_string(depth)+(ed["induction_k"].is_null()?std::string():", k="+std::to_string(static_cast<unsigned long>(numeric(ed["induction_k"]))));
-                    return finish("proved-by-induction",how);
-                }
-                if(mode=="bmc"&&!live)return finish("bounded-clean-to-K="+std::to_string(depth),"BMC exhausted the requested bound");
-                return finish("unknown-after-escalation","PASS lacks the complete proof receipt for the requested method");
-            }
-            // A cancelled SBY can exit before it writes a status file, leaving
-            // the default ERROR token. This is incomplete work, not a terminal
-            // backend failure; the caller must be able to resume the check.
-            if(done.stopped||cancelled())return finish("unknown-after-escalation","cancelled");
-            if(status=="ERROR")return finish("blocked","SBY or Yosys reported an error; see "+log.string());
+            // Cancellation may precede status publication; it must remain retryable even with ERROR.
+            if (done.stopped || cancelled()) return finish("unknown-after-escalation", "cancelled");
+            if (status == "ERROR") return finish("blocked", "SBY or Yosys reported an error; see " + log.string());
         }
-        return finish("unknown-after-escalation","no complete proof or audited refutation within the requested ladder");
-    } catch(const Expired &e){return finish("adapter-timeout",e.what());}
-      catch(const Unsupported &e){return finish("refused-by-translator",e.what());}
+        return finish("unknown-after-escalation", "no complete proof or audited refutation within the requested ladder");
+    } catch (const Expired &error) {
+        return finish("adapter-timeout", error.what());
+    } catch (const Unsupported &error) {
+        return finish("refused-by-translator", error.what());
+    }
 }
 } // namespace veval::verification

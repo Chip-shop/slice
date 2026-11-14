@@ -1353,6 +1353,7 @@ void verilog_synthesist::replace_by_wire(
   PRECONDITION(what.is_not_nil());
 
   symbolt new_symbol;
+  const symbolt *existing;
 
   do
   {
@@ -1360,7 +1361,7 @@ void verilog_synthesist::replace_by_wire(
     new_symbol.name=id2string(base.name)+"_aux"+std::to_string(c);
     new_symbol.base_name=id2string(base.base_name)+"_aux"+std::to_string(c);
   }
-  while(symbol_table.symbols.find(new_symbol.name)!=symbol_table.symbols.end());
+  while(!ns.lookup(new_symbol.name, existing));
 
   new_symbol.type=what.type();
   new_symbol.module=base.module;
@@ -1908,7 +1909,8 @@ void verilog_synthesist::synth_module_instance(
     const symbolt &module_symbol = ns.lookup(module_identifier);
 
     // get the transition relation of the instantiated module
-    auto trans_inst = verilog_synthesis_indexed(
+    auto trans_inst = module_symbol.value.id() == ID_trans
+      ? to_trans_expr(module_symbol.value) : verilog_synthesis_indexed(
       symbol_table,
       module_identifier,
       standard,
@@ -4239,7 +4241,16 @@ Function: verilog_synthesist::synth_assignments
 
 void verilog_synthesist::synth_assignments(transt &trans)
 {
-  for(const auto & it : local_symbols)
+  // Interning order can differ between workers. Emit conjunctions in name
+  // order, so equivalent module synthesis also has deterministic output.
+  const auto ordered = [](const local_symbolst &symbols) {
+    std::vector<irep_idt> result(symbols.begin(), symbols.end());
+    std::sort(result.begin(), result.end(), [](const auto &a, const auto &b) {
+      return a.compare(b) < 0;
+    });
+    return result;
+  };
+  for(const auto & it : ordered(local_symbols))
   {
     symbolt &symbol=symbol_table_lookup(it);
 
@@ -4282,7 +4293,7 @@ void verilog_synthesist::synth_assignments(transt &trans)
     }
   }
 
-  for(const auto & it : new_wires)
+  for(const auto & it : ordered(new_wires))
   {
     symbolt &symbol=symbol_table_lookup(it);
     assignmentt &assignment=assignments[symbol.name];

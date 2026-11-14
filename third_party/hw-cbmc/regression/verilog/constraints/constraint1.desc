@@ -1,7 +1,0 @@
-CORE
-constraint1.sv
-
-^error: no module found$
-^EXIT=1$
-^SIGNAL=0$
---

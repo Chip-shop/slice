@@ -1,4 +1,18 @@
-# Native runtime container
+# Containers
+
+For a clean installation built from source, use the repository-root
+[`Dockerfile`](../../Dockerfile):
+
+```bash
+docker build -t veval:clean .
+docker run --rm veval:clean bash /opt/veval/smoke.sh
+```
+
+It installs OSS CAD Suite 2025-06-04 and Spot 2.15.1, and builds veval's
+plugins against the included Yosys headers. It needs no host toolchain or
+saved experiment data. See the [build instructions](../../README.md#build).
+
+## Package an existing runtime
 
 The Bash builder packages installed C++ tools, Bash launchers, the OSS CAD Suite,
 cvc5, Spot and libraries. It retains upstream SBY's interpreter, with no own
@@ -27,9 +41,9 @@ also pass the scheduler's matching pool arguments. `--check` reads the saved
 summary without starting work; `--resume` resumes local. Use an explicit command
 for other arms.
 
-Native batch execution does not require systemd in the container. The separate
-host `veval check` command uses a user systemd manager; this container does not
-mount that socket. See [experiment phases](../experiments/README-artifact.md).
+Native `veval lower`, `veval check`, and batch execution do not require systemd
+or a user D-Bus socket. See [experiment phases](../experiments/README-artifact.md)
+for the separate experiment scheduler.
 
 Frozen historical images keep their old launcher. Their original packaging
 commands are in [README-legacy.md](README-legacy.md); do not substitute the new

@@ -1,6 +1,6 @@
 // Own the design produced by hw-cbmc elaboration: resolved symbols, typed
 // port bindings and transition expressions after parameter/generate expansion.
-// The ebmc_languagest adapter performs parsing, type checking and synthesis;
+// The Verilog frontend performs parsing, type checking and synthesis;
 // this class does not invoke an EBMC model checker. Frontend failures are
 // reported as exceptions rather than replaced with an abstract design.
 
@@ -33,6 +33,7 @@ struct ElaborateOptions {
 
     // 0 (silent) to 10 (everything). The frontend is chatty at 6 and above.
     unsigned verbosity = 1;
+    std::size_t threads = 1;
 };
 
 // An elaborated design. Holds the symbol table and transition system, and
