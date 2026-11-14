@@ -1,0 +1,106 @@
+{
+  "created_utc": "2026-11-14T13:00:50.961722+00:00",
+  "task_commit": "eea278e9efb75cc2d39820619d4e7b4b6214d610",
+  "task": "2026-11-14 gala task 3: subtree-only checks",
+  "property": "m_mm__read_orientation",
+  "sizes": [
+    8,
+    16,
+    32,
+    64
+  ],
+  "trials": [
+    1,
+    2,
+    3
+  ],
+  "omitted_sizes": [],
+  "omission_reason": null,
+  "netlist_root": "/var/tmp/plena-true-local-small-20261114-leiqi/netlists",
+  "netlist_generation_source": "/home/leiqi/Veval/benchmark/plena-scaling",
+  "generation_checkout_commit": "b19465b",
+  "generation_scripts_and_rtl_unchanged_since": "865eb76",
+  "generation_inputs_verified_count": 369,
+  "reference_requests": "/home/leiqi/plena-experiment/true-local-small-20261114/inputs/size{size}/request.json",
+  "restored_original_specs": [
+    {
+      "size": 128,
+      "path": "/tmp/plena-manual-local-leiqi/size128/local_spec.sv",
+      "sha256": "4ea3ddcb8ac7ed07ea5d8439c3f87966bf64fbd8ae5363162e4f8922f3ca4e02",
+      "restored_exact_archive_bytes": true
+    },
+    {
+      "size": 256,
+      "path": "/tmp/plena-manual-local-leiqi/size256/local_spec.sv",
+      "sha256": "a269d1c35c0a0eb0df9fd5408d9f5e70aed6ad78abb43565f4bbfca7929a7390",
+      "restored_exact_archive_bytes": true
+    },
+    {
+      "size": 512,
+      "path": "/tmp/plena-manual-local-leiqi/size512/local_spec.sv",
+      "sha256": "458d06c2a6a38abde8dc1f5ebd4300db31808de04e8be39d36888f7e5a2dc4d6",
+      "restored_exact_archive_bytes": true
+    }
+  ],
+  "consflow_build": "/home/leiqi/plena-experiment/smt2-small-20261112/local-build-frozen",
+  "runtime_hashes": {
+    "consflow_sby": "ffca92d898a57df83810f06c4f100afe6a8ef0f18c6d05c5c608389ad7d31433",
+    "consflow_sva_monitor": "8c5071a7c8569c197cead5df31263bfb09d8358ee4beea893b0a2922d9528aa3",
+    "consflow_constants": "7e17ff697a85816c1019dd9976d06a06656aebe1d388535dfce093000e0be0ef",
+    "consflow_relations.so": "b4216449bd860165b066b0e2fc86b9b5fcd61654fd92b8c0bb0ed1bb6d717db9"
+  },
+  "shared_memory_cap_bytes": 1000000000000,
+  "check_memory_measurement": "Each unchanged run_checks.py invocation in its own cgroup, pre-extraction measured separately and cached. memory.peak includes idle Python check runner and every check descendant; no other experiments.",
+  "rtl_tool_or_spec_source_modified": false,
+  "baseline_rerun": false,
+  "lowering_run": false,
+  "gate_counting_run": false,
+  "input_origin": "Freshly reconstructed small-size solve inputs authorized by the user after the original requests could not be found. Historical archives and requests are untouched.",
+  "authorization": "User: 8~64你重跑一下，工具在你手上呢",
+  "specs": [
+    {
+      "size": 8,
+      "spec_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-8-model-only/local_spec.sv",
+      "reconstruction_note": "Byte-exact copy of the already preserved size-specific local spec. A fresh solve request is reconstructed, not a historical request receipt.",
+      "spec_sha256": "f028d42011060e286bcb5b3369705724b225da9c34f60b6b8d84b6a3ea881fe3",
+      "request_sha256": "501204b9811ddef3b18b34ab9e35a857bdb20a04de8ce5cfd814dc8b15fa4414",
+      "netlist": "/var/tmp/plena-smt2-small-20261112-leiqi/kit/work/size8/netlist/design.v",
+      "netlist_bytes": 47999264,
+      "measurement_netlist_hardlink": "/var/tmp/plena-true-local-small-20261114-leiqi/netlists/size8/netlist/design.v"
+    },
+    {
+      "size": 16,
+      "spec_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-16-model-only/local_spec.sv",
+      "reconstruction_note": "Byte-exact copy of the already preserved size-specific local spec. A fresh solve request is reconstructed, not a historical request receipt.",
+      "spec_sha256": "dbea0b4c0f322471df711041f6c791ad343d6c21ffc492e32c797817bf2e5cd0",
+      "request_sha256": "81a3fc3f3fac812d70b825560639114608f8e711c3f14d0337634ab28f1d5f2a",
+      "netlist": "/var/tmp/plena-smt2-small-20261112-leiqi/kit/work/size16/netlist/design.v",
+      "netlist_bytes": 79472826,
+      "measurement_netlist_hardlink": "/var/tmp/plena-true-local-small-20261114-leiqi/netlists/size16/netlist/design.v"
+    },
+    {
+      "size": 32,
+      "spec_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-32-model-only/local_spec.sv",
+      "reconstruction_note": "Byte-exact copy of the already preserved size-specific local spec. A fresh solve request is reconstructed, not a historical request receipt.",
+      "spec_sha256": "ee2e8d7b55b6b2c67a3c0d52abccc5a10e04f7745bb6b8ef484b3368b5b52dd7",
+      "request_sha256": "be588c8d3626506026590df7cf6eb5e0f7981c55a8d52a39b152312303cbb61e",
+      "netlist": "/var/tmp/plena-smt2-small-20261112-leiqi/kit/work/size32/netlist/design.v",
+      "netlist_bytes": 143509339,
+      "measurement_netlist_hardlink": "/var/tmp/plena-true-local-small-20261114-leiqi/netlists/size32/netlist/design.v"
+    },
+    {
+      "size": 64,
+      "spec_source": "/home/leiqi/Veval-results/benchmark/plena-scaling/manual-local-gala2/size128/local_spec.sv",
+      "reconstruction_note": "Reconstruct size64 local wrapper by matching the two vector mask port widths to MLEN=64. Assertion, reset premise and every other declaration remain byte-identical to the original size128 spec.",
+      "spec_sha256": "b29810ebcc1ee12c54437d4b231ef79df51745ee0f0eda2b3700b70b1127dd0a",
+      "request_sha256": "0bffe248c3acb1fea15b046fc1c5df663080aa4767b4a844406e2b2b6e5c728c",
+      "netlist": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/netlist/design.v",
+      "netlist_bytes": 275199808,
+      "measurement_netlist_hardlink": "/var/tmp/plena-true-local-small-20261114-leiqi/netlists/size64/netlist/design.v"
+    }
+  ],
+  "prior_large_size_results": "/home/leiqi/plena-experiment/true-local-checks-20261114",
+  "attempt": "r2",
+  "prior_failed_attempt": "/home/leiqi/plena-experiment/true-local-small-20261114/runs",
+  "preparation_fix": "Use immutable hard links so extract_subtree.resolve and sweep.design compare identical absolute paths; no source bytes changed and no extra full netlist copies."
+}

@@ -1,0 +1,20 @@
+Running as unit: plena-true-local-check-8-trial1-20261114.service; invocation ID: de7ebe4aec6946f5b0f0ae2166ccba61
+Traceback (most recent call last):
+  File "/home/leiqi/plena-experiment/true-local-small-20261114/scripts/run_checks.py", line 89, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/leiqi/plena-experiment/true-local-small-20261114/scripts/run_checks.py", line 85, in main
+    check(refs[n],a.netlist_root,n,a.out,a.consflow_sby,a.min_free_gib)
+  File "/home/leiqi/plena-experiment/true-local-small-20261114/scripts/run_checks.py", line 49, in check
+    sub,meta=subtree(netlist_root,size,out)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/leiqi/plena-experiment/true-local-small-20261114/scripts/sweep.py", line 22, in subtree
+    assert data['source']==str(src) and data['top']==TOP
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+Finished with result: exit-code
+Main processes terminated with: code=exited/status=1
+Service runtime: 99ms
+CPU time consumed: 90ms
+Memory peak: 18.4M
+Memory swap peak: 0B

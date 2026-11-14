@@ -1,0 +1,37 @@
+{
+  "address_space_bytes": 0,
+  "cleanup_margin_s": 2,
+  "defines": [],
+  "design_files": [
+    "/home/leiqi/plena-experiment/true-local-small-20261114/runs-r2/trial-2/size32/subtree/design.v"
+  ],
+  "engines": "smtbmc boolector",
+  "include_paths": [],
+  "instance": "plena_scaling_spec.u_dut.data_flow_init",
+  "label": "m_mm__read_orientation",
+  "module": "data_flow_control$plena.data_flow_init",
+  "oss_cad_bin": "/home/leiqi/.local/oss-cad-suite/bin",
+  "product": "/home/leiqi/plena-experiment/true-local-small-20261114/inputs/size32/local_spec.sv",
+  "stages": [
+    [
+      "prove_d5",
+      "prove",
+      5,
+      null
+    ],
+    [
+      "prove_d10",
+      "prove",
+      10,
+      null
+    ],
+    [
+      "prove_d20",
+      "prove",
+      20,
+      null
+    ]
+  ],
+  "systemverilog": true,
+  "work_dir": "/home/leiqi/plena-experiment/true-local-small-20261114/runs-r2/trial-2/size32/check"
+}

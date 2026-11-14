@@ -1,0 +1,10 @@
+{
+  "wall_s": 1.06,
+  "maxrss_kb": 37888,
+  "sby_verdict": "proved-by-induction",
+  "reference": "/home/leiqi/plena-experiment/true-local-small-20261114/inputs/size64/request.json",
+  "local_spec_sha256": "b29810ebcc1ee12c54437d4b231ef79df51745ee0f0eda2b3700b70b1127dd0a",
+  "reference_request_sha256": "0bffe248c3acb1fea15b046fc1c5df663080aa4767b4a844406e2b2b6e5c728c",
+  "engine_sha256": "ffca92d898a57df83810f06c4f100afe6a8ef0f18c6d05c5c608389ad7d31433",
+  "subtree_sha256": "0ff1138665b6dccf57433641dc67744da0c3c610e6fc4dbdc4c7768f5606b1c7"
+}

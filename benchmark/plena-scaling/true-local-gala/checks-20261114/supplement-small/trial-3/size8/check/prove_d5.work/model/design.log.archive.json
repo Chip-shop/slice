@@ -1,0 +1,8 @@
+{
+  "source": "/home/leiqi/plena-experiment/true-local-small-20261114/runs-r2/trial-3/size8/check/prove_d5.work/model/design.log",
+  "source_bytes": 640146,
+  "source_sha256": "98ce8259801ad49672dfc85d2b877b4f55c4b6d6f04052f15a510509e99eeb49",
+  "retained_zstd": "design.log.zst",
+  "compressed_bytes": 18361,
+  "roundtrip_hash_verified": true
+}

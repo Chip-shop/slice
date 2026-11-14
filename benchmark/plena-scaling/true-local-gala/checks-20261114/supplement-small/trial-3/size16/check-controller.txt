@@ -1,0 +1,8 @@
+Running as unit: plena-true-local-check-16-trial3-supplement-r2-20261114.service; invocation ID: 15cdef5793794c2db4e1b0f8a091bebf
+size 16: true-local check complete; results.csv updated
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 894ms
+CPU time consumed: 1.074s
+Memory peak: 70.4M
+Memory swap peak: 0B

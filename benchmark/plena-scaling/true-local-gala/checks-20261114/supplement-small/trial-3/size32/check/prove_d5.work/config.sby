@@ -1,0 +1,20 @@
+[options]
+mode prove
+depth 5
+
+[engines]
+smtbmc boolector
+
+[script]
+read_verilog -sv -defer "/home/leiqi/plena-experiment/true-local-small-20261114/runs-r2/trial-3/size32/subtree/design.v"
+read_verilog -sv -formal -noautowire top.v
+plugin -i "/home/leiqi/plena-experiment/smt2-small-20261112/local-build-frozen/consflow_relations.so"
+hierarchy -check -top data_flow_control_plena_data_flow_init_spec
+consflow_proc
+prep -top data_flow_control_plena_data_flow_init_spec -flatten
+consflow_relations veval_relation-audit.json
+memory_map -rom-only -keepdc
+opt_clean
+
+[files]
+top.v

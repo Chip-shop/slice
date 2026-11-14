@@ -1,0 +1,4 @@
+sby_verdict	proved-by-induction
+sby_detail	smtbmc boolector complete proof receipt; temporal induction at depth 5, k=3
+record	/home/leiqi/plena-experiment/true-local-small-20261114/runs-r2/trial-3/size16/check/cell.json
+audit	

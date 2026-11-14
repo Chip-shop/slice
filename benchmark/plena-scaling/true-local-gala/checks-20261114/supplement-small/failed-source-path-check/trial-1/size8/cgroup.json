@@ -1,0 +1,14 @@
+{
+  "utc": "2026-11-14T13:02:02.348789+00:00",
+  "cgroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/plena-true-local-check-8-trial1-20261114.service",
+  "scope": "One unchanged run_checks.py and all check descendants; extraction ran separately.",
+  "service_result": "exit-code",
+  "exit_code": "exited",
+  "exit_status": "1",
+  "memory.peak": "19349504",
+  "memory.current": "5677056",
+  "memory.max": "1000000000000",
+  "memory.swap.max": "0",
+  "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+  "cpu.stat": "usage_usec 87380\nuser_usec 72315\nsystem_usec 15065\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+}

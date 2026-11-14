@@ -1,0 +1,76 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2025  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)
+
+-- Executing script file `design_smt2.ys' --
+
+1. Executing RTLIL frontend.
+Input filename: design_prep.il
+
+2. Executing HIERARCHY pass (managing design hierarchy).
+Attribute `top' found on module `data_flow_control_plena_data_flow_init_spec'. Setting top module to data_flow_control_plena_data_flow_init_spec.
+
+2.1. Analyzing design hierarchy..
+Top module:  \data_flow_control_plena_data_flow_init_spec
+
+2.2. Analyzing design hierarchy..
+Top module:  \data_flow_control_plena_data_flow_init_spec
+Removed 0 unused modules.
+Module data_flow_control_plena_data_flow_init_spec directly or indirectly contains formal properties -> setting "keep" attribute.
+
+3. Executing FORMALFF pass.
+
+4. Executing DFFUNMAP pass (unmap clock enable and synchronous reset from FFs).
+
+5. Printing statistics.
+
+=== data_flow_control_plena_data_flow_init_spec ===
+
+   Number of wires:               2809
+   Number of wire bits:          15891
+   Number of public wires:        2700
+   Number of public wire bits:   13666
+   Number of ports:                 42
+   Number of port bits:            519
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                777
+     $add                           19
+     $and                           20
+     $anyinit                       84
+     $anyseq                       106
+     $assert                         1
+     $assume                        13
+     $eq                            35
+     $ff                             2
+     $ge                             2
+     $gt                             1
+     $logic_and                     37
+     $logic_not                     21
+     $logic_or                      31
+     $lt                             6
+     $mem_v2                         1
+     $mux                          367
+     $ne                             6
+     $not                            7
+     $or                             1
+     $reduce_or                      9
+     $scopeinfo                      3
+     $shl                            1
+     $sub                            4
+
+6. Executing SMT2 backend.
+
+6.1. Executing BMUXMAP pass.
+
+6.2. Executing DEMUXMAP pass.
+Creating SMT-LIBv2 representation of module data_flow_control_plena_data_flow_init_spec.
+
+End of script. Logfile hash: 5a0e23d688, CPU: user 0.03s system 0.01s, MEM: 18.00 MB peak
+Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)
+Time spent: 55% 2x write_smt2 (0 sec), 38% 2x read_rtlil (0 sec), ...

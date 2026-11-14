@@ -1,0 +1,22 @@
+{
+  "source": "/var/tmp/plena-true-local-small-20261114-leiqi/netlists/size64/netlist/design.v",
+  "top": "data_flow_control$plena.data_flow_init",
+  "output": "/home/leiqi/plena-experiment/true-local-small-20261114/runs-r2/trial-1/size64/subtree/design.v",
+  "modules": [
+    "data_flow_control$plena.data_flow_init",
+    "fifo$plena.data_flow_init.m_prefetch_addr_fifo",
+    "simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst"
+  ],
+  "module_count": 3,
+  "module_lines": 5359,
+  "output_lines": 5362,
+  "sha256": "0ff1138665b6dccf57433641dc67744da0c3c610e6fc4dbdc4c7768f5606b1c7",
+  "source_sha256": "da610df059d0116ab152ad0edabfaac0d1c5263a8109bed2a7a3808b7e078dd6",
+  "source_bytes": 275199808,
+  "source_mtime_ns": 1794501726665035055,
+  "extraction_s": 6.62527499999851,
+  "expected_module_count": 3,
+  "module_count_matches_expected": true,
+  "expected_module_lines": 5359,
+  "line_count_changed": false
+}
