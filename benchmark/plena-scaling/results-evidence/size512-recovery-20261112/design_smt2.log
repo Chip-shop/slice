@@ -1,0 +1,80 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2025  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)
+
+-- Executing script file `design_smt2.ys' --
+
+1. Executing RTLIL frontend.
+Input filename: design_prep.il
+
+2. Executing HIERARCHY pass (managing design hierarchy).
+Attribute `top' found on module `plena_spec'. Setting top module to plena_spec.
+
+2.1. Analyzing design hierarchy..
+Top module:  \plena_spec
+
+2.2. Analyzing design hierarchy..
+Top module:  \plena_spec
+Removed 0 unused modules.
+Module plena_spec directly or indirectly contains formal properties -> setting "keep" attribute.
+
+3. Executing FORMALFF pass.
+
+4. Executing DFFUNMAP pass (unmap clock enable and synchronous reset from FFs).
+
+5. Printing statistics.
+
+=== plena_spec ===
+
+   Number of wires:             1372681
+   Number of wire bits:         11854363
+   Number of public wires:      1338305
+   Number of public wire bits:  11710927
+   Number of ports:                 81
+   Number of port bits:          37500
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:             529592
+     $add                        11598
+     $and                          205
+     $anyinit                    34503
+     $anyseq                     82357
+     $assert                         1
+     $assume                       136
+     $eq                         12109
+     $ff                            23
+     $ge                            16
+     $gt                          1475
+     $logic_and                   2923
+     $logic_not                   1805
+     $logic_or                     292
+     $lt                          2129
+     $mem_v2                        10
+     $mul                           13
+     $mux                       203228
+     $ne                           154
+     $neg                         1536
+     $not                         2064
+     $or                            25
+     $pmux                         539
+     $reduce_and                    22
+     $reduce_or                   1077
+     $scopeinfo                 167750
+     $shiftx                         2
+     $sub                         3600
+
+6. Executing SMT2 backend.
+
+6.1. Executing BMUXMAP pass.
+
+6.2. Executing DEMUXMAP pass.
+Creating SMT-LIBv2 representation of module plena_spec.
+
+End of script. Logfile hash: 9b1eafb2bf, CPU: user 32.68s system 1.78s, MEM: 4748.36 MB peak
+Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)
+Time spent: 50% 2x read_rtlil (15 sec), 41% 2x write_smt2 (12 sec), ...

@@ -1,0 +1,55 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top top_pynqz1 ",
+   "modules": {
+      "\\top_pynqz1": {
+         "num_wires":         578213,
+         "num_wire_bits":     934156,
+         "num_pub_wires":     11285,
+         "num_pub_wire_bits": 114082,
+         "num_ports":         82,
+         "num_port_bits":     665,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         731191,
+         "num_cells_by_type": {
+            "$_AND_": 336760,
+            "$_DFF_P_": 130,
+            "$_NOT_": 388587,
+            "$_SDFFE_PN0N_": 1154,
+            "$_SDFFE_PN0P_": 1858,
+            "$_SDFFE_PP0P_": 269,
+            "$_SDFF_PN0_": 1847,
+            "$_SDFF_PP0_": 174,
+            "$mem_v2": 185,
+            "$scopeinfo": 227
+         }
+      }
+   },
+      "design": {
+         "num_wires":         578213,
+         "num_wire_bits":     934156,
+         "num_pub_wires":     11285,
+         "num_pub_wire_bits": 114082,
+         "num_ports":         82,
+         "num_port_bits":     665,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         731191,
+         "num_cells_by_type": {
+            "$_AND_": 336760,
+            "$_DFF_P_": 130,
+            "$_NOT_": 388587,
+            "$_SDFFE_PN0N_": 1154,
+            "$_SDFFE_PN0P_": 1858,
+            "$_SDFFE_PP0P_": 269,
+            "$_SDFF_PN0_": 1847,
+            "$_SDFF_PP0_": 174,
+            "$mem_v2": 185,
+            "$scopeinfo": 227
+         }
+      }
+}
+

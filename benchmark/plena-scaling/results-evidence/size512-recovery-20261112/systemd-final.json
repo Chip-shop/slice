@@ -1,0 +1,16 @@
+{
+  "RuntimeMaxUSec": "infinity",
+  "MainPID": "0",
+  "Result": "success",
+  "OOMPolicy": "kill",
+  "ExecMainCode": "1",
+  "ExecMainStatus": "0",
+  "ControlGroup": "",
+  "MemoryCurrent": "[not set]",
+  "MemoryPeak": "864699957248",
+  "MemoryMax": "1000000000000",
+  "MemorySwapMax": "0",
+  "KillMode": "control-group",
+  "ActiveState": "active",
+  "SubState": "exited"
+}

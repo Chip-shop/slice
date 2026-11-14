@@ -1,0 +1,5 @@
+Collected existing archives only, with SHA256 verification and no new solver run.
+13 retained models cover baseline 8..512 and manual-local 8,16,32,128,256,512. Local size64 model is missing, explicitly labeled; no solver rerun for it.
+Small model-only regenerations were requested later by the user; these are not the original historical proof artifacts. Regenerated baseline16/32 serialized netlist SHA differs from the lost original; same frozen RTL/config/scripts were verified, but byte difference cause remains unconfirmed.
+128/256 baseline and 128/256/512 local original prepared RTLIL is missing after reboot, so exact ff_bits remains missing. Cells fall back to the following model-writer stat when design_prep.log lacks stat. Raw cell count can include metadata cells.
+SMT2 text size is not a CNF variable/clause count. All original SMT2 files and compressed archives remain on server.

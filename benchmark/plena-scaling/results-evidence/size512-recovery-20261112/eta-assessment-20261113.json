@@ -1,0 +1,27 @@
+{
+  "observed_utc": "2026-11-13T21:43:06.429928+00:00",
+  "actual_phase": "second CHECK in model/design.log (15.14)",
+  "check_passes_seen": 2,
+  "reference_completed_group_hours": [
+    4.118407222222223,
+    4.067833611111111
+  ],
+  "current_group": {
+    "group": "vector_hbm_controller_init.low_precision_element_master",
+    "start_s": 96470.027,
+    "start_utc": "2026-11-13T19:49:41.578992+00:00",
+    "end_s": 103266.221,
+    "end_utc": "2026-11-13T21:42:57.773459+00:00",
+    "last_bit": 274,
+    "sampled_duration_h": 1.8878316666666675
+  },
+  "rough_current_check_remaining_h": 6.2984091666666675,
+  "rough_check_finish_utc": "2026-11-14T04:01:00.702928+00:00",
+  "basis": "Repeat HBM module order observed in first CHECK; use two completed large module groups in second CHECK for approximate pace.",
+  "limitations": [
+    "Estimate, not a measured completion time.",
+    "Remaining model transformations and SMT2 generation have not finished.",
+    "The 512 solver has not started and its runtime cannot be bounded from current progress.",
+    "Additional unexpected work, OOM or failures may invalidate this estimate."
+  ]
+}

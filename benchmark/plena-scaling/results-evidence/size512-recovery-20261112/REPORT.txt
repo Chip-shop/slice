@@ -1,0 +1,7 @@
+PLENA 512 baseline recovery completed successfully at 2026-11-14 04:23:47 UTC.
+Property: m_mm__read_orientation; native smtbmc boolector k-induction, depth5 k3; no Veval lowering.
+End-to-end wall: 127315.603 s (35h21m55.6s). Peak process-tree cgroup: 864699957248 bytes (805.3146 GiB), no OOM.
+Yosys model generation spent 114129 CPU seconds in three CHECK passes (92% of that Yosys process CPU time). Solver logs: basecase passed at 3m55s, induction passed at 1m18s; they ran in parallel.
+SMT2: 811992315 bytes, archived and SHA256 verified. Both original SMT2 and compressed archive remain on server. No large model uploaded to Git.
+The earlier 512 OOM is retained as earlier-512-oom-row.csv and in the original failure evidence. Latest-per-size baseline-direct-results.csv now points to the successful recovery.
+After model/query metadata was collected, 35.17 GB of raw observation/intermediate files was removed. Original SMT2, verified archives and every archived source file were preserved. See cleanup-20261114.json for exact removed paths and hashes.

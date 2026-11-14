@@ -1,0 +1,80 @@
+Public AI hardware netlist sizing, gala2, started 2026-11-13 UTC
+
+Scope and status
+This is separate from the existing PLENA scaling / formal-proof experiment.
+The original 38-entry inventory file was not supplied. inventory-first14.json
+records the 14 families pasted by the user and their pinned source snapshots.
+results.csv contains every preparation/measurement attempt; retries are not
+independent hardware samples. A failed attempt is not proof of infeasibility.
+
+Size metrics
+The principal quantity is the count of generic two-input AND nodes after
+arithmetic bit mapping and AIG conversion. Inverters, flip-flop bits, latch
+bits and inferred memory capacity are reported separately. No technology
+library, physical area estimate, timing-driven optimization, ABC mapping,
+or property-specific cone reduction is used. Netlist file bytes are a secondary
+representation-dependent measure, not a replacement for structural counts.
+There is no single size metric that determines formal verification difficulty.
+
+Passes
+Strict frontend elaboration and hierarchy checking; proc; flatten; generic
+coarse synthesis with -noabc -nofsm -noshare; techmap; opt -fast; aigmap;
+opt_clean; strict hierarchy check; stat; write_verilog; final check.
+Inferred memories remain memory cells and are not expanded into flip-flops.
+Every residual cell type is listed. An empty residual map means all logic
+was mapped under this memory policy; it does not claim technology-mapped
+SRAM area or a functional correctness proof. Structural CHECK findings are
+recorded separately. Missing modules or unknown memory capacities are not
+silently assigned zero size.
+
+Provenance and comparison
+Each run directory records the source commit, top module, exact configuration,
+boundary, source/header hashes, tool/plugin identities, complete commands,
+resource use, logs and statistical evidence. Generator versions and failures
+are recorded under preparation/. Native Yosys Verilog and yosys-slang are
+identified separately where frontend compatibility requires using one or the
+other. Original RTL and hardware generator sources remain unchanged.
+The RedMulE measurement-only adapter exposes interfaces as ordinary ports;
+it performs only wiring and supplies interface widths matching the selected
+upstream hardware configuration. Its source is included and hashed.
+
+Paper year, reported initial code year and actual measured snapshot year are
+separate fields. A modern expanded implementation must not be labeled as the
+original paper-year implementation. Accelerator cores and complete SoCs are
+distinct boundaries. Public PLENA at the selected commit defaults to 8x8.
+The Coral sample is the scalar/vector/matrix VmeCoreMiniAxi with local TCMs,
+not the RvvCore-only design used in the earlier verification benchmark.
+All wall times are diagnostic: PLENA 512 is running concurrently, so these
+are not isolated performance measurements.
+
+Memory and disk
+All experimental worker services share user app.slice with a hard cap of
+1,000,000,000,000 bytes (1 TB decimal, 931.32 GiB), no swap. This INCLUDES the
+existing PLENA 512 baseline. New netlist measurements run serially with an
+initial 64 GiB per-worker cap; generator/setup services use smaller caps.
+The campaign waits above 900 GB aggregate usage and stops its new worker
+above 950 GB, leaving the existing baseline priority below the hard limit.
+An OOM at a smaller per-worker cap is recorded as such, not as a 1 TB failure.
+
+After successful statistics and input validation, raw coarse and mapped
+netlists are deleted. Their byte counts, line counts and SHA-256 digests are
+retained. Large logs and narrow state evidence are compressed, verified by
+decompression hashes, then the raw copies are removed. cleanup.json records
+each removal. Source snapshots, dependency locks, manifests, CSV and scripts
+remain. The old SMT2 archives explicitly requested by the user are preserved.
+
+Current confirmed sample
+ITA default: 1,525,545 AND2 nodes, 1,764,086 inverters, 25,947 flip-flop bits,
+18,371 latch bits and 106,544 inferred memory bits. No residual cell types;
+final structural CHECK reports zero problems. Mapped Verilog was 328,079,948
+bytes and was deleted after validation. See runs/ita-default-ba96519-r4/.
+
+Collection correction, 2026-11-13: $scopeinfo cells preserve hierarchy/source attributes after flattening and contain no ports or hardware. The collector lists them as metadata_cells and excludes them from residual logic cells; raw_residual_cells is preserved. AND, inverter and state counts are unchanged. Evidence: preparation/yosys-scopeinfo-evidence.txt.
+DnnWeaver v2 completed mapping and Verilog output but hit its 64 GiB worker cap in final CHECK. partial-result.json records size data and explicitly marks final_check_completed=false; the failed job is not relabeled successful. Raw Verilog was deleted after hash and input validation as requested.
+
+指标澄清（2026-11-13）
+DnnWeaver v2 的整体运行结果是 OOM，不计作完整跑通。CSV 的 run_outcome 直接写 out_of_memory；AND 等计数是 OOM 前已生成并核验保存的统计。OOM 发生在最后的 CHECK，触发的是该新任务的 64 GiB worker 上限。
+AND2 是沿用早先 Table 1 的 AIG 定义，不是物理标准单元总数，也不是仅挑出 RTL 中的 AND 操作。OR/XOR/MUX 等组合逻辑已转换为 AND/NOT。
+新增 mapped_logic_cells=AND+NOT；flipflop_cells、latch_cells 和 memory_cells 分列；total_netlist_cells 是这些单元与残留单元的合计，排除 $scopeinfo 元数据。一个 memory cell 可代表很多 bit，因此 cell 合计不能当作含存储器面积的物理总门数。
+所有原始统计保留，结构检查是否完成/通过另外列出。这次只补充已有统计的汇总，不改综合流程，不重跑设计。
+Yosys aigmap 定义：https://yosyshq.readthedocs.io/projects/yosys/en/v0.53/cmd/aigmap.html

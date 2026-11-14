@@ -1,0 +1,23 @@
+	Command being timed: "java -Dsbt.override.build.repos=true -Dsbt.repository.config=/home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/sbt-repositories -Dsbt.task.cpus=4 -Dsbt.supershell=false -jar /home/leiqi/ai-netlist-sizing-20261113/tools/sbt-launch-1.8.0.jar chipyard/runMain chipyard.Generator --target-dir /home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/firrtl --name GemminiRocket --top-module chipyard.harness.TestHarness --legacy-configs chipyard:GemminiRocketConfig"
+	User time (seconds): 55.48
+	System time (seconds): 2.61
+	Percent of CPU this job got: 329%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:17.64
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 4109120
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 190
+	Minor (reclaiming a frame) page faults: 1377665
+	Voluntary context switches: 215459
+	Involuntary context switches: 313
+	Swaps: 0
+	File system inputs: 844176
+	File system outputs: 609120
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

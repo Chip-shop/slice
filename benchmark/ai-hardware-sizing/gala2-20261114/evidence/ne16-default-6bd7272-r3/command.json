@@ -1,0 +1,15 @@
+[
+  "/usr/bin/time",
+  "-v",
+  "-o",
+  "/home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272-r3/time.txt",
+  "/home/leiqi/.local/oss-cad-suite/bin/yosys",
+  "-Q",
+  "-T",
+  "-m",
+  "/home/leiqi/Veval/experiment/slang-build/build-gcc12/slang.so",
+  "-l",
+  "/home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272-r3/yosys.log",
+  "-s",
+  "/home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272-r3/measure.ys"
+]

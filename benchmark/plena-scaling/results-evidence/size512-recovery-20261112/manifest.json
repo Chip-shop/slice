@@ -1,0 +1,17 @@
+{
+  "size": 512,
+  "created_utc": "2026-11-12T16:38:22.980712+00:00",
+  "original_attempt": "/home/leiqi/plena-experiment/baseline-512-1tb-20261112",
+  "original_manifest": "/home/leiqi/plena-experiment/baseline-512-1tb-20261112/manifest.json",
+  "reason": "Retry after host reboot and loss of /tmp; original timings are retained as interrupted, never merged into this sample.",
+  "run_directory": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512",
+  "request_changes": [
+    "design path",
+    "product path",
+    "work_dir path",
+    "job input paths only, for size64"
+  ],
+  "frozen_build": "/home/leiqi/plena-experiment/baseline-512-1tb-20261112/build-frozen",
+  "input_verification": "Must match original input SHA256 before baseline is launched.",
+  "netlist_generation_separate_from_baseline_time": true
+}

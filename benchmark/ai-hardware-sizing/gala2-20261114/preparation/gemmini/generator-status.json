@@ -1,0 +1,20 @@
+{
+  "status": "firrtl-ready",
+  "command": [
+    "java",
+    "-Dsbt.override.build.repos=true",
+    "-Dsbt.repository.config=/home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/sbt-repositories",
+    "-Dsbt.task.cpus=4",
+    "-Dsbt.supershell=false",
+    "-jar",
+    "/home/leiqi/ai-netlist-sizing-20261113/tools/sbt-launch-1.8.0.jar",
+    "chipyard/runMain chipyard.Generator --target-dir /home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/firrtl --name GemminiRocket --top-module chipyard.harness.TestHarness --legacy-configs chipyard:GemminiRocketConfig"
+  ],
+  "source_commit": "b82d49cca798a59f010488a6f6de7243f0616536",
+  "framework_commit": "a7946ede9bd625204435715dc40c750e2f8a251f",
+  "started_utc": "2026-11-13T21:07:15.968142+00:00",
+  "note": "Elaborate original GemminiRocketConfig; subsequent netlist measurement will select only the Gemmini module and its dependencies, not the SoC.",
+  "returncode": 0,
+  "wall_s": 17.64638334600022,
+  "finished_utc": "2026-11-13T21:07:33.614918+00:00"
+}

@@ -1,0 +1,3 @@
+Latest data snapshot: gala2-20261114/
+10 designs have size data: 6 clean structural checks, 3 with structural warnings, 1 OOM with recovered partial statistics.
+Main size metric: AIG AND2 nodes. Keep failure/status labels when plotting.

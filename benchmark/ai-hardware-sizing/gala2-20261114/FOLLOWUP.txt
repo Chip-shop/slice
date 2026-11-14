@@ -1,0 +1,2 @@
+After this snapshot, PLENA512 completed and released RAM. PLENA public8, CORE-ET and RedMulE build-system compatibility retries, plus an identical DnnWeaver default configuration retry at a 256 GiB worker cap, were queued on 2026-11-14. The initial 64 GiB OOM remains recorded; future results use new attempt directories. Shared experiment RAM hard limit remains 1,000,000,000,000 bytes.
+NVDLA v1 at the pinned commit contains literal #ifdef/#else/#endif in a reachable Verilog module; it remains a source/compilation failure. No original RTL repair was applied.

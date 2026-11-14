@@ -1,0 +1,395 @@
+Picked up JAVA_TOOL_OPTIONS: -Xmx8g -XX:ActiveProcessorCount=4
+Preparing Java 17.0.21 runtime; this may take a minute or two ...
+Compiling /home/leiqi/ai-netlist-sizing-20261113/repos/tensil-ai__tensil/build.sc
+[1/73] rtl.mainClass 
+[1A[2K[9999D[2/73] mill.scalalib.ZincWorkerModule.classpath 
+[1A[2K[9999D[3/73] mill.scalalib.ZincWorkerModule.worker 
+[1A[2K[9999D[4/73] common.upstreamCompileOutput 
+[1A[2K[9999D[5/73] common.sources 
+[1A[2K[9999D[6/73] common.generatedSources 
+[1A[2K[9999D[7/73] common.allSources 
+[1A[2K[9999D[8/73] common.allSourceFiles 
+[1A[2K[9999D[9/73] common.transitiveLocalClasspath 
+[1A[2K[9999D[10/73] common.resources 
+[1A[2K[9999D[11/73] common.unmanagedClasspath 
+[1A[2K[9999D[12/73] common.scalaVersion 
+[1A[2K[9999D[13/73] common.platformSuffix 
+[1A[2K[9999D[14/73] common.compileIvyDeps 
+[1A[2K[9999D[15/73] common.transitiveCompileIvyDeps 
+[1A[2K[9999D[16/73] common.ivyDeps 
+[1A[2K[9999D[17/73] common.mandatoryIvyDeps.overridden.mill.scalalib.JavaModule.mandatoryIvyDeps 
+[1A[2K[9999D[18/73] common.scalaOrganization 
+[1A[2K[9999D[19/73] common.scalaLibraryIvyDeps 
+[1A[2K[9999D[20/73] common.mandatoryIvyDeps 
+[1A[2K[9999D[21/73] common.transitiveIvyDeps 
+[1A[2K[9999D[22/73] common.resolvedIvyDeps 
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [1/1] artifacts (~0/0 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [2/2] artifacts (~0/0 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~0/0 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~0/1602 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~1602/1602 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~1602/1602 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~1602/3758 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~3758/3758 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~3758/3758 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~3758/6054 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~6054/6054 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [3/3] artifacts (~6054/6054 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [4/4] artifacts (~6054/6054 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [5/5] artifacts (~6054/6054 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~6054/6054 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~6054/7357 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~7357/7357 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~7357/7357 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~7357/8660 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~8660/8660 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~8660/8660 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~8660/10423 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~10423/10423 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [6/6] artifacts (~10423/10423 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [7/7] artifacts (~10423/10423 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [7/7] artifacts (~10423/11739 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [7/7] artifacts (~11739/11739 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [7/7] artifacts (~11739/11739 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [8/8] artifacts (~11739/11739 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [8/8] artifacts (~11739/12848 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [8/8] artifacts (~12848/12848 bytes)
+[1A[2K[9999D[22/73] common.resolvedIvyDeps | Downloading [8/8] artifacts (~12848/12848 bytes)
+[1A[2K[9999D[23/73] common.compileClasspath 
+[1A[2K[9999D[24/73] common.javacOptions 
+[1A[2K[9999D[25/73] common.mandatoryScalacOptions 
+[1A[2K[9999D[26/73] common.scalacOptions 
+[1A[2K[9999D[27/73] common.allScalacOptions 
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath 
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [1/1] artifacts (~0/0 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [2/2] artifacts (~0/0 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [2/2] artifacts (~0/1813 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [2/2] artifacts (~1813/1813 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [2/2] artifacts (~1813/1813 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [2/2] artifacts (~1813/4502 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [2/2] artifacts (~4502/4502 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [2/2] artifacts (~4502/4502 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [3/3] artifacts (~4502/4502 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [3/3] artifacts (~4502/7020 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [3/3] artifacts (~7020/7020 bytes)
+[1A[2K[9999D[28/73] common.scalaCompilerClasspath | Downloading [3/3] artifacts (~7020/7020 bytes)
+[1A[2K[9999D[29/73] common.scalacPluginIvyDeps 
+[1A[2K[9999D[30/73] common.scalacPluginClasspath 
+[1A[2K[9999D[31/73] common.compile 
+Compiling compiler interface...
+[info] compiling 14 Scala sources to /home/leiqi/ai-netlist-sizing-20261113/repos/tensil-ai__tensil/out/common/compile.dest/classes ...
+[info] done compiling
+[32/73] rtl.upstreamCompileOutput 
+[1A[2K[9999D[33/73] rtl.sources 
+[1A[2K[9999D[34/73] rtl.generatedSources 
+[1A[2K[9999D[35/73] rtl.allSources 
+[1A[2K[9999D[36/73] rtl.allSourceFiles 
+[1A[2K[9999D[37/73] common.localClasspath 
+[1A[2K[9999D[38/73] rtl.transitiveLocalClasspath 
+[1A[2K[9999D[39/73] rtl.resources 
+[1A[2K[9999D[40/73] rtl.unmanagedClasspath 
+[1A[2K[9999D[41/73] rtl.platformSuffix 
+[1A[2K[9999D[42/73] rtl.compileIvyDeps 
+[1A[2K[9999D[43/73] rtl.transitiveCompileIvyDeps 
+[1A[2K[9999D[44/73] rtl.ivyDeps.overridden.mill.scalalib.JavaModule.ivyDeps 
+[1A[2K[9999D[45/73] rtl.ivyDeps 
+[1A[2K[9999D[46/73] rtl.mandatoryIvyDeps.overridden.mill.scalalib.JavaModule.mandatoryIvyDeps 
+[1A[2K[9999D[47/73] rtl.scalaOrganization 
+[1A[2K[9999D[48/73] rtl.scalaLibraryIvyDeps 
+[1A[2K[9999D[49/73] rtl.mandatoryIvyDeps 
+[1A[2K[9999D[50/73] rtl.transitiveIvyDeps 
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps 
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [1/1] artifacts (~0/0 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [2/2] artifacts (~0/0 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~0/0 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~0/2515 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~577/2515 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~1946/2515 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~2515/2515 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~2515/2515 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~2515/5414 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~3092/5414 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~4461/5414 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~5414/5414 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~5414/5414 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~5414/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~5992/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~7361/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~7528/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [3/3] artifacts (~7528/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [4/4] artifacts (~7528/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [5/5] artifacts (~7528/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [6/6] artifacts (~7528/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [7/7] artifacts (~7528/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [8/8] artifacts (~7528/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [9/9] artifacts (~7528/7528 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [9/9] artifacts (~7528/9611 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [9/9] artifacts (~8092/9611 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [9/9] artifacts (~9461/9611 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [9/9] artifacts (~9611/9611 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [9/9] artifacts (~9611/9611 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [10/10] artifacts (~9611/9611 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [10/10] artifacts (~9611/11279 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [10/10] artifacts (~10176/11279 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [10/10] artifacts (~11279/11279 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [10/10] artifacts (~11279/11279 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~11279/11279 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~11279/13309 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~11843/13309 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~13212/13309 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~13309/13309 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~13309/13309 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~13309/14801 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~13873/14801 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~14801/14801 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~14801/14801 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~14801/18454 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~15365/18454 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~16734/18454 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~18103/18454 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~18454/18454 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~18454/18454 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~18454/22032 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~19032/22032 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~20401/22032 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~21770/22032 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~22032/22032 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~22032/22032 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~22032/24128 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~22610/24128 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~23979/24128 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~24128/24128 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~24128/24128 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~24128/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~25497/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~25870/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [11/11] artifacts (~25870/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [12/12] artifacts (~25870/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [13/13] artifacts (~25870/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [14/14] artifacts (~25870/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [15/15] artifacts (~25870/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [16/16] artifacts (~25870/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [17/17] artifacts (~25870/25870 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [17/17] artifacts (~25870/27700 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [17/17] artifacts (~25870/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [17/17] artifacts (~26434/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [17/17] artifacts (~27700/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [17/17] artifacts (~27700/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [18/18] artifacts (~27700/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [18/18] artifacts (~28265/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [18/18] artifacts (~29634/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [18/18] artifacts (~31003/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [18/18] artifacts (~32372/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [18/18] artifacts (~33264/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [18/18] artifacts (~33264/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~33264/33264 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~33264/36865 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~33264/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~33830/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~35199/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~36568/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~36865/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~37429/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~38798/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~39616/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [19/19] artifacts (~39616/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [20/20] artifacts (~39616/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [20/20] artifacts (~39616/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~39616/39616 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~39616/42061 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~40181/42061 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~41550/42061 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~42061/42061 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~42061/42061 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~42061/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~42625/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~43994/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~45363/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~46732/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~48101/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~49470/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~50839/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~52208/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~53577/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~54946/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~56315/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~57684/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~58921/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~58921/58921 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~58921/61173 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~58921/63412 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~59486/63412 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~60855/63412 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~61173/63412 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~61738/63412 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~61738/63412 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~63107/63412 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~63412/63412 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~63412/63412 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~63412/64521 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~63412/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~63976/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~64521/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~64521/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~65085/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~66454/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~66766/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [21/21] artifacts (~66766/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [22/22] artifacts (~66766/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [23/23] artifacts (~66766/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~66766/66766 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~66766/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~67330/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~68699/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~70068/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~71437/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~72806/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~74175/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~74958/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~76327/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~77696/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~79065/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~80434/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~81803/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~83172/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~84541/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~85910/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~87279/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~88648/144702 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~88648/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~90017/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~91342/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~92711/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~94080/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~95449/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~96818/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~98187/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~99556/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~100925/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~102294/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~103663/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~105032/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~106401/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~110630/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~114859/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~119088/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~123317/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~124110/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~128339/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~132568/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~136797/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~137360/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~141589/156149 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~141589/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~142958/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~144327/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~145696/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~147065/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~150741/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~152110/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~153479/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~154848/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~156149/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~156149/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~156149/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~156713/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~158082/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~159451/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~160820/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~162189/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~163558/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~164320/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [24/24] artifacts (~164320/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [25/25] artifacts (~164320/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~164320/164320 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~164320/167863 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~164320/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~164886/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~166255/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~167624/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~167863/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~167863/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~168426/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~169795/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~171164/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~172533/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~173902/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~175271/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~176640/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~178009/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~179378/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~180747/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~182116/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~182518/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [26/26] artifacts (~182518/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [27/27] artifacts (~182518/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [28/28] artifacts (~182518/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~182518/182518 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~182518/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~183081/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~184450/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~185819/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~187188/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~188557/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~189926/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~191295/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~192664/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~196893/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~201122/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~205351/212550 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~205351/214735 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~209580/214735 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~212550/214735 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~212550/214735 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~214735/214735 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~214735/214735 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~214735/216523 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~215314/216523 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~216523/216523 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [29/29] artifacts (~216523/216523 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [30/30] artifacts (~216523/216523 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [31/31] artifacts (~216523/216523 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [31/31] artifacts (~216523/218176 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [31/31] artifacts (~218176/218176 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [31/31] artifacts (~218176/218176 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [31/31] artifacts (~218176/219820 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [31/31] artifacts (~218741/219820 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [31/31] artifacts (~219820/219820 bytes)
+[1A[2K[9999D[51/73] rtl.resolvedIvyDeps | Downloading [31/31] artifacts (~219820/219820 bytes)
+[1A[2K[9999D[52/73] rtl.compileClasspath 
+[1A[2K[9999D[53/73] rtl.javacOptions 
+[1A[2K[9999D[54/73] rtl.mandatoryScalacOptions 
+[1A[2K[9999D[55/73] rtl.scalacOptions 
+[1A[2K[9999D[56/73] rtl.allScalacOptions 
+[1A[2K[9999D[57/73] rtl.scalaCompilerClasspath 
+[1A[2K[9999D[58/73] rtl.scalacPluginIvyDeps 
+[1A[2K[9999D[59/73] rtl.scalacPluginClasspath 
+[1A[2K[9999D[59/73] rtl.scalacPluginClasspath | Downloading [1/1] artifacts (~0/0 bytes)
+[1A[2K[9999D[59/73] rtl.scalacPluginClasspath | Downloading [1/1] artifacts (~0/1925 bytes)
+[1A[2K[9999D[59/73] rtl.scalacPluginClasspath | Downloading [1/1] artifacts (~1925/1925 bytes)
+[1A[2K[9999D[59/73] rtl.scalacPluginClasspath | Downloading [1/1] artifacts (~1925/1925 bytes)
+[1A[2K[9999D[60/73] rtl.compile 
+[info] compiling 128 Scala sources to /home/leiqi/ai-netlist-sizing-20261113/repos/tensil-ai__tensil/out/rtl/compile.dest/classes ...
+[info] done compiling
+[61/73] rtl.finalMainClassOpt 
+[1A[2K[9999D[62/73] rtl.finalMainClass 
+[1A[2K[9999D[63/73] rtl.localClasspath 
+[1A[2K[9999D[64/73] rtl.runIvyDeps 
+[1A[2K[9999D[65/73] rtl.resolvedRunIvyDeps 
+[1A[2K[9999D[66/73] rtl.upstreamAssemblyClasspath 
+[1A[2K[9999D[67/73] rtl.runClasspath 
+[1A[2K[9999D[68/73] rtl.forkArgs 
+[1A[2K[9999D[69/73] rtl.forkEnv.overridden.mill.scalalib.JavaModule.forkEnv 
+[1A[2K[9999D[70/73] rtl.forkEnv 
+[1A[2K[9999D[71/73] rtl.forkWorkingDir 
+[1A[2K[9999D[72/73] rtl.runUseArgsFile 
+[1A[2K[9999D[73/73] rtl.run 
+Picked up JAVA_TOOL_OPTIONS: -Xmx8g -XX:ActiveProcessorCount=4
+-------------------------------------------------------------------------------------------------------------------
+ARTIFACTS
+-------------------------------------------------------------------------------------------------------------------
+Verilog bram_dp_128x2048:   /home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/bram_dp_128x2048.v
+Verilog bram_dp_128x8192:   /home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/bram_dp_128x8192.v
+Verilog top_pynqz1:         /home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/top_pynqz1.v
+Driver parameters C header: /home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/architecture_params.h
+-------------------------------------------------------------------------------------------------------------------

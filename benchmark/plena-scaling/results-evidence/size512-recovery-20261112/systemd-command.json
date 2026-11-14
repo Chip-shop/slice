@@ -1,0 +1,21 @@
+[
+  "systemd-run",
+  "--user",
+  "--quiet",
+  "--unit=plena-baseline512-1tb-recovery-20261112.service",
+  "--property=Type=exec",
+  "--property=RemainAfterExit=yes",
+  "--property=MemoryAccounting=yes",
+  "--property=MemoryMax=1000000000000",
+  "--property=MemoryHigh=infinity",
+  "--property=MemorySwapMax=0",
+  "--property=OOMPolicy=kill",
+  "--property=KillMode=control-group",
+  "--property=TimeoutStopSec=30s",
+  "--property=RuntimeMaxSec=infinity",
+  "--property=LimitCORE=0",
+  "--property=StandardOutput=append:/home/leiqi/plena-experiment/baseline-512-1tb-recovery-20261112/backend.log",
+  "--property=StandardError=append:/home/leiqi/plena-experiment/baseline-512-1tb-recovery-20261112/backend.log",
+  "/bin/bash",
+  "/home/leiqi/plena-experiment/baseline-512-1tb-recovery-20261112/run.sh"
+]

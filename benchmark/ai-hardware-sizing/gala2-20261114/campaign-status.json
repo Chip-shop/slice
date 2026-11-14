@@ -1,0 +1,22 @@
+{
+  "status": "finished",
+  "completed": [
+    "gemmini-default-b82d49c"
+  ],
+  "failed": [],
+  "started_utc": "2026-11-13T22:11:13.057247+00:00",
+  "current_run": "gemmini-default-b82d49c",
+  "current_unit": "ai-netlist-gemmini-default-b82d49c-20261113.service",
+  "current_job": {
+    "Result": "success",
+    "ExecMainStatus": "0",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "[not set]",
+    "ActiveState": "inactive",
+    "SubState": "dead"
+  },
+  "job_peak_sample_bytes": 9916506112,
+  "experiment_total_bytes": 821742604288,
+  "updated_utc": "2026-11-13T22:23:24.090490+00:00",
+  "finished_utc": "2026-11-13T22:23:24.117653+00:00"
+}

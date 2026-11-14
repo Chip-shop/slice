@@ -1,0 +1,55 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top OpenEye_Parallel ",
+   "modules": {
+      "\\OpenEye_Parallel": {
+         "num_wires":         4471196,
+         "num_wire_bits":     6461928,
+         "num_pub_wires":     89999,
+         "num_pub_wire_bits": 949943,
+         "num_ports":         41,
+         "num_port_bits":     9142,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         5212871,
+         "num_cells_by_type": {
+            "$_AND_": 2191393,
+            "$_DFFE_PN0P_": 74740,
+            "$_DFFE_PN1N_": 1,
+            "$_DFFE_PN1P_": 1537,
+            "$_DFFE_PP_": 258,
+            "$_DFF_PN0_": 87721,
+            "$_DFF_P_": 2560,
+            "$_NOT_": 2848324,
+            "$mem_v2": 1024,
+            "$scopeinfo": 5313
+         }
+      }
+   },
+      "design": {
+         "num_wires":         4471196,
+         "num_wire_bits":     6461928,
+         "num_pub_wires":     89999,
+         "num_pub_wire_bits": 949943,
+         "num_ports":         41,
+         "num_port_bits":     9142,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         5212871,
+         "num_cells_by_type": {
+            "$_AND_": 2191393,
+            "$_DFFE_PN0P_": 74740,
+            "$_DFFE_PN1N_": 1,
+            "$_DFFE_PN1P_": 1537,
+            "$_DFFE_PP_": 258,
+            "$_DFF_PN0_": 87721,
+            "$_DFF_P_": 2560,
+            "$_NOT_": 2848324,
+            "$mem_v2": 1024,
+            "$scopeinfo": 5313
+         }
+      }
+}
+

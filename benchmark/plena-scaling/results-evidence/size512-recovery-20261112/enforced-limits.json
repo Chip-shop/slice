@@ -1,0 +1,46 @@
+{
+  "verified_utc": "2026-11-12T17:01:51.565341+00:00",
+  "properties": {
+    "RuntimeMaxUSec": "infinity",
+    "MainPID": "170950",
+    "Result": "success",
+    "OOMPolicy": "kill",
+    "ExecMainCode": "0",
+    "ExecMainStatus": "0",
+    "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/plena-baseline512-1tb-recovery-20261112.service",
+    "MemoryCurrent": "1474560",
+    "MemoryPeak": "1671168",
+    "MemoryMax": "1000000000000",
+    "MemorySwapMax": "0",
+    "KillMode": "control-group",
+    "ActiveState": "active",
+    "SubState": "running"
+  },
+  "ancestors": {
+    "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-baseline512-1tb-recovery-20261112.service": {
+      "memory.max": "1000000000000",
+      "memory.high": "max",
+      "memory.swap.max": "0"
+    },
+    "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice": {
+      "memory.max": "max",
+      "memory.high": "max",
+      "memory.swap.max": "max"
+    },
+    "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service": {
+      "memory.max": "max",
+      "memory.high": "max",
+      "memory.swap.max": "max"
+    },
+    "/sys/fs/cgroup/user.slice/user-1038.slice": {
+      "memory.max": "max",
+      "memory.high": "max",
+      "memory.swap.max": "max"
+    },
+    "/sys/fs/cgroup/user.slice": {
+      "memory.max": "max",
+      "memory.high": "max",
+      "memory.swap.max": "max"
+    }
+  }
+}

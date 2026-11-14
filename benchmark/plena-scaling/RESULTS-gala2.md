@@ -1,4 +1,4 @@
-# gala2 实验数据（2026-11-11，中间快照）
+# gala2 实验数据（2026-11-14 更新）
 
 所有时间和内存都来自同一台 gala2。双路 AMD EPYC 9355，共 64 物理核、128 逻辑线程，物理内存约 1511.4 GiB。
 
@@ -6,7 +6,7 @@
 
 - `results.csv` 是冻结版收集脚本生成的 86 条旧流程记录。8、16、32 各有 28 条，64 有同一条性质的 Deepest 和 baseline 共 2 条。CSV 的 `strategy=top` 即 baseline。
 - `sizes.csv` 有 8、16、32、64、128 五种规模的网表生成记录。
-- `baseline-direct-results.csv` 是 128、256 的直接 baseline 结果。`backend_wall_s` 从启动包装验证和原生 SBY 后端开始计时，包含 Yosys 建模和实际求解，跳过 Veval lowering。`backend_peak_gib` 是该任务整个 cgroup 的峰值，包含文件缓存。该文件保留自己的字段，原 CSV 不回填推算值。
+- `baseline-direct-results.csv` 是 128、256、512 的最新直接 baseline 结果；512 先前的 OOM 记录另存于恢复证据目录。`backend_wall_s` 从启动包装验证和原生 SBY 后端开始计时，包含 Yosys 建模和实际求解，跳过 Veval lowering。`backend_peak_gib` 是该任务整个 cgroup 的峰值，包含文件缓存。该文件保留自己的字段，原 CSV 不回填推算值。
 - `results-evidence/` 保存原始方法回执、生成包装和输入约束校验、实际请求、工具版本与哈希、诊断摘录。
 
 ## 主图性质
@@ -21,8 +21,9 @@
 | 64 | 原 CSV `engine_s` / `engine_peak_gb` | 1961.0 | 109.97 |
 | 128 | 直接 baseline 全程 | 3762.4 | 198.245 |
 | 256 | 直接 baseline 全程 | 17329.9 | 384.571 |
+| 512 | 直接 baseline 恢复运行全程 | 127315.603 | 805.315 |
 
-128、256 的回执均为 `proved-by-induction`，depth=5、k=3。128 实际求解从 10:45:17 到 10:48:06 UTC，约 169 秒。256 实际求解从 15:33:32 到 15:36:55 UTC，约 203 秒。其余时间主要在模型准备。512 网表生成成功。随后 baseline 在 Yosys FLATTEN 阶段被内核 OOM killer 终止，系统服务结果为 `oom-kill`，用时 8038.3 秒、已观测峰值 801.378 GiB，求解器尚未启动。该峰值不能解释成机器的固定容量上限。95% 监控没有记录触发，原始 systemd 日志已保存在 evidence 中。
+128、256 的回执均为 `proved-by-induction`，depth=5、k=3。128 实际求解从 10:45:17 到 10:48:06 UTC，约 169 秒。256 实际求解从 15:33:32 到 15:36:55 UTC，约 203 秒。其余时间主要在模型准备。512 网表生成成功；先前一次 baseline 在 Yosys FLATTEN 阶段被内核 OOM killer 终止，系统服务结果为 `oom-kill`，用时 8038.3 秒、已观测峰值 801.378 GiB，求解器尚未启动。该峰值不能解释成机器的固定容量上限。95% 监控没有记录触发，原始 systemd 日志已保存在 evidence 中。
 
 原流程的 16、32、64 baseline 求解器报 `proved`，但最终 `status=unknown`。这是 Veval 的常量绑定匹配 bug，原始字段保留，未修工具。64 的 lowering 额外用了 4197.8 秒、峰值 156.83 GiB，未加到表中后端时间。
 
@@ -74,3 +75,10 @@ local proof 均选择同一性质 `m_mm__read_orientation` 的最深落点 `plen
 ## 手写本地 spec 完成（2026-11-12 08:55 UTC）
 
 用户改为直接编写本地 spec，128 复核及 256、512 local proof 均完成，全部 proved-by-induction（depth=5、k=3）。后端时间分别为 84.42、193.00、461.75 秒，运行峰值分别为 54.767、108.614、238.722 GiB。手写 spec 保留相同的目标性质和初始 reset 前提，按实际端口调整宽度；三条回执的 reset contract 与原 128 local proof 一致。精确 CSV、spec、请求及原始回执在 manual-local-gala2/。这次入口直接调用原生后端，计时口径在该目录 README 中说明。
+
+
+## 512 baseline 完成（2026-11-14 04:23 UTC）
+
+512 恢复运行成功，性质 `m_mm__read_orientation` 得到 `proved-by-induction`，depth=5、k=3。直接后端全程 127315.603 秒（35 小时 22 分钟），cgroup 峰值 805.315 GiB；没有 OOM 或超时。三个 CHECK 在模型生成的 Yosys 进程中累计 114129 CPU 秒，占该进程报告 CPU 时间的 92%；求解器 basecase 日志为 3 分 55 秒，induction 为 1 分 18 秒，两者并行。`cell.json` 的 `solving_s` 包括整个 SBY 阶段，不能当作求解器净时间。
+
+SMT2 模型为 811992315 字节，原文件及 SHA256 核验过的压缩档案均保留。完整成功回执、时间分解和原始压缩日志在 `results-evidence/size512-recovery-20261112/`。先前失败仍留在旧 evidence 中，并备份旧 CSV 行；最新逐规模表更新为本次成功数据。

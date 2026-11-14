@@ -1,0 +1,2 @@
+size,strategy,engine,lowering_run,status,sby_verdict,backend_wall_s,backend_peak_gib,reason
+512,top,kind,False,failed,,8038.3,801.378,Kernel OOM killer terminated the run during Yosys FLATTEN before solver startup; systemd Result=oom-kill.

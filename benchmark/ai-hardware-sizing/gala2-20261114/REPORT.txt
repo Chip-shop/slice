@@ -1,0 +1,35 @@
+公开 AI 硬件网表规模统计（中间结果）
+快照：2026-11-14T08:49:25.709982+00:00
+14 个候选中，已有 10 个规模数据：6 个完整通过结构检查，3 个带结构告警，1 个最终检查未完成。
+数值是统一映射流程后的二输入 AND 节点数；FF、latch 和 memory bits 单列，并非芯片物理面积。
+
+MAERI: AND2=224,525; FF=16535; latch=0; memory_bits=0; complete
+  映射完成，最终结构检查 0 项问题；原始配置和边界见本行及 evidence/。
+DnnWeaver v2: AND2=16,708,754; FF=247570; latch=0; memory_bits=55063321; check_incomplete_oom
+  OOM 前已经完成映射和网表输出的部分统计；最终 CHECK 在该任务 64 GiB 上限被杀，整体仍记 OOM。
+Gemmini: AND2=1,900,013; FF=67325; latch=0; memory_bits=2643035; complete
+  映射完成，最终结构检查 0 项问题；原始配置和边界见本行及 evidence/。
+NE16: AND2=1,723,586; FF=20177; latch=16036; memory_bits=32; structural_issues
+  最终 CHECK 报 528 项结构问题；保留告警，未修 RTL。
+Tensil: AND2=336,760; FF=5432; latch=0; memory_bits=1318366; complete
+  映射完成，最终结构检查 0 项问题；原始配置和边界见本行及 evidence/。
+NEureka: AND2=4,378,068; FF=42435; latch=21449; memory_bits=0; structural_issues
+  最终 CHECK 报 562 项结构问题；保留告警，未修 RTL。
+ITA: AND2=1,525,545; FF=25947; latch=18371; memory_bits=106544; complete
+  映射完成，最终结构检查 0 项问题；原始配置和边界见本行及 evidence/。
+OpenGeMM: AND2=680,089; FF=2932; latch=0; memory_bits=0; complete
+  映射完成，最终结构检查 0 项问题；原始配置和边界见本行及 evidence/。
+OpenEye: AND2=2,191,393; FF=166817; latch=0; memory_bits=2760704; structural_issues
+  最终 CHECK 报 576 项结构问题；保留告警，未修 RTL。
+Coral NPU: AND2=10,179,112; FF=140812; latch=2; memory_bits=427736; complete
+  映射完成，最终结构检查 0 项问题；原始配置和边界见本行及 evidence/。
+
+尚无规模数据的设计：NVDLA, RedMulE, PLENA, CORE-ET。每次失败和重试都在 results.csv 与 evidence/ 中保留。
+
+机器：gala2，2 路 AMD EPYC 9355，共 64 个物理核 / 128 个逻辑 CPU，内存 1511.4 GiB。
+资源限制：全部实验共享 1,000,000,000,000 字节（1 TB）硬上限，包含 PLENA 512 baseline；禁用实验 swap。新规模统计串行，首批每任务 64 GiB。DnnWeaver 的 OOM 是此较小上限，不是服务器/总 1 TB 耗尽。当前服务状态见 SNAPSHOT.json。
+工具：OSS CAD Suite 2025-06-04；Yosys 版本与插件二进制 hash 见 tool-provenance/versions.json。yosys-slang 使用服务器现有构建，含已有本地补丁，补丁已存档。RTL/硬件生成器源码未改。
+方法：严格检查模块完整性，综合、位级 techmap 后做 AIG 映射；保留推断存储器并单列容量。$scopeinfo 仅是层级/源码元数据，排除出未映射逻辑统计；原始统计保留。AIG AND 节点数是用户确认的规模主指标。
+限制：论文年份、清单中的代码年份、测量 commit 年分别保存。正式按年份画图前需统一年份和硬件边界，不能把当前扩展版当成早期原版。首批规模测量与 PLENA 512 同时运行，wall time 仅供诊断。
+磁盘：已出数的粗/门级大网表在核验计数、输入 hash 和文件 hash 后删除；保存字节数和 hash、压缩日志与状态证据。没有上传大网表或 RTL 源码树。旧 PLENA SMT2 档案保留在服务器。
+文件：sizes.csv 每设计一行，适合取图数据；results.csv 包含所有尝试，不能把重试当成新硬件样本。evidence/ 保留每次尝试的配置、命令、原始统计及状态。详见 METHODS.txt。

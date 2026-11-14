@@ -1,0 +1,14 @@
+case,size,strategy,model_format,uncompressed_bytes,uncompressed_MB,archive_bytes,sha256_uncompressed,archive,sha256_verified
+baseline-128,128,baseline,SMT-LIB2,191994105,191.994105,5072155,b44d0c0cb69080ea9a8ba43ee7ac21da788cbd193f55ba476e0903ed9423f1f2,baseline-128/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+baseline-16-model-only,16,baseline,SMT-LIB2,35476532,35.476532,1168035,7d098cf2850607016515a5287c740879f4058210e47c4ebfe31d0004b04388b0,baseline-16-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+baseline-256,256,baseline,SMT-LIB2,403497214,403.497214,10792291,3a6523f1b04f5e8c12ff665fe75ea254f016555ecf9ef5373111e4fd7fa28fab,baseline-256/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+baseline-32-model-only,32,baseline,SMT-LIB2,56953596,56.953596,1718593,9fd08f59ce1b74742c484774a1a59601a81706ab278655d7f6d022eb69b3852d,baseline-32-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+baseline-512-1tb-recovery,512,baseline,SMT-LIB2,811992315,811.992315,21054219,9f6e734e33bb7a32707270ddccd0f70c28f3e8a0ebc2da2655de8fd7aeb64dc0,baseline-512-1tb-recovery/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+baseline-64-model-recovery,64,baseline,SMT-LIB2,100962831,100.962831,2824965,3861e28158118571b8077e7ca8d8e4c2f502fe928af30d26ee2c41692c89f231,baseline-64-model-recovery/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+baseline-8-model-only,8,baseline,SMT-LIB2,25016016,25.016016,900962,db531dac2ced769f101592c897a84d9df1ff8c31a0a3db70937998e5f75be0a6,baseline-8-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+manual-local-128,128,manual-local,SMT-LIB2,1056387,1.056387,46602,caea2fe49d511d4c4b04ac9a954e89cdfde62f6bf1a0663e78f6dbebbac7f722,manual-local-128/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+manual-local-16-model-only,16,manual-local,SMT-LIB2,1058415,1.058415,46386,190fcef6889f31dc7df8402b3f16e1036bb3af73d7d25f2f2265c1aeb4db2cb4,manual-local-16-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+manual-local-256,256,manual-local,SMT-LIB2,1051659,1.051659,46645,197c30b368dfe42514ed8a0bebf79fd1d4498b8b8bfe8d5204ba4b8323a2eb3b,manual-local-256/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+manual-local-32-model-only,32,manual-local,SMT-LIB2,1058277,1.058277,46277,b59277eff875616f0e051e480840976bebbc32e7a77d441207dfe77bf56e2c81,manual-local-32-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+manual-local-512,512,manual-local,SMT-LIB2,1058773,1.058773,46824,fde0780d9f30f22b3d8b27240c81c6f1dd35d5c23a299b777454978164802a52,manual-local-512/engine/prove_d5.work/model/design_smt2.smt2.zst,True
+manual-local-8-model-only,8,manual-local,SMT-LIB2,1056831,1.056831,46464,c50214558a806e8760984eaa72155f29a98b8d6e2f1cc6e2c1d19cb3fe8deb87,manual-local-8-model-only/engine/prove_d5.work/model/design_smt2.smt2.zst,True

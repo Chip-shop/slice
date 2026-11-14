@@ -1,0 +1,119 @@
+[
+  {
+    "size": 8,
+    "side": "baseline",
+    "case": "baseline-8-model-only",
+    "sha256_uncompressed": "db531dac2ced769f101592c897a84d9df1ff8c31a0a3db70937998e5f75be0a6",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-8-model-only/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": "/var/tmp/plena-smt2-small-20261112-leiqi/size8/baseline/engine/prove_d5.work/model/design_prep.il"
+  },
+  {
+    "size": 8,
+    "side": "local",
+    "case": "manual-local-8-model-only",
+    "sha256_uncompressed": "c50214558a806e8760984eaa72155f29a98b8d6e2f1cc6e2c1d19cb3fe8deb87",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-8-model-only/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": "/var/tmp/plena-smt2-small-20261112-leiqi/size8/local/engine/prove_d5.work/model/design_prep.il"
+  },
+  {
+    "size": 16,
+    "side": "baseline",
+    "case": "baseline-16-model-only",
+    "sha256_uncompressed": "7d098cf2850607016515a5287c740879f4058210e47c4ebfe31d0004b04388b0",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-16-model-only/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": "/var/tmp/plena-smt2-small-resume-20261113-leiqi/size16/baseline/engine/prove_d5.work/model/design_prep.il"
+  },
+  {
+    "size": 16,
+    "side": "local",
+    "case": "manual-local-16-model-only",
+    "sha256_uncompressed": "190fcef6889f31dc7df8402b3f16e1036bb3af73d7d25f2f2265c1aeb4db2cb4",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-16-model-only/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": "/var/tmp/plena-smt2-small-resume-20261113-leiqi/size16/local/engine/prove_d5.work/model/design_prep.il"
+  },
+  {
+    "size": 32,
+    "side": "baseline",
+    "case": "baseline-32-model-only",
+    "sha256_uncompressed": "9fd08f59ce1b74742c484774a1a59601a81706ab278655d7f6d022eb69b3852d",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-32-model-only/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": "/var/tmp/plena-smt2-small-resume-20261113-leiqi/size32/baseline/engine/prove_d5.work/model/design_prep.il"
+  },
+  {
+    "size": 32,
+    "side": "local",
+    "case": "manual-local-32-model-only",
+    "sha256_uncompressed": "b59277eff875616f0e051e480840976bebbc32e7a77d441207dfe77bf56e2c81",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-32-model-only/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": "/var/tmp/plena-smt2-small-resume-20261113-leiqi/size32/local/engine/prove_d5.work/model/design_prep.il"
+  },
+  {
+    "size": 64,
+    "side": "baseline",
+    "case": "baseline-64-model-recovery",
+    "sha256_uncompressed": "3861e28158118571b8077e7ca8d8e4c2f502fe928af30d26ee2c41692c89f231",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-64-model-recovery/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": "/var/tmp/plena-recovery-20261112-leiqi/baseline-64/engine/prove_d5.work/model/design_prep.il"
+  },
+  {
+    "size": 128,
+    "side": "baseline",
+    "case": "baseline-128",
+    "sha256_uncompressed": "b44d0c0cb69080ea9a8ba43ee7ac21da788cbd193f55ba476e0903ed9423f1f2",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-128/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": null
+  },
+  {
+    "size": 128,
+    "side": "local",
+    "case": "manual-local-128",
+    "sha256_uncompressed": "caea2fe49d511d4c4b04ac9a954e89cdfde62f6bf1a0663e78f6dbebbac7f722",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-128/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": null
+  },
+  {
+    "size": 256,
+    "side": "baseline",
+    "case": "baseline-256",
+    "sha256_uncompressed": "3a6523f1b04f5e8c12ff665fe75ea254f016555ecf9ef5373111e4fd7fa28fab",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-256/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": null
+  },
+  {
+    "size": 256,
+    "side": "local",
+    "case": "manual-local-256",
+    "sha256_uncompressed": "197c30b368dfe42514ed8a0bebf79fd1d4498b8b8bfe8d5204ba4b8323a2eb3b",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-256/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": null
+  },
+  {
+    "size": 512,
+    "side": "baseline",
+    "case": "baseline-512-1tb-recovery",
+    "sha256_uncompressed": "9f6e734e33bb7a32707270ddccd0f70c28f3e8a0ebc2da2655de8fd7aeb64dc0",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/baseline-512-1tb-recovery/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512/engine/prove_d5.work/model/design_prep.il"
+  },
+  {
+    "size": 512,
+    "side": "local",
+    "case": "manual-local-512",
+    "sha256_uncompressed": "fde0780d9f30f22b3d8b27240c81c6f1dd35d5c23a299b777454978164802a52",
+    "smt2_sha256_verified": true,
+    "cells_source": "/home/leiqi/plena-experiment/solver-input-archive-20261112/manual-local-512/engine/prove_d5.work/model/design_smt2.log",
+    "ff_bits_source": null
+  }
+]

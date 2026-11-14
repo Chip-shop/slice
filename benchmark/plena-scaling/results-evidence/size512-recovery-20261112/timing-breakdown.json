@@ -1,0 +1,15 @@
+{
+  "backend_wall_s": 127315.603,
+  "backend_wall_hours": 35.36544527777778,
+  "peak_cgroup_bytes": 864699957248,
+  "peak_cgroup_gib": 805.3145904541016,
+  "model_generation_check_cpu_s": 114129,
+  "model_generation_check_cpu_share_reported": 0.92,
+  "check_pass_count": 3,
+  "basecase_log_elapsed_s": 235,
+  "induction_log_elapsed_s": 78,
+  "solver_processes_parallel": true,
+  "smt2_bytes": 811992315,
+  "smt2_sha256": "9f6e734e33bb7a32707270ddccd0f70c28f3e8a0ebc2da2655de8fd7aeb64dc0",
+  "note": "Yosys CPU timing differs from end-to-end wall time. cell.json solving_s includes the entire SBY stage, not solver-only time."
+}

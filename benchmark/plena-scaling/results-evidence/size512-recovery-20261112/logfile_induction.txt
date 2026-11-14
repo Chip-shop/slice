@@ -1,0 +1,6 @@
+##   0:00:00  Solver: boolector
+##   0:00:54  Trying induction in step 5..
+##   0:01:02  Trying induction in step 4..
+##   0:01:14  Trying induction in step 3..
+##   0:01:16  Temporal induction successful.
+##   0:01:18  Status: passed

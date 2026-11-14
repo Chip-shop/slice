@@ -1,0 +1,37 @@
+{
+  "address_space_bytes": 0,
+  "cleanup_margin_s": 2,
+  "defines": [],
+  "design_files": [
+    "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size512/netlist/design.v"
+  ],
+  "engines": "smtbmc boolector",
+  "include_paths": [],
+  "instance": "plena_isa_chip_matrix.u_dut",
+  "label": "m_mm__read_orientation",
+  "module": "plena",
+  "oss_cad_bin": "/home/leiqi/.local/oss-cad-suite/bin",
+  "product": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512/plena_spec.sv",
+  "stages": [
+    [
+      "prove_d5",
+      "prove",
+      5,
+      null
+    ],
+    [
+      "prove_d10",
+      "prove",
+      10,
+      null
+    ],
+    [
+      "prove_d20",
+      "prove",
+      20,
+      null
+    ]
+  ],
+  "systemverilog": true,
+  "work_dir": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512/engine"
+}

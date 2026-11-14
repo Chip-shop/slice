@@ -1,0 +1,23 @@
+{
+  "verified_utc": "2026-11-12T17:01:49.252938+00:00",
+  "size": 512,
+  "inputs": [
+    {
+      "role": "design",
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size512/netlist/design.v",
+      "bytes": 2382027951,
+      "sha256": "1fbbd1e2d7f8a2b587fe59cfd1940f7f6ee195b6bfa9ebb817268957646a2009",
+      "expected_sha256": "1fbbd1e2d7f8a2b587fe59cfd1940f7f6ee195b6bfa9ebb817268957646a2009",
+      "matches_original": true
+    },
+    {
+      "role": "product",
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512/plena_spec.sv",
+      "bytes": 20678,
+      "sha256": "abf72c0835375167c5d984a112b0f562c3b6bfffa56646bf140f2b1e47489fb2",
+      "expected_sha256": "abf72c0835375167c5d984a112b0f562c3b6bfffa56646bf140f2b1e47489fb2",
+      "matches_original": true
+    }
+  ],
+  "all_match": true
+}

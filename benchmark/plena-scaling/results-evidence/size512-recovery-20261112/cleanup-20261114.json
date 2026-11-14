@@ -1,0 +1,25 @@
+{
+  "utc": "2026-11-14T08:55:21.157819+00:00",
+  "reason": "User requested disk cleanup after data collection; retain original SMT2 and all archive sources.",
+  "removed": [
+    {
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512/engine/observation-design.il",
+      "bytes": 34189047335,
+      "sha256": "040ab16f35287068f7ea839f7498086534ea467aba85040e1862d8d90e4fb0fb"
+    },
+    {
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512/engine/observation.stdout",
+      "bytes": 586437218,
+      "sha256": "b7ce0b2433b35060271d26e5ca95864d2726ff66149d06d06b234763bf3160f5",
+      "retained_zstd": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512/engine/observation.stdout.zst"
+    },
+    {
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512/engine/prove_d5.work/model/design.json",
+      "bytes": 394145788,
+      "sha256": "c458e09b8f2a143e9bc712820a102deced042ad7c76f9914ef0c5efaaefe4536",
+      "retained_zstd": "/var/tmp/plena-recovery-20261112-leiqi/baseline-512/engine/prove_d5.work/model/design.json.zst"
+    }
+  ],
+  "raw_bytes_removed": 35169630341,
+  "smt2_original_and_archive_preserved": true
+}
