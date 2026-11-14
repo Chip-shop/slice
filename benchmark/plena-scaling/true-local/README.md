@@ -1,5 +1,34 @@
 # 只读模块子树的局部检查与门数统计
 
+## 2026-11-14 gala 任务 3（Leiqi）：只读子树的局部检查，N = 8 到 512
+
+**为什么：** 论文 Figure 1(b)(c) 比较同一条性质 `m_mm__read_orientation` 在 baseline（整芯片）和 SpecLadder（只检查 `data_flow_control$plena.data_flow_init`）下的时间和内存。现在 SpecLadder 那条线读的是整个网表，所以内存随 N 上涨（512 时 238.7 GiB）。改成只读这棵子树以后，craftm 上 N=8 到 128 都是约 1.2–2.1 s、65–70 MiB，不随 N 变。gala 上的 baseline 已经跑到 512（127,315.6 s，805.3 GiB）。现在缺 gala 上的只读子树检查，尤其是 256 和 512（这两个规模的网表只在 gala 上）。两条线最好来自同一台机器，所以请在 gala 上把能跑的规模都跑一遍。
+
+**只跑子树检查，不数门。** 不要用 `run_all.sh`：它在检查之后还会数各规模整芯片的门，512 很重，这次不要。只用 `run_checks.py`：
+
+```sh
+for t in 1 2 3; do
+  python3 benchmark/plena-scaling/true-local/run_checks.py \
+    --netlist-root "$BUNDLE/work" \
+    --requests "$REQUESTS" \
+    --consflow-sby "$CONSFLOW_BUILD_DIR/consflow_sby" \
+    --out "$BUNDLE/work/true-local-gala/checks-20261114/trial-$t" \
+    --sizes 8 16 32 64 128 256 512
+done
+```
+
+- `REQUESTS` 用原始 request，不要重写 request 或 `local_spec.sv`。`manual-local-gala2` 里只有 128、256、512 的 request；8 到 64 的原始 request 在 `bundle-results-gala2` 的局部证明目录里，用 `{size}` 文件名模式指过去。如果 8 到 64 找不到唯一的原始 request，就先只跑 `--sizes 128 256 512`（128 正好和 craftm 对照），并在报告里写清楚。
+- 每个规模跑三次（上面的三个 trial 目录），报三次的值和中位数，和 craftm 的做法一样。
+- 网表用 `$BUNDLE/work/sizeN/netlist/design.v`。如果某个规模的网表已经删了，用当初生成网表的同一套脚本重新生成，记下 commit，不改 RTL。
+- 资源：一次只跑一个，nice 10；子树检查只用几十 MiB，可以和正在跑的 RedMulE、DnnWeaver 同时跑，但不要动它们。遵守共享的 1 TB 内存上限。
+- 不做 lowering，不跑 baseline，不改工具和 RTL，不碰论文。
+
+**交付：** 提交到 `plena-scaling-results` 分支的 `benchmark/plena-scaling/true-local-gala/checks-20261114/`，然后 push：
+
+1. `results.csv`：每次检查一行，再每个规模一行中位数。列至少有 size、trial、verdict、check_wall_s（含读子树和建模）、peak_cgroup_gib（整个进程树的 cgroup memory.peak）、solver 时间、module_count、module_lines、extraction_wall_s、extraction_maxrss（提取单独一列，不混进检查时间）。
+2. `REPORT.txt`：开头一张表，每个规模一行：只读子树的时间和内存（中位数），以及同一规模 baseline 的时间和内存，方便对照。
+3. 每次检查的 request 差异、规范 SHA256、SBY 日志和资源回执；不要提交大网表。
+
 ## 2026-11-12 gala 任务（Leiqi）：只做 N=64 整芯片门数
 
 这次只要 **N=64（MLEN=VLEN=64，PLENA RTL 的默认配置）整个芯片的门数**，用于论文 Table 1。本目录下面描述的七个规模的子树检查和其他门数统计**这次不跑**，等另行通知。
