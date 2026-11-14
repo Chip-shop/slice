@@ -1,0 +1,12 @@
+[
+  "/usr/bin/perl",
+  "tools/bin/tmake",
+  "-build",
+  "vmod",
+  "-project",
+  "nv_full",
+  "-outdir",
+  "/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/build-logs",
+  "-opt_m",
+  "-j2"
+]

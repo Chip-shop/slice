@@ -1,0 +1,45 @@
+{
+  "status": "finished",
+  "command": [
+    "/home/leiqi/ai-netlist-sizing-20261113/tools/bsc-2026.07.1-ubuntu-22.04/bin/bsc",
+    "-verilog",
+    "+RTS",
+    "-K1024M",
+    "-RTS",
+    "-g",
+    "mkMAERI_Top",
+    "-steps-max-intervals",
+    "200000",
+    "-aggressive-conditions",
+    "-no-warn-action-shadowing",
+    "-simdir",
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/bdir",
+    "-info-dir",
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/bdir",
+    "-bdir",
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/bdir",
+    "-vdir",
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog",
+    "-p",
+    "+:/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src:/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/types:/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/testbench:/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/lib:/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/ART:/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/multiplierSwitch:/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/distributionNetwork:/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/fixedPointUnits",
+    "-u",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018/src/MAERI_Top.bsv"
+  ],
+  "cwd": "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018",
+  "started_utc": "2026-11-13T18:33:27.403695+00:00",
+  "source_commit": "9ea70728484d9f396e62669d8a6563ecfb3ffadd",
+  "source_status_before": "",
+  "environment_overrides": {
+    "JAVA_TOOL_OPTIONS": "-Xmx8g -XX:ActiveProcessorCount=4",
+    "COURSIER_REPOSITORIES": "https://repo.maven.apache.org/maven2"
+  },
+  "returncode": 0,
+  "wall_s": 14.102600170997903,
+  "finished_utc": "2026-11-13T18:33:41.579705+00:00",
+  "source_status_after": "",
+  "resources": {
+    "memory.peak": "439500800",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.max": "34359738368"
+  }
+}

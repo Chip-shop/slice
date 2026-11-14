@@ -1,0 +1,17 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r5/measure.ys' --
+
+1. Executing SLANG frontend.
+../../preparation/nvdla/generated/nv_full/vmod/vlibs/p_SSYNC3DO_C_PPP.v:31:8: error: duplicate definition of 'first_stage_of_sync' [-Wduplicate-definition]
+module first_stage_of_sync();
+       ^
+../../preparation/nvdla/generated/nv_full/vmod/vlibs/p_SSYNC3DO.v:26:8: note: previous definition here
+module first_stage_of_sync();
+       ^
+../../preparation/nvdla/generated/nv_full/vmod/vlibs/p_SSYNC3DO_S_PPP.v:31:8: error: duplicate definition of 'first_stage_of_sync' [-Wduplicate-definition]
+module first_stage_of_sync();
+       ^
+../../preparation/nvdla/generated/nv_full/vmod/vlibs/p_SSYNC3DO_C_PPP.v:31:8: note: previous definition here
+module first_stage_of_sync();
+       ^
+ERROR: Compilation failed

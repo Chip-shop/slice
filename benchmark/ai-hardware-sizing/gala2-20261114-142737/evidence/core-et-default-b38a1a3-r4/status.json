@@ -1,0 +1,17 @@
+{
+  "status": "failed",
+  "started_utc": "2026-11-14T13:49:55.100140+00:00",
+  "top": "cpu_subsystem_top",
+  "commit": "b38a1a31da67efe00c61e983e64b892c58080115",
+  "finished_utc": "2026-11-14T13:52:56.164521+00:00",
+  "wall_s": 1.3053252350073308,
+  "returncode": 1,
+  "systemd": {
+    "Result": "exit-code",
+    "ExecMainStatus": "1",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "[not set]",
+    "ActiveState": "failed",
+    "SubState": "failed"
+  }
+}

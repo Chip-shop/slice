@@ -1,0 +1,5 @@
+{
+  "structural_check_problems": 0,
+  "evidence": "yosys.log.zst; final CHECK pass",
+  "unmapped_logic_cells": 0
+}

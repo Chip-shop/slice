@@ -1,0 +1,105 @@
+{
+  "started_utc": "2026-11-13T18:09:48.428159+00:00",
+  "checkouts": [
+    {
+      "name": "NVDLA",
+      "repo": "nvdla/hw",
+      "commit": "8e06b1b9d85aab65b40d43d08eec5ea4681ff715",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw",
+      "status": "checked_out"
+    },
+    {
+      "name": "MAERI",
+      "repo": "maeri-project/MAERI_bsv_isca2018",
+      "commit": "9ea70728484d9f396e62669d8a6563ecfb3ffadd",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/maeri-project__MAERI_bsv_isca2018",
+      "status": "checked_out"
+    },
+    {
+      "name": "DnnWeaver v2",
+      "repo": "hsharma35/dnnweaver2",
+      "commit": "28c5f830d4b8b6d2fbb8b1d158f0debcef3dbefb",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2",
+      "status": "checked_out"
+    },
+    {
+      "name": "Gemmini",
+      "repo": "ucb-bar/gemmini",
+      "commit": "b82d49cca798a59f010488a6f6de7243f0616536",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/ucb-bar__gemmini",
+      "status": "checked_out"
+    },
+    {
+      "name": "NE16",
+      "repo": "pulp-platform/ne16",
+      "commit": "6bd727206d49e5febbe4d1037eda91d064d203e1",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/pulp-platform__ne16",
+      "status": "checked_out"
+    },
+    {
+      "name": "Tensil",
+      "repo": "tensil-ai/tensil",
+      "commit": "d3baeb669b5801675589a81888181a22dbb6ab12",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/tensil-ai__tensil",
+      "status": "checked_out"
+    },
+    {
+      "name": "RedMulE",
+      "repo": "pulp-platform/redmule",
+      "commit": "babc299c15a508867930af5761646c5d4f932c68",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/pulp-platform__redmule",
+      "status": "checked_out"
+    },
+    {
+      "name": "NEureka",
+      "repo": "pulp-platform/neureka",
+      "commit": "b2a04aaee3fde1936f75e7395cbb2836ef2b18d9",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/pulp-platform__neureka",
+      "status": "checked_out"
+    },
+    {
+      "name": "ITA",
+      "repo": "pulp-platform/ITA",
+      "commit": "ba96519becce195d64e85eb9a5302e8a1d5487e7",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/ITA",
+      "status": "checked_out"
+    },
+    {
+      "name": "OpenGeMM",
+      "repo": "KULeuven-MICAS/snax-gemm",
+      "commit": "12b52d5629e53bd4d6eae65bda2666543d4ea9b0",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/KULeuven-MICAS__snax-gemm",
+      "status": "checked_out"
+    },
+    {
+      "name": "OpenEye",
+      "repo": "Learning-Chips-Lab/OpenEye",
+      "commit": "3e2e0272a2d3b34efa3de594d66af56d396e46d7",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/Learning-Chips-Lab__OpenEye",
+      "status": "checked_out"
+    },
+    {
+      "name": "Coral NPU",
+      "repo": "google-coral/coralnpu",
+      "commit": "fbc6d2dc35ce50262bdef8f8c91b759fe1dbbe57",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/google-coral__coralnpu",
+      "status": "checked_out"
+    },
+    {
+      "name": "PLENA",
+      "repo": "AICrossSim/PLENA_RTL",
+      "commit": "783ee48ea81607308aba40a7dfe83b52868d1b71",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/AICrossSim__PLENA_RTL",
+      "status": "checked_out"
+    },
+    {
+      "name": "CORE-ET",
+      "repo": "openhwfoundation/core-et",
+      "commit": "b38a1a31da67efe00c61e983e64b892c58080115",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et",
+      "status": "checked_out"
+    }
+  ],
+  "updated_utc": "2026-11-13T18:10:04.297163+00:00",
+  "finished_utc": "2026-11-13T18:10:04.297396+00:00"
+}

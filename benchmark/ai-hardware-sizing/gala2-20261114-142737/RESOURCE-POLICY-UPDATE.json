@@ -1,0 +1,27 @@
+{
+  "utc": "2026-11-14T10:42:45.133472+00:00",
+  "user_instruction": "DnnWeaver may use 1 TB; the server experiment allocation is a shared 1 TB cap.",
+  "total_hard_cap_bytes": 1000000000000,
+  "worker_limit_bytes": 1000000000000,
+  "soft_admission_threshold_bytes": null,
+  "soft_stop_threshold_bytes": null,
+  "dnn_initial_prepared_cap_bytes": 274877906944,
+  "dnn_cap_adjusted_before_start": true,
+  "redmule_before": {
+    "MainPID": "1859997",
+    "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/ai-netlist-redmule-mm32-babc299-r2-20261113.service",
+    "MemoryCurrent": "28680028160",
+    "MemoryMax": "274877906944",
+    "MemorySwapMax": "0",
+    "ActiveState": "active"
+  },
+  "redmule_after": {
+    "MainPID": "1859997",
+    "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/ai-netlist-redmule-mm32-babc299-r2-20261113.service",
+    "MemoryCurrent": "28680028160",
+    "MemoryMax": "1000000000000",
+    "MemorySwapMax": "0",
+    "ActiveState": "active"
+  },
+  "redmule_worker_restarted": false
+}

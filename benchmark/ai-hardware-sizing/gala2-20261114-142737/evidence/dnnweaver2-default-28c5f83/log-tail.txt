@@ -1,0 +1,17 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/hsharma35__dnnweaver2/hardware/rtl/genarch/pu/pu_ld_obuf_wrapper.v:90:19: error: identifier 'mem_access_state_q' used before its declaration
+    assign done = mem_access_state_q == 0 && done_state_q == 1;
+                  ^~~~~~~~~~~~~~~~~~
+../../repos/hsharma35__dnnweaver2/hardware/rtl/genarch/pu/pu_ld_obuf_wrapper.v:98:49: note: declared here
+    reg                                         mem_access_state_q;
+                                                ^
+../../repos/hsharma35__dnnweaver2/hardware/rtl/genarch/pu/pu_ld_obuf_wrapper.v:90:46: error: identifier 'done_state_q' used before its declaration
+    assign done = mem_access_state_q == 0 && done_state_q == 1;
+                                             ^~~~~~~~~~~~
+../../repos/hsharma35__dnnweaver2/hardware/rtl/genarch/pu/pu_ld_obuf_wrapper.v:103:49: note: declared here
+    reg                                         done_state_q;
+                                                ^
+ERROR: Compilation failed

@@ -1,0 +1,143 @@
+ representation for module `\HLS_fp32_mul_core_chn_b_rsci'.
+Generating RTLIL representation for module `\HLS_fp32_mul_core_chn_a_rsci'.
+Generating RTLIL representation for module `\HLS_fp32_mul_core'.
+Generating RTLIL representation for module `\HLS_fp32_mul'.
+Successfully finished Verilog frontend.
+
+281. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/HLS_fp32_sub.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/HLS_fp32_sub.v' to AST representation.
+Generating RTLIL representation for module `\FP32_SUB_mgc_in_wire_wait_v1'.
+Generating RTLIL representation for module `\FP32_SUB_mgc_out_stdreg_wait_v1'.
+Generating RTLIL representation for module `\FP32_SUB_mgc_shift_bl_v4'.
+Generating RTLIL representation for module `\FP32_SUB_mgc_shift_l_v4'.
+Generating RTLIL representation for module `\FP32_SUB_leading_sign_49_0'.
+Generating RTLIL representation for module `\FP32_SUB_chn_o_rsci_unreg'.
+Generating RTLIL representation for module `\FP32_SUB_chn_b_rsci_unreg'.
+Generating RTLIL representation for module `\FP32_SUB_chn_a_rsci_unreg'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_core_fsm'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_staller'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_chn_o_rsci_chn_o_wait_dp'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_chn_o_rsci_chn_o_wait_ctrl'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_chn_b_rsci_chn_b_wait_dp'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_chn_b_rsci_chn_b_wait_ctrl'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_chn_a_rsci_chn_a_wait_dp'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_chn_a_rsci_chn_a_wait_ctrl'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_chn_o_rsci'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_chn_b_rsci'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core_chn_a_rsci'.
+Generating RTLIL representation for module `\HLS_fp32_sub_core'.
+Generating RTLIL representation for module `\HLS_fp32_sub'.
+Successfully finished Verilog frontend.
+
+282. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/HLS_fp32_to_fp16.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/HLS_fp32_to_fp16.v' to AST representation.
+Generating RTLIL representation for module `\FP32_TO_FP16_mgc_in_wire_wait_v1'.
+Generating RTLIL representation for module `\FP32_TO_FP16_mgc_out_stdreg_wait_v1'.
+Generating RTLIL representation for module `\FP32_TO_FP16_mgc_shift_r_v4'.
+Generating RTLIL representation for module `\FP32_TO_FP16_mgc_shift_l_v4'.
+Generating RTLIL representation for module `\FP32_TO_FP16_chn_o_rsci_unreg'.
+Generating RTLIL representation for module `\FP32_TO_FP16_chn_a_rsci_unreg'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16_core_core_fsm'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16_core_staller'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16_core_chn_o_rsci_chn_o_wait_dp'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16_core_chn_o_rsci_chn_o_wait_ctrl'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16_core_chn_a_rsci_chn_a_wait_dp'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16_core_chn_a_rsci_chn_a_wait_ctrl'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16_core_chn_o_rsci'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16_core_chn_a_rsci'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16_core'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp16'.
+Successfully finished Verilog frontend.
+
+283. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/HLS_fp32_to_fp17.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/HLS_fp32_to_fp17.v' to AST representation.
+Generating RTLIL representation for module `\FP32_TO_FP17_mgc_in_wire_wait_v1'.
+Generating RTLIL representation for module `\FP32_TO_FP17_mgc_out_stdreg_wait_v1'.
+Generating RTLIL representation for module `\FP32_TO_FP17_mgc_shift_r_v4'.
+Generating RTLIL representation for module `\FP32_TO_FP17_mgc_shift_l_v4'.
+Generating RTLIL representation for module `\FP32_TO_FP17_chn_o_rsci_unreg'.
+Generating RTLIL representation for module `\FP32_TO_FP17_chn_a_rsci_unreg'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17_core_core_fsm'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17_core_staller'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17_core_chn_o_rsci_chn_o_wait_dp'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17_core_chn_o_rsci_chn_o_wait_ctrl'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17_core_chn_a_rsci_chn_a_wait_dp'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17_core_chn_a_rsci_chn_a_wait_ctrl'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17_core_chn_o_rsci'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17_core_chn_a_rsci'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17_core'.
+Generating RTLIL representation for module `\HLS_fp32_to_fp17'.
+Successfully finished Verilog frontend.
+
+284. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/HLS_uint16_to_fp17.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/HLS_uint16_to_fp17.v' to AST representation.
+Generating RTLIL representation for module `\UINT16_TO_FP17_mgc_in_wire_wait_v1'.
+Generating RTLIL representation for module `\UINT16_TO_FP17_mgc_out_stdreg_wait_v1'.
+Generating RTLIL representation for module `\UINT16_TO_FP17_mgc_shift_l_v4'.
+Generating RTLIL representation for module `\UINT16_TO_FP17_leading_sign_16_0'.
+Generating RTLIL representation for module `\UINT16_TO_FP17_chn_o_rsci_unreg'.
+Generating RTLIL representation for module `\UINT16_TO_FP17_chn_a_rsci_unreg'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17_core_core_fsm'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17_core_staller'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17_core_chn_o_rsci_chn_o_wait_dp'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17_core_chn_o_rsci_chn_o_wait_ctrl'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17_core_chn_a_rsci_chn_a_wait_dp'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17_core_chn_a_rsci_chn_a_wait_ctrl'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17_core_chn_o_rsci'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17_core_chn_a_rsci'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17_core'.
+Generating RTLIL representation for module `\HLS_uint16_to_fp17'.
+Successfully finished Verilog frontend.
+
+285. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/LNQD1PO4.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/LNQD1PO4.v' to AST representation.
+Generating RTLIL representation for module `\LNQD1PO4'.
+Successfully finished Verilog frontend.
+
+286. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/MUX2D4.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/MUX2D4.v' to AST representation.
+Generating RTLIL representation for module `\MUX2D4'.
+Successfully finished Verilog frontend.
+
+287. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/MUX2HDD2.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/MUX2HDD2.v' to AST representation.
+Generating RTLIL representation for module `\MUX2HDD2'.
+Successfully finished Verilog frontend.
+
+288. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_BLKBOX_BUFFER.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_BLKBOX_BUFFER.v' to AST representation.
+Generating RTLIL representation for module `\NV_BLKBOX_BUFFER'.
+Successfully finished Verilog frontend.
+
+289. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_BLKBOX_SINK.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_BLKBOX_SINK.v' to AST representation.
+Generating RTLIL representation for module `\NV_BLKBOX_SINK'.
+Successfully finished Verilog frontend.
+
+290. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_BLKBOX_SRC0.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_BLKBOX_SRC0.v' to AST representation.
+Generating RTLIL representation for module `\NV_BLKBOX_SRC0'.
+Successfully finished Verilog frontend.
+
+291. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_BLKBOX_SRC0_X.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_BLKBOX_SRC0_X.v' to AST representation.
+Generating RTLIL representation for module `\NV_BLKBOX_SRC0_X'.
+Successfully finished Verilog frontend.
+
+292. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_CLK_gate_power.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_CLK_gate_power.v' to AST representation.
+Generating RTLIL representation for module `\NV_CLK_gate_power'.
+Successfully finished Verilog frontend.
+
+293. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_DW02_tree.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_DW02_tree.v' to AST representation.
+Generating RTLIL representation for module `\NV_DW02_tree'.
+Warning: Replacing memory \temp_array with list of registers. See /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_DW02_tree.v:36, /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_DW02_tree.v:28
+Warning: Replacing memory \input_array with list of registers. See /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_DW02_tree.v:28, /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_DW02_tree.v:24
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_DW02_tree.v:19.1-38.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Successfully finished Verilog frontend.
+
+294. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_DW_lsd.v
+/home/leiqi/ai-netlist-sizing-20261113/preparation/nvdla/generated/nv_full/vmod/vlibs/NV_DW_lsd.v:24: ERROR: 2nd expression of procedural for-loop is not constant!
