@@ -34,7 +34,7 @@ copy_file() {
 mkdir -p "$fs$root/scripts/experiments" "$fs$root/scripts/containers" "$fs$build"
 for p in "$root"/scripts/experiments/evaluate.sh "$root"/scripts/containers/{common,run_runtime,build_runtime}.sh; do copy_file "$p"; done
 for name in veval consflow_jobs consflow_engine consflow_sby consflow_constants consflow_process consflow_batch consflow_table \
-  consflow_qualify consflow_replay consflow_root_readback consflow_refresh_roots consflow_sva_monitor \
+  consflow_sva_monitor \
   consflow_yosys_identifier consflow_array_observation consflow_live_trace consflow_experiment_store \
   consflow_observation.so consflow_relations.so consflow_live2safety.so; do copy_file "$build/$name"; done
 copy_file "$root/third_party/hw-cbmc/src/ebmc/ebmc"

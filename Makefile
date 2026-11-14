@@ -4,7 +4,7 @@
 # make check TASK=design.sby      runs the current SBY workflow.
 # make test                       CTest plus CLI generation regressions.
 # Tests use small known-answer corpora, not the paper benchmark campaign.
-# Runtime tests exercise proof, counterexample, limits, replay and cleanup.
+# Runtime tests exercise proof, counterexample, limits and cleanup.
 # Shared SVA tests cover abort, liveness and local-variable monitor semantics.
 # The old embedded-EBMC suites were retired with their removed entry points.
 #
@@ -87,8 +87,8 @@ table:
 endif
 
 # make e2e BENCH=X RUN_ID=ID PROVE_TIMEOUT=S PROVE_MEMORY=GiB
-# Prepare an immutable input copy, run local checks, then qualify their answers.
-# Other experiment arms and replay are explicit `make eval` phases.
+# Prepare an immutable input copy and run local checks.
+# Other experiment arms are explicit `make eval` phases.
 RUN_ID ?=
 CORES ?=
 ESCALATE ?=
@@ -101,7 +101,6 @@ e2e: build $(NETLIST) $(PRELUDE)
 	  --spec "$(SPEC)" --top "$(TOP)" $(foreach p,$(PRELUDE),--prelude "$(p)") --design "$(NETLIST)" \
 	  $(foreach p,$(patsubst -I%,%,$(INCLUDES)),--include "$(p)") --timeout "$(PROVE_TIMEOUT)" --memory "$(PROVE_MEMORY)"
 	bash scripts/experiments/evaluate.sh run --run "$(EVAL_ROOT)/$(RUN_ID)" --arm local
-	bash scripts/experiments/evaluate.sh qualify --run "$(EVAL_ROOT)/$(RUN_ID)" --arm local
 else
 e2e:
 	@echo "usage: make e2e BENCH=<benchmark> RUN_ID=<id> PROVE_TIMEOUT=<s> PROVE_MEMORY=<GiB>" >&2
@@ -120,18 +119,11 @@ check: build
 	$(VEVAL) check "$(TASK)" $(if $(CHECK_OUT),--out "$(CHECK_OUT)",)
 eval:
 	bash scripts/experiments/evaluate.sh "$(PHASE)" --run "$(RUN)" --arm "$(ARM)" $(ARGS)
-.PHONY: recount
-recount:
-	@test -n "$(RUN)" -a -n "$(OUT)" || { echo 'make recount RUN=experiment/campaign OUT=experiment/new-summary [ARGS="--design coral-npu"]' >&2; exit 2; }
-	cmake -S . -B build
-	cmake --build build --target consflow_qualify consflow_root_readback veval -j$(BUILD_JOBS)
-	bash scripts/experiments/recount.sh --run "$(RUN)" --out "$(OUT)" $(ARGS)
-.PHONY: recount-supplement
-recount-supplement:
-	@test -n "$(BASE)" -a -n "$(SUPPLEMENT)" -a -n "$(DESIGN)" -a -n "$(OUT)" || { echo 'make recount-supplement BASE=... SUPPLEMENT=... DESIGN=... OUT=...' >&2; exit 2; }
-	cmake -S . -B build
-	cmake --build build --target consflow_qualify consflow_root_readback veval -j$(BUILD_JOBS)
-	bash scripts/experiments/recount_supplement.sh --base "$(BASE)" --supplement "$(SUPPLEMENT)" --design "$(DESIGN)" --out "$(OUT)" $(ARGS)
+# Historical source re-qualification was removed with lifting.
+.PHONY: recount recount-supplement
+recount recount-supplement:
+	@echo 'Source lifting was removed; use make eval PHASE=report for module results.' >&2
+	@exit 2
 container-build:
 	bash scripts/containers/build_runtime.sh $(ARGS)
 container-run:

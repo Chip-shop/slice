@@ -1,8 +1,8 @@
 // Printer regression: PLENA's 32-bit address adds {10'h000, imm[21:0]}.
 // The control also covers the 48/56-bit zero extensions in Coral MAC specs.
 // These are expression tests, not additional benchmark requirements.
-#include "frontend/ElaboratedDesign.h"
-#include "frontend/ExpressionPrinter.h"
+#include "frontend/rtl/ElaboratedDesign.h"
+#include "util/verilog/ExpressionPrinter.h"
 #include <ebmc/transition_system.h>
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>

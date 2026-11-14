@@ -1,12 +1,18 @@
-# Command-line parsing and dispatch
+# Command-line interfaces and task input
+
+Parse command options and SBY tasks, read generation configuration, expose
+inspection commands, and dispatch application entry points. The generation
+body is [lowering/RunLowering.cpp](../../lowering/RunLowering.cpp);
+check selection and execution live in [check/](../../check/).
 
 | Files | Responsibility |
 |---|---|
-| [Arguments.cpp](Arguments.cpp) / [Arguments.h](Arguments.h) | Parse generator/inspection arguments; reject retired embedded-solver options. |
-| [CommandSupport.cpp](CommandSupport.cpp) / [CommandSupport.h](CommandSupport.h) | Share elaboration, naming and output helpers between commands. |
+| [ParseArguments.cpp](ParseArguments.cpp) / [ParseArguments.h](ParseArguments.h) | Parse generator/inspection arguments; reject retired embedded-solver options. |
+| [SpecSelectionAndDiagnostics.cpp](SpecSelectionAndDiagnostics.cpp) / [SpecSelectionAndDiagnostics.h](SpecSelectionAndDiagnostics.h) | Select propagated assumptions, identify the source wrapper and report rejected properties or reserved labels. |
 | [Commands.h](Commands.h) | Declare command entry points. |
-| [Help.cpp](Help.cpp) | Print CLI help. |
+| [PrintHelp.cpp](PrintHelp.cpp) | Print CLI help. |
 | [InspectionCommands.cpp](InspectionCommands.cpp) | Inspect connections, reachable signals and SVA; normalize undriven values. |
-| [LoweringCommand.cpp](LoweringCommand.cpp) | Run elaboration, property lowering and output generation. |
-| [LoweringOutput.cpp](LoweringOutput.cpp) / [LoweringOutput.h](LoweringOutput.h) | Write lowering summaries, generated specifications and manifests. |
-| [RunMetadata.cpp](RunMetadata.cpp) / [RunMetadata.h](RunMetadata.h) | Record effective settings and input identities. |
+| [CheckCommands.h](CheckCommands.h) | Declare the lower/check command interfaces. |
+| [ReadSbyTask.cpp](ReadSbyTask.cpp) | Read task options, file lists and properties from SBY input. |
+| [ProcessSupervisorCli.cpp](ProcessSupervisorCli.cpp) | Expose process supervision as a standalone command. |
+| [GenerationConfig.cpp](GenerationConfig.cpp) / [GenerationConfig.h](GenerationConfig.h) | Read generation settings shared by command-line options. |

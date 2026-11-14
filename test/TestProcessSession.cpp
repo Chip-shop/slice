@@ -10,7 +10,7 @@ unsigned int failOpenCount = 0;
 }
 long testProcessSessionSyscall(long, ...);
 #define syscall testProcessSessionSyscall
-#include "util/ProcessSession.h"
+#include "../src/util/process/ProcessSession.h"
 #undef syscall
 #include <chrono>
 #include <iostream>

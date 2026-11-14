@@ -4,8 +4,7 @@
 #include <unordered_map>
 
 namespace veval::result_validation {
-// One database belongs to one lowering invocation. Qualification runs and
-// engine attempts retain separate identities within that immutable design.
+// One database belongs to one lowering invocation; checks retain their own identities.
 class Database {
     sqlite3 *db = nullptr;
     std::unordered_map<std::string, sqlite3_stmt *> statements;
@@ -34,18 +33,7 @@ class Database {
     void relation(const J &);
     void binding(const J &edge);
     void attempt(const J &result, const fs::path &path, const std::string &arm);
-    void qualification(const J &ledger, const J &audit);
     // Optional S1 driver bookkeeping; existing producers/readers retain schema 1.
     void checkSchema();
-    J readNode(const std::string &instance);
-    J readRoute(const std::string &entry, const std::string &instance);
-    J readArrivals(const std::string &entry, const std::string &instance);
-    J field(const std::string &id);
-    std::vector<J> readRelations();
-    std::vector<J> readDischarge();
-    std::vector<J> readBindings();
-    J readBinding(const std::string &instance);
-    bool clocksEqual(const std::string &a, const std::string &b);
 };
-void importLog(Database &, const fs::path &log, Budget &);
 } // namespace veval::result_validation

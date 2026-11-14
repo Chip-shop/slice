@@ -1,6 +1,6 @@
 #include "frontend/sva/PropertyMonitor.h"
 #include "frontend/sva/LocalVariableMonitor.h"
-#include "frontend/ElaboratedDesign.h"
+#include "frontend/rtl/ElaboratedDesign.h"
 #include <ebmc/transition_system.h>
 #include <trans-word-level/next_symbol.h>
 #include <solvers/flattening/bv_pointers.h>

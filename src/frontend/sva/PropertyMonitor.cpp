@@ -1,10 +1,10 @@
-#include "util/JsonEscape.h"
+#include "util/database/JsonEscape.h"
 #include "PropertyMonitor.h"
 #include "LocalVariableMonitor.h"
 #include "ClockSampling.h"
 #include "SafetyMonitor.h"
 
-#include "frontend/ElaboratedDesign.h"
+#include "frontend/rtl/ElaboratedDesign.h"
 
 #include <cstdint>
 #include <util/arith_tools.h>

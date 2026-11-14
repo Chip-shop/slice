@@ -13,9 +13,9 @@ below. Each module can then be checked alone, on a much smaller model.
 2. **Lower the properties.** Each property moves down the hierarchy as far as
    its signals can be restated. The assumptions that reach the module move
    with it.
-3. **Check.** The module-level checks run with SymbiYosys. A proof at a module
-   can support the original property after its correspondence and environment
-   have been checked. A counterexample at a module is checked at its ancestors.
+3. **Check.** The module-level checks run with SymbiYosys. Results name the
+   module and local property actually checked. The tool does not promote them
+   to source-level conclusions or automatically check ancestors.
 
 The former embedded EBMC commands (`prove`, `evaluate`, `transport --prove`,
 `--validate-premises`, `--redeem`, and `check --inprocess-prove`) have been
@@ -46,16 +46,15 @@ linked into `veval`.
 ## Reading the code
 
 Use [the source guide](src/README.md) for a file-by-file map. The main areas are
-`frontend` (RTL and SVA), `core` (connectivity, symbolic rewriting and
-property propagation), `workflow` (`lower`/`check` orchestration), and `util`
-(command-line, storage, external checking and experiment support). Separate
+`frontend` (RTL and SVA), `lowering` (connections, rewriting and propagation),
+`check` (local SBY checks), and `util` (command-line, storage and process support). Separate
 research prototypes are in the local ignored `research-extras/` archive.
 Tests live outside `src/`.
 
 The retired embedded-solver implementation and dated N6–N9 campaign launchers
 were removed on branch `clean`. Git history retains them. Existing frozen data
-and the supported result formats remain readable; the historical `consflow_*`
-helper names are retained as executable interfaces.
+remain untouched. Source qualification, proof reuse and ancestor replay
+helpers have been removed; historical campaigns need their frozen tool builds.
 
 ## Build
 
@@ -70,8 +69,7 @@ children that change process group. A child that deliberately starts a new
 session is outside this cleanup boundary. macOS does not enforce aggregate
 process-tree memory limits. Use `--memory 0` for `consflow_check` and
 `consflow_batch prepare`. On Mac, batch concurrency is set by `--workers`.
-The diagnostic experiment workflow (`prepare`, `run`, `qualify`, `replay`,
-and `tables`) uses `scripts/experiments/evaluate.sh` with `--memory 0`
+The diagnostic experiment workflow (`prepare`, `run`, `report` and `tables`) uses `scripts/experiments/evaluate.sh` with `--memory 0`
 on macOS. It also needs Python 3, jq, and the SQLite CLI. On Linux, ordinary
 `lower`, `check`, and `consflow_check` use native child-process supervision;
 they do not need systemd, a user D-Bus session, or root. Aggregate memory admission
@@ -199,7 +197,8 @@ build/veval check test/workflow/discharge.sby prove --out experiment/my-check
 ```
 
 Each property is checked at the deepest module that lowering reaches, and the
-result is reported for the original property. Useful options: `--strategy top`
+result is reported for that module, grouped under its source label. No source
+verdict is inferred. Top-only properties are checked at Top. Useful options: `--strategy top`
 checks the original property on the whole design (the baseline),
 `--property LABEL` checks one property, `--resume` continues a stopped run.
 
@@ -236,3 +235,19 @@ Suite).
 Original work is under the BSD 3-clause licence ([`LICENSE`](LICENSE)).
 `third_party/hw-cbmc` (EBMC/CBMC, BSD 3-clause) and `third_party/sby`
 (SymbiYosys, ISC) keep their own licences.
+
+## Third-party source licences
+
+The imported RTL symbolic evaluator is in
+[`src/frontend/rtl/HwCbmcVerilogSynthesis.cpp`](src/frontend/rtl/HwCbmcVerilogSynthesis.cpp).
+Its author notices and complete BSD-3-Clause licence are retained alongside it.
+The remaining hw-cbmc frontend uses the same licence. The pinned CBMC dependency
+has a separate four-clause BSD licence, including its advertising acknowledgement.
+See [source provenance](src/frontend/rtl/HwCbmcProvenance.md) and the original
+[hw-cbmc](third_party/hw-cbmc/LICENSE) and
+[CBMC](third_party/hw-cbmc/lib/cbmc/LICENSE) licence texts.
+
+This product includes software developed by Daniel Kroening,
+Edmund Clarke,
+Computer Science Department, University of Oxford
+Computer Science Department, Carnegie Mellon University

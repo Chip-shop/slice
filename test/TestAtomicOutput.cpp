@@ -1,5 +1,5 @@
 // Filesystem failure tests; these make no claims about hardware properties.
-#include "util/AtomicOutput.h"
+#include "../src/util/files/AtomicOutput.h"
 #include <csignal>
 #include <filesystem>
 #include <fstream>

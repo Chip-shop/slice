@@ -2,7 +2,7 @@
 // constrained to explicit traces; no RTL or property statement is invented.
 #include "frontend/sva/PropertyMonitor.h"
 #include "frontend/sva/SafetyMonitor.h"
-#include "frontend/ElaboratedDesign.h"
+#include "frontend/rtl/ElaboratedDesign.h"
 #include <ebmc/transition_system.h>
 #include <temporal-logic/ltl_to_buechi.h>
 #include <trans-word-level/next_symbol.h>

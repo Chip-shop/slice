@@ -1,4 +1,4 @@
-#include "frontend/ElaboratedDesign.h"
+#include "frontend/rtl/ElaboratedDesign.h"
 #include <iostream>
 #include <random>
 #include <stdexcept>

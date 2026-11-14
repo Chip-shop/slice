@@ -1,4 +1,4 @@
-#include "workflow/RunJournal.h"
+#include "../../src/util/task/RunProgressLog.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>

@@ -25,12 +25,12 @@
 #include <trans-word-level/next_symbol.h>
 
 #include "../../src/frontend/sva/PropertyMonitor.h"
-#include "../../src/frontend/ElaboratedDesign.h"
-#include "../../src/core/connectivity/ConnectionMap.h"
-#include "../../src/core/output/HierarchyGraph.h"
-#include "../../src/core/envionment/AssumptionDependencies.h"
-#include "../../src/core/output/GeneratedSpecs.h"
-#include "../../src/core/propagation/PropertyLowering.h"
+#include "../../src/frontend/rtl/ElaboratedDesign.h"
+#include "../../src/lowering/connectivity/ConnectionMap.h"
+#include "../../src/lowering/reports/ExportHierarchyGraph.h"
+#include "../../src/lowering/environment/AssumptionDependencies.h"
+#include "../../src/lowering/output/WriteLocalSpecs.h"
+#include "../../src/lowering/propagation/PropertyLowering.h"
 
 using veval::frontend::ElaborateOptions;
 using veval::frontend::ElaboratedDesign;

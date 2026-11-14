@@ -22,12 +22,22 @@ path upstream's own build system expects (`src/Makefile` sets
 
 ## Licence
 
-Both projects are under the **BSD 3-clause licence**. Note that patch `0014`
-touches the vendored CBMC tree rather than hw-cbmc; the licence is the same.
+hw-cbmc is under the **BSD 3-clause licence**. The bundled CBMC revision is
+under a **BSD 4-clause licence**, including an advertising acknowledgement
+clause; the earlier statement that these licences were the same was incorrect.
+Patch `0014` touches CBMC and remains subject to its own licence.
 The original licence texts are kept unmodified at:
 
 - `LICENSE` (hw-cbmc)
 - `lib/cbmc/LICENSE` (CBMC)
+
+The RTL synthesis implementation and its two headers were relocated on
+2026-11-14 to `src/frontend/rtl/HwCbmcVerilogSynthesis*` in the Veval repository.
+Their original locations forward to those files, so the vendor archive and
+Veval use a single implementation. The algorithms and original author notices
+are unchanged; file locations and include paths changed. A complete hw-cbmc
+licence accompanies the relocated files; see
+[their provenance](../../src/frontend/rtl/HwCbmcProvenance.md).
 
 Every source file retains its original `Module:` / `Author:` copyright header.
 Redistribution of this directory must retain those notices, and neither the
@@ -57,6 +67,7 @@ in the patched source itself.
 
 | patch | file | change |
 |---|---|---|
+| `0041-synthesis-source-relocation.patch` | `verilog_synthesis.cpp`, `verilog_synthesis.h`, `verilog_synthesis_class.h` | Replace the original locations with forwarding includes to Veval's explicitly attributed `src/frontend/rtl/HwCbmcVerilogSynthesis*` files. No algorithm changes; include spellings and original author/licence notices are retained in the relocated implementation. Apply after earlier synthesis patches. |
 | `0001-crlf-macro-line-continuation.patch` | `verilog_preprocessor_tokenizer.cpp` | In `yy_input`, drop a carriage return that immediately precedes a newline, so sources with CRLF line endings behave like sources with Unix line endings. Without this a macro line continuation is a backslash followed by CR and IEEE 1800-2017 22.5.1 does not apply. |
 | `0002-preprocessor-macros-and-compilation-unit.patch` | `verilog_preprocessor.{h,cpp}` | Two changes. (a) In `parse_define_arguments`, resolve each captured argument token through `context().define_arguments`: a macro argument may itself be a parameter of the macro being expanded (`` `define OUTER(NAME) `INNER(NAME, _o) ``), and previously the inner macro received the literal parameter name. (b) Carry the macro table across the files of one compilation unit, per 1800-2017 22.5.1. A preprocessor is constructed per file, so without this an include guard cannot work: a header included from two files is expanded twice and whatever it declares -- typically a package -- is declared twice. |
 | `0003-name-implicit-port-connection.patch` | `parser.y` | Add a `'.' any_identifier` production to `named_port_connection`, implementing the implicit `.name` port connection of 1800-2017 23.3.2.3 as shorthand for `.name(name)`. Bison reports no new conflicts. |

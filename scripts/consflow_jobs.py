@@ -410,7 +410,7 @@ def main():
         skipped += missed
 
     # THE WHOLE-DESIGN LANDING, under the tool's own rule rather than a new
-    # one (the default policy in src/util/yosys/verification/GenerateJobs.cpp). A property that landed at the
+    # one (the default policy in src/check/prepare/GenerateJobs.cpp). A property that landed at the
     # design under study AND somewhere below it is not attempted there:
     # proving the whole design monolithically is what this project is about
     # NOT doing, and a job for it would put the parity check (A5) out of step

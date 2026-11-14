@@ -1,6 +1,6 @@
 // Real verdict writer/reader interfaces; pure text cases, no hardware run.
-#include "../src/core/envionment/SavedVerdicts.h"
-#include "../src/core/output/GeneratedSpecs.h"
+#include "../src/util/database/SavedVerdicts.h"
+#include "../src/lowering/output/WriteLocalSpecs.h"
 #include <iostream>
 #include <fstream>
 #include <filesystem>

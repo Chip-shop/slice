@@ -12,7 +12,7 @@
 #include <sstream>
 #include <string>
 
-#include "../../src/frontend/UndrivenSignals.h"
+#include "../../src/frontend/input/ReplaceDontCareConstants.h"
 
 namespace {
 

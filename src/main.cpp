@@ -1,10 +1,10 @@
 // Process setup, command dispatch and the top-level error boundary.
 #include "util/cli/Commands.h"
-#include "util/cli/Arguments.h"
-#include "workflow/Commands.h"
-#include "workflow/LoweringBundle.h"
-#include "util/AtomicOutput.h"
-#include "util/ChildProcess.h"
+#include "util/cli/ParseArguments.h"
+#include "util/cli/CheckCommands.h"
+#include "lowering/LoweringStore.h"
+#include "util/files/AtomicOutput.h"
+#include "util/process/ChildProcess.h"
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
@@ -26,7 +26,6 @@ int main(int argc, char** argv) {
         if (std::strcmp(argv[1], "check") == 0) return veval::workflow::main(argc, argv);
         if (std::strcmp(argv[1], "lower") == 0) return veval::workflow::lowerMain(argc, argv);
         if (std::strcmp(argv[1], "__check-source") == 0) return veval::workflow::prepareSources(argc, argv);
-        if (std::strcmp(argv[1], "__check-reuse-frontend") == 0) return veval::workflow::reuseFrontend(argc, argv);
         if (std::strcmp(argv[1], "__check-exec") == 0) return veval::workflow::executeOwned(argc, argv);
         if (std::strcmp(argv[1], "__check-command") == 0) return veval::workflow::superviseCommand(argc, argv);
         auto invocation = parseArgs(argc, argv);

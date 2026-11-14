@@ -1,7 +1,7 @@
 // Native supervisor tests exercise ownership, not hardware/proof conclusions.
-#include "workflow/WorkflowSupport.h"
-#include "workflow/RunJournal.h"
-#include "util/CommandRunner.h"
+#include "../../src/util/task/TaskInputAndExecution.h"
+#include "../../src/util/task/RunProgressLog.h"
+#include "../../src/util/process/RunExternalCommand.h"
 #include <csignal>
 #include <cstdlib>
 #include <iostream>

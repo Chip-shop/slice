@@ -7,7 +7,7 @@
 #include <fstream>
 #include <algorithm>
 USING_YOSYS_NAMESPACE
-#include "Compat.h"
+#include "YosysApiCompatibility.h"
 PRIVATE_NAMESPACE_BEGIN
 struct LiveToSafety : public Pass {
     LiveToSafety() : Pass("consflow_live2safety", "reduce one response liveness monitor to recurrence safety") {}

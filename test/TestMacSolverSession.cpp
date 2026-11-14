@@ -1,4 +1,4 @@
-#include "util/yosys/verification/ProcessRunner.h"
+#include "../src/util/process/RunWithResourceLimits.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>

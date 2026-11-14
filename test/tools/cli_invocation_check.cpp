@@ -1,6 +1,6 @@
 // Exercise the CLI boundary independently of elaboration and solver startup.
 // No hardware/property fixtures are created or changed by this test.
-#include "util/cli/Arguments.h"
+#include "../../src/util/cli/ParseArguments.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>

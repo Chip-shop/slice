@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Exercise native experiment phases on the attributed discharge corpus."""
 import argparse
-import json
 import os
 from pathlib import Path
 import sqlite3
@@ -23,14 +22,15 @@ def main():
     env = dict(os.environ, CONSFLOW_BUILD_DIR=str(build))
     calls = 0
 
-    def invoke(phase, *extra):
+    def invoke(phase, *extra, expected=0):
         nonlocal calls
         calls += 1
         command = ['bash', str(ROOT / 'scripts/experiments/evaluate.sh'), phase,
                    '--run', str(run), *map(str, extra)]
         with (out / ('%02d-%s.log' % (calls, phase))).open('w') as log:
-            subprocess.run(command, cwd=ROOT, env=env, stdout=log,
-                           stderr=subprocess.STDOUT, check=True, timeout=120)
+            result = subprocess.run(command, cwd=ROOT, env=env, stdout=log,
+                                    stderr=subprocess.STDOUT, timeout=120)
+        assert result.returncode == expected, (phase, result.returncode, expected)
 
     # Separate the already attributed corpus's RTL and source-spec modules.
     # The source statements and hardware bodies are copied byte for byte;
@@ -88,16 +88,12 @@ def main():
     db.commit()
     invoke('run', '--arm', 'local')
     assert attempts == rows('SELECT attempt_id FROM attempts ORDER BY attempt_id')
-    invoke('qualify', '--arm', 'local')
-    invoke('replay')
-    replay = json.loads((run/'replay/work/replay.json').read_text())
-    assert replay['complete'], replay
-    assert any(c['source_effect']['source_status'] == 'refuted' for c in replay['chains']), replay
+    invoke('qualify', '--arm', 'local', expected=2)
+    invoke('replay', expected=2)
+    assert not (run/'qualification').exists() and not (run/'replay').exists()
     # These are the other three native scheduling arms, using the same corpus.
     for arm in ['ablation', 'all-depth', 'direct']:
         invoke('run', '--arm', arm)
-        if arm != 'ablation':
-            invoke('qualify', '--arm', arm)
     assert rows("SELECT count(*) FROM runtime_queue WHERE arm='ablation' AND status='complete'")[0][0] > 0
     assert not rows("SELECT arm,entry,status FROM runtime_queue WHERE status NOT IN ('complete','ineligible')")
     assert not rows("SELECT entry FROM runtime_queue WHERE status='complete' AND outcome!='completed'")
@@ -124,7 +120,7 @@ def main():
     refused = propagation['discharge_unit.p_negedge_control']
     assert refused['below_top_landings'] == '0' and refused['top_landing'] == '0', refused
     assert refused['not_lowered'].startswith('refused before transport: ') and 'posedge' in refused['not_lowered'], refused
-    print('Native batch: prepare/resume, four arms, nonempty-Am pairing, pause, crash adoption, qualification and replay passed')
+    print('Native batch: prepare/resume, four arms, nonempty-Am pairing, pause, crash adoption and retired-lifting rejection passed')
     print('Actual attempts:', rows('SELECT arm,count(*) FROM attempts GROUP BY arm'))
 
 

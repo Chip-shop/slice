@@ -1,5 +1,5 @@
 // Process ownership tests; no hardware or solver behavior is modeled here.
-#include "util/ProcessGroup.h"
+#include "../src/util/process/ProcessGroup.h"
 #include <iostream>
 #include <poll.h>
 #include <stdexcept>

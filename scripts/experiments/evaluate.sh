@@ -8,10 +8,13 @@ export CONSFLOW_BUILD_DIR=$build
 export OSS_CAD_BIN=${OSS_CAD_BIN:-$HOME/.local/oss-cad-suite/bin}
 export PATH="$OSS_CAD_BIN:$PATH"
 action=${1:-help}; shift || true
+case $action in
+  qualify|replay) echo 'Source lifting/qualification and ancestor replay were removed; use report for per-module results.' >&2; exit 2;;
+esac
 macos=false; default_solver=boolector
 if [[ $(uname -s) == Darwin ]]; then macos=true; default_solver=z3; fi
 run= arm=local spec= top= timeout= memory= solver=$default_solver depth=5
-placement= mode= ladder= method= symeval= refresh=false
+placement= mode= ladder= method= symeval=
 designs=() includes=() preludes=() pool=() assertions=()
 while (($#)); do
   case $1 in
@@ -32,7 +35,6 @@ while (($#)); do
     --multiclock) method=smtbmc-multiclock; shift;;
     --infer-mappings|--symeval) symeval=$2; shift 2;;
     --assertion) assertions+=("$2"); shift 2;;
-    --refresh) [[ $action == qualify ]] || { echo '--refresh is for qualify' >&2; exit 2; }; refresh=true; shift;;
     --workers|--pool-memory-gb|--admission-gb|--reserve-gb) pool+=("$1" "$2"); shift 2;;
     *) echo "Unknown option: $1" >&2; exit 2;;
   esac
@@ -51,7 +53,7 @@ evaluate.sh prepare --run experiment/NAME --spec FILE --top MODULE --design FILE
   --ladder replaces the single rung; --multiclock selects smtbmc-multiclock.
   --memory cgroup: Jobs carry no per-process memory field; the HWMCC runner's
   per-Job cgroup is their memory limit (required by `matrix').
-  On macOS, use --memory 0 for native diagnostic runs and replay. The default
+  On macOS, use --memory 0 for native diagnostic runs. The default
   solver is Z3 and the session supervisor enforces the Job deadline.
 
 HWMCC measurement (each Job in its own container: 3600 s, 120,000,000,000 bytes
@@ -63,12 +65,9 @@ Diagnostic only (Job deadline and a per-process address-space limit, no Job
 cgroup or core set; not an HWMCC measurement):
 evaluate.sh run --run experiment/NAME --arm local|ablation|all-depth|direct
 Both:
-evaluate.sh qualify --run experiment/NAME --arm local|all-depth|direct [--refresh]
-  --refresh replaces the exported ledger, keeping the database cache and measured Results.
-evaluate.sh replay --run experiment/NAME       (--memory cgroup: starts no solver; every
-  ancestor answer is the Result the matrix measured for that Job)
 evaluate.sh report|pause|resume|tables --run experiment/NAME
-qualify, report, pause, resume and tables use the matrix when one was prepared.
+report, pause, resume and tables use the matrix when one was prepared.
+Results describe each checked module; no source-level lifting or replay is performed.
 There is no automatic retry or overall campaign timeout. Top runs only when requested.
 HELP
   exit 0
@@ -216,68 +215,6 @@ case $action in
       esac
     done
     exec bash "$root/scripts/experiments/hwmcc_matrix.sh" run "$run/matrix" ${settings[@]+"${settings[@]}"}
-    ;;
-  qualify)
-    [[ $arm == local || $arm == all-depth || $arm == direct ]] || { echo 'qualify expects an arm with source assumptions intact' >&2; exit 2; }
-    mkdir -p "$run/qualification/$arm"
-    db="$run/qualification/$arm/results.sqlite"
-    if [[ ! -e $db ]]; then
-      if $macos; then cp "$run/full/log/consflow.sqlite" "$db"; else cp --reflink=auto "$run/full/log/consflow.sqlite" "$db"; fi
-    fi
-    role=workflow; [[ $arm != direct ]] || role=direct
-    results=(--attempts "$run/verification/attempts/$arm")
-    if [[ -f $run/matrix/results.sqlite ]]; then
-      # The arm's measured Results; a Job shared by several arms is read once.
-      sqlite3 -readonly -json "$run/matrix/results.sqlite" \
-        "SELECT DISTINCT j.result_path path FROM members m JOIN jobs j USING(job_id) WHERE m.arm='$arm' AND j.result_path IS NOT NULL ORDER BY path;" \
-        > "$run/qualification/$arm/inputs.json"
-      [[ -s $run/qualification/$arm/inputs.json ]] || echo '[]' > "$run/qualification/$arm/inputs.json"
-      results=(--inputs "$run/qualification/$arm/inputs.json")
-    fi
-    export_dir="$run/qualification/$arm"
-    # Cached source checks can reference earlier native work directories.
-    # Keep them and the database; only the current export pointer changes.
-    [[ $refresh != true ]] || export_dir=$(mktemp -d "$export_dir/export.XXXXXX")
-    qualifier=("$build/consflow_qualify" --database "$db" "${results[@]}"
-      --arm "$arm" --role "$role" --out "$export_dir/lift.json" --source-frontend "$build/veval"
-      --qualification-budget-s 0 --qualification-read-cap-s 0 --memory-gb 0)
-    if [[ $refresh == true ]]; then
-      "${qualifier[@]}"
-      ln -sfn "${export_dir##*/}/lift.json" "$run/qualification/$arm/lift.json"
-      ln -sfn "${export_dir##*/}/lift.json.qualification.json" "$run/qualification/$arm/lift.json.qualification.json"
-    else
-      exec "${qualifier[@]}"
-    fi
-    ;;
-  replay)
-    source "$run/protocol.sh"; protocol_defaults on
-    mkdir -p "$run/replay"
-    gib=$memory; [[ $memory != cgroup ]] || gib=null
-    jq -n --argjson seconds "$timeout" --argjson gib "$gib" --arg solver "$solver" --arg method "$method" \
-      --argjson ladder "$(protocol_ladder)" \
-      '{config:{engine:{name:"sby",method:$method,solver:$solver,ladder:$ladder},budgets:{replay:{timeout_s:$seconds,memory_gb:$gib},qualification:{timeout_s:null}}}}' > "$run/replay/runtime.json"
-    replay=(--database "$run/qualification/local/results.sqlite" --jobs "$run/full/jobs"
-      --work "$run/replay/work" --initial-ledger "$run/qualification/local/lift.json" --runtime "$root"
-      --manifest "$run/replay/runtime.json" --qualifier "$build/consflow_qualify" --arm local)
-    if [[ $memory == cgroup ]]; then
-      # cgroup Jobs have no per-process limit, so replay starts no solver: every
-      # ancestor of a Deepest landing is an All depth or Top member of the HWMCC
-      # matrix, and replay reads that Job's measured Result.
-      [[ -f $run/matrix/results.sqlite && -f $run/qualification/local/inputs.json ]] ||
-        { echo 'replay under --memory cgroup reads the ancestor Results the HWMCC matrix measured: run image, matrix, measure and qualify --arm local first' >&2; exit 2; }
-      sqlite3 -readonly -json "$run/matrix/results.sqlite" \
-        "SELECT DISTINCT j.job_id,j.status,j.outcome,j.verdict,j.reason,j.result_path FROM jobs j JOIN members m USING(job_id)
-         WHERE m.arm IN ('local','all-depth','direct') ORDER BY j.job_id;" > "$run/replay/measured-jobs.json"
-      [[ -s $run/replay/measured-jobs.json ]] || echo '[]' > "$run/replay/measured-jobs.json"
-      meta() { sqlite3 -readonly "$run/matrix/results.sqlite" "SELECT value FROM metadata WHERE key='$1';"; }
-      jq -n --arg matrix "$run/matrix/results.sqlite" --arg policy "$(meta resource_policy)" \
-        --argjson seconds "$(meta timeout_s)" --argjson bytes "$(meta job_memory_bytes)" --argjson cores "$(meta job_physical_cores)" \
-        --slurpfile jobs "$run/replay/measured-jobs.json" \
-        '{schema:"veval-measured-ancestors/1",matrix:$matrix,resource_policy:$policy,timeout_s:$seconds,
-          job_memory_bytes:$bytes,job_physical_cores:$cores,jobs:$jobs[0]}' > "$run/replay/measured.json"
-      replay+=(--reuse-only true --measured "$run/replay/measured.json" --native-supervisor "$build/veval")
-    fi
-    exec "$build/consflow_replay" "${replay[@]}"
     ;;
   report)
     [[ ! -f $run/matrix/results.sqlite ]] || exec bash "$root/scripts/experiments/hwmcc_matrix.sh" report "$run/matrix"

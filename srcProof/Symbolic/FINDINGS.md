@@ -6,7 +6,7 @@
   through only casts that keep every bit (same width, i.e. a change of signedness), via
   the new `sameBits()`. `8'(4'(x))` is refused instead of read as `x`. The reproducer
   now gives `status=partial, obligation=unchecked` (oracles: ebmc REFUTED, yosys FAIL).
-- B2 **fixed** (`src/frontend/UndrivenSignals.cpp`): every don't-care BIT of a sized literal
+- B2 **fixed** (`src/frontend/input/ReplaceDontCareConstants.cpp`): every don't-care BIT of a sized literal
   becomes a free wire and every defined bit keeps its value (`8'h0x`, `4'b1x0x`, signed
   `N'sbx`, z digits, x-extension of an x leftmost digit). An unsized don't-care (`'x`)
   is refused with an error and no output file, never left to be read as 0. The

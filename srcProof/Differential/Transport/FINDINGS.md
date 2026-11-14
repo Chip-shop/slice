@@ -134,7 +134,7 @@ BUG
    RvvFrontEnd.sv `inst_q[i].bits[7:5]`. repro/struct-field-range/
 
 7. [product] Variable index into an internal unpacked array declared
-   descending or with an offset. src/frontend/ExpressionPrinter.cpp:15-36
+   descending or with an offset. src/util/verilog/ExpressionPrinter.cpp:15-36
    (staticArrayElement) re-forms the declared index for constant indices
    only; a variable index is printed in its lowered zero-based form:
    `u_dut.md[2'b00 + 2'b00 - 2'b01 - i]` for md[i] over md[3:0] (declared

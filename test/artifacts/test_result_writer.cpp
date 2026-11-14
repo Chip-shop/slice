@@ -1,5 +1,5 @@
-#include "../../src/core/envionment/SavedVerdicts.h"
-#include "../../src/core/envionment/VerdictReport.h"
+#include "../../src/util/database/SavedVerdicts.h"
+#include "../../src/lowering/reports/VerdictReport.h"
 
 #include <filesystem>
 #include <fstream>

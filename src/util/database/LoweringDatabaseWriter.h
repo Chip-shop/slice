@@ -1,7 +1,7 @@
 #pragma once
 #include "frontend/sva/PropertyMonitor.h"
-#include "core/envionment/AssumptionDependencies.h"
-#include "core/output/HierarchyGraph.h"
+#include "lowering/environment/AssumptionDependencies.h"
+#include "lowering/reports/ExportHierarchyGraph.h"
 #include <filesystem>
 
 namespace veval::result_validation {

@@ -213,15 +213,6 @@ def main():
         assert result['verdict']==('refuted' if bad else 'proved'),result
         assert 'bit [3:0]' in result['target']['sentence'], result['target']
         count+=1
-        rootjob=next(row for row in jobs if row['instance']=='sample.u_dut' and row['label']=='p')
-        jobfile=path/'jobs'/rootjob['file']
-        rootdata=json.loads(jobfile.read_text())
-        product=next(row['path'] for row in rootdata['inputs'] if row['role']=='product')
-        run([build/'consflow_root_readback','--job',jobfile,'--product',product,'--out',path/'readback.sqlite'],path)
-        with sqlite3.connect(path/'readback.sqlite') as db:
-            rows=db.execute('select checked,reason from root_readback').fetchall()
-        assert rows and all(row[0]==1 for row in rows),rows
-        count+=1
 
     qualified=(ROOT/'test/corpora/sva-language/qualified_name.sv').read_text()
     for missing in (False,True):
@@ -258,14 +249,6 @@ def main():
         result=json.loads(Path(p.stdout.strip().splitlines()[-1].split(' ',1)[1]).read_text())
         assert result['verdict']==('refuted' if bad else 'proved'),result
         count+=1
-        job=next(row for row in jobs if row['instance']=='sample.u_dut' and row['label']=='p')
-        jobfile=path/'jobs'/job['file']; data=json.loads(jobfile.read_text())
-        product=next(row['path'] for row in data['inputs'] if row['role']=='product')
-        run([build/'consflow_root_readback','--job',jobfile,'--product',product,'--out',path/'readback.sqlite'],path)
-        with sqlite3.connect(path/'readback.sqlite') as db:
-            rows=db.execute('select checked,reason from root_readback').fetchall()
-        assert rows and all(row[0]==1 for row in rows),rows
-        count+=1
     # A loop with reused prefixes exceeds the compact-function threshold.
     # Yosys interprets the original function in the RTL; ConsFlow independently
     # expands it and prints a shared function for the transported assertion.
@@ -300,14 +283,6 @@ def main():
         p=run([build/'consflow_engine','run','--job',path/'jobs'/job['file'],'--out',path/'solve'],path)
         result=json.loads(Path(p.stdout.strip().splitlines()[-1].split(' ',1)[1]).read_text())
         assert result['verdict']==('refuted' if bad else 'proved'),result
-        count+=1
-        job=next(row for row in jobs if row['instance']=='sample.u_dut' and row['label']=='p')
-        jobfile=path/'jobs'/job['file']; data=json.loads(jobfile.read_text())
-        product=next(row['path'] for row in data['inputs'] if row['role']=='product')
-        run([build/'consflow_root_readback','--job',jobfile,'--product',product,'--out',path/'readback.sqlite'],path)
-        with sqlite3.connect(path/'readback.sqlite') as db:
-            rows=db.execute('select checked,reason from root_readback').fetchall()
-        assert rows and all(row[0]==1 for row in rows),rows
         count+=1
 
     # Real FP12 reference functions (frozen PLENA specification, unchanged).

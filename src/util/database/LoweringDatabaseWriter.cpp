@@ -1,6 +1,6 @@
 #include "LoweringDatabaseWriter.h"
 #include "LoweringDatabase.h"
-#include "frontend/ElaboratedDesign.h"
+#include "frontend/rtl/ElaboratedDesign.h"
 #include <sstream>
 #include <unistd.h>
 #include <util/format_expr.h>
@@ -12,8 +12,10 @@ void checkDatabaseDestination(const fs::path &log) {
     if (!fs::exists(path))
         return;
     Database db(path);
-    if (!db.rows("SELECT 1 FROM qualification_runs LIMIT 1").empty() ||
-        !db.rows("SELECT 1 FROM attempts LIMIT 1").empty())
+    // Old result databases may contain a source ledger. Never overwrite one.
+    const bool legacyResults = !db.rows("SELECT 1 FROM sqlite_master WHERE name='qualification_runs'").empty()
+        && !db.rows("SELECT 1 FROM qualification_runs LIMIT 1").empty();
+    if (legacyResults || !db.rows("SELECT 1 FROM attempts LIMIT 1").empty())
         throw std::runtime_error(
             "lowering database contains verification results; choose a fresh log directory: " +
             path.string());

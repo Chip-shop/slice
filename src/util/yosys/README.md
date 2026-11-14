@@ -1,9 +1,13 @@
-# Yosys integration passes
+# Yosys integration
+
+The Yosys passes, version compatibility and identifier conversion live here.
+SBY harnesses and check execution live in [util/sby](../../util/sby/).
 
 | Files | Responsibility |
 |---|---|
-| [Compat.h](Compat.h) | Handle Yosys API/version differences. |
-| [EnvironmentPass.cpp](EnvironmentPass.cpp) | Analyze which parent-interface facts are absent from a local check. |
+| [YosysIdentifier.cpp](YosysIdentifier.cpp) | Encode/decode Yosys identifier spellings. |
+| [YosysApiCompatibility.h](YosysApiCompatibility.h) | Handle Yosys API/version differences. |
+| [AuditMissingEnvironmentPass.cpp](AuditMissingEnvironmentPass.cpp) | Report interface dependencies absent from a local check without modifying the design. |
 | [LivenessToSafetyPass.cpp](LivenessToSafetyPass.cpp) | Encode liveness obligations using the existing liveness-to-safety construction. |
-| [ObservationPass.cpp](ObservationPass.cpp) | Expose selected design signals without changing their semantics. |
-| [RelationsPass.cpp](RelationsPass.cpp) | Check source/target signal relations in an elaborated design. |
+| [ExposePropertySignalsPass.cpp](ExposePropertySignalsPass.cpp) | Expose selected read-only property observations in Yosys. |
+| [EncodeSignalRelationsPass.cpp](EncodeSignalRelationsPass.cpp) | Preserve mux semantics and encode checked same-frame signal relations in Yosys. |

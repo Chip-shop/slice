@@ -1,4 +1,4 @@
-#include "util/Executable.h"
+#include "../src/util/process/CurrentExecutablePath.h"
 #include <filesystem>
 #include <iostream>
 int main(int argc, char** argv) {

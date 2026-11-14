@@ -1,8 +1,8 @@
 // Crosscheck unchanged, hand-annotated SVA corpora through two independent
 // encodings. Bounds are measurements of each encoding, not assertion ticks.
 #include "util/database/Json.h"
-#include "util/yosys/verification/ProcessRunner.h"
-#include "frontend/ElaboratedDesign.h"
+#include "../../src/util/process/RunWithResourceLimits.h"
+#include "frontend/rtl/ElaboratedDesign.h"
 #include "frontend/sva/PropertyMonitor.h"
 #include <trans-word-level/next_symbol.h>
 #include <util/arith_tools.h>

@@ -1,6 +1,6 @@
 // Coral's expanded vsmul_e8 reference exposed recursion over the whole
 // consequent in the point-window regex. Test the wrapper, not a regex copy.
-#include "../src/util/yosys/verification/SbyHarness.h"
+#include "../src/util/sby/SbyHarness.h"
 #include <iostream>
 #include <stdexcept>
 #include <unistd.h>

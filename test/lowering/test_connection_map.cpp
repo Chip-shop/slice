@@ -22,8 +22,8 @@
 #include <util/symbol_table.h>
 #include <util/std_expr.h>
 
-#include "../../src/frontend/ElaboratedDesign.h"
-#include "../../src/core/connectivity/ConnectionMap.h"
+#include "../../src/frontend/rtl/ElaboratedDesign.h"
+#include "../../src/lowering/connectivity/ConnectionMap.h"
 
 using veval::frontend::ElaborateOptions;
 using veval::frontend::ElaboratedDesign;

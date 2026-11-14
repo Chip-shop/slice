@@ -1,6 +1,6 @@
 #include "ClockSampling.h"
 
-#include "frontend/ElaboratedDesign.h"
+#include "frontend/rtl/ElaboratedDesign.h"
 
 #include <ebmc/transition_system.h>
 #include <util/std_expr.h>

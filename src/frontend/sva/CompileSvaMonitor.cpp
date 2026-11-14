@@ -1,7 +1,7 @@
 // Compile typed SVA to deterministic safety monitors or a response liveness monitor.
 // Python only supplies the standalone declarations and invokes this executable.
-#include "frontend/ElaboratedDesign.h"
-#include "frontend/ExpressionPrinter.h"
+#include "frontend/rtl/ElaboratedDesign.h"
+#include "util/verilog/ExpressionPrinter.h"
 #include "frontend/sva/PropertyMonitor.h"
 #include "frontend/sva/LocalVariableMonitor.h"
 #include <ebmc/ebmc_error.h>

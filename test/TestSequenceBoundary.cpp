@@ -1,6 +1,6 @@
 // The expressions are read unchanged from the existing sequence crosscheck
 // corpus and the upstream pending-within regression; no RTL is generated here.
-#include "frontend/ElaboratedDesign.h"
+#include "frontend/rtl/ElaboratedDesign.h"
 #include <ebmc/ebmc_properties.h>
 #include <trans-word-level/sequence.h>
 #include <algorithm>

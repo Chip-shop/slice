@@ -2,7 +2,7 @@
 
 SVA temporal semantics and monitor construction. Lowering reuses this
 representation and rewrites design observations in
-[core/Symbolic/](../../core/Symbolic/).
+[lowering/Symbolic/](../../lowering/Symbolic/).
 
 | Files | Responsibility |
 |---|---|

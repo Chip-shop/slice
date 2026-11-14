@@ -35,7 +35,6 @@ design = root/'test/tools/sby_unit_design.v'
 mode prove
 depth 5
 timeout 30
-veval_reuse off
 [engines]
 smtbmc boolector
 [script]
@@ -87,10 +86,14 @@ if is_macos:
 
     def assert_native_report(path):
         report = json.loads(path.read_text())
-        statuses = {p["entry"]: p["status"] for p in report["properties"]}
+        properties = {p["entry"]: p for p in report["properties"]}
         assert report["status"] == "finished", report
-        assert statuses["sby_unit.p_clear_zeroes"] == "verified", statuses
-        assert statuses["sby_unit.p_stream_sets"] == "refuted", statuses
+        assert report["schema"] == "veval-check-report/2" and report["result_scope"] == "module", report
+        for entry, verdict in (("sby_unit.p_clear_zeroes", "proved"), ("sby_unit.p_stream_sets", "refuted")):
+            row = properties[entry]
+            assert row["status"] == "checked", row
+            assert any(a["scope"] == "module" and a.get("outcome") == "completed" and
+                       a.get("verdict") == verdict for a in row["attempts"]), row
 
     run(*check_args)
     assert_native_report(w / "native/check.json")
@@ -228,7 +231,7 @@ p=subprocess.run(['sby','-f','-d',str(w/'standalone-sby'),str(config)],cwd=confi
                  env=env,capture_output=True,text=True,timeout=60)
 assert p.returncode==0, p.stdout+p.stderr
 assert (w/'standalone-sby/status').read_text().split()[0]=='PASS'
-# The source-qualification workflow still reports the selected root proof.
+# One-shot checking reports the selected module's proof from the saved bundle.
 if is_macos:
     (w/'test.sby').write_text((w/'native.sby').read_text())
 for p in bundle.rglob('*'):
@@ -236,7 +239,10 @@ for p in bundle.rglob('*'):
 bundle.chmod(0o555)
 run(veval,'check','test.sby','--out','one-shot','--strategy','top','--property','p_clear_zeroes','--lowering',bundle)
 report=json.loads((w/'one-shot/check.json').read_text())
-assert any(p['entry']=='sby_unit.p_clear_zeroes' and p['status']=='verified' for p in report['properties'])
+assert report['schema']=='veval-check-report/2' and report['result_scope']=='module',report
+selected=next(p for p in report['properties'] if p['entry']=='sby_unit.p_clear_zeroes')
+assert selected['status']=='checked' and any(a['scope']=='module' and a.get('outcome')=='completed' and
+    a.get('verdict')=='proved' for a in selected['attempts']),selected
 if is_macos:
     refused = run(checker, '--bundle', bundle, '--out', 'memory-limit',
                   '--property', 'p_clear_zeroes', '--memory', '1', good=False)
@@ -245,4 +251,4 @@ if is_macos:
 run(checker,'--bundle',bundle,'--out','bad','--property','does_not_exist',good=False)
 run(checker,'--bundle',bundle,'--out','no-landing','--select','deepest','--property','p_clear_zeroes',good=False)
 assert before == {str(p.relative_to(bundle)): digest(p) for p in bundle.rglob('*') if p.is_file()}
-print('PASS: once-only generation, relocation, kind/PDR answers, cleanup, pause/resume, standalone SBY and one-shot qualification')
+print('PASS: once-only generation, relocation, kind/PDR answers, cleanup, pause/resume, standalone SBY and one-shot local checking')

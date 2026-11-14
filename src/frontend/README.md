@@ -1,12 +1,15 @@
 # RTL and SVA frontends
 
-| Files | Responsibility |
-|---|---|
-| [ElaboratedDesign.cpp](ElaboratedDesign.cpp) / [ElaboratedDesign.h](ElaboratedDesign.h) | Read SystemVerilog with the patched hw-cbmc frontend and expose the elaborated hierarchy. |
-| [ExpressionPrinter.cpp](ExpressionPrinter.cpp) / [ExpressionPrinter.h](ExpressionPrinter.h) | Print typed expressions while preserving signedness and width. |
-| [ModuleHarness.cpp](ModuleHarness.cpp) / [ModuleHarness.h](ModuleHarness.h) | Extract an instance interface and its elaborated design context. |
-| [UndrivenSignals.cpp](UndrivenSignals.cpp) / [UndrivenSignals.h](UndrivenSignals.h) | Replace explicit unknown/don't-care constants with independent inputs. |
+Read input sources, elaborate RTL and compile SVA semantics. Cross-module
+placement belongs to [lowering](../lowering/).
 
-[sva/](sva/) handles assertion semantics, sampling, local variables and monitor
-compilation. Signal substitutions across module boundaries live in
-[core/Symbolic/](../core/Symbolic/).
+| Directory | Responsibility |
+|---|---|
+| [input/](input/) | Preprocess sources and separate the specification wrapper from the design; provide the explicit `freex` input rewrite. |
+| [rtl/](rtl/) | Expose the elaborated design and integrate the imported hw-cbmc synthesis implementation. |
+| [sva/](sva/) | Handle sampling, temporal properties, property-local variables and monitor compilation. |
+
+Shared Verilog expression output is in [util/verilog](../util/verilog/).
+The imported RTL implementation retains its original author notices,
+[licence and provenance](rtl/HwCbmcProvenance.md), and is compiled once through
+the vendor archive. Parsing and type checking still use the bundled frontend.

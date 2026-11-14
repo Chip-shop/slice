@@ -1,6 +1,6 @@
 // Pure text-encoding tests, not a hardware corpus or solver test.
-#include "../src/util/JsonEscape.h"
-#include "../src/util/GenerationProfile.h"
+#include "../src/util/database/JsonEscape.h"
+#include "../src/util/MeasureGeneration.h"
 #include <iostream>
 #include <stdexcept>
 #include <string>

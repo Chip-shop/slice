@@ -1,8 +1,8 @@
 #include "Commands.h"
-#include "Arguments.h"
+#include "ParseArguments.h"
 #include "frontend/sva/PropertyMonitor.h"
-#include "frontend/UndrivenSignals.h"
-#include "core/connectivity/SignalReachability.h"
+#include "frontend/input/ReplaceDontCareConstants.h"
+#include "lowering/connectivity/SignalReachability.h"
 #include <ebmc/transition_system.h>
 #include <util/format_expr.h>
 #include <algorithm>
@@ -213,12 +213,8 @@ int runReachability(const CommandLineOptions& invocation) {
     return 0;
 }
 
-// Rewrite a netlist's don't-cares into free values.
-//
-// Not part of any other command on purpose: which model a verdict came from
-// is exactly the thing the two-sided protocol must keep straight, so the two
-// netlists are separate files with separate hashes and separate run
-// directories, and no flag can silently switch between them.
+// Explicitly rewrite netlist don't-cares into free values at the caller's
+// chosen output path. Neither lowering nor checking calls this automatically.
 int runUndrivenSignals(const CommandLineOptions& invocation) {
     if (invocation.options.files.size() != 1) {
         std::cerr << "freex: expected exactly one netlist\n";

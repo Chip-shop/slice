@@ -1,5 +1,5 @@
 #include "Json.h"
-#include "util/AtomicOutput.h"
+#include "util/files/AtomicOutput.h"
 #include <algorithm>
 #include <cmath>
 #include <csignal>
@@ -192,7 +192,7 @@ class Parser {
         std::string s;
         while (true) {
             if ((pos & 65535) == 0 && cancelled())
-                throw Expired("qualification interrupted");
+                throw Expired("record reading interrupted");
             unsigned char c = take();
             if (c == '"')
                 return s;
@@ -253,7 +253,7 @@ class Parser {
         if (depth > 512)
             throw std::runtime_error("JSON nesting exceeds 512");
         if (cancelled())
-            throw Expired("qualification interrupted");
+            throw Expired("record reading interrupted");
         space();
         char c = peek();
         if (c == '"')
@@ -406,9 +406,9 @@ double monotonic() {
 }
 void Budget::check() const {
     if (cancelled())
-        throw Expired("qualification interrupted");
+        throw Expired("record reading interrupted");
     if (monotonic() >= deadline)
-        throw Expired("qualification deadline exhausted");
+        throw Expired("record reading deadline exhausted");
 }
 double Budget::left() const {
     return std::max(0.0, deadline - monotonic());

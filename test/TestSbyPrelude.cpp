@@ -1,7 +1,7 @@
 // Product prelude cleanup: stripTrailingComments must give exactly the result
 // of the regex it replaced, and must not recurse on long comment blocks.
 // Pure text test, no hardware corpus or solver.
-#include "../src/util/yosys/verification/SbyHarness.h"
+#include "../src/util/sby/SbyHarness.h"
 #include <iostream>
 #include <regex>
 #include <stdexcept>
