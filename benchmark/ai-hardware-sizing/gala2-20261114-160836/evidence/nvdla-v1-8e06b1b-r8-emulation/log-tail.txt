@@ -1,0 +1,139 @@
+vdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:221:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Wa_reg_w0_S or Wa_reg_w0_A or Wa_reg_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:233:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Wa_w0_S or muxed_Wa_w0_A or muxed_Wa_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:257:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_we_w0_S or muxed_we_w0_A or muxed_we_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:275:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Ra_reg_r0_S or Ra_reg_r0_A or Ra_reg_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:288:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Ra_r0_S or muxed_Ra_r0_A or muxed_Ra_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:320:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_re_r0_S or muxed_re_r0_A or muxed_re_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:752:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(dout_0_0[167:0] or muxed_Di_w0[167:0] or ram_bypass)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:193:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(pre_muxed_Di_w0_S or pre_muxed_Di_w0_A or pre_muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:204:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Di_w0_S or muxed_Di_w0_A or muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:221:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Wa_reg_w0_S or Wa_reg_w0_A or Wa_reg_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:233:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Wa_w0_S or muxed_Wa_w0_A or muxed_Wa_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:257:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_we_w0_S or muxed_we_w0_A or muxed_we_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:275:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Ra_reg_r0_S or Ra_reg_r0_A or Ra_reg_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:288:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Ra_r0_S or muxed_Ra_r0_A or muxed_Ra_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:320:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_re_r0_S or muxed_re_r0_A or muxed_re_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:443:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(dout_0_0[14:0] or muxed_Di_w0[14:0] or ram_bypass)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:193:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(pre_muxed_Di_w0_S or pre_muxed_Di_w0_A or pre_muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:204:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Di_w0_S or muxed_Di_w0_A or muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:221:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Wa_reg_w0_S or Wa_reg_w0_A or Wa_reg_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:233:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Wa_w0_S or muxed_Wa_w0_A or muxed_Wa_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:257:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_we_w0_S or muxed_we_w0_A or muxed_we_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:275:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Ra_reg_r0_S or Ra_reg_r0_A or Ra_reg_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:288:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Ra_r0_S or muxed_Ra_r0_A or muxed_Ra_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:320:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_re_r0_S or muxed_re_r0_A or muxed_re_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:562:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(dout_0_0[71:0] or muxed_Di_w0[71:0] or ram_bypass)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_160X144_GL_M2_D2.v:846:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_160X16_GL_M2_D2.v:846:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_160X82_GL_M2_D2.v:846:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_248X144_GL_M2_D2.v:934:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_248X82_GL_M2_D2.v:934:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_256X11_GL_M4_D2.v:1004:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_256X144_GL_M2_D2.v:942:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_256X80_GL_M2_D2.v:942:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_32X192_GL_M1_D2.v:678:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_32X224_GL_M1_D2.v:678:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_32X256_GL_M1_D2.v:678:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_32X288_GL_M1_D2.v:678:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_60X168_GL_M1_D2.v:706:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_64X116_GL_M1_D2.v:710:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_64X226_GL_M1_D2.v:710:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_64X288_GL_M1_D2.v:710:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_80X16_GL_M2_D2.v:766:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_80X226_GL_M1_D2.v:726:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_80X256_GL_M1_D2.v:726:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_80X288_GL_M1_D2.v:726:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMPDP_80X72_GL_M1_D2.v:726:13: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+    always @(RECLK or dout)
+            ^~~~~~~~~~~~~~~
+ERROR: Compilation failed

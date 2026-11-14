@@ -1,0 +1,38 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r2/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/Learning-Chips-Lab__OpenEye/hdl/GLB_cluster.v:187:9: warning: port 'wr_mask_i' has no connection [-Wunconnected-port]
+      ) iact_glb (
+        ^
+../../repos/Learning-Chips-Lab__OpenEye/hdl/GLB_cluster.v:213:9: warning: port 'wr_mask_i' has no connection [-Wunconnected-port]
+      ) psum_glb (
+        ^
+../../repos/Learning-Chips-Lab__OpenEye/hdl/PE.v:694:19: error: no implicit conversion from 'reg[1023:0]' to 'string'; explicit conversion exists, are you missing a cast?
+        $dumpfile(fst_path);
+                  ^~~~~~~~
+../../repos/Learning-Chips-Lab__OpenEye/hdl/PE.v:695:22: error: 'PE' is a module definition but is used as a value
+        $dumpvars(0, PE);
+                     ^~
+../../repos/Learning-Chips-Lab__OpenEye/hdl/PE.v:699:22: error: 'PE' is a module definition but is used as a value
+        $dumpvars(0, PE);
+                     ^~
+../../repos/Learning-Chips-Lab__OpenEye/hdl/PE.v:824:118: error: cannot select range of [39:0] from 'logic[19:0]' [-Wrange-oob]
+  assign psum_data_o = SERIAL == 1 ? {{(TRANS_BITWIDTH_PSUM-DATA_PSUM_BITWIDTH){1'd0}}, adder_tree_o} : output_adder[TRANS_BITWIDTH_PSUM-1:0];
+                                                                                                                     ^~~~~~~~~~~~~~~~~~~~~~~
+../../repos/Learning-Chips-Lab__OpenEye/hdl/PE_cluster.v:256:21: error: no implicit conversion from 'reg[1023:0]' to 'string'; explicit conversion exists, are you missing a cast?
+          $dumpfile(fst_path);
+                    ^~~~~~~~
+../../repos/Learning-Chips-Lab__OpenEye/hdl/PE_cluster.v:257:24: error: 'PE_cluster' is a module definition but is used as a value
+          $dumpvars(0, PE_cluster);
+                       ^~~~~~~~~~
+../../repos/Learning-Chips-Lab__OpenEye/hdl/PE_cluster.v:261:24: error: 'PE_cluster' is a module definition but is used as a value
+          $dumpvars(0, PE_cluster);
+                       ^~~~~~~~~~
+../../repos/Learning-Chips-Lab__OpenEye/hdl/PE_simple.v:487:19: error: no implicit conversion from 'reg[1023:0]' to 'string'; explicit conversion exists, are you missing a cast?
+        $dumpfile(fst_path);
+                  ^~~~~~~~
+../../repos/Learning-Chips-Lab__OpenEye/hdl/iact_stream_constructor.v:195:21: error: no implicit conversion from 'reg[1023:0]' to 'string'; explicit conversion exists, are you missing a cast?
+          $dumpfile(fst_path);
+                    ^~~~~~~~
+ERROR: Compilation failed

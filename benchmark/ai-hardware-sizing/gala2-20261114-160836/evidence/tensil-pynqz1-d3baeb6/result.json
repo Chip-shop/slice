@@ -1,0 +1,48 @@
+{
+  "and2": 336760,
+  "inverters": 388587,
+  "flipflop_bits": 5432,
+  "latch_bits": 0,
+  "memory_bits": 1318366,
+  "residual_cells": {
+    "$scopeinfo": 227
+  },
+  "complete_logic_mapping": false,
+  "total_cells_including_storage": 731191,
+  "cells_by_type": {
+    "$_AND_": 336760,
+    "$_DFF_P_": 130,
+    "$_NOT_": 388587,
+    "$_SDFFE_PN0N_": 1154,
+    "$_SDFFE_PN0P_": 1858,
+    "$_SDFFE_PP0P_": 269,
+    "$_SDFF_PN0_": 1847,
+    "$_SDFF_PP0_": 174,
+    "$mem_v2": 185,
+    "$scopeinfo": 227
+  },
+  "structural_check_problems": 0,
+  "frontend": "verilog",
+  "design": "Tensil",
+  "commit": "d3baeb669b5801675589a81888181a22dbb6ab12",
+  "top": "top_pynqz1",
+  "snapshot_year": 2022,
+  "wall_s": 60.111361217001104,
+  "completed_utc": "2026-11-13T19:51:00.270248+00:00",
+  "property_specific_reduction": false,
+  "memory_policy": "Preserve inferred memories as $mem_v2 and report their capacity separately. Register/latch storage is counted separately. Unknown blackbox capacity is not assumed zero.",
+  "netlist_files": {
+    "coarse.v": {
+      "bytes": 2529873,
+      "lines": 43227,
+      "sha256": "3935b2424103f528d2b21adb81d238a438b0e4f38ee7fbc5cc2221c205e7b6d1"
+    },
+    "mapped.v": {
+      "bytes": 74037390,
+      "lines": 3870865,
+      "sha256": "72dd5d156bddbc6f214fd6903cf4cc253cd453042cb7e595716654749e218abf"
+    }
+  },
+  "tool_version": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+  "input_hashes_verified": true
+}

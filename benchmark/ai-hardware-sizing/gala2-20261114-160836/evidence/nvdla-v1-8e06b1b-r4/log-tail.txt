@@ -1,0 +1,69 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r4/measure.ys' --
+
+1. Executing SLANG frontend.
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:935:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n00 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:952:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n01 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:969:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n02 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:986:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n03 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1003:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n04 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1020:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n05 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1037:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n06 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1054:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n07 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1071:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n08 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1088:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n09 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1105:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n10 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1122:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n11 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1139:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n12 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1156:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n13 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1173:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n14 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1190:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 4) u_expmax_l0n15 (
+^~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_MAC_exp.v:1234:1: error: unknown module 'DW_minmax'
+DW_minmax #(4, 16) u_expmax_l1n0 (
+^~~~~~~~~
+  in instance: NV_nvdla.u_partition_ma.u_NV_NVDLA_cmac.u_core.u_mac_0
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_mac.v:4550:1: error: unknown module 'DW02_tree'
+DW02_tree #(8, 36) u_tree_l0n00 (
+^~~~~~~~~
+  in instance: NV_nvdla.u_partition_ma.u_NV_NVDLA_cmac.u_core.u_mac_0
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_mac.v:4563:1: error: unknown module 'DW02_tree'
+DW02_tree #(8, 36) u_tree_l0n01 (
+^~~~~~~~~
+  in instance: NV_nvdla.u_partition_ma.u_NV_NVDLA_cmac.u_core.u_mac_0
+../../preparation/nvdla/generated/nv_full/vmod/nvdla/cmac/NV_NVDLA_CMAC_CORE_mac.v:4576:1: error: unknown module 'DW02_tree'
+DW02_tree #(8, 36) u_tree_l0n02 (
+^~~~~~~~~
+fatal error: too many errors emitted, stopping now [--error-limit=]
+ERROR: Compilation failed

@@ -1,0 +1,17 @@
+read_slang --top redmule_measure_top -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299/sources.f
+hierarchy -check -top redmule_measure_top
+proc
+flatten
+hierarchy -check -top redmule_measure_top
+synth -top redmule_measure_top -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299/coarse-stat.json" stat -json -top redmule_measure_top
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top redmule_measure_top
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299/stat.json" stat -json -top redmule_measure_top
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299/mapped.v"
+check

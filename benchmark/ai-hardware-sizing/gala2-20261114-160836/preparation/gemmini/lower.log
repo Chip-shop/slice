@@ -1,0 +1,3 @@
+generators/rocket-chip/src/main/scala/util/PlusArg.scala:45:7: warning: unprocessed annotation:'firrtl.transforms.DedupGroupAnnotation' still remaining after LowerToHW
+class plusarg_reader(val format: String, val default: BigInt, val docstring: String, val width: Int) extends BlackBox(Map(
+      ^

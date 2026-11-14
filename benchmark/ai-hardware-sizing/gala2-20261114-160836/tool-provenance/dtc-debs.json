@@ -1,0 +1,14 @@
+{
+  "packages": [
+    {
+      "file": "device-tree-compiler_1.7.0-2build1_amd64.deb",
+      "sha256": "b2c1e8c86f18b6bda26408f92bfb9ec1a1e40bfdc41f1034600ccd68e82d2ed7"
+    },
+    {
+      "file": "libfdt1_1.7.0-2build1_amd64.deb",
+      "sha256": "274d20dfab9d6b216b5de85446a93f6ce5b2cd82c847b8dfdc508577f76eb96a"
+    }
+  ],
+  "source": "Ubuntu noble apt repository; exact package versions and apt integrity checks",
+  "installed_to": "/home/leiqi/ai-netlist-sizing-20261113/tools/dtc"
+}

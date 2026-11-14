@@ -1,0 +1,48 @@
+{
+  "status": "finished",
+  "framework_commit": "a7946ede9bd625204435715dc40c750e2f8a251f",
+  "commands": [
+    [
+      "git",
+      "submodule",
+      "update",
+      "--init",
+      "--depth=1",
+      "--jobs=4",
+      "--",
+      "generators/bar-fetchers",
+      "generators/boom",
+      "generators/constellation",
+      "generators/diplomacy",
+      "generators/gemmini",
+      "generators/hardfloat",
+      "generators/icenet",
+      "generators/pmu",
+      "generators/rocket-chip",
+      "generators/rocket-chip-blocks",
+      "generators/rocket-chip-inclusive-cache",
+      "generators/shuttle",
+      "generators/testchipip",
+      "generators/rerocc",
+      "tools/cde",
+      "tools/firrtl2",
+      "tools/dsptools",
+      "tools/rocket-dsp-utils",
+      "tools/fixedpoint",
+      "sims/firesim"
+    ],
+    [
+      "git",
+      "-C",
+      "generators/gemmini",
+      "submodule",
+      "update",
+      "--init",
+      "--depth=1",
+      "software/gemmini-rocc-tests"
+    ]
+  ],
+  "returncode": 0,
+  "utc": "2026-11-13T18:41:03.184459+00:00",
+  "submodule_status": "-a4823d360d9c736173ff75e7a5c643a7258cda08 fpga/fpga-shells\n-96daf15d3c54ac4975ea2bdc869f95bccdf90a1e generators/ara\n bd02692fe6cb5197df90dc39051d31369ef61fcd generators/bar-fetchers (heads/master)\n ba03175e0a3cf5c0d5a7f14d385ac1c8998c4428 generators/boom (heads/master)\n-642dbdf07b59c96059142e3e9b9d4ad89097a5a6 generators/caliptra-aes-acc\n-bf5123307d7b5bc932dc9192355d28ae30b27835 generators/compress-acc\n c1b42cd0c7c7d6e4fc1ed9bf1f86fbd3b31ac510 generators/constellation (heads/master)\n-187ed3cd126c68659f446c963599525c2bf58420 generators/cva6\n fe5e131d4fc8adec14a3ce4a4935bb5c0a269871 generators/diplomacy (heads/master)\n-e361f229b5574931f555b10e1b48f2769c07832c generators/fft-generator\n b82d49cca798a59f010488a6f6de7243f0616536 generators/gemmini (heads/master)\n 0ecaef097ce2accbd16a61613699450ed5533f29 generators/hardfloat (0ecaef0)\n-5129576841529ee5581e038e0678de972baf1e76 generators/ibex\n 61d2925b9d57df189ab8d801eb81185040251249 generators/icenet (heads/master)\n-de90faa3b4e01f4ca76c592367c5c19b774ac8e8 generators/mempress\n-d99ffdc79bbf9b86c6cad0c278a785d5802c8209 generators/nvdla\n 079b96f7b9a0cc5fe405f9bd713741bd64430fdc generators/pmu (heads/main)\n-917c95cdb6d698c4fd267ccab2602e283d2ca6c3 generators/radiance\n 8b672f4e836c111d09e135e8981b611d120692de generators/rerocc (heads/master)\n-910a2e83ce206e86372927ec3e0b8056953f7d95 generators/riscv-sodor\n-33ea77110ca9c28c5c7eb3c6b67ae74096ea8b37 generators/rocc-acc-utils\n ece7b9ad544b07df39cd13b6fd7236562a26355d generators/rocket-chip (heads/master)\n f8c7fddbd7639b15fefc968af59fcc4a8f7df73b generators/rocket-chip-blocks (heads/main)\n 27df9284e60136a6f7f1b19224dfbe99d112ea77 generators/rocket-chip-inclusive-cache (heads/main)\n-8c5115c1900432433c6f68f1039fc482b24413d6 generators/saturn\n 622f08b9fd3697e3fd75e7799885ecdf9e2f13f2 generators/shuttle (heads/master)\n-fe61365292ef1fa60410a2a91c48a3e3d22b1a75 generators/tacit\n 555ff3fbc12f81a8feff7a4801930fb384ddd2ae generators/testchipip (555ff3f)\n-c82fcfcd5cad4a416987ed12aef75b45a7892b5c generators/vexiiriscv\n e1bdea8bb042b900995436ecc3d7c44100eb9da0 sims/firesim (e1bdea8)\n-0eb41e63fb48f7c8f8c217a6730340e2f9cc1541 software/baremetal-ide\n-4aa835c74a8cccea2ca09456c47768c84038469a software/coremark\n-d9b30cdf805133bef9db5f7ecf84ae1ce8124291 software/embench/embench-iot\n-61fae80f49b97366254720f3b07ee8f8da762799 software/firemarshal\n-172265a3c74fc6dcd492cb3753ee21a319cffdcc software/firesim-paper-workloads\n-30290c3ed8014577fa2ad234fa1b731a082299fb software/nvdla-workload\n-83e33110472c47aaa762257ed7c053ff1278834c software/spec2017\n-5f910f0fddadade8d37a0628d475c129aff096e3 software/spec2026\n-acbbd2e2e5344548a464460bff9ee9b9ff437209 software/tacit_decoder\n-cd45a528d3bf81f9c7aa2a63f9fe512eee0881b0 software/zephyrproject/zephyr\n-177ce07db657bd674286d4aa06443166d33135e5 toolchains/libgloss\n-9c190a07c6838f6392bafa4ad83acea462c7f759 toolchains/riscv-tools/riscv-isa-sim\n-8f59570468edcf53854d2fd6dabf57b8db7d23c9 toolchains/riscv-tools/riscv-openocd\n-9c61d29846d8521d9487a57739330f9682d5b542 toolchains/riscv-tools/riscv-pk\n-887b868db313805c7163f7cc519a7b9e74d92c98 toolchains/riscv-tools/riscv-spike-devices\n-0494f954a3d8d2ca9e4972da7a01e94b6a909bce toolchains/riscv-tools/riscv-tests\n-56c29e01ba3e705c563edd1271a387119bddb5a5 toolchains/riscv-tools/riscv-tools-feedstock\n-44322e2f935d7dac83b7adf8dd270b41a54c6acb tools/DRAMSim2\n-4a7cf86960425fbf0b6224865b745ff511dc5742 tools/axe\n 2bcaeae2b9914bd25497ce3c6fa62dc5ca80e09f tools/cde (heads/master)\n-481cb60add7358934414a3c6b396f5d29ad934fe tools/circt\n a310a157cab6e569d30741eae4ca5592069cab7c tools/dsptools (a310a15)\n 09156cae09cb37c530322c6005649d2380c3eb0e tools/firrtl2 (heads/main)\n ef164009e40ce5a5abe61ebcc11c12ff82e34014 tools/fixedpoint (ef16400)\n-3f8dda6e1c1965537b5801a43c81c287bac4eae4 tools/install-circt\n 6ee2309f80a54b404795f227793d2a54e1dfadf8 tools/rocket-dsp-utils (heads/master)\n-b2b66a66d51b360e0ae95017774d03377c78c574 tools/torture\n"
+}

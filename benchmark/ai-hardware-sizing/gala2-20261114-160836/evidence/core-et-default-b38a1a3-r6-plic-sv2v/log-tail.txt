@@ -1,0 +1,123 @@
+95624 $895621 $895618 $895615 $895612 $895609 $895606 $895603 $895600 $895597 $895594 $895591 $895588 $895585 $895582 $895579 $895576 $895573 $895570 $895567 $895564 $895561 $895558 $895555 $895552 $895549 $895546 $895543 $895540 $895537 $895534 $895531 $895528 $895525 $895522 $895519 $895516 $895513 $895510 $895507 $895504 $895501 $895498 $895495 $895492 $895489 $895486 $895483 $895480 $895477 $895474 $895471 $895468 $895465 }
+Creating decoders for process `\cpu_subsystem_top.$895450'.
+     1/3: $895455
+     2/3: $i_neigh.gen_minions[2].min_inst.minion.core.intpipe.rf.rf_latches.cbuf_wr_data_a.en_2p$895453
+     3/3: $895454
+Creating decoders for process `\cpu_subsystem_top.$895443'.
+     1/3: $895448
+     2/3: $i_neigh.gen_minions[2].min_inst.minion.core.intpipe.rf.wr_en_early_p2$895446
+     3/3: $895447
+Creating decoders for process `\cpu_subsystem_top.$2329302'.
+     1/3: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.res_snan_mux_f3a_h$2329305
+     2/3: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.res_qnan_mux_f3a_h$2329304
+     3/3: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.res_inf_mux_f3a_h$2329303
+Creating decoders for process `\cpu_subsystem_top.$895420'.
+     1/1: $i_neigh.gen_minions[2].min_inst.minion.core.intpipe.csr_excl_mode_stall_dcache$895421
+Creating decoders for process `\cpu_subsystem_top.$2329186'.
+     1/9: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.int_minmax_mux_sel_f3a_h$2329217
+     2/9: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.int_minmax_mux_sel_f3a_h$2329216
+     3/9: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.int_minmax_mux_sel_f3a_h$2329215
+     4/9: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.int_minmax_mux_sel_f3a_h$2329214
+     5/9: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.int_minmax_mux_sel_f3a_h$2329209
+     6/9: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.int_minmax_mux_sel_f3a_h$2329205
+     7/9: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.int_minmax_mux_sel_f3a_h$2329206
+     8/9: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.int_minmax_mux_sel_f3a_h$2329203
+     9/9: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.int_minmax_mux_sel_f3a_h$2329204
+Creating decoders for process `\cpu_subsystem_top.$2329157'.
+     1/2: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.minmax_res_sel_f3a_h$2329185
+     2/2: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.txfma0_c3.minmax_res_sel_f3a_h$2329170
+Creating decoders for process `\cpu_subsystem_top.$895267'.
+     1/1: $i_neigh.gen_minions[2].min_inst.minion.core.intpipe.id_reg_fence$895268
+Creating decoders for process `\cpu_subsystem_top.$2329011'.
+     1/2: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_SPEC_EN_FF.Q$2329012
+     2/2: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_SPEC_EN_FF.Q$2329013
+Creating decoders for process `\cpu_subsystem_top.$2329008'.
+     1/2: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_FLG_EN_FF.Q$2329009
+     2/2: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_FLG_EN_FF.Q$2329010
+Creating decoders for process `\cpu_subsystem_top.$895220'.
+     1/2: $i_neigh.gen_minions[2].min_inst.minion.core.PENDING_HALTS[1].pending_halt_reg$895223
+     2/2: $i_neigh.gen_minions[2].min_inst.minion.core.PENDING_HALTS[1].pending_halt_reg$895224
+Creating decoders for process `\cpu_subsystem_top.$895215'.
+     1/2: $i_neigh.gen_minions[2].min_inst.minion.core.debug_out_have_reset_ff[1]$895218
+     2/2: $i_neigh.gen_minions[2].min_inst.minion.core.debug_out_have_reset_ff[1]$895219
+Creating decoders for process `\cpu_subsystem_top.$895191'.
+     1/2: $i_neigh.gen_minions[2].min_inst.minion.core.PENDING_HALTS[0].pending_halt_reg$895194
+     2/2: $i_neigh.gen_minions[2].min_inst.minion.core.PENDING_HALTS[0].pending_halt_reg$895195
+Creating decoders for process `\cpu_subsystem_top.$895186'.
+     1/2: $i_neigh.gen_minions[2].min_inst.minion.core.debug_out_have_reset_ff[0]$895189
+     2/2: $i_neigh.gen_minions[2].min_inst.minion.core.debug_out_have_reset_ff[0]$895190
+Creating decoders for process `\cpu_subsystem_top.$2329004'.
+     1/1: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_FLG_FF.Q$2329005
+Creating decoders for process `\cpu_subsystem_top.$2329002'.
+     1/1: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_SPEC2_FF.Q$2329003
+Creating decoders for process `\cpu_subsystem_top.$2329000'.
+     1/1: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_SPEC_FF.Q$2329001
+Creating decoders for process `\cpu_subsystem_top.$2328998'.
+     1/1: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_ZER0_FF.Q$2328999
+Creating decoders for process `\cpu_subsystem_top.$2328996'.
+     1/1: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_PREV_CTRL_FF.Q$2328997
+Creating decoders for process `\cpu_subsystem_top.$895134'.
+     1/1: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.id_inst_thread_id$895135
+Creating decoders for process `\cpu_subsystem_top.$895119'.
+     1/2: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.FRONTEND_THREAD_SCHED.thread_sched.f7_thread_id$895132
+     2/2: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.FRONTEND_THREAD_SCHED.thread_sched.f7_thread_id$895133
+Creating decoders for process `\cpu_subsystem_top.$895117'.
+     1/1: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.FRONTEND_THREAD_SCHED.thread_sched.f7_thread_awake$895118
+Creating decoders for process `\cpu_subsystem_top.$895112'.
+     1/2: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.FRONTEND_THREAD_SCHED.thread_sched.f7_thread_id_prev$895115
+     2/2: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.FRONTEND_THREAD_SCHED.thread_sched.f7_thread_id_prev$895116
+Creating decoders for process `\cpu_subsystem_top.$2328994'.
+     1/1: $i_neigh.gen_minions[6].min_inst.minion.vpu.VPU_LANES[1].lane.txfma_trans_top.txfma.txfmactl0_top.F3_NO_PREV_CTRL_FF.Q$2328995
+Creating decoders for process `\cpu_subsystem_top.$895058'.
+     1/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data[89:45]$895074
+     2/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data_is_fp$895076
+     3/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data$895075
+     4/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[268:224]$895072
+     5/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[357:179]$895073
+     6/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data_is_fp$895079
+     7/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data$895078
+     8/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[357:179]$895077
+     9/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data[89:45]$895066
+    10/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data_is_fp$895068
+    11/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data$895067
+    12/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[268:224]$895065
+    13/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data_is_fp$895071
+    14/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data$895070
+    15/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[357:179]$895069
+    16/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[357:179]$895080
+    17/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[268:224]$895059
+    18/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[357:179]$895060
+    19/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data_is_fp$895082
+    20/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].pending_data$895081
+Creating decoders for process `\cpu_subsystem_top.$895030'.
+     1/1: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].wr_ptr$895035
+Creating decoders for process `\cpu_subsystem_top.$895024'.
+     1/1: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[1].rd_ptr$895029
+Creating decoders for process `\cpu_subsystem_top.$894999'.
+     1/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data[89:45]$895015
+     2/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data_is_fp$895017
+     3/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data$895016
+     4/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[89:45]$895013
+     5/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[178:0]$895014
+     6/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data_is_fp$895020
+     7/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data$895019
+     8/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[178:0]$895018
+     9/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data[89:45]$895007
+    10/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data_is_fp$895009
+    11/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data$895008
+    12/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[89:45]$895006
+    13/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data_is_fp$895012
+    14/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data$895011
+    15/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[178:0]$895010
+    16/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[178:0]$895021
+    17/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[89:45]$895000
+    18/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.inst_fifo_data[178:0]$895001
+    19/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data_is_fp$895023
+    20/20: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].pending_data$895022
+Creating decoders for process `\cpu_subsystem_top.$894971'.
+     1/1: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].wr_ptr$894976
+Creating decoders for process `\cpu_subsystem_top.$894965'.
+     1/1: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.INST_FIFOS[0].rd_ptr$894970
+Creating decoders for process `\cpu_subsystem_top.$894962'.
+     1/2: $i_neigh.gen_minions[2].min_inst.minion.core.frontend.vpu_dec.id_sigs$894963
+     2/2: $i_neigh.gen_minions[2].mi

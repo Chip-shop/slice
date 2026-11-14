@@ -1,0 +1,80 @@
+PUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[1]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd33 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[2]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd34 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[3]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd35 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[4]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd36 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[5]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd37 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[6]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd38 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[7]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd39 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[8]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd40 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[9]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd41 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[10]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd42 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[11]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd43 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[12]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd44 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[13]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd45 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[14]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd46 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[15]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd47 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[16]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd48 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[17]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd49 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[18]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd50 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: neureka_top_wrap.i_neureka_top.i_engine.i_binconv_array.column_gen[0].row_a_gen[1].act_blk_gen[19]
+../../repos/pulp-platform__neureka/rtl/array/neureka_binconv_array.sv:292:98: error: cannot refer to element 32'd51 of 'logic[31:0][7:0]' [-Windex-oob]
+          assign activation_mapped_fs3_data [ii][rr][bb][NEUREKA_QA_IN-1:0]   = activation_data [i_fs3*NEUREKA_TP_IN*INPUT_BUFFER_SIZE_W + j_fs3*NEUREKA_TP_IN + bb][NEUREKA_QA_IN-1:0];
+                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+fatal error: too many errors emitted, stopping now [--error-limit=]
+ERROR: Compilation failed

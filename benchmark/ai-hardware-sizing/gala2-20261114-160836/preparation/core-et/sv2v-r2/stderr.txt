@@ -1,0 +1,1 @@
+/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_4_2_compressor.v:20:12: Parse error: unexpected token '1' (Lit_number)
