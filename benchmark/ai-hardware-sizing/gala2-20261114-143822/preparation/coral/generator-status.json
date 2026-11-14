@@ -1,0 +1,33 @@
+{
+  "status": "finished",
+  "command": [
+    "/home/leiqi/ai-netlist-sizing-20261113/tools/bazel-9.1.0",
+    "--batch",
+    "--host_jvm_args=-Xmx4g",
+    "--host_jvm_args=-XX:ActiveProcessorCount=4",
+    "--output_user_root=/home/leiqi/ai-netlist-sizing-20261113/preparation/coral/bazel-cache",
+    "build",
+    "--jobs=4",
+    "--local_resources=memory=16384",
+    "--action_env=CC=gcc",
+    "--repo_env=CC=gcc",
+    "//hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog"
+  ],
+  "cwd": "/home/leiqi/ai-netlist-sizing-20261113/repos/google-coral__coralnpu",
+  "started_utc": "2026-11-13T18:33:57.606563+00:00",
+  "source_commit": "fbc6d2dc35ce50262bdef8f8c91b759fe1dbbe57",
+  "source_status_before": "",
+  "environment_overrides": {
+    "JAVA_TOOL_OPTIONS": "-Xmx8g -XX:ActiveProcessorCount=4",
+    "COURSIER_REPOSITORIES": "https://repo.maven.apache.org/maven2"
+  },
+  "returncode": 0,
+  "wall_s": 173.49042608600575,
+  "finished_utc": "2026-11-13T18:36:51.148325+00:00",
+  "source_status_after": "",
+  "resources": {
+    "memory.peak": "7681867776",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.max": "34359738368"
+  }
+}

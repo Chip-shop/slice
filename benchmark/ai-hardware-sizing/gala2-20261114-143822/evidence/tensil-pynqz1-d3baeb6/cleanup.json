@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-13T19:51:00.361967+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/coarse.v",
+      "bytes": 2529873,
+      "lines": 43227,
+      "sha256": "3935b2424103f528d2b21adb81d238a438b0e4f38ee7fbc5cc2221c205e7b6d1"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/mapped.v",
+      "bytes": 74037390,
+      "lines": 3870865,
+      "sha256": "72dd5d156bddbc6f214fd6903cf4cc253cd453042cb7e595716654749e218abf"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/state.rtlil",
+      "bytes": 2395599,
+      "sha256": "edae5b6e94557cabc2c579f2adab5cc561674c469ea41f5618e09bacfd224fae",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/yosys.log",
+      "bytes": 1906320,
+      "sha256": "6c86bab962104dc1337a0f01e62d4758fa42f099924013906964fb51abee27c1",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/stdout.log",
+      "bytes": 1906320,
+      "sha256": "6c86bab962104dc1337a0f01e62d4758fa42f099924013906964fb51abee27c1",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/stdout.log.zst"
+    }
+  ]
+}

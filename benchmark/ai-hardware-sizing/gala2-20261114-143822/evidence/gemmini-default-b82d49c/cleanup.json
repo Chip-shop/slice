@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-13T22:23:22.188050+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/coarse.v",
+      "bytes": 16137321,
+      "lines": 255225,
+      "sha256": "87a01e1117cbc75910270abfbafb32bfd70f58be106811c34032aef94bdfe1ef"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/mapped.v",
+      "bytes": 458523180,
+      "lines": 22930854,
+      "sha256": "0ac27e35b3ff426d37b0c843dab89d7e89ae0da901fde25e491fb7b04a39aafb"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/state.rtlil",
+      "bytes": 21255998,
+      "sha256": "f5d8c1f4a267ada0cdc51e492d270426c6c8742ff7d82cb0a3d6b2e62ba87a5e",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/yosys.log",
+      "bytes": 4742224,
+      "sha256": "82593032e343a5cbfb97c8e12c201fa0c1c452d46725a93909908112742ff41e",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/stdout.log",
+      "bytes": 4742299,
+      "sha256": "6d668b4d02d7830f73dacf3ffb8e5ae3b7259c300f52696070b72f8be9bb0bd4",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/stdout.log.zst"
+    }
+  ]
+}

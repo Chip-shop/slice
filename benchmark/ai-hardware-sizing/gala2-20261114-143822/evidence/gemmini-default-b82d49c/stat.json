@@ -1,0 +1,67 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top Gemmini ",
+   "modules": {
+      "\\Gemmini": {
+         "num_wires":         3665050,
+         "num_wire_bits":     5070635,
+         "num_pub_wires":     44131,
+         "num_pub_wire_bits": 489332,
+         "num_ports":         157,
+         "num_port_bits":     1327,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         4292546,
+         "num_cells_by_type": {
+            "$_AND_": 1900013,
+            "$_DFFE_PN_": 7061,
+            "$_DFFE_PP_": 43653,
+            "$_DFF_P_": 12618,
+            "$_NOT_": 2325164,
+            "$_SDFFCE_PN0P_": 200,
+            "$_SDFFCE_PN1P_": 137,
+            "$_SDFFCE_PP0P_": 820,
+            "$_SDFFE_PN0P_": 26,
+            "$_SDFFE_PP0N_": 1173,
+            "$_SDFFE_PP0P_": 1334,
+            "$_SDFFE_PP1N_": 3,
+            "$_SDFFE_PP1P_": 88,
+            "$_SDFF_PP0_": 211,
+            "$_SDFF_PP1_": 1,
+            "$mem_v2": 44
+         }
+      }
+   },
+      "design": {
+         "num_wires":         3665050,
+         "num_wire_bits":     5070635,
+         "num_pub_wires":     44131,
+         "num_pub_wire_bits": 489332,
+         "num_ports":         157,
+         "num_port_bits":     1327,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         4292546,
+         "num_cells_by_type": {
+            "$_AND_": 1900013,
+            "$_DFFE_PN_": 7061,
+            "$_DFFE_PP_": 43653,
+            "$_DFF_P_": 12618,
+            "$_NOT_": 2325164,
+            "$_SDFFCE_PN0P_": 200,
+            "$_SDFFCE_PN1P_": 137,
+            "$_SDFFCE_PP0P_": 820,
+            "$_SDFFE_PN0P_": 26,
+            "$_SDFFE_PP0N_": 1173,
+            "$_SDFFE_PP0P_": 1334,
+            "$_SDFFE_PP1N_": 3,
+            "$_SDFFE_PP1P_": 88,
+            "$_SDFF_PP0_": 211,
+            "$_SDFF_PP1_": 1,
+            "$mem_v2": 44
+         }
+      }
+}
+

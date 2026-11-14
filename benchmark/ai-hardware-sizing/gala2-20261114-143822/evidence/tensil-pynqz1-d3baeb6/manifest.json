@@ -1,0 +1,32 @@
+{
+  "design": "Tensil",
+  "purpose": "netlist-size-measurement",
+  "repository": "https://github.com/tensil-ai/tensil",
+  "commit": "d3baeb669b5801675589a81888181a22dbb6ab12",
+  "commit_date": "2022-08-17T23:40:24Z",
+  "measurement_snapshot_year": 2022,
+  "paper_year_from_inventory": null,
+  "reported_code_year_from_inventory": 2022,
+  "top": "top_pynqz1",
+  "boundary": "TCU with upstream AXI wrapper and internal buffers; external DRAM capacities are configuration fields, not on-chip memory and not counted.",
+  "config": "Upstream arch/pynqz1.tarch: array_size8,FP16BP8,local_depth8192,accumulator_depth2048,1thread; default 64bit AXI, generic BRAM. Mill0.10.0,Chisel3.5.3,Scala2.12.13,Java17.0.21.",
+  "source_rtl_modified": false,
+  "frontend": "verilog",
+  "yosys": "/home/leiqi/.local/oss-cad-suite/bin/yosys",
+  "yosys_version": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+  "slang_plugin": "/home/leiqi/Veval/experiment/slang-build/build-gcc12/slang.so",
+  "driver_sha256": "52e9cfe1a8e7e325a7422f5303346620e8b9351975c4c513b47fcd4c69a2683f",
+  "memory_policy": "Preserve inferred memories as $mem_v2 and report their capacity separately. Register/latch storage is counted separately. Unknown blackbox capacity is not assumed zero.",
+  "mapping_policy": "Generic coarse synthesis without FSM recoding, SAT sharing, or ABC; bit-level techmap, opt -fast, aigmap, opt_clean. Strict hierarchy validation; enumerate every residual cell.",
+  "file_hashes": {
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/bram_dp_128x2048.v": "d91dc9a41aff7dafdab8eae4e30c16566b1f6e21c3fa9300dae803fe92316c06",
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/bram_dp_128x8192.v": "256dc78cd6861f57b6f21209d89fe02c528b0a74746982915e267e7cfcfe6ae4",
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/tensil/verilog/top_pynqz1.v": "7536415289e404add52dc040e853321e3df4f14cac76445617f0ab912560edc7",
+    "/home/leiqi/Veval/experiment/slang-build/build-gcc12/slang.so": "c3e06a45f87f2edfb85a9bc80e6057dee27e42b725e3f7313764d286596dc30a",
+    "/home/leiqi/ai-netlist-sizing-20261113/runs/tensil-pynqz1-d3baeb6/sources.f": "42ec11302394ca0531ef0be14239e6cd89ec652c001790a64ab43b8a9aa5a330"
+  },
+  "created_utc": "2026-11-13T18:38:27.774105+00:00",
+  "concurrent_work": "PLENA 512 baseline is running on the same server; wall time is diagnostic only, not an isolated performance comparison.",
+  "total_experiment_memory_cap_bytes": 1000000000000,
+  "job_memory_cap_bytes": 68719476736
+}

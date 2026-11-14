@@ -1,0 +1,18 @@
+{
+  "utc": "2026-11-13T19:49:50.777227+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/opengemm-batch-default-12b52d5/coarse.v",
+      "bytes": 743660,
+      "lines": 12205,
+      "sha256": "1ebd15a0b0fcabdc169ac61dcb2654ee2f87ad20494835a970280f28d8a45073"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/opengemm-batch-default-12b52d5/mapped.v",
+      "bytes": 143272013,
+      "lines": 7643591,
+      "sha256": "f1e754b9d3e5acf104bbb86fa19613ba342798612de77e001184778edc8e9908"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-13T21:44:41.548740+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/coarse.v",
+      "bytes": 140789008,
+      "lines": 1017355,
+      "sha256": "a7fe9e112d26d736318e13e7c940e244c8a7bb9c5ded9936aab75abb1254ff41"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/mapped.v",
+      "bytes": 2806446633,
+      "lines": 128396471,
+      "sha256": "23f9995acde24008568a79d6a463fa68ec0f52cf141377c627467639833cd3d4"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/state.rtlil",
+      "bytes": 73436166,
+      "sha256": "c92465849f1db9fc04f6a9d98d6ce8b19fc1782685f7f097e274ef18546f2eec",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/yosys.log",
+      "bytes": 35737310,
+      "sha256": "22500ab6dc39d75cfec5213a67e027ed6b964c8de9620170d15ab62803f87049",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/stdout.log",
+      "bytes": 35743938,
+      "sha256": "81a6cfe8c9f5ce7cb4c7b5a76411fa761cc23dc83fdfc8794dca23508e8745d4",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/stdout.log.zst"
+    }
+  ]
+}

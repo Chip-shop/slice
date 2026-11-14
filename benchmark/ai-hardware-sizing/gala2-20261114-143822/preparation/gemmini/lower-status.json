@@ -1,0 +1,24 @@
+{
+  "status": "finished",
+  "command": [
+    "/home/leiqi/ai-netlist-sizing-20261113/tools/firtool-1.62.1/firtool-1.62.1/bin/firtool",
+    "--mlir-disable-threading",
+    "--format=fir",
+    "--export-module-hierarchy",
+    "--verify-each=true",
+    "--warn-on-unprocessed-annotations",
+    "--disable-annotation-classless",
+    "--disable-annotation-unknown",
+    "--annotation-file=/home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/firrtl/GemminiRocket.anno.json",
+    "--lowering-options=emittedLineLength=2048,noAlwaysComb,disallowLocalVariables,verifLabels,disallowPortDeclSharing,locationInfoStyle=wrapInAtSquareBracket",
+    "--split-verilog",
+    "-o",
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/verilog",
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/firrtl/GemminiRocket.fir"
+  ],
+  "firtool_version": "LLVM (http://llvm.org/):\n  LLVM version 18.0.0git\n  Optimized build.\nCIRCT firtool-1.62.1\n",
+  "started_utc": "2026-11-13T21:15:02.853296+00:00",
+  "memory_policy": "Do not use --repl-seq-mem; keep inferred memories instead of blackboxing them.",
+  "returncode": 0,
+  "finished_utc": "2026-11-13T21:15:28.352224+00:00"
+}

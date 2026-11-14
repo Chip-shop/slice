@@ -1,0 +1,126 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/plena-public-8-783ee48/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/fixed_operation/rtl/optimized_right_shift.sv:30:8: error: expected enum base type
+  enum [1:0] {
+       ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/fixed_operation/rtl/optimized_right_shift.sv:30:14: error: expected data type (implicit type name not allowed)
+  enum [1:0] {
+             ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/buffer/rtl/input_buffer.sv:44:8: error: expected enum base type
+  enum [1:0] {
+       ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/buffer/rtl/input_buffer.sv:44:14: error: expected data type (implicit type name not allowed)
+  enum [1:0] {
+             ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/buffer/rtl/skid_buffer.sv:44:8: error: expected enum base type
+  enum [1:0] {
+       ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/buffer/rtl/skid_buffer.sv:44:14: error: expected data type (implicit type name not allowed)
+  enum [1:0] {
+             ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_count_pkg.sv:6:9: error: redefinition of 'prim_count_pkg'
+package prim_count_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_count.sv:27:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_count_pkg.sv:6:9: note: previous definition here
+package prim_count_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/basic_components/systolic_gemm_mx/rtl/mx_systolic_mcu.sv:2:
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:4:
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:8:9: error: redefinition of 'configuration_pkg'
+package configuration_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/basic_components/systolic_gemm_mx/rtl/block_data_buffer.sv:4:
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:8:9: note: previous definition here
+package configuration_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:54:9: error: redefinition of 'instruction_pkg'
+package instruction_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:54:9: note: previous definition here
+package instruction_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:67:9: error: redefinition of 'simulation_pkg'
+package simulation_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:67:9: note: previous definition here
+package simulation_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:86:13: error: redefinition of 'pipeline_pkg'
+    package pipeline_pkg;
+            ^
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:86:13: note: previous definition here
+    package pipeline_pkg;
+            ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/basic_components/systolic_gemm_mx/rtl/mx_systolic_mcu.sv:2:
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:4:
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:4:
+../../repos/AICrossSim__PLENA_RTL/src/definitions/precision.svh:11:9: error: redefinition of 'precision_pkg'
+package precision_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/basic_components/systolic_gemm_mx/rtl/block_data_buffer.sv:3:
+../../repos/AICrossSim__PLENA_RTL/src/definitions/precision.svh:11:9: note: previous definition here
+package precision_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_adapter.sv:3:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_pkg.svh:4:9: error: redefinition of 'tl_pkg'
+package tl_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_m_hbm_controller.sv:3:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_pkg.svh:4:9: note: previous definition here
+package tl_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_adapter_bram.sv:3:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_pkg.svh:4:9: error: redefinition of 'tl_pkg'
+package tl_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_pkg.svh:4:9: note: previous definition here
+package tl_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_broadcast.sv:3:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_pkg.svh:4:9: error: redefinition of 'tl_pkg'
+package tl_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_pkg.svh:4:9: note: previous definition here
+package tl_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_broadcast.sv:4:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_util_pkg.svh:13:9: error: redefinition of 'prim_util_pkg'
+package prim_util_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_util_pkg.svh:13:9: note: previous definition here
+package prim_util_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_burst_tracker.sv:3:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_pkg.svh:4:9: error: redefinition of 'tl_pkg'
+package tl_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_pkg.svh:4:9: note: previous definition here
+package tl_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_burst_tracker.sv:4:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_util_pkg.svh:13:9: error: redefinition of 'prim_util_pkg'
+package prim_util_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_util_pkg.svh:13:9: note: previous definition here
+package prim_util_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/tl_data_downsizer.sv:3:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_util_pkg.svh:13:9: error: redefinition of 'prim_util_pkg'
+package prim_util_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_util_pkg.svh:13:9: note: previous definition here
+package prim_util_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/address_mapper.sv:2:
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:4:
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:8:9: error: redefinition of 'configuration_pkg'
+package configuration_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/definitions/configuration.svh:8:9: note: previous definition here
+package configuration_pkg;
+        ^
+fatal error: too many errors emitted, stopping now [--error-limit=]
+ERROR: Compilation failed

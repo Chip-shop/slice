@@ -1,0 +1,18 @@
+{
+  "status": "failed",
+  "started_utc": "2026-11-13T21:44:50.106121+00:00",
+  "top": "redmule_measure_top",
+  "commit": "babc299c15a508867930af5761646c5d4f932c68",
+  "finished_utc": "2026-11-13T21:45:00.110517+00:00",
+  "wall_s": 3.581611656001769,
+  "returncode": 1,
+  "systemd": {
+    "Result": "exit-code",
+    "ExecMainStatus": "1",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "3256320",
+    "ActiveState": "failed",
+    "SubState": "failed"
+  },
+  "shared_headroom_guard_stopped_job": false
+}

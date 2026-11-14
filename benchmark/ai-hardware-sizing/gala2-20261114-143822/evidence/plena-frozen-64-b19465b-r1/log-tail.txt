@@ -1,0 +1,103 @@
+3].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[1].pe_col[3].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[1].pe_col[2].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[1].pe_col[2].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[1].pe_col[1].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[1].pe_col[1].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[1].pe_col[0].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[1].pe_col[0].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[0].pe_col[3].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[0].pe_col[3].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[0].pe_col[2].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[0].pe_col[2].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[0].pe_col[1].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[0].pe_col[1].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[0].pe_col[0].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.pe_row[0].pe_col[0].pe.acc_adder
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.g_rollers[3].left_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.g_rollers[3].top_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.g_rollers[2].left_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.g_rollers[2].top_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.g_rollers[1].left_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.g_rollers[1].top_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.g_rollers[0].left_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[1].mini.g_rollers[0].top_roller
+Used module:             \mxint_mini_systolic_array$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[3].pe_col[3].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[3].pe_col[3].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[3].pe_col[2].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[3].pe_col[2].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[3].pe_col[1].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[3].pe_col[1].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[3].pe_col[0].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[3].pe_col[0].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[2].pe_col[3].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[2].pe_col[3].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[2].pe_col[2].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[2].pe_col[2].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[2].pe_col[1].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[2].pe_col[1].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[2].pe_col[0].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[2].pe_col[0].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[1].pe_col[3].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[1].pe_col[3].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[1].pe_col[2].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[1].pe_col[2].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[1].pe_col[1].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[1].pe_col[1].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[1].pe_col[0].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[1].pe_col[0].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[0].pe_col[3].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[0].pe_col[3].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[0].pe_col[2].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[0].pe_col[2].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[0].pe_col[1].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[0].pe_col[1].pe.acc_adder
+Used module:                 \mxint_default_pe$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[0].pe_col[0].pe
+Used module:                     \fix_accumulator$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.pe_row[0].pe_col[0].pe.acc_adder
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.g_rollers[3].left_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.g_rollers[3].top_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.g_rollers[2].left_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.g_rollers[2].top_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.g_rollers[1].left_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.g_rollers[1].top_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.g_rollers[0].left_roller
+Used module:                 \roller_buffer$plena.matrix_machine_init.gen_mxint_systolic_mcu.matrix_compute_unit.g_mini[0].mini.g_rollers[0].top_roller
+Used module:         \register_slice_wo_hs$plena.matrix_machine_init.vector_scale_buffer
+Used module:         \register_slice_wo_hs$plena.matrix_machine_init.vector_element_buffer
+Used module:         \register_slice_wo_hs$plena.matrix_machine_init.matrix_scale_buffer
+Used module:         \register_slice_wo_hs$plena.matrix_machine_init.matrix_element_buffer
+Used module:         \writeback_buffer_controller$plena.matrix_machine_init.write_buffer_controller
+Used module:     \data_flow_control$plena.data_flow_init
+Used module:         \fifo$plena.data_flow_init.m_prefetch_addr_fifo
+Used module:             \simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst
+Used module:     \pipeline_control$plena.pipeline_control_init
+Used module:         \addr_monitor$plena.pipeline_control_init.addr_monitor_inst
+Used module:     \decoder$plena.decoder_init
+Used module:         \loop_controller$plena.decoder_init.u_loop_controller
+Used module:     \instr_mem$plena.instr_mem_inst
+Used module:         \tl_master$plena.instr_mem_inst.tl_master_inst
+Removed 0 unused modules.
+
+3. Executing PROC pass (convert processes to netlists).
+
+3.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+3.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Removed a total of 0 dead cases.
+
+3.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 0 redundant assignments.
+Promoted 0 assignments to connections.
+
+3.4. Executing PROC_INIT pass (extract init attributes).
+
+3.5. Executing PROC_ARST pass (detect async resets in processes).
+
+3.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+
+3.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+
+3.8. Executing PROC_DLATCH pass (convert process syncs to latches).

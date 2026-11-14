@@ -1,5 +1,5 @@
-Latest data snapshot: gala2-20261114-142737/
-{"designs_with_size_data": 11, "clean": 6, "structural_warnings": 5}
+Latest data snapshot: gala2-20261114-143822/
+{"designs_with_size_data": 10, "clean": 6, "structural_warnings": 4}
 Main metric: AIG AND2 nodes; retain warning/failure and source-variant labels.
 PLENA frozen-source variants are labelled explicitly; see source_variant and PLENA-SOURCE-VARIANT.txt.
 PLENA subtree proofs for all seven sizes: benchmark/plena-scaling/true-local-gala/checks-20261114/.

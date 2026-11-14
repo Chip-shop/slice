@@ -1,0 +1,5 @@
+{
+  "returncode": 0,
+  "hwpe_stream_rev": "ddc154424187dff42a8fcec946c768ceb13f13de",
+  "reason": "Last v1.6.x version that retains the test_mode_i address generator port used by the selected HCI release."
+}
