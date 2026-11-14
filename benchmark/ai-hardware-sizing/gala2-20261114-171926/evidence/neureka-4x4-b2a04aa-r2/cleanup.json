@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-13T22:10:38.358227+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/neureka-4x4-b2a04aa-r2/coarse.v",
+      "bytes": 57947406,
+      "lines": 511745,
+      "sha256": "ed2f0738d60cd3f12ba64c8d4c1768615a53607d2cda54be54cf5cd027930b4c"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/neureka-4x4-b2a04aa-r2/mapped.v",
+      "bytes": 1190689569,
+      "lines": 54993505,
+      "sha256": "342202f0c2eeaa62b544ce5ae420f1171a6f294b4991365661e9fbd7117c56cb"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/neureka-4x4-b2a04aa-r2/state.rtlil",
+      "bytes": 33253786,
+      "sha256": "1a45a2663d3f45bbb54e815966ff400e8bdf66cc608b372418add5244530c9d5",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/neureka-4x4-b2a04aa-r2/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/neureka-4x4-b2a04aa-r2/yosys.log",
+      "bytes": 12902404,
+      "sha256": "c172e83545f5dc833590ffc3204ea28c5b8daf17d3ee93c823002f3b02f53e46",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/neureka-4x4-b2a04aa-r2/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/neureka-4x4-b2a04aa-r2/stdout.log",
+      "bytes": 12903632,
+      "sha256": "d86d812863341f9ee6adb11e9d182e6765f9f2d5ebe5ea41aaece75f963ab4f0",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/neureka-4x4-b2a04aa-r2/stdout.log.zst"
+    }
+  ]
+}

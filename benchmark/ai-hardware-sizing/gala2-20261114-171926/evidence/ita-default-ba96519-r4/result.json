@@ -1,0 +1,45 @@
+{
+  "and2": 1525545,
+  "inverters": 1764086,
+  "flipflop_bits": 25947,
+  "latch_bits": 18371,
+  "memory_bits": 106544,
+  "residual_cells": {},
+  "complete_logic_mapping": true,
+  "total_cells_including_storage": 3333951,
+  "cells_by_type": {
+    "$_AND_": 1525545,
+    "$_DFFE_PN0P_": 22492,
+    "$_DFFE_PN1P_": 1,
+    "$_DFFE_PP_": 418,
+    "$_DFF_PN0_": 2515,
+    "$_DFF_PN1_": 3,
+    "$_DLATCH_N_": 259,
+    "$_DLATCH_P_": 18112,
+    "$_NOT_": 1764086,
+    "$_SDFF_PN0_": 518,
+    "$mem_v2": 2
+  },
+  "design": "ITA",
+  "commit": "ba96519becce195d64e85eb9a5302e8a1d5487e7",
+  "top": "ita",
+  "snapshot_year": 2025,
+  "wall_s": 367.5204638110008,
+  "completed_utc": "2026-11-13T18:14:36.027775+00:00",
+  "property_specific_reduction": false,
+  "memory_policy": "Preserve inferred memories as $mem_v2; report bits separately. Do not infer unknown blackbox capacity.",
+  "netlist_files": {
+    "coarse.v": {
+      "bytes": 4411338,
+      "lines": 103119,
+      "sha256": "dbea251cd5fda94efa970b035a8b05175c8be1c10e2d9cdd530552504be2ace6"
+    },
+    "mapped.v": {
+      "bytes": 328079948,
+      "lines": 17599179,
+      "sha256": "667103abc1ed8af2773e7c9ba5332b671599e05d77897bdeaec6cc036c0c1f27"
+    }
+  },
+  "tool_version": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+  "input_hashes_verified": true
+}

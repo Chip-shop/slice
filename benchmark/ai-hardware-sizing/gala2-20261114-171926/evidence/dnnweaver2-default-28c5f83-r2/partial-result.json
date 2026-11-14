@@ -1,0 +1,50 @@
+{
+  "and2": 16708754,
+  "inverters": 18881701,
+  "flipflop_bits": 247570,
+  "latch_bits": 0,
+  "memory_bits": 55063321,
+  "residual_cells": {
+    "$scopeinfo": 10469
+  },
+  "complete_logic_mapping": false,
+  "total_cells_including_storage": 35849122,
+  "cells_by_type": {
+    "$_AND_": 16708754,
+    "$_DFFE_PN_": 11,
+    "$_DFFE_PP0P_": 36,
+    "$_DFFE_PP_": 8296,
+    "$_DFF_P_": 234851,
+    "$_NOT_": 18881701,
+    "$_SDFFE_PP0N_": 45,
+    "$_SDFFE_PP0P_": 4028,
+    "$_SDFFE_PP1P_": 1,
+    "$_SDFF_PP0_": 302,
+    "$mem_v2": 628,
+    "$scopeinfo": 10469
+  },
+  "design": "DnnWeaver v2",
+  "commit": "28c5f830d4b8b6d2fbb8b1d158f0debcef3dbefb",
+  "top": "cl_wrapper",
+  "snapshot_year": 2019,
+  "memory_policy": "Preserve inferred memories as $mem_v2 and report their capacity separately. Register/latch storage is counted separately. Unknown blackbox capacity is not assumed zero.",
+  "netlist_files": {
+    "coarse.v": {
+      "bytes": 37095372,
+      "lines": 347343,
+      "sha256": "7fad9a5b122b165e8fcd25b308e9f63056905a5930fc0d14b9ee877eea5a564e"
+    },
+    "mapped.v": {
+      "bytes": 3784690087,
+      "lines": 187906260,
+      "sha256": "122fd6111b9ac8e17df1604372fe00ffdeb3b527fe72e7553abf98fc50c9de57"
+    }
+  },
+  "frontend": "verilog",
+  "mapping_completed": true,
+  "final_check_completed": false,
+  "structural_check_problems": null,
+  "recovery_note": "Yosys completed mapping, statistics and Verilog output, then was killed by the 64 GiB worker cap in final CHECK. Statistics recovered without claiming the job completed.",
+  "original_peak_cgroup_bytes": 68719476736,
+  "input_hashes_verified": true
+}

@@ -1,0 +1,38 @@
+{
+  "recorded_utc": "2026-11-14T15:35:15.667055+00:00",
+  "plot_year_rule": "Year of the last substantive change to the measured hardware version (RTL, generator, or configuration); exclude documentation-only updates.",
+  "retain_separately": [
+    "paper_year",
+    "reported_code_year",
+    "measurement_snapshot_commit",
+    "measurement_snapshot_commit_date",
+    "configuration"
+  ],
+  "snapshot_year_semantics": "Year of the measured commit; not automatically the year of the last substantive hardware update.",
+  "unverified_designs": "Only the entries under verified_hardware_dates have been checked against source changes. Other candidate years remain unaudited.",
+  "verified_hardware_dates": {
+    "RedMulE": {
+      "measured_commit": "babc299c15a508867930af5761646c5d4f932c68",
+      "hardware_update_date": "2026-11-05",
+      "plot_year": 2026,
+      "paper_year": 2022,
+      "configuration": "32x32 FP16, HWPE target, 2048-bit data port",
+      "evidence_command": [
+        "git",
+        "diff",
+        "--name-only",
+        "babc299c15a508867930af5761646c5d4f932c68^",
+        "babc299c15a508867930af5761646c5d4f932c68",
+        "--",
+        "rtl"
+      ],
+      "changed_rtl_files": [
+        "rtl/redmule_memory_scheduler.sv",
+        "rtl/redmule_pkg.sv",
+        "rtl/redmule_scheduler.sv",
+        "rtl/z_buffer/redmule_z_buffer.sv"
+      ],
+      "note": "The measured commit itself changes the scheduler, package and Z buffer RTL. The first parent was fetched to verify the actual diff of the shallow checkout."
+    }
+  }
+}

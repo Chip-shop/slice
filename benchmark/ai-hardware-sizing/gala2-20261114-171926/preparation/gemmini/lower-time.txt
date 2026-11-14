@@ -1,0 +1,23 @@
+	Command being timed: "/home/leiqi/ai-netlist-sizing-20261113/tools/firtool-1.62.1/firtool-1.62.1/bin/firtool --mlir-disable-threading --format=fir --export-module-hierarchy --verify-each=true --warn-on-unprocessed-annotations --disable-annotation-classless --disable-annotation-unknown --annotation-file=/home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/firrtl/GemminiRocket.anno.json --lowering-options=emittedLineLength=2048,noAlwaysComb,disallowLocalVariables,verifLabels,disallowPortDeclSharing,locationInfoStyle=wrapInAtSquareBracket --split-verilog -o /home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/verilog /home/leiqi/ai-netlist-sizing-20261113/preparation/gemmini/firrtl/GemminiRocket.fir"
+	User time (seconds): 25.27
+	System time (seconds): 0.19
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:25.49
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 613436
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 1
+	Minor (reclaiming a frame) page faults: 160323
+	Voluntary context switches: 203
+	Involuntary context switches: 63
+	Swaps: 0
+	File system inputs: 51816
+	File system outputs: 52872
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

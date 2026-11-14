@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "Result": "oom-kill",
+    "ExecMainStatus": "15",
+    "MemoryCurrent": "31344349184",
+    "MemoryPeak": "68719476736",
+    "ActiveState": "deactivating",
+    "SubState": "final-sigterm"
+  },
+  "peak_sample_bytes": 68719476736,
+  "shared_headroom_guard_stopped_job": false
+}

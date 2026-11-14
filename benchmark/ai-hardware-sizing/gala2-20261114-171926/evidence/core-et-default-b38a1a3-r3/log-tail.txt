@@ -1,0 +1,138 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r3/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:127:1: error: member not allowed at compilation unit scope
+`ESR_DECODE_SEQ(sc_l3_shire_swizzle_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:7: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/macros.vh:45:9: note: expanded from macro 'RST_EN_FF'
+        always @ (posedge CLK) \
+        ^~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:127:1: error: use of undeclared identifier 'clock'
+`ESR_DECODE_SEQ(sc_l3_shire_swizzle_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:18: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                 ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:127:1: error: use of undeclared identifier 'reset_c'
+`ESR_DECODE_SEQ(sc_l3_shire_swizzle_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:25: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                        ^~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:127:1: error: use of undeclared identifier 's0_en'
+`ESR_DECODE_SEQ(sc_l3_shire_swizzle_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:34: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                                 ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:127:1: error: use of undeclared identifier 's1_en'
+`ESR_DECODE_SEQ(sc_l3_shire_swizzle_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:43: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                                          ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:128:1: error: member not allowed at compilation unit scope
+`ESR_DECODE_SEQ(sc_reqq_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:7: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/macros.vh:45:9: note: expanded from macro 'RST_EN_FF'
+        always @ (posedge CLK) \
+        ^~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:128:1: error: use of undeclared identifier 'reset_c'
+`ESR_DECODE_SEQ(sc_reqq_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:25: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                        ^~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:128:1: error: use of undeclared identifier 's0_en'
+`ESR_DECODE_SEQ(sc_reqq_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:34: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                                 ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:128:1: error: use of undeclared identifier 's1_en'
+`ESR_DECODE_SEQ(sc_reqq_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:43: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                                          ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:128:1: error: use of undeclared identifier 'clock'
+`ESR_DECODE_SEQ(sc_reqq_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:18: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                 ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:129:1: error: member not allowed at compilation unit scope
+`ESR_DECODE_SEQ(sc_pipe_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:7: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/macros.vh:45:9: note: expanded from macro 'RST_EN_FF'
+        always @ (posedge CLK) \
+        ^~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:129:1: error: use of undeclared identifier 's0_en'
+`ESR_DECODE_SEQ(sc_pipe_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:34: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                                 ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:129:1: error: use of undeclared identifier 's1_en'
+`ESR_DECODE_SEQ(sc_pipe_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:43: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                                          ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:129:1: error: use of undeclared identifier 'clock'
+`ESR_DECODE_SEQ(sc_pipe_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:18: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                 ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:129:1: error: use of undeclared identifier 'reset_c'
+`ESR_DECODE_SEQ(sc_pipe_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:25: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                        ^~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:130:1: error: member not allowed at compilation unit scope
+`ESR_DECODE_SEQ(sc_l2_cache_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:7: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/macros.vh:45:9: note: expanded from macro 'RST_EN_FF'
+        always @ (posedge CLK) \
+        ^~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:130:1: error: use of undeclared identifier 's0_en'
+`ESR_DECODE_SEQ(sc_l2_cache_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:34: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                                 ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:130:1: error: use of undeclared identifier 's1_en'
+`ESR_DECODE_SEQ(sc_l2_cache_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:43: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                                          ^~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:130:1: error: use of undeclared identifier 'reset_c'
+`ESR_DECODE_SEQ(sc_l2_cache_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:25: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                        ^~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v:130:1: error: use of undeclared identifier 'clock'
+`ESR_DECODE_SEQ(sc_l2_cache_ctl)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/esr_defines_auto.vh:83:18: note: expanded from macro 'ESR_DECODE_SEQ'
+      `RST_EN_FF(clock, reset_c, s0_en || s1_en, reg_``NAME``_en, reg_``NAME``_en_next, 1'b0)
+                 ^~~~~
+fatal error: too many errors emitted, stopping now [--error-limit=]
+ERROR: Compilation failed

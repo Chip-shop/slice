@@ -1,0 +1,43 @@
+{
+  "requested_utc": "2026-11-14T17:16:48.999747+00:00",
+  "reason": "User requested ending the remaining hardware sizing experiments; no further retries.",
+  "status_before_stop": {
+    "status": "running",
+    "started_utc": "2026-11-14T08:58:24.776847+00:00",
+    "top": "redmule_measure_top",
+    "commit": "babc299c15a508867930af5761646c5d4f932c68"
+  },
+  "systemd_before_stop": {
+    "MainPID": "1859997",
+    "Result": "success",
+    "ExecMainStartTimestamp": "Sat 2026-11-14 08:58:24 UTC",
+    "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/ai-netlist-redmule-mm32-babc299-r2-20261113.service",
+    "MemoryCurrent": "28697473024",
+    "MemoryPeak": "29773230080",
+    "CPUUsageNSec": "29900762778000",
+    "KillMode": "control-group",
+    "Id": "ai-netlist-redmule-mm32-babc299-r2-20261113.service",
+    "ActiveState": "active",
+    "SubState": "running"
+  },
+  "resources_before_stop": {
+    "memory.current": "28697473024",
+    "memory.peak": "29773230080",
+    "memory.max": "1000000000000",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.swap.max": "0",
+    "cpu.stat": "usage_usec 29900764777\nuser_usec 29773402563\nsystem_usec 127362214\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+    "cgroup.procs": "1859997\n1860000\n1860001"
+  },
+  "unit": "ai-netlist-redmule-mm32-babc299-r2-20261113.service",
+  "stop_method": "systemctl --user stop; terminate complete service control group",
+  "stopped_confirmed_utc": "2026-11-14T17:18:18.479564+00:00",
+  "systemd_after_stop": {
+    "MainPID": "0",
+    "Result": "success",
+    "ActiveState": "inactive",
+    "SubState": "dead"
+  },
+  "outcome": "cancelled_by_user",
+  "final_size_available": false
+}

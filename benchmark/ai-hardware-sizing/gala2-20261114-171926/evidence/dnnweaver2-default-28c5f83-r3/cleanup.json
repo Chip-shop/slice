@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-14T12:32:59.816022+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/coarse.v",
+      "bytes": 37095372,
+      "lines": 347343,
+      "sha256": "7fad9a5b122b165e8fcd25b308e9f63056905a5930fc0d14b9ee877eea5a564e"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/mapped.v",
+      "bytes": 3784690087,
+      "lines": 187906260,
+      "sha256": "122fd6111b9ac8e17df1604372fe00ffdeb3b527fe72e7553abf98fc50c9de57"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/state.rtlil",
+      "bytes": 118164723,
+      "sha256": "1ec2bccb92abe357a527d8bbcb6577b37a4f5294be06dd0336f7b83787ca296a",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/yosys.log",
+      "bytes": 29894771,
+      "sha256": "1c7fb6e0cb5cf8486618557fd9254ba647f4d66d5638d3b606c22a35bc8f427b",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/stdout.log",
+      "bytes": 29894771,
+      "sha256": "1c7fb6e0cb5cf8486618557fd9254ba647f4d66d5638d3b606c22a35bc8f427b",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/stdout.log.zst"
+    }
+  ]
+}

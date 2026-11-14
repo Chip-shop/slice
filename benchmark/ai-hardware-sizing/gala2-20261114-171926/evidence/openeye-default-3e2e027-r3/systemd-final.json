@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "Result": "success",
+    "ExecMainStatus": "0",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "[not set]",
+    "ActiveState": "inactive",
+    "SubState": "dead"
+  },
+  "peak_sample_bytes": 11869020160,
+  "shared_headroom_guard_stopped_job": false
+}

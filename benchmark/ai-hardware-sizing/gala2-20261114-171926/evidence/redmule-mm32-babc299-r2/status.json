@@ -1,0 +1,17 @@
+{
+  "status": "cancelled_by_user",
+  "started_utc": "2026-11-14T08:58:24.776847+00:00",
+  "top": "redmule_measure_top",
+  "commit": "babc299c15a508867930af5761646c5d4f932c68",
+  "finished_utc": "2026-11-14T17:16:48.999747+00:00",
+  "stopped_confirmed_utc": "2026-11-14T17:18:18.479564+00:00",
+  "wall_s": 29904.2229,
+  "wall_time_scope": "Elapsed wall time until the user stop request, not a completed measurement.",
+  "reason": "User requested stopping the remaining hardware sizing experiments; no final AIG count.",
+  "systemd": {
+    "MainPID": "0",
+    "Result": "success",
+    "ActiveState": "inactive",
+    "SubState": "dead"
+  }
+}

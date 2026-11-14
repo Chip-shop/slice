@@ -1,0 +1,17 @@
+read_verilog -sv -DSYNTHESIS -I"/home/leiqi/ai-netlist-sizing-20261113/tools/bsc-2026.07.1-ubuntu-22.04/lib/Verilog" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkART.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkARTSelector.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkAdderSwitch.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkDistributionTree.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkLIFixedAdder.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkLIFixedMultiplier.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkMAERI_Top.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkMultiplierSwitch.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkMultiplierSwitchArray.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkPlainTree.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkPlainTreeController.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkPlainTreeNode.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkSCFixedAdder.v" "/home/leiqi/ai-netlist-sizing-20261113/preparation/maeri/verilog/mkSCFixedMultiplier.v"
+hierarchy -check -top mkMAERI_Top
+proc
+flatten
+hierarchy -check -top mkMAERI_Top
+synth -top mkMAERI_Top -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/coarse-stat.json" stat -json -top mkMAERI_Top
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top mkMAERI_Top
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/stat.json" stat -json -top mkMAERI_Top
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/mapped.v"
+check

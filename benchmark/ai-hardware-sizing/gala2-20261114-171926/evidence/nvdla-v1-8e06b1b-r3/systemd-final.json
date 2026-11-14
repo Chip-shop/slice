@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "Result": "exit-code",
+    "ExecMainStatus": "1",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "2802769920",
+    "ActiveState": "failed",
+    "SubState": "failed"
+  },
+  "peak_sample_bytes": 2802769920,
+  "shared_headroom_guard_stopped_job": false
+}

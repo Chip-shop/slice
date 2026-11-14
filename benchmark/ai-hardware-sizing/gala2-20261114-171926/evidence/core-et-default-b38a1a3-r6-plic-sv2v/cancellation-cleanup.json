@@ -1,0 +1,32 @@
+{
+  "started_utc": "2026-11-14T17:18:49.489241+00:00",
+  "reason": "User ended the remaining experiments; preserve auditable evidence while freeing disk.",
+  "status": "complete",
+  "smt2_files_touched": false,
+  "entries": [
+    {
+      "kind": "log",
+      "original_path": "/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/yosys.log",
+      "bytes": 788145270,
+      "sha256": "2a0eec3526e9b8280e4485b914f00ea7ee40bf3444114904f70a080701bd3ae0",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/yosys.log.zst",
+      "compressed_bytes": 5501308,
+      "compressed_sha256": "bdfcbf0320c4ec1897169bb58f7ba767b35956fbca3b9486742fdf7f4a41e523",
+      "roundtrip_verified": true,
+      "raw_deleted": true
+    },
+    {
+      "kind": "log",
+      "original_path": "/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/stdout.log",
+      "bytes": 788478011,
+      "sha256": "7a28c7c657c596e7384b5afd70c46dbafcecb896c67a9b61f4b252022a0978ac",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/stdout.log.zst",
+      "compressed_bytes": 5476301,
+      "compressed_sha256": "974d324405d3356e446b247034194a7d1ec5638867cc4bd2b584e77dfe65abb3",
+      "roundtrip_verified": true,
+      "raw_deleted": true
+    }
+  ],
+  "finished_utc": "2026-11-14T17:18:51.997240+00:00",
+  "net_bytes_released": 1565645672
+}

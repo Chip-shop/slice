@@ -1,0 +1,43 @@
+{
+  "requested_utc": "2026-11-14T17:16:48.999747+00:00",
+  "reason": "User requested ending the remaining hardware sizing experiments; no further retries.",
+  "status_before_stop": {
+    "status": "running",
+    "started_utc": "2026-11-14T15:05:13.064583+00:00",
+    "top": "cpu_subsystem_top",
+    "commit": "b38a1a31da67efe00c61e983e64b892c58080115"
+  },
+  "systemd_before_stop": {
+    "MainPID": "2233599",
+    "Result": "success",
+    "ExecMainStartTimestamp": "Sat 2026-11-14 15:05:13 UTC",
+    "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/ai-netlist-core-et-default-b38a1a3-r6-plic-sv2v-20261114.service",
+    "MemoryCurrent": "11655409664",
+    "MemoryPeak": "12349743104",
+    "CPUUsageNSec": "7894822675000",
+    "KillMode": "control-group",
+    "Id": "ai-netlist-core-et-default-b38a1a3-r6-plic-sv2v-20261114.service",
+    "ActiveState": "active",
+    "SubState": "running"
+  },
+  "resources_before_stop": {
+    "memory.current": "11655409664",
+    "memory.peak": "12349743104",
+    "memory.max": "1000000000000",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.swap.max": "0",
+    "cpu.stat": "usage_usec 7894824675\nuser_usec 7812656637\nsystem_usec 82168038\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+    "cgroup.procs": "2233599\n2233611\n2233612"
+  },
+  "unit": "ai-netlist-core-et-default-b38a1a3-r6-plic-sv2v-20261114.service",
+  "stop_method": "systemctl --user stop; terminate complete service control group",
+  "stopped_confirmed_utc": "2026-11-14T17:18:18.479564+00:00",
+  "systemd_after_stop": {
+    "MainPID": "0",
+    "Result": "success",
+    "ActiveState": "inactive",
+    "SubState": "dead"
+  },
+  "outcome": "cancelled_by_user",
+  "final_size_available": false
+}

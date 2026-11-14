@@ -1,0 +1,10 @@
+{
+  "status": "failed",
+  "started_utc": "2026-11-14T13:49:55.176596+00:00",
+  "project": "nv_full",
+  "source_rtl_modified": false,
+  "build_finished_utc": "2026-11-14T13:49:55.274679+00:00",
+  "run": "/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r3",
+  "finished_utc": "2026-11-14T13:50:21.168033+00:00",
+  "returncode": 1
+}

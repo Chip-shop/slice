@@ -1,0 +1,112 @@
+l/inc/csr_defines_auto.vh:342:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[1] or reg_``NAME_NEXT[1]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:335:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[0] or reg_``NAME_NEXT[0]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:342:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[1] or reg_``NAME_NEXT[1]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:335:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[0] or reg_``NAME_NEXT[0]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:342:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[1] or reg_``NAME_NEXT[1]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:335:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[0] or reg_``NAME_NEXT[0]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:342:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[1] or reg_``NAME_NEXT[1]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:335:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[0] or reg_``NAME_NEXT[0]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:342:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[1] or reg_``NAME_NEXT[1]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:335:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[0] or reg_``NAME_NEXT[0]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:342:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[1] or reg_``NAME_NEXT[1]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:335:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[0] or reg_``NAME_NEXT[0]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:342:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[1] or reg_``NAME_NEXT[1]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:335:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[0] or reg_``NAME_NEXT[0]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:342:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[1] or reg_``NAME_NEXT[1]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:335:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[0] or reg_``NAME_NEXT[0]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:878:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_NON_SHARED_RST_ND(clock_wb, minstmatch, minstmatch, minstmatch_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:342:11: note: expanded from macro 'CSR_WRITE_LATCH_NON_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk[1] or reg_``NAME_NEXT[1]) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:879:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_SHARED_RST_ND(clock_wb, menable_shadows, menable_shadows_pre, menable_shadows_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:311:11: note: expanded from macro 'CSR_WRITE_LATCH_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk or reg_``NAME_NEXT) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v:881:1: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+`CSR_WRITE_LATCH_SHARED_RST_ND(clock_wb, excl_mode, excl_mode, excl_mode_next, '0)
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/inc/csr_defines_auto.vh:311:11: note: expanded from macro 'CSR_WRITE_LATCH_SHARED_RST_ND'
+  always @(reset_w_reg or reg_``NAME``_latch_clk or reg_``NAME_NEXT) begin \
+          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ERROR: Compilation failed

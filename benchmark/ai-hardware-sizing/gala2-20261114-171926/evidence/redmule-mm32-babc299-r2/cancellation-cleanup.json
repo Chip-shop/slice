@@ -1,0 +1,40 @@
+{
+  "started_utc": "2026-11-14T17:18:48.762802+00:00",
+  "reason": "User ended the remaining experiments; preserve auditable evidence while freeing disk.",
+  "status": "complete",
+  "smt2_files_touched": false,
+  "entries": [
+    {
+      "kind": "log",
+      "original_path": "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299-r2/yosys.log",
+      "bytes": 127176970,
+      "sha256": "c42d7922f754f4125cdd6e8e5a674cb7ae469b83eb6d7654c8bc97d60220474a",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299-r2/yosys.log.zst",
+      "compressed_bytes": 5256622,
+      "compressed_sha256": "00e8b7cf01f9917b022bef2892dd353b138bfa67c53c62b6d1a0edd1f9c9e64e",
+      "roundtrip_verified": true,
+      "raw_deleted": true
+    },
+    {
+      "kind": "log",
+      "original_path": "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299-r2/stdout.log",
+      "bytes": 127177057,
+      "sha256": "c0ee43113448500403e2ff0b13cc304bfa43b843a88ddaf4f593189f214e85d8",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299-r2/stdout.log.zst",
+      "compressed_bytes": 5243238,
+      "compressed_sha256": "c092088479d885eb9b69352990b9e3d94bc11652514ce5dc24ee99940de11909",
+      "roundtrip_verified": true,
+      "raw_deleted": true
+    },
+    {
+      "kind": "reproducible_unfinished_netlist",
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299-r2/coarse.v",
+      "bytes": 371381295,
+      "sha256": "34b515449bab814704eb83f476113f68f1a068c07dcb17905c7f649cee9e27e2",
+      "final_aig_count_available": false,
+      "raw_deleted": true
+    }
+  ],
+  "finished_utc": "2026-11-14T17:18:49.489048+00:00",
+  "net_bytes_released": 615235462
+}

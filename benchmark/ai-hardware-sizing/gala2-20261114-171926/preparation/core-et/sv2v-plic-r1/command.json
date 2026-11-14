@@ -1,0 +1,14 @@
+[
+  "/home/leiqi/ai-netlist-sizing-20261113/tools/sv2v-v0.0.13/sv2v-Linux/sv2v",
+  "+RTS",
+  "-N4",
+  "-RTS",
+  "--top=cpu_plic",
+  "--define=SYNTHESIS",
+  "--define=GATES",
+  "--define=CDC_ANALYSIS",
+  "--incdir=/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/inc",
+  "--incdir=/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/esr",
+  "--incdir=/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_plic/cpu_plic.v"
+]
