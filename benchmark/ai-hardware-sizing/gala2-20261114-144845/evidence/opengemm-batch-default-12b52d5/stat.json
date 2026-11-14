@@ -1,0 +1,43 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top BatchGemm ",
+   "modules": {
+      "\\BatchGemm": {
+         "num_wires":         1109037,
+         "num_wire_bits":     1883019,
+         "num_pub_wires":     3398,
+         "num_pub_wire_bits": 39963,
+         "num_ports":         32,
+         "num_port_bits":     3735,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         1452920,
+         "num_cells_by_type": {
+            "$_AND_": 680089,
+            "$_DFFE_PP0P_": 2928,
+            "$_DFF_PP0_": 4,
+            "$_NOT_": 769899
+         }
+      }
+   },
+      "design": {
+         "num_wires":         1109037,
+         "num_wire_bits":     1883019,
+         "num_pub_wires":     3398,
+         "num_pub_wire_bits": 39963,
+         "num_ports":         32,
+         "num_port_bits":     3735,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         1452920,
+         "num_cells_by_type": {
+            "$_AND_": 680089,
+            "$_DFFE_PP0P_": 2928,
+            "$_DFF_PP0_": 4,
+            "$_NOT_": 769899
+         }
+      }
+}
+

@@ -1,0 +1,73 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top top_pynqz1 ",
+   "modules": {
+      "\\top_pynqz1": {
+         "num_wires":         15551,
+         "num_wire_bits":     152592,
+         "num_pub_wires":     11296,
+         "num_pub_wire_bits": 114093,
+         "num_ports":         82,
+         "num_port_bits":     665,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         7045,
+         "num_cells_by_type": {
+            "$alu": 602,
+            "$and": 868,
+            "$dff": 10,
+            "$eq": 226,
+            "$logic_not": 44,
+            "$macc_v2": 77,
+            "$mem_v2": 185,
+            "$mux": 2543,
+            "$ne": 71,
+            "$not": 301,
+            "$or": 408,
+            "$reduce_and": 194,
+            "$reduce_bool": 139,
+            "$reduce_or": 94,
+            "$scopeinfo": 227,
+            "$sdff": 208,
+            "$sdffe": 346,
+            "$shl": 6,
+            "$xor": 496
+         }
+      }
+   },
+      "design": {
+         "num_wires":         15551,
+         "num_wire_bits":     152592,
+         "num_pub_wires":     11296,
+         "num_pub_wire_bits": 114093,
+         "num_ports":         82,
+         "num_port_bits":     665,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         7045,
+         "num_cells_by_type": {
+            "$alu": 602,
+            "$and": 868,
+            "$dff": 10,
+            "$eq": 226,
+            "$logic_not": 44,
+            "$macc_v2": 77,
+            "$mem_v2": 185,
+            "$mux": 2543,
+            "$ne": 71,
+            "$not": 301,
+            "$or": 408,
+            "$reduce_and": 194,
+            "$reduce_bool": 139,
+            "$reduce_or": 94,
+            "$scopeinfo": 227,
+            "$sdff": 208,
+            "$sdffe": 346,
+            "$shl": 6,
+            "$xor": 496
+         }
+      }
+}
+

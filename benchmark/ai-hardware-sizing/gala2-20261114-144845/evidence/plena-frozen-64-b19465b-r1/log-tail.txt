@@ -1,0 +1,90 @@
+controller_init.scale_master.next_addr [112] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[113] --> Y[113]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [113] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[114] --> Y[114]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [114] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[115] --> Y[115]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [115] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[116] --> Y[116]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [116] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[117] --> Y[117]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [117] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[118] --> Y[118]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [118] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[119] --> Y[119]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [119] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[120] --> Y[120]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [120] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[121] --> Y[121]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [121] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[122] --> Y[122]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [122] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[123] --> Y[123]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [123] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[124] --> Y[124]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [124] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[125] --> Y[125]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [125] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[126] --> Y[126]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [126] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898507 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[127] --> Y[127]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_addr [127] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:65.25
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898513 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[0] --> Y[0]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_a_opcode [0] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:64.13
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898513 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[1] --> Y[1]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_a_opcode [1] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:64.13
+Warning: found logic loop in module plena:
+    cell $flatten\hbm_interface_init.\matrix_hbm_controller_init.\scale_master.$procmux$5898513 ($mux) source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:147.15-164.12|../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:146.7-219.14
+      A[2] --> Y[2]
+    wire \hbm_interface_init.matrix_hbm_controller_init.scale_master.next_a_opcode [2] source: ../../../../../var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/rtl/src/memory/HBM/rtl/tl_master.sv:64.13
+Found and reported 14328 problems.
+
+6.5. Executing OPT pass (performing simple optimizations).
+
+6.5.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module plena.
+Couldn't topologically sort cells, optimizing module plena may take a longer time.
+Couldn't topologically sort cells, optimizing module plena may take a longer time.
+Couldn't topologically sort cells, optimizing module plena may take a longer time.
+<suppressed ~386 debug messages>
+
+6.5.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\plena'.
+<suppressed ~25167 debug messages>
+Removed a total of 8389 cells.
+
+6.5.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).

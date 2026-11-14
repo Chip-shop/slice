@@ -1,0 +1,67 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top plena ",
+   "modules": {
+      "\\plena": {
+         "num_wires":         5983717,
+         "num_wire_bits":     6822422,
+         "num_pub_wires":     18970,
+         "num_pub_wire_bits": 306593,
+         "num_ports":         81,
+         "num_port_bits":     2982,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         6252111,
+         "num_cells_by_type": {
+            "$_AND_": 2689465,
+            "$_DFFE_PN_": 1686,
+            "$_DFFE_PP0P_": 726,
+            "$_DFFE_PP_": 1399,
+            "$_DFF_PP0_": 140,
+            "$_DFF_P_": 465,
+            "$_DLATCH_P_": 128,
+            "$_NOT_": 3536229,
+            "$_SDFFCE_PP0N_": 32,
+            "$_SDFFE_PP0P_": 6033,
+            "$_SDFFE_PP1P_": 1027,
+            "$_SDFF_PN0_": 1114,
+            "$_SDFF_PP0_": 11048,
+            "$_SDFF_PP1_": 242,
+            "$mem_v2": 153,
+            "$scopeinfo": 2224
+         }
+      }
+   },
+      "design": {
+         "num_wires":         5983717,
+         "num_wire_bits":     6822422,
+         "num_pub_wires":     18970,
+         "num_pub_wire_bits": 306593,
+         "num_ports":         81,
+         "num_port_bits":     2982,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         6252111,
+         "num_cells_by_type": {
+            "$_AND_": 2689465,
+            "$_DFFE_PN_": 1686,
+            "$_DFFE_PP0P_": 726,
+            "$_DFFE_PP_": 1399,
+            "$_DFF_PP0_": 140,
+            "$_DFF_P_": 465,
+            "$_DLATCH_P_": 128,
+            "$_NOT_": 3536229,
+            "$_SDFFCE_PP0N_": 32,
+            "$_SDFFE_PP0P_": 6033,
+            "$_SDFFE_PP1P_": 1027,
+            "$_SDFF_PN0_": 1114,
+            "$_SDFF_PP0_": 11048,
+            "$_SDFF_PP1_": 242,
+            "$mem_v2": 153,
+            "$scopeinfo": 2224
+         }
+      }
+}
+

@@ -1,0 +1,53 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top neureka_top_wrap ",
+   "modules": {
+      "\\neureka_top_wrap": {
+         "num_wires":         9556082,
+         "num_wire_bits":     11545570,
+         "num_pub_wires":     142126,
+         "num_pub_wire_bits": 1602606,
+         "num_ports":         31,
+         "num_port_bits":     2030,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         10192229,
+         "num_cells_by_type": {
+            "$_AND_": 4378068,
+            "$_DFFE_PN0P_": 37980,
+            "$_DFFE_PN1P_": 7,
+            "$_DFFE_PP_": 6,
+            "$_DFF_PN0_": 4410,
+            "$_DLATCH_N_": 969,
+            "$_DLATCH_P_": 20480,
+            "$_NOT_": 5750277,
+            "$_SDFFE_PP0P_": 32
+         }
+      }
+   },
+      "design": {
+         "num_wires":         9556082,
+         "num_wire_bits":     11545570,
+         "num_pub_wires":     142126,
+         "num_pub_wire_bits": 1602606,
+         "num_ports":         31,
+         "num_port_bits":     2030,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         10192229,
+         "num_cells_by_type": {
+            "$_AND_": 4378068,
+            "$_DFFE_PN0P_": 37980,
+            "$_DFFE_PN1P_": 7,
+            "$_DFFE_PP_": 6,
+            "$_DFF_PN0_": 4410,
+            "$_DLATCH_N_": 969,
+            "$_DLATCH_P_": 20480,
+            "$_NOT_": 5750277,
+            "$_SDFFE_PP0P_": 32
+         }
+      }
+}
+

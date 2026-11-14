@@ -1,0 +1,17 @@
+{
+  "status": "failed",
+  "started_utc": "2026-11-14T13:42:52.214735+00:00",
+  "top": "plena",
+  "commit": "783ee48ea81607308aba40a7dfe83b52868d1b71",
+  "finished_utc": "2026-11-14T13:52:56.100627+00:00",
+  "wall_s": 0.14759444899391383,
+  "returncode": 1,
+  "systemd": {
+    "Result": "exit-code",
+    "ExecMainStatus": "1",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "[not set]",
+    "ActiveState": "failed",
+    "SubState": "failed"
+  }
+}

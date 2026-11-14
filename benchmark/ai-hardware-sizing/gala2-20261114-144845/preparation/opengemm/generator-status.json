@@ -1,0 +1,30 @@
+{
+  "status": "finished",
+  "command": [
+    "java",
+    "-Dsbt.override.build.repos=true",
+    "-Dsbt.repository.config=/home/leiqi/ai-netlist-sizing-20261113/preparation/opengemm/sbt-repositories",
+    "-Dsbt.task.cpus=4",
+    "-Dsbt.supershell=false",
+    "-jar",
+    "/home/leiqi/ai-netlist-sizing-20261113/tools/sbt-launch-1.8.0.jar",
+    "runMain gemm.BatchGemm"
+  ],
+  "cwd": "/home/leiqi/ai-netlist-sizing-20261113/repos/KULeuven-MICAS__snax-gemm",
+  "started_utc": "2026-11-13T18:36:16.850599+00:00",
+  "source_commit": "12b52d5629e53bd4d6eae65bda2666543d4ea9b0",
+  "source_status_before": "",
+  "environment_overrides": {
+    "JAVA_TOOL_OPTIONS": "-Xmx8g -XX:ActiveProcessorCount=4",
+    "COURSIER_REPOSITORIES": "https://repo.maven.apache.org/maven2"
+  },
+  "returncode": 0,
+  "wall_s": 18.963608146994375,
+  "finished_utc": "2026-11-13T18:36:35.823182+00:00",
+  "source_status_after": "",
+  "resources": {
+    "memory.peak": "1279627264",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.max": "34359738368"
+  }
+}
