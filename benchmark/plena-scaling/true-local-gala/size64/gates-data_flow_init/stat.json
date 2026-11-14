@@ -1,0 +1,83 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top data_flow_control$plena.data_flow_init ",
+   "modules": {
+      "\\data_flow_control$plena.data_flow_init": {
+         "num_wires":         36864,
+         "num_wire_bits":     42504,
+         "num_pub_wires":     1222,
+         "num_pub_wire_bits": 6862,
+         "num_ports":         43,
+         "num_port_bits":     520,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         40888,
+         "num_cells_by_type": {
+            "$_AND_": 19696,
+            "$_NOT_": 21108,
+            "$dff": 74,
+            "$mul": 8,
+            "$shl": 1,
+            "fifo$plena.data_flow_init.m_prefetch_addr_fifo": 1
+         }
+      },
+      "\\fifo$plena.data_flow_init.m_prefetch_addr_fifo": {
+         "num_wires":         2600,
+         "num_wire_bits":     3307,
+         "num_pub_wires":     60,
+         "num_pub_wire_bits": 767,
+         "num_ports":         10,
+         "num_port_bits":     72,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         2971,
+         "num_cells_by_type": {
+            "$_AND_": 1458,
+            "$_NOT_": 1503,
+            "$dff": 9,
+            "simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst": 1
+         }
+      },
+      "\\simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst": {
+         "num_wires":         11408,
+         "num_wire_bits":     13652,
+         "num_pub_wires":     9,
+         "num_pub_wire_bits": 141,
+         "num_ports":         6,
+         "num_port_bits":     76,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         13546,
+         "num_cells_by_type": {
+            "$_AND_": 6723,
+            "$_NOT_": 6821,
+            "$dff": 1,
+            "$mem_v2": 1
+         }
+      }
+   },
+      "design": {
+         "num_wires":         50872,
+         "num_wire_bits":     59463,
+         "num_pub_wires":     1291,
+         "num_pub_wire_bits": 7770,
+         "num_ports":         59,
+         "num_port_bits":     668,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         57403,
+         "num_cells_by_type": {
+            "$_AND_": 27877,
+            "$_NOT_": 29432,
+            "$dff": 84,
+            "$mem_v2": 1,
+            "$mul": 8,
+            "$shl": 1
+         }
+      }
+}
+

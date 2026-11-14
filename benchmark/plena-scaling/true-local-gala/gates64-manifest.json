@@ -1,0 +1,18 @@
+{
+  "created_utc": "2026-11-14T08:46:31.415577+00:00",
+  "task": "Existing Table 1 request: MLEN=VLEN=64, full-chip gates; starts after 512 baseline finished",
+  "script_commit": "bf58e38",
+  "scripts": {
+    "test_tools.py": "32581e96a40da2087d16e3682d676ca0407163c6f4bec67df2bf91e695e153c7",
+    "run_gates.py": "471caa3d521cb3a5c43faba8d6b2264fd2eeaf74e67b4a9b12dc3303cd61f2b3",
+    "extract_subtree.py": "7c153061e9192c2bf3ee3e1e7ccf35357c167e89af94c3e2ff8a73eb9c20e08d",
+    "run_checks.py": "cde924cd5be75d5e6acb863a9db0f684d1a70e51d15e760bc996380dbc22975c",
+    "count_gates.py": "d7305be5b7e86258fb95db19570aa4579889eb576507c4766963f9a36d1f5b33",
+    "sweep.py": "7d1592bfe510ec4f678facd2540fa273861817510ee718b6584bd50d98ad747c"
+  },
+  "netlist": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/netlist/design.v",
+  "memory_cap_bytes": 274877906944,
+  "shared_experiment_cap_bytes": 1000000000000,
+  "relations_plugin": "/home/leiqi/plena-experiment/baseline-512-1tb-20261112/build-frozen/consflow_relations.so",
+  "plugin_sha256": "b4216449bd860165b066b0e2fc86b9b5fcd61654fd92b8c0bb0ed1bb6d717db9"
+}

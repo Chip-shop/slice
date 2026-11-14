@@ -1,0 +1,11 @@
+read_verilog -sv "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/netlist/design.v"
+hierarchy -top plena
+plugin -i "/home/leiqi/plena-experiment/baseline-512-1tb-20261112/build-frozen/consflow_relations.so"
+consflow_proc
+opt_expr
+opt_clean
+memory_collect
+aigmap
+opt_clean
+dump -m -o "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/gates-full_chip/state.rtlil" t:$*dff* t:$ff t:$mem* t:$_*DFF*
+tee -o "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/gates-full_chip/stat.json" stat -json -top plena

@@ -1,0 +1,216 @@
+i/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2827$292'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2825$291'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2823$290'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2821$289'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2819$288'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2817$287'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2815$286'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2813$285'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2811$284'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2809$283'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2807$282'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2805$281'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2803$280'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2801$279'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2799$278'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2797$277'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2795$276'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2793$275'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2791$274'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2789$273'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2787$272'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2785$271'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2783$270'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2781$269'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2779$268'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2777$267'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2775$266'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2773$265'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2771$264'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2769$263'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2767$262'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2765$261'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2763$260'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2761$259'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2759$258'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2757$257'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2755$256'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2753$255'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2751$254'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2749$253'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2747$252'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2745$251'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2743$250'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2741$249'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2739$248'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2737$247'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2735$246'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2733$245'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2731$244'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2729$243'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2727$242'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2725$241'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2723$240'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2721$239'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2719$238'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2717$237'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2715$236'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2713$235'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2711$234'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2709$233'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2707$232'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2705$231'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2703$230'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2701$229'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2699$228'.
+Removing empty process `data_flow_control$plena.data_flow_init.$proc$/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v:2697$227'.
+Cleaned up 32 empty switches.
+
+3.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst.
+Optimizing module fifo$plena.data_flow_init.m_prefetch_addr_fifo.
+Optimizing module data_flow_control$plena.data_flow_init.
+Couldn't topologically sort cells, optimizing module data_flow_control$plena.data_flow_init may take a longer time.
+
+4. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst..
+Finding unused cells or wires in module \fifo$plena.data_flow_init.m_prefetch_addr_fifo..
+Finding unused cells or wires in module \data_flow_control$plena.data_flow_init..
+Removed 122 unused cells and 2920 unused wires.
+<suppressed ~126 debug messages>
+
+5. Executing MEMORY_COLLECT pass (generating $mem cells).
+
+6. Executing AIGMAP pass (map logic to AIG).
+Module data_flow_control$plena.data_flow_init: replaced 1107 cells with 43443 new cells, skipped 84 cells.
+  replaced 15 cell types:
+       3 $not
+      16 $reduce_or
+      22 $logic_not
+      26 $and
+       1 $or
+       6 $lt
+      35 $eq
+      12 $ne
+       2 $ge
+       1 $gt
+      17 $add
+       3 $sub
+      33 $logic_and
+      28 $logic_or
+     902 $mux
+  not replaced 4 cell types:
+       1 $shl
+       8 $mul
+      74 $dff
+       1 fifo$plena.data_flow_init.m_prefetch_addr_fifo
+Module fifo$plena.data_flow_init.m_prefetch_addr_fifo: replaced 50 cells with 4937 new cells, skipped 10 cells.
+  replaced 9 cell types:
+       1 $reduce_or
+       4 $logic_not
+       3 $eq
+       1 $ne
+       3 $add
+       1 $sub
+       6 $logic_and
+       1 $logic_or
+      30 $mux
+  not replaced 2 cell types:
+       9 $dff
+       1 simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst
+Module simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst: replaced 98 cells with 13544 new cells, skipped 2 cells.
+  replaced 1 cell types:
+      98 $mux
+  not replaced 2 cell types:
+       1 $dff
+       1 $mem_v2
+
+7. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \data_flow_control$plena.data_flow_init..
+Finding unused cells or wires in module \fifo$plena.data_flow_init.m_prefetch_addr_fifo..
+Finding unused cells or wires in module \simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst..
+Removed 4615 unused cells and 12439 unused wires.
+<suppressed ~4618 debug messages>
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top data_flow_control$plena.data_flow_init ",
+   "modules": {
+      "\\data_flow_control$plena.data_flow_init": {
+         "num_wires":         36864,
+         "num_wire_bits":     42504,
+         "num_pub_wires":     1222,
+         "num_pub_wire_bits": 6862,
+         "num_ports":         43,
+         "num_port_bits":     520,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         40888,
+         "num_cells_by_type": {
+            "$_AND_": 19696,
+            "$_NOT_": 21108,
+            "$dff": 74,
+            "$mul": 8,
+            "$shl": 1,
+            "fifo$plena.data_flow_init.m_prefetch_addr_fifo": 1
+         }
+      },
+      "\\fifo$plena.data_flow_init.m_prefetch_addr_fifo": {
+         "num_wires":         2600,
+         "num_wire_bits":     3307,
+         "num_pub_wires":     60,
+         "num_pub_wire_bits": 767,
+         "num_ports":         10,
+         "num_port_bits":     72,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         2971,
+         "num_cells_by_type": {
+            "$_AND_": 1458,
+            "$_NOT_": 1503,
+            "$dff": 9,
+            "simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst": 1
+         }
+      },
+      "\\simple_dual_port_ram$plena.data_flow_init.m_prefetch_addr_fifo.gen_fifo.ram_inst": {
+         "num_wires":         11408,
+         "num_wire_bits":     13652,
+         "num_pub_wires":     9,
+         "num_pub_wire_bits": 141,
+         "num_ports":         6,
+         "num_port_bits":     76,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         13546,
+         "num_cells_by_type": {
+            "$_AND_": 6723,
+            "$_NOT_": 6821,
+            "$dff": 1,
+            "$mem_v2": 1
+         }
+      }
+   },
+      "design": {
+         "num_wires":         50872,
+         "num_wire_bits":     59463,
+         "num_pub_wires":     1291,
+         "num_pub_wire_bits": 7770,
+         "num_ports":         59,
+         "num_port_bits":     668,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         57403,
+         "num_cells_by_type": {
+            "$_AND_": 27877,
+            "$_NOT_": 29432,
+            "$dff": 84,
+            "$mem_v2": 1,
+            "$mul": 8,
+            "$shl": 1
+         }
+      }
+}
+

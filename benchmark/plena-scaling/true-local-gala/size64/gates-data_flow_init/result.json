@@ -1,0 +1,34 @@
+{
+  "AND": 27877,
+  "NOT": 29432,
+  "flipflop_bits": 589,
+  "memory_bits": 1024,
+  "ff_cells": {
+    "$dff": 84
+  },
+  "memory_cells": {
+    "$mem_v2": 1
+  },
+  "residual_cells": {
+    "$mul": 8,
+    "$shl": 1
+  },
+  "top": "data_flow_control$plena.data_flow_init",
+  "design_files": [
+    "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v"
+  ],
+  "yosys_version": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+  "input_fingerprints": [
+    {
+      "path": "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v",
+      "bytes": 143933,
+      "mtime_ns": 1794645998221274054
+    }
+  ],
+  "process_lowering": "proc",
+  "relations_plugin_sha256": null,
+  "resources": {
+    "wall_s": 0.8,
+    "maxrss_kb": 103128
+  }
+}

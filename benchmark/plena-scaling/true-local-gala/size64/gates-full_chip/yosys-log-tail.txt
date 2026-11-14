@@ -1,0 +1,407 @@
+vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.pipe_elem1": 1,
+            "data_reg$plena.vector_machine_init.element_unit.parallel_vec_alu[8].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.pipe_elem2": 1,
+            "data_reg$plena.vector_machine_init.element_unit.parallel_vec_alu[8].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.pipe_inter": 1,
+            "integer_mult$plena.vector_machine_init.element_unit.parallel_vec_alu[8].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.integer_mult_inst_0": 1,
+            "integer_mult$plena.vector_machine_init.element_unit.parallel_vec_alu[8].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.integer_mult_inst_1": 1,
+            "integer_mult$plena.vector_machine_init.element_unit.parallel_vec_alu[8].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.integer_mult_inst_2": 1,
+            "integer_mult$plena.vector_machine_init.element_unit.parallel_vec_alu[8].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.integer_mult_inst_3": 1
+         }
+      },
+      "\\taylor_series_expansion$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst": {
+         "num_wires":         875,
+         "num_wire_bits":     1121,
+         "num_pub_wires":     23,
+         "num_pub_wire_bits": 269,
+         "num_ports":         5,
+         "num_port_bits":     26,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         940,
+         "num_cells_by_type": {
+            "$_AND_": 480,
+            "$_NOT_": 450,
+            "$dff": 1,
+            "data_reg$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.data_reg_inst_1": 1,
+            "data_reg$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.data_reg_inst_2": 1,
+            "data_reg$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.pipe_elem1": 1,
+            "data_reg$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.pipe_elem2": 1,
+            "data_reg$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.pipe_inter": 1,
+            "integer_mult$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.integer_mult_inst_0": 1,
+            "integer_mult$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.integer_mult_inst_1": 1,
+            "integer_mult$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.integer_mult_inst_2": 1,
+            "integer_mult$plena.vector_machine_init.element_unit.parallel_vec_alu[9].vec_alu_inst.exp_unit.fp_cp_exp_inst.fp_exp_inst.taylor_series_expansion_inst.integer_mult_inst_3": 1
+         }
+      },
+      "\\tl_adapter$plena.hbm_interface_init.matrix_hbm_controller_init.adapter_for_scale": {
+         "num_wires":         107,
+         "num_wire_bits":     4706,
+         "num_pub_wires":     107,
+         "num_pub_wire_bits": 4706,
+         "num_ports":         32,
+         "num_port_bits":     1346,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         0,
+         "num_cells_by_type": {
+
+         }
+      },
+      "\\tl_adapter$plena.hbm_interface_init.matrix_hbm_controller_init.high_precision_adapter_for_element": {
+         "num_wires":         107,
+         "num_wire_bits":     14506,
+         "num_pub_wires":     107,
+         "num_pub_wire_bits": 14506,
+         "num_ports":         32,
+         "num_port_bits":     4146,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         0,
+         "num_cells_by_type": {
+
+         }
+      },
+      "\\tl_adapter$plena.hbm_interface_init.matrix_hbm_controller_init.low_precision_adapter_for_element": {
+         "num_wires":         107,
+         "num_wire_bits":     14506,
+         "num_pub_wires":     107,
+         "num_pub_wire_bits": 14506,
+         "num_ports":         32,
+         "num_port_bits":     4146,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         0,
+         "num_cells_by_type": {
+
+         }
+      },
+      "\\tl_adapter$plena.hbm_interface_init.vector_hbm_controller_init.adapter_for_scale": {
+         "num_wires":         107,
+         "num_wire_bits":     4706,
+         "num_pub_wires":     107,
+         "num_pub_wire_bits": 4706,
+         "num_ports":         32,
+         "num_port_bits":     1346,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         0,
+         "num_cells_by_type": {
+
+         }
+      },
+      "\\tl_adapter$plena.hbm_interface_init.vector_hbm_controller_init.high_precision_adapter_for_element": {
+         "num_wires":         107,
+         "num_wire_bits":     14506,
+         "num_pub_wires":     107,
+         "num_pub_wire_bits": 14506,
+         "num_ports":         32,
+         "num_port_bits":     4146,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         0,
+         "num_cells_by_type": {
+
+         }
+      },
+      "\\tl_adapter$plena.hbm_interface_init.vector_hbm_controller_init.low_precision_adapter_for_element": {
+         "num_wires":         107,
+         "num_wire_bits":     14506,
+         "num_pub_wires":     107,
+         "num_pub_wire_bits": 14506,
+         "num_ports":         32,
+         "num_port_bits":     4146,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         0,
+         "num_cells_by_type": {
+
+         }
+      },
+      "\\tl_master$plena.hbm_interface_init.matrix_hbm_controller_init.high_precision_element_master": {
+         "num_wires":         46297,
+         "num_wire_bits":     61355,
+         "num_pub_wires":     196,
+         "num_pub_wire_bits": 15223,
+         "num_ports":         30,
+         "num_port_bits":     3330,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         53779,
+         "num_cells_by_type": {
+            "$_AND_": 26952,
+            "$_NOT_": 26813,
+            "$adff": 6,
+            "$dff": 1,
+            "$mul": 3,
+            "$pmux": 4
+         }
+      },
+      "\\tl_master$plena.hbm_interface_init.matrix_hbm_controller_init.low_precision_element_master": {
+         "num_wires":         46297,
+         "num_wire_bits":     61355,
+         "num_pub_wires":     196,
+         "num_pub_wire_bits": 15223,
+         "num_ports":         30,
+         "num_port_bits":     3330,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         53779,
+         "num_cells_by_type": {
+            "$_AND_": 26952,
+            "$_NOT_": 26813,
+            "$adff": 6,
+            "$dff": 1,
+            "$mul": 3,
+            "$pmux": 4
+         }
+      },
+      "\\tl_master$plena.hbm_interface_init.matrix_hbm_controller_init.scale_master": {
+         "num_wires":         23897,
+         "num_wire_bits":     29827,
+         "num_pub_wires":     196,
+         "num_pub_wire_bits": 6095,
+         "num_ports":         30,
+         "num_port_bits":     978,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         26899,
+         "num_cells_by_type": {
+            "$_AND_": 13512,
+            "$_NOT_": 13373,
+            "$adff": 6,
+            "$dff": 1,
+            "$mul": 3,
+            "$pmux": 4
+         }
+      },
+      "\\tl_master$plena.hbm_interface_init.vector_hbm_controller_init.high_precision_element_master": {
+         "num_wires":         46297,
+         "num_wire_bits":     61355,
+         "num_pub_wires":     196,
+         "num_pub_wire_bits": 15223,
+         "num_ports":         30,
+         "num_port_bits":     3330,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         53779,
+         "num_cells_by_type": {
+            "$_AND_": 26952,
+            "$_NOT_": 26813,
+            "$adff": 6,
+            "$dff": 1,
+            "$mul": 3,
+            "$pmux": 4
+         }
+      },
+      "\\tl_master$plena.hbm_interface_init.vector_hbm_controller_init.low_precision_element_master": {
+         "num_wires":         46297,
+         "num_wire_bits":     61355,
+         "num_pub_wires":     196,
+         "num_pub_wire_bits": 15223,
+         "num_ports":         30,
+         "num_port_bits":     3330,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         53779,
+         "num_cells_by_type": {
+            "$_AND_": 26952,
+            "$_NOT_": 26813,
+            "$adff": 6,
+            "$dff": 1,
+            "$mul": 3,
+            "$pmux": 4
+         }
+      },
+      "\\tl_master$plena.hbm_interface_init.vector_hbm_controller_init.scale_master": {
+         "num_wires":         23897,
+         "num_wire_bits":     29827,
+         "num_pub_wires":     196,
+         "num_pub_wire_bits": 6095,
+         "num_ports":         30,
+         "num_port_bits":     978,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         26899,
+         "num_cells_by_type": {
+            "$_AND_": 13512,
+            "$_NOT_": 13373,
+            "$adff": 6,
+            "$dff": 1,
+            "$mul": 3,
+            "$pmux": 4
+         }
+      },
+      "\\tl_master$plena.instr_mem_inst.tl_master_inst": {
+         "num_wires":         22073,
+         "num_wire_bits":     27339,
+         "num_pub_wires":     196,
+         "num_pub_wire_bits": 5431,
+         "num_ports":         30,
+         "num_port_bits":     798,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         24755,
+         "num_cells_by_type": {
+            "$_AND_": 12456,
+            "$_NOT_": 12285,
+            "$adff": 6,
+            "$dff": 1,
+            "$mul": 3,
+            "$pmux": 4
+         }
+      },
+      "\\tl_selector$plena.hbm_interface_init.matrix_hbm_controller_init.tl_selector_inst": {
+         "num_wires":         13795,
+         "num_wire_bits":     19966,
+         "num_pub_wires":     53,
+         "num_pub_wire_bits": 6224,
+         "num_ports":         48,
+         "num_port_bits":     6219,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         16503,
+         "num_cells_by_type": {
+            "$_AND_": 8248,
+            "$_NOT_": 8255
+         }
+      },
+      "\\tl_selector$plena.hbm_interface_init.vector_hbm_controller_init.tl_selector_inst": {
+         "num_wires":         13795,
+         "num_wire_bits":     19966,
+         "num_pub_wires":     53,
+         "num_pub_wire_bits": 6224,
+         "num_ports":         48,
+         "num_port_bits":     6219,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         16503,
+         "num_cells_by_type": {
+            "$_AND_": 8248,
+            "$_NOT_": 8255
+         }
+      },
+      "\\vector_machine$plena.vector_machine_init": {
+         "num_wires":         53510,
+         "num_wire_bits":     80391,
+         "num_pub_wires":     234,
+         "num_pub_wire_bits": 27115,
+         "num_ports":         20,
+         "num_port_bits":     2414,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         64265,
+         "num_cells_by_type": {
+            "$_AND_": 31716,
+            "$_NOT_": 32007,
+            "$dff": 529,
+            "$pmux": 3,
+            "broadcast$plena.vector_machine_init.broadcaset_scalar": 1,
+            "fifo$plena.vector_machine_init.elem_track_fifo": 1,
+            "fifo$plena.vector_machine_init.red_track_fifo": 1,
+            "fp_elementwise_compute_unit$plena.vector_machine_init.element_unit": 1,
+            "fp_prefix_scan_syn$plena.vector_machine_init.prefix_scan_unit": 1,
+            "fp_reduction_compute_unit$plena.vector_machine_init.reduction_unit": 1,
+            "fp_vec_shift$plena.vector_machine_init.vec_shift_unit": 1,
+            "register_slice_wo_hs$plena.vector_machine_init.s_in_buffer": 1,
+            "register_slice_wo_hs$plena.vector_machine_init.v_a_buffer": 1,
+            "register_slice_wo_hs$plena.vector_machine_init.v_b_buffer": 1
+         }
+      },
+      "\\wdata_transform$plena.matrix_sram.element_storage.wdata_transform_init": {
+         "num_wires":         500652,
+         "num_wire_bits":     665021,
+         "num_pub_wires":     4743,
+         "num_pub_wire_bits": 169112,
+         "num_ports":         5,
+         "num_port_bits":     1036,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         663904,
+         "num_cells_by_type": {
+            "$_AND_": 299341,
+            "$_NOT_": 364562,
+            "$dff": 1
+         }
+      },
+      "\\wdata_transform$plena.matrix_sram.scale_storage.wdata_transform_init": {
+         "num_wires":         500652,
+         "num_wire_bits":     665021,
+         "num_pub_wires":     4743,
+         "num_pub_wire_bits": 169112,
+         "num_ports":         5,
+         "num_port_bits":     1036,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         663904,
+         "num_cells_by_type": {
+            "$_AND_": 299341,
+            "$_NOT_": 364562,
+            "$dff": 1
+         }
+      },
+      "\\writeback_buffer_controller$plena.matrix_machine_init.write_buffer_controller": {
+         "num_wires":         313,
+         "num_wire_bits":     380,
+         "num_pub_wires":     22,
+         "num_pub_wire_bits": 89,
+         "num_ports":         7,
+         "num_port_bits":     15,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         336,
+         "num_cells_by_type": {
+            "$_AND_": 161,
+            "$_NOT_": 172,
+            "$adff": 3
+         }
+      }
+   },
+      "design": {
+         "num_wires":         36904518,
+         "num_wire_bits":     43793306,
+         "num_pub_wires":     1114515,
+         "num_pub_wire_bits": 7526675,
+         "num_ports":         76023,
+         "num_port_bits":     752360,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         41493466,
+         "num_cells_by_type": {
+            "$_AND_": 19954476,
+            "$_NOT_": 21505304,
+            "$adff": 113,
+            "$dff": 21562,
+            "$dlatch": 1024,
+            "$mem_v2": 140,
+            "$mul": 669,
+            "$neg": 4115,
+            "$pmux": 2722,
+            "$shiftx": 2,
+            "$shl": 1591,
+            "$shr": 272,
+            "$sshl": 256,
+            "$sshr": 1220
+         }
+      }
+}
+

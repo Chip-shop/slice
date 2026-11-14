@@ -1,0 +1,17 @@
+[
+  "/usr/bin/time",
+  "-f",
+  "{\"wall_s\":%e,\"maxrss_kb\":%M}",
+  "-o",
+  "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/gates-full_chip/resources.json",
+  "nice",
+  "-n",
+  "0",
+  "/home/leiqi/.local/oss-cad-suite/bin/yosys",
+  "-Q",
+  "-T",
+  "-l",
+  "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/gates-full_chip/yosys.log",
+  "-s",
+  "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/gates-full_chip/count.ys"
+]

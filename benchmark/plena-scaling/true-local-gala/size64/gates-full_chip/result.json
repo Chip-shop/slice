@@ -1,0 +1,42 @@
+{
+  "AND": 19954476,
+  "NOT": 21505304,
+  "flipflop_bits": 209075,
+  "memory_bits": 1055430,
+  "ff_cells": {
+    "$dff": 21562,
+    "$adff": 113
+  },
+  "memory_cells": {
+    "$mem_v2": 140
+  },
+  "residual_cells": {
+    "$shl": 1591,
+    "$pmux": 2722,
+    "$mul": 669,
+    "$shiftx": 2,
+    "$neg": 4115,
+    "$sshr": 1220,
+    "$shr": 272,
+    "$sshl": 256,
+    "$dlatch": 1024
+  },
+  "top": "plena",
+  "design_files": [
+    "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/netlist/design.v"
+  ],
+  "yosys_version": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+  "input_fingerprints": [
+    {
+      "path": "/var/tmp/plena-recovery-20261112-leiqi/kit/work/size64/netlist/design.v",
+      "bytes": 275199808,
+      "mtime_ns": 1794501726665035055
+    }
+  ],
+  "process_lowering": "consflow_proc + opt_expr",
+  "relations_plugin_sha256": "b4216449bd860165b066b0e2fc86b9b5fcd61654fd92b8c0bb0ed1bb6d717db9",
+  "resources": {
+    "wall_s": 1218.23,
+    "maxrss_kb": 65894984
+  }
+}

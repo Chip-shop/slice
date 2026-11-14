@@ -1,0 +1,9 @@
+read_verilog -sv "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/subtree/design.v"
+hierarchy -top data_flow_control$plena.data_flow_init
+proc
+opt_clean
+memory_collect
+aigmap
+opt_clean
+dump -m -o "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/gates-data_flow_init/state.rtlil" t:$*dff* t:$ff t:$mem* t:$_*DFF*
+tee -o "/home/leiqi/plena-experiment/table1-gates64-20261114/results/size64/gates-data_flow_init/stat.json" stat -json -top data_flow_control$plena.data_flow_init

@@ -1,0 +1,3 @@
+size,object,AND,NOT,flipflop_bits,memory_bits,check_s,peak_gb,gate_s,gate_peak_gb,extraction_s,check_status,module_count,module_lines,line_count_changed,process_lowering,residual_cells
+64,data_flow_init,27877,29432,589,1024,,,0.8,0.09835052490234375,6.7225156170025,,3,5359,False,proc,"{""$mul"": 8, ""$shl"": 1}"
+64,full_chip,19954476,21505304,209075,1055430,,,1218.23,62.84235382080078,,,,,,consflow_proc + opt_expr,"{""$dlatch"": 1024, ""$mul"": 669, ""$neg"": 4115, ""$pmux"": 2722, ""$shiftx"": 2, ""$shl"": 1591, ""$shr"": 272, ""$sshl"": 256, ""$sshr"": 1220}"

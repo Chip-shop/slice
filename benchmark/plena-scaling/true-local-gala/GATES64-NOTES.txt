@@ -1,0 +1,3 @@
+Requested Table 1 N=64 full-chip count, using frozen bf58e38 scripts and frozen consflow_relations plugin.
+Method is the exact requested hierarchical proc/consflow_proc, opt_clean, memory_collect, aigmap, opt_clean flow; no flatten, techmap or ABC was added. Residual arithmetic/other cells are reported explicitly and must not be treated as fully converted AIG gates.
+Raw results and resource limits are retained. This task starts after the 512 baseline completed; all experiments still share a 1 TB hard limit.
