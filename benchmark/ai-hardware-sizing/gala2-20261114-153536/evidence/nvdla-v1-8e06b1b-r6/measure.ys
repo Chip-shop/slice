@@ -1,0 +1,17 @@
+read_slang --top NV_nvdla -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6/sources.f --single-unit --allow-use-before-declare -Wno-error=duplicate-definition
+hierarchy -check -top NV_nvdla
+proc
+flatten
+hierarchy -check -top NV_nvdla
+synth -top NV_nvdla -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6/coarse-stat.json" stat -json -top NV_nvdla
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top NV_nvdla
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6/stat.json" stat -json -top NV_nvdla
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6/mapped.v"
+check

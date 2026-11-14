@@ -1,0 +1,52 @@
+{
+  "and2": 1900013,
+  "inverters": 2325164,
+  "flipflop_bits": 67325,
+  "latch_bits": 0,
+  "memory_bits": 2643035,
+  "residual_cells": {},
+  "complete_logic_mapping": true,
+  "total_cells_including_storage": 4292546,
+  "cells_by_type": {
+    "$_AND_": 1900013,
+    "$_DFFE_PN_": 7061,
+    "$_DFFE_PP_": 43653,
+    "$_DFF_P_": 12618,
+    "$_NOT_": 2325164,
+    "$_SDFFCE_PN0P_": 200,
+    "$_SDFFCE_PN1P_": 137,
+    "$_SDFFCE_PP0P_": 820,
+    "$_SDFFE_PN0P_": 26,
+    "$_SDFFE_PP0N_": 1173,
+    "$_SDFFE_PP0P_": 1334,
+    "$_SDFFE_PP1N_": 3,
+    "$_SDFFE_PP1P_": 88,
+    "$_SDFF_PP0_": 211,
+    "$_SDFF_PP1_": 1,
+    "$mem_v2": 44
+  },
+  "structural_check_problems": 0,
+  "frontend": "slang",
+  "design": "Gemmini",
+  "commit": "b82d49cca798a59f010488a6f6de7243f0616536",
+  "top": "Gemmini",
+  "snapshot_year": 2026,
+  "wall_s": 728.262817166993,
+  "completed_utc": "2026-11-13T22:23:21.483908+00:00",
+  "property_specific_reduction": false,
+  "memory_policy": "Preserve inferred memories as $mem_v2 and report their capacity separately. Register/latch storage is counted separately. Unknown blackbox capacity is not assumed zero.",
+  "netlist_files": {
+    "coarse.v": {
+      "bytes": 16137321,
+      "lines": 255225,
+      "sha256": "87a01e1117cbc75910270abfbafb32bfd70f58be106811c34032aef94bdfe1ef"
+    },
+    "mapped.v": {
+      "bytes": 458523180,
+      "lines": 22930854,
+      "sha256": "0ac27e35b3ff426d37b0c843dab89d7e89ae0da901fde25e491fb7b04a39aafb"
+    }
+  },
+  "tool_version": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+  "input_hashes_verified": true
+}

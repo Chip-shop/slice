@@ -1,0 +1,5 @@
+{
+  "status": "failed",
+  "error": "AssertionError(('Upstream build failed', 0, ['*** WARNING ***: C++ model does not support non-zero init values for wide fields, field=value', '*** INFO ***: Overlay 0 total processed instances=16, unique instances=16, duplicate instances=0']))",
+  "utc": "2026-11-14T13:47:15.392199+00:00"
+}

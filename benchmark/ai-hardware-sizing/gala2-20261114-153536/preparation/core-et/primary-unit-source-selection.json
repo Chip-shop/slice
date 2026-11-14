@@ -1,0 +1,16 @@
+{
+  "primary_first": "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_subsystem_top.v",
+  "primary_units": 375,
+  "included_fragments_not_compiled_as_standalone_units": [
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/esr/esr_cache_bank_auto.v",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/esr/esr_ddrc_auto.v",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/esr/esr_memshire_auto.v",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/esr/esr_neigh_auto.v",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/esr/esr_rbox_auto.v",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/esr/esr_shire_other_auto.v",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/esr/esr_spio_auto.v",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/minion/intpipe/csr/intpipe_csr_file_auto.v"
+  ],
+  "original_library_lookup_retained": true,
+  "rtl_modified": false
+}

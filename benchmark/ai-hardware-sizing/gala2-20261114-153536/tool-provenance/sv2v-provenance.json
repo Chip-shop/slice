@@ -1,0 +1,11 @@
+{
+  "release": "v0.0.13",
+  "release_url": "https://github.com/zachjs/sv2v/releases/tag/v0.0.13",
+  "asset_url": "https://github.com/zachjs/sv2v/releases/download/v0.0.13/sv2v-Linux.zip",
+  "asset_bytes": 2197565,
+  "archive_sha256": "552799a1d76cd177b9b4cc63a3e77823a3d2a6eb4ec006569288abeff28e1ff8",
+  "binary": "/home/leiqi/ai-netlist-sizing-20261113/tools/sv2v-v0.0.13/sv2v-Linux/sv2v",
+  "binary_sha256": "b80a8ac6212aa72a196d9d6129cda35f16dbfa799ec61848c46321f845b6b635",
+  "version": "sv2v v0.0.13",
+  "purpose": "Compile original CORE-ET SystemVerilog through a standard conversion frontend without editing upstream RTL."
+}

@@ -1,0 +1,14 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272-r2/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/pulp-platform__ne16/.bender/git/checkouts/hci-9d1628600a4cd1b6/rtl/core/hci_core_source.sv:138:6: error: port 'test_mode_i' does not exist in 'hwpe_stream_addressgen_v3'
+    .test_mode_i ( test_mode_i              ),
+     ^
+../../repos/pulp-platform__ne16/.bender/git/checkouts/hci-9d1628600a4cd1b6/rtl/core/hci_core_sink.sv:138:6: error: port 'test_mode_i' does not exist in 'hwpe_stream_addressgen_v3'
+    .test_mode_i ( test_mode_i              ),
+     ^
+../../repos/pulp-platform__ne16/rtl/ctrl/ne16_ctrl.sv:547:65: warning: implicit conversion from 'hci_streamer_ctrl_t' to 'ctrl_addressgen_v3_t' [-Wimplicit-conv]
+  assign ctrl_streamer_d.streamin_source_ctrl.addressgen_ctrl = ctrl_streamer_d.conv_sink_ctrl; // streamin is tied to streamout
+                                                              ~ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ERROR: Compilation failed

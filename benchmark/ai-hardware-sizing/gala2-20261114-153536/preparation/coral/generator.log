@@ -1,0 +1,151 @@
+Extracting Bazel installation...
+WARNING: ignoring JAVA_TOOL_OPTIONS in environment.
+OpenJDK 64-Bit Server VM warning: Options -Xverify:none and -noverify were deprecated in JDK 13 and will likely be removed in a future release.
+Computing main repo mapping: 
+Computing main repo mapping: 
+Computing main repo mapping: 
+Computing main repo mapping: 
+Computing main repo mapping: 
+Computing main repo mapping: 
+Computing main repo mapping: 
+Loading: 
+Loading: 1 packages loaded
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (2 packages loaded)
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (6 packages loaded, 6 targets configured)
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (6 packages loaded, 6 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (73 packages loaded, 9 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (114 packages loaded, 873 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (126 packages loaded, 1490 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (148 packages loaded, 1716 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (167 packages loaded, 1809 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (175 packages loaded, 1841 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (210 packages loaded, 2288 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (266 packages loaded, 3614 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (266 packages loaded, 3614 targets configured)
+
+Analyzing: target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (269 packages loaded, 5962 targets configured)
+
+INFO: Analyzed target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog (270 packages loaded, 6202 targets configured, 153 aspect applications).
+[346 / 1,114] Compiling upb/hash/common.c [for tool]; 0s processwrapper-sandbox ... (3 actions, 2 running)
+[395 / 1,114] Compiling upb/reflection/enum_reserved_range.c [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[424 / 1,114] Compiling absl/time/internal/cctz/src/time_zone_format.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[447 / 1,114] Building external/protobuf+/java/core/liblite_runtime_only.jar (94 source files) [for tool]; 0s multiplex-worker ... (4 actions, 3 running)
+[474 / 1,114] Building external/protobuf+/java/core/liblite_runtime_only.jar (94 source files) [for tool]; 1s multiplex-worker ... (4 actions, 3 running)
+[532 / 1,114] Building external/rules_scala+/src/java/io/bazel/rulesscala/scalac/compileoptions/libcompileoptions.jar (1 source file) [for tool]; 0s multiplex-worker ... (4 actions, 3 running)
+[565 / 1,114] Compiling absl/debugging/internal/demangle.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[584 / 1,114] Compiling absl/strings/internal/str_format/arg.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[604 / 1,114] Compiling absl/strings/internal/charconv_bigint.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[628 / 1,114] Stamping the manifest of @coralnpu_maven//:org_chipsalliance_firtool_resolver_2_13 [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[638 / 1,114] Creating compile jar for @@rules_jvm_external++maven+coralnpu_maven//:org_chipsalliance_firtool_resolver_2_13 [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[653 / 1,114] Compiling absl/strings/internal/cord_internal.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[670 / 1,114] Compiling absl/strings/internal/cord_rep_btree.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[691 / 1,114] Compiling absl/synchronization/blocking_counter.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[710 / 1,114] Compiling absl/strings/cord.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[721 / 1,114] Compiling absl/strings/cord.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[731 / 1,114] Compiling upb_generator/file_layout.cc [for tool]; 0s processwrapper-sandbox ... (4 actions running)
+[746 / 1,114] Compiling absl/status/status_payload_printer.cc [for tool]; 0s processwrapper-sandbox ... (4 actions running)
+[758 / 1,114] Compiling src/google/protobuf/io/tokenizer.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[767 / 1,114] Compiling src/google/protobuf/io/printer.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[773 / 1,114] Compiling src/google/protobuf/extension_set.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[780 / 1,114] Compiling src/google/protobuf/generated_enum_util.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[786 / 1,114] Compiling upb_generator/plugin.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[790 / 1,114] Compiling src/google/protobuf/generated_message_tctable_lite.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[793 / 1,114] Compiling src/google/protobuf/generated_message_tctable_lite.cc [for tool]; 3s processwrapper-sandbox ... (4 actions running)
+[796 / 1,114] Compiling src/google/protobuf/descriptor.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[801 / 1,114] Compiling src/google/protobuf/descriptor.cc [for tool]; 3s processwrapper-sandbox ... (4 actions, 3 running)
+[802 / 1,114] Compiling src/google/protobuf/descriptor.cc [for tool]; 5s processwrapper-sandbox ... (4 actions running)
+[805 / 1,114] Compiling src/google/protobuf/descriptor.cc [for tool]; 6s processwrapper-sandbox ... (4 actions running)
+[808 / 1,114] Compiling src/google/protobuf/descriptor.cc [for tool]; 7s processwrapper-sandbox ... (4 actions, 3 running)
+[810 / 1,114] Compiling src/google/protobuf/descriptor.cc [for tool]; 8s processwrapper-sandbox ... (4 actions, 3 running)
+[812 / 1,114] Compiling src/google/protobuf/descriptor.cc [for tool]; 10s processwrapper-sandbox ... (4 actions running)
+[816 / 1,114] Compiling src/google/protobuf/map_field.cc [for tool]; 0s processwrapper-sandbox ... (4 actions, 3 running)
+[817 / 1,114] Compiling src/google/protobuf/compiler/csharp/csharp_map_field.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[821 / 1,114] Compiling src/google/protobuf/descriptor.pb.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[824 / 1,114] Compiling src/google/protobuf/generated_message_reflection.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[824 / 1,114] Compiling src/google/protobuf/generated_message_reflection.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[827 / 1,114] Compiling src/google/protobuf/descriptor_database.cc [for tool]; 3s processwrapper-sandbox ... (4 actions, 3 running)
+[830 / 1,114] Compiling src/google/protobuf/dynamic_message.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[834 / 1,114] Compiling upb_generator/c/generator.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[837 / 1,114] Compiling src/google/protobuf/compiler/java/internal_helpers.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[842 / 1,114] Compiling src/google/protobuf/compiler/code_generator.cc [for tool]; 0s processwrapper-sandbox ... (4 actions running)
+[850 / 1,114] Compiling src/google/protobuf/compiler/cpp/enum.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[855 / 1,114] Compiling src/google/protobuf/compiler/java/full/make_field_gens.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[858 / 1,114] Compiling src/google/protobuf/compiler/rust/oneof.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[862 / 1,114] Compiling src/google/protobuf/compiler/java/full/enum_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[866 / 1,114] Compiling src/google/protobuf/compiler/cpp/field.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[868 / 1,114] Compiling src/google/protobuf/compiler/cpp/field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[871 / 1,114] Compiling src/google/protobuf/compiler/objectivec/enum_field.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[873 / 1,114] Compiling src/google/protobuf/compiler/java/full/message_field.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[876 / 1,114] Compiling src/google/protobuf/compiler/objectivec/extension.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[877 / 1,114] Compiling src/google/protobuf/compiler/rust/accessors/singular_cord.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[879 / 1,114] Compiling src/google/protobuf/compiler/cpp/field_generators/enum_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[882 / 1,114] Compiling src/google/protobuf/compiler/java/full/string_field.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[883 / 1,114] Compiling src/google/protobuf/compiler/cpp/field_generators/map_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[886 / 1,114] Compiling src/google/protobuf/compiler/objectivec/file.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[890 / 1,114] Compiling src/google/protobuf/compiler/cpp/field_generators/message_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[893 / 1,114] Compiling src/google/protobuf/compiler/java/lite/enum_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[895 / 1,114] Compiling src/google/protobuf/compiler/cpp/field_generators/primitive_field.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[899 / 1,114] Compiling src/google/protobuf/compiler/rust/upb_helpers.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[903 / 1,114] Compiling src/google/protobuf/compiler/cpp/field_generators/string_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[908 / 1,114] Compiling src/google/protobuf/compiler/java/lite/map_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[910 / 1,114] Compiling src/google/protobuf/compiler/cpp/field_generators/string_view_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[913 / 1,114] Compiling src/google/protobuf/compiler/java/lite/message_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[916 / 1,114] Compiling src/google/protobuf/compiler/cpp/file.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[917 / 1,114] Compiling src/google/protobuf/compiler/cpp/file.cc [for tool]; 3s processwrapper-sandbox ... (4 actions running)
+[919 / 1,114] Compiling src/google/protobuf/compiler/cpp/file.cc [for tool]; 5s processwrapper-sandbox ... (4 actions, 3 running)
+[922 / 1,114] Compiling src/google/protobuf/compiler/java/lite/string_field.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[928 / 1,114] Compiling src/google/protobuf/compiler/objectivec/primitive_field.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[931 / 1,114] Compiling src/google/protobuf/compiler/cpp/generator.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[934 / 1,114] Compiling src/google/protobuf/compiler/cpp/helpers.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[937 / 1,114] Compiling src/google/protobuf/compiler/cpp/helpers.cc [for tool]; 3s processwrapper-sandbox ... (4 actions running)
+[938 / 1,114] Compiling src/google/protobuf/compiler/cpp/helpers.cc [for tool]; 4s processwrapper-sandbox ... (4 actions, 3 running)
+[940 / 1,114] Compiling src/google/protobuf/compiler/command_line_interface.cc [for tool]; 4s processwrapper-sandbox ... (4 actions running)
+[942 / 1,114] Compiling src/google/protobuf/compiler/cpp/message.cc [for tool]; 5s processwrapper-sandbox ... (4 actions running)
+[948 / 1,114] Compiling src/google/protobuf/compiler/cpp/message.cc [for tool]; 7s processwrapper-sandbox ... (4 actions, 3 running)
+[951 / 1,114] Compiling src/google/protobuf/compiler/cpp/message.cc [for tool]; 8s processwrapper-sandbox ... (4 actions running)
+[962 / 1,114] Compiling src/google/protobuf/compiler/cpp/parse_function_generator.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[964 / 1,114] Compiling src/google/protobuf/compiler/cpp/message_layout_helper.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[968 / 1,114] Compiling src/google/protobuf/compiler/kotlin/file.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[970 / 1,114] Compiling src/google/protobuf/compiler/python/generator.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[974 / 1,114] Compiling src/google/protobuf/compiler/python/generator.cc [for tool]; 3s processwrapper-sandbox ... (4 actions, 3 running)
+[980 / 1,114] Compiling src/google/protobuf/compiler/java/context.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[983 / 1,114] Compiling src/google/protobuf/compiler/rust/generator.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[986 / 1,114] Compiling src/google/protobuf/compiler/java/file.cc [for tool]; 2s processwrapper-sandbox ... (4 actions, 3 running)
+[991 / 1,114] Compiling src/google/protobuf/compiler/java/field_common.cc [for tool]; 1s processwrapper-sandbox ... (4 actions running)
+[998 / 1,114] Compiling src/google/protobuf/compiler/java/full/service.cc [for tool]; 2s processwrapper-sandbox ... (4 actions running)
+[1,009 / 1,114] Compiling src/google/protobuf/compiler/java/shared_code_generator.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[1,020 / 1,114] Compiling src/google/protobuf/compiler/java/lite/message.cc [for tool]; 1s processwrapper-sandbox ... (4 actions, 3 running)
+[1,027 / 1,114] [Prepa] Linking external/protobuf+/src/google/protobuf/compiler/java/lite/liblite.a [for tool]
+[1,057 / 1,114] Building external/protobuf+/java/core/libcore.jar (46 source files, 1 source jar) [for tool]; 0s multiplex-worker ... (3 actions running)
+[1,060 / 1,114] [Prepa] runfiles for @@rules_scala+//src/java/io/bazel/rulesscala/scalac:scalac
+[1,061 / 1,114] scala @@//hdl/chisel/src/coralnpu:RstSync [for tool]; 1s worker ... (4 actions running)
+[1,067 / 1,114] scala @@//hdl/chisel/src/common:sv_generation_utils [for tool]; 2s worker ... (4 actions, 3 running)
+[1,084 / 1,114] [Prepa] Extracting interface for jar external/+coralnpu_deps_ext+chipsalliance_rocket_chip/asyncqueue.jar [for tool]
+[1,086 / 1,114] [Prepa] Extracting interface for jar hdl/chisel/src/common/common.jar [for tool]
+[1,089 / 1,114] scala @@//hdl/chisel/src/bus:bus [for tool]; 1s worker
+[1,090 / 1,114] [Prepa] Extracting interface for jar hdl/chisel/src/bus/bus.jar [for tool]
+[1,096 / 1,114] [Prepa] Extracting interface for jar hdl/chisel/src/coralnpu/coralnpu_base.jar [for tool]
+[1,103 / 1,114] scala @@//hdl/chisel/src/coralnpu:coralnpu_rvv [for tool]; 1s worker
+[1,105 / 1,114] scala @@//hdl/chisel/src/coralnpu:retirement_buffer [for tool]; 0s worker
+[1,107 / 1,114] scala @@//hdl/chisel/src/coralnpu:coralnpu_scalar [for tool]; 1s worker
+[1,108 / 1,114] [Prepa] Extracting interface for jar hdl/chisel/src/coralnpu/coralnpu_scalar.jar [for tool]
+[1,111 / 1,114] scala @@//hdl/chisel/src/coralnpu:coralnpu [for tool]; 0s worker
+[1,113 / 1,114] [Chisel] Emitting SystemVerilog for @@//hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog; 1s processwrapper-sandbox
+[1,113 / 1,114] [Chisel] Emitting SystemVerilog for @@//hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog; 10s processwrapper-sandbox
+INFO: Found 1 target...
+Target //hdl/chisel/src/coralnpu:vme_core_mini_axi_cc_library_emit_verilog up-to-date:
+  bazel-bin/hdl/chisel/src/coralnpu/VmeCoreMiniAxi.sv
+  bazel-bin/hdl/chisel/src/coralnpu/VVmeCoreMiniAxi_parameters.h
+  bazel-bin/hdl/chisel/src/coralnpu/VmeCoreMiniAxi.zip
+INFO: Elapsed time: 172.466s, Critical Path: 53.96s
+INFO: 1114 processes: 343 internal, 731 processwrapper-sandbox, 40 worker.
+INFO: Build completed successfully, 1114 total actions

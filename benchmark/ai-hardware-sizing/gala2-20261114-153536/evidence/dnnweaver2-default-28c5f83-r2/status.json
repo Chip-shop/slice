@@ -1,0 +1,16 @@
+{
+  "status": "failed",
+  "started_utc": "2026-11-13T18:56:55.454087+00:00",
+  "top": "cl_wrapper",
+  "commit": "28c5f830d4b8b6d2fbb8b1d158f0debcef3dbefb",
+  "systemd": {
+    "Result": "oom-kill",
+    "ExecMainStatus": "15",
+    "MemoryCurrent": "31344349184",
+    "MemoryPeak": "68719476736",
+    "ActiveState": "deactivating",
+    "SubState": "final-sigterm"
+  },
+  "shared_headroom_guard_stopped_job": false,
+  "finished_utc": "2026-11-13T19:47:09.472794+00:00"
+}
