@@ -1,5 +1,6 @@
-Latest data snapshot: gala2-20261114-114817/
-10 designs have size data: 6 clean structural checks, 3 with structural warnings, 1 OOM with recovered partial statistics.
-RedMulE and the identical DnnWeaver retry are running concurrently under the shared 1 TB total RAM cap; see RUNNING.json.
+Latest data snapshot: gala2-20261114-124112/
+10 designs have size data: 6 clean structural checks and 4 with structural warnings.
+DnnWeaver identical retry completed with 518 CHECK issues and 74.129860 GiB peak RAM; the earlier 64 GiB OOM attempt is preserved.
+RedMulE remains running under the shared 1 TB total RAM cap.
 Main size metric: AIG AND2 nodes. Keep failure/status labels when plotting.
-PLENA512 baseline is proved-by-induction; see benchmark/plena-scaling/baseline-direct-results.csv.
+PLENA subtree-only three-trial local checks at 128/256/512 are published under benchmark/plena-scaling/true-local-gala/checks-20261114/.

@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/home/leiqi/ai-netlist-sizing-20261113/tools/bender",
+    "script",
+    "flist-plus",
+    "-t",
+    "rtl",
+    "-t",
+    "synthesis"
+  ],
+  "returncode": 0,
+  "utc": "2026-11-13T18:32:07.097235+00:00"
+}

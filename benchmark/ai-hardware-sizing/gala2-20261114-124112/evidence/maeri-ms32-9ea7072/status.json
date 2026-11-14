@@ -1,0 +1,10 @@
+{
+  "status": "finished",
+  "started_utc": "2026-11-13T19:47:19.729373+00:00",
+  "top": "mkMAERI_Top",
+  "commit": "9ea70728484d9f396e62669d8a6563ecfb3ffadd",
+  "finished_utc": "2026-11-13T19:48:08.461747+00:00",
+  "wall_s": 48.732387256997754,
+  "returncode": 0,
+  "complete_logic_mapping": false
+}

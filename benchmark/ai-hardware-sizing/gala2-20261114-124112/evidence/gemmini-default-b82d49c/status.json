@@ -1,0 +1,10 @@
+{
+  "status": "finished",
+  "started_utc": "2026-11-13T22:11:13.103801+00:00",
+  "top": "Gemmini",
+  "commit": "b82d49cca798a59f010488a6f6de7243f0616536",
+  "finished_utc": "2026-11-13T22:23:21.366609+00:00",
+  "wall_s": 728.262817166993,
+  "returncode": 0,
+  "complete_logic_mapping": true
+}

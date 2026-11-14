@@ -1,0 +1,18 @@
+[
+  "systemd-run",
+  "--user",
+  "--unit=ai-netlist-openeye-default-3e2e027-r3-20261113.service",
+  "--slice=app.slice",
+  "--property=MemoryMax=68719476736",
+  "--property=MemorySwapMax=0",
+  "--property=Nice=10",
+  "--property=LimitCORE=0",
+  "--property=OOMScoreAdjust=1000",
+  "--property=OOMPolicy=stop",
+  "--property=TasksMax=128",
+  "--property=StandardOutput=append:/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/worker.log",
+  "--property=StandardError=append:/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/worker.log",
+  "/usr/bin/python3",
+  "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3/driver.py",
+  "/home/leiqi/ai-netlist-sizing-20261113/runs/openeye-default-3e2e027-r3"
+]

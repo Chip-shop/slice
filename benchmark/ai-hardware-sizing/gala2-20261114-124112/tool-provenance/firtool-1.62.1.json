@@ -1,0 +1,5 @@
+{
+  "url": "https://github.com/llvm/circt/releases/download/firtool-1.62.1/firrtl-bin-linux-x64.tar.gz",
+  "sha256": "c38815850e636af9e25b31e519709a519ef4af9717dd1c7b73edbac240e72370",
+  "official_checksum": "c38815850e636af9e25b31e519709a519ef4af9717dd1c7b73edbac240e72370"
+}

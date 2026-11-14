@@ -1,0 +1,97 @@
+diff --git a/src/naming.cc b/src/naming.cc
+index b950187..076be70 100644
+--- a/src/naming.cc
++++ b/src/naming.cc
+@@ -30,7 +30,7 @@ static void subfield_names(VariableChunk chunk, int type_offset, const ast::Type
+ 		const ast::Scope *scope = &type->as<ast::Scope>();
+ 
+ 		for (auto &field : scope->template membersOfType<ast::FieldSymbol>())
+-			subfield_names(chunk, type_offset + field.bitOffset, &field.getType(),
++			subfield_names(chunk, type_offset + bitstream_member_offset(field), &field.getType(),
+ 						   prefix + "." + std::string(field.name), ret);
+ 	} else if (type->isArray() && !type->isSimpleBitVector()) {
+ 		log_assert(type->hasFixedRange());
+diff --git a/src/procedural.cc b/src/procedural.cc
+index 1fc8912..c188dd6 100644
+--- a/src/procedural.cc
++++ b/src/procedural.cc
+@@ -328,11 +328,11 @@ void ProceduralContext::assign_rvalue_inner(const ast::AssignmentExpression &ass
+ 			}
+ 
+ 			int pad = acc.value().type->getBitstreamWidth() - acc.type->getBitstreamWidth() -
+-					  member.bitOffset;
++					  bitstream_member_offset(member);
+ 			raw_mask = {RTLIL::SigSpec(RTLIL::S0, pad), raw_mask,
+-					RTLIL::SigSpec(RTLIL::S0, member.bitOffset)};
++					RTLIL::SigSpec(RTLIL::S0, bitstream_member_offset(member))};
+ 			raw_rvalue = {RTLIL::SigSpec(RTLIL::Sx, pad), raw_rvalue,
+-					RTLIL::SigSpec(RTLIL::Sx, member.bitOffset)};
++					RTLIL::SigSpec(RTLIL::Sx, bitstream_member_offset(member))};
+ 			raw_lexpr = &acc.value();
+ 		} break;
+ 		case ast::ExpressionKind::Concatenation: {
+diff --git a/src/slang_frontend.cc b/src/slang_frontend.cc
+index 5b43c7a..7f94dae 100644
+--- a/src/slang_frontend.cc
++++ b/src/slang_frontend.cc
+@@ -72,6 +72,21 @@ namespace ast = slang::ast;
+ namespace syntax = slang::syntax;
+ namespace parsing = slang::parsing;
+ 
++// Backport upstream ccc13ea and 4d89de7 without changing the pinned Slang/Yosys.
++uint64_t bitstream_member_offset(const ast::FieldSymbol &member)
++{
++    const ast::Symbol &parent = member.getParentScope()->asSymbol();
++    ast_invariant(member, ast::Type::isKind(parent.kind));
++    uint64_t bit_offset = member.bitOffset;
++    if (parent.as<ast::Type>().isUnpackedStruct()) {
++        const auto &unpacked = parent.as<ast::UnpackedStructType>();
++        ast_invariant(member, unpacked.bitstreamWidth == unpacked.selectableWidth);
++        bit_offset = unpacked.bitstreamWidth - member.bitOffset
++                   - member.getType().getBitstreamWidth();
++    }
++    return bit_offset;
++}
++
+ ast::Compilation *global_compilation;
+ const slang::SourceManager *global_sourcemgr;
+ 
+@@ -1183,7 +1198,7 @@ VariableBits EvalContext::lhs(const ast::Expression &expr)
+ 			require(expr, acc.member.kind == ast::SymbolKind::Field);
+ 			const auto &member = acc.member.as<ast::FieldSymbol>();
+ 			require(acc, member.randMode == ast::RandMode::None);
+-			return lhs(acc.value()).extract(member.bitOffset,
++			return lhs(acc.value()).extract(bitstream_member_offset(member),
+ 											expr.type->getBitstreamWidth());
+ 		}
+ 		break;
+@@ -1705,7 +1720,7 @@ RTLIL::SigSpec EvalContext::operator()(ast::Expression const &expr)
+ 			require(expr, acc.member.kind == ast::SymbolKind::Field);
+ 			const auto &member = acc.member.as<ast::FieldSymbol>();
+ 			require(acc, member.randMode == ast::RandMode::None);
+-			return (*this)(acc.value()).extract(member.bitOffset,
++			return (*this)(acc.value()).extract(bitstream_member_offset(member),
+ 								expr.type->getBitstreamWidth());
+ 		}
+ 		break;
+diff --git a/src/slang_frontend.h b/src/slang_frontend.h
+index e433f99..e35a361 100644
+--- a/src/slang_frontend.h
++++ b/src/slang_frontend.h
+@@ -37,6 +37,7 @@ namespace slang {
+ 		class StreamingConcatenationExpression;
+ 		class ConversionExpression;
+ 		class AssignmentExpression;
++		class FieldSymbol;
+ 	};
+ };
+ 
+@@ -56,6 +57,8 @@ namespace RTLIL = ::Yosys::RTLIL;
+ namespace ast = ::slang::ast;
+ namespace ID = ::Yosys::RTLIL::ID;
+ 
++uint64_t bitstream_member_offset(const ast::FieldSymbol &member);
++
+ struct NetlistContext;
+ class ProceduralContext;
+ class RegisterEscapeConstructGuard;

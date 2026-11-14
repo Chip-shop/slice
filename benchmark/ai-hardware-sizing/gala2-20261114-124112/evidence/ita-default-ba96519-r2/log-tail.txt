@@ -1,0 +1,5 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r2/measure.ys' --
+
+1. Executing SLANG frontend.
+ERROR: Exception: Resource temporarily unavailable

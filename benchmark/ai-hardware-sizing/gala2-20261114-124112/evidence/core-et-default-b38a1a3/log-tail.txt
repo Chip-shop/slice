@@ -1,0 +1,66 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/openhwfoundation__core-et/rtl/libs/arbiters/arb_prio_data_held.v:51:1: error: unknown macro or compiler directive '`RST_EN_FF'
+`RST_EN_FF(clock, reset, new_winner, prev_winner, winner, '0)
+^~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/arbiters/rr_sel.v:25:4: error: unknown macro or compiler directive '`RST_EN_FF'
+   `RST_EN_FF(clock, reset, newReq, mask, nextMask, '0)
+   ^~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/mems_and_fifos/apb_cdc.v:8:39: error: unknown macro or compiler directive '`SPIO_APB_MUX_ADDR_WIDTH'
+    parameter   apb_addr_width      = `SPIO_APB_MUX_ADDR_WIDTH,
+                                      ^~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/mems_and_fifos/apb_cdc.v:8:63: error: expected expression
+    parameter   apb_addr_width      = `SPIO_APB_MUX_ADDR_WIDTH,
+                                                              ^
+../../repos/openhwfoundation__core-et/rtl/libs/mems_and_fifos/apb_cdc.v:9:39: error: unknown macro or compiler directive '`SPIO_APB_MUX_DATA_WIDTH'
+    parameter   apb_data_width      = `SPIO_APB_MUX_DATA_WIDTH
+                                      ^~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/mems_and_fifos/apb_cdc.v:10:1: error: expected expression
+)
+^
+../../repos/openhwfoundation__core-et/rtl/libs/mems_and_fifos/apb_cdc.v:142:1: error: unknown macro or compiler directive '`RST_FF'
+`RST_FF (clk_slave  , reset_slave , apb_esr_req_last , apb_esr_req_last_next , '0)
+^~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/mems_and_fifos/signals_cdc.v:49:9: error: unknown macro or compiler directive '`RST_FF'
+        `RST_FF ( clk_master, reset_master, signals_master_ip_ff, signals_master_ip, '0 )
+        ^~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/mems_and_fifos/signals_cdc.v:52:9: error: unknown macro or compiler directive '`RST_EN_FF'
+        `RST_EN_FF ( clk_slave,  reset_slave,  master_ip_vcfifo_valid, signals_slave_op_last_ff, signals_slave_op_last, '0)
+        ^~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/mems_and_fifos/signals_cdc.v:102:9: error: unknown macro or compiler directive '`RST_FF'
+        `RST_FF ( clk_slave, reset_slave, signals_slave_ip_ff, signals_slave_ip, '0 )
+        ^~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/mems_and_fifos/signals_cdc.v:105:9: error: unknown macro or compiler directive '`RST_EN_FF'
+        `RST_EN_FF ( clk_slave, reset_slave, slave_ip_vcfifo_valid, signals_master_op, signals_master_op_last, '0)
+        ^~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/registers/apb_ff.v:67:1: error: unknown macro or compiler directive '`RST_FF'
+`RST_FF   (clock, reset,                                   apb_out_psel,    apb_out_psel_next,    1'b0)
+^~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/registers/apb_ff.v:68:1: error: unknown macro or compiler directive '`RST_EN_FF'
+`RST_EN_FF(clock, reset, apb_out_psel,                     apb_out_penable, apb_out_penable_next, 1'b0)
+^~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/registers/apb_ff.v:69:1: error: unknown macro or compiler directive '`EN_FF'
+`EN_FF    (clock,        apb_in_setup,                     apb_out_paddr,   apb_in_paddr)
+^~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/registers/apb_ff.v:70:1: error: unknown macro or compiler directive '`EN_FF'
+`EN_FF    (clock,        apb_in_setup,                     apb_out_pwrite,  apb_in_pwrite)
+^~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/registers/apb_ff.v:71:1: error: unknown macro or compiler directive '`EN_FF'
+`EN_FF    (clock,        apb_in_setup && apb_in_pwrite,    apb_out_pwdata,  apb_in_pwdata)
+^~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/registers/apb_ff.v:72:1: error: unknown macro or compiler directive '`RST_EN_FF'
+`RST_EN_FF(clock, reset, apb_out_access || apb_in_pready,  apb_in_pready,   apb_in_pready_next,   1'b0)
+^~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/registers/apb_ff.v:73:1: error: unknown macro or compiler directive '`EN_FF'
+`EN_FF    (clock,        apb_out_access && apb_out_pready, apb_in_prdata,   apb_out_prdata)
+^~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/registers/apb_ff.v:74:1: error: unknown macro or compiler directive '`RST_EN_FF'
+`RST_EN_FF(clock, reset, apb_out_access && apb_out_pready, apb_in_pslverr,  apb_out_pslverr,      1'b0)
+^~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/libs/registers/en_ff_gated_struct.v:36:42: error: unknown macro or compiler directive '`ET_LINK_QWEN_SIZE'
+               for (integer ii = 0; ii < `ET_LINK_QWEN_SIZE; ii++) begin
+                                         ^~~~~~~~~~~~~~~~~~
+fatal error: too many errors emitted, stopping now [--error-limit=]
+ERROR: Compilation failed

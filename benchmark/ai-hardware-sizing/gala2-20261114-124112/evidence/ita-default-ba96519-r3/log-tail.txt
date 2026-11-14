@@ -1,0 +1,8 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r3/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/ITA/.bender/git/checkouts/hwpe-stream-5514f8f76c0edc16/rtl/fifo/hwpe_stream_fifo_passthrough.sv:16:1: error: nested block comments are disallowed by SystemVerilog
+/**
+^
+ERROR: Compilation failed

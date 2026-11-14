@@ -1,0 +1,17 @@
+read_slang --top ita -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/sources.f
+hierarchy -check -top ita
+proc
+flatten
+hierarchy -check -top ita
+synth -top ita -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/coarse-stat.json" stat -json -top ita
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top ita
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/stat.json" stat -json -top ita
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/mapped.v"
+check

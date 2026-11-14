@@ -1,0 +1,13 @@
+Picked up JAVA_TOOL_OPTIONS: -Xmx8g -XX:ActiveProcessorCount=4
+[info] welcome to sbt 1.8.0 (Eclipse Adoptium Java 17.0.21)
+[info] loading settings for project kuleuven-micas__snax-gemm-build from plugins.sbt ...
+[info] loading project definition from /home/leiqi/ai-netlist-sizing-20261113/repos/KULeuven-MICAS__snax-gemm/project
+[info] loading settings for project root from build.sbt ...
+[info] set current project to chisel-gemm (in build file:/home/leiqi/ai-netlist-sizing-20261113/repos/KULeuven-MICAS__snax-gemm/)
+[info] compiling 9 Scala sources to /home/leiqi/ai-netlist-sizing-20261113/repos/KULeuven-MICAS__snax-gemm/target/scala-2.13/classes ...
+[info] Non-compiled module 'compiler-bridge_2.13' for Scala 2.13.8. Compiling...
+[info]   Compilation completed in 3.25s.
+[warn] 'genBundleElements' is now default behavior, you can remove the scalacOption.
+[info] done compiling
+[info] running gemm.BatchGemm 
+[success] Total time: 13 s, completed Nov 13, 2026, 6:36:35 PM

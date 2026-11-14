@@ -1,0 +1,10 @@
+{
+  "status": "finished",
+  "started_utc": "2026-11-13T21:51:31.397459+00:00",
+  "top": "neureka_top_wrap",
+  "commit": "b2a04aaee3fde1936f75e7395cbb2836ef2b18d9",
+  "finished_utc": "2026-11-13T22:10:37.155624+00:00",
+  "wall_s": 1145.7581729770027,
+  "returncode": 0,
+  "complete_logic_mapping": true
+}

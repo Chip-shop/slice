@@ -1,0 +1,12 @@
+{
+  "finding": "The pinned upstream vmod sources intentionally use C-preprocessor conditionals. tools/make/vmod_common.make runs tools/bin/vcp with generated project.h before eperl. The existing raw-source Yosys failure is a missing upstream build step, not evidence that no synthesizable public design exists.",
+  "source_commit": "8e06b1b9d85aab65b40d43d08eec5ea4681ff715",
+  "evidence": [
+    "tools/make/vmod_common.make",
+    "spec/defs/Makefile",
+    "tools/bin/vcp",
+    "tools/etc/build.config"
+  ],
+  "next_action": "Use the documented nv_full source generation flow without editing RTL; prepare a new attempt and retain earlier raw-source failures.",
+  "original_rtl_modified": false
+}
