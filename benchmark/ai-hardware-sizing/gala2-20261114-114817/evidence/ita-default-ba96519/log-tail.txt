@@ -1,0 +1,6 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519/measure.ys' --
+
+1. Executing SLANG frontend.
+error: command file '"/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519/sources.f"': No such file or directory
+ERROR: Bad command

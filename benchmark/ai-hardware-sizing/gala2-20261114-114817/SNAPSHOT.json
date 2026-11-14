@@ -1,0 +1,32 @@
+{
+  "utc": "2026-11-14T11:48:17.339758+00:00",
+  "source_data_root": "/home/leiqi/ai-netlist-sizing-20261113",
+  "counts": {
+    "complete": 6,
+    "structural_issues": 3,
+    "check_incomplete_oom": 1,
+    "designs_with_size_data": 10,
+    "candidates": 14
+  },
+  "source_results_csv_sha256": "78d5e007339f49bae4c8f05bcad412c8097aabbdda136a640af7c0e190f4bc41",
+  "shared_experiment_slice": {
+    "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice",
+    "MemoryCurrent": "35339321344",
+    "MemoryPeak": "891987345408",
+    "MemoryMax": "1000000000000",
+    "MemorySwapMax": "0",
+    "ActiveState": "active",
+    "SubState": "active"
+  },
+  "concurrent_plena512": {
+    "ControlGroup": "",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "[not set]",
+    "MemoryMax": "infinity",
+    "MemorySwapMax": "infinity",
+    "ActiveState": "inactive",
+    "SubState": "dead"
+  },
+  "branch": "plena-scaling-results",
+  "source_branch_head_before_export": "4b81f6b879153773ee91c4376dc7e6af5a1bb6de"
+}

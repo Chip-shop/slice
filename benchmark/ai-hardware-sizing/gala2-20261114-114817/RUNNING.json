@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-14T11:48:17.396241+00:00",
+  "total_experiment_memory_cap_bytes": 1000000000000,
+  "scope": "All experiments on this server share the existing app.slice cap. No lower soft admission/stop threshold.",
+  "active_workers": {
+    "app.slice": {
+      "MemoryCurrent": "35399352320",
+      "MemoryPeak": "891987345408",
+      "MemoryMax": "1000000000000",
+      "MemorySwapMax": "0",
+      "ActiveState": "active",
+      "SubState": "active"
+    },
+    "ai-netlist-redmule-mm32-babc299-r2-20261113.service": {
+      "MainPID": "1859997",
+      "ExecMainStartTimestamp": "Sat 2026-11-14 08:58:24 UTC",
+      "MemoryCurrent": "28683452416",
+      "MemoryPeak": "29773230080",
+      "MemoryMax": "1000000000000",
+      "MemorySwapMax": "0",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "ai-netlist-dnnweaver2-default-28c5f83-r3-20261113.service": {
+      "MainPID": "1962595",
+      "ExecMainStartTimestamp": "Sat 2026-11-14 11:46:53 UTC",
+      "MemoryCurrent": "1482432512",
+      "MemoryPeak": "1857589248",
+      "MemoryMax": "1000000000000",
+      "MemorySwapMax": "0",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "note": "Live state is sampled during export. The 10 measured design sizes are unchanged; two retries are running. The failed DnnWeaver 64 GiB attempt remains labelled OOM/partial."
+}

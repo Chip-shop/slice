@@ -1,0 +1,17 @@
+read_slang --top ne16_top_wrap -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272/sources.f
+hierarchy -check -top ne16_top_wrap
+proc
+flatten
+hierarchy -check -top ne16_top_wrap
+synth -top ne16_top_wrap -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272/coarse-stat.json" stat -json -top ne16_top_wrap
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top ne16_top_wrap
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272/stat.json" stat -json -top ne16_top_wrap
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/ne16-default-6bd7272/mapped.v"
+check

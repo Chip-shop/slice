@@ -1,0 +1,94 @@
+331$7718_Y }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\ibuf_mem.\u_axi_mm_master.$procmux$16540: { $flatten\u_bf_wrap.\ibuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y $flatten\u_bf_wrap.\ibuf_mem.\u_axi_mm_master.$procmux$16477_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\ibuf_mem.\u_axi_mm_master.$procmux$16545: { $flatten\u_bf_wrap.\ibuf_mem.\u_axi_mm_master.$procmux$16528_CMP $flatten\u_bf_wrap.\ibuf_mem.\u_axi_mm_master.$procmux$16477_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\ibuf_mem.\u_axi_mm_master.$procmux$16550: $flatten\u_bf_wrap.\ibuf_mem.\u_axi_mm_master.$procmux$16528_CMP
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16399: $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:424$7747_Y
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16404: { $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16397_CMP $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:424$7747_Y }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16409: { $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:424$7747_Y $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16346_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16414: { $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16397_CMP $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16346_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16530: $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16535: { $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16528_CMP $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16540: { $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16477_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16545: { $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16528_CMP $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16477_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16550: $flatten\u_bf_wrap.\obuf_mem.\u_axi_mm_master.$procmux$16528_CMP
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_ctrl.$procmux$14541: \u_bf_wrap.tag_req
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_ctrl.$procmux$14546: \u_bf_wrap.tag_req
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_ctrl.$procmux$14551: \u_bf_wrap.tag_req
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_ctrl.$procmux$14556: \u_bf_wrap.tag_req
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ctrl.$procmux$16754: $flatten\u_bf_wrap.\u_pu.\u_ctrl.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/genarch/pu/gen_pu_ctrl.v:498$5212_Y
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ctrl.$procmux$16899: { \u_bf_wrap.u_pu.u_ctrl.loop_ctrl_st.start \u_bf_wrap.u_pu.u_ctrl._alu_fn_valid }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ctrl.$procmux$16908: \u_bf_wrap.u_pu.u_ctrl.instruction_valid
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ld_obuf_wrapper.$procmux$17038: $flatten\u_bf_wrap.\u_pu.\u_ld_obuf_wrapper.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/genarch/pu/pu_ld_obuf_wrapper.v:90$7552_Y
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.$procmux$9437: { $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.$procmux$9416_CMP $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.$procmux$9397_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16399: $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:424$7747_Y
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16404: { $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16397_CMP $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:424$7747_Y }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16409: { $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:424$7747_Y $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16346_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16414: { $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16397_CMP $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16346_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16530: $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16535: { $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16528_CMP $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16540: { $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16477_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16545: { $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16528_CMP $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16477_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16550: $flatten\u_bf_wrap.\u_pu.\u_ldst_ddr_wrapper.\u_axi_mm_master.$procmux$16528_CMP
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16399: $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16367_CMP
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16404: { $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16397_CMP $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16367_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16409: { $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16367_CMP $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16346_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16414: { $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16397_CMP $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16346_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16530: $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16535: { $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16528_CMP $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16540: { $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$eq$/home/leiqi/ai-netlist-sizing-20261113/repos/hsharma35__dnnweaver2/hardware/rtl/axi_master.v:331$7718_Y $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16477_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16545: { $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16528_CMP $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16477_CMP }
+    New ctrl vector for $pmux cell $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16550: $flatten\u_bf_wrap.\wbuf_mem.\u_axi_mm_master.$procmux$16528_CMP
+  Optimizing cells in module \cl_wrapper.
+Performed a total of 54 changes.
+
+45.6.12. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\cl_wrapper'.
+<suppressed ~1062 debug messages>
+Removed a total of 354 cells.
+
+45.6.13. Executing OPT_DFF pass (perform DFF optimizations).
+Handling never-active EN on $auto$ff.cc:266:slice$26806 ($sdffe) from module cl_wrapper (connecting SRST instead).
+Setting constant 0-bit at position 0 on $auto$ff.cc:266:slice$26806 ($dffe) from module cl_wrapper.
+Setting constant 0-bit at position 1 on $auto$ff.cc:266:slice$26806 ($dffe) from module cl_wrapper.
+Setting constant 0-bit at position 2 on $auto$ff.cc:266:slice$26806 ($dffe) from module cl_wrapper.
+Setting constant 0-bit at position 3 on $auto$ff.cc:266:slice$26806 ($dffe) from module cl_wrapper.
+Setting constant 0-bit at position 4 on $auto$ff.cc:266:slice$26806 ($dffe) from module cl_wrapper.
+Setting constant 0-bit at position 5 on $auto$ff.cc:266:slice$26806 ($dffe) from module cl_wrapper.
+Setting constant 0-bit at position 6 on $auto$ff.cc:266:slice$26806 ($dffe) from module cl_wrapper.
+Setting constant 0-bit at position 7 on $auto$ff.cc:266:slice$26806 ($dffe) from module cl_wrapper.
+
+45.6.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \cl_wrapper..
+Removed 7 unused cells and 189 unused wires.
+<suppressed ~8 debug messages>
+
+45.6.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module cl_wrapper.
+<suppressed ~5 debug messages>
+
+45.6.16. Rerunning OPT passes. (Maybe there is more to do..)
+
+45.6.17. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \cl_wrapper..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~2222 debug messages>
+
+45.6.18. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \cl_wrapper.
+Performed a total of 0 changes.
+
+45.6.19. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\cl_wrapper'.
+Removed a total of 0 cells.
+
+45.6.20. Executing OPT_DFF pass (perform DFF optimizations).
+
+45.6.21. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \cl_wrapper..
+Removed 0 unused cells and 1 unused wires.
+<suppressed ~1 debug messages>
+
+45.6.22. Executing OPT_EXPR pass (perform const folding).

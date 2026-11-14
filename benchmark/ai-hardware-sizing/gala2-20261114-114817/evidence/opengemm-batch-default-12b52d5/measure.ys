@@ -1,0 +1,17 @@
+read_slang --top BatchGemm -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/opengemm-batch-default-12b52d5/sources.f
+hierarchy -check -top BatchGemm
+proc
+flatten
+hierarchy -check -top BatchGemm
+synth -top BatchGemm -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/opengemm-batch-default-12b52d5/coarse-stat.json" stat -json -top BatchGemm
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/opengemm-batch-default-12b52d5/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top BatchGemm
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/opengemm-batch-default-12b52d5/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/opengemm-batch-default-12b52d5/stat.json" stat -json -top BatchGemm
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/opengemm-batch-default-12b52d5/mapped.v"
+check

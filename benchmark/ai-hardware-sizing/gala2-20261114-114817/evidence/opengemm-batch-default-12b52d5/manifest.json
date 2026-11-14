@@ -1,0 +1,31 @@
+{
+  "design": "OpenGeMM",
+  "purpose": "netlist-size-measurement",
+  "repository": "https://github.com/KULeuven-MICAS/snax-gemm",
+  "commit": "12b52d5629e53bd4d6eae65bda2666543d4ea9b0",
+  "commit_date": "2024-07-01T07:56:24Z",
+  "measurement_snapshot_year": 2024,
+  "paper_year_from_inventory": 2025,
+  "reported_code_year_from_inventory": 2024,
+  "top": "BatchGemm",
+  "boundary": "Batch GEMM accelerator with controllers and buffers, upstream GemmGenerator default selectedGemm=3; excludes SNAX cluster, CPU, shared memory and CSR integration wrapper.",
+  "config": "Upstream BatchGemm generator: meshRow=8,meshCol=8,tileSize=8,input8b,accumulator32b; Chisel6.3.0,Scala2.13.8,sbt1.8.0,Java17.0.21.",
+  "source_rtl_modified": false,
+  "frontend": "slang",
+  "yosys": "/home/leiqi/.local/oss-cad-suite/bin/yosys",
+  "yosys_version": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+  "slang_plugin": "/home/leiqi/Veval/experiment/slang-build/build-gcc12/slang.so",
+  "driver_sha256": "52e9cfe1a8e7e325a7422f5303346620e8b9351975c4c513b47fcd4c69a2683f",
+  "memory_policy": "Preserve inferred memories as $mem_v2 and report their capacity separately. Register/latch storage is counted separately. Unknown blackbox capacity is not assumed zero.",
+  "mapping_policy": "Generic coarse synthesis without FSM recoding, SAT sharing, or ABC; bit-level techmap, opt -fast, aigmap, opt_clean. Strict hierarchy validation; enumerate every residual cell.",
+  "file_hashes": {
+    "/home/leiqi/ai-netlist-sizing-20261113/preparation/opengemm/verilog/BatchGemm.sv": "3f6c58c59f765044583de8029200e0ad67d39f598dcb518f8bf890cdb1d7641b",
+    "/home/leiqi/ai-netlist-sizing-20261113/repos/KULeuven-MICAS__snax-gemm/Bender.yml": "75a703e11f4935c3a6b14bf04b7228fd773074386647effa4f2e8561a9550e67",
+    "/home/leiqi/Veval/experiment/slang-build/build-gcc12/slang.so": "c3e06a45f87f2edfb85a9bc80e6057dee27e42b725e3f7313764d286596dc30a",
+    "/home/leiqi/ai-netlist-sizing-20261113/runs/opengemm-batch-default-12b52d5/sources.f": "3fb75eadbc6b6f438d25f5946973bdd9c0df36e337495a8ab59e1be161859517"
+  },
+  "created_utc": "2026-11-13T18:38:27.689180+00:00",
+  "concurrent_work": "PLENA 512 baseline is running on the same server; wall time is diagnostic only, not an isolated performance comparison.",
+  "total_experiment_memory_cap_bytes": 1000000000000,
+  "job_memory_cap_bytes": 68719476736
+}

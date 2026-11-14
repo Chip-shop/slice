@@ -1,0 +1,10 @@
+{
+  "cgroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/ai-netlist-openeye-default-3e2e027-20261113.service",
+  "observed_utc": "2026-11-13T18:17:01.727289+00:00",
+  "memory.current": "9875456",
+  "memory.peak": "23482368",
+  "memory.max": "68719476736",
+  "memory.swap.max": "0",
+  "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+  "cpu.stat": "usage_usec 55042\nuser_usec 33637\nsystem_usec 21405\ncore_sched.force_idle_usec 0"
+}

@@ -1,0 +1,17 @@
+read_slang --top Gemmini -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/sources.f
+hierarchy -check -top Gemmini
+proc
+flatten
+hierarchy -check -top Gemmini
+synth -top Gemmini -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/coarse-stat.json" stat -json -top Gemmini
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top Gemmini
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/stat.json" stat -json -top Gemmini
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/gemmini-default-b82d49c/mapped.v"
+check
