@@ -1,12 +1,12 @@
 // Contract tests use unchanged, sourced RTL/property corpora. Controlled
 // metadata edits below test admission of a received record, not hardware.
-#include "sva/PropertyMonitor.h"
+#include "frontend/sva/PropertyMonitor.h"
 #include "frontend/ElaboratedDesign.h"
-#include "result_validation/Json.h"
-#include "lowering/ConnectionMap.h"
-#include "lowering/LandingEligibility.h"
-#include "lowering/GeneratedSpecs.h"
-#include "lowering/PropertyLowering.h"
+#include "util/database/Json.h"
+#include "core/connectivity/ConnectionMap.h"
+#include "core/propagation/LandingEligibility.h"
+#include "core/output/GeneratedSpecs.h"
+#include "core/propagation/PropertyLowering.h"
 #include <cerrno>
 #include <fcntl.h>
 #include <fstream>

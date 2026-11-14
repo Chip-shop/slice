@@ -5,15 +5,14 @@
 // exactly the connections the source has. Corpus: test/tools/clock_events_unit.sv.
 #include "workflow/WorkflowSupport.h"
 #include "workflow/RunJournal.h"
-#include "result_validation/LoweringDatabase.h"
-#include "bmc/TaskProcess.h"
-#include "bmc/TaskIO.h"
+#include "util/database/LoweringDatabase.h"
+#include "util/CommandRunner.h"
 #include <iostream>
 #include <regex>
 #include <unistd.h>
 
 using namespace veval::workflow;
-namespace task = veval::bmc::task;
+namespace task = veval::util::command_runner;
 namespace {
 unsigned checks = 0;
 void check(bool condition, const std::string &message) { require(condition, message); ++checks; }

@@ -1,6 +1,6 @@
 // Exercise the CLI boundary independently of elaboration and solver startup.
 // No hardware/property fixtures are created or changed by this test.
-#include "cli/Arguments.h"
+#include "util/cli/Arguments.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
             invocation.configPath = config.string();
             cli::applyConfig(invocation);
         }, "--config belongs to");
-        for (const auto* flag : {"--symeval", "--result-layout", "--tier2-notes"})
+        for (const auto* flag : {"--result-layout", "--tier2-notes"})
             refused([&] { cli::validateInvocation(parse({"veval", "sigma", flag})); }, "belongs to");
         refused([] { cli::validateInvocation(parse({"veval", "sigma", "--escalate", "sby"})); }, "built-in EBMC solver has been removed");
         refused([] { cli::validateInvocation(parse({"veval", "sigma", "--generation-profile", "timing.json"})); }, "belongs to");
@@ -121,6 +121,21 @@ int main(int argc, char** argv) {
         for (const auto* flag : {"--prove", "--validate-premises", "--redeem", "--cover-antecedent",
                                  "--engine", "--bound", "--scout-bound", "--escalate", "--prove-memory"})
             refused([&] { parse({"veval", "transport", flag}); }, "built-in EBMC solver has been removed");
+        for (const auto* command : {"infer-mappings", "symeval", "explain"})
+            refused([&] { parse({"veval", command}); }, "archived");
+        for (const auto* flag : {"--infer-mappings", "--symeval", "--mapping-crosscheck"})
+            refused([&] { cli::validateInvocation(parse({"veval", "transport", flag})); }, "archived");
+        for (const auto* flag : {"--certificate", "--certificate-hops"})
+            refused([&] { parse({"veval", "transport", flag}); }, "archived");
+        for (const auto* flag : {"--no-infer-mappings", "--no-symeval"})
+            cli::validateInvocation(parse({"veval", "transport", flag}));
+        { std::ofstream file(config); file << "infer_mappings = true\n"; }
+        refused([&] {
+            auto invocation = parse({"veval", "transport"});
+            invocation.configPath = config.string();
+            cli::applyConfig(invocation);
+            cli::validateInvocation(invocation);
+        }, "archived");
         lowering::sequentialHops = originalHops;
         lowering::singlePathPlacement = originalPlacement;
         std::cout << checks << " CLI invocation checks passed; evidence " << out << '\n';

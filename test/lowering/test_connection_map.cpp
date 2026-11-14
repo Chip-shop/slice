@@ -23,7 +23,7 @@
 #include <util/std_expr.h>
 
 #include "../../src/frontend/ElaboratedDesign.h"
-#include "../../src/lowering/ConnectionMap.h"
+#include "../../src/core/connectivity/ConnectionMap.h"
 
 using veval::frontend::ElaborateOptions;
 using veval::frontend::ElaboratedDesign;

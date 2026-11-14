@@ -24,14 +24,13 @@
 #include <ebmc/transition_system.h>
 #include <trans-word-level/next_symbol.h>
 
-#include "../../src/sva/PropertyMonitor.h"
+#include "../../src/frontend/sva/PropertyMonitor.h"
 #include "../../src/frontend/ElaboratedDesign.h"
-#include "../../src/lowering/ConnectionMap.h"
-#include "../../src/lowering/HierarchyGraph.h"
-#include "../../src/lowering/CorrespondenceReport.h"
-#include "../../src/lowering/AssumptionDependencies.h"
-#include "../../src/lowering/GeneratedSpecs.h"
-#include "../../src/lowering/PropertyLowering.h"
+#include "../../src/core/connectivity/ConnectionMap.h"
+#include "../../src/core/output/HierarchyGraph.h"
+#include "../../src/core/envionment/AssumptionDependencies.h"
+#include "../../src/core/output/GeneratedSpecs.h"
+#include "../../src/core/propagation/PropertyLowering.h"
 
 using veval::frontend::ElaborateOptions;
 using veval::frontend::ElaboratedDesign;
@@ -623,78 +622,6 @@ void testDesignStatedContractsInProduct() {
                   std::string::npos &&
               contractOnly.find("// Tier-1 --") == std::string::npos,
           "a tie-off-only instance gets a product without invented intent");
-}
-
-// Is the certificate's size bounded, and does exceeding the bound say so?
-// (TODO.md 6; PLAN-2-tool T4.)
-//
-// The failure this pins is not a wrong answer, it is a file: the chip-level
-// certificate passed 189 GB and was still growing when it was killed, because
-// a bound had been put on the SEARCH and none on the EXPORT. Three things are
-// checked, and the third is the one that earns the test.
-//
-//   the closure completes at 3 hops on a unit corpus, so cutting it from 8
-//   costs nothing measurable here;
-//   the evidence never exceeds the cap;
-//   when the cap DOES bite, `complete' goes false and NOT ONE LANDING is
-//   dropped. A dropped landing is a smaller denominator and the checker's
-//   report would not say so -- "600 of 600 verified" over a set that used to
-//   have 796 members reads exactly like success.
-void testCertificateIsBounded() {
-    ElaborateOptions options;
-    options.files.push_back(corpusPath("reason_unit.sv"));
-    options.top = "reason_unit";
-    options.verbosity = 0;
-
-    auto design = ElaboratedDesign::elaborate(options);
-    auto monitors = veval::sva::monitors(design.transitionSystem(),
-                                               design.messageHandler());
-    auto edges = veval::lowering::connectionMap(design.transitionSystem());
-    auto aliases = veval::lowering::signalAliases(design.transitionSystem());
-    auto transports = veval::lowering::lowerProperties(monitors, edges, aliases);
-
-    auto certificate = [&](std::size_t hops, std::size_t bytes) {
-        std::ostringstream text;
-        veval::lowering::writeCertificates(transports,
-                                            design.transitionSystem(), text,
-                                            hops, bytes);
-        return text.str();
-    };
-
-    auto wide = certificate(8, veval::lowering::defaultEvidenceBytes);
-    auto tight = certificate(veval::lowering::defaultEvidenceHops,
-                             veval::lowering::defaultEvidenceBytes);
-
-    // The evidence at three hops is the evidence at eight: the closure from a
-    // property's own atoms terminates long before either bound on a design
-    // this size. Compared as the exported conjunct list, not as whole files,
-    // since the files differ in the recorded hop count.
-    auto conjuncts = [](const std::string& text) {
-        auto at = text.find("\"conjuncts_exported\":");
-        return at == std::string::npos ? std::string{}
-                                       : text.substr(at, 30);
-    };
-    check(conjuncts(wide) == conjuncts(tight) && !conjuncts(tight).empty(),
-          "three hops export what eight did on a unit corpus");
-    check(tight.find("\"complete\": true") != std::string::npos,
-          "and the closure is complete at the tighter bound");
-
-    const auto landings = occurrences(tight, "\"instance\":");
-    check(landings != 0, "the certificate carries landings at all");
-
-    // Now make the cap bite. 2 KB is well under the ~18 KB this corpus's
-    // evidence needs.
-    auto capped = certificate(veval::lowering::defaultEvidenceHops, 2048);
-    check(capped.find("\"complete\": false") != std::string::npos,
-          "a certificate cut short by the size cap says complete: false");
-    check(capped.size() < tight.size(),
-          "and is smaller than the uncapped one");
-    check(occurrences(capped, "\"instance\":") == landings,
-          "while dropping no landing -- the shortfall must show up as "
-          "unverified, never as a smaller denominator");
-    check(capped.find("\"format\": \"veval-transport-certificate/1\"") !=
-              std::string::npos,
-          "and the format the independent checker demands is unchanged");
 }
 
 // Does the blackbox criterion fire, and does it stay quiet? (TODO.md 7;
@@ -2005,7 +1932,6 @@ int main() {
     testConcatenatedSlices();
     testRebasePrintsTheRightBits();
     testDesignStatedContractsInProduct();
-    testCertificateIsBounded();
     testBlackboxCriterion();
     testWholeMemberConcatCarries();
     testWholeMemberConcatPrints();

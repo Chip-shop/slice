@@ -30,7 +30,7 @@ while (($#)); do
     --mode) mode=$2; shift 2;;
     --ladder) ladder=$2; shift 2;;
     --multiclock) method=smtbmc-multiclock; shift;;
-    --symeval) symeval=$2; shift 2;;
+    --infer-mappings|--symeval) symeval=$2; shift 2;;
     --assertion) assertions+=("$2"); shift 2;;
     --refresh) [[ $action == qualify ]] || { echo '--refresh is for qualify' >&2; exit 2; }; refresh=true; shift;;
     --workers|--pool-memory-gb|--admission-gb|--reserve-gb) pool+=("$1" "$2"); shift 2;;
@@ -42,10 +42,11 @@ if [[ $action == help ]]; then
 evaluate.sh prepare --run experiment/NAME --spec FILE --top MODULE --design FILE [--design FILE ...]
                     [--include DIR ...] --timeout SECONDS --memory GiB|cgroup [--solver NAME --depth N]
                     [--placement single-path|split] [--mode prove|bmc] [--ladder "5 10 20"] [--multiclock]
-                    [--symeval on|off] [--assertion LABEL ...]
+                    [--infer-mappings off] [--assertion LABEL ...]
   Every choice, defaulted or not, is saved in protocol.sh and passed explicitly:
-  placement single-path, mode prove, one rung at --depth, method smtbmc, symeval on.
-  With --symeval off the ports-only side equals the full side and is not generated.
+  placement single-path, mode prove, one rung at --depth, method smtbmc, infer-mappings off.
+  Mapping-inference research code has been archived; only off is accepted for new generation.
+  Ordinary symbolic rewriting remains enabled. The redundant ports-only side is omitted.
   --assertion selects source assertions by exact label; every assumption is kept.
   --ladder replaces the single rung; --multiclock selects smtbmc-multiclock.
   --memory cgroup: Jobs carry no per-process memory field; the HWMCC runner's
@@ -73,8 +74,9 @@ HELP
   exit 0
 fi
 [[ -n $run ]] || { echo '--run is required' >&2; exit 2; }
-# A protocol saved before these choices were recorded ran the defaults below.
-protocol_defaults() { placement=${placement:-single-path} mode=${mode:-prove} method=${method:-smtbmc} symeval=${symeval:-on}; }
+# New runs default to off. Callers loading an old protocol can supply its
+# historical fallback; an explicit saved choice always wins.
+protocol_defaults() { placement=${placement:-single-path} mode=${mode:-prove} method=${method:-smtbmc} symeval=${symeval:-${1:-off}}; }
 # The saved Job ladder. One rung keeps its historical name `check'; an
 # explicit ladder names each rung MODE_dK, as veval check does.
 protocol_ladder() {
@@ -108,7 +110,7 @@ case $action in
     fi
     if [[ -f $run/protocol.sh ]]; then
       [[ -z $spec && -z $top && -z $timeout && -z $memory && -z $placement && -z $mode && -z $ladder && -z $method && -z $symeval && ${#assertions[@]} == 0 && ${#designs[@]} == 0 && ${#preludes[@]} == 0 && ${#includes[@]} == 0 ]] || { echo "Resume preparation with only --run; use a new directory for changed inputs." >&2; exit 2; }
-      source "$run/protocol.sh"; protocol_defaults
+      source "$run/protocol.sh"; protocol_defaults on
     else
     [[ -n $spec && -n $top && -n $timeout && -n $memory && ${#designs[@]} -gt 0 ]] || { echo 'prepare requires spec, top, design, timeout and memory' >&2; exit 2; }
     mkdir -p "$run/inputs"
@@ -135,7 +137,7 @@ case $action in
     protocol_defaults
     [[ $placement == single-path || $placement == split ]] || { echo "invalid placement: $placement" >&2; exit 2; }
     [[ $mode == prove || $mode == bmc ]] || { echo "invalid mode: $mode" >&2; exit 2; }
-    [[ $symeval == on || $symeval == off ]] || { echo "invalid symeval: $symeval" >&2; exit 2; }
+    [[ $symeval == on || $symeval == off ]] || { echo "invalid infer-mappings: $symeval" >&2; exit 2; }
     [[ $memory == cgroup || $memory =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "invalid memory: $memory" >&2; exit 2; }
     { declare -p spec top timeout memory solver depth placement mode ladder method symeval designs includes preludes assertions; } > "$run/protocol.sh.tmp"
     mv "$run/protocol.sh.tmp" "$run/protocol.sh"
@@ -153,6 +155,7 @@ case $action in
     if [[ $memory == cgroup ]] || { $macos && [[ $memory == 0 ]]; }; then memory_flags=(--no-memory-limit); fi
     # Clock-event Jobs need clock-event products: sampling on the port the
     # source clock reaches, with the design's ties in the connections.
+    [[ $symeval == off ]] || { echo "Mapping inference was archived; use the original tool for this historical protocol, or start a new run with --infer-mappings off." >&2; exit 2; }
     transport_flags=(); [[ $method != smtbmc-multiclock ]] || transport_flags=(--multiclock)
     for label in ${assertions[@]+"${assertions[@]}"}; do transport_flags+=(--assertion "$label"); done
     sides=(ports-only full isolation); [[ $symeval == on ]] || sides=(full isolation)
@@ -162,7 +165,7 @@ case $action in
       [[ $symeval == on ]] || symbolic=false
       [[ $side != ports-only ]] || symbolic=false
       [[ $side != isolation ]] || profile=isolation
-      printf 'symeval = %s\nenvironment_profile = "%s"\n' "$symbolic" "$profile" > "$dir/generation.toml"
+      printf 'infer_mappings = %s\nenvironment_profile = "%s"\n' "$symbolic" "$profile" > "$dir/generation.toml"
       if [[ ! -f $dir/generation.completed ]]; then
       # stdout is a complete human-readable transport table, already present
       # in the lowering database. Keep diagnostics without duplicating it.
@@ -247,7 +250,7 @@ case $action in
     fi
     ;;
   replay)
-    source "$run/protocol.sh"; protocol_defaults
+    source "$run/protocol.sh"; protocol_defaults on
     mkdir -p "$run/replay"
     gib=$memory; [[ $memory != cgroup ]] || gib=null
     jq -n --argjson seconds "$timeout" --argjson gib "$gib" --arg solver "$solver" --arg method "$method" \

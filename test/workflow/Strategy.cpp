@@ -2,9 +2,8 @@
 // (SPEC-benchmark-compatibility A1/A2). Uses only attributed unit corpora;
 // the generated task files vary configuration, never RTL or properties.
 #include "workflow/WorkflowSupport.h"
-#include "result_validation/LoweringDatabase.h"
-#include "bmc/TaskProcess.h"
-#include "bmc/TaskIO.h"
+#include "util/database/LoweringDatabase.h"
+#include "util/CommandRunner.h"
 #include <iostream>
 #include <map>
 #include <set>
@@ -13,7 +12,7 @@
 #include <unistd.h>
 
 using namespace veval::workflow;
-namespace task = veval::bmc::task;
+namespace task = veval::util::command_runner;
 namespace {
 unsigned checks = 0;
 void check(bool condition, const std::string &message) { require(condition, message); ++checks; }

@@ -2,8 +2,7 @@
 #include "WorkflowSupport.h"
 #include "Commands.h"
 #include "RunJournal.h"
-#include "bmc/TaskIO.h"
-#include "bmc/TaskProcess.h"
+#include "util/CommandRunner.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -19,7 +18,7 @@
 #include <unistd.h>
 
 #ifdef __APPLE__
-#include "verification/ProcessRunner.h"
+#include "util/yosys/verification/ProcessRunner.h"
 namespace veval::workflow {
 namespace {
 // The supervisor keeps running when its caller is killed. On macOS an
@@ -120,7 +119,7 @@ J Process::run(const std::string &stage, const std::vector<std::string> &argv, c
 #include <set>
 
 namespace veval::workflow {
-namespace task = veval::bmc::task;
+namespace task = veval::util::command_runner;
 namespace {
 struct Fd {
     int value;

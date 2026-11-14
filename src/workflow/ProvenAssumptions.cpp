@@ -1,6 +1,6 @@
 #include "ProvenAssumptions.h"
 #include "frontend/ElaboratedDesign.h"
-#include "lowering/ConnectionMap.h"
+#include "core/connectivity/ConnectionMap.h"
 #include "util/Sha256.h"
 #include <ebmc/transition_system.h>
 #include <verilog/verilog_types.h>

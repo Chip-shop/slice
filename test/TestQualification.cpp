@@ -1,8 +1,8 @@
-#include "result_validation/LoweringDatabase.h"
-#include "result_validation/ProofDependencies.h"
-#include "result_validation/ResultLedger.h"
-#include "result_validation/Replay.h"
-#include "result_validation/SourceCorrespondence.h"
+#include "util/database/LoweringDatabase.h"
+#include "util/database/ProofDependencies.h"
+#include "util/database/ResultLedger.h"
+#include "util/database/Replay.h"
+#include "util/database/SourceCorrespondence.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>

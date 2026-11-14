@@ -48,7 +48,7 @@ def main():
                '    p_negedge_control: assert property (@(negedge clk) gnt_o |-> gnt_o);\n' + wrapper[end:])
     spec.write_text('// Source: test/tools/discharge_unit.sv; wrapper unchanged but for one marked negative.\n'+wrapper)
     invoke('prepare', '--spec', spec,
-           '--top', 'discharge_unit', '--design', design,
+           '--top', 'discharge_unit', '--design', design, '--placement', 'split',
            '--timeout', '20', '--memory', '0' if sys.platform == 'darwin' else '4')
     db = sqlite3.connect(run/'verification/results.sqlite')
     def rows(query):
@@ -62,23 +62,21 @@ def main():
     assert all(i != top for e, i in landings('local') | landings('all-depth')), inventory
     assert all(i == top for e, i in landings('direct')), inventory
     assert landings('local') <= landings('all-depth'), inventory
-    # A symeval-derived entry is its source property lowered at u_drv.
-    lowering = sqlite3.connect(run/'full/log/consflow.sqlite')
-    original = dict(lowering.execute("SELECT DISTINCT derived_entry,source_property FROM symeval_records WHERE derived_entry!=''"))
-    source = lambda e: original.get(e, e)
+    # Split placement exposes the existing binding-only CE at u_drv.
+    # This tests the batch runner without the archived mapping-inference extension.
+    source = lambda e: e
     assert len({source(e) for e, _ in landings('local')}) == len(landings('local')), inventory
     for e, i in landings('local'):
         assert all(i.count('.') >= j.count('.') for f, j in landings('all-depth') if source(f) == source(e)), (e, i)
     protocol = (run/'protocol.sh').read_text()
-    assert 'placement="single-path"' in protocol and 'method="smtbmc"' in protocol, protocol
+    assert 'placement="split"' in protocol and 'method="smtbmc"' in protocol, protocol
     invoke('prepare')
     assert inventory == rows('SELECT arm,entry,instance,job_id FROM runtime_queue ORDER BY arm,entry,instance')
     invoke('pause')
     invoke('run', '--arm', 'local')
     assert rows("SELECT count(*) FROM runtime_queue WHERE status='complete'")[0][0] == 0
     invoke('resume', '--arm', 'local')
-    # Known answers at u_drv (test/tools/discharge_unit.sv), now reached by
-    # each source's derived lowering rather than by a Top fallback.
+    # Unchanged known answers at u_drv (test/tools/discharge_unit.sv).
     answers = {source(e): v for e, v in rows("SELECT entry,verdict FROM runtime_queue WHERE arm='local'")}
     assert answers['discharge_unit.p_gnt_needs_req'] == 'proved', answers
     assert answers['discharge_unit.p_gnt_holds'] == 'refuted', answers

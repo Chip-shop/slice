@@ -24,7 +24,7 @@ or `consflow_check` to check them with SBY. Removed commands fail with a
 migration message; they never silently become generation-only runs.
 
 The bundled hw-cbmc frontend is still required for RTL elaboration and SVA
-expressions. Shared SVA conversion lives in `src/sva/`; it is used by both
+expressions. Shared SVA conversion lives in `src/frontend/sva/`; it is used by both
 lowering and SBY. The separate EBMC executable adapter remains available for
 external-engine jobs and regression comparisons; no EBMC model checker is
 linked into `veval`.
@@ -34,24 +34,23 @@ linked into `veval`.
 | Path | Content |
 |---|---|
 | [`src/`](src/README.md) | C++ tool; the linked guide explains every source file |
-| `src/sva/` | shared SVA conversion, monitors, local variables and sampling checks |
+| `src/frontend/sva/` | shared SVA conversion, monitors, local variables and sampling checks |
 | `third_party/` | bundled hw-cbmc (EBMC/CBMC) and SymbiYosys, with our patches; part of the build |
 | `benchmark/` | designs and specifications: Coral NPU, PLENA, NVDLA, tiny-tpu |
 | `benchmark/plena-scaling/` | PLENA scaling experiment (sizes 8 to 512) and its results |
 | `test/` | unit and regression tests |
 | `scripts/`, `artifact/` | current automation and retained experiment/report readers |
-| [`tools/`](tools/README.md) | standalone developer probes (`make devcheck`) |
 | `srcProof/` | Coq models of the method |
 | `docs/` | archived documentation |
 
 ## Reading the code
 
 Use [the source guide](src/README.md) for a file-by-file map. The main areas are
-`frontend` (RTL), `sva` (assertion compilation), `lowering` (property propagation),
-`workflow` (`lower`/`check` orchestration), `verification` (external checking),
-and `result_validation` (source-level interpretation of local results).
-`bmc` is the optional incremental SMT backend. Tests and developer probes live
-outside `src/`.
+`frontend` (RTL and SVA), `core` (connectivity, symbolic rewriting and
+property propagation), `workflow` (`lower`/`check` orchestration), and `util`
+(command-line, storage, external checking and experiment support). Separate
+research prototypes are in the local ignored `research-extras/` archive.
+Tests live outside `src/`.
 
 The retired embedded-solver implementation and dated N6–N9 campaign launchers
 were removed on branch `clean`. Git history retains them. Existing frozen data
@@ -75,9 +74,8 @@ The diagnostic experiment workflow (`prepare`, `run`, `qualify`, `replay`,
 and `tables`) uses `scripts/experiments/evaluate.sh` with `--memory 0`
 on macOS. It also needs Python 3, jq, and the SQLite CLI. On Linux, ordinary
 `lower`, `check`, and `consflow_check` use native child-process supervision;
-they do not need systemd, a user D-Bus session, or root. Aggregate memory admission,
-the HWMCC container runner, and the standalone `veval-fast-refute` task
-workflow require Linux.
+they do not need systemd, a user D-Bus session, or root. Aggregate memory admission
+and the HWMCC container runner require Linux.
 
 On macOS, install the build tools and Spot with Homebrew:
 
@@ -115,8 +113,7 @@ process-tree checks on Linux. The optional HWMCC container tests still need
 their separate container/cgroup environment. Spot is needed for property-to-automaton
 conversion, including the transport example.
 The macOS SBY adapter uses Z3; Linux retains its Boolector default.
-Field equivalence checks (`--symeval`) require `cvc5` on PATH. Several
-regression suites also use `boolector`, `iverilog` and `vvp` from OSS CAD Suite.
+Lowering uses symbolic rewriting without a solver. Several regression suites also use `boolector`, `iverilog` and `vvp` from OSS CAD Suite.
 When using its solvers alongside Homebrew Yosys, keep Homebrew Yosys first
 on PATH so the loaded plugins match the runtime.
 The Yosys plugins are built against the development headers selected by

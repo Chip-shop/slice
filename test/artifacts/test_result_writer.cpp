@@ -1,5 +1,5 @@
-#include "../../src/artifacts/SavedVerdicts.h"
-#include "../../src/artifacts/VerdictReport.h"
+#include "../../src/core/envionment/SavedVerdicts.h"
+#include "../../src/core/envionment/VerdictReport.h"
 
 #include <filesystem>
 #include <fstream>
@@ -29,8 +29,8 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    const auto verdicts = veval::artifacts::readVerdicts(input);
-    veval::artifacts::ResultWriterOptions options;
+    const auto verdicts = veval::environment::readVerdicts(input);
+    veval::environment::ResultWriterOptions options;
     options.resultDir = output.string();
     options.productsDir =
         (root / "Result" / (bench + "Spec")).string();
@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
     options.benchmark = bench;
     options.legacyLayout = true;
     try {
-        veval::artifacts::writeByVerdict(verdicts, options);
+        veval::environment::writeByVerdict(verdicts, options);
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

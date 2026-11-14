@@ -1,6 +1,6 @@
 #include "CheckReport.h"
 #include "ReuseReport.h"
-#include "result_validation/Replay.h"
+#include "util/database/Replay.h"
 #include <algorithm>
 #include <iostream>
 #include <map>

@@ -68,9 +68,12 @@ build/veval transport test/tools/computed_unit.sv --top computed_unit \
   --out /tmp/veval-products --log /tmp/veval-log
 ```
 
-Binding-only propagation is the default. `--symeval` enables checked
-combinational-expression propagation and requires `cvc5`. `--log-format
-sqlite` omits duplicate JSON exports. Tier2 explanation notes are optional;
+Lowering rewrites symbolic expressions using RTL connections. The separate mapping-inference
+and incremental-BMC research prototypes are no longer built or dispatched by Veval.
+Legacy configuration keys remain readable for saved runs; enabling inference is rejected.
+Ordinary symbolic substitution and simplification remain enabled.
+
+`--log-format sqlite` omits duplicate JSON exports. Tier2 explanation notes are optional;
 `--tier2-notes` enables them. See `veval --help` for the current generator
 options.
 
@@ -79,12 +82,10 @@ options.
 | `sigma` | Inspect the elaborated port connection map. |
 | `reach` | Inspect signal reachability through the hierarchy. |
 | `inspect-sva` | Inspect the shared assertion encoding. |
-| `symeval` | Inspect symbolic combinational relations. |
-| `explain` | Explain a property's checked symbolic propagation chain. |
 | `contracts` | Export environment facts supplied by constant connections. |
 | `freex` | Normalize synthesis don't-care values into independent inputs. |
 
-The shared SVA compiler is in `src/sva`. It produces monitors used by lowering
+The shared SVA compiler is in `src/frontend/sva`. It produces monitors used by lowering
 and SBY. Its state machines encode assertions; they are not a separate
 embedded proof engine.
 

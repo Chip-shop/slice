@@ -1,5 +1,5 @@
 #include "ReuseReport.h"
-#include "result_validation/ProvenGuarantee.h"
+#include "util/database/ProvenGuarantee.h"
 #include <map>
 #include <set>
 

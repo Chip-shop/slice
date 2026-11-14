@@ -1,6 +1,6 @@
 #pragma once
 #include "WorkflowSupport.h"
-#include "result_validation/LoweringDatabase.h"
+#include "util/database/LoweringDatabase.h"
 
 namespace veval::workflow {
 // Generation depends on the complete source set, not the requested checks.

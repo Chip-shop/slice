@@ -1,8 +1,8 @@
 // Explicit saved-input acceptance, not a default benchmark campaign.
 // Shapes are the real tiny-tpu source/product: pointer bounds, writeback
 // disjointness and stalled pointer stability. Mutations are negative controls.
-#include "result_validation/LoweringDatabase.h"
-#include "result_validation/SourceCorrespondence.h"
+#include "util/database/LoweringDatabase.h"
+#include "util/database/SourceCorrespondence.h"
 #include <fstream>
 #include <iostream>
 using namespace veval::result_validation;

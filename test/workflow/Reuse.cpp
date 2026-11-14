@@ -5,10 +5,9 @@
 #include "workflow/ModelReuse.h"
 #include "workflow/ReuseReport.h"
 #include "workflow/RunJournal.h"
-#include "result_validation/Replay.h"
+#include "util/database/Replay.h"
 #include "util/Sha256.h"
-#include "bmc/TaskProcess.h"
-#include "bmc/TaskIO.h"
+#include "util/CommandRunner.h"
 #include <algorithm>
 #include <csignal>
 #include <cmath>
@@ -21,7 +20,7 @@
 #include <unistd.h>
 
 using namespace veval::workflow;
-namespace task = veval::bmc::task;
+namespace task = veval::util::command_runner;
 namespace {
 unsigned count = 0;
 void test(bool ok, const std::string &why) { require(ok, "reuse: " + why); ++count; }

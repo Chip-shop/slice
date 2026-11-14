@@ -1,29 +1,3 @@
-# The production settings for a ConsFlow campaign.
-#
-# Pass it with `veval transport --config config/production.toml'. The file
-# WINS over the command line -- see src/GenerationConfig.h -- so a driver script that
-# still carries an old flag cannot quietly retune a run this file configures.
-# The run writes the merged values, per field and with the provenance of
-# each, to `<log>/effective_config.json'.
-#
-# Every value here is stated even where it equals the tool's own default, so
-# that a reader of this file knows what ran without also knowing the tool's
-# history. The one place the two DIFFER is `symeval', and it differs on
-# purpose: `--symeval' is off unless asked for, because every frozen ledger
-# in this repository was produced without it, while checked through-logic
-# transport is part of what the tool does in production.
-
-symeval             = true
-symeval_cone_cap    = 2000
-symeval_timeout     = 60
+# Observer runtime checks use ordinary lowering, without mapping inference.
 environment_profile = "full"
-
-# Parsed, validated and recorded; NOT applied. The engine adapter is a later
-# spec, and `effective_config.json' marks this block `applied: false' so a
-# reader who finds an engine here and no engine in the run has the answer in
-# the same file.
-[engine]
-name    = "k-induction"
-timeout = 60
-memory  = 32
-ladder  = "prove:5,prove:10,bmc:25"
+infer_mappings = false

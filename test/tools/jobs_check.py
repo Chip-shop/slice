@@ -14,7 +14,7 @@ FIVE SECTIONS.
      the product states as an `assert' (Astra R1): an assume is a premise and
      not an obligation, and a whole-design landing that also lands below is
      not attempted, under the tool's own rule
-     (src/verification/GenerateJobs.cpp).  Everything not generated is in
+     (src/util/yosys/verification/GenerateJobs.cpp).  Everything not generated is in
      `skipped[]' with a reason -- a target list that silently omits things is
      a target list nobody can audit.
 

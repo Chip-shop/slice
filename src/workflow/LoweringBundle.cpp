@@ -1,11 +1,10 @@
 #include "util/Executable.h"
 #include "LoweringBundle.h"
 #include "VerificationWorkflow.h"
-#include "verification/RunnerSupport.h"
-#include "verification/ProcessRunner.h"
+#include "util/yosys/verification/RunnerSupport.h"
+#include "util/yosys/verification/ProcessRunner.h"
 #include "util/Sha256.h"
-#include "bmc/TaskIO.h"
-#include "bmc/TaskProcess.h"
+#include "util/CommandRunner.h"
 #include <fcntl.h>
 #include <cerrno>
 #include <poll.h>
@@ -48,8 +47,8 @@ struct Lock {
     ~Lock(){if(fd>=0)::close(fd);}
 };
 void environment(const fs::path &binary) {
-    const auto oss=veval::bmc::task::env("OSS_CAD_BIN",veval::bmc::task::env("HOME")+"/.local/oss-cad-suite/bin");
-    const auto path=oss+":"+veval::bmc::task::env("PATH");
+    const auto oss=veval::util::command_runner::env("OSS_CAD_BIN",veval::util::command_runner::env("HOME")+"/.local/oss-cad-suite/bin");
+    const auto path=oss+":"+veval::util::command_runner::env("PATH");
     ::setenv("PATH",path.c_str(),1);
     ::setenv("CONSFLOW_BUILD_DIR",binary.parent_path().c_str(),1);
 }
@@ -224,7 +223,7 @@ int lowerMain(int argc,char **argv) {
             return 0;
         }
         require(argc>=3,"usage: veval lower DESIGN.sby [TASK] --out BUNDLE");
-        veval::bmc::task::installCancellationHandlers();
+        veval::util::command_runner::installCancellationHandlers();
         const auto binary=veval::util::currentExecutable();environment(binary);
         fs::path out;std::string task,placement;
         for(int i=3;i<argc;++i){const std::string a=argv[i];

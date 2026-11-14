@@ -1,7 +1,7 @@
 #pragma once
 #include "WorkflowSupport.h"
-#include "result_validation/ProvenGuarantee.h"
-#include "result_validation/GeneratedProperty.h"
+#include "util/database/ProvenGuarantee.h"
+#include "util/database/GeneratedProperty.h"
 
 namespace veval::workflow {
 int reuseFrontend(int argc, char **argv);

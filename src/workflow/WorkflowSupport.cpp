@@ -1,11 +1,10 @@
 #include "WorkflowSupport.h"
 #ifdef __APPLE__
-#include "verification/RunnerSupport.h"
+#include "util/yosys/verification/RunnerSupport.h"
 #endif
-#include "bmc/TaskIO.h"
-#include "bmc/TaskProcess.h"
+#include "util/CommandRunner.h"
 #include "util/AtomicOutput.h"
-#include "symbolic/SymbolicEvaluator.h"
+#include "util/Sha256.h"
 #include <cstdlib>
 #include <fstream>
 #include <regex>
@@ -13,7 +12,7 @@
 #include <unistd.h>
 
 namespace veval::workflow {
-namespace task = veval::bmc::task;
+namespace task = veval::util::command_runner;
 void require(bool ok, const std::string &reason) {
     if (!ok) throw std::runtime_error(reason);
 }
@@ -24,7 +23,7 @@ void writeText(const fs::path &path, const std::string &value) {
 }
 std::string hashFile(const fs::path &path, const fs::path &scratch) {
     if (fs::file_size(path) <= 8 * 1024 * 1024)
-        return veval::symbolic::evidenceDigest(readText(path));
+        return veval::sha256(readText(path));
 #ifdef __APPLE__
     (void)scratch;
     return veval::verification::fileDigest(path);

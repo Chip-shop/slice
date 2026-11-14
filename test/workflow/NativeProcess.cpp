@@ -1,7 +1,7 @@
 // Native supervisor tests exercise ownership, not hardware/proof conclusions.
 #include "workflow/WorkflowSupport.h"
 #include "workflow/RunJournal.h"
-#include "bmc/TaskProcess.h"
+#include "util/CommandRunner.h"
 #include <csignal>
 #include <cstdlib>
 #include <iostream>
@@ -13,7 +13,7 @@ int main(int argc, char **argv) {
     try {
         require(argc == 2, "usage: test_native_check_process OUT");
         const auto out = fs::absolute(argv[1]); fs::create_directories(out);
-        veval::bmc::task::installCancellationHandlers();
+        veval::util::command_runner::installCancellationHandlers();
         const auto python = executable("python3");
         const auto bin = out / "forbidden-tools"; fs::create_directories(bin);
         for (const auto *name : {"systemd-run", "systemctl"}) {

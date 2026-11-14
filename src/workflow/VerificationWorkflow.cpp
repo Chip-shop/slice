@@ -3,8 +3,7 @@
 #include "CheckReport.h"
 #include "ModelReuse.h"
 #include "LoweringBundle.h"
-#include "bmc/TaskIO.h"
-#include "bmc/TaskProcess.h"
+#include "util/CommandRunner.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -72,7 +71,7 @@ J toolInputs(Process &p, const fs::path &binary) {
     for (const auto &name : {"sby", "yosys", "yosys-smtbmc", "python3"}) files.insert(executable(name));
     for (const auto &name : {"CONSFLOW_SVA_MONITOR", "CONSFLOW_YOSYS_IDENTIFIER", "CONSFLOW_OBSERVATION",
                             "CONSFLOW_LIVE2SAFETY", "CONSFLOW_LIVE_TRACE", "CONSFLOW_JOBS", "CONSFLOW_ENGINE"}) {
-        const auto path = veval::bmc::task::env(name);
+        const auto path = veval::util::command_runner::env(name);
         if (!path.empty() && fs::is_regular_file(path)) files.insert(path);
     }
     for (const auto &file : files) append(result, fileIdentity(file, p.out / "integrity"));
@@ -251,7 +250,7 @@ int workflow(Process &p, Journal &journal) {
         completed(revision);
         const auto toolCommit = trim(readText(fs::path(text(revision["directory"])) / "stdout.log"));
 #else
-        const auto toolCommit = trim(veval::bmc::task::query(
+        const auto toolCommit = trim(veval::util::command_runner::query(
             {"git", "-C", p.root.string(), "rev-parse", "HEAD"}, p.out / "integrity/git.log", 0, true));
 #endif
         db->exec("INSERT INTO check_runs(started_utc,command,inputs_sha256,tool_commit,status,effective_config) VALUES(?,?,?,?,?,?)",
@@ -500,7 +499,7 @@ int workflow(Process &p, Journal &journal) {
             save(replayJobs / "index.json", replayIndex);
             J environment = object();
             for (auto key : {"PATH", "PYTHON", "CONSFLOW_SVA_MONITOR", "CONSFLOW_SBY", "CONSFLOW_YOSYS"}) {
-                auto value = veval::bmc::task::env(key); if (!value.empty()) put(environment, key, str(value));
+                auto value = veval::util::command_runner::env(key); if (!value.empty()) put(environment, key, str(value));
             }
             put(environment, "PYTHONDONTWRITEBYTECODE", str("1"));
             J engine = object({{"name", str("sby")}, {"method", str(input.method)}, {"solver", input.solver.empty() ? J() : str(input.solver)},

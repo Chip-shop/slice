@@ -79,8 +79,7 @@ def main():
     # The matrix leaves out Top Jobs of sources without a below-top landing.
     lowering = sqlite3.connect(run / 'full/log/consflow.sqlite')
     root = lowering.execute('SELECT instance FROM instances ORDER BY depth LIMIT 1').fetchone()[0]
-    original = dict(lowering.execute("SELECT DISTINCT derived_entry,source_property FROM symeval_records WHERE derived_entry!=''"))
-    source = lambda e: original.get(e, e)
+    source = lambda e: e
     generated_top = {source(j['source_entry']) for j in index['jobs'] if j['instance'] == root}
     queued_top = {source(e) for (e,) in rows("SELECT source_entry FROM members WHERE arm='direct'")}
     assert queued_top < generated_top, (queued_top, generated_top)
@@ -109,6 +108,22 @@ def main():
     assert {source(e) for (e,) in rows("SELECT source_entry FROM members WHERE arm='direct'")} == queued_top
     print('Matrix cohorts: default below-top unchanged; explicit all/direct includes every generated Top source.')
 
+    # Keep the single-path Top-only cohort checks above. For the replay
+    # lifecycle, expose the existing CE via split port bindings; do not
+    # depend on the retired inference extension to create a local candidate.
+    cohort_run = run
+    matrix.close()
+    lowering.close()
+    run = out / 'replay-campaign'
+    invoke('prepare', '--spec', spec, '--top', 'discharge_unit', '--design', design,
+           '--placement', 'split', '--timeout', '3600', '--memory', 'cgroup')
+    (run / 'image').symlink_to((cohort_run / 'image').resolve())
+    invoke('tables')
+    before = table('propagation.csv')
+    invoke('matrix')
+    matrix = sqlite3.connect(run / 'matrix/results.sqlite')
+    invoke('tables')
+    assert table('propagation.csv') == before
     invoke('measure')
     assert rows("SELECT count(*) FROM jobs WHERE status!='completed' OR result_path IS NULL") == [(0,)], \
         rows('SELECT job_id,status,reason FROM jobs')

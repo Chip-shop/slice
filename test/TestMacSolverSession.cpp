@@ -1,5 +1,4 @@
-#include "bmc/SolverSession.h"
-#include "verification/ProcessRunner.h"
+#include "util/yosys/verification/ProcessRunner.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -17,16 +16,6 @@ int main(int argc, char** argv) {
     auto directory=mkdtemp(pattern.data()); if (!directory) return 1;
     struct Cleanup { std::filesystem::path p; ~Cleanup(){std::error_code ec; std::filesystem::remove_all(p,ec);} } cleanup{directory};
     try {
-        try { (void)verification::program("z3"); }
-        catch (const std::exception&) { std::cout << "Z3 is required for this test\n"; return 77; }
-        bmc::SolverOptions options; options.command={"z3","-in"};
-        bmc::SolverSession solver(options);
-        solver.write("(set-logic QF_LIA)");
-        solver.write("(declare-const x Int)");
-        solver.write("(assert (> x 1))");
-        solver.write("(assert (< x 0))");
-        need(solver.checkSat()==bmc::SatResult::unsat, "Z3 returned an incorrect result");
-        solver.finish();
         const auto done=verification::execute({"/usr/bin/true"},cleanup.p/"normal.log",cleanup.p);
         need(done.exitCode==0 && done.cleanupComplete && !done.timedOut, "ordinary process did not cleanly finish: "+done.error);
         const auto split=verification::execute({"/bin/sh","-c","printf 'out'; printf 'err' >&2"},
@@ -49,7 +38,7 @@ int main(int argc, char** argv) {
             need(std::string(error.what()).find("memory limits are not supported")!=std::string::npos,
                  "memory-limit refusal missing");
         }
-        std::cout << "Z3 session, process timeout/cleanup and memory-limit refusal passed\n";
+        std::cout << "Process timeout/cleanup and memory-limit refusal passed\n";
         return 0;
     } catch(const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

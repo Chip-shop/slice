@@ -29,7 +29,7 @@ ifneq ($(strip $(PROVE)),)
 $(error PROVE was removed with the embedded EBMC solver; use make check TASK=design.sby)
 endif
 
-.PHONY: build run table by-verdict symeval-test native-result-check test
+.PHONY: build run table by-verdict native-result-check test
 
 BUILD_JOBS ?= 8
 BUILD_DIR ?= build
@@ -156,15 +156,12 @@ by-verdict:
 	@exit 2
 endif
 
-symeval-test: build
-	python3 test/tools/symeval_check.py
-
 native-result-check: build
 	python3 test/tools/native_result_check.py
 
 # Run unit and CLI regressions; a missing external dependency is an error.
 # The OSS CAD Suite tools (yosys, sby, z3, yosys-smtbmc) that the SBY-side
-# checks and the fast_refute CTest group call by name.
+# checks call by name.
 OSS_CAD_BIN ?= $(HOME)/.local/oss-cad-suite/bin
 test: export PATH := $(OSS_CAD_BIN):$(PATH)
 test: export VEVAL := $(abspath $(BUILD_DIR))/veval
@@ -175,13 +172,10 @@ test: build
 	python3 test/tools/partial_reach_check.py
 	python3 test/tools/reach_check.py
 	python3 test/tools/graph_explain_check.py
-	python3 test/tools/decoder_reach_check.py
 	python3 test/tools/bottom_reach_check.py
 	python3 scripts/reason_check.py
 	python3 test/tools/product_check.py
 	python3 test/tools/concat_m1_check.py
-	python3 test/tools/symeval_check.py
-	python3 test/tools/symeval_parity_check.py
 
 # Suites that read the frozen benchmark ledgers and products (log/<bench>,
 # Result/<bench>Spec, the retained Tiny baseline). They are benchmark data,
@@ -209,10 +203,6 @@ devcheck:
 	    --evidence $(DEV_EVIDENCE)/dependencies
 	python3 test/tools/devdeps_check.py
 	python3 test/tools/sva_support_check.py
-	python3 test/tools/smt2_probe_check.py \
-	    --evidence $(DEV_EVIDENCE)/typed-converter
-	python3 test/tools/genbase_numbers_check.py
-	python3 test/tools/field_lowering_check.py --evidence $(DEV_EVIDENCE)/field-lowering
 
 # The evidence audit is a SEPARATE target, on purpose.
 #

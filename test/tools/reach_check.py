@@ -37,13 +37,7 @@ FIVE SECTIONS.
   E  scripts/reach_table.py's table is a function of reach.json and agrees
      with it, column by column.
 
-  F  a symeval run.  A checked symbolic-evaluation edge transports a DERIVED
-     monitor under a synthetic name, along one edge rather than over the
-     whole design.  Those are not entries anybody authored and they are not
-     rows: they are attributed to the entry they came from, as a landing
-     with `via: symeval'.  Reporting them as entries would put a row in the
-     file for something nobody stated, with a denominator that is not the
-     design's -- and the identity would fail, which is how this was found.
+
 
 USAGE
 -----
@@ -308,39 +302,6 @@ def main():
                   "%s: %d rows, every count equal to reach.json%s"
                   % (top, len(table), "" if not wrong
                      else ": " + "; ".join(wrong[:3])))
-
-        print("\n== F. a symeval run: derived monitors are landings, not rows")
-        out = os.path.join(work, "symeval-out")
-        log = os.path.join(work, "symeval-log")
-        done = subprocess.run(
-            [VEVAL, "transport", os.path.join(TOOLS, "symeval_unit.sv"),
-             "--top", "symeval_unit", "--out", out, "--result-layout",
-             "--log", log, "--symeval", "--symeval-cone-cap", "1"],
-            capture_output=True, text=True, timeout=900, cwd=ROOT)
-        check(done.returncode == 0,
-              "the symeval run exits 0 -- the identity is checked as the "
-              "file is written, so a bad row fails here%s"
-              % ("" if done.returncode == 0
-                 else ": " + done.stderr.strip()[-200:]))
-        if done.returncode == 0:
-            with open(os.path.join(log, "reach.json")) as handle:
-                reach = json.load(handle)
-            names = [e["entry"] for e in reach["entries"]]
-            check(not [n for n in names if "symeval__" in n],
-                  "no synthetic `symeval__*' entry is a row: %s" % names)
-            broken = [e["entry"] for e in reach["entries"]
-                      if (len(e["full"]) + len(e["partial"]) +
-                          len(e["blocked"]) + e["untouched"]) !=
-                      e["design_instances"]]
-            check(not broken, "the identity holds on every row%s"
-                              % ("" if not broken else ": %s" % broken))
-            viaSymeval = [(e["entry"], l["instance"]) for e in reach["entries"]
-                          for l in e["full"] if l["via"] == "symeval"]
-            check(viaSymeval,
-                  "and the symeval landings are attributed to the authored "
-                  "entry, with via=symeval: %s"
-                  % [(e.rsplit(".", 1)[-1], i.rsplit(".", 1)[-1])
-                     for e, i in viaSymeval])
 
     print("\n%d checks passed, %d failed" % (passes, len(failures)))
     for what in failures:

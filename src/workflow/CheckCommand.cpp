@@ -1,8 +1,7 @@
 #include "util/Executable.h"
 #include "Commands.h"
 #include "VerificationWorkflow.h"
-#include "bmc/TaskIO.h"
-#include "bmc/TaskProcess.h"
+#include "util/CommandRunner.h"
 #include <cmath>
 #include <fcntl.h>
 #include <iostream>
@@ -82,19 +81,19 @@ static int run(int argc, char **argv) {
     struct Guard { int fd; ~Guard() { ::close(fd); } } guard{lock};
     // Keep driver cancellation separate from the qualifier's JSON read guard:
     // shutdown still has to read receipts and publish the saved partial result.
-    veval::bmc::task::installCancellationHandlers();
+    veval::util::command_runner::installCancellationHandlers();
     process.reconcile();
     const auto binary = veval::util::currentExecutable();
     // Use one explicit tool search path in both task expansion and the adapter.
-    const auto oss = veval::bmc::task::env("OSS_CAD_BIN", veval::bmc::task::env("HOME") + "/.local/oss-cad-suite/bin");
+    const auto oss = veval::util::command_runner::env("OSS_CAD_BIN", veval::util::command_runner::env("HOME") + "/.local/oss-cad-suite/bin");
     ::setenv("OSS_CAD_BIN", oss.c_str(), 1);
-    const auto path = oss + ":" + veval::bmc::task::env("PATH");
+    const auto path = oss + ":" + veval::util::command_runner::env("PATH");
     ::setenv("PATH", path.c_str(), 1);
     for (const auto &helper : std::vector<std::pair<std::string, std::string>>{
         {"CONSFLOW_SVA_MONITOR", "consflow_sva_monitor"}, {"CONSFLOW_YOSYS_IDENTIFIER", "consflow_yosys_identifier"},
         {"CONSFLOW_OBSERVATION", "consflow_observation.so"}, {"CONSFLOW_LIVE2SAFETY", "consflow_live2safety.so"},
         {"CONSFLOW_LIVE_TRACE", "consflow_live_trace"}}) {
-        if (veval::bmc::task::env(helper.first.c_str()).empty())
+        if (veval::util::command_runner::env(helper.first.c_str()).empty())
             ::setenv(helper.first.c_str(), (binary.parent_path() / helper.second).c_str(), 1);
     }
     ::setenv("PYTHONDONTWRITEBYTECODE", "1", 1);

@@ -77,3 +77,6 @@ artifact/
 # test/devdeps.lock.json, which IS version controlled; this one is where
 # they happen to live on one machine.
 test/devdeps.env.json
+
+# Local research prototypes, retained outside the Veval build.
+/research-extras/

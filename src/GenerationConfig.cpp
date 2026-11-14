@@ -131,13 +131,13 @@ GenerationConfig readGenerationConfig(const std::string& path) {
         };
 
         if (table.empty()) {
-            if (key == "symeval") {
+            if (key == "infer_mappings" || key == "symeval") {
                 once(config.symEval.has_value());
                 config.symEval = asBool(path, number, key, value);
-            } else if (key == "symeval_cone_cap") {
+            } else if (key == "mapping_cone_cap" || key == "symeval_cone_cap") {
                 once(config.symEvalConeCap.has_value());
                 config.symEvalConeCap = asCount(path, number, key, value);
-            } else if (key == "symeval_timeout") {
+            } else if (key == "mapping_timeout" || key == "symeval_timeout") {
                 once(config.symEvalTimeoutSeconds.has_value());
                 config.symEvalTimeoutSeconds =
                     asNonNegative(path, number, key, value);

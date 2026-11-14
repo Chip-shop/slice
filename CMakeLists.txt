@@ -124,94 +124,93 @@ add_library(veval_frontend STATIC
 target_link_libraries(veval_frontend PUBLIC hw_cbmc_frontend)
 target_include_directories(veval_frontend PUBLIC ${VEVAL_SRC})
 
-add_library(veval_sva STATIC ${VEVAL_SRC}/sva/PropertyMonitor.cpp
-    ${VEVAL_SRC}/sva/LocalVariableMonitor.cpp
-    ${VEVAL_SRC}/sva/ClockSampling.cpp
-    ${VEVAL_SRC}/sva/SafetyMonitor.cpp)
+add_library(veval_sva STATIC ${VEVAL_SRC}/frontend/sva/PropertyMonitor.cpp
+    ${VEVAL_SRC}/frontend/sva/LocalVariableMonitor.cpp
+    ${VEVAL_SRC}/frontend/sva/ClockSampling.cpp
+    ${VEVAL_SRC}/frontend/sva/SafetyMonitor.cpp)
 target_link_libraries(veval_sva PUBLIC veval_frontend)
 
 add_library(veval_lowering STATIC
-    ${VEVAL_SRC}/symbolic/BitFieldLowering.cpp
-    ${VEVAL_SRC}/symbolic/SymbolicEvaluator.cpp
-    ${VEVAL_SRC}/lowering/CorrespondenceReport.cpp
-    ${VEVAL_SRC}/lowering/ConnectionMap.cpp
-    ${VEVAL_SRC}/lowering/AssumptionDependencies.cpp
-    ${VEVAL_SRC}/lowering/LogicPropagation.cpp
-    ${VEVAL_SRC}/lowering/GeneratedSpecs.cpp
-    ${VEVAL_SRC}/lowering/LandingEligibility.cpp
-    ${VEVAL_SRC}/lowering/PropertyLowering.cpp
-    ${VEVAL_SRC}/lowering/SignalReachability.cpp
-    ${VEVAL_SRC}/lowering/ReachabilityReport.cpp
-    ${VEVAL_SRC}/lowering/HierarchyGraph.cpp)
+    ${VEVAL_SRC}/core/Symbolic/BitRewriting.cpp
+    ${VEVAL_SRC}/core/Symbolic/PropertySubstitution.cpp
+    ${VEVAL_SRC}/core/Symbolic/SignalAliases.cpp
+    ${VEVAL_SRC}/core/connectivity/ConnectionMap.cpp
+    ${VEVAL_SRC}/core/envionment/AssumptionDependencies.cpp
+    ${VEVAL_SRC}/core/output/GeneratedSpecs.cpp
+    ${VEVAL_SRC}/core/propagation/LandingEligibility.cpp
+    ${VEVAL_SRC}/core/propagation/PropertyLowering.cpp
+    ${VEVAL_SRC}/core/connectivity/SignalReachability.cpp
+    ${VEVAL_SRC}/core/output/ReachabilityReport.cpp
+    ${VEVAL_SRC}/core/output/HierarchyGraph.cpp)
 target_link_libraries(veval_lowering PUBLIC veval_frontend veval_sva Threads::Threads)
 
 # Shared linear JSON parser; proof ledgers do not depend on the qualification database.
-add_library(veval_json STATIC ${VEVAL_SRC}/result_validation/Json.cpp)
+add_library(veval_json STATIC ${VEVAL_SRC}/util/database/Json.cpp)
 target_link_libraries(veval_json PUBLIC hw_cbmc_frontend)
 target_include_directories(veval_json PUBLIC ${VEVAL_SRC})
 
 # Native campaign measurements; no whole-result JSON columns.
-add_executable(consflow_experiment_store ${VEVAL_SRC}/experiments/MeasurementStore.cpp)
-add_executable(consflow_adaptive_pool ${VEVAL_SRC}/experiments/AdaptivePool.cpp)
+add_executable(consflow_experiment_store ${VEVAL_SRC}/util/experiments/MeasurementStore.cpp)
+add_executable(consflow_adaptive_pool ${VEVAL_SRC}/util/experiments/AdaptivePool.cpp)
 target_link_libraries(consflow_adaptive_pool PRIVATE ${SQLite3_LIBRARIES})
 target_include_directories(consflow_adaptive_pool PRIVATE ${SQLite3_INCLUDE_DIRS})
 target_link_libraries(consflow_experiment_store PRIVATE veval_json ${SQLite3_LIBRARIES})
 target_include_directories(consflow_experiment_store PRIVATE ${SQLite3_INCLUDE_DIRS})
 
 # Environment and annotation support does not run a model checker.
-add_library(veval_artifacts STATIC
-    ${VEVAL_SRC}/artifacts/LocalEnvironment.cpp
-    ${VEVAL_SRC}/artifacts/SavedVerdicts.cpp
-    ${VEVAL_SRC}/artifacts/VerdictReport.cpp)
-target_link_libraries(veval_artifacts PUBLIC veval_frontend veval_sva
+add_library(veval_environment STATIC
+    ${VEVAL_SRC}/core/envionment/LocalEnvironment.cpp
+    ${VEVAL_SRC}/core/envionment/SavedVerdicts.cpp
+    ${VEVAL_SRC}/core/envionment/VerdictReport.cpp)
+target_link_libraries(veval_environment PUBLIC veval_frontend veval_sva
     veval_lowering veval_json)
 
 # --- executables ------------------------------------------------------------
 add_library(veval_result_validation STATIC
-    ${VEVAL_SRC}/result_validation/LoweringDatabase.cpp
-    ${VEVAL_SRC}/result_validation/ProvenGuarantee.cpp
-    ${VEVAL_SRC}/result_validation/GeneratedProperty.cpp
-    ${VEVAL_SRC}/result_validation/SourceCorrespondence.cpp
-    ${VEVAL_SRC}/result_validation/FieldCorrespondence.cpp
-    ${VEVAL_SRC}/result_validation/LegacySourceMatch.cpp
-    ${VEVAL_SRC}/result_validation/ReplayRules.cpp
-    ${VEVAL_SRC}/result_validation/ResultLedger.cpp
-    ${VEVAL_SRC}/result_validation/ProofDependencies.cpp)
+    ${VEVAL_SRC}/util/database/LoweringDatabase.cpp
+    ${VEVAL_SRC}/util/database/ProvenGuarantee.cpp
+    ${VEVAL_SRC}/util/database/GeneratedProperty.cpp
+    ${VEVAL_SRC}/util/database/SourceCorrespondence.cpp
+    ${VEVAL_SRC}/util/database/FieldCorrespondence.cpp
+    ${VEVAL_SRC}/util/database/LegacySourceMatch.cpp
+    ${VEVAL_SRC}/util/database/ReplayRules.cpp
+    ${VEVAL_SRC}/util/database/ResultLedger.cpp
+    ${VEVAL_SRC}/util/database/ProofDependencies.cpp)
 target_link_libraries(veval_result_validation PUBLIC hw_cbmc_frontend veval_json ${SQLite3_LIBRARIES})
 target_include_directories(veval_result_validation PUBLIC ${SQLite3_INCLUDE_DIRS})
 target_include_directories(veval_result_validation PUBLIC ${VEVAL_SRC})
-add_executable(consflow_qualify ${VEVAL_SRC}/result_validation/ValidateResults.cpp)
+add_executable(consflow_qualify ${VEVAL_SRC}/util/database/ValidateResults.cpp)
 target_link_libraries(consflow_qualify PRIVATE veval_result_validation)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
-add_library(veval_verification STATIC ${VEVAL_SRC}/verification/RunnerSupport.cpp
-    ${VEVAL_SRC}/verification/ProcessRunner.cpp ${VEVAL_SRC}/verification/SbyHarness.cpp
-    ${VEVAL_SRC}/verification/SbyRunner.cpp ${VEVAL_SRC}/verification/JobSchema.cpp)
+add_library(veval_verification STATIC ${VEVAL_SRC}/util/yosys/verification/RunnerSupport.cpp
+    ${VEVAL_SRC}/util/yosys/verification/ProcessRunner.cpp ${VEVAL_SRC}/util/yosys/verification/SbyHarness.cpp
+    ${VEVAL_SRC}/util/yosys/verification/SbyRunner.cpp ${VEVAL_SRC}/util/yosys/verification/JobSchema.cpp)
 target_link_libraries(veval_verification PUBLIC veval_result_validation OpenSSL::Crypto)
-add_executable(consflow_jobs ${VEVAL_SRC}/verification/GenerateJobs.cpp ${VEVAL_SRC}/verification/JobEnvironment.cpp)
+add_executable(consflow_jobs ${VEVAL_SRC}/util/yosys/verification/GenerateJobs.cpp ${VEVAL_SRC}/util/yosys/verification/JobEnvironment.cpp)
 target_link_libraries(consflow_jobs PRIVATE veval_verification)
-add_executable(consflow_sby ${VEVAL_SRC}/verification/SbyCommand.cpp)
+add_executable(consflow_sby ${VEVAL_SRC}/util/yosys/verification/SbyCommand.cpp)
 target_link_libraries(consflow_sby PRIVATE veval_verification)
-add_executable(consflow_engine ${VEVAL_SRC}/verification/RunJob.cpp)
+add_executable(consflow_engine ${VEVAL_SRC}/util/yosys/verification/RunJob.cpp)
 target_link_libraries(consflow_engine PRIVATE veval_verification)
-add_executable(consflow_constants ${VEVAL_SRC}/verification/DesignConstants.cpp)
+add_executable(consflow_constants ${VEVAL_SRC}/util/yosys/verification/DesignConstants.cpp)
 target_link_libraries(consflow_constants PRIVATE veval_verification hw_cbmc_frontend)
-add_executable(consflow_process ${VEVAL_SRC}/verification/ProcessCommand.cpp)
+add_executable(consflow_process ${VEVAL_SRC}/util/yosys/verification/ProcessCommand.cpp)
 target_link_libraries(consflow_process PRIVATE veval_verification)
-add_executable(consflow_batch ${VEVAL_SRC}/verification/RunBatch.cpp ${VEVAL_SRC}/verification/ResourcePool.cpp)
+add_executable(consflow_batch ${VEVAL_SRC}/util/yosys/verification/RunBatch.cpp ${VEVAL_SRC}/util/yosys/verification/ResourcePool.cpp)
 target_link_libraries(consflow_batch PRIVATE veval_verification)
 target_compile_definitions(consflow_batch PRIVATE VEVAL_VERIFICATION_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
-add_executable(consflow_table ${VEVAL_SRC}/verification/ResultTables.cpp)
+add_executable(consflow_table ${VEVAL_SRC}/util/yosys/verification/ResultTables.cpp)
 target_link_libraries(consflow_table PRIVATE veval_verification)
 target_compile_definitions(consflow_engine PRIVATE VEVAL_VERIFICATION_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
-add_executable(consflow_replay ${VEVAL_SRC}/result_validation/Replay.cpp)
+add_executable(consflow_replay ${VEVAL_SRC}/util/database/Replay.cpp)
 target_link_libraries(consflow_replay PRIVATE veval_result_validation)
 if(APPLE)
     target_link_libraries(consflow_replay PRIVATE veval_verification)
 endif()
-add_executable(consflow_root_readback ${VEVAL_SRC}/result_validation/RootSourceReader.cpp)
+add_executable(consflow_root_readback ${VEVAL_SRC}/util/database/RootSourceReader.cpp)
 target_link_libraries(consflow_root_readback PRIVATE veval_result_validation veval_lowering)
 add_dependencies(consflow_qualify consflow_root_readback)
-add_executable(consflow_refresh_roots ${VEVAL_SRC}/result_validation/RefreshResults.cpp)
+add_executable(consflow_refresh_roots ${VEVAL_SRC}/util/database/RefreshResults.cpp)
 target_link_libraries(consflow_refresh_roots PRIVATE veval_result_validation)
 add_executable(test_qualification test/TestQualification.cpp)
 target_link_libraries(test_qualification PRIVATE veval_result_validation)
@@ -222,18 +221,16 @@ add_dependencies(test_root_readback consflow_root_readback)
 
 add_library(veval_cli STATIC
     ${VEVAL_SRC}/GenerationConfig.cpp
-    ${VEVAL_SRC}/result_validation/LoweringDatabaseWriter.cpp
-    ${VEVAL_SRC}/cli/Arguments.cpp
-    ${VEVAL_SRC}/cli/Help.cpp
-    ${VEVAL_SRC}/cli/CommandSupport.cpp
-    ${VEVAL_SRC}/cli/InspectionCommands.cpp
-    ${VEVAL_SRC}/cli/RunMetadata.cpp
-    ${VEVAL_SRC}/cli/SymbolicCommands.cpp
-    ${VEVAL_SRC}/cli/SymbolicProvenance.cpp
-    ${VEVAL_SRC}/cli/LoweringCommand.cpp
-    ${VEVAL_SRC}/cli/LoweringOutput.cpp)
+    ${VEVAL_SRC}/util/database/LoweringDatabaseWriter.cpp
+    ${VEVAL_SRC}/util/cli/Arguments.cpp
+    ${VEVAL_SRC}/util/cli/Help.cpp
+    ${VEVAL_SRC}/util/cli/CommandSupport.cpp
+    ${VEVAL_SRC}/util/cli/InspectionCommands.cpp
+    ${VEVAL_SRC}/util/cli/RunMetadata.cpp
+    ${VEVAL_SRC}/util/cli/LoweringCommand.cpp
+    ${VEVAL_SRC}/util/cli/LoweringOutput.cpp)
 target_link_libraries(veval_cli PUBLIC
-    veval_lowering veval_sva veval_artifacts veval_result_validation veval_verification)
+    veval_lowering veval_sva veval_environment veval_result_validation veval_verification)
 add_executable(veval ${VEVAL_SRC}/main.cpp)
 add_dependencies(veval consflow_jobs consflow_engine consflow_sby consflow_constants consflow_process)
 add_dependencies(veval consflow_experiment_store)
@@ -251,21 +248,6 @@ if(VEVAL_USE_JEMALLOC)
     target_link_libraries(veval PRIVATE ${VEVAL_JEMALLOC_LIBRARY})
 endif()
 
-# --- the smt2_convt reuse probe ---------------------------------------------
-#
-# An INVESTIGATION for SPEC-generation-baseline D1: can CBMC's converter
-# encode the shapes the bit-field task will need. It is built, and it is
-# deliberately NOT given an `add_test': `make test' asks a fixed set of
-# questions, this asks a new one, and it belongs to `make devcheck'.
-add_executable(smt2_probe ${CMAKE_CURRENT_SOURCE_DIR}/tools/SmtConversionProbe.cpp)
-target_link_libraries(smt2_probe PRIVATE veval_lowering)
-target_include_directories(smt2_probe PRIVATE ${VEVAL_SRC})
-
-# Re-elaborated original R versus actual supplied printed APs, for devcheck.
-add_executable(field_query_probe ${CMAKE_CURRENT_SOURCE_DIR}/tools/FieldQueryProbe.cpp)
-target_link_libraries(field_query_probe PRIVATE veval_lowering)
-target_include_directories(field_query_probe PRIVATE ${VEVAL_SRC})
-
 # --- tests ------------------------------------------------------------------
 enable_testing()
 add_executable(cli_invocation_check test/tools/cli_invocation_check.cpp)
@@ -273,17 +255,18 @@ target_link_libraries(cli_invocation_check PRIVATE veval_cli)
 add_test(NAME cli_invocation COMMAND cli_invocation_check
     "${CMAKE_SOURCE_DIR}/experiment/cli-invocation")
 set_tests_properties(cli_invocation PROPERTIES TIMEOUT 30)
-add_subdirectory(src/bmc fast_refute)
+add_library(veval_commands STATIC ${VEVAL_SRC}/util/CommandRunner.cpp)
+target_include_directories(veval_commands PUBLIC ${VEVAL_SRC})
 add_library(veval_workflow STATIC
     ${VEVAL_SRC}/workflow/LoweringBundle.cpp
     src/workflow/WorkflowSupport.cpp src/workflow/CommandProcess.cpp src/workflow/SbyInput.cpp
     src/workflow/PrepareSources.cpp src/workflow/CheckCommand.cpp src/workflow/VerificationWorkflow.cpp src/workflow/RunJournal.cpp src/workflow/CheckReport.cpp
     src/workflow/ProvenAssumptions.cpp src/workflow/ModelReuse.cpp src/workflow/ReuseReport.cpp)
-target_link_libraries(veval_workflow PUBLIC veval_result_validation veval_lowering veval_bmc_tasks veval_verification)
+target_link_libraries(veval_workflow PUBLIC veval_result_validation veval_lowering veval_commands veval_verification)
 target_compile_definitions(veval_workflow PRIVATE VEVAL_WORKFLOW_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(veval_workflow PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(veval PRIVATE veval_workflow)
-add_executable(consflow_check ${VEVAL_SRC}/verification/CheckBundle.cpp)
+add_executable(consflow_check ${VEVAL_SRC}/util/yosys/verification/CheckBundle.cpp)
 target_link_libraries(consflow_check PRIVATE veval_workflow veval_verification)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(test_native_check_process test/workflow/NativeProcess.cpp)
@@ -423,28 +406,6 @@ add_executable(test_adaptive_pool test/TestAdaptivePool.cpp)
 target_include_directories(test_adaptive_pool PRIVATE ${VEVAL_SRC})
 add_test(NAME adaptive_pool_policy COMMAND test_adaptive_pool)
 
-# Exact negative-only tie-component prefilter against the original BFS.
-add_executable(test_field_products ${CMAKE_CURRENT_SOURCE_DIR}/test/symbolic/test_field_products.cpp)
-target_link_libraries(test_field_products PRIVATE veval_lowering)
-add_test(NAME field_products COMMAND test_field_products)
-
-add_executable(test_field_boundary ${CMAKE_CURRENT_SOURCE_DIR}/test/symbolic/test_field_boundary.cpp)
-target_link_libraries(test_field_boundary PRIVATE veval_lowering)
-add_test(NAME field_boundary COMMAND test_field_boundary)
-
-veval_add_python_test(sampled_field
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/sampled_field_check.py
-    $<TARGET_FILE:veval>
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/corpora/generation-field/sampled_field_case.sv
-    ${CMAKE_CURRENT_SOURCE_DIR}/experiment)
-set_tests_properties(sampled_field PROPERTIES TIMEOUT 60)
-
-veval_add_python_test(frontend_storage
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/frontend_storage_check.py
-    $<TARGET_FILE:veval> $<TARGET_FILE:test_qualification>
-    ${CMAKE_CURRENT_SOURCE_DIR}/test/corpora/generation-field/sampled_field_case.sv
-    ${CMAKE_CURRENT_SOURCE_DIR}/experiment)
-set_tests_properties(frontend_storage PROPERTIES TIMEOUT 120)
 
 add_executable(test_connection_map
     ${CMAKE_CURRENT_SOURCE_DIR}/test/lowering/test_connection_map.cpp)
@@ -486,10 +447,10 @@ add_test(NAME sva_crosscheck COMMAND consflow_sva_crosscheck
 set_tests_properties(sva_crosscheck PROPERTIES TIMEOUT 180)
 
 add_executable(test_result_writer ${CMAKE_CURRENT_SOURCE_DIR}/test/artifacts/test_result_writer.cpp)
-target_link_libraries(test_result_writer PRIVATE veval_artifacts veval_lowering)
+target_link_libraries(test_result_writer PRIVATE veval_environment veval_lowering)
 
 add_executable(test_verdict_json_roundtrip test/TestVerdictJsonRoundtrip.cpp)
-target_link_libraries(test_verdict_json_roundtrip PRIVATE veval_artifacts veval_lowering)
+target_link_libraries(test_verdict_json_roundtrip PRIVATE veval_environment veval_lowering)
 add_test(NAME verdict_json_roundtrip COMMAND test_verdict_json_roundtrip)
 
 add_executable(test_coral_cast_print ${CMAKE_CURRENT_SOURCE_DIR}/test/frontend/test_coral_cast_print.cpp)
@@ -497,9 +458,9 @@ target_link_libraries(test_coral_cast_print PRIVATE hw_cbmc_frontend)
 add_test(NAME coral_cast_print COMMAND test_coral_cast_print)
 
 # Exact identifier boundary for the legacy SBY orchestration shell.
-add_executable(consflow_yosys_identifier ${VEVAL_SRC}/result_validation/YosysIdentifier.cpp)
+add_executable(consflow_yosys_identifier ${VEVAL_SRC}/util/database/YosysIdentifier.cpp)
 add_dependencies(veval consflow_yosys_identifier)
-add_executable(consflow_sva_monitor ${VEVAL_SRC}/frontend/CompileSvaMonitor.cpp)
+add_executable(consflow_sva_monitor ${VEVAL_SRC}/frontend/sva/CompileSvaMonitor.cpp)
 target_link_libraries(consflow_sva_monitor PRIVATE veval_sva)
 add_dependencies(veval consflow_sva_monitor)
 
@@ -539,7 +500,7 @@ add_test(NAME safety_monitors COMMAND test_safety_monitors
     ${CMAKE_CURRENT_SOURCE_DIR}/test/tools $<TARGET_FILE:consflow_sva_monitor>
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment)
 set_tests_properties(safety_monitors PROPERTIES TIMEOUT 60)
-add_executable(consflow_array_observation ${VEVAL_SRC}/result_validation/ArrayObservation.cpp)
+add_executable(consflow_array_observation ${VEVAL_SRC}/util/database/ArrayObservation.cpp)
 target_link_libraries(consflow_array_observation PRIVATE veval_result_validation)
 add_dependencies(veval consflow_array_observation)
 add_executable(test_array_typed_print test/TestArrayTypedPrint.cpp)
@@ -549,7 +510,7 @@ target_link_libraries(test_typed_constants PRIVATE veval_frontend)
 add_test(NAME typed_constants COMMAND test_typed_constants
     ${CMAKE_CURRENT_SOURCE_DIR}/experiment/typed-constants-test)
 set_tests_properties(typed_constants PROPERTIES TIMEOUT 30)
-add_executable(consflow_live_trace ${VEVAL_SRC}/result_validation/LivenessTrace.cpp)
+add_executable(consflow_live_trace ${VEVAL_SRC}/util/database/LivenessTrace.cpp)
 add_dependencies(veval consflow_live_trace)
 find_program(VEVAL_YOSYS_CONFIG yosys-config
     PATHS "$ENV{HOME}/.local/oss-cad-suite/bin")
@@ -572,27 +533,22 @@ if(NOT VEVAL_YOSYS_INCLUDE OR NOT EXISTS "${VEVAL_YOSYS_INCLUDE}/kernel/yosys.h"
 endif()
 message(STATUS "Yosys plugin headers: ${VEVAL_YOSYS_INCLUDE}")
 if(VEVAL_YOSYS_INCLUDE)
-    add_library(consflow_observation MODULE ${VEVAL_SRC}/yosys/ObservationPass.cpp)
+    add_library(consflow_observation MODULE ${VEVAL_SRC}/util/yosys/ObservationPass.cpp)
     target_include_directories(consflow_observation PRIVATE ${VEVAL_YOSYS_INCLUDE})
     target_compile_definitions(consflow_observation PRIVATE _YOSYS_)
     set_target_properties(consflow_observation PROPERTIES PREFIX "")
     add_dependencies(veval consflow_observation)
-    add_library(consflow_live2safety MODULE ${VEVAL_SRC}/yosys/LivenessToSafetyPass.cpp)
+    add_library(consflow_live2safety MODULE ${VEVAL_SRC}/util/yosys/LivenessToSafetyPass.cpp)
     target_include_directories(consflow_live2safety PRIVATE ${VEVAL_YOSYS_INCLUDE})
     target_compile_definitions(consflow_live2safety PRIVATE _YOSYS_)
     set_target_properties(consflow_live2safety PROPERTIES PREFIX "")
     add_dependencies(veval consflow_live2safety)
-    add_library(consflow_context MODULE ${VEVAL_SRC}/yosys/ModuleContextPass.cpp)
-    target_include_directories(consflow_context PRIVATE ${VEVAL_YOSYS_INCLUDE})
-    target_compile_definitions(consflow_context PRIVATE _YOSYS_)
-    set_target_properties(consflow_context PROPERTIES PREFIX "")
-    add_dependencies(veval consflow_context)
-    add_library(consflow_environment MODULE ${VEVAL_SRC}/yosys/EnvironmentPass.cpp)
+    add_library(consflow_environment MODULE ${VEVAL_SRC}/util/yosys/EnvironmentPass.cpp)
     target_include_directories(consflow_environment PRIVATE ${VEVAL_YOSYS_INCLUDE})
     target_compile_definitions(consflow_environment PRIVATE _YOSYS_)
     set_target_properties(consflow_environment PROPERTIES PREFIX "")
     add_dependencies(consflow_jobs consflow_environment)
-    add_library(consflow_relations MODULE ${VEVAL_SRC}/yosys/RelationsPass.cpp)
+    add_library(consflow_relations MODULE ${VEVAL_SRC}/util/yosys/RelationsPass.cpp)
     target_include_directories(consflow_relations PRIVATE ${VEVAL_YOSYS_INCLUDE})
     target_compile_definitions(consflow_relations PRIVATE _YOSYS_)
     set_target_properties(consflow_relations PROPERTIES PREFIX "")
@@ -604,7 +560,7 @@ if(VEVAL_YOSYS_INCLUDE)
         file(STRINGS "${VEVAL_YOSYS_INCLUDE}/kernel/yosys_common.h" VEVAL_YOSYS_REQUIRES_CXX20
             REGEX "C[+][+]20 or later compatible compiler is required")
     endif()
-    foreach(plugin consflow_observation consflow_live2safety consflow_context consflow_environment consflow_relations)
+    foreach(plugin consflow_observation consflow_live2safety consflow_environment consflow_relations)
         if(VEVAL_YOSYS_REQUIRES_CXX20 OR EXISTS "${VEVAL_YOSYS_INCLUDE}/kernel/twine.h")
             set_target_properties(${plugin} PROPERTIES CXX_STANDARD 20)
         endif()
@@ -620,12 +576,6 @@ endif()
 find_program(YOSYS_IDENTIFIER_TEST_YOSYS yosys
     HINTS "$ENV{HOME}/.local/oss-cad-suite/bin")
 if(YOSYS_IDENTIFIER_TEST_YOSYS)
-    if(TARGET consflow_context)
-        add_test(NAME module_context COMMAND bash
-            ${CMAKE_CURRENT_SOURCE_DIR}/test/tools/module_context_check.sh
-            ${YOSYS_IDENTIFIER_TEST_YOSYS} $<TARGET_FILE:consflow_context>
-            ${CMAKE_CURRENT_BINARY_DIR}/test-output/module-context)
-    endif()
     if(TARGET consflow_observation)
         if(APPLE)
             set(VEVAL_OBSERVATION_TEST_NATIVE --native)
@@ -689,8 +639,7 @@ endif()
 # remain available on macOS; skipped coverage must not be mistaken for parity.
 if(APPLE)
     foreach(target test_process_group test_process_session
-                   test_atomic_output_batch
-                   test_fast_refute_cli)
+                   test_atomic_output_batch)
         set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
     endforeach()
     set_tests_properties(process_group process_session
@@ -741,7 +690,7 @@ if(APPLE)
 endif()
 if(APPLE)
     add_executable(test_macos_solver_session test/TestMacSolverSession.cpp)
-    target_link_libraries(test_macos_solver_session PRIVATE veval_bmc_core veval_verification veval_artifacts)
+    target_link_libraries(test_macos_solver_session PRIVATE veval_verification veval_environment)
     add_test(NAME macos_solver_session COMMAND test_macos_solver_session)
     set_tests_properties(macos_solver_session PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
 endif()

@@ -1,6 +1,6 @@
 #pragma once
 #include "WorkflowSupport.h"
-#include "result_validation/LoweringDatabase.h"
+#include "util/database/LoweringDatabase.h"
 #include <ostream>
 namespace veval::workflow {
 J reuseCommandCosts(const J &commands);

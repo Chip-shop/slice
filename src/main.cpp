@@ -1,6 +1,6 @@
 // Process setup, command dispatch and the top-level error boundary.
-#include "cli/Commands.h"
-#include "cli/Arguments.h"
+#include "util/cli/Commands.h"
+#include "util/cli/Arguments.h"
 #include "workflow/Commands.h"
 #include "workflow/LoweringBundle.h"
 #include "util/AtomicOutput.h"
@@ -38,8 +38,6 @@ int main(int argc, char** argv) {
         if (invocation.command == "sigma") return runConnections(invocation);
         if (invocation.command == "contracts") return runContracts(invocation);
         if (invocation.command == "inspect-sva") return runInspectSva(invocation);
-        if (invocation.command == "symeval") return runSymbolicEvaluation(invocation);
-        if (invocation.command == "explain") return runExplain(invocation);
         if (invocation.command == "transport") return runLowering(invocation);
         if (invocation.command == "reach") return runReachability(invocation);
 

@@ -29,8 +29,8 @@ and the third thing, which is what a settings file is FOR:
   does not mention it): it surprises anyone writing a minimal config, and it
   would make the effective record write `config' for a field the file never
   named, which is a false provenance in the one file whose job is
-  provenance.  Production turns symeval on by SAYING SO, in
-  config/production.toml.
+  provenance. The shipped config/production.toml also explicitly leaves
+  additional mapping inference off.
 
 and the fourth thing that makes it safe:
 
@@ -304,9 +304,9 @@ def production(work):
     root = os.path.join(ROOT, "config", "production.toml")
     check(os.path.exists(root), "config/production.toml is in the tree")
     _, shipped = transport(work, "f-shipped", ["--config", root])
-    check(shipped["effective"]["symeval"] is True and
+    check(shipped["effective"]["symeval"] is False and
           shipped["from"]["symeval"] == "config",
-          "the shipped production settings turn symeval on by SAYING so, and "
+          "the shipped production settings leave mapping inference off, and "
           "the record credits the file")
 
     # ONE DEFAULT PER VALVE. A file that says nothing about symeval leaves it

@@ -5,9 +5,8 @@
 #include "workflow/Commands.h"
 #include "workflow/RunJournal.h"
 #include "workflow/CheckReport.h"
-#include "result_validation/LoweringDatabase.h"
-#include "bmc/TaskProcess.h"
-#include "bmc/TaskIO.h"
+#include "util/database/LoweringDatabase.h"
+#include "util/CommandRunner.h"
 #include <verilog/verilog_language.h>
 #include <verilog/verilog_preprocessor.h>
 #include <verilog/verilog_types.h>
@@ -28,7 +27,7 @@
 #include <unistd.h>
 
 using namespace veval::workflow;
-namespace task = veval::bmc::task;
+namespace task = veval::util::command_runner;
 namespace {
 unsigned checks = 0;
 void check(bool condition, const std::string &message) {
@@ -88,7 +87,7 @@ void helperIdentities(const fs::path &root, const fs::path &build, const J &mani
     // second helper-name list in the test.
     const std::regex sibling(R"re(currentExecutable\(\)\.parent_path\(\)\s*/\s*"([^"]+)")re");
     size_t found = 0;
-    for (const auto &file : filesUnder(root / "src/result_validation")) if (file.extension() == ".cpp") {
+    for (const auto &file : filesUnder(root / "src/util/database")) if (file.extension() == ".cpp") {
         const auto source = readText(file);
         for (auto it = std::sregex_iterator(source.begin(), source.end(), sibling); it != std::sregex_iterator(); ++it) {
             ++found;

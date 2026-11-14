@@ -2,7 +2,7 @@
 """Find concatenations that PERMUTE one signal, in an elaborated netlist.
 
 Read-only.  Written for one question: does the alias bug fixed in
-src/lowering/ConnectionMap.cpp reach any of the frozen benchmarks?
+src/core/connectivity/ConnectionMap.cpp reach any of the frozen benchmarks?
 
 THE BUG.  `signalAliases' treated `{sig[3:0], sig[7:4]}' as a rename of
 `sig', because every part is a slice of `sig' and the widths add up to

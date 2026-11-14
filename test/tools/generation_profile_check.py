@@ -9,8 +9,6 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'scripts'))
-import consflow_lift as lift
 
 
 def suite(work, reuse=False, baseline=None):
@@ -50,22 +48,18 @@ def suite(work, reuse=False, baseline=None):
             lanes.append(lane)
             if not reuse:
                 binary = baseline if side == 'old' else ROOT/'build/veval'
-                argv = [binary, 'transport', *files, '--top', top, '--symeval',
+                argv = [binary, 'transport', *files, '--top', top,
                         '--out', lane/'products', '--log', lane/'log']
                 if side == 'on': argv += ['--generation-profile', lane/'profile.jsonl']
                 check(run(argv, lane, 'transport').returncode == 0, name+'/'+side+' transport')
-            records = lift.symeval_records(lane/'log')
-            check(all(r.get('_field_validation', {}).get('checked') for r in records
-                      if r.get('schema') == 'consflow-symeval/3' and r['status'] == 'full'),
-                  name+'/'+side+' actual strict /3 reader')
             check((lane/'profile.jsonl').exists() == (side == 'on'), name+'/'+side+' opt-in sidecar')
         for lane in lanes[1:]:
             reference = lanes[0]
-            for file in ['graph.json', 'transport.json', 'discharge.json', 'reach.json', 'symeval.json', 'symeval_summary.json']:
+            for file in ['graph.json', 'transport.json', 'discharge.json', 'reach.json']:
                 a = normalized(json.loads((reference/'log'/file).read_text()), reference)
                 b = normalized(json.loads((lane/'log'/file).read_text()), lane)
                 check(a == b, name+'/'+lane.name+' complete '+file)
-            for directory, suffixes in [('products', {'.sv'}), ('log/symeval-obligations', {'.smt2', '.json', '.sv'})]:
+            for directory, suffixes in [('products', {'.sv'})]:
                 a = {str(p.relative_to(reference/directory)): p.read_text().replace(str(reference), '<LANE>')
                      for p in (reference/directory).rglob('*') if p.is_file() and p.suffix in suffixes}
                 b = {str(p.relative_to(lane/directory)): p.read_text().replace(str(lane), '<LANE>')
@@ -90,7 +84,7 @@ def suite(work, reuse=False, baseline=None):
     diagnostics = work/('diagnostics-'+str(time.time_ns()))
     diagnostics.mkdir()
     utility = diagnostics/'profile-failure.cpp'
-    utility.write_text('''#include "profile/GenerationProfile.h"
+    utility.write_text('''#include "util/GenerationProfile.h"
 #include <iostream>
 int main(int argc, char** argv) {
   using namespace veval::profile;
@@ -122,7 +116,7 @@ int main(int argc, char** argv) {
     check(missing.returncode != 0 and any(r.get('status') == 'unwinding' for r in rows), 'original frontend error retains unwinding records')
     (diagnostics/'checks.json').write_text(json.dumps({'checks': checks, 'passed': sum(x['pass'] for x in checks), 'total': len(checks),
         'normalization': ['absolute lane output prefix', 'JSON wall_s only'],
-        'probe_boundary': 'transport does not invoke the external field_query_probe executable'}, indent=2)+'\n')
+        'scope': 'ordinary lowering; no archived mapping-inference extension'}, indent=2)+'\n')
     return all(x['pass'] for x in checks)
 
 

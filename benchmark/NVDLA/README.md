@@ -41,7 +41,7 @@ the whole neural computation. Its size does not imply a harder solver problem.
 
 The 200-assertion study is separate from the earlier 45-assertion examples:
 `experiment/nvdla-200-20261030/`. See
-`docs/report/REPORT-nvdla-200-20261030.md` for validation and generation status.
+`docs/archive/closed-20261103/report/REPORT-nvdla-200-20261030.md` for validation and generation status.
 
 ## Model choices
 

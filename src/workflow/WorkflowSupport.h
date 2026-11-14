@@ -1,5 +1,5 @@
 #pragma once
-#include "result_validation/Json.h"
+#include "util/database/Json.h"
 #include <limits>
 #include <sys/types.h>
 
