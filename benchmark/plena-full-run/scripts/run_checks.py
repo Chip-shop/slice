@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Steps 2 and 3: run the landing checks and the whole-chip (baseline) checks listed in $WORKSPACE/cases.csv.
+"""Steps 2 and 3: run the landing checks and the whole-design (baseline) checks listed in $KIT_RUN/cases.csv
+($WORKSPACE/$SUITE; SUITE=plena or coral, default plena). "Whole chip" below means the whole design.
 
 A check is k-induction (depths 5, 10, 20 sharing one 3600 s budget) and, when k-induction gives neither a
 proof nor a counterexample, PDR with its own 3600 s. Every engine run is its own transient systemd user unit:
@@ -19,9 +20,9 @@ MemAvailable - (the new estimate) >= --reserve-gib. Estimate = 1.25 x the craftm
 keeps launch.json with the concurrency at its start.
 
 Resumable: a run with run.exit is never repeated. A run directory without run.exit whose unit is no longer
-active is moved aside (<dir>.interrupted-<utc>) and started again. Touch $WORKSPACE/PAUSE to stop admitting;
+active is moved aside (<dir>.interrupted-<utc>) and started again. Touch $KIT_RUN/PAUSE to stop admitting;
 running units finish; remove it and rerun to resume.
-usage: scripts/run_checks.py [--only results|timeouts] [--side landing|top] [--jobs N] [--cpus-results LIST] [--cpus-timeouts LIST]
+usage: [SUITE=plena|coral] scripts/run_checks.py [--only results|timeouts] [--side landing|top] [--jobs N] [--cpus-results LIST] [--cpus-timeouts LIST]
                              [--pool-gib G] [--reserve-gib G] [--dry-run]
 """
 import argparse
@@ -35,11 +36,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-KIT = Path(__file__).resolve().parents[1]
-WS = Path(os.environ.get('WORKSPACE', KIT / 'work'))
-BUILD = Path(os.environ.get('VEVAL_BUILD', WS / 'tool/build'))
-LIMIT = float(os.environ.get('LIMIT_S', '3600'))
-MEMORY = int(os.environ.get('MEMORY_BYTES', '120000000000'))
+from kitpaths import BUILD, KIT, LIMIT, MEMORY, SUITE
+from kitpaths import RUN as WS
 GIB = 1024 ** 3
 
 
@@ -129,7 +127,7 @@ def main():
         """The engine run this slot needs next, 'busy' while one runs, or None when the check is complete."""
         for method in ('ki', 'pdr'):
             d = run_dir(slot, method)
-            unit = f'pfr-{slot["sid"]}-{slot["side"]}-{method}'
+            unit = f'pfr-{SUITE}-{slot["sid"]}-{slot["side"]}-{method}'
             if unit in running:
                 return 'busy'
             if not (d / 'run.exit').exists():
@@ -146,7 +144,7 @@ def main():
 
     def launch(slot, method):
         d = run_dir(slot, method)
-        unit = f'pfr-{slot["sid"]}-{slot["side"]}-{method}'
+        unit = f'pfr-{SUITE}-{slot["sid"]}-{slot["side"]}-{method}'
         job = slot['row'][f'{slot["side"]}_{method}_job']
         cpus = a.cpus_results if slot['group'] == 'results' else a.cpus_timeouts
         info = dict(utc=utc(), unit=unit, property=slot['row']['source_entry'], side=slot['side'], method=method,

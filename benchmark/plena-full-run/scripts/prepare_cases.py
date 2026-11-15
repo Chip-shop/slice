@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Step 2a: from the lowering output, write $WORKSPACE/cases.csv, one row per property of $PROPS:
+"""Step 2a: from the lowering output, write $KIT_RUN/cases.csv ($WORKSPACE/$SUITE), one row per property of $PROPS:
 its landing (the deepest instance below the chip that received the property; ties by instance path, as the
 plena-scaling kit's `deepest` selection), the k-induction and PDR Jobs of the landing and of the whole chip,
 and the craftm reference used for scheduling (known_timeout, peak memory).
 
 A property with no Job below the chip is `not-lowered`; it still gets its whole-chip checks. A property
 with several deepest branches keeps the first by instance path, and n_deepest records how many there were.
-usage: scripts/prepare_cases.py
+usage: [SUITE=plena|coral] scripts/prepare_cases.py
 """
 import csv
 import json
@@ -14,9 +14,7 @@ import os
 import sys
 from pathlib import Path
 
-KIT = Path(__file__).resolve().parents[1]
-WS = Path(os.environ.get('WORKSPACE', KIT / 'work'))
-PROPS = Path(os.environ.get('PROPS', KIT / 'properties.csv'))
+from kitpaths import EXPECTED, PROPS, RUN
 
 
 def index(lowering, method):
@@ -26,12 +24,12 @@ def index(lowering, method):
 
 def main():
     props = list(csv.DictReader(open(PROPS)))
-    ref = {r['source_entry']: r for r in csv.DictReader(open(KIT / 'expected-results.csv'))}
+    ref = {r['source_entry']: r for r in csv.DictReader(open(EXPECTED))}
     rows, problems = [], []
     cache = {}
     for p in props:
         mod, label = p['spec_module'], p['property']
-        low = WS / 'lowering' / mod
+        low = RUN / 'lowering' / mod
         if not (low / 'DONE').exists():
             problems.append(f'{mod}: not lowered yet')
             continue
@@ -57,7 +55,7 @@ def main():
         row['ref_top_peak_gib'] = r.get('top_peak_gib', '')
         rows.append(row)
     if rows:
-        with open(WS / 'cases.csv', 'w', newline='') as out:
+        with open(RUN / 'cases.csv', 'w', newline='') as out:
             w = csv.DictWriter(out, fieldnames=list(rows[0]), lineterminator='\n')
             w.writeheader()
             w.writerows(rows)

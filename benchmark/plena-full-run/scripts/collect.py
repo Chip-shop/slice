@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect the runs into $WORKSPACE/results.csv (one row per property) and $WORKSPACE/lowering.csv (one row
+"""Collect the runs into $KIT_RUN/results.csv (one row per property) and $KIT_RUN/lowering.csv (one row
 per specification file). Reads only; can run while checks are still going (unfinished checks are `pending`).
 
 Engine codes: P proved, C refuted, T time limit (elapsed >= budget - 60 s), I no proof or counterexample before
@@ -7,7 +7,7 @@ the limit (base case passed, induction not closed), E run ended without a result
 Conclusion of a check (same rule as expected-results.csv): proved / refuted if either engine concluded so,
 no-result if k-induction and PDR both ran without one, pending otherwise; not-lowered for a landing without
 a Job. Memory is the cgroup memory.peak of the run (whole process tree), in GiB.
-usage: scripts/collect.py
+usage: [SUITE=plena|coral] scripts/collect.py
 """
 import csv
 import glob
@@ -15,9 +15,8 @@ import json
 import os
 from pathlib import Path
 
-KIT = Path(__file__).resolve().parents[1]
-WS = Path(os.environ.get('WORKSPACE', KIT / 'work'))
-LIMIT = float(os.environ.get('LIMIT_S', '3600'))
+from kitpaths import LIMIT
+from kitpaths import RUN as WS
 GIB = 1024 ** 3
 
 

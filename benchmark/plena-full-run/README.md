@@ -1,46 +1,61 @@
-# PLENA full run, N = 8 (gala)
+# Full run on gala: PLENA (198 properties, N = 8) and Coral NPU (297 properties)
 
-Run every one of the 198 PLENA properties at N = 8 (MLEN = VLEN = 8) through three steps:
+Two benchmarks, run one after the other with the same tool, the same limits and the same scripts:
+
+| stage | `SUITE` | properties | design |
+|---|---|---|---|
+| 1 | `plena` (default) | 198 | PLENA, MLEN = VLEN = 8 |
+| 2 | `coral` | 297 | Coral NPU RVV backend, integer subset, VLEN 128 |
+
+Every property goes through three steps:
 
 1. **lowering**: one generation per specification file, producing all landings at once;
-2. **landing check**: the property checked at its deepest landing below the chip;
-3. **whole-chip baseline**: the same property checked directly on the whole chip, one task per property.
+2. **landing check**: the property checked at its deepest landing below the design top;
+3. **whole-design baseline**: the same property checked directly on the whole design, one task per property.
 
 The purpose is to cross-check the **conclusions** obtained on craftm (proved / refuted / no result within the
 limit) and to show that the experiment can be reproduced on another machine. Times and memory are recorded
 for reference only; the evaluation keeps craftm's measurements.
 
-Everything this kit generates goes under `work/` (git-ignored). No script deletes an earlier run to retry it.
+Everything this kit generates goes under `work/` (git-ignored): `work/tool`, `work/design` (PLENA),
+`work/coral-design`, and one run directory per suite, `work/plena` and `work/coral`. No script deletes an
+earlier run to retry it.
 
 ## 0. Is the kit frozen?
 
-`inputs/FROZEN` must exist. It is written on craftm by `freeze/import.sh` when the benchmark is frozen, in
-the same commit that adds the frozen specification files (`inputs/specs/`) and tool patches
-(`inputs/tool-patches/`). Without it every script stops with "inputs are not frozen yet". Do not work around
-this; wait for the freeze commit on this branch.
+`inputs/FROZEN` must exist. It is written on craftm by `freeze/import.sh` when the PLENA benchmark is frozen,
+in the same commit that adds the frozen PLENA specification files (`inputs/specs/`) and the tool patches
+(`inputs/tool-patches/`). Without it the tool cannot be built and the PLENA scripts stop with "inputs are not
+frozen yet". Do not work around this; wait for the freeze commit on this branch.
+
+The Coral specification is already here (`coral/specs/`, byte copies of the frozen inputs, hashes in
+`coral/SHA256SUMS`); Coral runs with the same tool, so it also starts after the freeze. Run PLENA first.
 
 Before the freeze, `properties.csv`, `expected-results.csv`, `freeze/replaces.csv` and
 `freeze/reference-inputs.csv` are previews generated on 2026-11-15 from the files and craftm results of that
-day. The freeze regenerates all of them.
+day. The freeze regenerates all of them. `coral/expected-results.csv` is regenerated on craftm when the new
+reference results of 12 Coral properties arrive (section 8).
 
 ## 1. Requirements
 
 - Linux with a systemd **user** session and cgroup v2, with the memory and cpuset controllers delegated to the
   user (`systemd-run --user -p MemoryMax=1G true` must work). Every lowering and every engine run is a
   transient user unit; its limits apply to the whole process tree, swap disabled.
-- OSS CAD Suite release 2025-06-04 at `$HOME/.local/oss-cad-suite` (or set `OSS_CAD_SUITE`): Yosys,
-  SymbiYosys, yosys-smtbmc, Boolector, ABC.
-- The yosys-slang plugin used by the plena-scaling kit (`SLANG_PLUGIN`, default
-  `../plena-scaling/slang.so`). Only `gen_design.sh` needs it.
+- OSS CAD Suite release 2025-06-04 at `$HOME/.local/oss-cad-suite` (or set `OSS_CAD_SUITE`): Yosys with the
+  slang frontend, SymbiYosys, yosys-smtbmc, Boolector, ABC.
+- For the PLENA design, the yosys-slang plugin used by the plena-scaling kit (`SLANG_PLUGIN`, default
+  `../plena-scaling/slang.so`).
+- For the Coral design, network access to `https://github.com/google-coral/coralnpu` (public), or an existing
+  clone named by `CORALNPU_CLONE`.
 - Spot's `ltl2tgba` on `PATH` (`$HOME/.local/bin` is added).
 - The build dependencies of this repository's tool (C++17 compiler, CMake, SQLite and OpenSSL development
   files), as for earlier gala builds of `veval`. Python 3.9 or newer.
-- About 1.5 TB of memory and 64 cores for the whole run at the stated parallelism (see section 5).
+- About 1.5 TB of memory and 64 cores for the stated parallelism (section 5).
 
 Paths and limits are in `scripts/env.sh`; every variable there can be overridden from the environment.
 `WORKSPACE` moves `work/` elsewhere.
 
-## 2. Build the tool
+## 2. Build the tool (once, for both suites)
 
 ```bash
 git fetch origin main gala-full-1115     # the tool commit 355d529 is on origin/main
@@ -62,50 +77,55 @@ changed), applies the patches, builds with CMake (Release) into `work/tool/build
 `work/tool/source.txt` (commit and patch hashes) and `work/tool/binaries.sha256`. Do not build from this
 branch's own `src/`: it is an older tool.
 
-## 3. Generate and check the design
+## 3. Generate and check the designs
 
 ```bash
-scripts/gen_design.sh
-scripts/verify_inputs.sh
+scripts/gen_design.sh && scripts/verify_inputs.sh                         # PLENA
+SUITE=coral scripts/gen_design.sh && SUITE=coral scripts/verify_inputs.sh  # Coral
 ```
 
-The design is too large for the repository. `gen_design.sh` generates it with the plena-scaling recipe
-(`../plena-scaling/rtl-template`: upstream PLENA `0cb63778` with the existing compatibility edits, Yosys and
-yosys-slang, MLEN = VLEN = 8) into `work/design/{design.v,tl_pkg.sv}`, then checks it against the frozen
-craftm design:
+The designs are too large for the repository; they are generated and then checked against the frozen craftm
+designs. A design passes if it is byte-identical to the frozen file, or has the same order-insensitive
+fingerprint (`scripts/design_fingerprint.py`). Yosys can write the items of a module in another order when it
+runs from another directory; this changes the bytes, not the netlist. The fingerprint compares the same
+modules, each with the same multiset of lines.
 
-- `tl_pkg.sv` must be byte-identical (sha256 `a5256f86…`);
-- `design.v` must be byte-identical (sha256 `00a98566…`) **or** have the same order-insensitive fingerprint
-  (`scripts/design_fingerprint.py`, `c6bd39b3…`). Yosys can write the items of a module in another order
-  when it runs from another directory; this changes the bytes, not the netlist. The fingerprint compares
-  the same modules, each with the same multiset of lines.
+| suite | recipe | frozen sha256 | fingerprint |
+|---|---|---|---|
+| plena | `../plena-scaling/rtl-template` (upstream PLENA `0cb63778` with the compatibility edits), Yosys + yosys-slang, MLEN = VLEN = 8; `tl_pkg.sv` must be byte-identical (`a5256f86…`) | `00a98566…` | `c6bd39b3…` |
+| coral | `../coral-npu/rtl/netlist.sh` on upstream coralnpu `7b4acab5c574859e715af07923e2cab7565d4270` (`hdl/verilog/rvv`) plus `../coral-npu/rtl/0001-rvv_backend_mul_unit.patch` | `00fb5a81…` | `5e47c0d4…` |
 
-If both fail, stop and report the output of `gen_design.sh`; do not run checks on a different design.
-`verify_inputs.sh` also checks every specification file and patch against `inputs/SHA256SUMS`.
+If neither the hash nor the fingerprint matches, stop and report the output of `gen_design.sh`; do not run
+checks on a different design. `verify_inputs.sh` also checks the specification files (and, for PLENA, the
+patches) against their `SHA256SUMS`.
 
 ## 4. Run
 
+Stage 1, PLENA, then stage 2 with `SUITE=coral` in front of every command:
+
 ```bash
-LOWER_JOBS=8 LOWER_THREADS=16 scripts/lower.sh      # step 1, all 16 specification files
-scripts/prepare_cases.py                            # landings and Jobs -> work/cases.csv
+LOWER_JOBS=8 LOWER_THREADS=16 scripts/lower.sh      # step 1, every specification file of the suite
+scripts/prepare_cases.py                            # landings and Jobs -> work/<suite>/cases.csv
 scripts/run_checks.py                               # steps 2 and 3
-scripts/collect.py                                  # -> work/results.csv, work/lowering.csv
-scripts/compare.py                                  # -> work/comparison.csv, prints disagreements
+scripts/collect.py                                  # -> work/<suite>/results.csv, lowering.csv
+scripts/compare.py                                  # -> work/<suite>/comparison.csv, prints disagreements
 ```
 
-Run `run_checks.py` in `tmux`/`screen`; it keeps running until no check is left. To pause, `touch work/PAUSE`:
-nothing new starts, running checks finish, and the scheduler exits. Remove the file and run it again to
-resume. A finished run (it has `run.exit`) is never repeated; an interrupted run directory is moved aside to
-`<dir>.interrupted-<utc>` and started again. `collect.py` and `compare.py` only read and may be run at any time.
+Run `run_checks.py` in `tmux`/`screen`; it keeps running until no check is left. To pause,
+`touch work/<suite>/PAUSE`: nothing new starts, running checks finish, and the scheduler exits. Remove the
+file and run it again to resume. A finished run (it has `run.exit`) is never repeated; an interrupted run
+directory is moved aside to `<dir>.interrupted-<utc>` and started again. `collect.py` and `compare.py` only
+read and may be run at any time.
 
 ### Lowering (`lower.sh`)
 
 For each specification file, one `veval transport` with `--placement single-path --no-symeval
---environment-profile full`, restricted with `--assertion` to the properties of `properties.csv` (two
-chip-scalar files also contain assertions outside the 198; they are not lowered). All assumptions and the
-reset contract are kept. Then `consflow_jobs` writes the k-induction and PDR Jobs, including the whole-chip
-Job (`--whole-design <module>.u_dut --whole-design-policy keep`). Output: `work/lowering/<module>/`. Each file
-runs in its own unit with the 120 GB limit; `lowering.csv` records its wall time and cgroup peak memory.
+--environment-profile full`, restricted with `--assertion` to the properties of the suite's property list
+(some files also contain assertions outside the benchmark, for example slot 1 of the Coral decoder; they are
+not lowered). All assumptions and the reset contract are kept. Then `consflow_jobs` writes the k-induction and
+PDR Jobs, including the whole-design Job (`--whole-design <module>.u_dut --whole-design-policy keep`). Output:
+`work/<suite>/lowering/<module>/`. Each file runs in its own unit with the 120 GB limit; `lowering.csv`
+records its wall time and cgroup peak memory.
 
 ### Checks (`run_checks.py`)
 
@@ -117,16 +137,16 @@ Same limits as the evaluation:
   off); the recorded memory is the cgroup's `memory.peak`;
 - each engine run is its own unit; queue waiting does not count against its time.
 
-`prepare_cases.py` takes, for each property, the deepest instance below the chip that received it (ties by
-instance path; `n_deepest` records how many deepest branches there were). A property without one is
-`not-lowered` and only gets its whole-chip check.
+`prepare_cases.py` takes, for each property, the deepest instance below the design top that received it
+(ties by instance path; `n_deepest` records how many deepest branches there were). A property without one is
+`not-lowered` and only gets its whole-design check.
 
 Parallelism (decided by Leiqi):
 
 | queue | contents | admission | default CPUs |
 |---|---|---|---|
-| `results` | every landing check; whole-chip checks that may conclude | at most `--jobs` units (default: its CPU count) and memory | first half |
-| `timeouts` | whole-chip checks with `known_timeout=yes`: on craftm both k-induction and PDR reached one hour | memory only, no count limit | second half |
+| `results` | every landing check; whole-design checks that may conclude | at most `--jobs` units (default: its CPU count) and memory | first half |
+| `timeouts` | whole-design checks with `known_timeout=yes`: on craftm both k-induction and PDR reached one hour | memory only, no count limit | second half |
 
 The `timeouts` queue starts its checks as soon as memory allows; each takes k-induction 1 h then PDR 1 h. Its
 conclusion is "no result within the limit" whatever the parallelism. The `results` queue is kept apart on its
@@ -134,9 +154,9 @@ own cores so that checks that can conclude are not slowed down by it.
 
 Memory admission: the estimates of the running units plus the new one stay within `--pool-gib` (default 90 %
 of MemTotal), and MemAvailable minus the new estimate stays above `--reserve-gib` (default 32). The estimate is
-1.25 x craftm's peak for that check, or 16 GiB (landing) / 40 GiB (whole chip) without one. Every run directory
-has `launch.json` with the number of units running at its start, its queue and CPU set; `results.csv` carries
-it, so the actual parallelism is in the results.
+1.25 x craftm's peak for that check, or 16 GiB (landing) / 40 GiB (whole design) without one. Every run
+directory has `launch.json` with the number of units running at its start, its queue and CPU set;
+`results.csv` carries it, so the actual parallelism is in the results.
 
 Options: `--only results|timeouts`, `--side landing|top`, `--jobs`, `--cpus-results`, `--cpus-timeouts`,
 `--pool-gib`, `--reserve-gib`, `--keep-work` (keeps `.sby` files and engine logs; large), `--dry-run`.
@@ -146,17 +166,20 @@ Options: `--only results|timeouts`, `--side landing|top`, `--jobs`, `--cpus-resu
 | step | craftm reference | estimate on gala |
 |---|---|---|
 | tool build | about 1 min with 8 jobs | minutes |
-| design generation | 33 s, 1.7 GB | under 1 min |
-| lowering, 16 files | whole PLENA chip (123 assertions) 159 s and 9.4 GiB; other files 1–3 min each | under 30 min with `LOWER_JOBS=8` |
-| landing checks, about 170 | about 22 engine-hours in total; most finish in seconds to minutes; about 12 reach the limit (1 h + 1 h); peaks up to 15 GiB | about 2 h with 32 parallel |
-| whole-chip, 116 known to reach the limit | 2 h each, about 24 GiB each | about 45 at a time in 1.5 TB: three waves, about 6 h |
-| other whole-chip checks, about 80 | about 5 engine-hours where craftm has results; the new properties' whole-chip results are partly unknown | runs inside the same 6 h |
+| designs | PLENA 33 s, 1.7 GB; Coral 8 s, 0.7 GB (plus the clone) | minutes |
+| PLENA lowering, 16 files | whole PLENA chip (123 assertions) 159 s and 9.4 GiB; other files about 1 min each | under 30 min with `LOWER_JOBS=8` |
+| PLENA landing checks, about 170 | about 22 engine-hours; most finish in seconds to minutes; about 12 reach the limit (1 h + 1 h); peaks up to 15 GiB | about 2 h with 32 parallel |
+| PLENA whole-chip, 116 known to reach the limit | 2 h each, about 24 GiB each | about 45 at a time in 1.5 TB: three waves, about 6 h |
+| PLENA other whole-chip checks, about 80 | about 5 engine-hours where craftm has results | inside the same 6 h |
+| Coral lowering, 3 files | decoder file 5.5 min and MAC 30 s even for one assertion (4 threads), RvvCore 36 s; peaks under 3 GiB; the 1,504-assertion decoder file dominates | under 30 min |
+| Coral landing checks, about 290 | about 8 engine-hours; decode 10 s each | about 2 h (a few reach the limit, 1 h + 1 h) |
+| Coral whole-design checks, 297 | decode about 6 min each (22 engine-hours); 9 known to reach the limit (2 h each, about 21 GiB) | about 2–3 h with 32 parallel |
 
-Overall about 6–8 hours. These are estimates; the run has no overall deadline.
+PLENA overall about 6–8 hours, Coral about 3–4 hours. These are estimates; the run has no overall deadline.
 
-## 6. Output
+## 6. Output (per suite, in `work/<suite>/`)
 
-`work/results.csv`, one row per property:
+`results.csv`, one row per property:
 
 - `landing`, `n_deepest`: the landing instance used;
 - per side (`landing_`, `top_`) and engine (`ki_`, `pdr_`): `code` (P proved, C refuted, T time limit,
@@ -165,34 +188,39 @@ Overall about 6–8 hours. These are estimates; the run has no overall deadline.
 - `landing_conclusion`, `top_conclusion`: proved / refuted if either engine concluded so; no-result if both
   ran without one; not-lowered; error; pending.
 
-`work/lowering.csv`: per specification file, wall time, cgroup peak memory, number of assertions and Jobs.
+`lowering.csv`: per specification file, wall time, cgroup peak memory, number of assertions and Jobs.
 
-`work/comparison.csv`, from `compare.py` against `expected-results.csv`, per property:
+`comparison.csv`, from `compare.py` against the suite's reference table. The comparison is on
+**conclusions**:
 
-- `landing_instance`: same / DIFFERENT / no-reference;
 - `landing`, `top`: **same**; **DIFFERENT** (both concluded and the conclusions differ);
-  **reference-incomplete** (craftm has a k-induction no-result without PDR, gala concluded);
-  **no-reference** (craftm's run is unfinished or does not exist); **gala-pending**.
+  **lowering-changed** (lowered here and not on craftm, or the reverse); **reference-incomplete** (craftm has
+  a k-induction no-result without PDR, this run concluded); **no-reference** (craftm's run is unfinished or
+  does not exist); **pending**;
+- `craftm_instance`, `gala_instance`, `landing_moved`: a landing that moved is listed, not counted as a
+  disagreement.
 
-`compare.py` exits 1 if any row is DIFFERENT and prints those rows.
+`compare.py` exits 1 if any conclusion is DIFFERENT and prints those rows.
 
 ## 7. What to send back
 
-Copy into `benchmark/plena-full-run/results-gala/`, commit on this branch, and push only when Leiqi says so:
+Per suite, copy into `benchmark/plena-full-run/results-gala/<suite>/`, commit on this branch, and push only
+when Leiqi says so:
 
-- `work/results.csv`, `work/lowering.csv`, `work/comparison.csv`, `work/cases.csv`, `work/run_checks.log`;
-- `work/tool/source.txt`, `work/tool/binaries.sha256`, the output line of `gen_design.sh` (byte-identical or
-  fingerprint);
-- for every DIFFERENT row: its run directories `work/checks/<id>-<side>-<engine>/` without `engine/attempts/*/work`;
-- a short `results-gala/NOTES.md`: machine (cores, memory), start and end times, the `run_checks.py` options,
-  and anything that went wrong.
+- `work/<suite>/{results,lowering,comparison,cases}.csv`, `work/<suite>/run_checks.log`;
+- once: `work/tool/source.txt`, `work/tool/binaries.sha256`, and the output lines of both `gen_design.sh`
+  runs (byte-identical or fingerprint);
+- for every DIFFERENT row: its run directories `work/<suite>/checks/<id>-<side>-<engine>/` without
+  `engine/attempts/*/work`;
+- a short `results-gala/NOTES.md`: machine (cores, memory), start and end times of each stage, the
+  `run_checks.py` options, and anything that went wrong.
 
 Do not change specifications, patches, limits or reference tables to make a row agree. A disagreement is a
 result to report.
 
-## 8. Reference results (`expected-results.csv`)
+## 8. Reference results
 
-craftm's result of each property, built by `freeze/build_expected.py` from craftm's result files:
+PLENA (`expected-results.csv`, built by `freeze/build_expected.py`):
 
 | properties | landing reference | whole-chip reference | tool of the reference |
 |---|---|---|---|
@@ -201,27 +229,34 @@ craftm's result of each property, built by `freeze/build_expected.py` from craft
 | System state 24 | `csr-reset-1112` (deepest check; 4 rules not lowered) | same | frozen v8 tool |
 | new 51 | `plena-chip-level-1115` | same | 355d529 and the two patches |
 
-The 147 unchanged properties were measured on craftm with older frozen tools. The specification text is the
-same (`freeze/reference-inputs.csv` checks every property against the input of its craftm run), but the tool
-is not. A different landing or conclusion for one of them may come from the tool version: report it, it is
-part of the cross-check. Some craftm whole-chip and landing runs of the new 51 were not finished at the
-freeze; their reference is `pending` and they compare as `no-reference`.
+Coral (`coral/expected-results.csv`, built by `coral/build_tables.py`):
 
-Engine codes in `expected-results.csv` are as in `results.csv`. `*_pdr_on_craftm = no` marks a no-result for
+| properties | landing reference | whole-design reference |
+|---|---|---|
+| decode 227 (slot 0, the selection of `coral-compression-1108-v7/decoder`) | `coral-compression-1108-v7/decoder` | same |
+| MAC 17 | `coral-compression-1108-v7/mac` | same |
+| RvvCore system 53 | `manual-rules-1108-v7/coral`; 18 were not lowered by the frozen tool and have no whole-design run | same |
+| 12 of the RvvCore 53 | lowered differently by 355d529 (11 newly lowered into `backend`, 1 deeper); reference landing checks are rerun on craftm with this tool; `pending` until then; `frozen_landing` keeps the frozen landing | the frozen whole-design result where it exists |
+
+The specification text is the same as in each reference run (`freeze/reference-inputs.csv`,
+`coral/reference-inputs.csv` check every property and every assumption against the input of its craftm run),
+but most references were measured with older frozen tools. A different landing or conclusion may come from
+the tool version: report it, it is part of the cross-check. `*_pdr_on_craftm = no` marks a no-result for
 which craftm ran only k-induction. `known_timeout` drives the `timeouts` queue.
 
 ## 9. Files
 
 | file | content |
 |---|---|
-| `properties.csv` | the 198 properties: source entry, file, family, original or new, the replaced property, kind, category |
-| `expected-results.csv` | craftm's reference results (section 8) |
-| `inputs/specs/` | specification files added at the freeze (System state and the 51 chip-level rewrites); the decode and matrix files are `../plena-scaling/specs/` |
-| `inputs/tool-patches/` | patches on 355d529, added at the freeze |
-| `inputs/SHA256SUMS`, `inputs/FROZEN` | hashes of every specification file and patch; the freeze marker |
-| `scripts/` | the run scripts above (`env.sh` holds paths, hashes and limits) |
-| `freeze/` | craftm-only: `import.sh` (copies the frozen files from the main worktree, checks hashes, rebuilds the tables, writes `FROZEN`), `sources.tsv` (what is copied from where), `check_reference_inputs.py`, `build_properties.py`, `build_expected.py`, and their outputs |
+| `properties.csv`, `expected-results.csv` | PLENA: the 198 properties (source entry, file, family, original or new, the replaced property, kind, category) and craftm's references |
+| `coral/properties.csv`, `coral/expected-results.csv` | Coral: the 297 properties (family, kind, `lowering_changed`) and craftm's references |
+| `coral/specs/`, `coral/SHA256SUMS` | the three frozen Coral specification files |
+| `inputs/specs/`, `inputs/tool-patches/` | PLENA specification files and tool patches added at the freeze; the decode and matrix files are `../plena-scaling/specs/` |
+| `inputs/SHA256SUMS`, `inputs/FROZEN` | hashes of every PLENA specification file and patch; the freeze marker |
+| `scripts/` | the run scripts (`env.sh` holds paths, hashes and limits; `kitpaths.py` the same for the Python scripts) |
+| `freeze/`, `coral/build_tables.py` | craftm-only: copying the frozen files, checking hashes and texts, and building the tables |
 
 `category` in `properties.csv` is the evaluation's three-way class: System state for the reset rules, the class
 written in `replaces.csv` for the five G-new properties, otherwise Memory accesses for read/address kinds and
-Execution for the rest (for a rewrite, the kind of the property it replaces).
+Execution for the rest (for a rewrite, the kind of the property it replaces). The Coral list carries `kind`
+only.
