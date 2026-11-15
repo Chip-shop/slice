@@ -5,7 +5,7 @@
 #   2. writes inputs/SHA256SUMS over every specification file and tool patch the kit uses;
 #   3. compares each property's text with the input of the craftm run that produced its reference result
 #      (freeze/check_reference_inputs.py; any difference stops the freeze);
-#   4. rebuilds properties.csv and expected-results.csv from craftm's results;
+#   4. rebuilds properties.csv and expected-results.csv from craftm's results, and the Coral tables;
 #   5. writes inputs/FROZEN, which the run scripts require.
 # It does not commit. Review `git status`/`git diff`, then commit on this branch.
 # usage: freeze/import.sh [--preview]   --preview runs steps 1-4 and leaves inputs/FROZEN absent.
@@ -29,6 +29,7 @@ echo "copied $(wc -l <"$KIT/freeze/imported.tsv") files; source hashes in freeze
 python3 "$KIT/freeze/check_reference_inputs.py"
 python3 "$KIT/freeze/build_properties.py"
 python3 "$KIT/freeze/build_expected.py"
+python3 "$KIT/coral/build_tables.py"       # refreshes the Coral reference (the 12 rerun on craftm)
 if ((preview == 0)); then
   printf 'frozen %s; main worktree %s at %s\n' "$(date -u +%FT%TZ)" "$MAIN" "$(git -C "$MAIN" rev-parse --short HEAD)" \
     >"$KIT/inputs/FROZEN"
