@@ -1,0 +1,142 @@
+e_expr(const exprt&)’:
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3565:15: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3565 |   case_exprt::check(expr);
+      |               ^~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3566:39: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3566 |   return static_cast<const case_exprt &>(expr);
+      |                                       ^
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h: At global scope:
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3570:44: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3570 | inline case_exprt &to_case_expr(exprt &expr)
+      |                                            ^
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h: In function ‘case_exprt& to_case_expr(exprt&)’:
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3573:15: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3573 |   case_exprt::check(expr);
+      |               ^~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3574:33: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3574 |   return static_cast<case_exprt &>(expr);
+      |                                 ^
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/frontend/sva/PropertyMonitor.h: In member function ‘bool veval::sva::Monitor::isSafetyOnly() const’:
+/home/leiqi/Veval-lower512-20261115/src/frontend/sva/PropertyMonitor.h:73:63: warning: ‘bool exprt::is_false() const’ is deprecated: deprecated since 2025-7-5; use expr == false instead [-Wdeprecated-declarations]
+   73 |     bool isSafetyOnly() const { return livenessSignal.is_false(); }
+      |                                        ~~~~~~~~~~~~~~~~~~~~~~~^~
+In file included from /home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/expr_cast.h:20,
+                 from /home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:17:
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/expr.h:221:8: note: declared here
+  221 |   bool is_false() const;
+      |        ^~~~~~~~
+[386/392] Linking CXX executable landing_admission_check
+[387/392] Building CXX object CMakeFiles/test_veval_check_strategy.dir/test/workflow/Strategy.cpp.o
+[388/392] Linking CXX executable test_veval_check_strategy
+[389/392] Building CXX object CMakeFiles/test_safety_monitors.dir/test/TestSafetyMonitors.cpp.o
+In file included from /home/leiqi/Veval-lower512-20261115/src/frontend/sva/PropertyMonitor.h:11,
+                 from /home/leiqi/Veval-lower512-20261115/test/TestSafetyMonitors.cpp:3:
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3551:27: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3551 | inline bool can_cast_expr<case_exprt>(const exprt &base)
+      |                           ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3562:56: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3562 | inline const case_exprt &to_case_expr(const exprt &expr)
+      |                                                        ^
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h: In function ‘const case_exprt& to_case_expr(const exprt&)’:
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3565:15: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3565 |   case_exprt::check(expr);
+      |               ^~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3566:39: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3566 |   return static_cast<const case_exprt &>(expr);
+      |                                       ^
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h: At global scope:
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3570:44: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3570 | inline case_exprt &to_case_expr(exprt &expr)
+      |                                            ^
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h: In function ‘case_exprt& to_case_expr(exprt&)’:
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3573:15: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3573 |   case_exprt::check(expr);
+      |               ^~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3574:33: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+ 3574 |   return static_cast<case_exprt &>(expr);
+      |                                 ^
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/src/frontend/sva/PropertyMonitor.h: In member function ‘bool veval::sva::Monitor::isSafetyOnly() const’:
+/home/leiqi/Veval-lower512-20261115/src/frontend/sva/PropertyMonitor.h:73:63: warning: ‘bool exprt::is_false() const’ is deprecated: deprecated since 2025-7-5; use expr == false instead [-Wdeprecated-declarations]
+   73 |     bool isSafetyOnly() const { return livenessSignal.is_false(); }
+      |                                        ~~~~~~~~~~~~~~~~~~~~~~~^~
+In file included from /home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/expr_cast.h:20,
+                 from /home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:17:
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/expr.h:221:8: note: declared here
+  221 |   bool is_false() const;
+      |        ^~~~~~~~
+In file included from /home/leiqi/Veval-lower512-20261115/test/TestSafetyMonitors.cpp:14:
+/home/leiqi/Veval-lower512-20261115/src/frontend/hw_cbmc/verilog/sva_expr.h: In member function ‘bool sva_sequence_repetition_exprt::is_empty_match() const’:
+/home/leiqi/Veval-lower512-20261115/src/frontend/hw_cbmc/verilog/sva_expr.h:1651:43: warning: ‘bool exprt::is_zero() const’ is deprecated: deprecated since 2025-7-5; use expr == 0 instead [-Wdeprecated-declarations]
+ 1651 |     return is_singleton() && op1().is_zero();
+      |                              ~~~~~~~~~~~~~^~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/expr.h:223:8: note: declared here
+  223 |   bool is_zero() const;
+      |        ^~~~~~~
+In file included from /home/leiqi/Veval-lower512-20261115/test/support/cbmc_solver/solvers/flattening/bv_pointers.h:13,
+                 from /home/leiqi/Veval-lower512-20261115/test/TestSafetyMonitors.cpp:15:
+/home/leiqi/Veval-lower512-20261115/test/support/cbmc_solver/solvers/flattening/boolbv.h: At global scope:
+/home/leiqi/Veval-lower512-20261115/test/support/cbmc_solver/solvers/flattening/boolbv.h:191:46: warning: ‘case_exprt’ is deprecated: deprecated since 2026-1-18; SMV-specific, has no other use [-Wdeprecated-declarations]
+  191 |   virtual bvt convert_case(const case_exprt &);
+      |                                              ^
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:3465:3: note: declared here
+ 3465 |   case_exprt : public multi_ary_exprt
+      |   ^~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/test/TestSafetyMonitors.cpp: In lambda function:
+/home/leiqi/Veval-lower512-20261115/test/TestSafetyMonitors.cpp:116:76: warning: ‘const irep_idt& symbol_exprt::get_identifier() const’ is deprecated: deprecated since 2026-1-18; use identifier() instead [-Wdeprecated-declarations]
+  116 |         replacements.insert({next_symbol_exprt{m.stateSymbol.get_identifier(), m.stateSymbol.type()},
+      |                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:166:19: note: declared here
+  166 |   const irep_idt &get_identifier() const
+      |                   ^~~~~~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/test/TestSafetyMonitors.cpp:119:60: warning: ‘const irep_idt& symbol_exprt::get_identifier() const’ is deprecated: deprecated since 2026-1-18; use identifier() instead [-Wdeprecated-declarations]
+  119 |             const auto name = id2string(atom.get_identifier());
+      |                                         ~~~~~~~~~~~~~~~~~~~^~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:166:19: note: declared here
+  166 |   const irep_idt &get_identifier() const
+      |                   ^~~~~~~~~~~~~~
+/home/leiqi/Veval-lower512-20261115/test/TestSafetyMonitors.cpp: In function ‘void {anonymous}::subsetLimit(const std::filesystem::__cxx11::path&, const std::filesystem::__cxx11::path&)’:
+/home/leiqi/Veval-lower512-20261115/test/TestSafetyMonitors.cpp:207:51: warning: ‘const irep_idt& symbol_exprt::get_identifier() const’ is deprecated: deprecated since 2026-1-18; use identifier() instead [-Wdeprecated-declarations]
+  207 |         const symbol_exprt wide{old.get_identifier(), integer_range_typet{0, 4096}};
+      |                                 ~~~~~~~~~~~~~~~~~~^~
+/home/leiqi/Veval-lower512-20261115/src/util/cbmc/util/std_expr.h:166:19: note: declared here
+  166 |   const irep_idt &get_identifier() const
+      |                   ^~~~~~~~~~~~~~
+[390/392] Linking CXX executable test_safety_monitors
+[391/392] Building CXX object CMakeFiles/test_veval_check_clock_events.dir/test/workflow/ClockEvents.cpp.o
+[392/392] Linking CXX executable test_veval_check_clock_events

@@ -1,0 +1,18 @@
+{
+  "source_commit": "355d529a43913cdf94ab694050fb1cf438b43a2d",
+  "suite_total": 70,
+  "passed": 69,
+  "failed": 1,
+  "failed_test": "native_runtime",
+  "failure_location": "test/tools/native_batch_cancel_check.py:29",
+  "failure": "Batch cancellation reports a failed record and returns a code other than expected 130; log says record reading interrupted.",
+  "isolated_recheck": {
+    "Result": "exit-code",
+    "ExecMainStatus": "1",
+    "SubState": "failed"
+  },
+  "isolated_log": "/home/leiqi/Veval-lower512-20261115/experiment/cancel-isolated-20261115/cancel.log",
+  "lowering_bundle_test": "passed",
+  "parallel_lowering_test": "passed",
+  "scope_decision": "Record this unrelated check-time batch cancellation failure explicitly. Continue the requested veval lower measurement, which does not execute the batch-check scheduler. Do not modify tool or test sources."
+}

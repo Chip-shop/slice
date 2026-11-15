@@ -1,0 +1,24 @@
+{
+  "command": [
+    "/home/leiqi/.local/oss-cad-suite/bin/yosys",
+    "-Q",
+    "-T",
+    "-m",
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_environment.so",
+    "-m",
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_live2safety.so",
+    "-m",
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_observation.so",
+    "-m",
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_relations.so",
+    "-p",
+    "help"
+  ],
+  "returncode": 1,
+  "plugins": [
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_environment.so",
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_live2safety.so",
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_observation.so",
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_relations.so"
+  ]
+}

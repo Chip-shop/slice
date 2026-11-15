@@ -1,0 +1,23 @@
+	Command being timed: "bash /home/leiqi/Veval-lower512-20261115/benchmark/plena-scaling/scripts/gen_netlist.sh 512"
+	User time (seconds): 1596.57
+	System time (seconds): 38.14
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 27:14.73
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 77462160
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 33
+	Minor (reclaiming a frame) page faults: 21803195
+	Voluntary context switches: 15941
+	Involuntary context switches: 4728
+	Swaps: 0
+	File system inputs: 6800
+	File system outputs: 9894448
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

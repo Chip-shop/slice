@@ -1,0 +1,23 @@
+	Command being timed: "make build BUILD_DIR=build-gcc12 BUILD_JOBS=32"
+	User time (seconds): 539.38
+	System time (seconds): 28.54
+	Percent of CPU this job got: 2256%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:25.16
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 466500
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 683
+	Minor (reclaiming a frame) page faults: 16974948
+	Voluntary context switches: 9154
+	Involuntary context switches: 3424
+	Swaps: 0
+	File system inputs: 215776
+	File system outputs: 873176
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

@@ -1,0 +1,12 @@
+{
+  "purpose": "Compile unchanged Yosys plugins against glibc 2.35 development headers matching the suite ABI; native Veval executables retain the host build.",
+  "package": "libc6-dev",
+  "version": "2.35-0ubuntu3.18",
+  "download_url": "https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6-dev_2.35-0ubuntu3.18_amd64.deb",
+  "package_index_url": "https://archive.ubuntu.com/ubuntu/dists/jammy-updates/main/binary-amd64/Packages.xz",
+  "package_index_sha256": "4138c5ce1aee794eee2826a10fad9e414a9456911649ddaba665e91250077911",
+  "sha256": "4f1ca098ff488496629324ffcd8a5ad2b4dc5763078f3a511a2918fca0119d74",
+  "bytes": 2100056,
+  "sysroot": "/home/leiqi/plena-experiment/lowering512-355d529-20261115/plugin-compat/sysroot",
+  "kernel_headers": "Read-only symlinks to installed Linux UAPI headers; no tool or system source edited."
+}

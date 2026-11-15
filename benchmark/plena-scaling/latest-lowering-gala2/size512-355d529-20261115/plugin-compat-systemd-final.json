@@ -1,0 +1,21 @@
+{
+  "unit": "plena-lower512-355d529-plugin-compat-20261115.service",
+  "properties": {
+    "MainPID": "0",
+    "Result": "success",
+    "ExecMainStartTimestamp": "Sun 2026-11-15 12:36:50 UTC",
+    "ExecMainStartTimestampMonotonic": "245387056071",
+    "ExecMainExitTimestampMonotonic": "245395781919",
+    "ExecMainStatus": "0",
+    "ControlGroup": "",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "[not set]",
+    "CPUUsageNSec": "25974405000",
+    "LoadState": "loaded",
+    "ActiveState": "active",
+    "SubState": "exited"
+  },
+  "wall_s": 8.72584800000186,
+  "status": "finished",
+  "finished_observed_utc": "2026-11-15T12:46:26.391431+00:00"
+}

@@ -1,0 +1,7 @@
+{
+  "task": "/var/tmp/plena-lower512-355d529-20261115-leiqi/work/size512/lowering-input/task.sby",
+  "assertions": 123,
+  "assumptions": 9,
+  "merged_sha256": "a2e88f52d6a3f331bd65700b73b18490ab6bfa1a79c98f6a8bb0e715e321bff9",
+  "input_construction": "Same official merge_specs.awk and task.sby contents as scripts/lower_once.sh; call the documented native CLI with -j32."
+}

@@ -1,0 +1,166 @@
+Internal ctest changing into directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+Test project /home/leiqi/Veval-lower512-20261115/build-gcc12
+      Start  8: native_runtime
+      Start 34: parallel_lowering
+      Start 44: combinational_definition_runtime
+      Start 62: native_sva_vectors
+      Start 63: native_sva_guards
+      Start 65: array_observation
+      Start 68: native_backend
+      Start 61: observation_runtime
+      Start 51: local_repetitions
+      Start 52: sva_language
+      Start  6: veval_check_strategy
+      Start  4: veval_check
+      Start 14: lowering_bundle
+      Start  7: veval_check_clock_events
+      Start 15: source_input
+      Start 50: local_monitors
+ 1/70 Test #63: native_sva_guards ..................   Passed    0.14 sec
+      Start 53: tieoff_sampled_function
+ 2/70 Test #34: parallel_lowering ..................   Passed    2.77 sec
+      Start 59: safety_monitors
+ 3/70 Test #53: tieoff_sampled_function ............   Passed    3.29 sec
+      Start 69: coral_word_scc
+ 4/70 Test #62: native_sva_vectors .................   Passed    3.65 sec
+      Start  3: native_check_process
+ 5/70 Test #50: local_monitors .....................   Passed    4.45 sec
+      Start 10: tier2_notes
+ 6/70 Test #59: safety_monitors ....................   Passed    2.19 sec
+      Start 56: local_repeat_pipeline
+ 7/70 Test  #3: native_check_process ...............   Passed    1.41 sec
+      Start 58: abort_fixed_delay
+ 8/70 Test #69: coral_word_scc .....................   Passed    2.19 sec
+      Start 32: property_transport
+ 9/70 Test #10: tier2_notes ........................   Passed    1.54 sec
+      Start 54: unary_cast
+10/70 Test #58: abort_fixed_delay ..................   Passed    0.97 sec
+      Start 55: concat_width
+11/70 Test #56: local_repeat_pipeline ..............   Passed    1.22 sec
+      Start 19: sby_prelude
+12/70 Test #19: sby_prelude ........................   Passed    0.64 sec
+      Start 57: environment_mark
+13/70 Test #15: source_input .......................   Passed    6.95 sec
+      Start 33: parallel_ir
+14/70 Test #32: property_transport .................   Passed    1.35 sec
+      Start 17: sby_process_supervision
+15/70 Test #55: concat_width .......................   Passed    0.95 sec
+      Start 13: transport_log_format
+16/70 Test #54: unary_cast .........................   Passed    1.00 sec
+      Start 23: run_capture
+17/70 Test #17: sby_process_supervision ............   Passed    0.39 sec
+      Start  9: native_sby_cancellation
+18/70 Test #13: transport_log_format ...............   Passed    0.38 sec
+      Start 24: process_group
+19/70 Test #23: run_capture ........................   Passed    0.37 sec
+      Start 67: yosys_exact_identifier
+20/70 Test #33: parallel_ir ........................   Passed    0.56 sec
+      Start 12: job_schema
+21/70 Test #24: process_group ......................   Passed    0.20 sec
+      Start 45: landing_admission
+22/70 Test #57: environment_mark ...................   Passed    0.76 sec
+      Start 11: jobs_store
+23/70 Test  #9: native_sby_cancellation ............   Passed    0.26 sec
+      Start 16: subtree_extract
+24/70 Test #67: yosys_exact_identifier .............   Passed    0.27 sec
+      Start 20: sby_point_window
+25/70 Test #20: sby_point_window ...................   Passed    0.11 sec
+      Start 43: combinational_definitions
+26/70 Test #16: subtree_extract ....................   Passed    0.14 sec
+      Start 64: liveness_trace_consumer
+27/70 Test #11: jobs_store .........................   Passed    0.18 sec
+      Start 25: process_session
+28/70 Test #45: landing_admission ..................   Passed    0.24 sec
+      Start 28: display_name
+29/70 Test #12: job_schema .........................   Passed    0.30 sec
+      Start 18: streaming_receipt
+30/70 Test #64: liveness_trace_consumer ............   Passed    0.08 sec
+      Start 66: coral_cast_backend
+31/70 Test #25: process_session ....................   Passed    0.10 sec
+      Start 22: json_escape_roundtrip
+32/70 Test #28: display_name .......................   Passed    0.06 sec
+      Start 29: frontend_sharing
+33/70 Test #18: streaming_receipt ..................   Passed    0.06 sec
+      Start  2: cli_invocation
+34/70 Test  #2: cli_invocation .....................   Passed    0.00 sec
+      Start  1: database_bulk
+35/70 Test #66: coral_cast_backend .................   Passed    0.05 sec
+      Start  5: deepest_branches
+36/70 Test  #5: deepest_branches ...................   Passed    0.00 sec
+      Start 26: atomic_output
+37/70 Test #22: json_escape_roundtrip ..............   Passed    0.05 sec
+      Start 40: parallel_elaboration_arrays
+38/70 Test #29: frontend_sharing ...................   Passed    0.05 sec
+      Start 37: parallel_elaboration_hierarchy
+39/70 Test #43: combinational_definitions ..........   Passed    0.16 sec
+      Start 35: frontend_direct_parsing
+40/70 Test  #1: database_bulk ......................   Passed    0.03 sec
+      Start 41: parallel_elaboration_writes
+41/70 Test #37: parallel_elaboration_hierarchy .....   Passed    0.01 sec
+      Start 31: connection_map
+42/70 Test #40: parallel_elaboration_arrays ........   Passed    0.02 sec
+      Start 36: frontend_literal_ranges
+43/70 Test #26: atomic_output ......................   Passed    0.03 sec
+      Start 60: typed_constants
+44/70 Test #35: frontend_direct_parsing ............   Passed    0.02 sec
+      Start 47: sequence_boundary
+45/70 Test #41: parallel_elaboration_writes ........   Passed    0.01 sec
+      Start 39: parallel_elaboration_parameters
+46/70 Test #36: frontend_literal_ranges ............   Passed    0.01 sec
+      Start 48: verdict_json_roundtrip
+47/70 Test #60: typed_constants ....................   Passed    0.01 sec
+      Start 38: parallel_elaboration_functions
+48/70 Test #47: sequence_boundary ..................   Passed    0.01 sec
+      Start 27: atomic_output_batch
+49/70 Test #31: connection_map .....................   Passed    0.02 sec
+      Start 30: adaptive_pool_policy
+50/70 Test #48: verdict_json_roundtrip .............   Passed    0.01 sec
+      Start 49: coral_cast_print
+51/70 Test #39: parallel_elaboration_parameters ....   Passed    0.01 sec
+      Start 42: assumption_dependencies
+52/70 Test #38: parallel_elaboration_functions .....   Passed    0.01 sec
+      Start 21: json_escape
+53/70 Test #27: atomic_output_batch ................   Passed    0.01 sec
+      Start 70: current_executable
+54/70 Test #30: adaptive_pool_policy ...............   Passed    0.01 sec
+      Start 46: free_dont_care
+55/70 Test #49: coral_cast_print ...................   Passed    0.01 sec
+56/70 Test #42: assumption_dependencies ............   Passed    0.01 sec
+57/70 Test #21: json_escape ........................   Passed    0.01 sec
+58/70 Test #70: current_executable .................   Passed    0.01 sec
+59/70 Test #46: free_dont_care .....................   Passed    0.00 sec
+60/70 Test  #7: veval_check_clock_events ...........   Passed    9.73 sec
+61/70 Test #14: lowering_bundle ....................   Passed   15.13 sec
+62/70 Test  #4: veval_check ........................   Passed   24.08 sec
+63/70 Test #65: array_observation ..................   Passed   24.75 sec
+64/70 Test  #6: veval_check_strategy ...............   Passed   25.42 sec
+65/70 Test  #8: native_runtime .....................***Failed   28.99 sec
+54 native Jobs match the original contract on three sourced corpora
+13 native wrappers are byte-identical, including premise witnesses
+2 sourced native SBY solves match known answers
+8 native adapter cases passed; Results validate and SQLite records are present
+7 native relational-mux and compilation-unit constant cases passed
+PASS: four original/native SAT pairs, sliced pmux conversion, correct read/write, false bit, unconstrained idle.
+8 native process lifecycle cases passed
+3 native tables match reference counts and denominators
+Native batch: prepare/resume, four arms, nonempty-Am pairing, pause, crash adoption and retired-lifting rejection passed
+Actual attempts: [('ablation', 4), ('all-depth', 4), ('direct', 5), ('local', 4)]
+Traceback (most recent call last):
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/native_batch_cancel_check.py", line 29, in <module>
+    assert process.wait(timeout=10)==130
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+
+66/70 Test #52: sva_language .......................   Passed   30.62 sec
+67/70 Test #68: native_backend .....................   Passed   32.42 sec
+68/70 Test #51: local_repetitions ..................   Passed   44.58 sec
+69/70 Test #44: combinational_definition_runtime ...   Passed   46.19 sec
+70/70 Test #61: observation_runtime ................   Passed  112.84 sec
+
+99% tests passed, 1 tests failed out of 70
+
+Total Test time (real) = 112.86 sec
+
+The following tests FAILED:
+	  8 - native_runtime (Failed)
+Errors while running CTest

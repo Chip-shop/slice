@@ -1,0 +1,2656 @@
+Start testing: Nov 15 12:46 UTC
+----------------------------------------------------------
+1/70 Testing: database_bulk
+1/70 Test: database_bulk
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/database_bulk_check" "/home/leiqi/Veval-lower512-20261115/experiment/database-bulk/check"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"database_bulk" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+typed values, indexes, rollback and ordered workers passed
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"database_bulk" end time: Nov 15 12:46 UTC
+"database_bulk" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/70 Testing: cli_invocation
+2/70 Test: cli_invocation
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/cli_invocation_check" "/home/leiqi/Veval-lower512-20261115/experiment/cli-invocation"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"cli_invocation" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+62 CLI invocation checks passed; evidence "/home/leiqi/Veval-lower512-20261115/experiment/cli-invocation-2006451"
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"cli_invocation" end time: Nov 15 12:46 UTC
+"cli_invocation" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/70 Testing: deepest_branches
+5/70 Test: deepest_branches
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_deepest_branches"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"deepest_branches" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+PASS: branch coverage; ancestor checks after CE only; no Top, sibling or cross-property jumps
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"deepest_branches" end time: Nov 15 12:46 UTC
+"deepest_branches" time elapsed: 00:00:00
+----------------------------------------------------------
+
+18/70 Testing: streaming_receipt
+18/70 Test: streaming_receipt
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/streaming_receipt_check.py"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"streaming_receipt" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+two retained JSONL consumers: committed row and 10 tail refusals; full audit preserves unrelated checks: PASS
+<end of output>
+Test time =   0.05 sec
+----------------------------------------------------------
+Test Passed.
+"streaming_receipt" end time: Nov 15 12:46 UTC
+"streaming_receipt" time elapsed: 00:00:00
+----------------------------------------------------------
+
+16/70 Testing: subtree_extract
+16/70 Test: subtree_extract
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/benchmark/plena-scaling/true-local/test_tools.py"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"subtree_extract" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.064s
+
+OK
+<end of output>
+Test time =   0.11 sec
+----------------------------------------------------------
+Test Passed.
+"subtree_extract" end time: Nov 15 12:46 UTC
+"subtree_extract" time elapsed: 00:00:00
+----------------------------------------------------------
+
+21/70 Testing: json_escape
+21/70 Test: json_escape
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_json_escape"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"json_escape" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+{"input_hex":"00","text":"\u0000","quoted":"\u0000"}
+{"input_hex":"01","text":"\u0001","quoted":"\u0001"}
+{"input_hex":"02","text":"\u0002","quoted":"\u0002"}
+{"input_hex":"03","text":"\u0003","quoted":"\u0003"}
+{"input_hex":"04","text":"\u0004","quoted":"\u0004"}
+{"input_hex":"05","text":"\u0005","quoted":"\u0005"}
+{"input_hex":"06","text":"\u0006","quoted":"\u0006"}
+{"input_hex":"07","text":"\u0007","quoted":"\u0007"}
+{"input_hex":"08","text":"\b","quoted":"\b"}
+{"input_hex":"09","text":"\t","quoted":"\t"}
+{"input_hex":"0a","text":"\n","quoted":"\n"}
+{"input_hex":"0b","text":"\u000b","quoted":"\u000b"}
+{"input_hex":"0c","text":"\f","quoted":"\f"}
+{"input_hex":"0d","text":"\r","quoted":"\r"}
+{"input_hex":"0e","text":"\u000e","quoted":"\u000e"}
+{"input_hex":"0f","text":"\u000f","quoted":"\u000f"}
+{"input_hex":"10","text":"\u0010","quoted":"\u0010"}
+{"input_hex":"11","text":"\u0011","quoted":"\u0011"}
+{"input_hex":"12","text":"\u0012","quoted":"\u0012"}
+{"input_hex":"13","text":"\u0013","quoted":"\u0013"}
+{"input_hex":"14","text":"\u0014","quoted":"\u0014"}
+{"input_hex":"15","text":"\u0015","quoted":"\u0015"}
+{"input_hex":"16","text":"\u0016","quoted":"\u0016"}
+{"input_hex":"17","text":"\u0017","quoted":"\u0017"}
+{"input_hex":"18","text":"\u0018","quoted":"\u0018"}
+{"input_hex":"19","text":"\u0019","quoted":"\u0019"}
+{"input_hex":"1a","text":"\u001a","quoted":"\u001a"}
+{"input_hex":"1b","text":"\u001b","quoted":"\u001b"}
+{"input_hex":"1c","text":"\u001c","quoted":"\u001c"}
+{"input_hex":"1d","text":"\u001d","quoted":"\u001d"}
+{"input_hex":"1e","text":"\u001e","quoted":"\u001e"}
+{"input_hex":"1f","text":"\u001f","quoted":"\u001f"}
+{"input_hex":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f","text":"\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~","quoted":"\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"}
+{"input_hex":"225c","text":"\"\\","quoted":"\"\\"}
+{"input_hex":"e4b8ade6968720c3a920e697a5e69cace8aa9e20f09f9982","text":"中文 é 日本語 🙂","quoted":"中文 é 日本語 🙂"}
+{"input_hex":"6265666f7265006166746572","text":"before\u0000after","quoted":"before\u0000after"}
+{"input_hex":"","text":"","quoted":""}
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"json_escape" end time: Nov 15 12:46 UTC
+"json_escape" time elapsed: 00:00:00
+----------------------------------------------------------
+
+11/70 Testing: jobs_store
+11/70 Test: jobs_store
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/jobs_store_check.py" "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval" "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_jobs" "/home/leiqi/Veval-lower512-20261115" "/home/leiqi/Veval-lower512-20261115/experiment/jobs-store-tests"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"jobs_store" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+PASS: 6 identical Jobs in SQLite; no per-Job files; replacement refused
+<end of output>
+Test time =   0.13 sec
+----------------------------------------------------------
+Test Passed.
+"jobs_store" end time: Nov 15 12:46 UTC
+"jobs_store" time elapsed: 00:00:00
+----------------------------------------------------------
+
+22/70 Testing: json_escape_roundtrip
+22/70 Test: json_escape_roundtrip
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/json_escape_check.py" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_json_escape"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"json_escape_roundtrip" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+{"scope": "pure C++ string encoder plus independent Python JSON reader", "cases": 37, "roundtrip_checks": 74, "control_characters_exhaustive": 32, "ordinary_ascii_byte_checks_in_cpp": 96, "utf8_bytes_preserved": true, "native_solver_or_veval": false}
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"json_escape_roundtrip" end time: Nov 15 12:46 UTC
+"json_escape_roundtrip" time elapsed: 00:00:00
+----------------------------------------------------------
+
+20/70 Testing: sby_point_window
+20/70 Test: sby_point_window
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_sby_point_window"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"sby_point_window" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+sby point windows: exact encoding, fallback isolation, reset contracts and refusals
+<end of output>
+Test time =   0.11 sec
+----------------------------------------------------------
+Test Passed.
+"sby_point_window" end time: Nov 15 12:46 UTC
+"sby_point_window" time elapsed: 00:00:00
+----------------------------------------------------------
+
+12/70 Testing: job_schema
+12/70 Test: job_schema
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/native_job_schema_check.py" "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_engine" "/home/leiqi/Veval-lower512-20261115/experiment/job-schema-tests"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"job_schema" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+25 Job validation cases passed; no engine was launched
+<end of output>
+Test time =   0.18 sec
+----------------------------------------------------------
+Test Passed.
+"job_schema" end time: Nov 15 12:46 UTC
+"job_schema" time elapsed: 00:00:00
+----------------------------------------------------------
+
+26/70 Testing: atomic_output
+26/70 Test: atomic_output
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_atomic_output"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"atomic_output" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+atomic output tests passed
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"atomic_output" end time: Nov 15 12:46 UTC
+"atomic_output" time elapsed: 00:00:00
+----------------------------------------------------------
+
+27/70 Testing: atomic_output_batch
+27/70 Test: atomic_output_batch
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_atomic_output_batch"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"atomic_output_batch" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+batch: one filesystem sync, bytes, permissions, atomic failure, retry, default durability passed
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"atomic_output_batch" end time: Nov 15 12:46 UTC
+"atomic_output_batch" time elapsed: 00:00:00
+----------------------------------------------------------
+
+9/70 Testing: native_sby_cancellation
+9/70 Test: native_sby_cancellation
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/native_sby_cancel_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"native_sby_cancellation" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+Native SBY: ordinary backend error retained; explicit cancellation is retryable
+<end of output>
+Test time =   0.22 sec
+----------------------------------------------------------
+Test Passed.
+"native_sby_cancellation" end time: Nov 15 12:46 UTC
+"native_sby_cancellation" time elapsed: 00:00:00
+----------------------------------------------------------
+
+25/70 Testing: process_session
+25/70 Test: process_session
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_process_session"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"process_session" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+owned SID cleanup across child/grandchild PGIDs, retained leader and outside isolation: PASS
+<end of output>
+Test time =   0.07 sec
+----------------------------------------------------------
+Test Passed.
+"process_session" end time: Nov 15 12:46 UTC
+"process_session" time elapsed: 00:00:00
+----------------------------------------------------------
+
+30/70 Testing: adaptive_pool_policy
+30/70 Test: adaptive_pool_policy
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_adaptive_pool"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"adaptive_pool_policy" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+PASS: adaptive admission, memory growth, CPU sharing, warm-up and exclusive retries
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"adaptive_pool_policy" end time: Nov 15 12:46 UTC
+"adaptive_pool_policy" time elapsed: 00:00:00
+----------------------------------------------------------
+
+31/70 Testing: connection_map
+31/70 Test: connection_map
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_connection_map"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"connection_map" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+ok  two instances found, root excluded
+ok  instances report the module the designer wrote, not the copy
+ok  parent.u_c0 has three ports
+ok  parent.u_c0 bindings are whole
+ok  parent.u_c0 bindings are whole
+ok  parent.u_c0 bindings are whole
+ok  parent.u_c1 has three ports
+ok  parent.u_c1 bindings are whole
+ok  parent.u_c1 bindings are whole
+ok  parent.u_c1 bindings are whole
+ok  v_o is recovered as an output
+ok  v_i is recovered as an input
+ok  one instance found
+ok  a slice is partial
+ok  a concatenation of slices is partial
+ok  a literal is constant
+ok  an expression is computed
+ok  sigma retains computed row with empty expression text
+ok  sigma still prints constant expressions
+ok  sigma still prints partial expressions
+ok  computed binding retains its source symbols
+ok  both parent signals of a concatenation are reported
+ok  no signal from inside the instance leaks into parent.p
+ok  no signal from inside the instance leaks into parent.q
+ok  shared internal DAG is filtered without changing occurrence order or multiplicity
+ok  a shared subtree with external names contributes on every occurrence
+ok  set-valued parent names preserve first occurrence and instance-prefix boundaries
+ok  computed dependency names traverse shared nonempty DAG nodes once
+ok  a leaf module has no edges
+raw packed 7:0 .b
+extractbit
+  * type: bool
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 0
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: signedbv
+          * width: 32
+      * #source_location: 
+        * file: /tmp/veval_test_packed_direction.sv
+        * line: 1
+        * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+      * value: 2
+      * #verilog_value: 2
+ok  packed 7:0 .b Verilog-lowered A6 gives 1'b1
+raw packed 7:0 .p
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 0
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 7:0 .p Verilog-lowered A6 gives 3'b001
+raw packed 7:0 .x
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 0
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 7:0 .x Verilog-lowered A6 gives 3'b001
+raw packed 7:0 .y
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 0
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 7:0 .y Verilog-lowered A6 gives 3'b001
+ok  packed 7:0 reversed part-select rejected
+raw packed 15:8 .b
+extractbit
+  * type: bool
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 8
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: -
+      * type: signedbv
+          * width: 32
+      0: constant
+          * type: signedbv
+              * width: 32
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * value: A
+          * #verilog_value: 10
+      1: constant
+          * type: signedbv
+              * width: 32
+          * value: 8
+ok  packed 15:8 .b Verilog-lowered A6 gives 1'b1
+raw packed 15:8 .p
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 8
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 15:8 .p Verilog-lowered A6 gives 3'b001
+raw packed 15:8 .x
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 8
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 15:8 .x Verilog-lowered A6 gives 3'b001
+raw packed 15:8 .y
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 8
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 15:8 .y Verilog-lowered A6 gives 3'b001
+ok  packed 15:8 reversed part-select rejected
+raw packed 2:-5 .b
+extractbit
+  * type: bool
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: -5
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: -
+      * type: signedbv
+          * width: 32
+      0: unary-
+          * type: signedbv
+              * width: 32
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          0: constant
+              * type: signedbv
+                  * width: 32
+              * #source_location: 
+                * file: /tmp/veval_test_packed_direction.sv
+                * line: 1
+                * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+              * value: 3
+              * #verilog_value: 3
+      1: constant
+          * type: signedbv
+              * width: 32
+          * value: FFFFFFFB
+ok  packed 2:-5 .b Verilog-lowered A6 gives 1'b1
+raw packed 2:-5 .p
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: -5
+          * #increasing: 0
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 2:-5 .p Verilog-lowered A6 gives 3'b001
+raw packed 2:-5 .x
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: lshr
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: -5
+          * #increasing: 0
+      0: symbol
+          * type: unsignedbv
+              * #source_location: 
+                * file: /tmp/veval_test_packed_direction.sv
+                * line: 1
+                * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+              * width: 8
+              * #offset: -5
+              * #increasing: 0
+          * identifier: Verilog::$root.top.v
+      1: -
+          * type: signedbv
+              * width: 32
+          0: unary-
+              * type: signedbv
+                  * width: 32
+              * #source_location: 
+                * file: /tmp/veval_test_packed_direction.sv
+                * line: 1
+                * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+              0: constant
+                  * type: signedbv
+                      * width: 32
+                  * #source_location: 
+                    * file: /tmp/veval_test_packed_direction.sv
+                    * line: 1
+                    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+                  * value: 3
+                  * #verilog_value: 3
+          1: constant
+              * type: signedbv
+                  * width: 32
+              * value: FFFFFFFB
+  1: constant
+      * type: integer
+      * value: 0
+ok  packed 2:-5 .x Verilog-lowered A6 gives 3'b001
+raw packed 2:-5 .y
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: lshr
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: -5
+          * #increasing: 0
+      0: symbol
+          * type: unsignedbv
+              * #source_location: 
+                * file: /tmp/veval_test_packed_direction.sv
+                * line: 1
+                * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+              * width: 8
+              * #offset: -5
+              * #increasing: 0
+          * identifier: Verilog::$root.top.v
+      1: -
+          * type: signedbv
+              * width: 32
+          0: unary-
+              * type: signedbv
+                  * width: 32
+              * #source_location: 
+                * file: /tmp/veval_test_packed_direction.sv
+                * line: 1
+                * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+              0: constant
+                  * type: signedbv
+                      * width: 32
+                  * #source_location: 
+                    * file: /tmp/veval_test_packed_direction.sv
+                    * line: 1
+                    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+                  * value: 1
+                  * #verilog_value: 1
+          1: constant
+              * type: signedbv
+                  * width: 32
+              * value: FFFFFFFD
+  1: constant
+      * type: integer
+      * value: 0
+ok  packed 2:-5 .y Verilog-lowered A6 gives 3'b001
+ok  packed 2:-5 reversed part-select rejected
+raw packed 0:7 .b
+extractbit
+  * type: bool
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 0
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: -
+      * type: signedbv
+          * width: 32
+      0: constant
+          * type: signedbv
+              * width: 32
+          * value: 7
+      1: constant
+          * type: signedbv
+              * width: 32
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * value: 5
+          * #verilog_value: 5
+ok  packed 0:7 .b Verilog-lowered A6 gives 1'b1
+raw packed 0:7 .p
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 0
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 0:7 .p Verilog-lowered A6 gives 3'b001
+raw packed 0:7 .x
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 0
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 0:7 .x Verilog-lowered A6 gives 3'b001
+raw packed 0:7 .y
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 0
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 0:7 .y Verilog-lowered A6 gives 3'b001
+ok  packed 0:7 reversed part-select rejected
+raw packed 8:15 .b
+extractbit
+  * type: bool
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 8
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: -
+      * type: signedbv
+          * width: 32
+      0: constant
+          * type: signedbv
+              * width: 32
+          * value: 7
+      1: -
+          * type: signedbv
+              * width: 32
+          0: constant
+              * type: signedbv
+                  * width: 32
+              * #source_location: 
+                * file: /tmp/veval_test_packed_direction.sv
+                * line: 1
+                * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+              * value: D
+              * #verilog_value: 13
+          1: constant
+              * type: signedbv
+                  * width: 32
+              * value: 8
+ok  packed 8:15 .b Verilog-lowered A6 gives 1'b1
+raw packed 8:15 .p
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 8
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 8:15 .p Verilog-lowered A6 gives 3'b001
+raw packed 8:15 .x
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 8
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 8:15 .x Verilog-lowered A6 gives 3'b001
+raw packed 8:15 .y
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: 8
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed 8:15 .y Verilog-lowered A6 gives 3'b001
+ok  packed 8:15 reversed part-select rejected
+raw packed -5:2 .b
+extractbit
+  * type: bool
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: -5
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: -
+      * type: signedbv
+          * width: 32
+      0: constant
+          * type: signedbv
+              * width: 32
+          * value: 7
+      1: -
+          * type: signedbv
+              * width: 32
+          0: constant
+              * type: signedbv
+                  * width: 32
+              * #source_location: 
+                * file: /tmp/veval_test_packed_direction.sv
+                * line: 1
+                * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+              * value: 0
+              * #verilog_value: 0
+          1: constant
+              * type: signedbv
+                  * width: 32
+              * value: FFFFFFFB
+ok  packed -5:2 .b Verilog-lowered A6 gives 1'b1
+raw packed -5:2 .p
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: -5
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed -5:2 .p Verilog-lowered A6 gives 3'b001
+raw packed -5:2 .x
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: lshr
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: -5
+          * #increasing: 1
+      0: symbol
+          * type: unsignedbv
+              * #source_location: 
+                * file: /tmp/veval_test_packed_direction.sv
+                * line: 1
+                * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+              * width: 8
+              * #offset: -5
+              * #increasing: 1
+          * identifier: Verilog::$root.top.v
+      1: -
+          * type: signedbv
+              * width: 32
+          0: constant
+              * type: signedbv
+                  * width: 32
+              * value: 0
+          1: unary-
+              * type: signedbv
+                  * width: 32
+              * #source_location: 
+                * file: /tmp/veval_test_packed_direction.sv
+                * line: 1
+                * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+              0: constant
+                  * type: signedbv
+                      * width: 32
+                  * #source_location: 
+                    * file: /tmp/veval_test_packed_direction.sv
+                    * line: 1
+                    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+                  * value: 2
+                  * #verilog_value: 2
+  1: constant
+      * type: integer
+      * value: 0
+ok  packed -5:2 .x Verilog-lowered A6 gives 3'b001
+raw packed -5:2 .y
+extractbits
+  * type: unsignedbv
+      * width: 3
+  * #source_location: 
+    * file: /tmp/veval_test_packed_direction.sv
+    * line: 1
+    * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+  0: symbol
+      * type: unsignedbv
+          * #source_location: 
+            * file: /tmp/veval_test_packed_direction.sv
+            * line: 1
+            * working_directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+          * width: 8
+          * #offset: -5
+          * #increasing: 1
+      * identifier: Verilog::$root.top.v
+  1: constant
+      * type: integer
+      * value: 2
+ok  packed -5:2 .y Verilog-lowered A6 gives 3'b001
+ok  packed -5:2 reversed part-select rejected
+PASS -- 0 failure(s)
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"connection_map" end time: Nov 15 12:46 UTC
+"connection_map" time elapsed: 00:00:00
+----------------------------------------------------------
+
+29/70 Testing: frontend_sharing
+29/70 Test: frontend_sharing
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_frontend_sharing" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/frontend-sharing"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"frontend_sharing" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+deep design release passed with a 1 MiB stack
+16 bit updates: 32 unique conditional nodes
+64 bit updates: 128 unique conditional nodes
+frontend sharing and self-reference checks passed
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"frontend_sharing" end time: Nov 15 12:46 UTC
+"frontend_sharing" time elapsed: 00:00:00
+----------------------------------------------------------
+
+13/70 Testing: transport_log_format
+13/70 Test: transport_log_format
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/log_format_check.py" "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval" "/home/leiqi/Veval-lower512-20261115" "/home/leiqi/Veval-lower512-20261115/experiment/log-format-tests"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"transport_log_format" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+PASS: identical products and all 19 tables; no duplicate JSON; stale reports refused
+<end of output>
+Test time =   0.25 sec
+----------------------------------------------------------
+Test Passed.
+"transport_log_format" end time: Nov 15 12:46 UTC
+"transport_log_format" time elapsed: 00:00:00
+----------------------------------------------------------
+
+28/70 Testing: display_name
+28/70 Test: display_name
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_display_name"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"display_name" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+9099 display-name byte comparisons passed
+<end of output>
+Test time =   0.05 sec
+----------------------------------------------------------
+Test Passed.
+"display_name" end time: Nov 15 12:46 UTC
+"display_name" time elapsed: 00:00:00
+----------------------------------------------------------
+
+35/70 Testing: frontend_direct_parsing
+35/70 Test: frontend_direct_parsing
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/direct_parsing_check" "/home/leiqi/Veval-lower512-20261115/experiment"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"frontend_direct_parsing" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+direct/preprocessed complete symbols and transition systems agree (LF/CRLF)
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"frontend_direct_parsing" end time: Nov 15 12:46 UTC
+"frontend_direct_parsing" time elapsed: 00:00:00
+----------------------------------------------------------
+
+36/70 Testing: frontend_literal_ranges
+36/70 Test: frontend_literal_ranges
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/literal_ranges_check"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"frontend_literal_ranges" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+literal signedness, widths, collisions, types and error locations passed
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"frontend_literal_ranges" end time: Nov 15 12:46 UTC
+"frontend_literal_ranges" time elapsed: 00:00:00
+----------------------------------------------------------
+
+37/70 Testing: parallel_elaboration_hierarchy
+37/70 Test: parallel_elaboration_hierarchy
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/parallel_elaboration_check" "handshake_pair_unit" "/home/leiqi/Veval-lower512-20261115/test/tools/handshake_pair_unit.sv"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"parallel_elaboration_hierarchy" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+serial/parallel typed symbols and complete transition system agree
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"parallel_elaboration_hierarchy" end time: Nov 15 12:46 UTC
+"parallel_elaboration_hierarchy" time elapsed: 00:00:00
+----------------------------------------------------------
+
+38/70 Testing: parallel_elaboration_functions
+38/70 Test: parallel_elaboration_functions
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/parallel_elaboration_check" "functions" "/home/leiqi/Veval-lower512-20261115/test/corpora/sva-language/functions.sv"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"parallel_elaboration_functions" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+serial/parallel typed symbols and complete transition system agree
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"parallel_elaboration_functions" end time: Nov 15 12:46 UTC
+"parallel_elaboration_functions" time elapsed: 00:00:00
+----------------------------------------------------------
+
+39/70 Testing: parallel_elaboration_parameters
+39/70 Test: parallel_elaboration_parameters
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/parallel_elaboration_check" "parameter_field_case" "/home/leiqi/Veval-lower512-20261115/test/corpora/generation-field/parameter_field_case.sv"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"parallel_elaboration_parameters" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+serial/parallel typed symbols and complete transition system agree
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"parallel_elaboration_parameters" end time: Nov 15 12:46 UTC
+"parallel_elaboration_parameters" time elapsed: 00:00:00
+----------------------------------------------------------
+
+40/70 Testing: parallel_elaboration_arrays
+40/70 Test: parallel_elaboration_arrays
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/parallel_elaboration_check" "array_spec" "/home/leiqi/Veval-lower512-20261115/test/corpora/array-observation/array-spec.sv" "/home/leiqi/Veval-lower512-20261115/test/corpora/array-observation/array-design.sv"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"parallel_elaboration_arrays" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+serial/parallel typed symbols and complete transition system agree
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"parallel_elaboration_arrays" end time: Nov 15 12:46 UTC
+"parallel_elaboration_arrays" time elapsed: 00:00:00
+----------------------------------------------------------
+
+41/70 Testing: parallel_elaboration_writes
+41/70 Test: parallel_elaboration_writes
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/parallel_elaboration_check" "parallel_writes" "/home/leiqi/Veval-lower512-20261115/test/frontend/parallel_writes.sv"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"parallel_elaboration_writes" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+serial/parallel typed symbols and complete transition system agree
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"parallel_elaboration_writes" end time: Nov 15 12:46 UTC
+"parallel_elaboration_writes" time elapsed: 00:00:00
+----------------------------------------------------------
+
+42/70 Testing: assumption_dependencies
+42/70 Test: assumption_dependencies
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_assumption_dependencies"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"assumption_dependencies" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+PASS: assumption dependency graphs
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"assumption_dependencies" end time: Nov 15 12:46 UTC
+"assumption_dependencies" time elapsed: 00:00:00
+----------------------------------------------------------
+
+34/70 Testing: parallel_lowering
+34/70 Test: parallel_lowering
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/parallel_lowering_check.py"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"parallel_lowering" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/parallel_lowering_check.py", line 77, in <module>
+    main()
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/parallel_lowering_check.py", line 62, in main
+    run([BINARY, 'transport', *files, '--top', top, '--placement', placement,
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/parallel_lowering_check.py", line 18, in run
+    result = subprocess.run(list(map(str, args)), cwd=ROOT, capture_output=True, text=True, timeout=180)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/leiqi/Veval-lower512-20261115/build/veval'
+<end of output>
+Test time =   0.09 sec
+----------------------------------------------------------
+Test Failed.
+"parallel_lowering" end time: Nov 15 12:46 UTC
+"parallel_lowering" time elapsed: 00:00:00
+----------------------------------------------------------
+
+24/70 Testing: process_group
+24/70 Test: process_group
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_process_group"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"process_group" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+process group: timeout, normal exit, progress exception passed
+<end of output>
+Test time =   0.20 sec
+----------------------------------------------------------
+Test Passed.
+"process_group" end time: Nov 15 12:46 UTC
+"process_group" time elapsed: 00:00:00
+----------------------------------------------------------
+
+23/70 Testing: run_capture
+23/70 Test: run_capture
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_run_capture"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"run_capture" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+Failed to open stderr file /dev/null/consflow-missing-directory/stderr: Not a directory
+PASS: 256 captures, stable descriptor count under limit 64; large output, nonzero and signaled child status preserved
+<end of output>
+Test time =   0.22 sec
+----------------------------------------------------------
+Test Passed.
+"run_capture" end time: Nov 15 12:46 UTC
+"run_capture" time elapsed: 00:00:00
+----------------------------------------------------------
+
+46/70 Testing: free_dont_care
+46/70 Test: free_dont_care
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_free_dont_care"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"free_dont_care" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+ok  a wire is declared
+ok  the declaration is after the header, not inside the port list
+ok  and before the use, which strict Verilog requires
+ok  both literals rewritten
+ok  four wires for the nibble, one for the bit
+ok  the wide one becomes a concatenation, most significant first
+ok  and the second occurrence gets its own wire, not a shared one
+ok  the four literals holding a don't-care rewritten
+ok  one wire per don't-care bit only
+ok  defined bits of a binary literal keep their values
+ok  the defined nibble of 8'h0x stays zero, the x nibble is free
+ok  a signed don't-care stays signed
+ok  an x leftmost digit pads with x, not 0
+ok  ordinary constants survive verbatim
+ok  an unsized don't-care is refused
+ok  no identifier mistaken for a literal
+ok  a signal called x is untouched
+ok  the preamble survives
+ok  only the two modules that needed wires got any
+ok  one bit in the first, two in the third
+PASS -- 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"free_dont_care" end time: Nov 15 12:46 UTC
+"free_dont_care" time elapsed: 00:00:00
+----------------------------------------------------------
+
+47/70 Testing: sequence_boundary
+47/70 Test: sequence_boundary
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_sequence_boundary" "/home/leiqi/Veval-lower512-20261115/test/tools/sva_crosscheck/sequence_ops.sv" "/home/leiqi/Veval-lower512-20261115/test/corpora/sva-language/pending_within1.sv"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"sequence_boundary" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+PASS: 32 sourced sequence-boundary checks
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"sequence_boundary" end time: Nov 15 12:46 UTC
+"sequence_boundary" time elapsed: 00:00:00
+----------------------------------------------------------
+
+48/70 Testing: verdict_json_roundtrip
+48/70 Test: verdict_json_roundtrip
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_verdict_json_roundtrip"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"verdict_json_roundtrip" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+real verdict write/read scalar/array/control/Unicode roundtrip, legacy defaults and 25 whole-document rejection controls, real-file error paths and strict raw-tab rejection: PASS
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"verdict_json_roundtrip" end time: Nov 15 12:46 UTC
+"verdict_json_roundtrip" time elapsed: 00:00:00
+----------------------------------------------------------
+
+49/70 Testing: coral_cast_print
+49/70 Test: coral_cast_print
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_coral_cast_print"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"coral_cast_print" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+not
+  * type: bool
+  0: extractbit
+      * type: bool
+      0: extractbits
+          * type: unsignedbv
+              * width: 1
+          0: symbol
+              * type: unsignedbv
+                  * width: 2
+              * identifier: uop_lsu_valid_lsu2rvv
+          1: constant
+              * type: integer
+              * value: 0
+      1: constant
+          * type: integer
+          * value: 0
+!(1'(uop_lsu_valid_lsu2rvv[0:0]))
+not
+  * type: bool
+  0: extractbit
+      * type: bool
+      0: extractbits
+          * type: unsignedbv
+              * width: 1
+          0: symbol
+              * type: unsignedbv
+                  * width: 2
+              * identifier: uop_lsu_valid_lsu2rvv
+          1: constant
+              * type: integer
+              * value: 1
+      1: constant
+          * type: integer
+          * value: 0
+!(1'(uop_lsu_valid_lsu2rvv[1:1]))
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"coral_cast_print" end time: Nov 15 12:46 UTC
+"coral_cast_print" time elapsed: 00:00:00
+----------------------------------------------------------
+
+17/70 Testing: sby_process_supervision
+17/70 Test: sby_process_supervision
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/sby_process_supervision_check.py"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"sby_process_supervision" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+sby process supervision check: 11/11 passed
+<end of output>
+Test time =   0.37 sec
+----------------------------------------------------------
+Test Passed.
+"sby_process_supervision" end time: Nov 15 12:46 UTC
+"sby_process_supervision" time elapsed: 00:00:00
+----------------------------------------------------------
+
+43/70 Testing: combinational_definitions
+43/70 Test: combinational_definitions
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/combinational_definitions_check" "/home/leiqi/Veval-lower512-20261115/experiment"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"combinational_definitions" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+PASS arithmetic: source supported
+PASS arithmetic: full, checked landing
+PASS arithmetic: definition recorded
+PASS arithmetic: same monitor as independently written expression
+PASS tampered lowered monitor rejected
+PASS parallel: source supported
+PASS serial and parallel produce the same obligation
+PASS bad_child: source supported
+PASS bad child: full, checked landing
+PASS changing child implementation does not change the requirement
+PASS multi_hop: source supported
+PASS multi-hop definitions: full, checked landing
+PASS truncation: source supported
+PASS width truncation: full, checked landing
+PASS truncation matches explicit four-bit reference
+PASS conditional: source supported
+PASS Figure 3 conditional partial assignment: full, checked landing
+PASS shared_inputs: source supported
+PASS Figure 4: one additional range assumption
+PASS both range assumptions retain the same source entry
+PASS second assumption independently returns to the source
+PASS assertions do not gain assumption copies
+PASS reset contracts are not duplicated
+PASS unverified bindings are not duplicated
+PASS assumption copy rejects different-net
+PASS assumption copy rejects output
+PASS assumption copy rejects width
+PASS register: source supported
+PASS register: no expansion across storage
+PASS latch: source supported
+PASS latch: no expansion across storage
+PASS no_inverse: source supported
+PASS computed input is not inverted
+PASS sibling: source supported
+PASS sibling implementation is not imported into the child
+PASS next-frame arithmetic uses next-frame inputs
+PASS cyclic definitions refused
+PASS conflicting drivers refused
+PASS shared expression expansion is bounded before printing
+PASS packed member expression keeps its declared bit width
+PASS registered packed field is not expanded
+PASS cyclic packed fields are refused
+PASS conflicting packed field drivers are refused
+<end of output>
+Test time =   0.10 sec
+----------------------------------------------------------
+Test Passed.
+"combinational_definitions" end time: Nov 15 12:46 UTC
+"combinational_definitions" time elapsed: 00:00:00
+----------------------------------------------------------
+
+44/70 Testing: combinational_definition_runtime
+44/70 Test: combinational_definition_runtime
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/combinational_definition_check.py"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"combinational_definition_runtime" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/combinational_definition_check.py", line 343, in <module>
+    main()
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/combinational_definition_check.py", line 301, in main
+    run([VEVAL, 'transport', source, design, '--top', 'spec', '--out', directory/'products',
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/combinational_definition_check.py", line 24, in run
+    done = subprocess.run(list(map(str, args)), cwd=ROOT, env=ENV,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/leiqi/Veval-lower512-20261115/build/veval'
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Failed.
+"combinational_definition_runtime" end time: Nov 15 12:46 UTC
+"combinational_definition_runtime" time elapsed: 00:00:00
+----------------------------------------------------------
+
+45/70 Testing: landing_admission
+45/70 Test: landing_admission
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/landing_admission_check" "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval" "/home/leiqi/Veval-lower512-20261115/test/tools" "/home/leiqi/Veval-lower512-20261115/experiment"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"landing_admission" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+placement: 3 landing(s) not placed by the single-path rule (the property stays at the parent; see stopped_above in transport.json)
+placement: 1 landing(s) not placed by the single-path rule (the property stays at the parent; see stopped_above in transport.json)
+placement: 1 landing(s) not placed by the single-path rule (the property stays at the parent; see stopped_above in transport.json)
+placement: 1 landing(s) not placed by the single-path rule (the property stays at the parent; see stopped_above in transport.json)
+33 landing admission checks passed; evidence: "/home/leiqi/Veval-lower512-20261115/experiment/landing-admission-2007165"
+<end of output>
+Test time =   0.14 sec
+----------------------------------------------------------
+Test Passed.
+"landing_admission" end time: Nov 15 12:46 UTC
+"landing_admission" time elapsed: 00:00:00
+----------------------------------------------------------
+
+19/70 Testing: sby_prelude
+19/70 Test: sby_prelude
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_sby_prelude"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"sby_prelude" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+sby prelude: 542906 texts match the regex
+<end of output>
+Test time =   0.59 sec
+----------------------------------------------------------
+Test Passed.
+"sby_prelude" end time: Nov 15 12:46 UTC
+"sby_prelude" time elapsed: 00:00:00
+----------------------------------------------------------
+
+33/70 Testing: parallel_ir
+33/70 Test: parallel_ir
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/parallel_ir_check"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"parallel_ir" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+parallel IR, isolated rewrites, ordered output slots, worker failure: passed
+<end of output>
+Test time =   0.49 sec
+----------------------------------------------------------
+Test Passed.
+"parallel_ir" end time: Nov 15 12:46 UTC
+"parallel_ir" time elapsed: 00:00:00
+----------------------------------------------------------
+
+32/70 Testing: property_transport
+32/70 Test: property_transport
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_property_transport"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"property_transport" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+ok  editing an empty transport monitor cannot alter another row
+ok  editing a monitor cannot alter defaults of future rows
+ok  shared DAG dependencies remain complete for every assignment
+ok  shared expressions establish the owning instance's body only
+ok  compact drives keep both named directions, remove duplicates, and retain clocked holds
+ok  a shared interior subtree keeps dependencies already visited in a sibling
+ok  different assignment roots retain all names in their shared interior DAG
+ok  parallel dependency graphs preserve every edge and witness ordering (2 workers)
+ok  parallel extraction leaves shared IR ownership untouched
+ok  parallel dependency graphs preserve every edge and witness ordering (4 workers)
+ok  parallel extraction leaves shared IR ownership untouched
+ok  parallel dependency graphs preserve every edge and witness ordering (8 workers)
+ok  parallel extraction leaves shared IR ownership untouched
+ok  zero workers at the library boundary falls back to serial extraction
+ok  parallel extraction accepts an empty design
+ok  parallel blackbox classification preserves scopes and distinct names (0 workers)
+ok  parallel blackbox classification preserves scopes and distinct names (1 workers)
+ok  parallel blackbox classification preserves scopes and distinct names (4 workers)
+ok  parallel blackbox classification preserves scopes and distinct names (16 workers)
+ok  an internal wire establishes only its own module body
+ok  known bodies and port-only assignments leave no blackboxes
+ok  a later path with fewer clock edges improves the witness despite a same-cycle arrival
+ok  two properties over two edges
+ok  a property about `done' transports to the child that drives it
+ok  and is blocked at the child that does not
+ok  a property about `mid' transports to the child that produces it
+ok  and PART-ARRIVES at the child that only consumes it: `mid' is its own input, `go' is not there
+ok  one signal arrived and one was dropped
+ok  and the dropped one reads `no-port-binding': sigma has no entry for `go' at u_c1 at all
+ok  so its premise grade is REFUSED -- an atom with no binding cannot be dropped to weaken the sentence, only to change its subject
+ok  it is not usable as an assumption, and no monitor was certified for it
+ok  the whole landing keeps an empty `dropped' and grades claimed-syntactic
+ok  a hierarchical observation is typed already-local
+ok  and the already-local destination is exported in JSON
+ok  exactly one signal blocked the transport
+ok  and it names `done', the signal that does not reach u_c0
+ok  the child's port appears in the transported monitor
+ok  and the parent's signal no longer does
+ok  the automaton's own state is left alone
+ok  the initial state is unchanged by transport
+ok  the acceptance kind is unchanged by transport
+ok  a property over a signal the child sees only part of is not full
+ok  and the slice is named as the reason
+ok  a property reaches the child it is about
+ok  and keeps going, reaching the grandchild that implements it
+ok  which is two edges down, not one
+ok  and its atoms are named in the grandchild
+ok  an edge the property did reach is not also reported blocked
+ok  a property reading inside the slice transports (p_five)
+ok  and its bit index is rebased onto the port (top.u_kid.part, 1)
+ok  a property reading inside the slice transports (p_seven)
+ok  and its bit index is rebased onto the port (top.u_kid.part, 3)
+ok  a property reading outside the slice is not carried
+ok  a read inside one of the pieces transports (p_b0)
+ok  and lands where the piece sits (top.u_kid.part, 0)
+ok  a read inside one of the pieces transports (p_b6)
+ok  and lands where the piece sits (top.u_kid.part, 3)
+ok  a read of a bit neither piece carries is not carried
+ok  all three landings are present
+ok  a single contiguous run is printable
+ok  T16 prints the exact low read despite an unrelated duplicate sign bit
+ok  all three complete expressions are printed, with no Tier-2 partial
+ok  the read at offset 4 within the run prints as elem[7:4]
+ok  the read at offset 0 within the run prints as elem[3:0]
+ok  and the parent's name is in no line of the file that is not a provenance comment: 
+ok  T16 prints the original low-bit read, not a repeated sign copy
+ok  the actual signed DUT port retains its signed declaration
+ok  the inverse check retains both recorded source-bit runs
+ok  the design's own constants keep a denominator separate from Tier-1
+ok  every tied instance has its own constants section
+ok  the real PLENA tie-off shape uses the instance clock
+ok  sigma labels restart at zero for each instance
+ok  the tie-off is explained in a sentence rather than labelled with a term of art
+ok  and the retired label is gone from it
+ok  every tied instance has its own constants section
+ok  the real PLENA tie-off shape uses the instance clock
+ok  sigma labels restart at zero for each instance
+ok  the tie-off is explained in a sentence rather than labelled with a term of art
+ok  and the retired label is gone from it
+ok  every tied instance has its own constants section
+ok  the real PLENA tie-off shape uses the instance clock
+ok  sigma labels restart at zero for each instance
+ok  the tie-off is explained in a sentence rather than labelled with a term of art
+ok  and the retired label is gone from it
+ok  the constants section is separated from Tier-1
+ok  the constants section is separated from Tier-1
+ok  a tie-off-only instance gets a product without invented intent
+ok  the module with no body is a blackbox
+ok  a module with a register of its own is not
+ok  a wrapper whose only content is an instance is not -- the instantiation IS the body
+ok  a module whose whole body is a port-to-port assignment is not, though it leaves no symbol behind either
+ok  and nothing else in the design is one
+ok  p_vta_low @ u_lcq: a read of a whole member carries
+ok  p_vta_low @ u_lcq: and substituting sigma back recovers the property
+ok  p_vta_low @ u_lcq: and the rebase is expressible as a select
+ok  p_vta_low @ u_lcq: claims lo_i 0, width 1 (got portLo 0, sigLo 0, width 1)
+ok  p_vma @ u_lcq: a read of a whole member carries
+ok  p_vma @ u_lcq: and substituting sigma back recovers the property
+ok  p_vma @ u_lcq: and the rebase is expressible as a select
+ok  p_vma @ u_lcq: claims lo_i 1, width 1 (got portLo 1, sigLo 0, width 1)
+ok  p_evl_mid @ u_lcq: a read of a whole member carries
+ok  p_evl_mid @ u_lcq: and substituting sigma back recovers the property
+ok  p_evl_mid @ u_lcq: and the rebase is expressible as a select
+ok  p_evl_mid @ u_lcq: claims lo_i 2, width 8 (got portLo 2, sigLo 0, width 8)
+ok  p_index_mid @ u_lcq: a read of a whole member carries
+ok  p_index_mid @ u_lcq: and substituting sigma back recovers the property
+ok  p_index_mid @ u_lcq: and the rebase is expressible as a select
+ok  p_index_mid @ u_lcq: claims lo_i 10, width 5 (got portLo 10, sigLo 0, width 5)
+ok  p_vstart_top @ u_lcq: a read of a whole member carries
+ok  p_vstart_top @ u_lcq: and substituting sigma back recovers the property
+ok  p_vstart_top @ u_lcq: and the rebase is expressible as a select
+ok  p_vstart_top @ u_lcq: claims lo_i 15, width 5 (got portLo 15, sigLo 0, width 5)
+ok  p_vstart_whole @ u_lcq: a read of a whole member carries
+ok  p_vstart_whole @ u_lcq: and substituting sigma back recovers the property
+ok  p_vstart_whole @ u_lcq: and the rebase is expressible as a select
+ok  p_vstart_whole @ u_lcq: claims lo_i 15, width 5 (got portLo 15, sigLo 0, width 5)
+ok  a property over two members carries and round trips
+ok  and claims one rebase per member
+ok  p_two_members: the high member is at lo_i 15 (got portLo 15, sigLo 0, width 5)
+ok  p_two_members: the low member is at lo_i 2 (got portLo 2, sigLo 0, width 8)
+ok  p_vta_low @ u_lcq.u_sink: the concatenation composes with a whole binding
+ok  p_vta_low @ u_lcq.u_sink: two edges down
+ok  p_evl_mid @ u_lcq.u_sink: the concatenation composes with a whole binding
+ok  p_evl_mid @ u_lcq.u_sink: two edges down
+ok  p_vstart_top @ u_lcq.u_sink: the concatenation composes with a whole binding
+ok  p_vstart_top @ u_lcq.u_sink: two edges down
+ok  p_two_members @ u_lcq.u_sink: the concatenation composes with a whole binding
+ok  p_two_members @ u_lcq.u_sink: two edges down
+ok  fourteen whole-member landings are written out, none held back
+ok  and no notes file is written for a module with nothing to note
+ok  the product prints lcmd[19:18] != 2'b11 2 time(s)
+ok  the product prints lcmd[19:15] != 5'b11111 1 time(s)
+ok  the product prints lcmd[12:10] != 3'b111 1 time(s)
+ok  the product prints lcmd[9:6] != 4'b1111 1 time(s)
+ok  the product prints lcmd[5:2] != 4'b0000 1 time(s)
+ok  the product prints !lcmd[1] 1 time(s)
+ok  the product prints !lcmd[0] 1 time(s)
+ok  and no member's parent name survives into the child's properties
+ok  and through the whole binding below it, cmd_i[19:18] != 2'b11
+ok  and through the whole binding below it, cmd_i[19:15] != 5'b11111
+ok  and through the whole binding below it, cmd_i[12:10] != 3'b111
+ok  and through the whole binding below it, cmd_i[9:6] != 4'b1111
+ok  and through the whole binding below it, cmd_i[5:2] != 4'b0000
+ok  and through the whole binding below it, !cmd_i[1]
+ok  and through the whole binding below it, !cmd_i[0]
+ok  p_inst_top @ u_slicemem: complete printable input property; exact inverse checked
+ok  p_inst_top @ u_slicemem: source and target segment offsets match independent manual tiling
+ok  p_evstart_mid @ u_slicemem: complete printable input property; exact inverse checked
+ok  p_evstart_mid @ u_slicemem: source and target segment offsets match independent manual tiling
+ok  p_exp_low @ u_signext: complete printable input property; exact inverse checked
+ok  p_exp_low @ u_signext: source and target segment offsets match independent manual tiling
+ok  p_evl_in_bundle @ u_signext: complete printable input property; exact inverse checked
+ok  p_evl_in_bundle @ u_signext: source and target segment offsets match independent manual tiling
+ok  p_csr @ u_pad: complete printable input property; exact inverse checked
+ok  p_csr @ u_pad: source and target segment offsets match independent manual tiling
+ok  five newly printable assumptions in three normal products
+ok  nonzero target offset is printed, not just recorded in a monitor
+ok  p_cross @ u_cross: all required runs and guard preserved
+ok  p_both @ u_cross: all required runs and guard preserved
+ok  p_guard @ u_cross: all required runs and guard preserved
+ok  p_cross @ u_cross.u_inner: all required runs and guard preserved
+ok  p_both @ u_cross.u_inner: all required runs and guard preserved
+ok  p_guard @ u_cross.u_inner: all required runs and guard preserved
+ok  actual absent inst[4:2] cannot be rebuilt or zero filled
+ok  one deterministic legitimate repeated-bit copy is fully printable
+ok  known exact outer signed-port concat assignment cast preserves low select
+ok  typed source signing cast stays exact and reaches the explicit typed product printer
+ok  nested sign-changing member cast provides no supported fixed layout
+ok  prepared multi-source routes exactly match standalone transportDown, including guards/roles
+ok  same prepared edge keeps distinct abort expressions and authored roles
+ok  second call with identical instance names and changed actual binding/aliases uses fresh indices
+ok  changed blackbox policy is local to this call and agrees with public standalone path
+4 duplicate (property, instance) row(s) collapsed, 0 with disagreeing verdicts
+ok  different properties at each instance own the same immutable edge object
+ok  manual rows share a non-null empty connection table
+ok  existing corpus supplies a full landing for the identity-copy control
+ok  standalone transport owns a local identity edge after the local copy is destroyed
+ok  all rows after successive properties exactly match the saved pre-change output
+1 duplicate (property, instance) row(s) collapsed, 0 with disagreeing verdicts
+1 duplicate (property, instance) row(s) collapsed, 0 with disagreeing verdicts
+2 duplicate (property, instance) row(s) collapsed, 0 with disagreeing verdicts
+ok  later property deduplication leaves every earlier property's rows intact
+ok  equal final keys retain source order
+placement: 5 landing(s) not placed by the single-path rule (the property stays at the parent; see stopped_above in transport.json)
+ok  p_shared: the property over the wire both children share is placed at their parent
+ok  p_shared: both children can still represent it, and neither landing is placed
+ok  p_shared: each unplaced landing names the parent it stays at and says why
+ok  p_pe_only: the path continues into the only child that receives its signals
+ok  p_pe_only: the sibling that lacks those signals is no landing at all
+ok  p_reads: a child that only reads every signal cannot establish it; the property stays at the top
+ok  exactly the five landings above are unplaced (5)
+ok  with the switch off every landing is placed, the reader's assumption included
+ok  Coral escaped MAC instance is a placed child, not a missing intermediate scope
+ok  placement continues through the real MAC child into its valid register
+ok  hierarchy depth counts instantiated modules, not dots inside identifiers
+ok  exported graph and lowering database use the same real MAC hierarchy as placement
+ok  two aliased parent buses retain an exact round trip through distinct child inputs
+ok  transported environment constrains both free inputs, not one input against itself
+ok  p_narrow: the truncating first edge lands but does not round trip
+ok  p_narrow: the whole-wire second edge recovers its parent's sentence exactly
+ok  p_narrow: ... and still fails the round trip, because that sentence is not the author's
+ok  p_shape: a signed-to-unsigned connection of the same width is the same wires and round trips
+ok  p_shape: and so does the grandchild, through both edges
+ok  p_shape @ u_shape: lands and round trips to the top
+ok  p_shape @ u_shape.u_lcq: lands and round trips to the top
+ok  p_shape @ u_shape.u_lcq.u_sink: lands and round trips to the top
+ok  the deepest landing came through two earlier edges, so two edges were undone
+ok  p_twice: signed to unsigned to signed, same width twice, round trips through both edges: both explicit edges land
+ok  p_twice: signed to unsigned to signed, same width twice, round trips through both edges
+ok  p_narrow: a truncating first edge fails the composed round trip whatever follows: both explicit edges land
+ok  p_narrow: a truncating first edge fails the composed round trip whatever follows
+ok  a property about a signal the parent inverts into a child's port lands on the child
+ok  and its round trip recovers the original property
+ok  the carried signal's route says it went through a complement
+ok  the printed property reads the port bit directly: sva_always(¬(extractbit(spec.u_dut.u_unit.valid, 0)) ∨ sva_ranged_always(1, 1, extractbit(spec.u_dut.u_unit.r, 0)))
+ok  abort-free assertion body reaches u_mid
+ok  printed and executable monitors both omit abort
+ok  stronger body is never a granted assumption
+ok  abort removal does not bypass round-trip checks on the body
+ok  missing abort does not admit env
+ok  missing abort does not admit reset_contract_guard
+ok  missing abort does not admit body_reset
+ok  missing abort does not admit missing
+ok  input-only strengthened assertion remains an obligation
+ok  abort-free assertion body reaches u_mid.u_leaf
+ok  printed and executable monitors both omit abort
+ok  stronger body is never a granted assumption
+ok  abort removal does not bypass round-trip checks on the body
+ok  missing abort does not admit env
+ok  missing abort does not admit reset_contract_guard
+ok  missing abort does not admit body_reset
+ok  missing abort does not admit missing
+ok  input-only strengthened assertion remains an obligation
+ok  an available abort is preserved
+ok  transport records the strengthening direction
+ok  abort-free owner proved has the correct implication direction
+ok  abort-free owner refuted has the correct implication direction
+ok  sequential attribution remains a refusal, not a lowering certificate
+ok  either intersection direction preserves the full witness and reasons
+ok  intersection preserves minimum stages and map-order ties
+ok  intersection preserves the selected witness clock domain
+ok  sequential attribution remains a refusal, not a lowering certificate
+ok  either intersection direction preserves the full witness and reasons
+ok  intersection preserves minimum stages and map-order ties
+ok  intersection preserves the selected witness clock domain
+ok  sequential attribution remains a refusal, not a lowering certificate
+ok  either intersection direction preserves the full witness and reasons
+ok  intersection preserves minimum stages and map-order ties
+ok  intersection preserves the selected witness clock domain
+ok  sequential attribution remains a refusal, not a lowering certificate
+ok  either intersection direction preserves the full witness and reasons
+ok  intersection preserves minimum stages and map-order ties
+ok  intersection preserves the selected witness clock domain
+PASS -- 0 failure(s)
+<end of output>
+Test time =   0.70 sec
+----------------------------------------------------------
+Test Passed.
+"property_transport" end time: Nov 15 12:46 UTC
+"property_transport" time elapsed: 00:00:00
+----------------------------------------------------------
+
+10/70 Testing: tier2_notes
+10/70 Test: tier2_notes
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/tier2_notes_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"tier2_notes" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+partial_reach_unit legacy counts/products/DB/cleanup/Job identities OK
+partial_reach_unit unified counts/products/DB/cleanup/Job identities OK
+reason_unit legacy counts/products/DB/cleanup/Job identities OK
+reason_unit unified counts/products/DB/cleanup/Job identities OK
+Tier-2 optional export checks passed; no solvers run
+<end of output>
+Test time =   1.01 sec
+----------------------------------------------------------
+Test Passed.
+"tier2_notes" end time: Nov 15 12:46 UTC
+"tier2_notes" time elapsed: 00:00:01
+----------------------------------------------------------
+
+54/70 Testing: unary_cast
+54/70 Test: unary_cast
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/unary_cast_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12" "--out" "/home/leiqi/Veval-lower512-20261115/experiment/unary-cast-test"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"unary_cast" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+6 unary sized-cast product/monitor checks passed; /home/leiqi/Veval-lower512-20261115/experiment/unary-cast-test/run-kwtiyaxl
+<end of output>
+Test time =   0.70 sec
+----------------------------------------------------------
+Test Passed.
+"unary_cast" end time: Nov 15 12:46 UTC
+"unary_cast" time elapsed: 00:00:00
+----------------------------------------------------------
+
+55/70 Testing: concat_width
+55/70 Test: concat_width
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/concat_width_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12" "--out" "/home/leiqi/Veval-lower512-20261115/experiment/concat-width-test"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"concat_width" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+4 conditional-concatenation product/monitor checks passed; /home/leiqi/Veval-lower512-20261115/experiment/concat-width-test/run-yzoauhab
+<end of output>
+Test time =   0.70 sec
+----------------------------------------------------------
+Test Passed.
+"concat_width" end time: Nov 15 12:46 UTC
+"concat_width" time elapsed: 00:00:00
+----------------------------------------------------------
+
+60/70 Testing: typed_constants
+60/70 Test: typed_constants
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_typed_constants" "/home/leiqi/Veval-lower512-20261115/experiment/typed-constants-test"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"typed_constants" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+238 constant width/sign/value round trips; PLENA overflow and wrong-width control: PASS
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"typed_constants" end time: Nov 15 12:46 UTC
+"typed_constants" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/70 Testing: native_check_process
+3/70 Test: native_check_process
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_native_check_process" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/native-check-process"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"native_check_process" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+native process tree: environment/cwd, unavailable systemd, exec failure, timeout, escaped descendants, aggregate memory and reconcile PASS
+<end of output>
+Test time =   1.40 sec
+----------------------------------------------------------
+Test Passed.
+"native_check_process" end time: Nov 15 12:46 UTC
+"native_check_process" time elapsed: 00:00:01
+----------------------------------------------------------
+
+62/70 Testing: native_sva_vectors
+62/70 Test: native_sva_vectors
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/native_sva_check.py"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"native_sva_vectors" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+native SVA helper not executable: /home/leiqi/Veval-lower512-20261115/build/consflow_sva_monitor
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Failed.
+"native_sva_vectors" end time: Nov 15 12:46 UTC
+"native_sva_vectors" time elapsed: 00:00:00
+----------------------------------------------------------
+
+57/70 Testing: environment_mark
+57/70 Test: environment_mark
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/environment_mark_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12" "--out" "/home/leiqi/Veval-lower512-20261115/experiment/environment-mark-test"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"environment_mark" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+14 dependency cases; products/Jobs/netlist unchanged; JSON/SQLite agree: /home/leiqi/Veval-lower512-20261115/experiment/environment-mark-test/run-2xlf4skf
+<end of output>
+Test time =   0.52 sec
+----------------------------------------------------------
+Test Passed.
+"environment_mark" end time: Nov 15 12:46 UTC
+"environment_mark" time elapsed: 00:00:00
+----------------------------------------------------------
+
+63/70 Testing: native_sva_guards
+63/70 Test: native_sva_guards
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/native_sva_guard_check.py" "--out" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/native-sva-guards"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"native_sva_guards" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/native_sva_guard_check.py", line 70, in <module>
+    main()
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/native_sva_guard_check.py", line 55, in main
+    done = subprocess.run(command, capture_output=True, text=True, timeout=20)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/leiqi/Veval-lower512-20261115/build/consflow_sva_monitor'
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Failed.
+"native_sva_guards" end time: Nov 15 12:46 UTC
+"native_sva_guards" time elapsed: 00:00:00
+----------------------------------------------------------
+
+65/70 Testing: array_observation
+65/70 Test: array_observation
+Command: "/usr/bin/bash" "/home/leiqi/Veval-lower512-20261115/test/tools/array_observation_check.sh" "/home/leiqi/Veval-lower512-20261115" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/array-observation" "/home/leiqi/.local/oss-cad-suite/bin/yosys"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"array_observation" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+/home/leiqi/Veval-lower512-20261115/test/tools/array_observation_check.sh: line 11: /home/leiqi/Veval-lower512-20261115/build/veval: No such file or directory
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Failed.
+"array_observation" end time: Nov 15 12:46 UTC
+"array_observation" time elapsed: 00:00:00
+----------------------------------------------------------
+
+66/70 Testing: coral_cast_backend
+66/70 Test: coral_cast_backend
+Command: "/usr/bin/bash" "/home/leiqi/Veval-lower512-20261115/test/tools/coral_cast_backend_check.sh" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_coral_cast_print" "/home/leiqi/.local/oss-cad-suite/bin/yosys" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/coral-cast-backend"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"coral_cast_backend" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+Actual printed Coral cast: Yosys parse + four-input-value equivalence PASS; old print reproduces zero-width error
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"coral_cast_backend" end time: Nov 15 12:46 UTC
+"coral_cast_backend" time elapsed: 00:00:00
+----------------------------------------------------------
+
+64/70 Testing: liveness_trace_consumer
+64/70 Test: liveness_trace_consumer
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/liveness_trace_check.py"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"liveness_trace_consumer" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+{
+  "scope": "saved tiny real VCD; record metadata controlled; no new proof/native/backend",
+  "passed": 43,
+  "total": 43,
+  "checks": [
+    {
+      "name": "checked saved VCD normalizes",
+      "pass": true
+    },
+    {
+      "name": "loop bounds and full-state width survive",
+      "pass": true
+    },
+    {
+      "name": "actual initial-state phase participates in full state",
+      "pass": true
+    },
+    {
+      "name": "audit identity and lasso kind preserved",
+      "pass": true
+    },
+    {
+      "name": "reduction wires are encoding gadgets",
+      "pass": true
+    },
+    {
+      "name": "lasso never consumed as finite prefix",
+      "pass": true
+    },
+    {
+      "name": "optional extension is legal Trace/2",
+      "pass": true
+    },
+    {
+      "name": "Result stage record keeps reduction and lasso",
+      "pass": true
+    },
+    {
+      "name": "bad lasso refused: loop_start=2",
+      "pass": true
+    },
+    {
+      "name": "bad lasso refused: loop_end=50",
+      "pass": true
+    },
+    {
+      "name": "bad lasso refused: loop_start=True",
+      "pass": true
+    },
+    {
+      "name": "bad lasso refused: state_bits=0",
+      "pass": true
+    },
+    {
+      "name": "bad lasso refused: status=unchecked",
+      "pass": true
+    },
+    {
+      "name": "bad lasso refused: kind=prefix",
+      "pass": true
+    },
+    {
+      "name": "bad lasso refused: trace=/var/tmp/plena-lower512-355d529-20261115-leiqi/tmp/tmpearcjh1t/another.vcd",
+      "pass": true
+    },
+    {
+      "name": "missing loop refused even if wrapper says live",
+      "pass": true
+    },
+    {
+      "name": "loop/audit binding mismatch refused",
+      "pass": true
+    },
+    {
+      "name": "changed audit bytes identity refused",
+      "pass": true
+    },
+    {
+      "name": "schema refuses lasso marked liftable",
+      "pass": true
+    },
+    {
+      "name": "schema refuses empty loop",
+      "pass": true
+    },
+    {
+      "name": "ordinary safety stage record shape stays unchanged",
+      "pass": true
+    },
+    {
+      "name": "ordinary safety shape still normalizes without extension",
+      "pass": true
+    },
+    {
+      "name": "ordinary trace shape gains no liveness fields",
+      "pass": true
+    },
+    {
+      "name": "live prefix cannot become bounded-clean: bounded-clean-to-K=10",
+      "pass": true
+    },
+    {
+      "name": "live prefix cannot become bounded-clean: unknown-after-escalation",
+      "pass": true
+    },
+    {
+      "name": "live prefix cannot become bounded-clean: timeout",
+      "pass": true
+    },
+    {
+      "name": "live prefix cannot become bounded-clean: adapter-timeout",
+      "pass": true
+    },
+    {
+      "name": "live prefix cannot become bounded-clean: proved-by-induction",
+      "pass": true
+    },
+    {
+      "name": "compiled live reduction with confirmed induction can prove",
+      "pass": true
+    },
+    {
+      "name": "unconfirmed reduction cannot prove: status",
+      "pass": true
+    },
+    {
+      "name": "unconfirmed reduction cannot prove: schema",
+      "pass": true
+    },
+    {
+      "name": "checked unique lasso can map refuted without a live bound",
+      "pass": true
+    },
+    {
+      "name": "live mapper rejects bad lasso: status",
+      "pass": true
+    },
+    {
+      "name": "live mapper rejects bad lasso: loop_end",
+      "pass": true
+    },
+    {
+      "name": "live mapper rejects bad lasso: loop_start",
+      "pass": true
+    },
+    {
+      "name": "live mapper rejects bad lasso: state_bits",
+      "pass": true
+    },
+    {
+      "name": "live mapper rejects bad lasso: trace",
+      "pass": true
+    },
+    {
+      "name": "ambiguous FAIL lasso cannot certify",
+      "pass": true
+    },
+    {
+      "name": "missing loop cannot certify raw refuted token",
+      "pass": true
+    },
+    {
+      "name": "ordinary safety completed prefix still bounded-clean",
+      "pass": true
+    },
+    {
+      "name": "interrupted/missing premise audit cannot publish checked lasso",
+      "pass": true
+    },
+    {
+      "name": "explicit empty-premise success still requires separately checked lasso",
+      "pass": true
+    },
+    {
+      "name": "fixture really has nonempty full-state equality witness",
+      "pass": true
+    }
+  ]
+}
+<end of output>
+Test time =   0.08 sec
+----------------------------------------------------------
+Test Passed.
+"liveness_trace_consumer" end time: Nov 15 12:46 UTC
+"liveness_trace_consumer" time elapsed: 00:00:00
+----------------------------------------------------------
+
+56/70 Testing: local_repeat_pipeline
+56/70 Test: local_repeat_pipeline
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/local_repeat_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12" "--out" "/home/leiqi/Veval-lower512-20261115/experiment/local-repeat-test"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"local_repeat_pipeline" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+2 generated PLENA-shaped repeated-antecedent checks: bounded PASS and reachable CE; /home/leiqi/Veval-lower512-20261115/experiment/local-repeat-test/run-6k9w9o5y
+<end of output>
+Test time =   0.89 sec
+----------------------------------------------------------
+Test Passed.
+"local_repeat_pipeline" end time: Nov 15 12:46 UTC
+"local_repeat_pipeline" time elapsed: 00:00:00
+----------------------------------------------------------
+
+67/70 Testing: yosys_exact_identifier
+67/70 Test: yosys_exact_identifier
+Command: "/usr/bin/bash" "/home/leiqi/Veval-lower512-20261115/test/result_validation/escaped_module/check.sh" "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_yosys_identifier" "/home/leiqi/.local/oss-cad-suite/bin/yosys" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/yosys-exact-identifier"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"yosys_exact_identifier" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+exact specialized module and adjacent instance isolation: PASS
+ordinary flat and nested observation preprocessing: PASS
+real bracketed module observation preprocessing: PASS
+<end of output>
+Test time =   0.18 sec
+----------------------------------------------------------
+Test Passed.
+"yosys_exact_identifier" end time: Nov 15 12:46 UTC
+"yosys_exact_identifier" time elapsed: 00:00:00
+----------------------------------------------------------
+
+70/70 Testing: current_executable
+70/70 Test: current_executable
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_current_executable" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_current_executable"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"current_executable" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"current_executable" end time: Nov 15 12:46 UTC
+"current_executable" time elapsed: 00:00:00
+----------------------------------------------------------
+
+58/70 Testing: abort_fixed_delay
+58/70 Test: abort_fixed_delay
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/abort_fixed_delay_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12" "--out" "/home/leiqi/Veval-lower512-20261115/experiment/abort-fixed-delay-test"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"abort_fixed_delay" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+2 transported abort/delay SBY checks passed; /home/leiqi/Veval-lower512-20261115/experiment/abort-fixed-delay-test/run-3zlsnt7g
+<end of output>
+Test time =   0.74 sec
+----------------------------------------------------------
+Test Passed.
+"abort_fixed_delay" end time: Nov 15 12:46 UTC
+"abort_fixed_delay" time elapsed: 00:00:00
+----------------------------------------------------------
+
+68/70 Testing: native_backend
+68/70 Test: native_backend
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/native_backend_check.py" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/native-backend"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"native_backend" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+delay-good proved-by-induction
+delay-bad refuted
+live-good proved-by-induction
+live-bad refuted
+live-bounded unknown-after-escalation
+Traceback (most recent call last):
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/native_backend_check.py", line 103, in <module>
+    proc = subprocess.run([str(ROOT / "build/consflow_live_trace"), str(broken), "native_test",
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/leiqi/Veval-lower512-20261115/build/consflow_live_trace'
+<end of output>
+Test time =   1.37 sec
+----------------------------------------------------------
+Test Failed.
+"native_backend" end time: Nov 15 12:46 UTC
+"native_backend" time elapsed: 00:00:01
+----------------------------------------------------------
+
+59/70 Testing: safety_monitors
+59/70 Test: safety_monitors
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_safety_monitors" "/home/leiqi/Veval-lower512-20261115/test/tools" "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_sva_monitor" "/home/leiqi/Veval-lower512-20261115/experiment"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"safety_monitors" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+two-cycle and abort monitors: 768 exhaustive input traces
+22837 safety monitor checks passed; evidence "/home/leiqi/Veval-lower512-20261115/experiment/safety-monitors-2008184"
+<end of output>
+Test time =   1.82 sec
+----------------------------------------------------------
+Test Passed.
+"safety_monitors" end time: Nov 15 12:46 UTC
+"safety_monitors" time elapsed: 00:00:01
+----------------------------------------------------------
+
+53/70 Testing: tieoff_sampled_function
+53/70 Test: tieoff_sampled_function
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/tieoff_sampled_function_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12" "--out" "/home/leiqi/Veval-lower512-20261115/experiment/tieoff-sampled-function-test"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"tieoff_sampled_function" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+20 partial-tie / sampled-function checks passed; /home/leiqi/Veval-lower512-20261115/experiment/tieoff-sampled-function-test/run-fmr1zw5s
+<end of output>
+Test time =   2.62 sec
+----------------------------------------------------------
+Test Passed.
+"tieoff_sampled_function" end time: Nov 15 12:46 UTC
+"tieoff_sampled_function" time elapsed: 00:00:02
+----------------------------------------------------------
+
+69/70 Testing: coral_word_scc
+69/70 Test: coral_word_scc
+Command: "/usr/bin/bash" "/home/leiqi/Veval-lower512-20261115/test/tools/coral_word_scc_check.sh" "/home/leiqi/.local/oss-cad-suite/bin/yosys" "/home/leiqi/.local/oss-cad-suite/bin/sby" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/coral-word-scc"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"coral_word_scc" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+Coral real carry cone: original/split arithmetic PASS, unchanged-cell readback PASS, negative SAT/SBY FAIL as expected, real SBY PASS
+<end of output>
+Test time =   1.58 sec
+----------------------------------------------------------
+Test Passed.
+"coral_word_scc" end time: Nov 15 12:46 UTC
+"coral_word_scc" time elapsed: 00:00:01
+----------------------------------------------------------
+
+50/70 Testing: local_monitors
+50/70 Test: local_monitors
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_local_monitors" "/home/leiqi/Veval-lower512-20261115/test/corpora/sva-language"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"local_monitors" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+locals.alternative_p: SVA-LOCALS: alternative consequent matches require universal failure tracking
+locals.assumed: SVA-LOCALS: assumptions with local variables are unsupported
+locals.unassigned_p: SVA-LOCALS: read before assignment: __cf_local_0
+locals.two_p: SVA-LOCALS: DISABLE-IFF-WINDOW: multiple or inexact consequent requirements
+8974 local monitor semantic checks passed
+<end of output>
+Test time =   3.58 sec
+----------------------------------------------------------
+Test Passed.
+"local_monitors" end time: Nov 15 12:46 UTC
+"local_monitors" time elapsed: 00:00:03
+----------------------------------------------------------
+
+15/70 Testing: source_input
+15/70 Test: source_input
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/source_input_check.py" "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval" "/home/leiqi/Veval-lower512-20261115" "/home/leiqi/Veval-lower512-20261115/experiment/source-input-tests"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"source_input" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+PASS lower: package-only
+PASS check: package-only
+PASS lower: package-with-module
+PASS lower: missing-top
+PASS lower: empty-top
+PASS lower: auto-top
+PASS lower: unknown-top
+PASS lower: valid-module
+PASS lower: worker options reach transport; reuse and invalid counts checked
+Evidence: /home/leiqi/Veval-lower512-20261115/experiment/source-input-tests/source-input-t0mn6f9_
+<end of output>
+Test time =   5.95 sec
+----------------------------------------------------------
+Test Passed.
+"source_input" end time: Nov 15 12:46 UTC
+"source_input" time elapsed: 00:00:05
+----------------------------------------------------------
+
+7/70 Testing: veval_check_clock_events
+7/70 Test: veval_check_clock_events
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_veval_check_clock_events" "/home/leiqi/Veval-lower512-20261115" "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval" "/home/leiqi/Veval-lower512-20261115/experiment/veval-check-clock-events-tests"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"veval_check_clock_events" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+33 clock-event checks passed; evidence "/home/leiqi/Veval-lower512-20261115/experiment/veval-check-clock-events-tests-2006466"
+<end of output>
+Test time =   7.78 sec
+----------------------------------------------------------
+Test Passed.
+"veval_check_clock_events" end time: Nov 15 12:46 UTC
+"veval_check_clock_events" time elapsed: 00:00:07
+----------------------------------------------------------
+
+14/70 Testing: lowering_bundle
+14/70 Test: lowering_bundle
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/bundle_check.py" "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval" "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_check" "/home/leiqi/Veval-lower512-20261115" "/home/leiqi/Veval-lower512-20261115/experiment/bundle-tests"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"lowering_bundle" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+PASS: once-only generation, relocation, kind/PDR answers, cleanup, pause/resume, standalone SBY and all deepest branches
+<end of output>
+Test time =  13.52 sec
+----------------------------------------------------------
+Test Passed.
+"lowering_bundle" end time: Nov 15 12:46 UTC
+"lowering_bundle" time elapsed: 00:00:13
+----------------------------------------------------------
+
+4/70 Testing: veval_check
+4/70 Test: veval_check
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_veval_check" "/home/leiqi/Veval-lower512-20261115" "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval" "/home/leiqi/Veval-lower512-20261115/experiment/veval-check-tests"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"veval_check" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+270 local check assertions passed
+<end of output>
+Test time =  18.73 sec
+----------------------------------------------------------
+Test Passed.
+"veval_check" end time: Nov 15 12:46 UTC
+"veval_check" time elapsed: 00:00:18
+----------------------------------------------------------
+
+6/70 Testing: veval_check_strategy
+6/70 Test: veval_check_strategy
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_veval_check_strategy" "/home/leiqi/Veval-lower512-20261115" "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval" "/home/leiqi/Veval-lower512-20261115/experiment/veval-check-strategy-tests"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"veval_check_strategy" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+80 strategy checks passed; evidence "/home/leiqi/Veval-lower512-20261115/experiment/veval-check-strategy-tests-2006457"
+<end of output>
+Test time =  18.98 sec
+----------------------------------------------------------
+Test Passed.
+"veval_check_strategy" end time: Nov 15 12:46 UTC
+"veval_check_strategy" time elapsed: 00:00:18
+----------------------------------------------------------
+
+8/70 Testing: native_runtime
+8/70 Test: native_runtime
+Command: "/usr/bin/bash" "/home/leiqi/Veval-lower512-20261115/test/tools/native_runtime_check.sh" "/home/leiqi/Veval-lower512-20261115/build-gcc12"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"native_runtime" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+54 native Jobs match the original contract on three sourced corpora
+13 native wrappers are byte-identical, including premise witnesses
+2 sourced native SBY solves match known answers
+8 native adapter cases passed; Results validate and SQLite records are present
+7 native relational-mux and compilation-unit constant cases passed
+PASS: four original/native SAT pairs, sliced pmux conversion, correct read/write, false bit, unconstrained idle.
+8 native process lifecycle cases passed
+3 native tables match reference counts and denominators
+Native batch: prepare/resume, four arms, nonempty-Am pairing, pause, crash adoption and retired-lifting rejection passed
+Actual attempts: [('ablation', 4), ('all-depth', 4), ('direct', 5), ('local', 4)]
+Traceback (most recent call last):
+  File "/home/leiqi/Veval-lower512-20261115/test/tools/native_batch_cancel_check.py", line 29, in <module>
+    assert process.wait(timeout=10)==130
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+<end of output>
+Test time =  19.68 sec
+----------------------------------------------------------
+Test Failed.
+"native_runtime" end time: Nov 15 12:46 UTC
+"native_runtime" time elapsed: 00:00:19
+----------------------------------------------------------
+
+52/70 Testing: sva_language
+52/70 Test: sva_language
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/sva_language_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12" "--out" "/home/leiqi/Veval-lower512-20261115/experiment/sva-language-test"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"sva_language" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+59 SVA language native checks passed
+<end of output>
+Test time =  19.82 sec
+----------------------------------------------------------
+Test Passed.
+"sva_language" end time: Nov 15 12:46 UTC
+"sva_language" time elapsed: 00:00:19
+----------------------------------------------------------
+
+51/70 Testing: local_repetitions
+51/70 Test: local_repetitions
+Command: "/home/leiqi/Veval-lower512-20261115/build-gcc12/test_local_repetitions" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/local-repetitions"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"local_repetitions" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+repeats.bad_sequence_p: SVA-LOCALS: antecedent repetition requires a single-cycle Boolean operand without assignments
+repeats.bad_assignment_p: SVA-LOCALS: antecedent repetition requires a single-cycle Boolean operand without assignments
+repeats.bad_consequent_p: SVA-LOCALS: repetition in a local-variable consequent is not supported
+32287 repetition differential checks passed (all trace prefixes)
+<end of output>
+Test time =  30.12 sec
+----------------------------------------------------------
+Test Passed.
+"local_repetitions" end time: Nov 15 12:46 UTC
+"local_repetitions" time elapsed: 00:00:30
+----------------------------------------------------------
+
+61/70 Testing: observation_runtime
+61/70 Test: observation_runtime
+Command: "/usr/bin/python3" "/home/leiqi/Veval-lower512-20261115/test/tools/observation_runtime_check.py" "--build" "/home/leiqi/Veval-lower512-20261115/build-gcc12" "--out" "/home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/observation-runtime"
+Directory: /home/leiqi/Veval-lower512-20261115/build-gcc12
+"observation_runtime" start time: Nov 15 12:46 UTC
+Output:
+----------------------------------------------------------
+Observation test output: /home/leiqi/Veval-lower512-20261115/build-gcc12/test-output/observation-runtime
+flat p_internal_identity completed proved 0.624
+flat p_internal_wrong completed refuted 0.634
+nested p_internal_identity completed proved 0.556
+nested p_wrong_sibling completed refuted 0.523
+nested p_input_binding completed proved 0.553
+range p_hold completed proved 0.456
+array p_d0 completed refuted 1.575
+array p_a0 completed refuted 1.622
+array p_dn8 completed refuted 0.885
+array p_an8 completed refuted 0.98
+escaped p_branch0_bit completed proved 13.207
+escaped p_branch1_part completed proved 22.034
+escaped p_wrong_sibling completed refuted 23.537
+PASS: 13 sourced engine attempts; shared inputs, retained traces, and developer-only full readback
+<end of output>
+Test time = 105.05 sec
+----------------------------------------------------------
+Test Passed.
+"observation_runtime" end time: Nov 15 12:48 UTC
+"observation_runtime" time elapsed: 00:01:45
+----------------------------------------------------------
+
+End testing: Nov 15 12:48 UTC

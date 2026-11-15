@@ -1,0 +1,154 @@
+[
+  {
+    "plugin": "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_environment.so",
+    "sha256": "ae2303dae8dee1d84d3185710ef49b52f069b2e25bede6a06eee3bc1f1265686",
+    "commands": [
+      [
+        "/usr/bin/g++-12",
+        "--sysroot=/home/leiqi/plena-experiment/lowering512-355d529-20261115/plugin-compat/sysroot",
+        "-D_YOSYS_",
+        "-Dconsflow_environment_EXPORTS",
+        "-I/home/leiqi/.local/oss-cad-suite/share/yosys/include",
+        "-O3",
+        "-DNDEBUG",
+        "-std=gnu++17",
+        "-fPIC",
+        "-MD",
+        "-MT",
+        "CMakeFiles/consflow_environment.dir/src/util/yosys/AuditMissingEnvironmentPass.cpp.o",
+        "-MF",
+        "CMakeFiles/consflow_environment.dir/src/util/yosys/AuditMissingEnvironmentPass.cpp.o.d",
+        "-o",
+        "CMakeFiles/consflow_environment.dir/src/util/yosys/AuditMissingEnvironmentPass.cpp.o",
+        "-c",
+        "/home/leiqi/Veval-lower512-20261115/src/util/yosys/AuditMissingEnvironmentPass.cpp"
+      ],
+      [
+        "/usr/bin/g++-12",
+        "-fPIC",
+        "-O3",
+        "-DNDEBUG",
+        "-shared",
+        "-o",
+        "consflow_environment.so",
+        "CMakeFiles/consflow_environment.dir/src/util/yosys/AuditMissingEnvironmentPass.cpp.o"
+      ]
+    ],
+    "glibc_2_38_required": false,
+    "repository_source_edited": false
+  },
+  {
+    "plugin": "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_live2safety.so",
+    "sha256": "35e2ff21a55db4868239c64c63ef7a873cc5519d0e7b3f5c8dfe5d43e7039909",
+    "commands": [
+      [
+        "/usr/bin/g++-12",
+        "--sysroot=/home/leiqi/plena-experiment/lowering512-355d529-20261115/plugin-compat/sysroot",
+        "-D_YOSYS_",
+        "-Dconsflow_live2safety_EXPORTS",
+        "-I/home/leiqi/.local/oss-cad-suite/share/yosys/include",
+        "-O3",
+        "-DNDEBUG",
+        "-std=gnu++17",
+        "-fPIC",
+        "-MD",
+        "-MT",
+        "CMakeFiles/consflow_live2safety.dir/src/util/yosys/LivenessToSafetyPass.cpp.o",
+        "-MF",
+        "CMakeFiles/consflow_live2safety.dir/src/util/yosys/LivenessToSafetyPass.cpp.o.d",
+        "-o",
+        "CMakeFiles/consflow_live2safety.dir/src/util/yosys/LivenessToSafetyPass.cpp.o",
+        "-c",
+        "/home/leiqi/Veval-lower512-20261115/src/util/yosys/LivenessToSafetyPass.cpp"
+      ],
+      [
+        "/usr/bin/g++-12",
+        "-fPIC",
+        "-O3",
+        "-DNDEBUG",
+        "-shared",
+        "-o",
+        "consflow_live2safety.so",
+        "CMakeFiles/consflow_live2safety.dir/src/util/yosys/LivenessToSafetyPass.cpp.o"
+      ]
+    ],
+    "glibc_2_38_required": false,
+    "repository_source_edited": false
+  },
+  {
+    "plugin": "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_observation.so",
+    "sha256": "923ab838ffca3b5f64edb04d76bcf241bb188524df035f5564de95e9a093335b",
+    "commands": [
+      [
+        "/usr/bin/g++-12",
+        "--sysroot=/home/leiqi/plena-experiment/lowering512-355d529-20261115/plugin-compat/sysroot",
+        "-D_YOSYS_",
+        "-Dconsflow_observation_EXPORTS",
+        "-I/home/leiqi/.local/oss-cad-suite/share/yosys/include",
+        "-O3",
+        "-DNDEBUG",
+        "-std=gnu++17",
+        "-fPIC",
+        "-MD",
+        "-MT",
+        "CMakeFiles/consflow_observation.dir/src/util/yosys/ExposePropertySignalsPass.cpp.o",
+        "-MF",
+        "CMakeFiles/consflow_observation.dir/src/util/yosys/ExposePropertySignalsPass.cpp.o.d",
+        "-o",
+        "CMakeFiles/consflow_observation.dir/src/util/yosys/ExposePropertySignalsPass.cpp.o",
+        "-c",
+        "/home/leiqi/Veval-lower512-20261115/src/util/yosys/ExposePropertySignalsPass.cpp"
+      ],
+      [
+        "/usr/bin/g++-12",
+        "-fPIC",
+        "-O3",
+        "-DNDEBUG",
+        "-shared",
+        "-o",
+        "consflow_observation.so",
+        "CMakeFiles/consflow_observation.dir/src/util/yosys/ExposePropertySignalsPass.cpp.o"
+      ]
+    ],
+    "glibc_2_38_required": false,
+    "repository_source_edited": false
+  },
+  {
+    "plugin": "/home/leiqi/Veval-lower512-20261115/build-gcc12/consflow_relations.so",
+    "sha256": "365b0d78229474ac83c78e90c2db56b19ae183f3dfc37c5535b54db64d8724b6",
+    "commands": [
+      [
+        "/usr/bin/g++-12",
+        "--sysroot=/home/leiqi/plena-experiment/lowering512-355d529-20261115/plugin-compat/sysroot",
+        "-D_YOSYS_",
+        "-Dconsflow_relations_EXPORTS",
+        "-I/home/leiqi/.local/oss-cad-suite/share/yosys/include",
+        "-O3",
+        "-DNDEBUG",
+        "-std=gnu++17",
+        "-fPIC",
+        "-MD",
+        "-MT",
+        "CMakeFiles/consflow_relations.dir/src/util/yosys/EncodeSignalRelationsPass.cpp.o",
+        "-MF",
+        "CMakeFiles/consflow_relations.dir/src/util/yosys/EncodeSignalRelationsPass.cpp.o.d",
+        "-o",
+        "CMakeFiles/consflow_relations.dir/src/util/yosys/EncodeSignalRelationsPass.cpp.o",
+        "-c",
+        "/home/leiqi/Veval-lower512-20261115/src/util/yosys/EncodeSignalRelationsPass.cpp"
+      ],
+      [
+        "/usr/bin/g++-12",
+        "-fPIC",
+        "-O3",
+        "-DNDEBUG",
+        "-shared",
+        "-o",
+        "consflow_relations.so",
+        "CMakeFiles/consflow_relations.dir/src/util/yosys/EncodeSignalRelationsPass.cpp.o"
+      ]
+    ],
+    "glibc_2_38_required": false,
+    "repository_source_edited": false
+  }
+]

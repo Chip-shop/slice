@@ -1,0 +1,48 @@
+{
+  "unit": "plena-lower512-355d529-lowering-20261115.service",
+  "status": "failed",
+  "admitted_utc": "2026-11-15T12:57:52.207437+00:00",
+  "properties": {
+    "MainPID": "0",
+    "Result": "exit-code",
+    "ExecMainStartTimestamp": "Sun 2026-11-15 12:57:52 UTC",
+    "ExecMainStartTimestampMonotonic": "246648619206",
+    "ExecMainExitTimestampMonotonic": "246649654717",
+    "ExecMainStatus": "2",
+    "ControlGroup": "",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "2990080",
+    "CPUUsageNSec": "294287000",
+    "LoadState": "loaded",
+    "ActiveState": "failed",
+    "SubState": "failed"
+  },
+  "peak_cgroup_bytes": 25264128,
+  "resources": {
+    "memory.current": "3252224",
+    "memory.peak": "3252224",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.max": "1000000000000",
+    "memory.swap.max": "0",
+    "cpu.stat": "usage_usec 10656\nuser_usec 7750\nsystem_usec 2906\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+  },
+  "wall_s": 1.001939139998285,
+  "exact_resources": {
+    "utc": "2026-11-15T12:57:53.233158+00:00",
+    "stage": "lowering",
+    "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower512-355d529-lowering-20261115.service",
+    "memory.current": "7806976",
+    "memory.peak": "25264128",
+    "memory.max": "1000000000000",
+    "memory.swap.max": "0",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "cpu.stat": "usage_usec 287406\nuser_usec 194954\nsystem_usec 92452\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+    "started_utc": "2026-11-15T12:57:52.231696+00:00",
+    "finished_utc": "2026-11-15T12:57:53.233616+00:00",
+    "wall_s": 1.001939139998285,
+    "returncode": 2,
+    "cancelled_by_user": false,
+    "peak_scope": "Entire service cgroup, including the small resource wrapper."
+  },
+  "finished_observed_utc": "2026-11-15T12:57:57.252212+00:00"
+}

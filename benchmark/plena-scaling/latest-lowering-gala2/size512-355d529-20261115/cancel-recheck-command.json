@@ -1,0 +1,13 @@
+{
+  "unit": "plena-lower512-355d529-cancel-recheck-20261115.service",
+  "command": [
+    "/usr/bin/python3",
+    "/home/leiqi/Veval-lower512-20261115/test/tools/native_batch_cancel_check.py",
+    "--build",
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12",
+    "--campaign",
+    "/home/leiqi/Veval-lower512-20261115/experiment/native-runtime-test-2021609/batch/campaign",
+    "--out",
+    "/home/leiqi/Veval-lower512-20261115/experiment/cancel-isolated-20261115"
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "status": "failed",
+  "phase": "lowering",
+  "source_commit": "355d529a43913cdf94ab694050fb1cf438b43a2d",
+  "size": 512,
+  "generation_threads": 32,
+  "stages": {
+    "build": {
+      "unit": "plena-lower512-355d529-build-20261115.service",
+      "properties": {
+        "MainPID": "0",
+        "Result": "success",
+        "ExecMainStartTimestamp": "Sun 2026-11-15 12:29:15 UTC",
+        "ExecMainStartTimestampMonotonic": "244931938118",
+        "ExecMainExitTimestampMonotonic": "244957106923",
+        "ExecMainStatus": "0",
+        "ControlGroup": "",
+        "MemoryCurrent": "[not set]",
+        "MemoryPeak": "8435744768",
+        "CPUUsageNSec": "567928773000",
+        "LoadState": "loaded",
+        "ActiveState": "active",
+        "SubState": "exited"
+      },
+      "peak_cgroup_bytes": 8435744768,
+      "wall_s": 25.168805000022985,
+      "status": "finished",
+      "finished_observed_utc": "2026-11-15T12:46:26.385764+00:00"
+    },
+    "plugin-compat": {
+      "unit": "plena-lower512-355d529-plugin-compat-20261115.service",
+      "properties": {
+        "MainPID": "0",
+        "Result": "success",
+        "ExecMainStartTimestamp": "Sun 2026-11-15 12:36:50 UTC",
+        "ExecMainStartTimestampMonotonic": "245387056071",
+        "ExecMainExitTimestampMonotonic": "245395781919",
+        "ExecMainStatus": "0",
+        "ControlGroup": "",
+        "MemoryCurrent": "[not set]",
+        "MemoryPeak": "[not set]",
+        "CPUUsageNSec": "25974405000",
+        "LoadState": "loaded",
+        "ActiveState": "active",
+        "SubState": "exited"
+      },
+      "wall_s": 8.72584800000186,
+      "status": "finished",
+      "finished_observed_utc": "2026-11-15T12:46:26.391431+00:00"
+    },
+    "netlist": {
+      "unit": "plena-lower512-355d529-netlist-20261115.service",
+      "properties": {
+        "MainPID": "0",
+        "Result": "success",
+        "ExecMainStartTimestamp": "Sun 2026-11-15 12:29:15 UTC",
+        "ExecMainStartTimestampMonotonic": "244931947709",
+        "ExecMainExitTimestampMonotonic": "246566686216",
+        "ExecMainStatus": "0",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower512-355d529-netlist-20261115.service",
+        "MemoryCurrent": "2766913536",
+        "MemoryPeak": "82255314944",
+        "CPUUsageNSec": "1635679043000",
+        "LoadState": "loaded",
+        "ActiveState": "active",
+        "SubState": "exited"
+      },
+      "peak_cgroup_bytes": 82255314944,
+      "resources": {
+        "memory.current": "2766913536",
+        "memory.peak": "82255314944",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+        "memory.max": "1000000000000",
+        "memory.swap.max": "0",
+        "cpu.stat": "usage_usec 1635679043\nuser_usec 1597063561\nsystem_usec 38615481\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+      },
+      "wall_s": 1634.7385070000018,
+      "status": "finished",
+      "exact_resources": {
+        "utc": "2026-11-15T12:56:30.287382+00:00",
+        "unit": "plena-lower512-355d529-netlist-20261115.service",
+        "scope": "Whole netlist cgroup, including this small resource keeper.",
+        "main_process_exited": true,
+        "memory.current": "2767753216",
+        "memory.peak": "82255314944",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+        "memory.max": "1000000000000",
+        "memory.swap.max": "0",
+        "cpu.stat": "usage_usec 1635668790\nuser_usec 1597054298\nsystem_usec 38614491\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+      },
+      "finished_observed_utc": "2026-11-15T12:57:50.412911+00:00"
+    },
+    "tests": {
+      "unit": "plena-lower512-355d529-tests-20261115.service",
+      "status": "failed",
+      "admitted_utc": "2026-11-15T12:46:26.418283+00:00",
+      "properties": {
+        "MainPID": "0",
+        "Result": "exit-code",
+        "ExecMainStartTimestamp": "Sun 2026-11-15 12:51:17 UTC",
+        "ExecMainStartTimestampMonotonic": "246253433121",
+        "ExecMainExitTimestampMonotonic": "246366601029",
+        "ExecMainStatus": "8",
+        "ControlGroup": "",
+        "MemoryCurrent": "[not set]",
+        "MemoryPeak": "1980235776",
+        "CPUUsageNSec": "446960053000",
+        "LoadState": "loaded",
+        "ActiveState": "failed",
+        "SubState": "failed"
+      },
+      "peak_cgroup_bytes": 1980235776,
+      "resources": {
+        "memory.current": "1347125248",
+        "memory.peak": "1980235776",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+        "memory.max": "1000000000000",
+        "memory.swap.max": "0",
+        "cpu.stat": "usage_usec 445857565\nuser_usec 360821895\nsystem_usec 85035670\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+      },
+      "wall_s": 113.13529968401417,
+      "exact_resources": {
+        "utc": "2026-11-15T12:53:10.178831+00:00",
+        "stage": "tests",
+        "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower512-355d529-tests-20261115.service",
+        "memory.current": "756285440",
+        "memory.peak": "1980235776",
+        "memory.max": "1000000000000",
+        "memory.swap.max": "0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+        "cpu.stat": "usage_usec 446952463\nuser_usec 361848862\nsystem_usec 85103601\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+        "started_utc": "2026-11-15T12:51:17.044056+00:00",
+        "finished_utc": "2026-11-15T12:53:10.179338+00:00",
+        "wall_s": 113.13529968401417,
+        "returncode": 8,
+        "cancelled_by_user": false,
+        "peak_scope": "Entire service cgroup, including the small resource wrapper."
+      },
+      "finished_observed_utc": "2026-11-15T12:48:17.065080+00:00"
+    },
+    "lowering": {
+      "unit": "plena-lower512-355d529-lowering-20261115.service",
+      "status": "failed",
+      "admitted_utc": "2026-11-15T12:57:52.207437+00:00",
+      "properties": {
+        "MainPID": "0",
+        "Result": "exit-code",
+        "ExecMainStartTimestamp": "Sun 2026-11-15 12:57:52 UTC",
+        "ExecMainStartTimestampMonotonic": "246648619206",
+        "ExecMainExitTimestampMonotonic": "246649654717",
+        "ExecMainStatus": "2",
+        "ControlGroup": "",
+        "MemoryCurrent": "[not set]",
+        "MemoryPeak": "2990080",
+        "CPUUsageNSec": "294287000",
+        "LoadState": "loaded",
+        "ActiveState": "failed",
+        "SubState": "failed"
+      },
+      "peak_cgroup_bytes": 25264128,
+      "resources": {
+        "memory.current": "3252224",
+        "memory.peak": "3252224",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+        "memory.max": "1000000000000",
+        "memory.swap.max": "0",
+        "cpu.stat": "usage_usec 10656\nuser_usec 7750\nsystem_usec 2906\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+      },
+      "wall_s": 1.001939139998285,
+      "exact_resources": {
+        "utc": "2026-11-15T12:57:53.233158+00:00",
+        "stage": "lowering",
+        "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower512-355d529-lowering-20261115.service",
+        "memory.current": "7806976",
+        "memory.peak": "25264128",
+        "memory.max": "1000000000000",
+        "memory.swap.max": "0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+        "cpu.stat": "usage_usec 287406\nuser_usec 194954\nsystem_usec 92452\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+        "started_utc": "2026-11-15T12:57:52.231696+00:00",
+        "finished_utc": "2026-11-15T12:57:53.233616+00:00",
+        "wall_s": 1.001939139998285,
+        "returncode": 2,
+        "cancelled_by_user": false,
+        "peak_scope": "Entire service cgroup, including the small resource wrapper."
+      },
+      "finished_observed_utc": "2026-11-15T12:57:57.252212+00:00"
+    }
+  },
+  "started_utc": "2026-11-15T12:46:26.380711+00:00",
+  "scheduler_review": "Reattached after preflight environment repair and explicit review of the unrelated batch-cancellation failure; worker stages were not interrupted.",
+  "updated_utc": "2026-11-15T12:57:57.253311+00:00",
+  "known_unrelated_test_failure": {
+    "source_commit": "355d529a43913cdf94ab694050fb1cf438b43a2d",
+    "suite_total": 70,
+    "passed": 69,
+    "failed": 1,
+    "failed_test": "native_runtime",
+    "failure_location": "test/tools/native_batch_cancel_check.py:29",
+    "failure": "Batch cancellation reports a failed record and returns a code other than expected 130; log says record reading interrupted.",
+    "isolated_recheck": {
+      "Result": "exit-code",
+      "ExecMainStatus": "1",
+      "SubState": "failed"
+    },
+    "isolated_log": "/home/leiqi/Veval-lower512-20261115/experiment/cancel-isolated-20261115/cancel.log",
+    "lowering_bundle_test": "passed",
+    "parallel_lowering_test": "passed",
+    "scope_decision": "Record this unrelated check-time batch cancellation failure explicitly. Continue the requested veval lower measurement, which does not execute the batch-check scheduler. Do not modify tool or test sources."
+  },
+  "error": "RuntimeError('512 lowering failed; retain raw command and resource receipts.')",
+  "finished_utc": "2026-11-15T12:57:57.253299+00:00"
+}

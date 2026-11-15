@@ -1,0 +1,48 @@
+{
+  "unit": "plena-lower512-355d529-tests-20261115.service",
+  "status": "failed",
+  "admitted_utc": "2026-11-15T12:46:26.418283+00:00",
+  "properties": {
+    "MainPID": "0",
+    "Result": "exit-code",
+    "ExecMainStartTimestamp": "Sun 2026-11-15 12:51:17 UTC",
+    "ExecMainStartTimestampMonotonic": "246253433121",
+    "ExecMainExitTimestampMonotonic": "246366601029",
+    "ExecMainStatus": "8",
+    "ControlGroup": "",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "1980235776",
+    "CPUUsageNSec": "446960053000",
+    "LoadState": "loaded",
+    "ActiveState": "failed",
+    "SubState": "failed"
+  },
+  "peak_cgroup_bytes": 1980235776,
+  "resources": {
+    "memory.current": "1347125248",
+    "memory.peak": "1980235776",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.max": "1000000000000",
+    "memory.swap.max": "0",
+    "cpu.stat": "usage_usec 445857565\nuser_usec 360821895\nsystem_usec 85035670\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+  },
+  "wall_s": 113.13529968401417,
+  "exact_resources": {
+    "utc": "2026-11-15T12:53:10.178831+00:00",
+    "stage": "tests",
+    "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower512-355d529-tests-20261115.service",
+    "memory.current": "756285440",
+    "memory.peak": "1980235776",
+    "memory.max": "1000000000000",
+    "memory.swap.max": "0",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "cpu.stat": "usage_usec 446952463\nuser_usec 361848862\nsystem_usec 85103601\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+    "started_utc": "2026-11-15T12:51:17.044056+00:00",
+    "finished_utc": "2026-11-15T12:53:10.179338+00:00",
+    "wall_s": 113.13529968401417,
+    "returncode": 8,
+    "cancelled_by_user": false,
+    "peak_scope": "Entire service cgroup, including the small resource wrapper."
+  },
+  "finished_observed_utc": "2026-11-15T12:48:17.065080+00:00"
+}
