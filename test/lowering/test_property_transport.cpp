@@ -1877,9 +1877,28 @@ void testBlackboxCommonScopes() {
     system.trans_expr.invar() = and_exprt{exprt::operandst{
         equal_exprt{a, and_exprt{b, outside}},
         equal_exprt{d, d}, equal_exprt{p, q}}};
-    check(blackboxInstances(system, {parent, child, neighbor, pass, duplicate}) ==
-              BlackboxSet{child.instance, neighbor.instance, duplicate.instance},
-          "blackbox bodies need two distinct names in the final common instance scope");
+    // Repeated constraints exercise independent worker caches. The second
+    // spelling names the same displayed signal and must not establish a body.
+    const symbol_exprt sameName{"VHDL::top.u_duplicate.x", bool_typet{}};
+    exprt::operandst constraints{equal_exprt{d, sameName}};
+    for (unsigned i = 0; i < 128; ++i)
+        constraints.push_back(system.trans_expr.invar());
+    system.trans_expr.invar() = and_exprt{std::move(constraints)};
+    const std::vector<InstanceEdge> edges{parent, child, neighbor, pass, duplicate};
+    for (const auto workers : {0u, 1u, 4u, 16u}) {
+        check(blackboxInstances(system, edges, workers) ==
+                  BlackboxSet{child.instance, neighbor.instance, duplicate.instance},
+              "parallel blackbox classification preserves scopes and distinct names (" +
+                  std::to_string(workers) + " workers)");
+    }
+    symbolt internal;
+    internal.name = "Verilog::top.u_a.child.internal";
+    internal.type = bool_typet{};
+    system.symbol_table.add(internal);
+    check(blackboxInstances(system, edges, 4) == BlackboxSet{neighbor.instance, duplicate.instance},
+          "an internal wire establishes only its own module body");
+    check(blackboxInstances(system, {parent, child, pass}, 16).empty(),
+          "known bodies and port-only assignments leave no blackboxes");
 }
 
 void testSequentialArrivalImprovements() {

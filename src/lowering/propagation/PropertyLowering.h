@@ -276,7 +276,8 @@ Attribution attributionInputs(const transition_systemt&,
 using BlackboxSet = std::set<std::string>;
 
 BlackboxSet blackboxInstances(const transition_systemt&,
-                              const std::vector<InstanceEdge>&);
+                             const std::vector<InstanceEdge>&,
+                             std::size_t threads = 1);
 
 // Bounded dependency reach, cached per source signal across all target instances.
 struct SequentialReach {

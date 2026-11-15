@@ -132,7 +132,8 @@ int runLowering(const CommandLineOptions& invocation) {
     });
     // Blackbox detection is independent of the optional attribution pass.
     auto blackboxes = generation::timed("design.blackboxes", [&] {
-        return veval::lowering::blackboxInstances(design.transitionSystem(), edges);
+        return veval::lowering::blackboxInstances(
+            design.transitionSystem(), edges, invocation.generationThreads.value_or(1));
     });
     std::vector<veval::lowering::StoppedAbove> stoppedAbove;
     auto transports = generation::timed("transport.initial", [&] {

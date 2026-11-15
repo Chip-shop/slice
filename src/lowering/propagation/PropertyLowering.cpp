@@ -18,6 +18,7 @@
 #include <util/std_expr.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <functional>
 #include <future>
@@ -30,6 +31,7 @@
 #include <ostream>
 #include <sstream>
 #include <set>
+#include <string_view>
 #include <unordered_set>
 #include <unordered_map>
 #include <thread>
@@ -1085,19 +1087,10 @@ void attribute(SignalFate& fate, const irep_idt& key, const Inverse& inverse,
     }
 }
 
-Inverse invert(const InstanceEdge& edge,
+std::array<Inverse, 2> invert(const InstanceEdge& edge,
                const std::map<irep_idt, irep_idt>& aliases,
                const Complements& complements = Complements{}) {
-    Inverse inverse;
-
-    // Every name is looked up through its alias class, on both sides: the
-    // property names the boundary's signal and sigma names the one the
-    // instantiation happened to use, and on real RTL those differ by a
-    // rename more often than not.
-    auto canonical = [&aliases](const irep_idt& name) {
-        auto it = aliases.find(name);
-        return it == aliases.end() ? name : it->second;
-    };
+    std::array<Inverse, 2> indexes;
 
     for (const auto& binding : edge.bindings) {
         // Computed bindings only populate a name -> port map. Repeating
@@ -1105,137 +1098,156 @@ Inverse invert(const InstanceEdge& edge,
         // Whole/Partial bindings retain occurrence multiplicity for layouts.
         auto symbols = binding.kind == BindingKind::Computed
             ? std::vector<symbol_exprt>{} : binding.parentSymbols();
+        // Both name views use the same layout and refusal analysis. Preserve
+        // source occurrences: repeated bits still produce repeated slices.
+        const auto members = binding.kind == BindingKind::Partial
+            ? fixedMemberLayout(binding) : std::vector<std::pair<irep_idt, Slice>>{};
+        const auto computed = binding.kind == BindingKind::Computed
+            ? binding.parentSymbolNames() : std::vector<irep_idt>{};
+        const auto portName = computed.empty() ? std::string{} : display(binding.port.get_identifier());
+        bool refusalReady = false;
+        std::vector<ReasonCode> refusal;
+        std::string witness;
 
-        switch (binding.kind) {
-            case BindingKind::Whole:
-                // Exactly one symbol, and it is the whole of it.
-                if (symbols.size() == 1) {
-                    inverse.whole.emplace(
-                        canonical(symbols.front().get_identifier()),
-                        binding.port);
-                    if (binding.isOutput) {
-                        inverse.driven.insert(binding.port.get_identifier());
-                        inverse.drivenKeys.insert(
-                            canonical(symbols.front().get_identifier()));
-                    }
-                    // The net is the complement of another signal: that
-                    // signal equals the complement of this port.
-                    const auto complement =
-                        complements.find(symbols.front().get_identifier());
-                    if (complement != complements.end() &&
-                        complement->second.type() == binding.port.type()) {
-                        const auto key =
-                            canonical(complement->second.get_identifier());
-                        inverse.complemented.emplace(key, binding.port);
-                        if (binding.isOutput) inverse.drivenKeys.insert(key);
-                    }
-                }
-                break;
+        for (std::size_t view = 0; view < indexes.size(); ++view) {
+            auto& inverse = indexes[view];
+            const auto canonical = [&](const irep_idt& name) {
+                if (view == 1) return name;
+                const auto it = aliases.find(name);
+                return it == aliases.end() ? name : it->second;
+            };
 
-            case BindingKind::Partial: {
-                // One typed fixed layout handles whole and sliced members,
-                // padding and duplicates. Runs remain indexed per source;
-                // the property's actual reads decide complete transport.
-                auto members = fixedMemberLayout(binding);
-
-                for (const auto& symbol : symbols) {
-                    const auto key = canonical(symbol.get_identifier());
-
-                    // Record the run when the binding carries this signal
-                    // over bits it names. A property that only reads bits
-                    // inside such a run can be rewritten exactly; one that
-                    // reads outside it cannot, and saying which is the
-                    // difference between carrying a property and guessing.
-                    const Slice* carries = nullptr;
-                    for (const auto& member : members)
-                            if (member.first == symbol.get_identifier())
-                                carries = &member.second;
-
-                    if (carries != nullptr) {
-                        inverse.slices[key].push_back(*carries);
+            switch (binding.kind) {
+                case BindingKind::Whole:
+                    // Exactly one symbol, and it is the whole of it.
+                    if (symbols.size() == 1) {
+                        inverse.whole.emplace(
+                            canonical(symbols.front().get_identifier()),
+                            binding.port);
                         if (binding.isOutput) {
-                            inverse.driven.insert(
-                                binding.port.get_identifier());
-                            inverse.drivenKeys.insert(key);
+                            inverse.driven.insert(binding.port.get_identifier());
+                            inverse.drivenKeys.insert(
+                                canonical(symbols.front().get_identifier()));
+                        }
+                        // The net is the complement of another signal: that
+                        // signal equals the complement of this port.
+                        const auto complement =
+                            complements.find(symbols.front().get_identifier());
+                        if (complement != complements.end() &&
+                            complement->second.type() == binding.port.type()) {
+                            const auto key =
+                                canonical(complement->second.get_identifier());
+                            inverse.complemented.emplace(key, binding.port);
+                            if (binding.isOutput) inverse.drivenKeys.insert(key);
                         }
                     }
+                    break;
 
-                    else {
-                        // The binding was refused: record WHY, so a refusal
-                        // can name the side-condition instead of the bucket,
-                        // and WHERE -- which member of the concatenation it
-                        // stopped at.
-                        auto& shapes = inverse.partialShapes[key];
-                        const auto refusal = unsupportedLayoutCast(layoutExpression(binding))
-                            ? std::vector<ReasonCode>{ReasonCode::WidthType}
-                            : whySliceRefused(binding);
-                        for (auto reason : refusal)
-                            if (std::find(shapes.begin(), shapes.end(),
-                                          reason) == shapes.end())
-                                shapes.push_back(reason);
+                case BindingKind::Partial: {
+                    // One typed fixed layout handles whole and sliced members,
+                    // padding and duplicates. Runs remain indexed per source;
+                    // the property's actual reads decide complete transport.
+                    for (const auto& symbol : symbols) {
+                        const auto key = canonical(symbol.get_identifier());
 
-                        const auto* badCast = unsupportedLayoutCast(layoutExpression(binding));
-                        auto member = badCast ? "nontransparent-cast " + shown(*badCast)
-                                              : blockingMember(binding);
-                        if (!member.empty())
-                            inverse.partialWitness.emplace(key,
-                                                           std::move(member));
+                        // Record the run when the binding carries this signal
+                        // over bits it names. A property that only reads bits
+                        // inside such a run can be rewritten exactly; one that
+                        // reads outside it cannot, and saying which is the
+                        // difference between carrying a property and guessing.
+                        const auto member = std::lower_bound(members.begin(), members.end(),
+                            symbol.get_identifier(), [](const auto& item, const irep_idt& name) {
+                                return item.first < name;
+                            });
+                        const Slice* carries = member != members.end() && member->first == symbol.get_identifier()
+                            ? &member->second : nullptr;
+
+                        if (carries != nullptr) {
+                            inverse.slices[key].push_back(*carries);
+                            if (binding.isOutput) {
+                                inverse.driven.insert(
+                                    binding.port.get_identifier());
+                                inverse.drivenKeys.insert(key);
+                            }
+                        }
+
+                        else {
+                            // The binding was refused: record WHY, so a refusal
+                            // can name the side-condition instead of the bucket,
+                            // and WHERE -- which member of the concatenation it
+                            // stopped at.
+                            auto& shapes = inverse.partialShapes[key];
+                            if (!refusalReady) {
+                                const auto* badCast = unsupportedLayoutCast(layoutExpression(binding));
+                                refusal = badCast ? std::vector<ReasonCode>{ReasonCode::WidthType}
+                                                  : whySliceRefused(binding);
+                                witness = badCast ? "nontransparent-cast " + shown(*badCast)
+                                                  : blockingMember(binding);
+                                refusalReady = true;
+                            }
+                            for (auto reason : refusal)
+                                if (std::find(shapes.begin(), shapes.end(),
+                                              reason) == shapes.end())
+                                    shapes.push_back(reason);
+
+                            if (!witness.empty()) inverse.partialWitness.emplace(key, witness);
+                        }
+
+                        inverse.partial.emplace(key, BindingKind::Partial);
                     }
-
-                    inverse.partial.emplace(key, BindingKind::Partial);
+                    break;
                 }
-                break;
-            }
 
-            case BindingKind::Computed: {
-                // An input port bound to the complement of one signal: the
-                // signal equals the complement of the port. The frontend
-                // inlines `assign v = ~s' into the binding as often as it
-                // keeps the wire.
-                const auto& rhs = binding.parentExpr;
-                if (!binding.isOutput &&
-                    (rhs.id() == ID_bitnot || rhs.id() == ID_not) &&
-                    to_unary_expr(rhs).op().id() == ID_symbol &&
-                    to_unary_expr(rhs).op().type() == binding.port.type())
-                    inverse.complemented.emplace(
-                        canonical(to_symbol_expr(to_unary_expr(rhs).op())
-                                      .get_identifier()),
-                        binding.port);
-                for (const auto& name : binding.parentSymbolNames())
-                    inverse.computed.emplace(
-                        canonical(name),
-                        display(binding.port.get_identifier()));
-                break;
-            }
+                case BindingKind::Computed: {
+                    // An input port bound to the complement of one signal: the
+                    // signal equals the complement of the port. The frontend
+                    // inlines `assign v = ~s' into the binding as often as it
+                    // keeps the wire.
+                    const auto& rhs = binding.parentExpr;
+                    if (!binding.isOutput &&
+                        (rhs.id() == ID_bitnot || rhs.id() == ID_not) &&
+                        to_unary_expr(rhs).op().id() == ID_symbol &&
+                        to_unary_expr(rhs).op().type() == binding.port.type())
+                        inverse.complemented.emplace(
+                            canonical(to_symbol_expr(to_unary_expr(rhs).op())
+                                          .get_identifier()),
+                            binding.port);
+                    for (const auto& name : computed)
+                        inverse.computed.emplace(canonical(name), portName);
+                    break;
+                }
 
-            case BindingKind::Constant:
-                // Carries no parent signal, so nothing to invert -- but note
-                // which signals were bound this way, so the refusal can say
-                // so instead of reporting the instance as unrelated.
-                for (const auto& symbol : symbols)
-                    inverse.constants.insert(
-                        canonical(symbol.get_identifier()));
-                break;
+                case BindingKind::Constant:
+                    // Carries no parent signal, so nothing to invert -- but note
+                    // which signals were bound this way, so the refusal can say
+                    // so instead of reporting the instance as unrelated.
+                    for (const auto& symbol : symbols)
+                        inverse.constants.insert(
+                            canonical(symbol.get_identifier()));
+                    break;
+            }
         }
     }
 
-    // A signal that is bound whole somewhere is transportable, even if it
-    // also feeds a computed port elsewhere. Prefer the usable binding.
-    for (const auto& entry : inverse.whole) {
-        inverse.partial.erase(entry.first);
-        inverse.computed.erase(entry.first);
-        inverse.constants.erase(entry.first);
+    for (auto& inverse : indexes) {
+        // A signal that is bound whole somewhere is transportable, even if it
+        // also feeds a computed port elsewhere. Prefer the usable binding.
+        for (const auto& entry : inverse.whole) {
+            inverse.partial.erase(entry.first);
+            inverse.computed.erase(entry.first);
+            inverse.constants.erase(entry.first);
+        }
+
+        for (const auto& entry : inverse.whole) inverse.sequentialKeys.push_back(entry.first);
+        for (const auto& entry : inverse.slices) inverse.sequentialKeys.push_back(entry.first);
+        for (const auto& entry : inverse.computed) inverse.sequentialKeys.push_back(entry.first);
+        std::sort(inverse.sequentialKeys.begin(), inverse.sequentialKeys.end());
+        inverse.sequentialKeys.erase(
+            std::unique(inverse.sequentialKeys.begin(), inverse.sequentialKeys.end()),
+            inverse.sequentialKeys.end());
     }
 
-    for (const auto& entry : inverse.whole) inverse.sequentialKeys.push_back(entry.first);
-    for (const auto& entry : inverse.slices) inverse.sequentialKeys.push_back(entry.first);
-    for (const auto& entry : inverse.computed) inverse.sequentialKeys.push_back(entry.first);
-    std::sort(inverse.sequentialKeys.begin(), inverse.sequentialKeys.end());
-    inverse.sequentialKeys.erase(
-        std::unique(inverse.sequentialKeys.begin(), inverse.sequentialKeys.end()),
-        inverse.sequentialKeys.end());
-
-    return inverse;
+    return indexes;
 }
 
 }  // namespace
@@ -1336,7 +1348,8 @@ PreparedEdge prepareEdge(const InstanceEdge& edge,
                          const BlackboxSet& blackboxes,
                          const Complements& complements = Complements{}) {
     profile::Measure preparation("transport.edge-index-build");
-    return {invert(edge, aliases, complements), invert(edge, {}, complements),
+    auto indexes = invert(edge, aliases, complements);
+    return {std::move(indexes[0]), std::move(indexes[1]),
             looksBlackboxed(edge, blackboxes)};
 }
 
@@ -2030,117 +2043,87 @@ Attribution attributionInputs(const transition_systemt& system,
     return attribution;
 }
 
-// The same inversion, for the same reason, over the alias map.
+// Classify module bodies without entering child implementations during lowering.
 BlackboxSet blackboxInstances(const transition_systemt& system,
-                              const std::vector<InstanceEdge>& edges) {
-    std::set<std::string> instances;
+                              const std::vector<InstanceEdge>& edges,
+                              std::size_t threads) {
+    std::set<std::string, std::less<>> instances;
     for (const auto& edge : edges) instances.insert(edge.instance);
-
     std::set<std::string> hasBody;
+    const auto owner = [&](std::string_view name, bool includeSelf) -> const std::string* {
+        for (;;) {
+            if (includeSelf) {
+                const auto found = instances.find(name);
+                if (found != instances.end()) return &*found;
+            }
+            const auto dot = name.rfind('.');
+            if (dot == std::string_view::npos) return nullptr;
+            name = name.substr(0, dot);
+            includeSelf = true;
+        }
+    };
 
-    // An instance under an instance is a body. A wrapper that declares no
-    // wire of its own still instantiates something, and the instantiation is
-    // what a blackbox does not have.
+    // Every ancestor of an instance has a body, even without internal wires.
     for (const auto& inner : instances) {
-        auto dot = inner.rfind('.');
-        while (dot != std::string::npos) {
-            auto ancestor = inner.substr(0, dot);
-            if (instances.count(ancestor)) hasBody.insert(ancestor);
-            dot = ancestor.rfind('.');
+        const auto* scope = owner(inner, false);
+        while (scope) {
+            hasBody.insert(*scope);
+            scope = owner(*scope, false);
         }
     }
-
-    // Any symbol under an instance that is not one of its own ports is a
-    // body. Walked from the SYMBOL up to its nearest enclosing instance: the
-    // other direction is a loop over a design-sized container inside a loop
-    // over another one.
-    for (const auto& entry : system.symbol_table.symbols) {
-        const auto& symbol = entry.second;
+    for (const auto& [id, symbol] : system.symbol_table.symbols) {
+        if (hasBody.size() == instances.size()) break;
         if (symbol.is_input || symbol.is_output) continue;
-        auto shown = display(entry.first);
-        auto dot = shown.rfind('.');
-        while (dot != std::string::npos) {
-            auto scope = shown.substr(0, dot);
-            if (instances.count(scope)) {
-                hasBody.insert(scope);
-                break;
-            }
-            dot = scope.rfind('.');
-        }
+        if (const auto* scope = owner(display(id), false)) hasBody.insert(*scope);
     }
+    if (hasBody.size() == instances.size()) return {};
 
-    // Local invar()/trans() constraints count as a body even when a module has
-    // only port symbols. A parent-to-child binding does not: one endpoint lies
-    // outside the child. This covers both direct port assignments and registers.
-    std::function<void(const exprt&)> walk = [&](const exprt& expr) {
-        if (expr.id() == ID_and) {
-            for (const auto& op : expr.operands()) walk(op);
-            return;
-        }
-
-        // The deepest scope containing all of them, by dotted component --
-        // not by character, or `u_a1' and `u_a2' would share `u_a'.
-        auto components = [](const std::string& name) {
-            std::vector<std::string> parts;
-            std::size_t at = 0;
-            while (true) {
-                auto dot = name.find('.', at);
-                if (dot == std::string::npos) {
-                    parts.push_back(name.substr(at));
-                    break;
-                }
-                parts.push_back(name.substr(at, dot - at));
-                at = dot + 1;
-            }
-            return parts;
-        };
-
-        std::vector<std::string> common;
+    // Constraints in port-only modules can establish a body too. Separate
+    // conjuncts retain independent name sets; a parent binding is not a body.
+    std::vector<const exprt*> roots;
+    std::vector<const exprt*> pending{&system.trans_expr.trans(), &system.trans_expr.invar()};
+    while (!pending.empty()) {
+        const auto* expr = pending.back();
+        pending.pop_back();
+        if (expr->id() == ID_and) {
+            for (auto it = expr->operands().rbegin(); it != expr->operands().rend(); ++it)
+                pending.push_back(&*it);
+        } else roots.push_back(expr);
+    }
+    const auto workers = util::workerCount(roots.size(), threads);
+    std::vector<std::set<const std::string*>> discovered(workers);
+    profile::count("blackbox.constraints", roots.size());
+    profile::count("blackbox.workers", workers);
+    util::parallelFor(roots.size(), threads, [&](std::size_t index, std::size_t worker) {
+        auto& known = discovered[worker];
+        const std::string* enclosing = nullptr;
         std::string firstName;
-        bool haveName = false, multipleNames = false, settled = false;
-        const auto owningInstance = [&]() {
-            auto candidate = common;
-            while (!candidate.empty()) {
-                std::string scope = candidate.front();
-                for (std::size_t i = 1; i < candidate.size(); ++i)
-                    scope += '.' + candidate[i];
-                if (instances.count(scope)) return scope;
-                candidate.pop_back();
-            }
-            return std::string{};
-        };
-        visitOperandDagUntil(expr, [&](const exprt& e) {
+        bool multipleNames = false, settled = false;
+        visitOperandDagUntil(*roots[index], [&](const exprt& e) {
             if (e.id() != ID_symbol && e.id() != ID_next_symbol) return false;
             const auto name = display(e.get(ID_identifier));
-            auto parts = components(name);
-            if (!haveName) {
-                firstName = name;
-                haveName = true;
-                common = std::move(parts);
-            } else {
-                multipleNames |= name != firstName;
-                std::size_t keep = 0;
-                while (keep < common.size() && keep < parts.size() &&
-                       common[keep] == parts[keep])
-                    ++keep;
-                common.resize(keep);
+            const auto* scope = owner(name, true);
+            // Different owners meet at an ancestor already counted above.
+            // More names cannot move that common scope down into a new body.
+            if (!scope || hasBody.count(*scope) || known.count(scope) ||
+                (enclosing && scope != enclosing)) {
+                settled = true;
+                return true;
             }
-            const auto scope = owningInstance();
-            // More names can only move the common scope upwards. Every
-            // instance ancestor already has a body by the child-instance
-            // census above. Once the current scope is known, no remaining
-            // expression can establish a previously unknown body.
-            settled = scope.empty() || hasBody.count(scope) != 0;
-            return settled;
+            if (!enclosing) {
+                enclosing = scope;
+                firstName = name;
+            } else multipleNames |= name != firstName;
+            return false;
         });
-        if (!settled && multipleNames) hasBody.insert(owningInstance());
-    };
-    walk(system.trans_expr.invar());
-    walk(system.trans_expr.trans());
+        if (!settled && multipleNames) known.insert(enclosing);
+    });
+    for (const auto& found : discovered)
+        for (const auto* instance : found) hasBody.insert(*instance);
 
     BlackboxSet blackboxes;
     for (const auto& instance : instances)
-        if (hasBody.count(instance) == 0) blackboxes.insert(instance);
+        if (!hasBody.count(instance)) blackboxes.insert(instance);
     return blackboxes;
 }
 
