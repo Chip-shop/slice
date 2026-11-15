@@ -1,0 +1,8 @@
+size,status,veval_commit,generation_threads,memory_cap_bytes,timeout_s,netlist_wall_s,netlist_peak_gib,lowering_cli_wall_s,lowering_cli_peak_gib,bundle_generation_wall_s,source_assertions,source_assumptions,check_templates,instance_count,sqlite_bytes,solver_checks_run,own_heavy_overlap,lowering_external_cpu_mean_pct,lowering_external_cpu_peak_pct,reason,preflight_passed,preflight_failed,known_unrelated_failed_test
+8,finished,355d529a43913cdf94ab694050fb1cf438b43a2d,32,1000000000000,,22.025976289995015,1.6433296203613281,119.14194876299007,10.41656494140625,103.88406424497953,123,9,234,2225,1003208704,False,False,21.85698266042856,24.408609423524005,,,,
+16,pending,355d529a43913cdf94ab694050fb1cf438b43a2d,32,,,,,,,,,,,,,,,,,,,,
+32,pending,355d529a43913cdf94ab694050fb1cf438b43a2d,32,,,,,,,,,,,,,,,,,,,,
+64,pending,355d529a43913cdf94ab694050fb1cf438b43a2d,32,,,,,,,,,,,,,,,,,,,,
+128,pending,355d529a43913cdf94ab694050fb1cf438b43a2d,32,,,,,,,,,,,,,,,,,,,,
+256,pending,355d529a43913cdf94ab694050fb1cf438b43a2d,32,,,,,,,,,,,,,,,,,,,,
+512,finished,355d529a43913cdf94ab694050fb1cf438b43a2d,32,1000000000000,,1634.7385070000018,76.60623168945312,29235.408336511988,541.2203559875488,28134.740847573004,123,9,234,167750,58369994752,False,True,,,Existing 512 run overlapped gala-full-1115 during 17:56:52–21:09:32 UTC on 2026-11-15; retained as requested.,69,1,native_runtime batch cancellation

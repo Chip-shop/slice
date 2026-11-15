@@ -1,0 +1,101 @@
+{
+  "size": 8,
+  "date": "20261115",
+  "status": "finished",
+  "started_utc": "2026-11-15T21:43:03.818781+00:00",
+  "stages": {
+    "netlist": {
+      "unit": "plena-lower-series-355d529-n8-netlist-20261115.service",
+      "properties": {
+        "MainPID": "0",
+        "Result": "success",
+        "ExecMainStatus": "0",
+        "ControlGroup": "",
+        "MemoryPeak": "1763721216",
+        "CPUUsageNSec": "21347407000",
+        "ActiveState": "active",
+        "SubState": "exited"
+      },
+      "status": "finished",
+      "admission": {
+        "utc": "2026-11-15T21:43:08.820904+00:00",
+        "stage": "netlist",
+        "host_cpu_busy_pct": 21.670654842897143,
+        "loadavg": [
+          27.78759765625,
+          33.10205078125,
+          44.39208984375
+        ],
+        "active_full_units": [],
+        "host_cpu_admission_max_busy_pct": 50.0
+      },
+      "exact_resources": {
+        "utc": "2026-11-15T21:43:30.892855+00:00",
+        "stage": "netlist",
+        "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower-series-355d529-n8-netlist-20261115.service",
+        "memory.current": "65789952",
+        "memory.peak": "1764511744",
+        "memory.max": "1000000000000",
+        "memory.swap.max": "0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+        "cpu.stat": "usage_usec 21337658\nuser_usec 20644174\nsystem_usec 693483\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+        "started_utc": "2026-11-15T21:43:08.867217+00:00",
+        "finished_utc": "2026-11-15T21:43:30.893186+00:00",
+        "wall_s": 22.025976289995015,
+        "returncode": 0,
+        "cancelled_by_user": false,
+        "peak_scope": "Entire service cgroup, including the small resource wrapper."
+      },
+      "wall_s": 22.025976289995015,
+      "peak_cgroup_bytes": 1764511744
+    },
+    "lowering": {
+      "unit": "plena-lower-series-355d529-n8-lowering-20261115.service",
+      "properties": {
+        "MainPID": "0",
+        "Result": "success",
+        "ExecMainStatus": "0",
+        "ControlGroup": "",
+        "MemoryPeak": "11184701440",
+        "CPUUsageNSec": "183095124000",
+        "ActiveState": "active",
+        "SubState": "exited"
+      },
+      "status": "finished",
+      "admission": {
+        "utc": "2026-11-15T21:43:38.964267+00:00",
+        "stage": "lowering",
+        "host_cpu_busy_pct": 21.42823636107767,
+        "loadavg": [
+          27.7177734375,
+          32.58056640625,
+          43.8583984375
+        ],
+        "active_full_units": [],
+        "host_cpu_admission_max_busy_pct": 50.0
+      },
+      "exact_resources": {
+        "utc": "2026-11-15T21:45:38.147545+00:00",
+        "stage": "lowering",
+        "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower-series-355d529-n8-lowering-20261115.service",
+        "memory.current": "1139556352",
+        "memory.peak": "11184701440",
+        "memory.max": "1000000000000",
+        "memory.swap.max": "0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+        "cpu.stat": "usage_usec 183086328\nuser_usec 130589606\nsystem_usec 52496721\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+        "started_utc": "2026-11-15T21:43:39.005922+00:00",
+        "finished_utc": "2026-11-15T21:45:38.147864+00:00",
+        "wall_s": 119.14194876299007,
+        "returncode": 0,
+        "cancelled_by_user": false,
+        "peak_scope": "Entire service cgroup, including the small resource wrapper."
+      },
+      "wall_s": 119.14194876299007,
+      "peak_cgroup_bytes": 11184701440
+    }
+  },
+  "output": "/home/leiqi/plena-experiment/lowering-series-355d529-20261115/size8-355d529-20261115",
+  "destination": "benchmark/plena-scaling/latest-lowering-gala2/size8-355d529-20261115",
+  "finished_utc": "2026-11-15T21:45:40.155691+00:00"
+}

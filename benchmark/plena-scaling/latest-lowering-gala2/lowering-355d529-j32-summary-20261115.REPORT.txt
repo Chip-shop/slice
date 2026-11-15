@@ -1,0 +1,4 @@
+七尺寸 lowering 汇总；所有点 main 355d529，-j32，完整 123 assertions / 9 assumptions，上限 1 TB，无 lowering 超时。
+8–256 按尺寸串行，全量检查暂停；没有求解。pending 不是零开销，失败不是成功数据。
+已有 512 的记录按用户要求复用；它曾与全量实验重叠，own_heavy_overlap=True，画时间曲线时需注明此差异。
+图注应注明 lowering 整个规范一次，以及 -j32；求解时间仍是每条性质。
