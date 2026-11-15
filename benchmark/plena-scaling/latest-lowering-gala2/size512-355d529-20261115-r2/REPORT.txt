@@ -1,0 +1,15 @@
+PLENA 512×512 最新 Veval lowering
+工具：main 355d529a43913cdf94ab694050fb1cf438b43a2d；机器：gala2。
+状态：finished；原因：
+输入：与原实验相同的 RTL 模板和六份性质文件，358 个模板文件和六份规范已逐项校验；参数 MLEN=VLEN=512。
+范围：官方 merge_specs.awk 合并后的完整 123 条 assertion、9 条 assumption 上下文。按官方 AWK 构造相同性质输入，仅省略新版已删除的 veval_reuse off 选项；用原生命令 veval lower ... -j32。没有运行性质求解。
+资源：全部本账号实验共同受 app.slice 1,000,000,000,000 字节硬上限约束，禁用 swap；不设 lowering 超时。32 是显式 worker 上限，实际并行度由上游实现和工作量决定。
+时间口径：netlist_wall_s 是网表阶段，lowering_cli_wall_s 从完整 lower 命令启动到退出，包含 source-preparation、transport、jobs 和保存 bundle；bundle_generation_wall_s 来自原生 manifest，未包含最初的 source-preparation。各阶段回执保留。
+内存口径：整个服务 cgroup 的 kernel memory.peak，含子进程和小型记录器。资源包装器在自身退出前保存峰值，网表阶段由同 cgroup 的记录器保留峰值；GNU time RSS 也单列保留。没有把不同阶段的峰值相加。
+构建：GCC12 Release，工具源码未修改。初次插件加载因宿主 glibc 2.38 符号与套件 glibc 2.35 不匹配而失败；仅将相同插件翻译单元用 Ubuntu 的 glibc 2.35 开发头文件重编，并经套件 Yosys 加载验证。版本、下载 SHA 和完整编译命令在 plugin-compat 证据中。
+自检：修正默认 build 路径后 70 项 CTest 中 69 项通过，lowering_bundle 和 parallel_lowering 通过；native_runtime 的批处理取消测试因返回码不符合预期而失败，隔离重跑亦复现。此失败照实保留；本次 lower 不执行该检查调度器。未修改工具或测试源码。构建自检含小型求解器测试，512 主实验仅生成 lowering bundle。详见 known-test-failure.json。
+调用兼容记录：首次运行在输入校验时拒绝旧版 veval_reuse 选项，尚未进行实际 lowering；该次失败保留在先前快照 f57d4d3。本次新目录只去掉已废弃的关闭 proof reuse 选项，性质、假设、深度、RTL 与 placement 不变。
+结果字段：{"size": 512, "status": "finished", "veval_commit": "355d529a43913cdf94ab694050fb1cf438b43a2d", "generation_threads": 32, "memory_cap_bytes": 1000000000000, "timeout_s": "", "netlist_wall_s": 1634.7385070000018, "netlist_peak_gib": 76.60623168945312, "lowering_cli_wall_s": 29235.408336511988, "lowering_cli_peak_gib": 541.2203559875488, "bundle_generation_wall_s": 28134.740847573004, "source_assertions": 123, "source_assumptions": 9, "check_templates": 234, "instance_count": 167750, "sqlite_bytes": 58369994752, "solver_checks_run": false, "preflight_passed": 69, "preflight_failed": 1, "known_unrelated_failed_test": "native_runtime batch cancellation", "reason": ""}
+数据库、生成网表及大日志留在服务器；Git 只提交 CSV、身份、状态、命令和小型验证记录。旧 SMT2 档案和旧数据未改动。
+本次目录：/home/leiqi/plena-experiment/lowering512-355d529-20261115-r2
+工作目录：/var/tmp/plena-lower512-355d529-20261115-leiqi

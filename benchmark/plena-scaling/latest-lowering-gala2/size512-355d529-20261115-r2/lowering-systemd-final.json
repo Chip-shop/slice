@@ -1,0 +1,48 @@
+{
+  "unit": "plena-lower512-355d529-lowering-r2-20261115.service",
+  "status": "finished",
+  "admitted_utc": "2026-11-15T13:02:17.194847+00:00",
+  "properties": {
+    "MainPID": "0",
+    "Result": "success",
+    "ExecMainStartTimestamp": "Sun 2026-11-15 13:02:17 UTC",
+    "ExecMainStartTimestampMonotonic": "246913605207",
+    "ExecMainExitTimestampMonotonic": "276149054410",
+    "ExecMainStatus": "0",
+    "ControlGroup": "",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "581130932224",
+    "CPUUsageNSec": "65062455736000",
+    "LoadState": "loaded",
+    "ActiveState": "active",
+    "SubState": "exited"
+  },
+  "peak_cgroup_bytes": 581130932224,
+  "resources": {
+    "memory.current": "90196893696",
+    "memory.peak": "581130932224",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "memory.max": "1000000000000",
+    "memory.swap.max": "0",
+    "cpu.stat": "usage_usec 65058474629\nuser_usec 62975417372\nsystem_usec 2083057256\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+  },
+  "wall_s": 29235.408336511988,
+  "exact_resources": {
+    "utc": "2026-11-15T21:09:32.624640+00:00",
+    "stage": "lowering",
+    "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower512-355d529-lowering-r2-20261115.service",
+    "memory.current": "62516740096",
+    "memory.peak": "581130932224",
+    "memory.max": "1000000000000",
+    "memory.swap.max": "0",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "cpu.stat": "usage_usec 65062440942\nuser_usec 62975417372\nsystem_usec 2087023570\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+    "started_utc": "2026-11-15T13:02:17.216911+00:00",
+    "finished_utc": "2026-11-15T21:09:32.625231+00:00",
+    "wall_s": 29235.408336511988,
+    "returncode": 0,
+    "cancelled_by_user": false,
+    "peak_scope": "Entire service cgroup, including the small resource wrapper."
+  },
+  "finished_observed_utc": "2026-11-15T21:09:33.378985+00:00"
+}

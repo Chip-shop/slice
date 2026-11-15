@@ -1,0 +1,22 @@
+{
+  "unit": "plena-lower512-355d529-build-20261115.service",
+  "properties": {
+    "MainPID": "0",
+    "Result": "success",
+    "ExecMainStartTimestamp": "Sun 2026-11-15 12:29:15 UTC",
+    "ExecMainStartTimestampMonotonic": "244931938118",
+    "ExecMainExitTimestampMonotonic": "244957106923",
+    "ExecMainStatus": "0",
+    "ControlGroup": "",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "8435744768",
+    "CPUUsageNSec": "567928773000",
+    "LoadState": "loaded",
+    "ActiveState": "active",
+    "SubState": "exited"
+  },
+  "peak_cgroup_bytes": 8435744768,
+  "wall_s": 25.168805000022985,
+  "status": "finished",
+  "finished_observed_utc": "2026-11-15T12:46:26.385764+00:00"
+}

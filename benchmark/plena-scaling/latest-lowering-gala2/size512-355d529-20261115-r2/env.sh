@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+export PATH=/home/leiqi/.local/oss-cad-suite/bin:/home/leiqi/.local/bin:$PATH
+export LD_LIBRARY_PATH=/home/leiqi/.local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export CC=/usr/bin/gcc-12
+export CXX=/usr/bin/g++-12
+export CMAKE_GENERATOR=Ninja
+export OSS_CAD_SUITE=/home/leiqi/.local/oss-cad-suite
+export SLANG_PLUGIN=/home/leiqi/Veval/experiment/slang-build/build-gcc12/slang.so
+export VEVAL_BUILD=/home/leiqi/Veval-lower512-20261115/build-gcc12
+export CONSFLOW_ROOT=/home/leiqi/Veval-lower512-20261115
+export CONSFLOW_BUILD_DIR=/home/leiqi/Veval-lower512-20261115/build-gcc12
+export PLENA_WORKSPACE=/var/tmp/plena-lower512-355d529-20261115-leiqi
+export TMPDIR=/var/tmp/plena-lower512-355d529-20261115-leiqi/tmp
+export VEVAL=/home/leiqi/Veval-lower512-20261115/build-gcc12/veval

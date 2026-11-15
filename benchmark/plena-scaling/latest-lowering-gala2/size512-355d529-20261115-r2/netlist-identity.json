@@ -1,0 +1,14 @@
+{
+  "path": "/var/tmp/plena-lower512-355d529-20261115-leiqi/work/size512/netlist/design.v",
+  "bytes": 2382027951,
+  "sha256": "8e95741b64d671179f88c86c5a7777f5343d8e2e140a13340e86299d3e140f75",
+  "stats": {
+    "size": "512",
+    "yosys_s": "1630.94",
+    "yosys_peak_kb": "77462160",
+    "lines": "81459809",
+    "bytes": "2382027951",
+    "modules": "167750"
+  },
+  "rtl_template_and_spec_hashes": "experiment.json"
+}

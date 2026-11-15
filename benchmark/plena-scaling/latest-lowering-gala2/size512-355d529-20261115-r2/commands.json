@@ -1,0 +1,45 @@
+{
+  "build": {
+    "cwd": "/home/leiqi/Veval-lower512-20261115",
+    "command": [
+      "make",
+      "build",
+      "BUILD_DIR=build-gcc12",
+      "BUILD_JOBS=32"
+    ]
+  },
+  "netlist": {
+    "cwd": "/home/leiqi/Veval-lower512-20261115/benchmark/plena-scaling",
+    "command": [
+      "bash",
+      "/home/leiqi/Veval-lower512-20261115/benchmark/plena-scaling/scripts/gen_netlist.sh",
+      "512"
+    ]
+  },
+  "tests": {
+    "cwd": "/home/leiqi/Veval-lower512-20261115",
+    "command": [
+      "ctest",
+      "--test-dir",
+      "/home/leiqi/Veval-lower512-20261115/build-gcc12",
+      "--output-on-failure",
+      "-j",
+      "16"
+    ]
+  },
+  "lowering": {
+    "command": [
+      "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval",
+      "lower",
+      "/var/tmp/plena-lower512-355d529-20261115-leiqi/work/size512/lowering-input-r2/task.sby",
+      "--out",
+      "/var/tmp/plena-lower512-355d529-20261115-leiqi/work/size512/lowered-r2",
+      "-j",
+      "32"
+    ],
+    "input_preparation": [
+      "/usr/bin/python3",
+      "/home/leiqi/plena-experiment/lowering512-355d529-20261115-r2/prepare_lowering_input.py"
+    ]
+  }
+}

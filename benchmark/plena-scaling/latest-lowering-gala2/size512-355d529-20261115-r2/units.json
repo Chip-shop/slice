@@ -1,0 +1,7 @@
+{
+  "build": "plena-lower512-355d529-build-20261115.service",
+  "netlist": "plena-lower512-355d529-netlist-20261115.service",
+  "tests": "plena-lower512-355d529-tests-20261115.service",
+  "lowering": "plena-lower512-355d529-lowering-r2-20261115.service",
+  "plugin-compat": "plena-lower512-355d529-plugin-compat-20261115.service"
+}

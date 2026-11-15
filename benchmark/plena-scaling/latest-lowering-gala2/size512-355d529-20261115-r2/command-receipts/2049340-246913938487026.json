@@ -1,0 +1,32 @@
+{
+  "argv": [
+    "/home/leiqi/.local/oss-cad-suite/bin/sby",
+    "--dumpfiles",
+    "/var/tmp/plena-lower512-355d529-20261115-leiqi/work/size512/lowering-input-r2/task.sby"
+  ],
+  "cleanup_confirmed": true,
+  "command_pid": 2049358,
+  "cwd": "/var/tmp/plena-lower512-355d529-20261115-leiqi/work/size512/lowering-input-r2",
+  "directory": "/var/tmp/plena-lower512-355d529-20261115-leiqi/work/size512/.lower-prepare-2049340/commands/2049340-246913938487026",
+  "exit_code": 0,
+  "memory_accounting": "sampled-tree-rss-plus-swap",
+  "memory_limit_mode": "inherited",
+  "memory_max_bytes": null,
+  "memory_peak_bytes": "14934016",
+  "memory_sample_interval_s": 0.05,
+  "owner_birth": "24691368",
+  "owner_pid": "2049340",
+  "result": "success",
+  "schema": "veval-check-command/1",
+  "single_process_peak_kb": 18432,
+  "stage": "sby-files",
+  "started_monotonic": 246913.938435129,
+  "status": "completed",
+  "supervision_scope": "process-tree",
+  "supervisor_birth": "24691393",
+  "supervisor_pid": 2049357,
+  "task_deadline_monotonic": null,
+  "timeout_s": null,
+  "timeout_scope": "none",
+  "wall_s": 0.10489062400301918
+}
