@@ -1,0 +1,4 @@
+commit 355d529a43913cdf94ab694050fb1cf438b43a2d
+88a96a92fd0ac282eb06ec93fc84a902071bf6a7445e2a82e55d05b002766556  inputs/tool-patches/0001-named-property-past.patch
+34c0eb5c1c4fa011625230a64240c45cb9d22974788de24f3f7f3ea66de35300  inputs/tool-patches/0002-split-port-slice-rewrite.patch
+23eaeec993e03654de561e061444e222c610b1eff7df484c2c0bf31771a4c213  inputs/tool-patches/0003-unary-sized-cast.patch
