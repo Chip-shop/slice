@@ -1,0 +1,17 @@
+{
+  "utc": "2026-11-15T21:49:50.627908+00:00",
+  "stage": "lowering",
+  "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower-series-355d529-n16-lowering-20261115.service",
+  "memory.current": "1999241216",
+  "memory.peak": "19229868032",
+  "memory.max": "1000000000000",
+  "memory.swap.max": "0",
+  "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+  "cpu.stat": "usage_usec 281339781\nuser_usec 223401002\nsystem_usec 57938778\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+  "started_utc": "2026-11-15T21:46:36.392024+00:00",
+  "finished_utc": "2026-11-15T21:49:50.628243+00:00",
+  "wall_s": 194.23622776498087,
+  "returncode": 0,
+  "cancelled_by_user": false,
+  "peak_scope": "Entire service cgroup, including the small resource wrapper."
+}

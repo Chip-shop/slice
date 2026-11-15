@@ -1,0 +1,2 @@
+{"utc": "2026-11-15T21:45:51.161154+00:00", "stage": "netlist", "host_cpu_busy_pct": 21.4365021033043, "loadavg": [29.32177734375, 31.4560546875, 41.95849609375], "active_full_units": [], "host_cpu_admission_max_busy_pct": 50.0}
+{"utc": "2026-11-15T21:46:36.345914+00:00", "stage": "lowering", "host_cpu_busy_pct": 24.34968950900189, "loadavg": [28.88818359375, 31.03466796875, 41.3173828125], "active_full_units": [], "host_cpu_admission_max_busy_pct": 50.0}
