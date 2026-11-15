@@ -22,6 +22,17 @@ def index(lowering, method):
     return json.loads(p.read_text())['jobs'] if p.exists() else []
 
 
+def refusal(lowering, entry):
+    """Only an explicit translator refusal explains an unavailable baseline Job."""
+    log = lowering / 'unit.log'
+    prefix = f'not converted -- {entry}: '
+    if log.exists():
+        for line in log.read_text().splitlines():
+            if line.startswith(prefix):
+                return line[len(prefix):]
+    return ''
+
+
 def main():
     props = list(csv.DictReader(open(PROPS)))
     ref = {r['source_entry']: r for r in csv.DictReader(open(EXPECTED))}
@@ -44,12 +55,18 @@ def main():
         leaves.sort(key=lambda j: (-j['instance'].count('.'), j['instance']))
         row['landing'] = leaves[0]['instance'] if leaves else 'not-lowered'
         row['n_deepest'] = len(leaves)
+        row['top_status'] = 'ready'
+        row['top_reason'] = ''
         for side, inst in (('landing', row['landing']), ('top', top)):
             for m in ('ki', 'pdr'):
                 hit = [j for j in jobs[m] if j['label'] == label and j['instance'] == inst]
                 row[f'{side}_{m}_job'] = str(low / f'jobs-{m}' / hit[0]['file']) if hit else ''
             if inst != 'not-lowered' and not (row[f'{side}_ki_job'] and row[f'{side}_pdr_job']):
-                problems.append(f'{p["source_entry"]}: no {side} Job for {inst}')
+                why = refusal(low, p['source_entry']) if side == 'top' else ''
+                if why and not (row[f'{side}_ki_job'] or row[f'{side}_pdr_job']):
+                    row['top_status'], row['top_reason'] = 'unsupported', why
+                else:
+                    problems.append(f'{p["source_entry"]}: no {side} Job for {inst}')
         r = ref.get(p['source_entry'], {})
         row['known_timeout'] = r.get('known_timeout', 'no')
         row['ref_landing_peak_gib'] = r.get('landing_peak_gib', '')
@@ -63,6 +80,7 @@ def main():
     lowered = sum(r['landing'] != 'not-lowered' for r in rows)
     print(f'cases.csv: {len(rows)} properties, {lowered} with a landing, '
           f'{sum(r["known_timeout"] == "yes" for r in rows)} whole-chip checks known to reach the limit on craftm')
+    print(f'  {sum(r["top_status"] == "unsupported" for r in rows)} baseline checks unavailable: explicit translator refusal')
     for msg in problems:
         print('  ' + msg, file=sys.stderr)
     sys.exit(1 if problems else 0)

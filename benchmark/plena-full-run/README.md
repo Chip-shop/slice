@@ -193,6 +193,13 @@ PLENA overall about 6–8 hours, Coral about 3–4 hours. These are estimates; t
 
 `lowering.csv`: per specification file, wall time, cgroup peak memory, number of assertions and Jobs.
 
+A property explicitly refused by the translator can have no baseline Job either (the six matrix
+`*__read_bases` properties are such cases). It stays in `cases.csv` and `results.csv`, with
+`top_status=unsupported`, `top_conclusion=unsupported`, the original refusal in `top_reason`, engine codes
+`-`, and no check time or memory. No engine is launched without a Job. An unexplained missing Job, or a
+Job missing for only one engine, still stops `prepare_cases.py`. These PLENA inputs contain 17 distinct
+specification files/IDs, despite the estimate of 16 in section 5.
+
 `comparison.csv`, from `compare.py` against the suite's reference table. The comparison is on
 **conclusions**:
 

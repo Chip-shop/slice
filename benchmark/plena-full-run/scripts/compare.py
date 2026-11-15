@@ -30,6 +30,8 @@ def status(ref, got, ref_pdr):
         return 'pending'
     if ref not in FINAL:
         return 'no-reference'
+    if got == 'unsupported':
+        return 'unsupported'
     if ref == got:
         return 'same'
     if 'not-lowered' in (ref, got):

@@ -59,6 +59,13 @@ def main():
             if side == 'landing' and c['landing'] == 'not-lowered':
                 r.update(landing_conclusion='not-lowered')
                 continue
+            if side == 'top' and c.get('top_status') == 'unsupported':
+                for m in ('ki', 'pdr'):
+                    r[f'{side}_{m}_code'] = '-'
+                    for k in ('s', 'peak_gib', 'running_at_start'):
+                        r[f'{side}_{m}_{k}'] = ''
+                r.update(top_conclusion='unsupported', top_reason=c['top_reason'])
+                continue
             e = {m: engine(WS / 'checks' / f'{i:03d}-{side}-{m}') for m in ('ki', 'pdr')}
             for m in ('ki', 'pdr'):
                 for k in ('code', 's', 'peak_gib', 'running_at_start'):

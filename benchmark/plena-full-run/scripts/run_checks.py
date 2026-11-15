@@ -108,6 +108,9 @@ def main():
         for side in ('landing', 'top'):
             if side == 'landing' and row['landing'] == 'not-lowered':
                 continue
+            if side == 'top' and row.get('top_status') == 'unsupported':
+                log(f'skip unsupported baseline {row["source_entry"]}: {row["top_reason"]}')
+                continue
             if a.side and side != a.side:
                 continue
             group = 'timeouts' if side == 'top' and row['known_timeout'] == 'yes' else 'results'
