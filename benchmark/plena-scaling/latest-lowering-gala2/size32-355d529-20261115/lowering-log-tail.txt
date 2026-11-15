@@ -1,0 +1,2 @@
+Prepared unchanged merged context: 123 assertions, 9 assumptions.
+lowering: generate all source properties -> "/var/tmp/plena-lower-series-355d529-20261115-leiqi/work/size32/lowered"

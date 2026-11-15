@@ -1,0 +1,4 @@
+    localparam   MLEN = 32; // 64
+    localparam   VLEN = 32; // 64
+size,yosys_s,yosys_peak_kb,lines,bytes,modules
+32,67.16,4973052,5077149,143509339,8794

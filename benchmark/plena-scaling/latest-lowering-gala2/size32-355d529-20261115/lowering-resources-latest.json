@@ -1,0 +1,11 @@
+{
+  "utc": "2026-11-15T21:57:06.746404+00:00",
+  "stage": "lowering",
+  "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower-series-355d529-n32-lowering-20261115.service",
+  "memory.current": "6661812224",
+  "memory.peak": "35572953088",
+  "memory.max": "1000000000000",
+  "memory.swap.max": "0",
+  "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+  "cpu.stat": "usage_usec 517433791\nuser_usec 421488719\nsystem_usec 95945072\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+}
