@@ -1,0 +1,13 @@
+{
+  "path": "/var/tmp/plena-lower-series-355d529-20261115-leiqi/work/size128/netlist/design.v",
+  "bytes": 548698780,
+  "sha256": "8c11d86e365e153388e3aa71cca5a6a1da0a43cc1a85f1595fa9811a79286308",
+  "stats": {
+    "size": "128",
+    "yosys_s": "278.22",
+    "yosys_peak_kb": "18353376",
+    "lines": "19323991",
+    "bytes": "548698780",
+    "modules": "38130"
+  }
+}
