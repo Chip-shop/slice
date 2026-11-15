@@ -19,15 +19,18 @@ while IFS=$'\t' read -r dst src; do
   [[ -z $dst || $dst == \#* ]] && continue
   [[ -f $MAIN/$src ]] || { echo "missing source: $MAIN/$src" >&2; exit 1; }
   mkdir -p "$(dirname "$KIT/$dst")"
+  rm -f "$KIT/$dst"                   # sources can be read-only; replace the copy
   cp "$MAIN/$src" "$KIT/$dst"
+  chmod 644 "$KIT/$dst"
   a=$(sha256sum <"$MAIN/$src"); b=$(sha256sum <"$KIT/$dst")
   [[ $a == "$b" ]] || { echo "copy differs from source: $dst" >&2; exit 1; }
   printf '%s\t%s\t%s\n' "$dst" "$src" "${a%% *}"
 done <"$KIT/freeze/sources.tsv" >"$KIT/freeze/imported.tsv"
 echo "copied $(wc -l <"$KIT/freeze/imported.tsv") files; source hashes in freeze/imported.tsv"
 (cd "$KIT" && sha256sum inputs/specs/*/*.sv inputs/tool-patches/*.patch ../plena-scaling/specs/*.sv) >"$KIT/inputs/SHA256SUMS"
-python3 "$KIT/freeze/check_reference_inputs.py"
+(cd "$KIT" && sha256sum -c --quiet inputs/SHA256SUMS) && echo "inputs/SHA256SUMS written and verified"
 python3 "$KIT/freeze/build_properties.py"
+python3 "$KIT/freeze/check_reference_inputs.py"
 python3 "$KIT/freeze/build_expected.py"
 python3 "$KIT/coral/build_tables.py"       # refreshes the Coral reference (the 12 rerun on craftm)
 if ((preview == 0)); then

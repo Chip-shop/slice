@@ -1,19 +1,24 @@
 # kit path (relative to this kit)	source path on craftm (relative to the main worktree, $MAIN)
 # Specification: System state, unchanged since 2026-11-13.
 inputs/specs/csr-reset/plena_csr_reset_spec.sv	benchmark/PLENA_full/spec/csr-reset/plena_csr_reset_spec.sv
-# Specification: the 51 chip-level rewrites (2026-11-15). Floating-point files are the drained revision.
-inputs/specs/chip-scalar/plena_isa_chip_scalar.sv	benchmark/PLENA_full/spec/chip-scalar/plena_isa_chip_scalar.sv
-inputs/specs/chip-scalar/plena_isa_chip_int_preserve_g1.sv	benchmark/PLENA_full/spec/chip-scalar/plena_isa_chip_int_preserve_g1.sv
-inputs/specs/chip-scalar/plena_isa_chip_int_preserve_g2.sv	benchmark/PLENA_full/spec/chip-scalar/plena_isa_chip_int_preserve_g2.sv
-inputs/specs/chip-scalar/plena_isa_chip_int_effects.sv	benchmark/PLENA_full/spec/chip-scalar/plena_isa_chip_int_effects.sv
-inputs/specs/chip-scalar/plena_isa_chip_int_memory.sv	benchmark/PLENA_full/spec/chip-scalar/plena_isa_chip_int_memory.sv
-inputs/specs/chip-scalar/plena_isa_chip_fp.sv	benchmark/PLENA_full/spec/chip-scalar/plena_isa_chip_fp.sv
-inputs/specs/chip-scalar/plena_isa_chip_fp_preserve.sv	benchmark/PLENA_full/spec/chip-scalar/plena_isa_chip_fp_preserve.sv
-inputs/specs/chip-scalar/plena_isa_chip_vector_fp12.sv	benchmark/PLENA_full/spec/chip-scalar/plena_isa_chip_vector_fp12.sv
-inputs/specs/chip-scalar/plena_isa_chip_interface_effects.sv	benchmark/PLENA_full/spec/chip-scalar/plena_isa_chip_interface_effects.sv
+# Specification: the 51 chip-level rewrites, frozen 2026-11-15. One file per group: the input each group actually
+# ran on craftm (group = the group column of all-results.csv). Floating point: G4 (fp0 only), G4-stall,
+# G4-extra-stall; vector: G5-slices.
+inputs/specs/chip-scalar/G1.sv	experiment/plena-chip-scalar-bugs-1115/inputs/source.sv
+inputs/specs/chip-scalar/G1-extra.sv	experiment/plena-chip-level-1115/G1-extra/inputs/source.sv
+inputs/specs/chip-scalar/G2.sv	experiment/plena-chip-level-1115/G2/inputs/source.sv
+inputs/specs/chip-scalar/G2-extra.sv	experiment/plena-chip-level-1115/G2-extra/inputs/source.sv
+inputs/specs/chip-scalar/G3-extra.sv	experiment/plena-chip-level-1115/G3-extra/inputs/source.sv
+inputs/specs/chip-scalar/G4.sv	experiment/plena-chip-level-1115/G4/inputs/source.sv
+inputs/specs/chip-scalar/G4-stall.sv	experiment/plena-chip-level-1115/G4-stall/inputs/source.sv
+inputs/specs/chip-scalar/G4-extra-stall.sv	experiment/plena-chip-level-1115/G4-extra-stall/inputs/source.sv
+inputs/specs/chip-scalar/G5-slices.sv	experiment/plena-chip-level-1115/G5-slices/inputs/source.sv
+inputs/specs/chip-scalar/G-new.sv	experiment/plena-chip-level-1115/G-new/inputs/source.sv
 # Tool patches on top of 355d529, applied in file-name order.
 inputs/tool-patches/0001-named-property-past.patch	experiment/plena-chip-scalar-1115/support.patch
 inputs/tool-patches/0002-split-port-slice-rewrite.patch	experiment/plena-chip-level-1115/slice-fix/slice-fix.patch
-# The definition of the 51 rewrites and the excluded old properties (read by build_properties.py).
+inputs/tool-patches/0003-unary-sized-cast.patch	experiment/plena-chip-level-1115/print-fix/unary-sized-cast.patch
+# The definition of the 51 rewrites, their groups and the excluded old properties (read by build_properties.py).
 freeze/replaces.csv	experiment/plena-chip-level-1115/replaces.csv
+freeze/all-results.csv	experiment/plena-chip-level-1115/all-results.csv
 freeze/excluded-old-properties.csv	experiment/plena-chip-level-1115/excluded-old-properties.csv

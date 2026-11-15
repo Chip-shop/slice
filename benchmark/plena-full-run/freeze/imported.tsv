@@ -1,0 +1,17 @@
+inputs/specs/csr-reset/plena_csr_reset_spec.sv	benchmark/PLENA_full/spec/csr-reset/plena_csr_reset_spec.sv	20e900e59a2b3479bb23ea5854054c5def14da2f80d2fda52cc638ffeb244f79
+inputs/specs/chip-scalar/G1.sv	experiment/plena-chip-scalar-bugs-1115/inputs/source.sv	3f1613df8b9e38bcf429f02a4e2e468f58f4d9543e330c88793db99d1762b42d
+inputs/specs/chip-scalar/G1-extra.sv	experiment/plena-chip-level-1115/G1-extra/inputs/source.sv	275116a6faab5c2ecc80fb3d4b21d8d4da8519b02b6b612055bfbe70bf8604ba
+inputs/specs/chip-scalar/G2.sv	experiment/plena-chip-level-1115/G2/inputs/source.sv	6ee9f483535be48f3d9734881c6f7322b640a2c7064c4f9fe055dbc5b65049fb
+inputs/specs/chip-scalar/G2-extra.sv	experiment/plena-chip-level-1115/G2-extra/inputs/source.sv	1dab5d8ce97e60ef59388e674be2658f44dca2e90f27ee0bfb160633b1eac4ef
+inputs/specs/chip-scalar/G3-extra.sv	experiment/plena-chip-level-1115/G3-extra/inputs/source.sv	c6da2d8e7695d95eb81e5b6ffa29ea515593b41e89ad9126bcacebca3b229736
+inputs/specs/chip-scalar/G4.sv	experiment/plena-chip-level-1115/G4/inputs/source.sv	f54d6ae92c62efd9cb6cb963aebe4ccffed1a6f1489d5b3dea7b32d66da211ea
+inputs/specs/chip-scalar/G4-stall.sv	experiment/plena-chip-level-1115/G4-stall/inputs/source.sv	c32996775bd1fb6dab7fd149800396238e79aeaaebf6ee1db45b04133afee433
+inputs/specs/chip-scalar/G4-extra-stall.sv	experiment/plena-chip-level-1115/G4-extra-stall/inputs/source.sv	92dd8c10d27ad4cfd899fd8e4d05fff8316ee8200301f175335bfadaa85338d4
+inputs/specs/chip-scalar/G5-slices.sv	experiment/plena-chip-level-1115/G5-slices/inputs/source.sv	dec67f40c1abb13fcd5270404ae86804bc88eb4df3c57ae3f64eaaa3b176ba51
+inputs/specs/chip-scalar/G-new.sv	experiment/plena-chip-level-1115/G-new/inputs/source.sv	ec6a5683dd2f450b0e2887dd5cd53c254711e927c862a61377ca07be34982b6c
+inputs/tool-patches/0001-named-property-past.patch	experiment/plena-chip-scalar-1115/support.patch	88a96a92fd0ac282eb06ec93fc84a902071bf6a7445e2a82e55d05b002766556
+inputs/tool-patches/0002-split-port-slice-rewrite.patch	experiment/plena-chip-level-1115/slice-fix/slice-fix.patch	34c0eb5c1c4fa011625230a64240c45cb9d22974788de24f3f7f3ea66de35300
+inputs/tool-patches/0003-unary-sized-cast.patch	experiment/plena-chip-level-1115/print-fix/unary-sized-cast.patch	23eaeec993e03654de561e061444e222c610b1eff7df484c2c0bf31771a4c213
+freeze/replaces.csv	experiment/plena-chip-level-1115/replaces.csv	eec8ba3517f6cb69e16fb347d97f8b4ead3828cd4ecf6f088ce770135df851f6
+freeze/all-results.csv	experiment/plena-chip-level-1115/all-results.csv	fe5f27c66c060994458a4a52b43217ab16bf6b6965ada9602f4d1c52a6226ed4
+freeze/excluded-old-properties.csv	experiment/plena-chip-level-1115/excluded-old-properties.csv	c8e751895f924338d6a37b2a94c393597448d36703dbe63f2daf4d8592ce20f7

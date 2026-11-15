@@ -3,13 +3,16 @@
 
   111 decode + 12 matrix read : ../plena-scaling/specs/*.sv (unchanged)
    24 System state            : inputs/specs/csr-reset/plena_csr_reset_spec.sv (unchanged)
-   51 chip-level rewrites     : inputs/specs/chip-scalar/*.sv, the new_property column of freeze/replaces.csv
+   51 chip-level rewrites     : the new_property column of freeze/replaces.csv; each is lowered from the input
+                                its group ran on craftm, inputs/specs/chip-scalar/<group>.sv, where the group is
+                                the group column of freeze/all-results.csv
 
-The chip-scalar files also hold assertions outside the 198 (for example s_st_ld_int__chip_readback); they are
-not listed and therefore never lowered or checked. `category` is the evaluation's three-way class
-(Execution / Memory accesses / System state): System state for the reset rules, the class written in
-replaces.csv for the G-new group, and otherwise from the property kind of the label (for a rewrite, of the
-label it replaces): read/address kinds are Memory accesses, everything else Execution.
+`spec_id` names the specification file a property is lowered from (one lowering per spec_id); several files
+can share a top module (G4 and G4-stall are both plena_isa_chip_fp). The group files also hold assertions of
+other groups or outside the 198; only the labels listed here are lowered and checked. `category` is the
+evaluation's three-way class (Execution / Memory accesses / System state): System state for the reset rules,
+the class written in replaces.csv for the G-new group, and otherwise from the property kind of the label (for
+a rewrite, of the label it replaces): read/address kinds are Memory accesses, everything else Execution.
 """
 import csv
 import re
@@ -51,33 +54,33 @@ def main():
         fam = 'matrix' if 'matrix' in f.name else 'decode-' + f.stem.rsplit('_', 1)[1]
         for lab in labels(f):
             k = kind(lab)
-            rows.append(dict(source_entry=f'{module(f)}.{lab}', property=lab, spec_module=module(f),
+            rows.append(dict(source_entry=f'{module(f)}.{lab}', property=lab, spec_id=f.stem, spec_module=module(f),
                              spec_file=str(f.relative_to(KIT.parent.parent)), family=fam, origin='original',
                              replaces='', kind=k, category=category(k)))
     csr = KIT / 'inputs/specs/csr-reset/plena_csr_reset_spec.sv'
     for lab in labels(csr):
-        rows.append(dict(source_entry=f'{module(csr)}.{lab}', property=lab, spec_module=module(csr),
+        rows.append(dict(source_entry=f'{module(csr)}.{lab}', property=lab, spec_id=csr.stem, spec_module=module(csr),
                          spec_file=str(csr.relative_to(KIT.parent.parent)), family='system-state', origin='original',
                          replaces='', kind='reset', category='System state'))
-    where = {}
-    for f in sorted((KIT / 'inputs/specs/chip-scalar').glob('*.sv')):
-        for lab in labels(f):
-            if lab in where:
-                sys.exit(f'{lab} is asserted in two files: {where[lab]} and {f}')
-            where[lab] = f
-    for r in csv.DictReader(open(KIT / 'freeze/replaces.csv')):
-        lab = r['new_property']
-        if lab not in where:
-            sys.exit(f'{lab} (replaces.csv) is not asserted in inputs/specs/chip-scalar/; import the frozen files first')
-        f = where[lab]
+    group = {r['property']: r['group'] for r in csv.DictReader(open(KIT / 'freeze/all-results.csv'))}
+    rep = list(csv.DictReader(open(KIT / 'freeze/replaces.csv')))
+    if set(group) != {r['new_property'] for r in rep}:
+        sys.exit('replaces.csv and all-results.csv list different properties')
+    for r in rep:
+        lab, g = r['new_property'], group[r['new_property']]
+        f = KIT / 'inputs/specs/chip-scalar' / f'{g}.sv'
+        if not f.exists():
+            sys.exit(f'{f} missing; import the frozen files first')
+        if lab not in labels(f):
+            sys.exit(f'{lab} (group {g}) is not asserted in {f.name}')
         old = r['old_property'].split('.')[-1]
-        if r['group'] == 'G-new':
+        if g == 'G-new':
             k, cat = 'new-interface', r['category']
         else:
             k = kind(old)
             cat = category(k)
-        rows.append(dict(source_entry=f'{module(f)}.{lab}', property=lab, spec_module=module(f),
-                         spec_file=str(f.relative_to(KIT.parent.parent)), family='chip-scalar/' + r['group'], origin='new',
+        rows.append(dict(source_entry=f'{module(f)}.{lab}', property=lab, spec_id=g, spec_module=module(f),
+                         spec_file=str(f.relative_to(KIT.parent.parent)), family='chip-scalar/' + g, origin='new',
                          replaces=r['old_property'], kind=k, category=cat))
     keys = [r['source_entry'] for r in rows]
     assert len(set(keys)) == len(keys), 'duplicate source entries'

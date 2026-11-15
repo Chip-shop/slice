@@ -29,15 +29,16 @@ def main():
     cache = {}
     for p in props:
         mod, label = p['spec_module'], p['property']
-        low = RUN / 'lowering' / mod
+        sid = p.get('spec_id') or mod
+        low = RUN / 'lowering' / sid
         if not (low / 'DONE').exists():
-            problems.append(f'{mod}: not lowered yet')
+            problems.append(f'{sid}: not lowered yet')
             continue
-        if mod not in cache:
-            cache[mod] = {m: index(low, m) for m in ('ki', 'pdr')}
-        jobs = cache[mod]
+        if sid not in cache:
+            cache[sid] = {m: index(low, m) for m in ('ki', 'pdr')}
+        jobs = cache[sid]
         top = f'{mod}.u_dut'
-        row = dict(source_entry=p['source_entry'], property=label, spec_module=mod, family=p['family'], origin=p['origin'])
+        row = dict(source_entry=p['source_entry'], property=label, spec_id=sid, spec_module=mod, family=p['family'], origin=p['origin'])
         cand = [j for j in jobs['ki'] if j['label'] == label and j['instance'] != top]
         leaves = [j for j in cand if not any(q['instance'].startswith(j['instance'] + '.') for q in cand)]
         leaves.sort(key=lambda j: (-j['instance'].count('.'), j['instance']))

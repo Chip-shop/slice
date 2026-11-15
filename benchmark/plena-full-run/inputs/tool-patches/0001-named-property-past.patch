@@ -1,0 +1,161 @@
+diff --git a/src/frontend/hw_cbmc/PATCH-HISTORY.md b/src/frontend/hw_cbmc/PATCH-HISTORY.md
+index cd75cb4..2bd75ec 100644
+--- a/src/frontend/hw_cbmc/PATCH-HISTORY.md
++++ b/src/frontend/hw_cbmc/PATCH-HISTORY.md
+@@ -293,3 +293,13 @@ locations remain specific to each occurrence. Constant-type inspection also
+ uses const access to avoid detaching a shared expression merely to read it.
+ `frontend_literal_ranges` checks signed and wide literals, eviction, typed
+ constants and repeated failures at distinct source locations.
++
++## System functions in named SVA declarations
++
++`verilog_typecheck.cpp` resolves the arguments of system-function calls in
++named properties and sequences, without looking up the built-in function name
++as a user declaration. This fixes `unknown identifier $past` before property
++instantiation. Argument scope and unknown-name diagnostics are retained.
++`sva_language` checks named and inline histories, local variables, delayed
++sequence antecedents and reset cancellation; `abort_fixed_delay` checks
++transported positive and negative examples through SymbiYosys.
+diff --git a/src/frontend/hw_cbmc/verilog/verilog_typecheck.cpp b/src/frontend/hw_cbmc/verilog/verilog_typecheck.cpp
+index 42f6797..e1d63ea 100644
+--- a/src/frontend/hw_cbmc/verilog/verilog_typecheck.cpp
++++ b/src/frontend/hw_cbmc/verilog/verilog_typecheck.cpp
+@@ -1869,7 +1869,14 @@ Function: verilog_typecheckt::preresolve_identifiers
+ 
+ void verilog_typecheckt::preresolve_identifiers(exprt &expr)
+ {
+-  if(expr.id() == ID_hierarchical_identifier)
++  if(expr.id() == ID_function_call &&
++     to_function_call_expr(expr).is_system_function_call())
++  {
++    // System functions have no declaration-scope symbol; their arguments do.
++    for(auto &argument : to_function_call_expr(expr).arguments())
++      preresolve_identifiers(argument);
++  }
++  else if(expr.id() == ID_hierarchical_identifier)
+   {
+     // The right-hand name belongs to the instance/structure on the left,
+     // not the property's declaration scope. Resolve it when that instance
+diff --git a/test/tools/abort_fixed_delay_check.py b/test/tools/abort_fixed_delay_check.py
+index 59cc6b0..1bed661 100644
+--- a/test/tools/abort_fixed_delay_check.py
++++ b/test/tools/abort_fixed_delay_check.py
+@@ -66,7 +66,45 @@ endmodule
+         evidence = json.loads(path.read_text())
+         assert evidence['outcome'] == 'completed', evidence
+         assert evidence['verdict'] == ('refuted' if bad else 'proved'), evidence
+-    print(f'2 transported abort/delay SBY checks passed; {output}')
++    for bad in (False, True):
++        folder = output/('named-bad' if bad else 'named-good')
++        folder.mkdir()
++        # Same named-property, multi-sample trigger and history depths as the
++        # chip S_ADD_INT rule. A three-register pipeline is an independent oracle.
++        ports = 'input clk,rst,req,input [7:0] data,output [7:0] result'
++        (folder/'rtl.sv').write_text('module leaf('+ports+''');
++reg [7:0] p1,p2,p3;
++always @(posedge clk) begin p1<=data; p2<=p1; p3<=p2; end
++assign result=p3''' + (" ^ 8'h1" if bad else '') + ''';
++endmodule
++module mid('''+ports+'''); leaf u_leaf(.*); endmodule
++''')
++        (folder/'spec.sv').write_text('module sample('+ports+''');
++mid u_dut(.*);
++property relation;
++  @(posedge clk) disable iff(rst)
++  (!$past(req) && req) ##1 req ##1 (req && data==$past(data,2)) ##1 req
++  |-> ##2 (result==$past(data,3));
++endproperty
++p: assert property(relation);
++endmodule
++''')
++        run([build/'veval', 'transport', folder/'spec.sv', folder/'rtl.sv',
++             '--top', 'sample', '--out', folder/'products', '--log', folder/'log'], folder, 'transport')
++        product = (folder/'products/leaf_spec.sv').read_text()
++        assert 'p: assert property' in product and '$past' in product and 'disable iff' in product
++        run([build/'consflow_jobs', '--out', folder/'products', '--log', folder/'log',
++             '--jobs', folder/'jobs', '--design', folder/'rtl.sv', '--timeout', '30',
++             '--ladder', '[["prove_d10","prove",10,null]]', *JOB_MEMORY], folder, 'jobs')
++        row = next(j for j in json.loads((folder/'jobs/index.json').read_text())['jobs']
++                   if j['instance'] == 'sample.u_dut.u_leaf')
++        result = run([build/'consflow_engine', 'run', '--job', folder/'jobs'/row['file'],
++                      '--out', folder/'solve', '--keep-work'], folder, 'solve')
++        path = Path(result.stdout.strip().splitlines()[-1].split(' ', 1)[1])
++        evidence = json.loads(path.read_text())
++        assert evidence['outcome'] == 'completed', evidence
++        assert evidence['verdict'] == ('refuted' if bad else 'proved'), evidence
++    print(f'4 transported abort/delay SBY checks passed; {output}')
+ 
+ 
+ if __name__ == '__main__':
+diff --git a/test/tools/sva_language_check.py b/test/tools/sva_language_check.py
+index 6b6b35d..1b8909d 100644
+--- a/test/tools/sva_language_check.py
++++ b/test/tools/sva_language_check.py
+@@ -83,6 +83,67 @@ def main():
+             full = [{**dict(rst=0,req=0,data=0,result=0),**row} for row in rows]
+             sat(path, ports, '', full, expected)
+ 
++    # Named declarations resolve argument signals lexically, but system
++    # function names themselves have no symbol-table declaration.
++    for declarations, body in [
++        ('', 'req |=> result==$past(data)'),
++        ('bit [3:0] v;', '(req,v=data) |=> result==v && result==$past(data)'),
++    ]:
++        for i, (rows, expected) in enumerate(rowsets):
++            path, _ = compile_case(f'named-past-{bool(declarations)}-{i}',
++                f'module sample({ports}); property captured; {declarations} '
++                f'@(posedge clk) disable iff(rst) {body}; endproperty\n'
++                'p: assert property (captured); endmodule')
++            full = [{**dict(rst=0,req=0,data=0,result=0),**row} for row in rows]
++            sat(path, ports, '', full, expected)
++    for source, diagnostic in [
++        ('$past(absent)', 'unknown identifier absent'),
++        ('$unknown(data)', 'unknown system function'),
++    ]:
++        _, p = compile_case('named-bad-'+diagnostic.split()[-1],
++            f'module sample({ports}); property captured; '
++            f'@(posedge clk) result=={source}; endproperty\n'
++            'p: assert property (captured); endmodule', ok=False)
++        assert diagnostic in p.stderr, p.stderr
++        count += 1
++
++    # PLENA chip-level S_ADD_INT shape: a four-sample antecedent followed
++    # by a delayed comparison of two historical, fixed-width operands.
++    sequence_ports = ('input clk,rst,input [3:0] op,rs1,rs2,rd,'
++                      'input [7:0] out1,out2')
++    sequence_body = '''($past(op)!=4'h4 && op==4'h8)
++      ##1 (rd!=$past(rs1) && rd!=$past(rs2))
++      ##1 (op==4'h1 && rs1==$past(rs1,2) && rs2==$past(rs2,2) && rd!=0)
++      ##1 (op==4'h8 && rs1==$past(rd))
++      |-> ##2 (out1==$past(out1,3)+$past(out2,3))'''
++    base = dict(rst=0,op=0,rs1=1,rs2=2,rd=3,out1=0,out2=0)
++    good = [dict(base) for _ in range(7)]
++    good[0]['rst'] = 1
++    good[1]['op'] = 8
++    good[3].update(op=1,rd=4,out1=250,out2=9)
++    good[4].update(op=8,rs1=4)
++    good[6]['out1'] = 3  # 8-bit addition wraps.
++    traces = [(good, True)]
++    bad = [dict(row) for row in good]
++    bad[6]['out1'] = 4
++    traces.append((bad, False))
++    for tick in range(1,7):
++        aborted = [dict(row) for row in bad]
++        aborted[tick]['rst'] = 1
++        traces.append((aborted, True))
++    broken = [dict(row) for row in bad]
++    broken[2]['rd'] = 1  # A false antecedent is not a violation.
++    traces.append((broken, True))
++    for named in (False, True):
++        statement = ('property relation; @(posedge clk) disable iff(rst) '
++                     + sequence_body + '; endproperty\np: assert property(relation);'
++                     if named else 'p: assert property(@(posedge clk) disable iff(rst) '
++                     + sequence_body + ');')
++        path, _ = compile_case(f'named-sequence-{named}',
++                               f'module sample({sequence_ports}); {statement} endmodule')
++        for rows, expected in traces:
++            sat(path, sequence_ports, '', rows, expected)
++
+     extra_ports = 'input clk,req,accept,a,b,stop,input [3:0] data,result'
+     extra = [
+         ('branches-one', '(req,v=data) ##1 ((a,v=v+1) or (b,v=v+2)) |=> result==v',

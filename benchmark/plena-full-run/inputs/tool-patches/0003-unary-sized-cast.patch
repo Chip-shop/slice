@@ -1,0 +1,19 @@
+--- a/src/frontend/hw_cbmc/verilog/expr2verilog.cpp
++++ b/src/frontend/hw_cbmc/verilog/expr2verilog.cpp
+@@ -863,12 +863,14 @@
+   // changes because of it, but it is a behaviour change of this function and
+   // is recorded rather than discovered later.
+   // Keep the unary sign outside a sized primary. In particular, Yosys reads
+-  // -32'(x) as a cast with a negative width, rather than negation of the cast.
++  // -32'(x) as a negative-width cast, and !1'(x) as a zero-width cast.
++  // Parenthesize the sized operand so the operator acts on its value.
+   const auto size_end = op.s.find_first_not_of("0123456789_");
+   const bool sized_operand = !op.s.empty() && op.s.front() >= '0' &&
+     op.s.front() <= '9' && size_end != std::string::npos &&
+     op.s[size_end] == '\'';
+-  const bool brackets = precedence >= op.p || (symbol == "-" && sized_operand);
++  const bool brackets = precedence >= op.p ||
++    ((symbol == "-" || symbol == "!") && sized_operand);
+   std::string dest=symbol;
+   if(brackets)
+     dest += '(';

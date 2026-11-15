@@ -80,7 +80,7 @@ def main():
                 t[k] = v
         peak = (d / 'run/memory.peak').read_text().strip() if (d / 'run/memory.peak').exists() else ''
         jobs = json.loads((d / 'jobs-ki/index.json').read_text())['jobs'] if (d / 'jobs-ki/index.json').exists() else []
-        low.append(dict(spec_module=d.name, done=(d / 'DONE').exists(), wall=t.get('Elapsed (wall clock) time (h:mm:ss or m:ss)', ''),
+        low.append(dict(spec_id=d.name, done=(d / 'DONE').exists(), wall=t.get('Elapsed (wall clock) time (h:mm:ss or m:ss)', ''),
                         peak_gib=f'{int(peak) / GIB:.2f}' if peak else '', assertions=len((d / 'assertions.txt').read_text().split()) if (d / 'assertions.txt').exists() else '',
                         ki_jobs=len(jobs)))
     if low:

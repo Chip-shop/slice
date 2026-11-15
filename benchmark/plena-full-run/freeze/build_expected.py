@@ -24,7 +24,8 @@ Sources (same reading as the evaluation scripts):
   matrix 12      experiment/manual-rules-1108-v7/nondecoder/results.csv (landing), plena-top-1108/results.csv
                  (top); the six *__read_bases rules are not lowered (RESULTS-not-lowered-reasons-20261110.csv)
   System state   docs/tasks/RESULTS-plena-csr-reset-20261112.csv (landing = the deepest check itself)
-  new 51         experiment/plena-chip-level-1115/all-results.csv
+  new 51         experiment/plena-chip-level-1115/all-results.csv (local_verdict local-refuted-top-proved:
+                 a verified spurious landing counterexample whose whole-chip check proved; kept as that pair)
 """
 import csv
 import os
@@ -172,7 +173,12 @@ def main():
             continue
         entry = f'{module_of[lab]}.{lab}'
         lv = r['local_verdict']
-        if lv in ('proved', 'refuted'):
+        if lv == 'local-refuted-top-proved':
+            # Verified spurious counterexample at the landing; the whole chip is proved (Fable, 2026-11-15). The
+            # reference is exactly that pair: a gala landing refutation with a whole-chip proof agrees with it.
+            put(entry, 'landing', 'C', '', r['local_s'], r['local_peak_gib'], instance=r['landing'],
+                note='landing refuted, whole chip proved on craftm: verified spurious counterexample, not a disagreement')
+        elif lv in ('proved', 'refuted'):
             put(entry, 'landing', 'P' if lv == 'proved' else 'C', '', r['local_s'], r['local_peak_gib'], instance=r['landing'])
         elif lv == 'unknown' and r['local_status'] == 'completed':
             put(entry, 'landing', 'T', 'T', r['local_s'], r['local_peak_gib'], instance=r['landing'])

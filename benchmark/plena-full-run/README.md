@@ -31,10 +31,10 @@ frozen yet". Do not work around this; wait for the freeze commit on this branch.
 The Coral specification is already here (`coral/specs/`, byte copies of the frozen inputs, hashes in
 `coral/SHA256SUMS`); Coral runs with the same tool, so it also starts after the freeze. Run PLENA first.
 
-Before the freeze, `properties.csv`, `expected-results.csv`, `freeze/replaces.csv` and
-`freeze/reference-inputs.csv` are previews generated on 2026-11-15 from the files and craftm results of that
-day. The freeze regenerates all of them. `coral/expected-results.csv` is regenerated on craftm when the new
-reference results of 12 Coral properties arrive (section 8).
+**The PLENA benchmark was frozen on 2026-11-15** (`inputs/FROZEN`). The reference tables carry craftm's
+results as of the freeze; rows that were still `pending` or `no-reference` then are refreshed later on craftm
+(`freeze/build_expected.py`, `coral/build_tables.py`) and committed on this branch. A refresh never changes a
+specification file, a patch or a limit.
 
 ## 1. Requirements
 
@@ -70,7 +70,9 @@ file-name order:
 - `0001-named-property-past.patch`: the frontend resolves `$past` and other system functions inside named
   `property` declarations;
 - `0002-split-port-slice-rewrite.patch`: lowering can rewrite one source word whose fields reach a child
-  through several ports.
+  through several ports;
+- `0003-unary-sized-cast.patch`: generated check files print `!1'(x)` as `!(1'(x))` (it changes the check
+  files of three vector-subtraction properties only).
 
 `build_tool.sh` extracts the commit with `git archive` into `work/tool/src` (no checkout of this branch is
 changed), applies the patches, builds with CMake (Release) into `work/tool/build`, and records
@@ -119,12 +121,13 @@ read and may be run at any time.
 
 ### Lowering (`lower.sh`)
 
-For each specification file, one `veval transport` with `--placement single-path --no-symeval
+For each specification file (`spec_id` in the property list), one `veval transport` with `--placement single-path --no-symeval
 --environment-profile full`, restricted with `--assertion` to the properties of the suite's property list
 (some files also contain assertions outside the benchmark, for example slot 1 of the Coral decoder; they are
 not lowered). All assumptions and the reset contract are kept. Then `consflow_jobs` writes the k-induction and
 PDR Jobs, including the whole-design Job (`--whole-design <module>.u_dut --whole-design-policy keep`). Output:
-`work/<suite>/lowering/<module>/`. Each file runs in its own unit with the 120 GB limit; `lowering.csv`
+`work/<suite>/lowering/<spec_id>/`. Several PLENA files share a top module (for example `G4` and `G4-stall`
+are both `plena_isa_chip_fp`); each file is lowered on its own. Each file runs in its own unit with the 120 GB limit; `lowering.csv`
 records its wall time and cgroup peak memory.
 
 ### Checks (`run_checks.py`)
@@ -227,7 +230,7 @@ PLENA (`expected-results.csv`, built by `freeze/build_expected.py`):
 | decode 111 | `plena-decode-1109-v8` (k-induction) and the 11-11 PDR runs | same | frozen v8 tool |
 | matrix read 12 | `manual-rules-1108-v7`; the six `*__read_bases` rules were not lowered | `plena-top-1108` | frozen v7 tool |
 | System state 24 | `csr-reset-1112` (deepest check; 4 rules not lowered) | same | frozen v8 tool |
-| new 51 | `plena-chip-level-1115` | same | 355d529 and the two patches |
+| new 51 | `plena-chip-level-1115`, each group from the input it ran (`inputs/specs/chip-scalar/<group>.sv`) | same | 355d529 and the patches |
 
 Coral (`coral/expected-results.csv`, built by `coral/build_tables.py`):
 
@@ -237,6 +240,10 @@ Coral (`coral/expected-results.csv`, built by `coral/build_tables.py`):
 | MAC 17 | `coral-compression-1108-v7/mac` | same |
 | RvvCore system 53 | `manual-rules-1108-v7/coral`; 18 were not lowered by the frozen tool and have no whole-design run | same |
 | 12 of the RvvCore 53 | lowered differently by 355d529 (11 newly lowered into `backend`, 1 deeper); reference landing checks are rerun on craftm with this tool; `pending` until then; `frozen_landing` keeps the frozen landing | the frozen whole-design result where it exists |
+
+`plena_isa_chip_scalar.c_loop_end__chip_result` has the reference pair "landing refuted, whole chip proved":
+on craftm its landing counterexample was checked and found spurious. A run that gives the same pair agrees
+with the reference; it is not a disagreement to report.
 
 The specification text is the same as in each reference run (`freeze/reference-inputs.csv`,
 `coral/reference-inputs.csv` check every property and every assumption against the input of its craftm run),
@@ -248,10 +255,10 @@ which craftm ran only k-induction. `known_timeout` drives the `timeouts` queue.
 
 | file | content |
 |---|---|
-| `properties.csv`, `expected-results.csv` | PLENA: the 198 properties (source entry, file, family, original or new, the replaced property, kind, category) and craftm's references |
+| `properties.csv`, `expected-results.csv` | PLENA: the 198 properties (source entry, `spec_id` and file, family, original or new, the replaced property, kind, category) and craftm's references |
 | `coral/properties.csv`, `coral/expected-results.csv` | Coral: the 297 properties (family, kind, `lowering_changed`) and craftm's references |
 | `coral/specs/`, `coral/SHA256SUMS` | the three frozen Coral specification files |
-| `inputs/specs/`, `inputs/tool-patches/` | PLENA specification files and tool patches added at the freeze; the decode and matrix files are `../plena-scaling/specs/` |
+| `inputs/specs/`, `inputs/tool-patches/` | PLENA specification files added at the freeze (System state, and one file per group of the 51 rewrites: the input that group ran on craftm) and the three tool patches; the decode and matrix files are `../plena-scaling/specs/` |
 | `inputs/SHA256SUMS`, `inputs/FROZEN` | hashes of every PLENA specification file and patch; the freeze marker |
 | `scripts/` | the run scripts (`env.sh` holds paths, hashes and limits; `kitpaths.py` the same for the Python scripts) |
 | `freeze/`, `coral/build_tables.py` | craftm-only: copying the frozen files, checking hashes and texts, and building the tables |

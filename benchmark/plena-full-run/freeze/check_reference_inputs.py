@@ -20,10 +20,13 @@ MAIN = Path(os.environ.get('MAIN', '/home/magna/Projects/research/veval'))
 E = MAIN / 'experiment'
 CSR_AUTHORING = Path(os.environ.get('CSR_AUTHORING', MAIN.parent / 'plena-scaling/work/csr-reset-1112/authoring-freeze.json'))
 
-# Reference input of each group of the 51 rewrites (group names as in replaces.csv).
-NEW_GROUP_INPUT = {'G1': E / 'plena-chip-scalar-bugs-1115/inputs/source.sv'}
-for g in ('G1-extra', 'G2', 'G2-extra', 'G3-extra', 'G4', 'G4-drained', 'G4-extra-drained', 'G5-slices', 'G-new'):
-    NEW_GROUP_INPUT[g] = E / 'plena-chip-level-1115' / g / 'inputs/source.sv'
+
+
+def group_input(group):
+    """The input of the craftm run of a group of the 51 rewrites (group names as in all-results.csv)."""
+    if group == 'G1':
+        return E / 'plena-chip-scalar-bugs-1115/inputs/source.sv'
+    return E / 'plena-chip-level-1115' / group / 'inputs/source.sv'
 
 
 def strip(text):
@@ -69,38 +72,39 @@ def sha(path):
 
 
 def main():
-    props = list(csv.DictReader(open(KIT / 'freeze/replaces.csv')))
-    group_of = {r['new_property']: r['group'] for r in props}
-    rows, bad = [], 0
-    files = sorted(KIT.glob('inputs/specs/*/*.sv')) + sorted((KIT.parent / 'plena-scaling/specs').glob('*.sv'))
-    for f in files:
-        kit_asserts, kit_assumes = parse(f)
-        rel = os.path.relpath(f, KIT)
-        if f.parent.name == 'csr-reset':
-            frozen = json.loads(CSR_AUTHORING.read_text())['files']
-            want = frozen[str(MAIN / 'benchmark/PLENA_full/spec/csr-reset/plena_csr_reset_spec.sv')]
-            same = sha(f) == want
+    props = list(csv.DictReader(open(KIT / 'properties.csv')))
+    rows, bad, cache = [], 0, {}
+
+    def parsed(path):
+        if path not in cache:
+            cache[path] = parse(path)
+        return cache[path]
+
+    csr_frozen = json.loads(CSR_AUTHORING.read_text())['files'][str(MAIN / 'benchmark/PLENA_full/spec/csr-reset/plena_csr_reset_spec.sv')]
+    for p in props:
+        kit_file = KIT.parent.parent / p['spec_file']
+        label = p['property']
+        if p['family'] == 'system-state':
+            same = sha(kit_file) == csr_frozen
             bad += not same
-            for label in kit_asserts:
-                rows.append(dict(property=label, kit_file=rel, reference_input=os.path.relpath(CSR_AUTHORING, MAIN.parent),
-                                 assertion='same' if same else 'file hash differs', assumptions='same' if same else 'file hash differs'))
+            rows.append(dict(property=p['source_entry'], kit_file=os.path.relpath(kit_file, KIT),
+                             reference_input=os.path.relpath(CSR_AUTHORING, MAIN.parent),
+                             assertion='same' if same else 'file hash differs', assumptions='same' if same else 'file hash differs'))
             continue
-        if f.parent.name == 'specs' and f.parent.parent.name == 'plena-scaling':
-            ref = (E / 'manual-rules-1108-v7/nondecoder/inputs/specs' / f.name) if 'matrix' in f.name \
-                else (E / 'plena-decode-1109-v8/inputs/specs' / f.name)
-            refs = {label: ref for label in kit_asserts}
+        if p['origin'] == 'new':
+            ref = group_input(p['spec_id'])
+        elif p['family'] == 'matrix':
+            ref = E / 'manual-rules-1108-v7/nondecoder/inputs/specs' / kit_file.name
         else:
-            refs = {label: NEW_GROUP_INPUT[group_of[label]] for label in kit_asserts if label in group_of}
-        parsed = {}
-        for label, ref in refs.items():
-            if ref not in parsed:
-                parsed[ref] = parse(ref)
-            ref_asserts, ref_assumes = parsed[ref]
-            a = 'same' if ref_asserts.get(label) == kit_asserts[label] else ('missing in reference' if label not in ref_asserts else 'differs')
-            s = 'same' if ref_assumes == kit_assumes else 'differs: ' + ','.join(sorted(set(ref_assumes) ^ set(kit_assumes)) or
-                                                                              [k for k in kit_assumes if ref_assumes.get(k) != kit_assumes[k]])
-            bad += a != 'same' or s != 'same'
-            rows.append(dict(property=label, kit_file=rel, reference_input=os.path.relpath(ref, MAIN), assertion=a, assumptions=s))
+            ref = E / 'plena-decode-1109-v8/inputs/specs' / kit_file.name
+        ka, ks = parsed(kit_file)
+        ra, rs = parsed(ref)
+        a = 'same' if ra.get(label) == ka.get(label) and label in ka else ('missing in reference' if label not in ra else 'differs')
+        diff = sorted(set(rs) ^ set(ks)) or [k for k in ks if rs.get(k) != ks[k]]
+        s_ = 'same' if not diff else 'differs: ' + ','.join(diff)
+        bad += a != 'same' or s_ != 'same'
+        rows.append(dict(property=p['source_entry'], kit_file=os.path.relpath(kit_file, KIT),
+                         reference_input=os.path.relpath(ref, MAIN), assertion=a, assumptions=s_))
     with open(KIT / 'freeze/reference-inputs.csv', 'w', newline='') as out:
         w = csv.DictWriter(out, fieldnames=list(rows[0]), lineterminator='\n')
         w.writeheader()

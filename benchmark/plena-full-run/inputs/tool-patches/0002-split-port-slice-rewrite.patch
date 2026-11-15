@@ -1,0 +1,146 @@
+--- a/src/lowering/Symbolic/BitRewriting.h
++++ b/src/lowering/Symbolic/BitRewriting.h
+@@ -59,6 +59,10 @@
+             const symbol_exprt& port, const std::vector<Segment>& segments,
+             bool wholeSignal, bool* wholeRead = nullptr, bool printing = false);
+ bool signedWholeRead(const exprt& expression, const irep_idt& source);
++bool rebaseAcrossPorts(exprt& expression, const irep_idt& source,
++                       const std::vector<ClaimedRebase>& copies,
++                       std::vector<bool>& used, std::vector<bool>& wholeReads,
++                       bool printing = false);
+ 
+ using RebasesByPort = std::map<irep_idt, std::vector<const ClaimedRebase*>>;
+ bool unrebase(exprt& expression, const RebasesByPort& byPort);
+--- a/src/lowering/Symbolic/BitRewriting.cpp
++++ b/src/lowering/Symbolic/BitRewriting.cpp
+@@ -108,6 +108,81 @@
+     return true;
+ }
+ 
++// A source word may arrive through several ports. Keep the existing single-port
++// representation when possible; otherwise reconstruct each read from exact copies.
++bool rebaseAcrossPorts(exprt& expr, const irep_idt& name,
++                       const std::vector<ClaimedRebase>& copies,
++                       std::vector<bool>& used, std::vector<bool>& wholeReads,
++                       bool printing) {
++    if (!namesSignal(expr, name)) return true;
++    for (std::size_t i = 0; i < copies.size(); ++i) {
++        auto candidate = expr;
++        bool whole = false;
++        const auto& copy = copies[i];
++        if (rebase(candidate, name, copy.port, copy.segments,
++                   copy.wholeSignal, &whole, printing)) {
++            expr = std::move(candidate);
++            used[i] = true;
++            wholeReads[i] = wholeReads[i] || whole;
++            return true;
++        }
++    }
++    if (printing && expr.id() == ID_typecast) {
++        const auto& operand = to_typecast_expr(expr).op();
++        const auto bits = [](const typet& t) {
++            return t.id() == ID_unsignedbv || t.id() == ID_signedbv;
++        };
++        if ((bitWidth(expr.type()) != bitWidth(operand.type()) ||
++             (expr.type().id() == ID_signedbv) != (operand.type().id() == ID_signedbv)) &&
++            !(bits(expr.type()) && (bits(operand.type()) || operand.type().id() == ID_bool)))
++            return false;
++    }
++    const bool whole = expr.id() == ID_symbol && to_symbol_expr(expr).get_identifier() == name;
++    const bool select = (expr.id() == ID_extractbits || expr.id() == ID_extractbit) &&
++        expr.operands()[0].id() == ID_symbol &&
++        to_symbol_expr(expr.operands()[0]).get_identifier() == name;
++    if (whole || select) {
++        if (expr.type().id() != ID_unsignedbv && expr.type().id() != ID_bool) return false;
++        const auto from = whole ? std::optional<mp_integer>{0} :
++            numeric_cast<mp_integer>(expr.operands()[1]);
++        const auto count = bitWidth(expr.type());
++        if (!from || *from < 0 || count <= 0) return false;
++        std::vector<SelectedBit> chosen;
++        std::vector<std::size_t> owners;
++        for (mp_integer bit = *from; bit < *from + count; ++bit) {
++            bool found = false;
++            for (std::size_t i = 0; i < copies.size(); ++i) {
++                std::optional<mp_integer> at;
++                for (const auto& segment : copies[i].segments) {
++                    if (bit < segment.sigLo || bit >= segment.sigLo + segment.width) continue;
++                    const mp_integer candidate = segment.portLo + bit - segment.sigLo;
++                    if (!at || candidate < *at) at = candidate;
++                }
++                if (!at) continue;
++                chosen.push_back({copies[i].port, *at});
++                owners.push_back(i);
++                found = true;
++                break;
++            }
++            if (!found) return false;
++        }
++        auto pieces = packedSlices(chosen, whole ? integer_typet{} : expr.operands()[1].type(),
++                                   expr.type().id() == ID_bool);
++        if (pieces.size() == 1) {
++            pieces.front().type() = expr.type();
++            expr = std::move(pieces.front());
++        } else expr = concatenation_exprt{std::move(pieces), expr.type()};
++        for (const auto i : owners) {
++            used[i] = true;
++            wholeReads[i] = wholeReads[i] || whole;
++        }
++        return true;
++    }
++    for (auto& op : expr.operands())
++        if (!rebaseAcrossPorts(op, name, copies, used, wholeReads, printing)) return false;
++    return true;
++}
++
+ // Identify an available value whose signing cannot be preserved by the
+ // current printer, instead of misreporting that value as missing source bits.
+ bool signedWholeRead(const exprt& expr, const irep_idt& name) {
+--- a/src/lowering/propagation/PropertyLowering.cpp
++++ b/src/lowering/propagation/PropertyLowering.cpp
+@@ -1572,6 +1572,46 @@
+                 }
+             }
+ 
++            if (!fate.reached && runs != inverse.slices.end() && runs->second.size() > 1) {
++                std::vector<symbolic::ClaimedRebase> copies;
++                for (const auto& run : runs->second)
++                    copies.push_back({symbol, run.port, run.segments, run.wholeSignal, false});
++                std::vector<bool> used(copies.size(), false), wholeReads(copies.size(), false);
++                auto attempt = carried.rewritten;
++                const auto rewrite = [&](exprt& expr) {
++                    return symbolic::rebaseAcrossPorts(expr, identifier, copies, used, wholeReads);
++                };
++                if (rewrite(attempt.init) && rewrite(attempt.trans) &&
++                    rewrite(attempt.errorSignal) && rewrite(attempt.livenessSignal)) {
++                    auto printedWhole = wholeReads;
++                    bool printed = attempt.sourceProperty.is_not_nil() &&
++                        symbolic::rebaseAcrossPorts(attempt.sourceProperty, identifier,
++                                                   copies, used, printedWhole, true);
++                    if (!printed) {
++                        carried.rebasePrintable = false;
++                        attempt.sourceProperty.make_nil();
++                    }
++                    carried.rewritten = std::move(attempt);
++                    for (std::size_t i = 0; i < copies.size(); ++i) {
++                        if (!used[i]) continue;
++                        auto& copy = copies[i];
++                        copy.wholeRead = wholeReads[i];
++                        carried.rebased.push_back(copy);
++                        const auto portName = display(copy.port.get_identifier());
++                        if (!fate.childPort.empty()) fate.childPort += ", ";
++                        fate.childPort += portName;
++                        if (inverse.driven.count(copy.port.get_identifier()) ||
++                            index.inverse.drivenKeys.count(aliasKey)) {
++                            carried.mentionsDriven = true;
++                            fate.driven = true;
++                        } else if (!globalClockOrReset(portName)) carried.mentionsArriving = true;
++                    }
++                    fate.edge.kind = EdgeFact::Kind::SliceCarried;
++                    fate.through = BindingKind::Partial;
++                    fate.reached = true;
++                }
++            }
++
+             if (fate.reached) {
+                 carried.fates.push_back(std::move(fate));
+                 continue;
