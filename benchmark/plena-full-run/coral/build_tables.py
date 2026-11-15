@@ -50,7 +50,7 @@ CHANGED_12 = ['rvvcore_async_rd_needs_retire', 'rvvcore_idle_excludes_async_writ
               'rvvcore_idle_excludes_retire', 'rvvcore_idle_excludes_vcsr_update', 'rvvcore_idle_excludes_vxsat_write',
               'rvvcore_lsu_payload_stable_0', 'rvvcore_lsu_payload_stable_1', 'rvvcore_lsu_request_or_idle_0',
               'rvvcore_lsu_request_or_idle_1', 'rvvcore_reset_no_async_writeback', 'rvvcore_reset_no_retire']
-NEW12 = E / 'coral-new-tool-1115/results.csv'
+NEW12 = Path(os.environ.get('CORAL_NEW12', E / 'coral-new-tool-1115/results.csv'))
 
 
 def rows(p):
@@ -155,30 +155,55 @@ def main():
             out.setdefault(r['source_entry'], {})['instance'] = 'not-lowered'
             out[r['source_entry']]['note'] = 'not lowered by the frozen tool; no whole-design run on craftm'
 
-    # The 12 RvvCore properties: the frozen landing is kept as craftm_frozen_landing; the reference landing check is
-    # Astra's run with the current tool (pending until it exists).
+    # The 12 RvvCore properties (Fable, 2026-11-15): the reference landing check is Astra's craftm run with the
+    # current tool (pending until it exists); the frozen landing is kept as frozen_landing. Whole design: the 11 that
+    # the frozen tool did not lower had no whole-design run, and Astra adds one; rvvcore_reset_no_retire keeps its
+    # frozen whole-design result (519 s). Astra's table may give the two sides as rows (an `arm` column, local /
+    # direct, as the frozen Coral tables) or as columns (landing_* / top_*); both are read. Check the reading once
+    # the file exists: its column names were not known when this was written.
+    LOCAL_ARMS, TOP_ARMS = {'local', 'landing', 'deepest'}, {'direct', 'top', 'baseline', 'whole-design'}
     new12 = {}
     if NEW12.exists():
         for r in rows(NEW12):
             entry = first(r, 'source_entry') or 'rvvcore_system_spec.' + first(r, 'property', 'label', 'source_label')
-            new12[entry] = r
+            arm = first(r, 'arm', 'side').lower()
+            sides = new12.setdefault(entry, {})
+            if arm in LOCAL_ARMS or arm in TOP_ARMS:
+                sides['landing' if arm in LOCAL_ARMS else 'top'] = dict(
+                    verdict=first(r, 'conclusion', 'final_verdict', 'verdict', 'result'),
+                    s=first(r, 'seconds', 'elapsed_s', 's', 'time_s'), peak=first(r, 'peak_gib', 'gib', 'peak_tree_gib', 'memory_gib'),
+                    instance=first(r, 'landing', 'new_landing', 'instance', 'deepest_instance'))
+            else:
+                sides['landing'] = dict(
+                    verdict=first(r, 'landing_conclusion', 'landing_verdict', 'local_verdict', 'deepest_verdict', 'conclusion', 'verdict'),
+                    s=first(r, 'landing_s', 'local_s', 'deepest_elapsed_s', 'seconds', 'elapsed_s'),
+                    peak=first(r, 'landing_peak_gib', 'local_peak_gib', 'peak_gib', 'gib'),
+                    instance=first(r, 'landing', 'new_landing', 'instance', 'deepest_instance'))
+                top = first(r, 'top_conclusion', 'top_verdict', 'baseline_verdict', 'direct_verdict')
+                if top:
+                    sides['top'] = dict(verdict=top, s=first(r, 'top_s', 'top_elapsed_s', 'baseline_s'),
+                                        peak=first(r, 'top_peak_gib', 'baseline_peak_gib'), instance='')
+    codes = {'proved': 'P', 'refuted': 'C', 'unknown': 'T', 'no-result': 'T', 'timeout': 'T'}
     for lab in CHANGED_12:
         entry = 'rvvcore_system_spec.' + lab
         r = out.setdefault(entry, {})
         r['frozen_landing'] = r.get('instance', '')
         for k in [k for k in r if k.startswith('landing_')]:
             del r[k]
-        n = new12.get(entry)
-        verdict = (first(n, 'conclusion', 'final_verdict', 'verdict', 'deepest_verdict', 'local_verdict', 'result') if n else '').lower()
-        if verdict in ('proved', 'refuted', 'unknown', 'no-result', 'timeout'):
-            code = {'proved': 'P', 'refuted': 'C'}.get(verdict, 'T')
-            put(entry, 'landing', code, '', first(n, 'seconds', 'elapsed_s', 's', 'time_s'),
-                first(n, 'peak_gib', 'gib', 'peak_tree_gib', 'memory_gib'),
-                instance=first(n, 'landing', 'new_landing', 'instance', 'deepest_instance'),
+        n = new12.get(entry, {})
+        land = n.get('landing', {})
+        if land.get('verdict', '').lower() in codes:
+            put(entry, 'landing', codes[land['verdict'].lower()], '', land['s'], land['peak'], instance=land['instance'],
                 note='landing reference: Astra, current tool (coral-new-tool-1115)')
         else:
             r['instance'] = 'pending'
             r['note'] = 'landing reference pending: Astra, current tool (coral-new-tool-1115)'
+        top = n.get('top', {})
+        if 'top_c' not in r and top.get('verdict', '').lower() in codes:
+            put(entry, 'top', codes[top['verdict'].lower()], '', top['s'], top['peak'],
+                note='whole-design reference: Astra, added on craftm (no frozen run)')
+        elif 'top_c' not in r:
+            r['note'] = r.get('note', '') + '; whole-design reference pending: Astra adds one on craftm'
 
     fields = ['source_entry', 'property', 'family', 'origin', 'landing', 'landing_ki', 'landing_pdr', 'landing_conclusion',
               'landing_pdr_on_craftm', 'landing_s', 'landing_peak_gib', 'top_ki', 'top_pdr', 'top_conclusion',
