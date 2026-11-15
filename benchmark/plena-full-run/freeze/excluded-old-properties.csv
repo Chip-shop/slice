@@ -1,0 +1,6 @@
+old_property,category,reason
+plena_isa_scalar.s_ld_int__address,Memory accesses,excluded by Leiqi: no top replacement depending on frozen SRAM contents
+plena_isa_scalar.s_st_int__address,Memory accesses,excluded by Leiqi: no top replacement depending on frozen SRAM contents
+plena_isa_scalar.s_ld_fp__fp_memory_request,Memory accesses,excluded by Leiqi: no top replacement depending on frozen SRAM contents
+plena_isa_scalar.s_st_fp__fp_memory_request,Memory accesses,excluded by Leiqi: no top replacement depending on frozen SRAM contents
+plena_isa_scalar.s_map_v_fp__copy_first_address,Memory accesses,excluded by Leiqi: no top replacement depending on frozen SRAM contents
