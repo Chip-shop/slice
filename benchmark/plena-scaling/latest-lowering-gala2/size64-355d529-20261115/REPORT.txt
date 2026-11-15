@@ -1,0 +1,14 @@
+PLENA N=64: main 355d529, serial lowering only
+机器 gala2；工具为 512 那次同一份已构建二进制，未重新构建或修改工具源码。
+相同 RTL 模板、六份规范、123 条 assertion、9 条 assumption 上下文；仅 MLEN=VLEN=N。
+命令 veval lower task.sby --out lowered -j 32；32 是 worker 上限，不保证所有阶段均并行。
+每个尺寸依次进行 netlist、lowering、产物校验、Git 发布；本账号全量实验已暂停，不运行求解。
+内存为服务整个 cgroup 的 kernel memory.peak，包含子进程和小型记录器；swap=0；所有实验共享 1,000,000,000,000 字节硬上限；无 lowering 超时。
+netlist_wall_s 单列网表；lowering_cli_wall_s 包含完整 lower 调用及其 source-preparation、transport、jobs、保存 bundle（与 512 相同的记录器口径）。
+沿用 512 的 Nice=10，无 CPU affinity 或 CPU 时间限额，Release/GCC12，OSS CAD Suite 2025-06-04，Spot 2.15.1。
+预先停掉本账号其他重任务；每阶段开测前 CPU 忙碌度需不高于 50%，否则等待。其他用户负载仍会采样记录，报告不声称服务器独占。
+已知环境兼容措施沿用 512：插件源码未改，以 glibc 2.35 开发头文件构建；二进制哈希逐项一致。旧 native_runtime 批量取消测试失败已在 512 报告记录；本次不重复构建或测试，不执行批量求解。
+旧 512 的 lowering 曾与全量实验重叠；七尺寸表中 own_heavy_overlap=True 单列标注，未悄悄重测或将旧版 6c6fbfa 的数字混入。
+结果：{"size": 64, "status": "finished", "veval_commit": "355d529a43913cdf94ab694050fb1cf438b43a2d", "generation_threads": 32, "memory_cap_bytes": 1000000000000, "timeout_s": "", "netlist_wall_s": 137.18109416100197, "netlist_peak_gib": 9.186412811279297, "lowering_cli_wall_s": 681.8176056249649, "lowering_cli_peak_gib": 64.31864929199219, "bundle_generation_wall_s": 597.4144444210106, "source_assertions": 123, "source_assumptions": 9, "check_templates": 234, "instance_count": 18232, "sqlite_bytes": 6718574592, "solver_checks_run": false, "own_heavy_overlap": false, "lowering_external_cpu_mean_pct": 21.878258443459853, "lowering_external_cpu_peak_pct": 24.463324842320464, "reason": ""}
+环境负载：{"netlist": {"host_busy_mean_pct": 22.450307598500824, "host_busy_max_pct": 25.112857120542344, "external_busy_mean_pct": 21.676359596281817, "external_busy_max_pct": 24.32969750952434, "samples": 28, "host_busy_over_90_samples": 0}, "lowering": {"host_busy_mean_pct": 23.10561764340852, "host_busy_max_pct": 46.260193082763145, "external_busy_mean_pct": 21.878258443459853, "external_busy_max_pct": 24.463324842320464, "samples": 137, "host_busy_over_90_samples": 0}}
+数据库和输入留在服务器；Git 仅提交 CSV、报告、哈希、命令及小型回执。旧 SMT2 档案保留。

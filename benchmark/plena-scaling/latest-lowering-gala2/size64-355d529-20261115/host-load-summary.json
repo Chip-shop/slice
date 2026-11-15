@@ -1,0 +1,18 @@
+{
+  "netlist": {
+    "host_busy_mean_pct": 22.450307598500824,
+    "host_busy_max_pct": 25.112857120542344,
+    "external_busy_mean_pct": 21.676359596281817,
+    "external_busy_max_pct": 24.32969750952434,
+    "samples": 28,
+    "host_busy_over_90_samples": 0
+  },
+  "lowering": {
+    "host_busy_mean_pct": 23.10561764340852,
+    "host_busy_max_pct": 46.260193082763145,
+    "external_busy_mean_pct": 21.878258443459853,
+    "external_busy_max_pct": 24.463324842320464,
+    "samples": 137,
+    "host_busy_over_90_samples": 0
+  }
+}

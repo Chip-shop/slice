@@ -1,0 +1,17 @@
+{
+  "utc": "2026-11-15T21:59:40.919481+00:00",
+  "stage": "netlist",
+  "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower-series-355d529-n64-netlist-20261115.service",
+  "memory.current": "328982528",
+  "memory.peak": "9863835648",
+  "memory.max": "1000000000000",
+  "memory.swap.max": "0",
+  "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+  "cpu.stat": "usage_usec 136769698\nuser_usec 133419338\nsystem_usec 3350360\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+  "started_utc": "2026-11-15T21:57:23.738746+00:00",
+  "finished_utc": "2026-11-15T21:59:40.919833+00:00",
+  "wall_s": 137.18109416100197,
+  "returncode": 0,
+  "cancelled_by_user": false,
+  "peak_scope": "Entire service cgroup, including the small resource wrapper."
+}
