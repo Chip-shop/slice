@@ -8,7 +8,7 @@
   "app_memory_events_start": "low 0\nhigh 0\nmax 69186\noom 1\noom_kill 1\noom_group_kill 0\n",
   "cpu_results": "0-31,64-95",
   "cpu_timeouts": "32-63,96-127",
-  "pool_gib": 400,
+  "pool_gib": 800,
   "reserve_gib": 32,
   "lower_jobs": 8,
   "lower_threads": 16,
@@ -138,5 +138,16 @@
     ],
     "frozen_inputs_rechecked": true,
     "compiled_binary_manifest_rechecked": true
-  }
+  },
+  "pool_history": [
+    {
+      "pool_gib": 400,
+      "from_utc": "2026-11-15T18:05:31Z"
+    },
+    {
+      "pool_gib": 800,
+      "from_utc": "2026-11-15T21:21:40.441066+00:00",
+      "reason": "512 lowering finished; existing checks retained"
+    }
+  ]
 }

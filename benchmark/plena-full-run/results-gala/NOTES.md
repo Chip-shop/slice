@@ -10,7 +10,8 @@ measurements overlap its CPU/RAM usage; times are diagnostic, not craftm replace
 
 Lowering: LOWER_JOBS=8, LOWER_THREADS=16. Checks: --jobs 32
 --cpus-results 0-31,64-95 --cpus-timeouts 32-63,96-127
---pool-gib 400 --reserve-gib 32. The two queues have distinct physical cores
+--pool-gib 400 initially; after the 512 lowering finished, --pool-gib 800
+--reserve-gib 32 (see metadata.json pool_history). Existing engine units were retained. The two queues have distinct physical cores
 (including their SMT siblings); the older 512 task retains its existing affinity.
 Every lowering/engine retains the kit's 120,000,000,000 byte process-tree cap,
 swap=0 and original runtime budgets. The global 1 TB hard cap is unchanged.
@@ -37,7 +38,7 @@ Stage times (UTC):
 
 - build: 2026-11-15T17:56:52Z → 2026-11-15T17:57:14Z; exit=0
 - plena-cases: 2026-11-15T18:05:31Z → 2026-11-15T18:05:31Z; exit=0
-- plena-checks: 2026-11-15T18:05:31Z → running; exit=pending
+- plena-checks: 2026-11-15T21:21:40Z → running; exit=pending
 - plena-design: 2026-11-15T17:57:22Z → 2026-11-15T17:57:42Z; exit=0
 - plena-lowering: 2026-11-15T17:57:42Z → 2026-11-15T18:00:43Z; exit=0
 - plena-verify: 2026-11-15T17:57:42Z → 2026-11-15T17:57:42Z; exit=0

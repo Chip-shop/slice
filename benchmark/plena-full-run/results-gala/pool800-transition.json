@@ -1,0 +1,91 @@
+{
+  "utc": "2026-11-15T21:21:40.375289+00:00",
+  "reason": "512 lowering completed; reallocate the existing shared 1 TB budget to full-run scheduling. Keep all already running engine units.",
+  "old_pool_gib": 400,
+  "new_pool_gib": 800,
+  "old512_status": "finished",
+  "active_before": {
+    "pfr-plena-154-top-ki.service": {
+      "MainPID": "3310613",
+      "ActiveState": "active"
+    },
+    "pfr-plena-159-top-ki.service": {
+      "MainPID": "3382773",
+      "ActiveState": "active"
+    },
+    "pfr-plena-157-landing-pdr.service": {
+      "MainPID": "3333748",
+      "ActiveState": "active"
+    },
+    "pfr-plena-158-top-ki.service": {
+      "MainPID": "3342384",
+      "ActiveState": "active"
+    },
+    "pfr-plena-007-top-pdr.service": {
+      "MainPID": "3395413",
+      "ActiveState": "active"
+    },
+    "pfr-plena-159-landing-pdr.service": {
+      "MainPID": "3362576",
+      "ActiveState": "active"
+    },
+    "pfr-plena-157-top-ki.service": {
+      "MainPID": "3325859",
+      "ActiveState": "active"
+    },
+    "pfr-plena-006-top-pdr.service": {
+      "MainPID": "3351566",
+      "ActiveState": "active"
+    },
+    "pfr-plena-156-landing-pdr.service": {
+      "MainPID": "3320341",
+      "ActiveState": "active"
+    },
+    "pfr-plena-160-landing-pdr.service": {
+      "MainPID": "3387969",
+      "ActiveState": "active"
+    },
+    "pfr-plena-156-top-ki.service": {
+      "MainPID": "3312324",
+      "ActiveState": "active"
+    },
+    "pfr-plena-005-top-pdr.service": {
+      "MainPID": "3338957",
+      "ActiveState": "active"
+    },
+    "pfr-plena-158-landing-pdr.service": {
+      "MainPID": "3369930",
+      "ActiveState": "active"
+    },
+    "pfr-plena-004-top-pdr.service": {
+      "MainPID": "3323525",
+      "ActiveState": "active"
+    },
+    "pfr-plena-003-top-pdr.service": {
+      "MainPID": "3310922",
+      "ActiveState": "active"
+    }
+  },
+  "app_memory_bytes": 101328044032,
+  "app_memory_max_bytes": 1000000000000,
+  "checked_utc": "2026-11-15T21:22:48.352433+00:00",
+  "unchanged_active_pids": [
+    "pfr-plena-154-top-ki.service",
+    "pfr-plena-159-top-ki.service",
+    "pfr-plena-157-landing-pdr.service",
+    "pfr-plena-158-top-ki.service",
+    "pfr-plena-007-top-pdr.service",
+    "pfr-plena-159-landing-pdr.service",
+    "pfr-plena-157-top-ki.service",
+    "pfr-plena-006-top-pdr.service",
+    "pfr-plena-156-landing-pdr.service",
+    "pfr-plena-160-landing-pdr.service",
+    "pfr-plena-156-top-ki.service",
+    "pfr-plena-005-top-pdr.service",
+    "pfr-plena-158-landing-pdr.service",
+    "pfr-plena-004-top-pdr.service",
+    "pfr-plena-003-top-pdr.service"
+  ],
+  "finished_naturally": [],
+  "unexpected_changes": []
+}
