@@ -1,0 +1,45 @@
+{
+  "unit": "plena-lower-series-355d529-n256-lowering-20261115.service",
+  "properties": {
+    "MainPID": "0",
+    "Result": "success",
+    "ExecMainStatus": "0",
+    "ControlGroup": "",
+    "MemoryPeak": "276991279104",
+    "CPUUsageNSec": "9765139538000",
+    "ActiveState": "active",
+    "SubState": "exited"
+  },
+  "status": "finished",
+  "admission": {
+    "utc": "2026-11-15T22:57:21.123097+00:00",
+    "stage": "lowering",
+    "host_cpu_busy_pct": 29.600288080662583,
+    "loadavg": [
+      75.453125,
+      65.16748046875,
+      47.4208984375
+    ],
+    "active_full_units": [],
+    "host_cpu_admission_max_busy_pct": 50.0
+  },
+  "exact_resources": {
+    "utc": "2026-11-16T00:16:00.668981+00:00",
+    "stage": "lowering",
+    "cgroup": "/sys/fs/cgroup/user.slice/user-1038.slice/user@1038.service/app.slice/plena-lower-series-355d529-n256-lowering-20261115.service",
+    "memory.current": "31331983360",
+    "memory.peak": "276991279104",
+    "memory.max": "1000000000000",
+    "memory.swap.max": "0",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+    "cpu.stat": "usage_usec 9765129977\nuser_usec 8817208458\nsystem_usec 947921518\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+    "started_utc": "2026-11-15T22:57:21.162854+00:00",
+    "finished_utc": "2026-11-16T00:16:00.669302+00:00",
+    "wall_s": 4719.506456125993,
+    "returncode": 0,
+    "cancelled_by_user": false,
+    "peak_scope": "Entire service cgroup, including the small resource wrapper."
+  },
+  "wall_s": 4719.506456125993,
+  "peak_cgroup_bytes": 276991279104
+}

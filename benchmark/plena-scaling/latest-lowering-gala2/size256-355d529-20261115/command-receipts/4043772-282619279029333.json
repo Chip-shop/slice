@@ -1,0 +1,33 @@
+{
+  "argv": [
+    "/home/leiqi/Veval-lower512-20261115/build-gcc12/veval",
+    "__check-source",
+    "/var/tmp/plena-lower-series-355d529-20261115-leiqi/work/size256/.lower-prepare-4043772/task/source-request.json",
+    "/var/tmp/plena-lower-series-355d529-20261115-leiqi/work/size256/.lower-prepare-4043772/task/prepared"
+  ],
+  "cleanup_confirmed": true,
+  "command_pid": 4044231,
+  "cwd": "/home/leiqi/Veval-lower512-20261115",
+  "directory": "/var/tmp/plena-lower-series-355d529-20261115-leiqi/work/size256/.lower-prepare-4043772/commands/4043772-282619279029333",
+  "exit_code": 0,
+  "memory_accounting": "sampled-tree-rss-plus-swap",
+  "memory_limit_mode": "inherited",
+  "memory_max_bytes": null,
+  "memory_peak_bytes": "108004569088",
+  "memory_sample_interval_s": 0.05,
+  "owner_birth": "28261761",
+  "owner_pid": "4043772",
+  "result": "success",
+  "schema": "veval-check-command/1",
+  "single_process_peak_kb": 105499112,
+  "stage": "source-preparation",
+  "started_monotonic": 282619.278969104,
+  "status": "completed",
+  "supervision_scope": "process-tree",
+  "supervisor_birth": "28261927",
+  "supervisor_pid": 4044230,
+  "task_deadline_monotonic": null,
+  "timeout_s": null,
+  "timeout_scope": "none",
+  "wall_s": 450.2159846840077
+}
