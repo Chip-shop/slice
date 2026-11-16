@@ -149,5 +149,11 @@
       "from_utc": "2026-11-15T21:21:40.441066+00:00",
       "reason": "512 lowering finished; existing checks retained"
     }
-  ]
+  ],
+  "priority_pause": {
+    "state": "resumed",
+    "reason": "User prioritizes six serial lowering measurements",
+    "audit": "/home/leiqi/plena-experiment/lowering-series-355d529-20261115/full-run-preemption.json",
+    "resumed_utc": "2026-11-16T00:16:35.119166+00:00"
+  }
 }
