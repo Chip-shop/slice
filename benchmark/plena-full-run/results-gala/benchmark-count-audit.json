@@ -1,0 +1,123 @@
+{
+  "as_of_utc": "2026-11-16T07:43:37.299057+00:00",
+  "counting_unit": "selected source_entry in properties.csv; engine runs and hardware sizes are separate counts",
+  "design_benchmarks": 2,
+  "suites": {
+    "plena": {
+      "selected_properties": 198,
+      "unique_source_entries": 198,
+      "specification_files": 17,
+      "families": {
+        "decode-c": 14,
+        "decode-h": 6,
+        "decode-m": 27,
+        "decode-s": 34,
+        "decode-v": 30,
+        "matrix": 12,
+        "system-state": 24,
+        "chip-scalar/G1": 3,
+        "chip-scalar/G2": 5,
+        "chip-scalar/G4-stall": 7,
+        "chip-scalar/G4": 1,
+        "chip-scalar/G1-extra": 2,
+        "chip-scalar/G2-extra": 5,
+        "chip-scalar/G3-extra": 3,
+        "chip-scalar/G4-extra-stall": 9,
+        "chip-scalar/G5-slices": 11,
+        "chip-scalar/G-new": 5
+      },
+      "origins": {
+        "original": 147,
+        "new": 51
+      },
+      "reference_entries_match": true,
+      "properties_csv_sha256": "82ebb4b7cfd65d50dc59d6537e12627060434f1e39fdbf01cb1d7744f686b658",
+      "case_rows": 198,
+      "case_entries_match": true,
+      "landing_available": 188,
+      "landing_unavailable": 10,
+      "baseline_available": 192,
+      "baseline_unsupported": 6,
+      "known_timeout_baselines": 117,
+      "selected_job_files_by_side_engine": {
+        "landing_ki": 188,
+        "landing_pdr": 188,
+        "top_ki": 192,
+        "top_pdr": 192
+      },
+      "selected_check_positions": 380,
+      "generated_job_files_by_engine": {
+        "ki": 388,
+        "pdr": 388
+      },
+      "generated_unique_properties": 192,
+      "unselected_intermediate_targets": [
+        {
+          "source_entry": "plena_csr_reset_spec.reset_hbm_addr_bank_stable",
+          "instance": "plena_csr_reset_spec.u_dut.hbm_interface_init"
+        },
+        {
+          "source_entry": "plena_csr_reset_spec.reset_no_hbm_request_instruction",
+          "instance": "plena_csr_reset_spec.u_dut.instr_mem_inst"
+        },
+        {
+          "source_entry": "plena_csr_reset_spec.reset_no_hbm_request_matrix_element",
+          "instance": "plena_csr_reset_spec.u_dut.hbm_interface_init"
+        },
+        {
+          "source_entry": "plena_csr_reset_spec.reset_no_hbm_request_matrix_element",
+          "instance": "plena_csr_reset_spec.u_dut.hbm_interface_init.matrix_hbm_controller_init"
+        },
+        {
+          "source_entry": "plena_csr_reset_spec.reset_no_hbm_request_matrix_scale",
+          "instance": "plena_csr_reset_spec.u_dut.hbm_interface_init"
+        },
+        {
+          "source_entry": "plena_csr_reset_spec.reset_no_hbm_request_vector_element",
+          "instance": "plena_csr_reset_spec.u_dut.hbm_interface_init"
+        },
+        {
+          "source_entry": "plena_csr_reset_spec.reset_no_hbm_request_vector_element",
+          "instance": "plena_csr_reset_spec.u_dut.hbm_interface_init.vector_hbm_controller_init"
+        },
+        {
+          "source_entry": "plena_csr_reset_spec.reset_no_hbm_request_vector_scale",
+          "instance": "plena_csr_reset_spec.u_dut.hbm_interface_init"
+        }
+      ],
+      "all_selected_job_targets_match": true
+    },
+    "coral": {
+      "selected_properties": 297,
+      "unique_source_entries": 297,
+      "specification_files": 3,
+      "families": {
+        "decode": 227,
+        "mac": 17,
+        "rvvcore": 53
+      },
+      "origins": {
+        "original": 297
+      },
+      "reference_entries_match": true,
+      "properties_csv_sha256": "6bb55af3a34e9d375f8cc9be65a2e2caa538b09f455eb69abcad6f3fc12ce9fb",
+      "case_generation_status": "not started; actual landing/baseline counts not yet measured"
+    }
+  },
+  "total_selected_properties": 495,
+  "lowering_scaling": {
+    "sizes": [
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512
+    ],
+    "assertions_per_size": 123,
+    "assumptions_per_size": 9,
+    "check_templates_per_size": 234,
+    "relationship": "same PLENA decode-111 plus matrix-12 subset, repeated at seven hardware sizes; not 861 independent properties"
+  }
+}

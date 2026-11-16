@@ -7,6 +7,23 @@ Two benchmarks, run one after the other with the same tool, the same limits and 
 | 1 | `plena` (default) | 198 | PLENA, MLEN = VLEN = 8 |
 | 2 | `coral` | 297 | Coral NPU RVV backend, integer subset, VLEN 128 |
 
+Count audit on gala: **2 design benchmarks, 495 selected properties, 20 specification files**.
+PLENA has 111 decode + 12 matrix + 24 System state + 51 rewritten/additional properties in 17 files;
+Coral has 227 selected decode + 17 MAC + 53 RvvCore properties in 3 files. The counts use the selections in
+`properties.csv`, rather than every assertion present in the source files.
+
+For PLENA, the 198 inventory rows produce **188 landing checks + 192 baseline checks = 380 selected check
+positions**. Six matrix properties are refused by the translator on both sides; four System state
+properties have a baseline Job only. Generation writes 388 Jobs per engine: the eight additional targets
+are intermediate instances of the same properties, excluded by the documented deepest-landing selection.
+Both engine variants therefore have 380 selected Jobs each; PDR executes only when KI does not conclude.
+Engine receipts (for example, the first exported 510 runs) are not additional properties.
+Coral's actual runnable check counts are determined after its lowering.
+
+The separate seven-size lowering experiment repeats the same 123-property PLENA subset at each size;
+it does not add 861 independent properties to this inventory. Detailed identity and Job-target checks are
+in `results-gala/benchmark-count-audit.json`.
+
 Every property goes through three steps:
 
 1. **lowering**: one generation per specification file, producing all landings at once;
@@ -170,9 +187,9 @@ Options: `--only results|timeouts`, `--side landing|top`, `--jobs`, `--cpus-resu
 |---|---|---|
 | tool build | about 1 min with 8 jobs | minutes |
 | designs | PLENA 33 s, 1.7 GB; Coral 8 s, 0.7 GB (plus the clone) | minutes |
-| PLENA lowering, 16 files | whole PLENA chip (123 assertions) 159 s and 9.4 GiB; other files about 1 min each | under 30 min with `LOWER_JOBS=8` |
-| PLENA landing checks, about 170 | about 22 engine-hours; most finish in seconds to minutes; about 12 reach the limit (1 h + 1 h); peaks up to 15 GiB | about 2 h with 32 parallel |
-| PLENA whole-chip, 116 known to reach the limit | 2 h each, about 24 GiB each | about 45 at a time in 1.5 TB: three waves, about 6 h |
+| PLENA lowering, 17 files | whole PLENA chip (123 assertions) 159 s and 9.4 GiB; other files about 1 min each | under 30 min with `LOWER_JOBS=8` |
+| PLENA landing checks, 188 selected | about 22 engine-hours; most finish in seconds to minutes; about 12 reach the limit (1 h + 1 h); peaks up to 15 GiB | about 2 h with 32 parallel |
+| PLENA whole-chip, 117 known to reach the limit | 2 h each, about 24 GiB each | about 45 at a time in 1.5 TB: three waves, about 6 h |
 | PLENA other whole-chip checks, about 80 | about 5 engine-hours where craftm has results | inside the same 6 h |
 | Coral lowering, 3 files | decoder file 5.5 min and MAC 30 s even for one assertion (4 threads), RvvCore 36 s; peaks under 3 GiB; the 1,504-assertion decoder file dominates | under 30 min |
 | Coral landing checks, about 290 | about 8 engine-hours; decode 10 s each | about 2 h (a few reach the limit, 1 h + 1 h) |
@@ -198,7 +215,7 @@ A property explicitly refused by the translator can have no baseline Job either 
 `top_status=unsupported`, `top_conclusion=unsupported`, the original refusal in `top_reason`, engine codes
 `-`, and no check time or memory. No engine is launched without a Job. An unexplained missing Job, or a
 Job missing for only one engine, still stops `prepare_cases.py`. These PLENA inputs contain 17 distinct
-specification files/IDs, despite the estimate of 16 in section 5.
+specification files/IDs.
 
 `comparison.csv`, from `compare.py` against the suite's reference table. The comparison is on
 **conclusions**:
