@@ -5,8 +5,11 @@ Tool: 355d529 plus exactly the three frozen kit patches, Release, GCC 12.4.
 Machine: two AMD EPYC 9355 CPUs, 64 physical cores / 128 logical CPUs;
 RAM 1,584,831,000 KiB (1511.4 GiB). All experiments, including the pre-existing
 PLENA-512 lowering, share app.slice MemoryMax=1,000,000,000,000 bytes; swap=0.
-The 512 lowering was already running and using about 380 GiB at launch. These
-measurements overlap its CPU/RAM usage; times are diagnostic, not craftm replacements.
+The 512 lowering was already running and using about 380 GiB at launch. Early
+PLENA checks overlapped its CPU/RAM usage; times are diagnostic, not craftm replacements.
+The full run was later paused for the six serial lowering measurements and resumed
+at 2026-11-16T00:16:35Z. Interrupted attempts were archived and are excluded from
+completed checks; see lowering-priority-preemption.json and metadata.json.
 
 Lowering: LOWER_JOBS=8, LOWER_THREADS=16. Checks: --jobs 32
 --cpus-results 0-31,64-95 --cpus-timeouts 32-63,96-127
@@ -31,8 +34,12 @@ translator refusals. The harness now records their baseline as unsupported, with
 blank solver times/memory, and runs every available Job. See HARNESS-NOTES.md;
 the measured binary manifest and all frozen input hashes were unchanged.
 
-No Bark notification was attempted. This snapshot is committed locally on
-gala-full-1115; no automatic push is configured.
+No Bark notification was attempted. Snapshots are committed on gala-full-1115;
+pushes occur only at the user's explicit request. See each suite's SNAPSHOT.json
+for the capture time, pending rows, completed counts and table hashes.
+completed-checks/ retains the small original receipts of every completed engine run;
+differences/ retains additional evidence for every DIFFERENT row. Large engine work
+directories and the archived interrupted attempts stay on the server.
 
 Stage times (UTC):
 

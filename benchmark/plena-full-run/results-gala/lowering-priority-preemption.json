@@ -1,0 +1,763 @@
+{
+  "utc": "2026-11-15T21:34:06.545755+00:00",
+  "reason": "User prioritizes sequential main-355d529 lowering at N=8..256, with no concurrent full-run heavy jobs.",
+  "targets": [
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/159-top-ki",
+      "unit": "pfr-plena-159-top-ki.service",
+      "before": {
+        "MainPID": "3382773",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-159-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:04:23Z",
+        "unit": "pfr-plena-159-top-ki",
+        "property": "plena_isa_chip_fp.s_mul_fp__chip_result",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 13,
+        "running_in_group": 8,
+        "pool_used_gib": 345.6,
+        "mem_available_gib": 894.4,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-ki/547830d36cc60f84885c79bfe1a6959bb78f01953823412892d4515e4a59568d.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/159-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/164-top-ki",
+      "unit": "pfr-plena-164-top-ki.service",
+      "before": {
+        "MainPID": "3466439",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-164-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:21:40Z",
+        "unit": "pfr-plena-164-top-ki",
+        "property": "plena_isa_chip_int_preserve_g1.s_add_int__chip_other_register",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 22.8,
+        "running_total": 23,
+        "running_in_group": 18,
+        "pool_used_gib": 589.8,
+        "mem_available_gib": 1249.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G1-extra/jobs-ki/ceca362300c4c926f69b5401c62d99eb9c5b24409058f673b69a90191049d8c3.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/164-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/162-top-ki",
+      "unit": "pfr-plena-162-top-ki.service",
+      "before": {
+        "MainPID": "3466415",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-162-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:21:40Z",
+        "unit": "pfr-plena-162-top-ki",
+        "property": "plena_isa_chip_fp.s_sqrt_fp__chip_result",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 19,
+        "running_in_group": 14,
+        "pool_used_gib": 495.8,
+        "mem_available_gib": 1249.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-ki/2faec1571cb94aa7400cdb99061f322f7f7b64595b26f3aa270f0e8f2b0f3b85.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/162-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/165-top-ki",
+      "unit": "pfr-plena-165-top-ki.service",
+      "before": {
+        "MainPID": "3466452",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-165-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:21:40Z",
+        "unit": "pfr-plena-165-top-ki",
+        "property": "plena_isa_chip_int_preserve_g1.s_lui_int__chip_other_register",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 25,
+        "running_in_group": 20,
+        "pool_used_gib": 619.6,
+        "mem_available_gib": 1249.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G1-extra/jobs-ki/819001c4f3bd80805933316d0d66fed1c9f14d9b01180accf1b9825636150f15.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/165-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/159-landing-pdr",
+      "unit": "pfr-plena-159-landing-pdr.service",
+      "before": {
+        "MainPID": "3362576",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-159-landing-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:00:12Z",
+        "unit": "pfr-plena-159-landing-pdr",
+        "property": "plena_isa_chip_fp.s_mul_fp__chip_result",
+        "side": "landing",
+        "method": "pdr",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 16.0,
+        "running_total": 13,
+        "running_in_group": 8,
+        "pool_used_gib": 358.6,
+        "mem_available_gib": 890.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-pdr/5204bfc67be8d3a2a52dbadfd9ad6ccc7c38a075ba77d4804161488399b3f015.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/159-landing-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/007-top-pdr",
+      "unit": "pfr-plena-007-top-pdr.service",
+      "before": {
+        "MainPID": "3395413",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-007-top-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:06:52Z",
+        "unit": "pfr-plena-007-top-pdr",
+        "property": "plena_isa_chip_decode_c.c_loop_start__decode_destination",
+        "side": "top",
+        "method": "pdr",
+        "group": "timeouts",
+        "cpus": "32-63,96-127",
+        "est_gib": 29.5,
+        "running_total": 14,
+        "running_in_group": 4,
+        "pool_used_gib": 363.1,
+        "mem_available_gib": 862.9,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/plena_isa_chip_decode_c/jobs-pdr/e9c02837d28ad45e811c4a38872a2000c46f46f619b615f1d39277d9c896a20d.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/007-top-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/160-landing-pdr",
+      "unit": "pfr-plena-160-landing-pdr.service",
+      "before": {
+        "MainPID": "3387969",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-160-landing-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:05:30Z",
+        "unit": "pfr-plena-160-landing-pdr",
+        "property": "plena_isa_chip_fp.s_exp_fp__chip_result",
+        "side": "landing",
+        "method": "pdr",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 7.1,
+        "running_total": 14,
+        "running_in_group": 9,
+        "pool_used_gib": 385.6,
+        "mem_available_gib": 867.4,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-pdr/f3f0a23f7830423066b772c8d3d5dc4683e1268066852090e429baae5c4994b3.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/160-landing-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/158-top-ki",
+      "unit": "pfr-plena-158-top-ki.service",
+      "before": {
+        "MainPID": "3342384",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-158-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:56:01Z",
+        "unit": "pfr-plena-158-top-ki",
+        "property": "plena_isa_chip_fp.s_max_fp__chip_result",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 14,
+        "running_in_group": 10,
+        "pool_used_gib": 353.2,
+        "mem_available_gib": 924.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-ki/971438354b2c6b9324c6753df52534f2e601ae910ccdf35f646e922afc9d5523.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/158-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/004-top-pdr",
+      "unit": "pfr-plena-004-top-pdr.service",
+      "before": {
+        "MainPID": "3323525",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-004-top-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:52:10Z",
+        "unit": "pfr-plena-004-top-pdr",
+        "property": "plena_isa_chip_decode_c.c_set_scale_reg__decode_operands",
+        "side": "top",
+        "method": "pdr",
+        "group": "timeouts",
+        "cpus": "32-63,96-127",
+        "est_gib": 29.5,
+        "running_total": 16,
+        "running_in_group": 2,
+        "pool_used_gib": 364.2,
+        "mem_available_gib": 924.9,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/plena_isa_chip_decode_c/jobs-pdr/9406770701c545340e8011f113f534cd608a33b67d2f3f250b10f63947f21aaf.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/004-top-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/161-landing-pdr",
+      "unit": "pfr-plena-161-landing-pdr.service",
+      "before": {
+        "MainPID": "3506226",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-161-landing-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:26:09Z",
+        "unit": "pfr-plena-161-landing-pdr",
+        "property": "plena_isa_chip_fp.s_reci_fp__chip_result",
+        "side": "landing",
+        "method": "pdr",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 16.0,
+        "running_total": 26,
+        "running_in_group": 19,
+        "pool_used_gib": 761.6,
+        "mem_available_gib": 1105.5,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-pdr/92081847422867e35ea1aabaa7270314ff91046b403314aaac2c2441f4d9a47a.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/161-landing-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/157-landing-pdr",
+      "unit": "pfr-plena-157-landing-pdr.service",
+      "before": {
+        "MainPID": "3333748",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-157-landing-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:54:13Z",
+        "unit": "pfr-plena-157-landing-pdr",
+        "property": "plena_isa_chip_fp.s_sub_fp__chip_result",
+        "side": "landing",
+        "method": "pdr",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 16.0,
+        "running_total": 15,
+        "running_in_group": 12,
+        "pool_used_gib": 370.8,
+        "mem_available_gib": 906.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-pdr/6df94ca99429c5b2e1d3e8096eedb314162fc111555593a782e42df5f94752e2.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/157-landing-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/009-top-pdr",
+      "unit": "pfr-plena-009-top-pdr.service",
+      "before": {
+        "MainPID": "3474891",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-009-top-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:23:08Z",
+        "unit": "pfr-plena-009-top-pdr",
+        "property": "plena_isa_chip_decode_c.c_loop_end__decode_destination",
+        "side": "top",
+        "method": "pdr",
+        "group": "timeouts",
+        "cpus": "32-63,96-127",
+        "est_gib": 29.6,
+        "running_total": 29,
+        "running_in_group": 6,
+        "pool_used_gib": 769.4,
+        "mem_available_gib": 1188.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/plena_isa_chip_decode_c/jobs-pdr/47a06e2b5a66cc52346489dbb119dd78ba7aec2e978f32efa684b8dadda436b8.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/009-top-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/160-top-ki",
+      "unit": "pfr-plena-160-top-ki.service",
+      "before": {
+        "MainPID": "3466393",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-160-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:21:40Z",
+        "unit": "pfr-plena-160-top-ki",
+        "property": "plena_isa_chip_fp.s_exp_fp__chip_result",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 15,
+        "running_in_group": 10,
+        "pool_used_gib": 392.6,
+        "mem_available_gib": 1249.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-ki/92e7b5a2ec1fed35a23cca243b121b0b00749f6f19c987f24d7a1a9882664450.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/160-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/008-top-pdr",
+      "unit": "pfr-plena-008-top-pdr.service",
+      "before": {
+        "MainPID": "3466491",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-008-top-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:21:40Z",
+        "unit": "pfr-plena-008-top-pdr",
+        "property": "plena_isa_chip_decode_c.c_loop_start__decode_operands",
+        "side": "top",
+        "method": "pdr",
+        "group": "timeouts",
+        "cpus": "32-63,96-127",
+        "est_gib": 29.5,
+        "running_total": 31,
+        "running_in_group": 5,
+        "pool_used_gib": 761.0,
+        "mem_available_gib": 1249.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/plena_isa_chip_decode_c/jobs-pdr/a7db548bb2c3a87d5f152c020d992b2da88e545fb46069ccda9074b081c7baa3.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/008-top-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/166-top-ki",
+      "unit": "pfr-plena-166-top-ki.service",
+      "before": {
+        "MainPID": "3466462",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-166-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:21:40Z",
+        "unit": "pfr-plena-166-top-ki",
+        "property": "plena_isa_chip_int_preserve_g2.s_addi_int__chip_other_register",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 27,
+        "running_in_group": 22,
+        "pool_used_gib": 666.8,
+        "mem_available_gib": 1249.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G2-extra/jobs-ki/2b7e182da1410edf24f03e23f6842e4d5af4f84761c9893fbb137177aa353158.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/166-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/161-top-ki",
+      "unit": "pfr-plena-161-top-ki.service",
+      "before": {
+        "MainPID": "3466401",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-161-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:21:40Z",
+        "unit": "pfr-plena-161-top-ki",
+        "property": "plena_isa_chip_fp.s_reci_fp__chip_result",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 17,
+        "running_in_group": 12,
+        "pool_used_gib": 448.6,
+        "mem_available_gib": 1249.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-ki/baaa940d9b213450bbb8bd00603c30a4920f2427e69d59cd95941ac3a6d43d76.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/161-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/167-top-ki",
+      "unit": "pfr-plena-167-top-ki.service",
+      "before": {
+        "MainPID": "3466478",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-167-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:21:40Z",
+        "unit": "pfr-plena-167-top-ki",
+        "property": "plena_isa_chip_int_preserve_g2.s_sub_int__chip_other_register",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 29,
+        "running_in_group": 24,
+        "pool_used_gib": 713.9,
+        "mem_available_gib": 1249.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G2-extra/jobs-ki/255a4ef935c79350993a84abc2f811bfbe67e9d518c7a304d478893385d2cc6f.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/167-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/156-landing-pdr",
+      "unit": "pfr-plena-156-landing-pdr.service",
+      "before": {
+        "MainPID": "3320341",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-156-landing-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:51:34Z",
+        "unit": "pfr-plena-156-landing-pdr",
+        "property": "plena_isa_chip_fp.s_add_fp__chip_result",
+        "side": "landing",
+        "method": "pdr",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 7.1,
+        "running_total": 17,
+        "running_in_group": 15,
+        "pool_used_gib": 385.5,
+        "mem_available_gib": 943.2,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-pdr/370fc70d453fc187021e84f68cb5cc2a49fa6e6b21d7e9999d548d17d9300197.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/156-landing-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/157-top-ki",
+      "unit": "pfr-plena-157-top-ki.service",
+      "before": {
+        "MainPID": "3325859",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-157-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:52:35Z",
+        "unit": "pfr-plena-157-top-ki",
+        "property": "plena_isa_chip_fp.s_sub_fp__chip_result",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 15,
+        "running_in_group": 12,
+        "pool_used_gib": 351.8,
+        "mem_available_gib": 926.1,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-ki/cb6c9d4be3d1843be2e1668b05628890a9697ea4888efe923b4b677c76fe602d.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/157-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/003-top-pdr",
+      "unit": "pfr-plena-003-top-pdr.service",
+      "before": {
+        "MainPID": "3310922",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-003-top-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:49:41Z",
+        "unit": "pfr-plena-003-top-pdr",
+        "property": "plena_isa_chip_decode_c.c_set_scale_reg__decode_destination",
+        "side": "top",
+        "method": "pdr",
+        "group": "timeouts",
+        "cpus": "32-63,96-127",
+        "est_gib": 29.6,
+        "running_total": 19,
+        "running_in_group": 1,
+        "pool_used_gib": 370.0,
+        "mem_available_gib": 944.5,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/plena_isa_chip_decode_c/jobs-pdr/c220ae6924f6b03eacbc57de3dd3263ddc7b879e2cac81feeaf94e9ae865073d.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/003-top-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/005-top-pdr",
+      "unit": "pfr-plena-005-top-pdr.service",
+      "before": {
+        "MainPID": "3338957",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-005-top-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:55:20Z",
+        "unit": "pfr-plena-005-top-pdr",
+        "property": "plena_isa_chip_decode_c.c_set_stride_reg__decode_destination",
+        "side": "top",
+        "method": "pdr",
+        "group": "timeouts",
+        "cpus": "32-63,96-127",
+        "est_gib": 29.5,
+        "running_total": 15,
+        "running_in_group": 3,
+        "pool_used_gib": 365.8,
+        "mem_available_gib": 926.7,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/plena_isa_chip_decode_c/jobs-pdr/05acac6adf6976d400550107199a3dbfb21277fc4247745531ffe76b763a431a.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/005-top-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/156-top-ki",
+      "unit": "pfr-plena-156-top-ki.service",
+      "before": {
+        "MainPID": "3312324",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-156-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:49:56Z",
+        "unit": "pfr-plena-156-top-ki",
+        "property": "plena_isa_chip_fp.s_add_fp__chip_result",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 17,
+        "running_in_group": 15,
+        "pool_used_gib": 357.6,
+        "mem_available_gib": 932.5,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-ki/3d585552ba2eafe1fb8acf8de0d5fec9e30dceec8b819ebb10fc6af090d6261f.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/156-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/006-top-pdr",
+      "unit": "pfr-plena-006-top-pdr.service",
+      "before": {
+        "MainPID": "3351566",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-006-top-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:57:54Z",
+        "unit": "pfr-plena-006-top-pdr",
+        "property": "plena_isa_chip_decode_c.c_set_stride_reg__decode_operands",
+        "side": "top",
+        "method": "pdr",
+        "group": "timeouts",
+        "cpus": "32-63,96-127",
+        "est_gib": 29.6,
+        "running_total": 14,
+        "running_in_group": 4,
+        "pool_used_gib": 366.0,
+        "mem_available_gib": 902.0,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/plena_isa_chip_decode_c/jobs-pdr/b7d7faa3f966eeef18f5ec777064977867bd347d70c8323754afb8a6bf04b644.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/006-top-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/162-landing-pdr",
+      "unit": "pfr-plena-162-landing-pdr.service",
+      "before": {
+        "MainPID": "3554227",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-162-landing-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:33:07Z",
+        "unit": "pfr-plena-162-landing-pdr",
+        "property": "plena_isa_chip_fp.s_sqrt_fp__chip_result",
+        "side": "landing",
+        "method": "pdr",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 7.1,
+        "running_total": 26,
+        "running_in_group": 19,
+        "pool_used_gib": 770.5,
+        "mem_available_gib": 1221.8,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-pdr/0517c1afee8a07816b0a5a300eefe684a4e9ae7fc7b67adfaf5787fa2f9e038f.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/162-landing-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/163-top-ki",
+      "unit": "pfr-plena-163-top-ki.service",
+      "before": {
+        "MainPID": "3466427",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-163-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:21:40Z",
+        "unit": "pfr-plena-163-top-ki",
+        "property": "plena_isa_chip_fp.fp0__chip_zero",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 40.0,
+        "running_total": 21,
+        "running_in_group": 16,
+        "pool_used_gib": 542.6,
+        "mem_available_gib": 1249.6,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4/jobs-ki/37533e40d68b10bccbfb0f51b82e206824fda43123fa892b012d26d9ced737e2.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/163-top-ki",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/158-landing-pdr",
+      "unit": "pfr-plena-158-landing-pdr.service",
+      "before": {
+        "MainPID": "3369930",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-158-landing-pdr.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T21:01:44Z",
+        "unit": "pfr-plena-158-landing-pdr",
+        "property": "plena_isa_chip_fp.s_max_fp__chip_result",
+        "side": "landing",
+        "method": "pdr",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 16.0,
+        "running_total": 13,
+        "running_in_group": 8,
+        "pool_used_gib": 358.6,
+        "mem_available_gib": 887.5,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G4-stall/jobs-pdr/6b5c0fbfae37441cce0ae11fae7abf7f459cd595edb21458fdc741955090ad36.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/158-landing-pdr",
+      "interrupted_exit": "0"
+    },
+    {
+      "suite": "plena",
+      "directory": "/var/tmp/veval-full-1115-leiqi/plena/checks/154-top-ki",
+      "unit": "pfr-plena-154-top-ki.service",
+      "before": {
+        "MainPID": "3310613",
+        "ControlGroup": "/user.slice/user-1038.slice/user@1038.service/app.slice/pfr-plena-154-top-ki.service"
+      },
+      "launch": {
+        "utc": "2026-11-15T20:49:36Z",
+        "unit": "pfr-plena-154-top-ki",
+        "property": "plena_isa_chip_scalar.c_loop_end__chip_result",
+        "side": "top",
+        "method": "ki",
+        "group": "results",
+        "cpus": "0-31,64-95",
+        "est_gib": 22.6,
+        "running_total": 17,
+        "running_in_group": 16,
+        "pool_used_gib": 354.2,
+        "mem_available_gib": 947.0,
+        "job": "/var/tmp/veval-full-1115-leiqi/plena/lowering/G2/jobs-ki/61e26dbdc3c09229b9768c59641e1a322628f8480446c1c3d9c6af5c2ece2a2d.json"
+      },
+      "stop_requested": true,
+      "disposition": "interrupted for higher-priority lowering; will rerun after resume",
+      "archive": "/var/tmp/veval-full-1115-leiqi/plena/paused-checks-20261115T213436Z/154-top-ki",
+      "interrupted_exit": "0"
+    }
+  ],
+  "completed_utc": "2026-11-15T21:34:36.181562+00:00"
+}
