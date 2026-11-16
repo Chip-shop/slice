@@ -1,0 +1,14 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/redmule-mm32-babc299/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/pulp-platform__redmule/.bender/git/checkouts/fpnew-596368a327261645/src/fpnew_top.sv:102:36: error: invalid operand type 'string' to unary expression
+  assign simd_mask = simd_mask_i | ~{NumLanes{EnableSIMDMask}};
+                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/pulp-platform__redmule/rtl/redmule_streamer.sv:326:20: error: no implicit conversion from 'int unsigned' to 'fp_format_e'; explicit conversion exists, are you missing a cast?
+  .SrcFormat     ( FpFormat     )
+                   ^~~~~~~~
+../../repos/pulp-platform__redmule/rtl/redmule_streamer.sv:487:21: error: no implicit conversion from 'int unsigned' to 'fp_format_e'; explicit conversion exists, are you missing a cast?
+    .DstFormat    ( FpFormat     )
+                    ^~~~~~~~
+ERROR: Compilation failed

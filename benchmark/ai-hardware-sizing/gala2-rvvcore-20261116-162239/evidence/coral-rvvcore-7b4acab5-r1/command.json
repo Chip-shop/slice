@@ -1,0 +1,15 @@
+[
+  "/usr/bin/time",
+  "-v",
+  "-o",
+  "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/time.txt",
+  "/home/leiqi/.local/oss-cad-suite/bin/yosys",
+  "-Q",
+  "-T",
+  "-m",
+  "/home/leiqi/Veval/experiment/slang-build/build-gcc12/slang.so",
+  "-l",
+  "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/yosys.log",
+  "-s",
+  "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/measure.ys"
+]

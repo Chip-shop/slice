@@ -1,0 +1,41 @@
+{
+  "status": "running",
+  "started_utc": "2026-11-16T16:00:35.930853+00:00",
+  "runs": {
+    "coral-rvvcore-7b4acab5-r1": {
+      "status": "finished",
+      "started_utc": "2026-11-16T16:00:35.931008+00:00",
+      "mapping": {
+        "MainPID": "0",
+        "Result": "success",
+        "ExecMainStatus": "0",
+        "ControlGroup": "",
+        "MemoryCurrent": "[not set]",
+        "MemoryPeak": "8309379072",
+        "CPUUsageNSec": "1508124846000",
+        "LoadState": "loaded",
+        "ActiveState": "active",
+        "SubState": "exited"
+      },
+      "hierarchy": {
+        "MainPID": "0",
+        "Result": "success",
+        "ExecMainStatus": "0",
+        "ControlGroup": "",
+        "MemoryCurrent": "[not set]",
+        "MemoryPeak": "553029632",
+        "CPUUsageNSec": "23125390000",
+        "LoadState": "loaded",
+        "ActiveState": "active",
+        "SubState": "exited"
+      },
+      "finished_utc": "2026-11-16T16:22:36.694468+00:00"
+    }
+  },
+  "deadline_utc": "2026-11-16T22:00:00Z",
+  "existing_formal_jobs_interrupted": false,
+  "updated_utc": "2026-11-16T16:22:36.694494+00:00",
+  "phase": "hierarchy",
+  "current_run": "coral-rvvcore-7b4acab5-r1",
+  "app_memory_bytes": 355561717760
+}

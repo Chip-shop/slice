@@ -1,0 +1,12 @@
+{
+  "source_commit": "8e06b1b9d85aab65b40d43d08eec5ea4681ff715",
+  "project": "nv_full",
+  "perl_modules": [
+    "libyaml-perl 1.31-1ubuntu0.24.04.1",
+    "libio-tee-perl 0.66-2"
+  ],
+  "module_prefix": "/home/leiqi/ai-netlist-sizing-20261113/tools/perl5-sysroot",
+  "tree_make": "PROJECTS := nv_full\nCPP := /usr/bin/cpp\nGCC := /usr/bin/g++\nPERL := /usr/bin/perl\nJAVA := /home/leiqi/ai-netlist-sizing-20261113/tools/jdk17/bin/java\nOUTDIR := ../../preparation/nvdla/generated\n",
+  "official_generator": "tools/bin/tmake -build vmod -project nv_full",
+  "source_rtl_modified": false
+}

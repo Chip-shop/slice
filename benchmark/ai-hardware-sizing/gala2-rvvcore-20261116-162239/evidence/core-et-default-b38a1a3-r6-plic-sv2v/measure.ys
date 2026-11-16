@@ -1,0 +1,17 @@
+read_slang --top cpu_subsystem_top -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/sources.f --single-unit --libraries-inherit-macros --allow-bare-value-param-assigment
+hierarchy -check -top cpu_subsystem_top
+proc
+flatten
+hierarchy -check -top cpu_subsystem_top
+synth -top cpu_subsystem_top -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/coarse-stat.json" stat -json -top cpu_subsystem_top
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top cpu_subsystem_top
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/stat.json" stat -json -top cpu_subsystem_top
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r6-plic-sv2v/mapped.v"
+check

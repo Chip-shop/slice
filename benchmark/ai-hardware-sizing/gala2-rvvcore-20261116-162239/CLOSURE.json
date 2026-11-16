@@ -1,0 +1,15 @@
+{
+  "status": "stopped_by_user",
+  "requested_utc": "2026-11-14T17:16:48.999747+00:00",
+  "reason": "User requested ending the remaining hardware sizing experiments.",
+  "workers": {
+    "redmule-mm32-babc299-r2": "ai-netlist-redmule-mm32-babc299-r2-20261113.service",
+    "core-et-default-b38a1a3-r6-plic-sv2v": "ai-netlist-core-et-default-b38a1a3-r6-plic-sv2v-20261114.service"
+  },
+  "no_further_runs": true,
+  "retain_completed_results": true,
+  "retain_all_smt2": true,
+  "nvdla": "Previous frontend failure retained; no further retries.",
+  "stopped_confirmed_utc": "2026-11-14T17:18:18.479564+00:00",
+  "active_measurement_workers": 0
+}

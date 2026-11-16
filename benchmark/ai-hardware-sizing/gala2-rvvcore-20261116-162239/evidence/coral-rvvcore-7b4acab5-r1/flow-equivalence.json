@@ -1,0 +1,12 @@
+{
+  "mapping_passes_identical": true,
+  "frontend_flags_identical": true,
+  "differences": [
+    "top",
+    "input file-list path and include-only compilation-unit organization",
+    "requested define VLEN_128 in place of old explicit SYNTHESIS"
+  ],
+  "original_measurement": "coral-vme-core-fbc6d2d",
+  "source_rtl_changed": false,
+  "hierarchy_count_is_a_separate_observation": true
+}

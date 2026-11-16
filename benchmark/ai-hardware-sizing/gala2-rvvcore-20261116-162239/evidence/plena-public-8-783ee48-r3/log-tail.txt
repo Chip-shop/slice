@@ -1,0 +1,179 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/plena-public-8-783ee48-r3/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/fp_operation/rtl/fp_cp_mv.sv:54:19: warning: finish argument must have value of 0, 1, or 2 [-Wfinish-num]
+      else $fatal("OUT_EXP_WIDTH must be %d if OUTPUT_ROUNDING == 0", ACC_EXP_WIDTH);
+                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/fp_operation/rtl/fp_cp_mv.sv:56:19: warning: finish argument must have value of 0, 1, or 2 [-Wfinish-num]
+      else $fatal("OUT_MAN_WIDTH must be %d if OUTPUT_ROUNDING == 0", ACC_MANT_WIDTH);
+                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/fixed_operation/rtl/fixed_matmul.sv:64:19: warning: finish argument must have value of 0, 1, or 2 [-Wfinish-num]
+      else $fatal("OUT_WIDTH must be %d if OUTPUT_ROUNDING == 0", ACC_WIDTH);
+                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/fixed_operation/rtl/fixed_matmul.sv:66:19: warning: finish argument must have value of 0, 1, or 2 [-Wfinish-num]
+      else $fatal("OUT_FRAC_WIDTH must be %d if OUTPUT_ROUNDING == 0", ACC_FRAC_WIDTH);
+                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/fixed_operation/rtl/optimized_right_shift.sv:30:8: error: expected enum base type
+  enum [1:0] {
+       ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/fixed_operation/rtl/optimized_right_shift.sv:30:14: error: expected data type (implicit type name not allowed)
+  enum [1:0] {
+             ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/buffer/rtl/input_buffer.sv:44:8: error: expected enum base type
+  enum [1:0] {
+       ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/buffer/rtl/input_buffer.sv:44:14: error: expected data type (implicit type name not allowed)
+  enum [1:0] {
+             ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/buffer/rtl/skid_buffer.sv:44:8: error: expected enum base type
+  enum [1:0] {
+       ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/buffer/rtl/skid_buffer.sv:44:14: error: expected data type (implicit type name not allowed)
+  enum [1:0] {
+             ^
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/gemv/rtl/mx_fp_mv.sv:64:25: warning: finish argument must have value of 0, 1, or 2 [-Wfinish-num]
+            else $fatal("OUT_EXP_WIDTH must be %d if OUTPUT_ROUNDING == 0", ACC_EXP_WIDTH);
+                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/AICrossSim__PLENA_RTL/src/basic_components/gemv/rtl/mx_fp_mv.sv:66:25: warning: finish argument must have value of 0, 1, or 2 [-Wfinish-num]
+            else $fatal("OUT_MAN_WIDTH must be %d if OUTPUT_ROUNDING == 0", ACC_MANT_WIDTH);
+                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  in instance: plena.scalar_machine_init.fp_scalar_sram
+../../repos/AICrossSim__PLENA_RTL/src/memory/scalar_sram/rtl/scalar_sram.sv:40:3: warning: port 'cfg_i' has no connection [-Wunconnected-port]
+) sram (
+  ^
+  in instance: plena.scalar_machine_init.fp_scalar_sram
+../../repos/AICrossSim__PLENA_RTL/src/memory/scalar_sram/rtl/scalar_sram.sv:40:3: warning: port 'cfg_rsp_o' has no connection [-Wunconnected-port]
+) sram (
+  ^
+  in instance: plena.scalar_machine_init.int_scalar_sram
+../../repos/AICrossSim__PLENA_RTL/src/memory/scalar_sram/rtl/scalar_sram.sv:40:3: warning: port 'cfg_i' has no connection [-Wunconnected-port]
+) sram (
+  ^
+  in instance: plena.scalar_machine_init.int_scalar_sram
+../../repos/AICrossSim__PLENA_RTL/src/memory/scalar_sram/rtl/scalar_sram.sv:40:3: warning: port 'cfg_rsp_o' has no connection [-Wunconnected-port]
+) sram (
+  ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_m_hbm_controller.sv:218:7: warning: port 'complete_fetch' has no connection [-Wunconnected-port]
+    ) low_precision_element_master (
+      ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_m_hbm_controller.sv:264:7: warning: port 'complete_fetch' has no connection [-Wunconnected-port]
+    ) high_precision_element_master (
+      ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_m_hbm_controller.sv:314:7: warning: port 'complete_fetch' has no connection [-Wunconnected-port]
+    ) scale_master (
+      ^
+  in instance: plena.hbm_interface_init.vector_hbm_controller_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_v_hbm_controller.sv:214:7: warning: port 'complete_fetch' has no connection [-Wunconnected-port]
+    ) low_precision_element_master (
+      ^
+  in instance: plena.hbm_interface_init.vector_hbm_controller_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_v_hbm_controller.sv:214:7: warning: port 'req_accepted' has no connection [-Wunconnected-port]
+    ) low_precision_element_master (
+      ^
+  in instance: plena.hbm_interface_init.vector_hbm_controller_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_v_hbm_controller.sv:272:7: warning: port 'complete_fetch' has no connection [-Wunconnected-port]
+    ) high_precision_element_master (
+      ^
+  in instance: plena.hbm_interface_init.vector_hbm_controller_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_v_hbm_controller.sv:272:7: warning: port 'req_accepted' has no connection [-Wunconnected-port]
+    ) high_precision_element_master (
+      ^
+  in instance: plena.hbm_interface_init.vector_hbm_controller_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_v_hbm_controller.sv:334:7: warning: port 'complete_fetch' has no connection [-Wunconnected-port]
+    ) scale_master (
+      ^
+  in instance: plena.hbm_interface_init.vector_hbm_controller_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/double_precision_v_hbm_controller.sv:334:7: warning: port 'req_accepted' has no connection [-Wunconnected-port]
+    ) scale_master (
+      ^
+  in instance: plena.hbm_interface_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/hbm_sys.sv:278:7: warning: port 'hbm_write_en' has no connection [-Wunconnected-port]
+    ) matrix_hbm_controller_init (
+      ^
+  in instance: plena.hbm_interface_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/hbm_sys.sv:278:7: warning: port 'hbm_write_ready' has no connection [-Wunconnected-port]
+    ) matrix_hbm_controller_init (
+      ^
+  in instance: plena.hbm_interface_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/hbm_sys.sv:278:7: warning: port 'write_high_precision_element' has no connection [-Wunconnected-port]
+    ) matrix_hbm_controller_init (
+      ^
+  in instance: plena.hbm_interface_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/hbm_sys.sv:278:7: warning: port 'write_low_precision_element' has no connection [-Wunconnected-port]
+    ) matrix_hbm_controller_init (
+      ^
+  in instance: plena.hbm_interface_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/hbm_sys.sv:278:7: warning: port 'write_scale' has no connection [-Wunconnected-port]
+    ) matrix_hbm_controller_init (
+      ^
+  in instance: plena.hbm_interface_init
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/rtl/hbm_sys.sv:278:7: warning: port 'hbm_waddr' has no connection [-Wunconnected-port]
+    ) matrix_hbm_controller_init (
+      ^
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_count_pkg.sv:6:9: error: redefinition of 'prim_count_pkg'
+package prim_count_pkg;
+        ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_count.sv:27:
+../../repos/AICrossSim__PLENA_RTL/src/memory/HBM/TileLink_Lib/prim_count_pkg.sv:6:9: note: previous definition here
+package prim_count_pkg;
+        ^
+../../repos/AICrossSim__PLENA_RTL/src/frontend/rtl/instr_mem.sv:86:7: warning: port 'req_accepted' has no connection [-Wunconnected-port]
+    ) tl_master_inst (
+      ^
+../../repos/AICrossSim__PLENA_RTL/src/scalar_machine/rtl/regfile_2p1w.sv:68:17: error: variable 'mem' driven by always_ff procedure cannot be written to by any other process
+                mem[waddr] <= wdata;
+                ^~~~~~~~~~
+../../repos/AICrossSim__PLENA_RTL/src/scalar_machine/rtl/regfile_2p1w.sv:42:13: note: also assigned here
+            mem[i] = '0;
+            ^~~~~~
+../../repos/AICrossSim__PLENA_RTL/src/vector_machine/rtl/fp_reduction_compute_unit.sv:112:11: warning: port 'data_in_ready' has no connection [-Wunconnected-port]
+        ) vector_layer (
+          ^
+  in instance: plena.vector_machine_init
+../../repos/AICrossSim__PLENA_RTL/src/vector_machine/rtl/vector_machine.sv:351:7: warning: port 'v_in_a_ready' has no connection [-Wunconnected-port]
+    ) element_unit (
+      ^
+  in instance: plena.vector_machine_init
+../../repos/AICrossSim__PLENA_RTL/src/vector_machine/rtl/vector_machine.sv:351:7: warning: port 'v_in_b_ready' has no connection [-Wunconnected-port]
+    ) element_unit (
+      ^
+  in instance: plena.vector_machine_init
+../../repos/AICrossSim__PLENA_RTL/src/vector_machine/rtl/vector_machine.sv:351:7: warning: port 'v_out_ready' has no connection [-Wunconnected-port]
+    ) element_unit (
+      ^
+../../repos/AICrossSim__PLENA_RTL/src/vector_machine/rtl/vector_machine.sv:436:7: warning: port 'v_in_ready' has no connection [-Wunconnected-port]
+    ) reduction_unit (
+      ^
+../../repos/AICrossSim__PLENA_RTL/src/core/rtl/plena.sv:301:7: warning: port 'm_out_ready' has no connection [-Wunconnected-port]
+    ) data_flow_init(
+      ^
+../../repos/AICrossSim__PLENA_RTL/src/core/rtl/plena.sv:409:11: warning: port 'loop_counter_zero' has no connection [-Wunconnected-port]
+        ) scalar_machine_init (
+          ^
+../../repos/AICrossSim__PLENA_RTL/src/core/rtl/plena.sv:459:7: warning: port 'write_response' has no connection [-Wunconnected-port]
+    ) matrix_sram (
+      ^
+in file included from ../../repos/AICrossSim__PLENA_RTL/src/basic_components/systolic_gemm_mx/rtl/block_data_buffer.sv:5:
+../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:99:23: error: expression width of 4 does not exactly match declared enum type width of 3
+    STALL_H         = 4'h0,
+                      ^~~~
+../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:100:23: error: expression width of 4 does not exactly match declared enum type width of 3
+    PREFETCH_M_H    = 4'h1,
+                      ^~~~
+../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:101:23: error: expression width of 4 does not exactly match declared enum type width of 3
+    PREFETCH_M_L    = 4'h2,
+                      ^~~~
+../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:102:23: error: expression width of 4 does not exactly match declared enum type width of 3
+    PREFETCH_V_H    = 4'h3,
+                      ^~~~
+../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:103:23: error: expression width of 4 does not exactly match declared enum type width of 3
+    PREFETCH_V_L    = 4'h4,
+                      ^~~~
+../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:104:23: error: expression width of 4 does not exactly match declared enum type width of 3
+    STORE_V_H       = 4'h5,
+                      ^~~~
+../../repos/AICrossSim__PLENA_RTL/src/definitions/operation.svh:105:23: error: expression width of 4 does not exactly match declared enum type width of 3
+    STORE_V_L       = 4'h6
+                      ^~~~
+ERROR: Compilation failed

@@ -1,0 +1,23 @@
+	Command being timed: "/home/leiqi/.local/oss-cad-suite/bin/yosys -Q -T -m /home/leiqi/Veval/experiment/slang-build/build-gcc12/slang.so -l /home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/yosys.log -s /home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/measure.ys"
+	User time (seconds): 5413.35
+	System time (seconds): 90.08
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:31:43
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 71093836
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 73173687
+	Voluntary context switches: 94
+	Involuntary context switches: 19344
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 8262152
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

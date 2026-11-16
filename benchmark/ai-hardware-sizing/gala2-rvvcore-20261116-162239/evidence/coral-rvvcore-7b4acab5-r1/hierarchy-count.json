@@ -1,0 +1,7 @@
+{
+  "top": "RvvCore",
+  "module_instances_including_root": 1305,
+  "module_instances_excluding_root": 1304,
+  "reachable_module_definition_count": 1305,
+  "method": "Separate elaboration of the same checked sources/macros with the same frontend plus --keep-hierarchy; hierarchy -check; proc; stat before flatten. Recursively sum every user-module cell occurrence, weighted by multiplicity. Exclude primitive Yosys operator/FF/memory cells. Root included/excluded reported explicitly. Does not modify the gate-count pass sequence."
+}

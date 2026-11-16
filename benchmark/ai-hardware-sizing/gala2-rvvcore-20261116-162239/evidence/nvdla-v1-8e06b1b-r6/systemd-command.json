@@ -1,0 +1,17 @@
+[
+  "systemd-run",
+  "--user",
+  "--unit=ai-netlist-nvdla-v1-8e06b1b-r6-20261114.service",
+  "--slice=app.slice",
+  "--property=MemoryMax=1000000000000",
+  "--property=MemorySwapMax=0",
+  "--property=Nice=10",
+  "--property=LimitCORE=0",
+  "--property=OOMPolicy=stop",
+  "--property=TasksMax=128",
+  "--property=StandardOutput=append:/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6/worker.log",
+  "--property=StandardError=append:/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6/worker.log",
+  "/usr/bin/python3",
+  "/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6/driver.py",
+  "/home/leiqi/ai-netlist-sizing-20261113/runs/nvdla-v1-8e06b1b-r6"
+]

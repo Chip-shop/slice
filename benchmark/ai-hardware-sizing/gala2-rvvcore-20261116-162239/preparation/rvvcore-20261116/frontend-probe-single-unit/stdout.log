@@ -1,0 +1,32 @@
+
+-- Executing script file `/home/leiqi/plena-experiment/rvvcore-aig-20261116/frontend-probe-single-unit/probe.ys' --
+
+1. Executing SLANG frontend.
+in file included from plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/read_all.sv:20:
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/rvv_backend_alu_unit.sv:44:3: error: identifier 'PIPE_DATA_t' used before its declaration
+  PIPE_DATA_t             result_addsub_p0;
+  ^~~~~~~~~~~
+in file included from plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/read_all.sv:21:
+in file included from ../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/rvv_backend_alu_unit_addsub.sv:6:
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/inc/rvv_backend_alu.svh:48:3: note: declared here
+} PIPE_DATA_t;
+  ^
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/rvv_backend_alu_unit.sv:58:3: error: identifier 'PIPE_DATA_t' used before its declaration
+  PIPE_DATA_t             alu_uop_p1_in;
+  ^~~~~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/inc/rvv_backend_alu.svh:48:3: note: declared here
+} PIPE_DATA_t;
+  ^
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/rvv_backend_alu_unit.sv:59:3: error: identifier 'PIPE_DATA_t' used before its declaration
+  PIPE_DATA_t             alu_uop_p1;
+  ^~~~~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/inc/rvv_backend_alu.svh:48:3: note: declared here
+} PIPE_DATA_t;
+  ^
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/rvv_backend_alu_unit.sv:174:14: error: identifier 'PIPE_DATA_t' used before its declaration
+    .T      (PIPE_DATA_t)
+             ^~~~~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/inc/rvv_backend_alu.svh:48:3: note: declared here
+} PIPE_DATA_t;
+  ^
+ERROR: Compilation failed

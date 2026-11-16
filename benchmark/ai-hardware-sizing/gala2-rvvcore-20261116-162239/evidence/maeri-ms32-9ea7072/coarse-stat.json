@@ -1,0 +1,75 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top mkMAERI_Top ",
+   "modules": {
+      "\\mkMAERI_Top": {
+         "num_wires":         35035,
+         "num_wire_bits":     152491,
+         "num_pub_wires":     22109,
+         "num_pub_wire_bits": 123154,
+         "num_ports":         125,
+         "num_port_bits":     1165,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         16616,
+         "num_cells_by_type": {
+            "$alu": 2368,
+            "$and": 12,
+            "$dff": 1,
+            "$dffe": 342,
+            "$eq": 746,
+            "$logic_and": 4063,
+            "$logic_not": 882,
+            "$logic_or": 1616,
+            "$macc_v2": 268,
+            "$mux": 2673,
+            "$ne": 198,
+            "$not": 644,
+            "$or": 3,
+            "$pmux": 399,
+            "$reduce_bool": 550,
+            "$reduce_or": 114,
+            "$scopeinfo": 197,
+            "$sdff": 730,
+            "$sdffe": 802,
+            "$shl": 8
+         }
+      }
+   },
+      "design": {
+         "num_wires":         35035,
+         "num_wire_bits":     152491,
+         "num_pub_wires":     22109,
+         "num_pub_wire_bits": 123154,
+         "num_ports":         125,
+         "num_port_bits":     1165,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         16616,
+         "num_cells_by_type": {
+            "$alu": 2368,
+            "$and": 12,
+            "$dff": 1,
+            "$dffe": 342,
+            "$eq": 746,
+            "$logic_and": 4063,
+            "$logic_not": 882,
+            "$logic_or": 1616,
+            "$macc_v2": 268,
+            "$mux": 2673,
+            "$ne": 198,
+            "$not": 644,
+            "$or": 3,
+            "$pmux": 399,
+            "$reduce_bool": 550,
+            "$reduce_or": 114,
+            "$scopeinfo": 197,
+            "$sdff": 730,
+            "$sdffe": 802,
+            "$shl": 8
+         }
+      }
+}
+

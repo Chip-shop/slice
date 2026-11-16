@@ -1,0 +1,9 @@
+{
+  "utc": "2026-11-14T11:46:53.210649+00:00",
+  "action": "Start prepared DnnWeaver retry concurrently with RedMulE",
+  "reason": "PLENA512 finished; RedMulE currently about 29 GB and one CPU core; all experiments remain inside the existing shared 1 TB kernel cap. Existing --resume controller will attach to this named worker after RedMulE completes.",
+  "unit": "ai-netlist-dnnweaver2-default-28c5f83-r3-20261113.service",
+  "job_memory_cap_bytes": 1000000000000,
+  "total_experiment_memory_cap_bytes": 1000000000000,
+  "source_or_mapping_changes": false
+}

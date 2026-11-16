@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-13T19:48:08.584763+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/coarse.v",
+      "bytes": 5400704,
+      "lines": 114717,
+      "sha256": "6da67f8693f535c1e69596d38829be4520381175ae992d16798c8e397e02faf5"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/mapped.v",
+      "bytes": 56182806,
+      "lines": 2782754,
+      "sha256": "94c07760832ef44baf3d83ac54dc012d2fb16b6309d59b772efbc6b929516023"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/state.rtlil",
+      "bytes": 5954218,
+      "sha256": "be65e3363b66578343dd445141906fd7dc0a03b3ec8c34ac232deaf5336d3842",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/yosys.log",
+      "bytes": 4291544,
+      "sha256": "48d9c52b51c1c0b1645f6836f64090c1dc7be5591c12ae3dd11419060a0be077",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/stdout.log",
+      "bytes": 4291544,
+      "sha256": "48d9c52b51c1c0b1645f6836f64090c1dc7be5591c12ae3dd11419060a0be077",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/maeri-ms32-9ea7072/stdout.log.zst"
+    }
+  ]
+}

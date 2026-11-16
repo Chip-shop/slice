@@ -1,0 +1,17 @@
+read_slang --top VmeCoreMiniAxi -j 4 --ignore-assertions -DSYNTHESIS -f /home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/sources.f
+hierarchy -check -top VmeCoreMiniAxi
+proc
+flatten
+hierarchy -check -top VmeCoreMiniAxi
+synth -top VmeCoreMiniAxi -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/coarse-stat.json" stat -json -top VmeCoreMiniAxi
+write_verilog -noattr "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top VmeCoreMiniAxi
+dump -m -o "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/stat.json" stat -json -top VmeCoreMiniAxi
+write_verilog -noattr -noexpr "/home/leiqi/ai-netlist-sizing-20261113/runs/coral-vme-core-fbc6d2d/mapped.v"
+check

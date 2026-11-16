@@ -1,0 +1,12 @@
+{
+  "MainPID": "0",
+  "Result": "success",
+  "ExecMainStatus": "0",
+  "ControlGroup": "",
+  "MemoryCurrent": "[not set]",
+  "MemoryPeak": "553029632",
+  "CPUUsageNSec": "23125390000",
+  "LoadState": "loaded",
+  "ActiveState": "active",
+  "SubState": "exited"
+}

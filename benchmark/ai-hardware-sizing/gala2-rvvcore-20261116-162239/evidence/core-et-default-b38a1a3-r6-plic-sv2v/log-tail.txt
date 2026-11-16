@@ -1,0 +1,174 @@
+osition 41 on $auto$ff.cc:266:slice$1447202 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447203 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447204 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447205 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447206 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447207 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447208 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447209 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447210 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447211 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447212 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447213 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447214 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447215 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447216 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447217 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447218 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447219 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447220 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447221 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447222 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447223 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447224 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447225 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447226 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447227 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 41 on $auto$ff.cc:266:slice$1447228 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 43 on $auto$ff.cc:266:slice$1447229 ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 1 on $driver$i_neigh.gen_minions[0].min_inst.minion.core.intpipe.intpipe_int_mieco ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 0 on $driver$i_neigh.gen_minions[1].min_inst.minion.core.intpipe.intpipe_int_mieco ($dff) from module cpu_subsystem_top.
+Setting constant 0-bit at position 1 on $driver$i_neigh.gen_minions[1].min_inst.minion.core.intpipe.intpipe_int_mieco ($dff) from module cpu_subsystem_top.
+
+6.11.14. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \cpu_subsystem_top..
+Removed 0 unused cells and 8720 unused wires.
+<suppressed ~1 debug messages>
+
+6.11.15. Executing OPT_EXPR pass (perform const folding).
+Optimizing module cpu_subsystem_top.
+Couldn't topologically sort cells, optimizing module cpu_subsystem_top may take a longer time.
+Couldn't topologically sort cells, optimizing module cpu_subsystem_top may take a longer time.
+Couldn't topologically sort cells, optimizing module cpu_subsystem_top may take a longer time.
+<suppressed ~512 debug messages>
+
+6.11.16. Rerunning OPT passes. (Maybe there is more to do..)
+
+6.11.17. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \cpu_subsystem_top..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Giving up (too many iterations)
+Removed 0 multiplexer ports.
+<suppressed ~18094 debug messages>
+
+6.11.18. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \cpu_subsystem_top.
+Performed a total of 0 changes.
+
+6.11.19. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\cpu_subsystem_top'.
+Removed a total of 0 cells.
+
+6.11.20. Executing OPT_DFF pass (perform DFF optimizations).
+
+6.11.21. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \cpu_subsystem_top..
+Removed 0 unused cells and 384 unused wires.
+<suppressed ~1 debug messages>
+
+6.11.22. Executing OPT_EXPR pass (perform const folding).
+Optimizing module cpu_subsystem_top.
+Couldn't topologically sort cells, optimizing module cpu_subsystem_top may take a longer time.
+Couldn't topologically sort cells, optimizing module cpu_subsystem_top may take a longer time.
+
+6.11.23. Rerunning OPT passes. (Maybe there is more to do..)
+
+6.11.24. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \cpu_subsystem_top..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Giving up (too many iterations)
+Removed 0 multiplexer ports.
+<suppressed ~18094 debug messages>
+
+6.11.25. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \cpu_subsystem_top.
+Performed a total of 0 changes.
+
+6.11.26. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\cpu_subsystem_top'.
+Removed a total of 0 cells.
+
+6.11.27. Executing OPT_DFF pass (perform DFF optimizations).
+
+6.11.28. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \cpu_subsystem_top..
+
+6.11.29. Executing OPT_EXPR pass (perform const folding).
+Optimizing module cpu_subsystem_top.
+Couldn't topologically sort cells, optimizing module cpu_subsystem_top may take a longer time.
+Couldn't topologically sort cells, optimizing module cpu_subsystem_top may take a longer time.
+
+6.11.30. Finished OPT passes. (There is nothing left to do.)
+
+6.12. Executing MEMORY pass.
+
+6.12.1. Executing OPT_MEM pass (optimize memories).
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87256: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87280: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87368: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87392: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87544: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87632: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87656: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87744: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87832: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$87920: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88008: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88096: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88224: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88336: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88424: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88528: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88632: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88720: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88748: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$88864: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89016: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89040: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89128: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89216: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89432: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89520: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89544: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89632: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89784: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89808: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89832: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$89984: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90008: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90096: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90184: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90188: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90404: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90432: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90536: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90624: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90776: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90864: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90888: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$90912: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91000: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91088: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91192: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91340: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91368: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91492: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91592: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91680: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91768: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91856: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$91944: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$92036: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$92124: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$92160: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$92268: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$92364: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$92460: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$92556: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$92648: removing const-0 lane 0
+cpu_subsystem_top.$auto$proc_rom.cc:155:do_switch$92800: removing const-0 lane 0
+Performed a total of 64 transformations.
+
+6.12.2. Executing OPT_MEM_PRIORITY pass (removing unnecessary memory write priority relations).

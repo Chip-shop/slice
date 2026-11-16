@@ -1,0 +1,4 @@
+read_slang --top rvv_backend -j 4 --ignore-assertions --keep-hierarchy -f /home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/compiler-input.f
+hierarchy -check -top rvv_backend
+proc
+tee -o /home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/hierarchy-stat.json stat -json -top rvv_backend

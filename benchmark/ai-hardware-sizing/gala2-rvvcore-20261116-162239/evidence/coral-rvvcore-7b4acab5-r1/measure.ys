@@ -1,0 +1,17 @@
+read_slang --top RvvCore -j 4 --ignore-assertions -f /home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/compiler-input.f
+hierarchy -check -top RvvCore
+proc
+flatten
+hierarchy -check -top RvvCore
+synth -top RvvCore -noabc -nofsm -noshare -run coarse:coarse
+tee -o "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/coarse-stat.json" stat -json -top RvvCore
+write_verilog -noattr "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/coarse.v"
+techmap
+opt -fast
+aigmap
+opt_clean
+hierarchy -check -top RvvCore
+dump -m -o "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/state.rtlil" t:$*dff* t:$ff t:$*latch* t:$sr t:$mem* t:$_*DFF* t:$_*LATCH* t:$_SR_* t:$_FF_
+tee -o "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/stat.json" stat -json -top RvvCore
+write_verilog -noattr -noexpr "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/mapped.v"
+check

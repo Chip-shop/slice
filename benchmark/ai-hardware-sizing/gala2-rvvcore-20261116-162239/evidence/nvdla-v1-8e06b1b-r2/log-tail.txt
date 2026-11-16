@@ -1,0 +1,128 @@
+os/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1517.1-1523.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1525.1-1531.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1533.1-1539.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1541.1-1547.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1549.1-1555.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1557.1-1563.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1565.1-1571.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1573.1-1579.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1581.1-1587.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1589.1-1595.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1597.1-1603.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1605.1-1611.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1613.1-1619.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1621.1-1627.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1629.1-1635.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1637.1-1643.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1645.1-1651.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1653.1-1659.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1661.1-1667.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1669.1-1675.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1677.1-1683.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1685.1-1691.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1693.1-1699.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1701.1-1707.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1709.1-1715.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1717.1-1723.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1725.1-1731.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1733.1-1739.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1741.1-1747.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1749.1-1755.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:1757.1-1763.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:2017.1-2024.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Note: Assuming pure combinatorial block at /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_reg.v:2026.1-2033.4 in
+compliance with IEC 62142(E):2005 / IEEE Std. 1364.1(E):2002. Recommending
+use of @* instead of @(...) for better match of synthesis and simulation.
+Successfully finished Verilog frontend.
+
+259. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_wdma.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_SDP_wdma.v' to AST representation.
+Generating RTLIL representation for module `\NV_NVDLA_SDP_wdma'.
+Successfully finished Verilog frontend.
+
+260. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_sdp.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/sdp/NV_NVDLA_sdp.v' to AST representation.
+Generating RTLIL representation for module `\NV_NVDLA_sdp'.
+Successfully finished Verilog frontend.
+
+261. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/top/NV_NVDLA_partition_a.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/top/NV_NVDLA_partition_a.v' to AST representation.
+Generating RTLIL representation for module `\NV_NVDLA_partition_a'.
+Successfully finished Verilog frontend.
+
+262. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/top/NV_NVDLA_partition_c.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/top/NV_NVDLA_partition_c.v' to AST representation.
+Generating RTLIL representation for module `\NV_NVDLA_partition_c'.
+Successfully finished Verilog frontend.
+
+263. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/top/NV_NVDLA_partition_m.v
+Parsing SystemVerilog input from `/home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/top/NV_NVDLA_partition_m.v' to AST representation.
+Generating RTLIL representation for module `\NV_NVDLA_partition_m'.
+Successfully finished Verilog frontend.
+
+264. Executing Verilog-2005 frontend: /home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/top/NV_NVDLA_partition_o.v
+/home/leiqi/ai-netlist-sizing-20261113/repos/nvdla__hw/vmod/nvdla/top/NV_NVDLA_partition_o.v:1806: ERROR: syntax error, unexpected '#', expecting ',' or ')'

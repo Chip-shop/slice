@@ -1,0 +1,73 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top VmeCoreMiniAxi ",
+   "modules": {
+      "\\VmeCoreMiniAxi": {
+         "num_wires":         22146641,
+         "num_wire_bits":     26484572,
+         "num_pub_wires":     120276,
+         "num_pub_wire_bits": 2253045,
+         "num_ports":         97,
+         "num_port_bits":     1013,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         23881377,
+         "num_cells_by_type": {
+            "$_AND_": 10179112,
+            "$_DFFE_PN0N_": 8,
+            "$_DFFE_PN0P_": 1328,
+            "$_DFFE_PN1P_": 3,
+            "$_DFFE_PN_": 128,
+            "$_DFFE_PP0N_": 21,
+            "$_DFFE_PP0P_": 106380,
+            "$_DFFE_PP1P_": 65,
+            "$_DFFE_PP_": 2607,
+            "$_DFF_PN0_": 240,
+            "$_DFF_PN1_": 1,
+            "$_DFF_PP0_": 29944,
+            "$_DFF_PP1_": 22,
+            "$_DFF_P_": 51,
+            "$_DLATCH_N_": 2,
+            "$_NOT_": 13561342,
+            "$_SDFFCE_PN0P_": 2,
+            "$_SDFFCE_PP0P_": 12,
+            "$mem_v2": 109
+         }
+      }
+   },
+      "design": {
+         "num_wires":         22146641,
+         "num_wire_bits":     26484572,
+         "num_pub_wires":     120276,
+         "num_pub_wire_bits": 2253045,
+         "num_ports":         97,
+         "num_port_bits":     1013,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         23881377,
+         "num_cells_by_type": {
+            "$_AND_": 10179112,
+            "$_DFFE_PN0N_": 8,
+            "$_DFFE_PN0P_": 1328,
+            "$_DFFE_PN1P_": 3,
+            "$_DFFE_PN_": 128,
+            "$_DFFE_PP0N_": 21,
+            "$_DFFE_PP0P_": 106380,
+            "$_DFFE_PP1P_": 65,
+            "$_DFFE_PP_": 2607,
+            "$_DFF_PN0_": 240,
+            "$_DFF_PN1_": 1,
+            "$_DFF_PP0_": 29944,
+            "$_DFF_PP1_": 22,
+            "$_DFF_P_": 51,
+            "$_DLATCH_N_": 2,
+            "$_NOT_": 13561342,
+            "$_SDFFCE_PN0P_": 2,
+            "$_SDFFCE_PP0P_": 12,
+            "$mem_v2": 109
+         }
+      }
+}
+
