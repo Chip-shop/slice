@@ -1,5 +1,9 @@
 # 只读模块子树的局部检查与门数统计
 
+## 2026-11-16 gala 任务 4（Leiqi）：Coral 基准 RvvCore 的门数
+
+用规模统计（Figure 1(a)）的同一套流程量 `RvvCore` 和 `rvv_backend`，论文 5.1 要用。任务书和源文件校验清单在 `benchmark/ai-hardware-sizing/TASK-rvvcore-20261116.md` 和 `benchmark/ai-hardware-sizing/rvvcore-sources.sha256`。希望 2026-11-16 22:00 UTC 前交付到 `plena-scaling-results` 分支。
+
 ## 2026-11-14 gala 任务 3（Leiqi）：只读子树的局部检查，N = 8 到 512
 
 **为什么：** 论文 Figure 1(b)(c) 比较同一条性质 `m_mm__read_orientation` 在 baseline（整芯片）和 SpecLadder（只检查 `data_flow_control$plena.data_flow_init`）下的时间和内存。现在 SpecLadder 那条线读的是整个网表，所以内存随 N 上涨（512 时 238.7 GiB）。改成只读这棵子树以后，craftm 上 N=8 到 128 都是约 1.2–2.1 s、65–70 MiB，不随 N 变。gala 上的 baseline 已经跑到 512（127,315.6 s，805.3 GiB）。现在缺 gala 上的只读子树检查，尤其是 256 和 512（这两个规模的网表只在 gala 上）。两条线最好来自同一台机器，所以请在 gala 上把能跑的规模都跑一遍。
