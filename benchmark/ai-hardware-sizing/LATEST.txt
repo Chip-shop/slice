@@ -1,4 +1,4 @@
-Latest data snapshot: gala2-rvvcore-20261116-162239/
+Latest data snapshot: gala2-rvvcore-20261116-164720/
 New follow-up: Coral NPU RvvCore and standalone rvv_backend at upstream 7b4acab5, VLEN_128 integer subset.
 Earlier 14-family campaign rows are preserved; these are two additional boundaries of the Coral family, not two new design families.
 Main metric: AIG AND2; storage and structural findings are separate. See RVVCORE-REPORT.txt and evidence/.

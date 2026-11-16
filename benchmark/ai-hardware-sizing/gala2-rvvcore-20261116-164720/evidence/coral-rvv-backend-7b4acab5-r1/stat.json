@@ -1,0 +1,47 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top rvv_backend ",
+   "modules": {
+      "\\rvv_backend": {
+         "num_wires":         3258066,
+         "num_wire_bits":     4073131,
+         "num_pub_wires":     9709,
+         "num_pub_wire_bits": 292275,
+         "num_ports":         26,
+         "num_port_bits":     2272,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         3694150,
+         "num_cells_by_type": {
+            "$_AND_": 1587591,
+            "$_DFFE_PN0P_": 11484,
+            "$_DFFE_PN1P_": 3,
+            "$_DFF_PN0_": 18061,
+            "$_NOT_": 2077009,
+            "$mem_v2": 2
+         }
+      }
+   },
+      "design": {
+         "num_wires":         3258066,
+         "num_wire_bits":     4073131,
+         "num_pub_wires":     9709,
+         "num_pub_wire_bits": 292275,
+         "num_ports":         26,
+         "num_port_bits":     2272,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         3694150,
+         "num_cells_by_type": {
+            "$_AND_": 1587591,
+            "$_DFFE_PN0P_": 11484,
+            "$_DFFE_PN1P_": 3,
+            "$_DFF_PN0_": 18061,
+            "$_NOT_": 2077009,
+            "$mem_v2": 2
+         }
+      }
+}
+

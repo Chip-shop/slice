@@ -1,0 +1,18 @@
+{
+  "status": "failed",
+  "started_utc": "2026-11-13T22:10:43.010733+00:00",
+  "top": "NV_nvdla",
+  "commit": "8e06b1b9d85aab65b40d43d08eec5ea4681ff715",
+  "finished_utc": "2026-11-13T22:11:13.032323+00:00",
+  "wall_s": 23.79616319699562,
+  "returncode": 1,
+  "systemd": {
+    "Result": "exit-code",
+    "ExecMainStatus": "1",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "2269044736",
+    "ActiveState": "failed",
+    "SubState": "failed"
+  },
+  "shared_headroom_guard_stopped_job": false
+}

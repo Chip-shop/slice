@@ -1,0 +1,12 @@
+{
+  "top": "rvv_backend",
+  "structural_check_problems": 0,
+  "structural_check_passed": true,
+  "warning_groups": {},
+  "final_check_warnings": [],
+  "logic_loop_reported": false,
+  "multiple_driver_reported": false,
+  "explanation": "The final Yosys CHECK reports zero problems.",
+  "source_inspection": null,
+  "source_rtl_modified": false
+}

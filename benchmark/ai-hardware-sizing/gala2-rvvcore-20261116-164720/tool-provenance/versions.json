@@ -1,0 +1,14 @@
+{
+  "yosys_version": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+  "oss_cad_suite_release": "2025-06-04",
+  "slang_source_base_commit": "9c274f560248fe855ddc234b41890801c31b3a1a",
+  "slang_source_status": " M src/naming.cc\n M src/procedural.cc\n M src/slang_frontend.cc\n M src/slang_frontend.h\n",
+  "slang_existing_patch_sha256": "3e4935c5b1c83c5aa097857e12f154aaf7123eba30e3f5063c6bb7ca350d6eb8",
+  "slang_plugin_sha256": "c3e06a45f87f2edfb85a9bc80e6057dee27e42b725e3f7313764d286596dc30a",
+  "slang_note": "Existing server build used for all slang cases. Base commit has pre-existing local patches, archived here; no source edits were made by this sizing experiment.",
+  "bender": "0.28.1",
+  "bsc": "2026.07.1",
+  "open_gemm": "sbt1.8.0 / Scala2.13.8 / Chisel6.3.0 / Java17.0.21",
+  "tensil": "Mill0.10.0 / Scala2.12.13 / Chisel3.5.3 / Java17.0.21",
+  "coral_bazel": "9.1.0"
+}

@@ -1,0 +1,10 @@
+{
+  "command": [
+    "git",
+    "submodule",
+    "update",
+    "--init",
+    "--recursive"
+  ],
+  "returncode": 0
+}

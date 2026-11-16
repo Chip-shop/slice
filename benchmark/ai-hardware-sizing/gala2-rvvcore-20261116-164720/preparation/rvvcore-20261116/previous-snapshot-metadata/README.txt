@@ -1,0 +1,1 @@
+These two unchanged files describe the previous snapshot gala2-20261114-171926. Their paths and checksums refer to that original snapshot, not this extended snapshot. The current root SHA256SUMS and SNAPSHOT.json describe this new snapshot.

@@ -1,0 +1,14 @@
+[
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_clint/cpu_clint_rtl.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_rtl.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_plic/cpu_plic_rtl.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_subsystem_top_rtl.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_subsystem_top_syn.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/inc/common_syn.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/libs/libs_rtl.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/esr/esr_rtl.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/minion/minion_top_rtl.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_rtl.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/neigh/neigh_channel_rtl.f",
+  "/home/leiqi/ai-netlist-sizing-20261113/repos/openhwfoundation__core-et/rtl/shire/neigh/neigh_top_rtl.f"
+]

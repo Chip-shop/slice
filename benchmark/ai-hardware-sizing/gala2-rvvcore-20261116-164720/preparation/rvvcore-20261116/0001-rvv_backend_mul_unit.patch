@@ -1,0 +1,22 @@
+--- a/hdl/verilog/rvv/design/rvv_backend_mul_unit.sv
++++ b/hdl/verilog/rvv/design/rvv_backend_mul_unit.sv
+@@ -118,9 +118,17 @@
+ 
+ assign mul_uop_vs2_data = rs2mul_uop_data.vs2_data;
+ 
+-assign mul_uop_rs1_data = rs2mul_uop_data.rs1_data;
++// The dispatch stage packs the scalar operand INTO vs1_data when vs1 is not
++// a vector register -- see rvv_backend_dispatch.sv:404 -- and MUL_RS_t
++// accordingly has rs1_data_valid but no rs1_data member. This read of
++// .rs1_data is stale and does not elaborate; read the packed field the way
++// dispatch wrote it.
++assign mul_uop_rs1_data = rs2mul_uop_data.vs1_data[`XLEN-1:0];
+ 
+-assign mul_uop_index = rs2mul_uop_data.uop_index[0];
++// uop_index is a single bit in this configuration (MUL_RS_t declares it
++// plain logic), so indexing it is ill-formed. VCS tolerates [0] on a
++// scalar; slang follows 1800-2017 and rejects it. Same value either way.
++assign mul_uop_index = rs2mul_uop_data.uop_index;
+ 
+ `ifdef TB_SUPPORT
+ assign mul_uop_pc = rs2mul_uop_data.uop_pc;

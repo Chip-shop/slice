@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-16T16:47:20.644641+00:00",
+  "branch": "plena-scaling-results",
+  "task_commit": "02389bca2ad09723368c4d81d9e8b8e28d345e95",
+  "previous_snapshot": "gala2-20261114-171926",
+  "previous_campaign_records_preserved": true,
+  "source_data_root": "/home/leiqi/plena-experiment/rvvcore-aig-20261116",
+  "new_runs": [
+    {
+      "design": "Coral NPU rvv_backend",
+      "run": "coral-rvv-backend-7b4acab5-r1",
+      "status": "finished",
+      "and2": "1587591",
+      "structural_check_problems": "0"
+    },
+    {
+      "design": "Coral NPU RvvCore",
+      "run": "coral-rvvcore-7b4acab5-r1",
+      "status": "finished",
+      "and2": "1596538",
+      "structural_check_problems": "38"
+    }
+  ],
+  "new_boundaries_not_new_design_families": true,
+  "total_results_rows": 43,
+  "results_csv_sha256": "17a9a80ef126349d1a92a2d02a7e85c475fc20b6c099a0143adde67a91c2a84b",
+  "sizes_csv_sha256": "8b5fdc56a765df637808e522d11b1994df077cd4beed5333e53761885b641cf7",
+  "source_new_results_csv_sha256": "485393152e95edadbe00865ceb1a8bbe35ad5fcc9953152e598738703cc8a821",
+  "shared_experiment_slice": {
+    "memory.current": "246345080832",
+    "memory.max": "1000000000000",
+    "memory.swap.max": "0"
+  },
+  "existing_formal_jobs_interrupted": false,
+  "legacy_campaign_metadata_scope": "Other unchanged campaign metadata and REPORT.txt describe the earlier 14-family campaign; RVVCORE-REPORT.txt describes this follow-up."
+}

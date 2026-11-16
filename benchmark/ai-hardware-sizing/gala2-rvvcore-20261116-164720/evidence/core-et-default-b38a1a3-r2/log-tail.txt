@@ -1,0 +1,66 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r2/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:14:10: error: use of undeclared identifier 'et_link_req_info_t'
+  input  et_link_req_info_t etl_req_info,
+         ^~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:18:10: error: use of undeclared identifier 'et_link_rsp_info_t'
+  output et_link_rsp_info_t etl_rsp_info,
+         ^~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:71:1: error: use of undeclared identifier 'et_link_req_info_t'
+et_link_req_info_t etl_req_info_int;
+^~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:75:1: error: use of undeclared identifier 'etl2axi_req_opcode_t'
+etl2axi_req_opcode_t            etl_req_op;
+^~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:79:1: error: use of undeclared identifier 'etl2axi_req_info_t'
+etl2axi_req_info_t              q0_req_info;
+^~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:89:1: error: use of undeclared identifier 'etl2axi_req_info_t'
+etl2axi_req_info_t              q1_req_info;
+^~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:91:1: error: use of undeclared identifier 'et_link_nodata_rsp_info_t'
+et_link_nodata_rsp_info_t       q1_rsp_info_msg;
+^~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:92:1: error: use of undeclared identifier 'et_link_nodata_rsp_info_t'
+et_link_nodata_rsp_info_t       q1_rsp_info_err;
+^~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:93:1: error: use of undeclared identifier 'et_link_nodata_rsp_info_t'
+et_link_nodata_rsp_info_t       q1_rsp_info_to_lb;
+^~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:101:1: error: use of undeclared identifier 'etl2axi_req_info_t'
+etl2axi_req_info_t              q1_req_info_to_q2;
+^~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:111:1: error: use of undeclared identifier 'etl2axi_req_info_t'
+etl2axi_req_info_t              q2_req_info;
+^~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:153:1: error: use of undeclared identifier 'cpu_axi_resp_t'
+cpu_axi_resp_t                       p1_rresp;
+^~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:158:1: error: use of undeclared identifier 'cpu_axi_resp_t'
+cpu_axi_resp_t                       p1_bresp;
+^~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:163:1: error: use of undeclared identifier 'cpu_axi_resp_t'
+cpu_axi_resp_t                       p1_axi_resp;
+^~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:164:1: error: use of undeclared identifier 'et_link_rsp_opcode_t'
+et_link_rsp_opcode_t                 p1_opcode;
+^~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:166:1: error: use of undeclared identifier 'et_link_nodata_rsp_info_t'
+et_link_nodata_rsp_info_t            p1_rsp_info;
+^~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:171:1: error: use of undeclared identifier 'etl2axi_tt_req_info_t'
+etl2axi_tt_req_info_t                p1_req_info;
+^~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:182:1: error: use of undeclared identifier 'et_link_nodata_rsp_info_t'
+et_link_nodata_rsp_info_t            p1_rsp_info_xx;
+^~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:188:1: error: use of undeclared identifier 'et_link_nodata_rsp_info_t'
+et_link_nodata_rsp_info_t       p2_rsp_info;
+^~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/cpu_subsystem/cpu_etl2axi/cpu_etl2axi_top.v:193:1: error: use of undeclared identifier 'etl2axi_tt_req_info_t'
+etl2axi_tt_req_info_t           tt_alloc_req_info;
+^~~~~~~~~~~~~~~~~~~~~
+fatal error: too many errors emitted, stopping now [--error-limit=]
+ERROR: Compilation failed

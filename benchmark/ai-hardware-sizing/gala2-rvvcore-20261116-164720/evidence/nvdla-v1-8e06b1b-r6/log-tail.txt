@@ -1,0 +1,140 @@
+ warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Di_w0_S or muxed_Di_w0_A or muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:221:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Wa_reg_w0_S or Wa_reg_w0_A or Wa_reg_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:233:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Wa_w0_S or muxed_Wa_w0_A or muxed_Wa_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:257:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_we_w0_S or muxed_we_w0_A or muxed_we_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:275:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Ra_reg_r0_S or Ra_reg_r0_A or Ra_reg_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:288:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Ra_r0_S or muxed_Ra_r0_A or muxed_Ra_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:320:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_re_r0_S or muxed_re_r0_A or muxed_re_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_60x168_logic.v:752:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(dout_0_0[167:0] or muxed_Di_w0[167:0] or ram_bypass)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:193:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(pre_muxed_Di_w0_S or pre_muxed_Di_w0_A or pre_muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:204:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Di_w0_S or muxed_Di_w0_A or muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:221:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Wa_reg_w0_S or Wa_reg_w0_A or Wa_reg_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:233:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Wa_w0_S or muxed_Wa_w0_A or muxed_Wa_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:257:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_we_w0_S or muxed_we_w0_A or muxed_we_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:275:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Ra_reg_r0_S or Ra_reg_r0_A or Ra_reg_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:288:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Ra_r0_S or muxed_Ra_r0_A or muxed_Ra_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:320:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_re_r0_S or muxed_re_r0_A or muxed_re_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:443:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(dout_0_0[14:0] or muxed_Di_w0[14:0] or ram_bypass)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:193:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(pre_muxed_Di_w0_S or pre_muxed_Di_w0_A or pre_muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:204:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Di_w0_S or muxed_Di_w0_A or muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:221:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Wa_reg_w0_S or Wa_reg_w0_A or Wa_reg_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:233:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Wa_w0_S or muxed_Wa_w0_A or muxed_Wa_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:257:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_we_w0_S or muxed_we_w0_A or muxed_we_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:275:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Ra_reg_r0_S or Ra_reg_r0_A or Ra_reg_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:288:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Ra_r0_S or muxed_Ra_r0_A or muxed_Ra_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:320:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_re_r0_S or muxed_re_r0_A or muxed_re_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:562:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(dout_0_0[71:0] or muxed_Di_w0[71:0] or ram_bypass)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:591:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 weclk_d1 = weclk_d0;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:592:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 weclk_d2 = weclk_d1;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:597:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wadclk_d1 = wadclk_d0;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:598:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wadclk_d2 = wadclk_d1;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:599:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wadclk_d3 = wadclk_d2;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:604:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wdclk_d1 = wdclk_d0;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:605:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wdclk_d2 = wdclk_d1;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:606:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wdclk_d3 = wdclk_d2;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:630:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 reclk_d1 = reclk_d0;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:635:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 radclk_d1 = radclk_d0;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:799:21: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+            always @(bitclk[idx] or w0_clk or w0_addr or w0_din[idx])
+                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:803:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_img.u_sg.u_NV_NVDLA_CDMA_IMG_fifo.ram.r_nv_ram_rwsp_128x11.ram_Inst_128X11.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:834:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #0.1 r0_clk_d0p1 = r0_clk;
+           ^~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:591:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 weclk_d1 = weclk_d0;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:592:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 weclk_d2 = weclk_d1;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:597:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wadclk_d1 = wadclk_d0;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:598:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wadclk_d2 = wadclk_d1;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:599:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wadclk_d3 = wadclk_d2;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:604:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wdclk_d1 = wdclk_d0;
+           ^~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:605:12: error: unsynthesizable timing control (ignore with '--ignore-timing')
+    assign #1 wdclk_d2 = wdclk_d1;
+           ^~
+fatal error: too many errors emitted, stopping now [--error-limit=]
+ERROR: Compilation failed

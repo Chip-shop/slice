@@ -1,0 +1,105 @@
+~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:320:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_re_r0_S or muxed_re_r0_A or muxed_re_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x15_logic.v:443:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(dout_0_0[14:0] or muxed_Di_w0[14:0] or ram_bypass)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:193:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(pre_muxed_Di_w0_S or pre_muxed_Di_w0_A or pre_muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:204:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Di_w0_S or muxed_Di_w0_A or muxed_Di_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:221:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Wa_reg_w0_S or Wa_reg_w0_A or Wa_reg_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:233:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Wa_w0_S or muxed_Wa_w0_A or muxed_Wa_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:257:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_we_w0_S or muxed_we_w0_A or muxed_we_w0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:275:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(Ra_reg_r0_S or Ra_reg_r0_A or Ra_reg_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:288:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_Ra_r0_S or muxed_Ra_r0_A or muxed_Ra_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:320:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(muxed_re_r0_S or muxed_re_r0_A or muxed_re_r0_B)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/synth/nv_ram_rwsthp_80x72_logic.v:562:9: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+always @(dout_0_0[71:0] or muxed_Di_w0[71:0] or ram_bypass)
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:799:21: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+            always @(bitclk[idx] or w0_clk or w0_addr or w0_din[idx])
+                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X11_GL_M2_E2.v:803:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_img.u_sg.u_NV_NVDLA_CDMA_IMG_fifo.ram.r_nv_ram_rwsp_128x11.ram_Inst_128X11.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:799:21: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+            always @(bitclk[idx] or w0_clk or w0_addr or w0_din[idx])
+                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:803:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_wt.u_fifo.ram.r_nv_ram_rwsp_128x6.ram_Inst_128X6.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_128X6_GL_M2_E2.v:803:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_dc.u_fifo.ram.r_nv_ram_rwsp_128x6.ram_Inst_128X6.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:642:21: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+            always @(bitclk[idx] or w0_clk or w0_addr or w0_din[idx])
+                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_00.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_01.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_02.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_03.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_04.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_05.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_06.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_07.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_08.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_09.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_10.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_11.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_12.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_13.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_14.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_16X256_GL_M1_E2.v:646:21: error: complex lhs in assignment to latched variable 'NV_nvdla.u_partition_c.u_NV_NVDLA_cdma.u_shared_buffer.u_shared_buffer_15.r_nv_ram_rws_16x256.ram_Inst_16X256.ITOP.io.array' unsupported
+                    array[w0_addr][idx] <= w0_din[idx]; // spyglass disable SYNTH_5130, W18
+                    ^
+../../preparation/nvdla/generated/nv_full/vmod/rams/model/RAMDP_20X288_GL_M1_E2.v:654:21: warning: non-edge sensitivity on a signal will be synthesized as @* sensitivity
+            always @(bitclk[idx] or w0_clk or w0_addr or w0_din[idx])
+                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+fatal error: too many errors emitted, stopping now [--error-limit=]
+ERROR: Compilation failed

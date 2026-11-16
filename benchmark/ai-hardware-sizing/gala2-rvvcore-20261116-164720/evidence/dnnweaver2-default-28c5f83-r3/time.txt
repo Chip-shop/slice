@@ -1,0 +1,23 @@
+	Command being timed: "/home/leiqi/.local/oss-cad-suite/bin/yosys -Q -T -m /home/leiqi/Veval/experiment/slang-build/build-gcc12/slang.so -l /home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/yosys.log -s /home/leiqi/ai-netlist-sizing-20261113/runs/dnnweaver2-default-28c5f83-r3/measure.ys"
+	User time (seconds): 2673.53
+	System time (seconds): 89.08
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 46:02.96
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 73562412
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 90133217
+	Voluntary context switches: 18
+	Involuntary context switches: 10905
+	Swaps: 0
+	File system inputs: 24
+	File system outputs: 7812600
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

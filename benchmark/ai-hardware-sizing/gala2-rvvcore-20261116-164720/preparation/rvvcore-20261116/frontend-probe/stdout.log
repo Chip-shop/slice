@@ -1,0 +1,66 @@
+
+-- Executing script file `/home/leiqi/plena-experiment/rvvcore-aig-20261116/frontend-probe/probe.ys' --
+
+1. Executing SLANG frontend.
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:26:16: error: unknown macro or compiler directive '`VSTART_WIDTH'
+  input logic [`VSTART_WIDTH-1:0] vstart,
+               ^~~~~~~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:33:9: error: use of undeclared identifier 'RVVInstruction'
+  input RVVInstruction [N-1:0] inst_data,
+        ^~~~~~~~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:61:22: error: unknown macro or compiler directive '`NUM_LSU'
+  output  logic     [`NUM_LSU-1:0] uop_lsu_valid_rvv2lsu,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:62:22: error: unknown macro or compiler directive '`NUM_LSU'
+  output  logic     [`NUM_LSU-1:0] uop_lsu_idx_valid_rvv2lsu,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:63:22: error: unknown macro or compiler directive '`NUM_LSU'
+  output  RegAddrT  [`NUM_LSU-1:0] uop_lsu_idx_addr_rvv2lsu,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:64:22: error: unknown macro or compiler directive '`NUM_LSU'
+  output  VRegDataT [`NUM_LSU-1:0] uop_lsu_idx_data_rvv2lsu,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:65:22: error: unknown macro or compiler directive '`NUM_LSU'
+  output  logic     [`NUM_LSU-1:0] uop_lsu_vregfile_valid_rvv2lsu,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:66:22: error: unknown macro or compiler directive '`NUM_LSU'
+  output  RegAddrT  [`NUM_LSU-1:0] uop_lsu_vregfile_addr_rvv2lsu,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:67:22: error: unknown macro or compiler directive '`NUM_LSU'
+  output  VRegDataT [`NUM_LSU-1:0] uop_lsu_vregfile_data_rvv2lsu,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:68:22: error: unknown macro or compiler directive '`NUM_LSU'
+  output  logic     [`NUM_LSU-1:0] uop_lsu_v0_valid_rvv2lsu,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:69:22: error: unknown macro or compiler directive '`NUM_LSU'
+  output  MaskT     [`NUM_LSU-1:0] uop_lsu_v0_data_rvv2lsu,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:70:22: error: unknown macro or compiler directive '`NUM_LSU'
+  input   logic     [`NUM_LSU-1:0] uop_lsu_ready_lsu2rvv,
+                     ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:73:21: error: unknown macro or compiler directive '`NUM_LSU'
+  input  logic     [`NUM_LSU-1:0] uop_lsu_valid_lsu2rvv,
+                    ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:74:21: error: unknown macro or compiler directive '`NUM_LSU'
+  input  RegAddrT  [`NUM_LSU-1:0] uop_lsu_addr_lsu2rvv,
+                    ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:75:21: error: unknown macro or compiler directive '`NUM_LSU'
+  input  VRegDataT [`NUM_LSU-1:0] uop_lsu_wdata_lsu2rvv,
+                    ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:76:21: error: unknown macro or compiler directive '`NUM_LSU'
+  input  logic     [`NUM_LSU-1:0] uop_lsu_last_lsu2rvv,
+                    ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:77:21: error: unknown macro or compiler directive '`NUM_LSU'
+  output logic     [`NUM_LSU-1:0] uop_lsu_ready_rvv2lsu,
+                    ^~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:81:10: error: use of undeclared identifier 'RVVConfigState'
+  output RVVConfigState vector_csr,
+         ^~~~~~~~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:86:10: error: use of undeclared identifier 'RVVConfigState'
+  output RVVConfigState config_state,
+         ^~~~~~~~~~~~~~
+../../var/tmp/rvvcore-aig-20261116-leiqi/src/hdl/verilog/rvv/design/RvvCore.sv:93:10: error: use of undeclared identifier 'ROB2RT_t'
+  output ROB2RT_t [`NUM_RT_UOP-1:0] rd_rob2rt_o,
+         ^~~~~~~~
+fatal error: too many errors emitted, stopping now [--error-limit=]
+ERROR: Compilation failed

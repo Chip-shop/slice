@@ -1,0 +1,59 @@
+
+-- Executing script file `/home/leiqi/ai-netlist-sizing-20261113/runs/core-et-default-b38a1a3-r4/measure.ys' --
+
+1. Executing SLANG frontend.
+../../repos/openhwfoundation__core-et/rtl/shire/neigh/icache/icache_lru_array.v:73:3: error: unknown module 'icache_lru_state_array'
+  icache_lru_state_array icache_lru_state_array (
+  ^~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/neigh/icache/icache_tag_array.v:91:5: error: unknown module 'icache_tag_data_array'
+    icache_tag_data_array icache_tag_data_array (
+    ^~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_e2.v:224:12: error: missing '(' in parameter list
+txfma_csa #`TXFMA_EXP_SEXT_PS_SZ exp_sticky1_csa
+           ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_e2.v:242:12: error: missing '(' in parameter list
+txfma_csa #`TXFMA_EXP_SEXT_PS_SZ exp_sticky2_csa
+           ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_e5.v:103:12: error: missing '(' in parameter list
+txfma_csa #`TXFMA_EXP_SEXT_PS_SZ exp_sticky1_csa
+           ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_wallace1.v:81:29: error: missing '(' in parameter list
+txfma_4_2_compressor_array #64 csa42_11(pp1_ext, pp2_ext, pp3_ext, pp4_ext, c11, s11);
+                            ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_wallace1.v:82:29: error: missing '(' in parameter list
+txfma_4_2_compressor_array #64 csa42_12(pp5_ext, pp6_ext, pp7_ext, pp8_ext, c12, s12);
+                            ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_wallace1.v:83:29: error: missing '(' in parameter list
+txfma_4_2_compressor_array #64 csa42_13(pp9_ext, pp10_ext, pp11_ext, pp12_ext, c13, s13);
+                            ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_wallace1.v:84:29: error: missing '(' in parameter list
+txfma_4_2_compressor_array #64 csa42_14(pp13_ext, pp14_ext, pp15_ext, pp16_ext, c14, s14);
+                            ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_wallace1.v:87:29: error: missing '(' in parameter list
+txfma_4_2_compressor_array #64 csa42_21({c11[62:0], 1'b0}, s11, {c12[62:0], 1'b0}, s12, C21, S21);
+                            ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_wallace1.v:88:29: error: missing '(' in parameter list
+txfma_4_2_compressor_array #64 csa42_22({c13[62:0], 1'b0}, s13, {c14[62:0], 1'b0}, s14, C22, S22);
+                            ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_wallace2.v:29:29: error: missing '(' in parameter list
+txfma_4_2_compressor_array #64 csa42_31({C21[62:0], 1'b0}, S21, {C22[62:0], 1'b0}, S22, C31, S31);
+                            ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/txfma_7s/txfma_wallace2.v:32:29: error: missing '(' in parameter list
+txfma_4_2_compressor_array #64 csa41_41({C31[62:0], 1'b0}, S31, pp17_ext, SxtCin, C41, S41);
+                            ^
+../../repos/openhwfoundation__core-et/rtl/shire/minion/dcache/dcache_data_ram_wrap.v:26:3: error: unknown module 'dcache_128x32_1r1w_lram'
+  dcache_128x32_1r1w_lram dcache_128x32_1r1w_lram_low (
+  ^~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/dcache/dcache_data_ram_wrap.v:40:3: error: unknown module 'dcache_128x32_1r1w_lram'
+  dcache_128x32_1r1w_lram dcache_128x32_1r1w_lram_high (
+  ^~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/vpu_rf.v:56:3: error: unknown module 'vpu_64x32_3r2w_vpurf'
+  vpu_64x32_3r2w_vpurf vpu_64x32_3r2w_vpurf (
+  ^~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/minion/vpu/vpu_tensorc_rf.v:23:1: error: unknown module 'vpu_tensorc_rf_buffer_array'
+vpu_tensorc_rf_buffer_array rf_buffer_array (
+^~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../repos/openhwfoundation__core-et/rtl/shire/shire_channel/icache/icache_data_ram_wrap.v:511:9: error: unknown module 'icache_data_ram'
+        icache_data_ram  icache_data_ram  (
+        ^~~~~~~~~~~~~~~
+ERROR: Compilation failed

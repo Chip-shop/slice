@@ -1,0 +1,8 @@
+{
+  "top": "rvv_backend",
+  "source_rtl_modified": false,
+  "backend_has_parameter_overrides_in_parent": false,
+  "parent_trap_valid_rvs2rvv_tied_zero": true,
+  "source_reference": "hdl/verilog/rvv/design/RvvCore.sv:230-240,276",
+  "parent_tie_offs_applied_to_measurement": false
+}

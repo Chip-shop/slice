@@ -1,0 +1,3 @@
+read_slang --top RvvCore -j 4 --ignore-assertions -f /home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvvcore-7b4acab5-r1/compiler-input.f
+hierarchy -check -top RvvCore
+tee -o /home/leiqi/plena-experiment/rvvcore-aig-20261116/frontend-probe-ordered/stat.json stat -json -top RvvCore

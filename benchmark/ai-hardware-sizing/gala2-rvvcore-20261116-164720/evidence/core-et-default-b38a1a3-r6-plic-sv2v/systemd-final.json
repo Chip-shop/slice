@@ -1,0 +1,11 @@
+{
+  "properties": {
+    "MainPID": "0",
+    "Result": "success",
+    "ActiveState": "inactive",
+    "SubState": "dead"
+  },
+  "peak_sample_bytes": 12349743104,
+  "cancelled_by_user": true,
+  "shared_headroom_guard_stopped_job": false
+}

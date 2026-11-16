@@ -1,0 +1,67 @@
+{
+   "creator": "Yosys 0.53+81 (git sha1 c21cd300a, clang++ 18.1.8 -fPIC -O3)",
+   "invocation": "stat -json -top plena ",
+   "modules": {
+      "\\plena": {
+         "num_wires":         32144853,
+         "num_wire_bits":     35890847,
+         "num_pub_wires":     138476,
+         "num_pub_wire_bits": 1910661,
+         "num_ports":         81,
+         "num_port_bits":     6864,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         33469881,
+         "num_cells_by_type": {
+            "$_AND_": 14355571,
+            "$_DFFE_PN_": 7782,
+            "$_DFFE_PP0P_": 2406,
+            "$_DFFE_PP_": 2295,
+            "$_DFF_PP0_": 812,
+            "$_DFF_P_": 1591,
+            "$_DLATCH_P_": 1024,
+            "$_NOT_": 18936493,
+            "$_SDFFCE_PP0N_": 32,
+            "$_SDFFE_PP0P_": 37072,
+            "$_SDFFE_PP1P_": 1027,
+            "$_SDFF_PN0_": 6818,
+            "$_SDFF_PP0_": 96430,
+            "$_SDFF_PP1_": 1362,
+            "$mem_v2": 935,
+            "$scopeinfo": 18231
+         }
+      }
+   },
+      "design": {
+         "num_wires":         32144853,
+         "num_wire_bits":     35890847,
+         "num_pub_wires":     138476,
+         "num_pub_wire_bits": 1910661,
+         "num_ports":         81,
+         "num_port_bits":     6864,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         33469881,
+         "num_cells_by_type": {
+            "$_AND_": 14355571,
+            "$_DFFE_PN_": 7782,
+            "$_DFFE_PP0P_": 2406,
+            "$_DFFE_PP_": 2295,
+            "$_DFF_PP0_": 812,
+            "$_DFF_P_": 1591,
+            "$_DLATCH_P_": 1024,
+            "$_NOT_": 18936493,
+            "$_SDFFCE_PP0N_": 32,
+            "$_SDFFE_PP0P_": 37072,
+            "$_SDFFE_PP1P_": 1027,
+            "$_SDFF_PN0_": 6818,
+            "$_SDFF_PP0_": 96430,
+            "$_SDFF_PP1_": 1362,
+            "$mem_v2": 935,
+            "$scopeinfo": 18231
+         }
+      }
+}
+

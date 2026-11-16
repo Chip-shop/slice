@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-14T16:08:28.781413+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/coarse.v",
+      "bytes": 196051601,
+      "lines": 3137814,
+      "sha256": "7d2a8acea3ebdcc59fb076d3a77339aa197f210ae88b1792500dbe5fab03edad"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/mapped.v",
+      "bytes": 3628717705,
+      "lines": 180958675,
+      "sha256": "4782035034c1fef64c8c8b570652de44f4a9246ff471a91771a28f35395b1319"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/state.rtlil",
+      "bytes": 84378279,
+      "sha256": "9b48116d81be9855ecd274c2dfe3b3632eb381652e800b0f23de0f0a5060e4cb",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/yosys.log",
+      "bytes": 160093051,
+      "sha256": "534fcb88cc18990f713041df873482ef5ed08566399fb9d1773a2a3fefb02e4e",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/stdout.log",
+      "bytes": 160106369,
+      "sha256": "6e34a66ae424202c235aaa475f4aa38b139e32c47fe995209064e54101216461",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/plena-frozen-64-b19465b-r1/stdout.log.zst"
+    }
+  ]
+}

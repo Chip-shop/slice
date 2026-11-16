@@ -1,0 +1,18 @@
+{
+  "status": "failed",
+  "started_utc": "2026-11-13T18:21:19.952737+00:00",
+  "top": "OpenEye_Parallel",
+  "commit": "3e2e0272a2d3b34efa3de594d66af56d396e46d7",
+  "finished_utc": "2026-11-13T18:21:29.953710+00:00",
+  "wall_s": 0.568677169008879,
+  "returncode": 1,
+  "systemd": {
+    "Result": "exit-code",
+    "ExecMainStatus": "1",
+    "MemoryCurrent": "[not set]",
+    "MemoryPeak": "1679360",
+    "ActiveState": "failed",
+    "SubState": "failed"
+  },
+  "shared_headroom_guard_stopped_job": false
+}

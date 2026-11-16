@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-13T18:14:36.352088+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/coarse.v",
+      "bytes": 4411338,
+      "lines": 103119,
+      "sha256": "dbea251cd5fda94efa970b035a8b05175c8be1c10e2d9cdd530552504be2ace6"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/mapped.v",
+      "bytes": 328079948,
+      "lines": 17599179,
+      "sha256": "667103abc1ed8af2773e7c9ba5332b671599e05d77897bdeaec6cc036c0c1f27"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/state.rtlil",
+      "bytes": 13118201,
+      "sha256": "5f59ae58a0c7c4a1ed27973a08e0514070d4d4b8a784b98fef8c5a9a03281631",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/yosys.log",
+      "bytes": 2299231,
+      "sha256": "2bc6f221b4f0cb143bca5829c346803028988025d179f8c0327cc0f8dc285960",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/stdout.log",
+      "bytes": 2301864,
+      "sha256": "a7b349d7714fb021c618232dbb29ae5bbea1e34a4eaac10ddae461e310d8c209",
+      "retained_zstd": "/home/leiqi/ai-netlist-sizing-20261113/runs/ita-default-ba96519-r4/stdout.log.zst"
+    }
+  ]
+}

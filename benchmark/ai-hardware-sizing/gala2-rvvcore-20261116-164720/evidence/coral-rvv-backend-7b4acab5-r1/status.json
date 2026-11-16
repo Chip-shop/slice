@@ -1,0 +1,10 @@
+{
+  "status": "finished",
+  "started_utc": "2026-11-16T16:22:45.342472+00:00",
+  "top": "rvv_backend",
+  "commit": "7b4acab5c574859e715af07923e2cab7565d4270",
+  "finished_utc": "2026-11-16T16:47:04.746207+00:00",
+  "wall_s": 1459.4037489689654,
+  "returncode": 0,
+  "complete_logic_mapping": true
+}

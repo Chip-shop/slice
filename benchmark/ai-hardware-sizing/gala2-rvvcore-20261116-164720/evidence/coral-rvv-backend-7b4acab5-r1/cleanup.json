@@ -1,0 +1,36 @@
+{
+  "utc": "2026-11-16T16:47:05.270547+00:00",
+  "reason": "user requested removal of reproducible bulky intermediates after data verification",
+  "deleted": [
+    {
+      "path": "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/coarse.v",
+      "bytes": 10202384,
+      "lines": 184650,
+      "sha256": "e3144a60fb08727e9fc750694efec11f1dbb6120fa10c5ae4e4281ff845a9491"
+    },
+    {
+      "path": "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/mapped.v",
+      "bytes": 370543279,
+      "lines": 19716237,
+      "sha256": "ce94ff52b1bb68b190b5f119ad8db6d69761c510f81473a50e65b3da33fb8e6f"
+    },
+    {
+      "path": "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/state.rtlil",
+      "bytes": 10528902,
+      "sha256": "469d1334722b5120c55804d4962c5a8b8e9579f12e7360bcaa242855b643c87e",
+      "retained_zstd": "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/state.rtlil.zst"
+    },
+    {
+      "path": "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/yosys.log",
+      "bytes": 4894271,
+      "sha256": "4f8a989ca99b6270dd842b64b673dd0b1486e7ff3d2566d105078aca634469ff",
+      "retained_zstd": "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/yosys.log.zst"
+    },
+    {
+      "path": "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/stdout.log",
+      "bytes": 4894350,
+      "sha256": "c1bb17634f37c75e82cfe892d05a6c44001dec24d6e8ae1fb90d263dbb239d28",
+      "retained_zstd": "/home/leiqi/plena-experiment/rvvcore-aig-20261116/runs/coral-rvv-backend-7b4acab5-r1/stdout.log.zst"
+    }
+  ]
+}
