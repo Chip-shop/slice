@@ -104,6 +104,7 @@ static int writeJobs(const Arguments &a, const fs::path &out, const J &everythin
         store->begin();
     } else fs::create_directories(out);
     for (const auto &job : items(everything)) {
+        if (cancelled()) throw Expired("cancelled while writing Jobs");
         const auto &t = job["target"];
         const bool dropRoot = !root.empty() && policy == "drop-when-below" &&
             text(t["instance"]) == root && below.count(text(t["source_entry"]));
